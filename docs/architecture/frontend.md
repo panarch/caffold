@@ -1160,16 +1160,21 @@ Hints, keyboard contexts, and scroll surfaces with the file screen's. A field in
 the open card leaves editing for the card's header, and Tasks asks Detail for
 that destination.
 
-Task Detail's `force-archive-dialog` owns only native confirmation, the captured
-Task/worktree identity, and focus return to the stable Task details button.
-Cancel/Escape send no mutation. Task Detail owns the archive request, checks the
-captured identity against the current failure, and ignores stale completions.
-While it runs, pin, prompt, and settled-prompts requests wait: Task Detail
-refuses them, draws the reason above the follow-up Composer unless a workspace
-notice already stands there, and hands it to the Composer, which holds its
-requests and titles Send and its locked turn options with it. Task actions
-hold their language-server requests on the same snapshot value.
-Leaving the Task resets the confirmation without returning focus to the old Task.
+Task Detail's private `layout/archive.ts` moves between `idle`, `archiving`,
+and `forceOffered`. An archive refusal that names both `forceArchive` and a
+worktree ID makes that target available in the Task details popover. The native
+`force-archive-dialog` captures the Task and worktree IDs. Cancel and Escape
+return focus to the Task details button and keep the offer available. On
+confirmation the archive owner checks both IDs against the current offer before
+Task Detail sends the forced request. An ordinary retry clears the offer.
+Leaving the Task releases the old focus target, closes the confirmation, and
+retires the request. A late response cannot change the reopened Task.
+
+During either request, Task Detail holds pin, prompt, and settled-prompts
+actions. It draws the reason above the follow-up Composer unless a workspace
+notice already stands there. The Composer uses the same reason for Send and its
+locked turn options. Task actions hold their language-server requests on the
+same archive snapshot.
 
 Task Detail's `task-fork-dialog` owns forking the open Task: the chosen folder,
 the request and its generation, the created child, and focus return to the

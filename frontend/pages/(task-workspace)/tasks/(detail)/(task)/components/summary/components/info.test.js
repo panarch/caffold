@@ -319,14 +319,11 @@ test("says Archive removes the worktree Caffold prepared and keeps its branch", 
   );
 });
 
-test("offers Discard changes and archive under Archive when its refusal allows it", () => {
-  const error = Object.assign(
-    new Error("managed worktree has uncommitted changes: /tmp/worktree"),
-    { allowedActions: ["forceArchive"], worktreeId: "worktree-1" },
-  );
+test("offers Discard changes and archive under Archive when Task Detail offers it", () => {
+  const error = new Error("managed worktree has uncommitted changes: /tmp/worktree");
   const under = drawnActions({
     task: { threadId: "thread-a", threadStatus: IDLE },
-    archiveState: { loading: false, error },
+    archiveState: { loading: false, error, forceOffered: true },
   }).under("archive");
   assert.match(
     under,

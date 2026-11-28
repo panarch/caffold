@@ -5,6 +5,7 @@ import {
   installCustomElementUnitRegistry,
 } from "../../../../../tests/support/custom-element-unit.js";
 import { templateHtml } from "../../../../../tests/support/lit-template.js";
+import { TaskArchive } from "./layout/archive.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
@@ -23,7 +24,7 @@ function screen(state = {}) {
     loading: false,
     events: [],
     detailSession: { absence: null, state: "ready" },
-    archiveStateValue: { loading: false, error: null },
+    archive: new TaskArchive(),
     pane: null,
     notice: null,
     ...state,
@@ -283,12 +284,15 @@ test("one phrase covers an opening conversation until its Task details and histo
 
 test("force archive rejects a confirmation captured for another Task or worktree", async () => {
   const owner = screen({
-    archiveStateValue: { loading: false, error: { allowedActions: ["forceArchive"], worktreeId: "current" } },
-    emitSubjectSnapshot() { assert.fail("a stale confirmation must not start a request"); },
+    draw() { assert.fail("a stale confirmation must not start a request"); },
   });
+  const request = owner.archive.start("thread-a");
+  owner.archive.refuse(request, Object.assign(new Error("Worktree is dirty"), {
+    allowedActions: ["forceArchive"], worktreeId: "current",
+  }));
   await owner.archiveSelectedTask({ threadId: "thread-b", worktreeId: "current" });
   await owner.archiveSelectedTask({ threadId: "thread-a", worktreeId: "previous" });
-  assert.equal(owner.archiveStateValue.loading, false);
+  assert.equal(owner.archive.loading, false);
 });
 
 test("holds the Task's own requests while an archive runs", async () => {
@@ -299,12 +303,12 @@ test("holds the Task's own requests while an archive runs", async () => {
   };
   const owner = screen({
     taskDetail: { task: { threadId: "thread-a" } },
-    archiveStateValue: { loading: true, error: null },
     pinStateValue: { loading: false, error: null },
     followUpComposers: new Map([["thread-a", composer]]),
     activeFollowUpComposerThreadId: "thread-a",
     emitSubjectSnapshot() { assert.fail("a held request must not start"); },
   });
+  owner.archive.start("thread-a");
   await owner.pinSelectedTask(true);
   assert.equal(owner.pinStateValue.loading, false);
   await owner.sendFollowUpSubmission(composer, {

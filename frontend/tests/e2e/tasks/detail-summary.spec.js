@@ -1198,6 +1198,70 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   );
 });
 
+test("a reopened Task confirms the current worktree even when its previous archive refusal arrives last", { tag: "@server-changes" }, async ({ page }) => {
+  const task = summaryTask("archive_reopened", "Task to archive", "repo", 100);
+  task.worktree.linked = true;
+  const other = summaryTask("archive_other", "Other Task", "repo-other", 200);
+  await installSummaryFixture(page, [task, other]);
+  const archiveUrl = `/api/tasks/${task.threadId}/archive`;
+  const firstRequest = Promise.withResolvers();
+  const releaseFirst = Promise.withResolvers();
+  let normalRequests = 0;
+  await page.route(`**${archiveUrl}`, async (route) => {
+    normalRequests++;
+    if (normalRequests === 1) {
+      firstRequest.resolve();
+      await releaseFirst.promise;
+      return route.fulfill({ status: 409, json: { error: {
+        message: "Previous checkout is dirty", allowedActions: ["forceArchive"],
+        worktreeId: "previous", worktreePath: "/managed/previous",
+      } } });
+    }
+    return route.fulfill({ status: 409, json: { error: {
+      message: "Current checkout is dirty", allowedActions: ["forceArchive"],
+      worktreeId: "current", worktreePath: "/managed/current",
+    } } });
+  });
+  const confirmed = [];
+  await page.route(`**${archiveUrl}/force`, (route) => {
+    confirmed.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { error: {
+      code: "task_active", message: "Finish or stop the running Task before archiving it.",
+    } } });
+  });
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const info = page.getByRole("button", { name: /^Task details/ });
+  const actions = page.locator("caffold-task-detail-info-actions");
+  const archive = actions.locator('[data-task-info-action="archive"]');
+  const discard = actions.getByRole("button", { name: "Discard changes and archive", exact: true });
+  // Keep the public intent's promise so the final confirmation follows the
+  // old response being handled by Task Detail, including any resulting draw.
+  const previousArchive = page.locator("caffold-task-detail").evaluate((detail) =>
+    detail.archiveSelectedTask(),
+  );
+  await firstRequest.promise;
+  await page.locator(`.task-row[data-thread-id="${other.threadId}"]`).click();
+  await emitTaskDetailBootstrap(page, summaryDetail(other));
+  await page.locator(`.task-row[data-thread-id="${task.threadId}"]`).click();
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  await info.click();
+  await archive.click();
+  await expect(actions).toContainText("Current checkout is dirty");
+
+  releaseFirst.resolve();
+  await previousArchive;
+  await discard.click();
+  const dialog = page.getByRole("dialog", { name: "Discard changes and archive?", exact: true });
+  await expect(dialog).toContainText("/managed/current");
+  expect(confirmed).toEqual([]);
+  await dialog.getByRole("button", { name: "Discard changes and archive", exact: true }).click();
+  await info.click();
+  await expect(actions).toContainText("Finish or stop the running Task before archiving it.");
+  await expect(discard).toHaveCount(0);
+  expect(confirmed).toEqual([{ expectedWorktreeId: "current" }]);
+});
+
 test("leaves Fork out of an Antigravity Task's details", { tag: "@server-steady" }, async ({ page }) => {
   const threadId = "thread_summary_antigravity_fork";
   const task = {

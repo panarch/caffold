@@ -123,6 +123,9 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   await expect.poll(() => forceRequests).toBe(1);
   await expect(dialog).toBeHidden();
   await expect(page.locator("dialog:modal")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Task details/ }).click();
+  await expect(actions.getByRole("alert")).toHaveText(diagnosis.message);
+  await expect(discard).toBeDisabled();
   release();
   await expect(page).toHaveURL("/");
   await expect(page.locator(`.task-row[data-thread-id="${id}"]`)).toHaveCount(0);

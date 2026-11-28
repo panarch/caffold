@@ -7,6 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  type ArchivedTask,
   archiveTask,
   discardTaskUploads,
   forceArchiveTask,
@@ -121,6 +122,7 @@ import type {
   CaffoldTaskForceArchiveDialog,
   ForceArchiveConfirmation,
 } from "./components/force-archive-dialog.js";
+import { TaskArchive } from "./layout/archive.js";
 import {
   ConversationProjection,
   projectionRevision,
@@ -183,7 +185,7 @@ export interface TaskSubjectSnapshot {
   absent: boolean;
   contextPath: string;
   provider: string;
-  archiveState: ActionState;
+  archiveState: TaskArchive["snapshot"];
   pinState: ActionState;
 }
 
@@ -310,12 +312,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private applyingCanonicalDetail = false;
   private interruptActionToken = 0;
   private interruptStateValue: ActionState = { loading: false, error: null };
-  private archiveActionToken = 0;
+  private readonly archive = new TaskArchive();
   private pinActionToken = 0;
   private pinStateValue: ActionState = { loading: false, error: null };
   private approvalActionToken = 0;
   private promptSubmissionSequence = 0;
-  private archiveStateValue: ActionState = { loading: false, error: null };
   private restoreActionToken = 0;
   private restoreStateValue: ActionState = { loading: false, error: null };
   private absentTaskTitle = "";
@@ -418,11 +419,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
       this.history.deactivate();
       this.interruptActionToken += 1;
       this.interruptStateValue = { loading: false, error: null };
-      this.archiveActionToken += 1;
+      this.archive.leave();
       this.pinActionToken += 1;
       this.pinStateValue = { loading: false, error: null };
       this.approvalActionToken += 1;
-      this.archiveStateValue = { loading: false, error: null };
       this.restoreActionToken += 1;
       this.restoreStateValue = { loading: false, error: null };
       this.absentTaskTitle = "";
@@ -548,11 +548,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.history.deactivate();
     this.interruptActionToken += 1;
     this.interruptStateValue = { loading: false, error: null };
-    this.archiveActionToken += 1;
+    this.archive.leave();
     this.pinActionToken += 1;
     this.pinStateValue = { loading: false, error: null };
     this.approvalActionToken += 1;
-    this.archiveStateValue = { loading: false, error: null };
     this.initialConversationLoad = null;
     this.commandDialog.value?.dismiss();
     this.toolCallDialog.value?.dismiss();
@@ -572,7 +571,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       absent: Boolean(this.detailSession.absence),
       contextPath: this.activeCwdPath(),
       provider: `${this.taskDetail?.provider ?? ""}`.trim(),
-      archiveState: this.archiveStateValue,
+      archiveState: this.archive.snapshot,
       workspaceAccess: this.taskDetail?.workspaceAccess,
       pinState: this.pinStateValue,
     };
@@ -1270,7 +1269,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       });
       return;
     }
-    if (this.archiveStateValue.loading) {
+    if (this.archive.loading) {
       composer.resolveSubmission(submissionId, {
         status: "rejected",
         error: new Error(ARCHIVING),
@@ -1646,24 +1645,15 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   openForceArchiveConfirmation(opener?: Element | null) {
-    const failure = this.archiveStateValue.error as TaskResponseError | null;
-    if (
-      !this.selectedThreadId ||
-      this.archiveStateValue.loading ||
-      !failure?.allowedActions?.includes("forceArchive") ||
-      !failure.worktreeId
-    ) {
-      return;
-    }
+    const target = this.archive.targetFor(this.selectedThreadId);
+    if (!target) return;
     this.forceArchiveDialog.value?.openTask(
       {
-        threadId: this.selectedThreadId,
-        worktreeId: failure.worktreeId,
+        ...target,
         title:
           this.taskDetail?.task?.title ||
           this.managedTask?.title ||
-          this.selectedThreadId,
-        path: failure.worktreePath ?? "",
+          target.threadId,
       },
       opener,
     );
@@ -1675,70 +1665,38 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   async archiveSelectedTask(confirmation?: ForceArchiveConfirmation) {
-    if (!this.selectedThreadId || this.archiveStateValue.loading) {
-      return;
-    }
-    const failure = this.archiveStateValue.error as TaskResponseError | null;
-    const expectedWorktreeId =
-      confirmation && failure?.allowedActions?.includes("forceArchive")
-        ? failure.worktreeId
-        : undefined;
-    if (
-      confirmation &&
-      (!expectedWorktreeId ||
-        confirmation.threadId !== this.selectedThreadId ||
-        confirmation.worktreeId !== expectedWorktreeId)
-    ) {
-      return;
-    }
-    const actionToken = ++this.archiveActionToken;
-    const threadId = this.selectedThreadId;
-    this.archiveStateValue = {
-      loading: true,
-      error: confirmation ? failure : null,
-    };
+    const request = this.archive.start(this.selectedThreadId, confirmation);
+    if (!request) return;
+    const { threadId, expectedWorktreeId } = request;
     this.draw();
+    let task: ArchivedTask;
     try {
-      const task = expectedWorktreeId
+      task = expectedWorktreeId
         ? await forceArchiveTask(threadId, expectedWorktreeId)
         : await archiveTask(threadId);
-      if (
-        actionToken !== this.archiveActionToken ||
-        threadId !== this.selectedThreadId
-      ) {
-        return;
-      }
-      this.archiveStateValue = { loading: false, error: null };
-      this.draw();
-      this.dispatchEvent(
-        new CustomEvent<TaskDetailIntent>(TASK_DETAIL_INTENT_EVENT, {
-          bubbles: true,
-          composed: true,
-          detail: { type: "task-archived", task },
-        }),
-      );
     } catch (error) {
-      if (
-        actionToken !== this.archiveActionToken ||
-        threadId !== this.selectedThreadId
-      ) {
-        return;
-      }
-      const failure = error as TaskResponseError;
-      this.archiveStateValue = { loading: false, error: failure };
-      this.draw();
-      if (this.reportTaskAbsence(threadId, failure)) {
-        return;
-      }
-      if (
-        Array.isArray(failure.allowedActions) &&
-        !failure.allowedActions.includes("forceArchive")
-      ) {
+      const failure = taskResponseError(
+        error,
+        "The Task could not be archived.",
+      );
+      const recovery = this.archive.refuse(request, failure);
+      if (!recovery || this.reportTaskAbsence(threadId, failure)) return;
+      if (recovery === "detail") {
         this.detailLoadError = failure;
         this.loading = false;
-        this.draw();
       }
+      this.draw();
+      return;
     }
+    if (!this.archive.succeed(request)) return;
+    this.draw();
+    this.dispatchEvent(
+      new CustomEvent<TaskDetailIntent>(TASK_DETAIL_INTENT_EVENT, {
+        bubbles: true,
+        composed: true,
+        detail: { type: "task-archived", task },
+      }),
+    );
   }
 
   // Opens the fork dialog for an idle Task whose agent can fork, starting in
@@ -1748,7 +1706,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const task = this.taskDetail?.task ?? null;
     if (
       !this.selectedThreadId ||
-      this.archiveStateValue.loading ||
+      this.archive.loading ||
       !["codex", "claude", "grok", "copilot"].includes(
         this.taskDetail?.provider ?? "",
       ) ||
@@ -1802,7 +1760,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private handoffAvailable() {
     return (
       this.taskDetail?.workspaceAccess?.mode === "readWrite" &&
-      !this.archiveStateValue.loading &&
+      !this.archive.loading &&
       !isTaskActivelyWorking(this.taskDetail.task)
     );
   }
@@ -1813,7 +1771,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (
       !this.selectedThreadId ||
       this.pinStateValue.loading ||
-      this.archiveStateValue.loading
+      this.archive.loading
     ) {
       return;
     }
@@ -2145,7 +2103,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
           this.taskDetail?.workspaceAccess &&
             this.taskDetail.workspaceAccess.mode !== "readWrite",
         ),
-      unavailableReason: this.archiveStateValue.loading ? ARCHIVING : "",
+      unavailableReason: this.archive.loading ? ARCHIVING : "",
       settingsLocked:
         isTaskActivelyWorking(task) ||
         this.taskDetail?.workspaceAccess?.mode === "readOnly" ||
@@ -2315,7 +2273,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       composerNotice = html`This worktree belongs to another Task. You can read this conversation. <a ${this.hints.link({ id: "workspace-owner", label: "Open the current workspace owner", action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/tasks/${encodeURIComponent(access.ownerTaskId ?? "")}`}>Open the current Task</a>`;
     } else if (access?.mode === "unavailable") {
       composerNotice = access.reason ?? "";
-    } else if (this.archiveStateValue.loading) {
+    } else if (this.archive.loading) {
       composerNotice = ARCHIVING;
     }
     const conversation =
@@ -2447,7 +2405,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private loadErrorAction() {
     const actions = this.detailLoadError?.allowedActions;
     if (actions?.includes("archiveTask")) {
-      const { loading, error } = this.archiveStateValue;
+      const { loading, error } = this.archive.snapshot;
       return html`
         <button
           ${this.hints.button({
@@ -2462,7 +2420,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         >${loading ? "Archiving..." : "Archive task"}</button>
         ${
           error
-            ? html`<p class="task-detail-error-message">${(error as Error).message}</p>`
+            ? html`<p class="task-detail-error-message">${error.message}</p>`
             : nothing
         }
       `;

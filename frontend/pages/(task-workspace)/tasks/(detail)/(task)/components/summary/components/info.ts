@@ -67,6 +67,7 @@ export function taskInfoSnapshot(
     archiveState: {
       loading: Boolean(snapshot.archiveState?.loading),
       error: snapshot.archiveState?.error ?? null,
+      forceOffered: Boolean(snapshot.archiveState?.forceOffered),
     },
     pinned: snapshot.pinned ?? null,
     pinState: {

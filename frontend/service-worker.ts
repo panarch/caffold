@@ -317,6 +317,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/session.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/archive.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/held-turn-choices.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/history.js",

@@ -10,7 +10,6 @@ import type {
   LanguageServerFailure,
   LanguageServerStatus,
   Task,
-  TaskResponseError,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { LanguageServerInstall } from "#app/pages/(task-workspace)/components/language-server-install-dialog.js";
@@ -18,6 +17,7 @@ import { languageServerMemory } from "#app/pages/(task-workspace)/language-serve
 import { scopedStyle } from "#app/scoped-style.js";
 import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import type { TaskSubjectSnapshot } from "#tasks/(detail)/(task)/layout.js";
 import {
   isTaskTransportStale,
   type TaskTransportState,
@@ -57,7 +57,7 @@ export interface TaskInfoActionsSnapshot {
   archiveBlockedByActive: boolean;
   transportState: TaskTransportState;
   provider: string;
-  archiveState: TaskActionState;
+  archiveState: TaskSubjectSnapshot["archiveState"];
   pinned: boolean | null;
   pinState: TaskActionState;
   worktreePrepared: boolean;
@@ -179,12 +179,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     const archiveUnavailable =
       !archiving && snapshot.archiveBlockedByActive ? IDLE_ONLY : "";
     const archiveError = actionErrorMessage(snapshot.archiveState.error);
-    const archiveFailure = snapshot.archiveState
-      .error as TaskResponseError | null;
-    const canForceArchive = Boolean(
-      archiveFailure?.allowedActions?.includes("forceArchive") &&
-        archiveFailure.worktreeId,
-    );
+    const forceOffered = snapshot.archiveState.forceOffered;
     const languageServers = this.languageServers;
     const repository = languageServers.repository;
     const servers = repository?.servers ?? [];
@@ -397,7 +392,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
         }</span>
       </button>
       ${
-        archiveError || canForceArchive
+        archiveError || forceOffered
           ? html`<div class="task-detail-action-under">
               ${
                 archiveError
@@ -408,7 +403,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   : nothing
               }
               ${
-                canForceArchive
+                forceOffered
                   ? html`<button
                       ${this.hints.button({
                         id: `${threadId}:force-archive`,
