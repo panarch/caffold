@@ -125,6 +125,7 @@ import {
   ConversationProjection,
   projectionRevision,
 } from "./layout/conversation.js";
+import { HeldTurnChoices } from "./layout/held-turn-choices.js";
 import { ConversationHistory } from "./layout/history.js";
 import {
   promptWithAttachedFiles,
@@ -219,19 +220,12 @@ interface FollowUpRequest {
   composer: CaffoldTaskComposer;
   threadId: string;
   optimisticEventId: string;
-  // The user message the agent said the prompt became.
-  acceptedItemId: string;
+  // The agent's answer names the exact message, turn kind, and settings revision.
+  accepted: Awaited<ReturnType<typeof sendTaskPrompt>> | null;
   // User messages a detail held before the agent named that one.
   detailPositionKeys: Set<string>;
   node: PromptSubmissionNode;
   upload: PlannedUpload | null;
-  canonicalConfirmed: boolean;
-  // Whether the Composer's one-turn choices go once the message is confirmed:
-  // null until the agent answers, false for a message that steered a turn.
-  resetOverridesOnCanonical: boolean | null;
-  // The session revision that recorded the message.
-  settingsRevision: number | null;
-  overridesHeld: boolean;
 }
 
 type UpdateKind = ConversationSnapshot["updateKind"];
@@ -260,9 +254,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private floatingConversationShown = false;
   private taskDetail: TaskDetail | null = null;
   private readonly taskDetailRevisionByThread = new Map<string, number>();
-  // The revision each Task's settings must reach before its Composer lets a
-  // confirmed turn's choices go; until then its turn options stay locked.
-  private readonly heldTurnChoices = new Map<string, number>();
+  private readonly heldTurnChoices = new HeldTurnChoices();
   private readonly projectionsByThread = new Map<
     string,
     ConversationProjection
@@ -833,7 +825,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return false;
     }
     this.taskDetailRevisionByThread.delete(threadId);
-    this.restartHeldTurnChoiceRevision(threadId);
+    this.heldTurnChoices.restartRevision(threadId);
     this.projectionFor(threadId).reset();
     this.history.activate(threadId);
     return (
@@ -907,7 +899,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       // Session revisions are process-local, so a reconnect after a server
       // restart can authoritatively bootstrap at a lower revision.
       this.taskDetailRevisionByThread.delete(threadId);
-      this.restartHeldTurnChoiceRevision(threadId);
+      this.heldTurnChoices.restartRevision(threadId);
       this.projectionFor(threadId).reset();
       this.history.activate(threadId);
     }
@@ -1020,40 +1012,20 @@ export class CaffoldTaskDetail extends CaffoldElement {
   // one may confirm the exact accepted item identity first.
   private reconcilePendingPrompt(threadId: string, events: TaskEvent[]) {
     const request = this.followUpRequests.get(threadId);
-    if (!request) {
-      return;
-    }
+    const accepted = request?.accepted;
+    if (!request || !accepted) return;
 
     // Every prompt is confirmed only by the item identity returned for that
     // request. Its words are presentation and another client may submit the
     // same ones.
-    const confirmedEvent = events.find((event) => {
-      if (event?.type !== "user_message" || event.payload?.optimistic) {
-        return false;
-      }
-      return (
-        request.acceptedItemId &&
-        event.payload?.itemId === request.acceptedItemId
-      );
-    });
-    if (confirmedEvent) {
-      this.acknowledgePendingPrompt(
-        threadId,
-        request,
-        confirmedEvent,
-        !request.detailPositionKeys.has(eventIdentityKey(confirmedEvent)),
-      );
-      return;
-    }
-  }
-
-  private acknowledgePendingPrompt(
-    threadId: string,
-    request: FollowUpRequest,
-    confirmedEvent: TaskEvent,
-    handoffPosition: boolean,
-  ) {
+    const confirmedEvent = events.find(
+      (event) =>
+        event?.type === "user_message" &&
+        !event.payload?.optimistic &&
+        event.payload?.itemId === accepted.userMessageId,
+    );
     if (
+      !confirmedEvent ||
       !this.advancePromptSubmission(
         threadId,
         request,
@@ -1062,46 +1034,21 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return;
     }
-    request.canonicalConfirmed = true;
     const currentEvents = this.eventsByThread.get(threadId) ?? [];
     this.setThreadEvents(
       threadId,
-      handoffPosition
-        ? handoffOptimisticSubmission(
+      request.detailPositionKeys.has(eventIdentityKey(confirmedEvent))
+        ? currentEvents.filter(
+            (event) => event.id !== request.optimisticEventId,
+          )
+        : handoffOptimisticSubmission(
             currentEvents,
             request.optimisticEventId,
             confirmedEvent,
-          )
-        : currentEvents.filter(
-            (event) => event.id !== request.optimisticEventId,
           ),
     );
-    this.holdConfirmedFollowUpOverrides(request);
-    request.composer.resolveSubmission(request.submissionId, {
-      status: "accepted",
-    });
-  }
-
-  // A confirmed turn's choices stay until Detail holds the Task's settings at
-  // the revision that recorded them, and go once the Composer is shown those
-  // settings. Without a revision they go at the next drawing.
-  private holdConfirmedFollowUpOverrides(request: FollowUpRequest) {
-    if (
-      request.overridesHeld ||
-      !request.canonicalConfirmed ||
-      request.resetOverridesOnCanonical !== true
-    ) {
-      return;
-    }
-    this.heldTurnChoices.set(request.threadId, request.settingsRevision ?? 0);
-    request.overridesHeld = true;
-  }
-
-  // Revisions start again with the server, so a Task read from the start holds
-  // its settings whatever revision it carries.
-  private restartHeldTurnChoiceRevision(threadId: string) {
-    if (this.heldTurnChoices.has(threadId)) {
-      this.heldTurnChoices.set(threadId, 0);
+    if (!accepted.steered) {
+      this.heldTurnChoices.hold(threadId, accepted.revision);
     }
   }
 
@@ -1377,14 +1324,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
       composer,
       threadId,
       optimisticEventId: optimisticEvent.id,
-      acceptedItemId: "",
+      accepted: null,
       detailPositionKeys: new Set(),
       node,
       upload,
-      canonicalConfirmed: false,
-      resetOverridesOnCanonical: null,
-      settingsRevision: null,
-      overridesHeld: false,
     };
     this.followUpRequests.set(threadId, followUpRequest);
     this.setThreadEvents(
@@ -1410,20 +1353,22 @@ export class CaffoldTaskDetail extends CaffoldElement {
       if (response?.threadId !== threadId) {
         throw new Error("The agent accepted the prompt for a different task.");
       }
-      if (!`${response?.userMessageId ?? ""}`) {
+      const userMessageId = `${response.userMessageId ?? ""}`;
+      if (!userMessageId) {
         throw new Error(
           "The agent accepted the prompt without identifying its user message.",
         );
       }
-      this.advancePromptSubmission(
-        threadId,
-        followUpRequest,
-        PROMPT_SUBMISSION_EVENT.PROMPT_ACCEPTED,
-      );
-      followUpRequest.acceptedItemId = `${response.userMessageId}`;
-      followUpRequest.resetOverridesOnCanonical = !response?.steered;
-      followUpRequest.settingsRevision = response.revision ?? null;
-      this.holdConfirmedFollowUpOverrides(followUpRequest);
+      if (
+        !this.advancePromptSubmission(
+          threadId,
+          followUpRequest,
+          PROMPT_SUBMISSION_EVENT.PROMPT_ACCEPTED,
+        )
+      ) {
+        return;
+      }
+      followUpRequest.accepted = { ...response, userMessageId };
       this.reconcilePendingPrompt(
         threadId,
         this.eventsByThread.get(threadId) ?? [],
@@ -2114,7 +2059,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       preserveOptions: this.followUpRequests.has(threadId),
     });
     if (reset) {
-      this.heldTurnChoices.delete(threadId);
+      this.heldTurnChoices.forget(threadId);
     }
   }
 
@@ -2154,7 +2099,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       composer.remove();
       this.followUpComposers.delete(threadId);
       this.followUpComposerLastUsed.delete(threadId);
-      this.heldTurnChoices.delete(threadId);
+      this.heldTurnChoices.forget(threadId);
     }
   }
 
@@ -2181,13 +2126,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
     const composer = this.ensureFollowUpComposer(threadId);
-    const heldUntil = this.heldTurnChoices.get(threadId);
-    const settingsCaughtUp =
-      heldUntil !== undefined &&
-      (this.taskDetailRevisionByThread.get(threadId) ?? 0) >= heldUntil;
-    if (settingsCaughtUp) {
-      this.heldTurnChoices.delete(threadId);
-    }
+    const turnChoices = this.heldTurnChoices.forSettings(
+      threadId,
+      this.taskDetailRevisionByThread.get(threadId),
+    );
     composer.setContext({
       mode: "follow-up",
       threadId,
@@ -2207,7 +2149,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       settingsLocked:
         isTaskActivelyWorking(task) ||
         this.taskDetail?.workspaceAccess?.mode === "readOnly" ||
-        this.heldTurnChoices.has(threadId),
+        turnChoices === "hold",
       allowHandoff: this.handoffAvailable(),
       turnActive: isTaskActivelyWorking(task),
       uploading:
@@ -2225,7 +2167,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       speed: this.taskDetail?.speed ?? NORMAL_SPEED,
       permissionMode: `${this.taskDetail?.permissionMode ?? ""}`.trim(),
     });
-    if (settingsCaughtUp) {
+    if (turnChoices === "release") {
       composer.resetOverrides();
     }
     composer.setContextUsage(this.taskDetail?.context ?? null);

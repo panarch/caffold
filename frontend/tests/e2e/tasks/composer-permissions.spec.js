@@ -2042,8 +2042,7 @@ const SENT_MODEL_DETAIL = {
   permissionMode: "auto",
 };
 
-// The prompt response waits for the test, so the accepted message is already
-// in the conversation when the response names it.
+// The test controls when the prompt response names its message.
 async function routeSentModelTask(page) {
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: SENT_MODEL_DETAIL }),
@@ -2075,26 +2074,31 @@ async function routeSentModelTask(page) {
   return { submitted, releasePrompt };
 }
 
-function emitSentModelPrompt(page) {
-  return page.evaluate((threadId) => {
-    window.__caffoldTaskSse.source(threadId).emit("task-event", {
-      threadId,
-      revision: 3,
-      eventRevision: 2,
-      event: {
-        id: "event-sent-model-prompt",
+function emitSentModelPrompt(page, message = {
+  id: "event-sent-model-prompt",
+  itemId: "message-sent-model",
+  revision: 3,
+  eventRevision: 2,
+  index: 0,
+}) {
+  return page.evaluate(
+    ({ threadId, id, itemId, revision, eventRevision, index }) => {
+      window.__caffoldTaskSse.source(threadId).emit("task-event", {
         threadId,
-        type: "user_message",
-        summary: "User prompt",
-        payload: {
-          turnId: "turn-2",
-          itemId: "message-sent-model",
-          text: "Continue",
+        revision,
+        eventRevision,
+        event: {
+          id,
+          threadId,
+          type: "user_message",
+          summary: "User prompt",
+          payload: { turnId: "turn-2", itemId, text: "Continue" },
+          position: { anchorMs: 3, index },
         },
-        position: { anchorMs: 3, index: 0 },
-      },
-    });
-  }, SENT_MODEL_DETAIL.threadId);
+      });
+    },
+    { threadId: SENT_MODEL_DETAIL.threadId, ...message },
+  );
 }
 
 function emitSentModelState(page, revision, model) {
@@ -2175,6 +2179,105 @@ test("a follow-up keeps the model it was sent with until the Task's settings cat
   // Caught up, the control follows the Task's settings again.
   await emitSentModelState(page, 4, "sonnet");
   await expect(modelName).toHaveText("Sonnet");
+});
+
+test("a confirmed message releases its model when newer Task settings arrived first", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installTaskApiFixture(page);
+  await installClaudeAgent(page);
+  const { submitted, releasePrompt } = await routeSentModelTask(page);
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, SENT_MODEL_DETAIL);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  const picker = form.getByRole("button", { name: /Choose model/ });
+  const name = picker.locator(".task-model-name");
+  await picker.click();
+  await form.locator('.task-model-popover [data-model="haiku"]').click();
+  await expect(
+    form.getByRole("button", { name: "Choose approval mode" }),
+  ).toContainText("Ask each time");
+  const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
+  await prompt.fill("Continue");
+  await prompt.press("Enter");
+  await expect.poll(() => submitted.length).toBe(1);
+  releasePrompt();
+  await expect(form).toHaveAttribute("aria-busy", "false");
+
+  // The Task has moved on since this send (revision 3), but its own message
+  // has yet to arrive. The local choice still covers the newer setting.
+  await emitSentModelState(page, 4, "sonnet");
+  const detail = page.locator("caffold-task-detail");
+  await expect.poll(
+    () => detail.evaluate((owner) => owner.currentDetail()?.revision),
+  ).toBe(4);
+  await expect(name).toHaveText("Haiku");
+
+  await emitSentModelPrompt(page);
+  await expect(
+    page.locator('[data-event-id="event-sent-model-prompt"]'),
+  ).toBeVisible();
+  await expect(name).toHaveText("Sonnet");
+  await expect(picker).toBeEnabled();
+});
+
+test("a steer replacing an accepted prompt keeps the chosen model as both messages arrive", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installTaskApiFixture(page);
+  await installClaudeAgent(page);
+  const { submitted, releasePrompt } = await routeSentModelTask(page);
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, SENT_MODEL_DETAIL);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  const picker = form.getByRole("button", { name: /Choose model/ });
+  await picker.click();
+  await form.locator('.task-model-popover [data-model="haiku"]').click();
+  await expect(
+    form.getByRole("button", { name: "Choose approval mode" }),
+  ).toContainText("Ask each time");
+  const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
+  await prompt.fill("Continue");
+  await prompt.press("Enter");
+  await expect.poll(() => submitted.length).toBe(1);
+  releasePrompt();
+  await expect(form).toHaveAttribute("aria-busy", "false");
+
+  // The agent accepts the same words again, this time into its running turn.
+  await page.route(
+    "**/api/tasks/thread-1/prompts",
+    (route) => route.fulfill({
+      json: {
+        threadId: "thread-1",
+        turnId: "turn-2",
+        userMessageId: "message-steer",
+        steered: true,
+        revision: 4,
+      },
+    }),
+    { times: 1 },
+  );
+  await prompt.fill("Continue");
+  const steerResponse = page.waitForResponse("**/api/tasks/thread-1/prompts");
+  await prompt.press("Enter");
+  await steerResponse;
+  await expect(form).toHaveAttribute("aria-busy", "false");
+
+  await emitSentModelPrompt(page);
+  await expect(
+    page.locator('[data-event-id="event-sent-model-prompt"]'),
+  ).toBeVisible();
+  await expect(picker).toBeEnabled();
+  await emitSentModelPrompt(page, {
+    id: "event-steer",
+    itemId: "message-steer",
+    revision: 4,
+    eventRevision: 3,
+    index: 1,
+  });
+  await expect(page.locator('[data-event-id="event-steer"]')).toBeVisible();
+  await expect(picker).toBeEnabled();
+  await expect(picker.locator(".task-model-name")).toHaveText("Haiku");
 });
 
 test("a Task read again after a reconnect lets the sent model go", { tag: "@server-changes" }, async ({

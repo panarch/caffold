@@ -1268,14 +1268,16 @@ Detail applies it when its revision is current or newer, leaves the
 conversation as it is, and keeps only the newest one while it waits for a
 readable bootstrap.
 
-A confirmed prompt that started a turn leaves the Composer's one-turn choices
-in place, with its turn options locked, until Detail holds Task metadata at or
-after the session revision the prompt response names. That revision recorded
-the turn's composer settings, so the Composer is shown them before the choices
-go and moves from what was sent straight to what the Task recorded. A stream
-bootstrap answers for those settings whatever revision it carries, because
-session revisions start again with the server. A response without a revision
-lets the choices go at once, and a steered prompt keeps them.
+When the exact message confirms a prompt that started a turn, Detail finishes
+the prompt request. Its private `layout/held-turn-choices.ts` tracks the
+minimum session revision for each Task awaiting settings. The Composer keeps
+its one-turn choices visible and locked until Detail gives it settings at or
+after the revision named by the prompt response, then releases those choices.
+If those settings arrived first, Detail delivers them and releases the choices
+as soon as the message is confirmed. A response without a revision releases
+the choices on the next settings delivery. A new stream bootstrap also
+satisfies an existing hold because session revisions start again with the
+server. Steering a running turn preserves its choices.
 
 Detail applies every Detail answer, whether a bootstrap, a notification
 snapshot, or an older cursor page, through one rule keyed on the answer's
