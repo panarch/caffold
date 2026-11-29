@@ -692,7 +692,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   releaseFork();
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${childThreadId}$`));
-  await expect(page.locator("caffold-task-detail-summary h2")).toHaveText(
+  await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText(
     "Fork of Long-running work",
   );
   await expect(page.locator("caffold-task-navigator .task-row-title")).toHaveText([

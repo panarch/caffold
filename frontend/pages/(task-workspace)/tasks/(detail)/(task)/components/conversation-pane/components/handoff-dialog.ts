@@ -102,6 +102,12 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
     return this.surfaces.scope(pull);
   }
 
+  retainFor(taskId: string | undefined) {
+    if (this.state.phase !== "closed" && this.state.source.taskId !== taskId) {
+      this.deactivate();
+    }
+  }
+
   deactivate() {
     this.generation += 1;
     this.options.value?.hidePopovers();
@@ -217,6 +223,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
         throw new Error(
           "The Task was created but could not be opened. Retry to open the same Task.",
         );
+      if (generation !== this.generation) return;
       this.options.value?.hidePopovers();
       this.transition({ phase: "closed" });
       this.dialog.value?.close("continued");
@@ -238,7 +245,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
   }
 
   private closed() {
-    if (this.state.phase === "creating") return;
+    if (this.dialog.value?.open || this.state.phase === "creating") return;
     this.options.value?.hidePopovers();
     this.transition({ phase: "closed" });
     if (this.opener?.isConnected) this.opener.focus();

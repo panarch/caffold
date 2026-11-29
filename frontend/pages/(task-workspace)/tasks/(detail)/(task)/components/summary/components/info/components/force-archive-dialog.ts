@@ -5,13 +5,9 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
 
 import styles from "./force-archive-dialog.css.js";
-
-export interface ForceArchiveConfirmation {
-  threadId: string;
-  worktreeId: string;
-}
 
 interface ForceArchiveTarget extends ForceArchiveConfirmation {
   title: string;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after, afterEach } from "node:test";
-import { installCustomElementUnitRegistry } from "../../../../../../tests/support/custom-element-unit.js";
-import { templateHtml } from "../../../../../../tests/support/lit-template.js";
+import { installCustomElementUnitRegistry } from "../../../../../../../../tests/support/custom-element-unit.js";
+import { templateHtml } from "../../../../../../../../tests/support/lit-template.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./broken-delete-dialog.js");
@@ -27,9 +27,9 @@ function dialogFixture() {
   }));
   owner.hints = new ActionHints(owner);
   owner.keyboard = new KeyboardContexts(owner);
-  owner.setContext({ threadId: "broken", title: "Broken Task", error: {
+  owner.task = { threadId: "broken", title: "Broken Task", error: {
     allowedActions: ["deleteTask"], worktreeId: "uuid", worktreePath: "/managed/uuid", worktreeMissing: false,
-  } });
+  } };
   globalThis.window = { location: { origin: "http://127.0.0.1" }, setTimeout, clearTimeout };
   return { owner, dialog };
 }
@@ -64,7 +64,7 @@ test("cancel and revoked confirmation have no mutation and invalidate the captur
   assert.equal(owner.target, null);
   owner.openTask();
   const generation = owner.generation;
-  owner.setContext({ threadId: "broken", error: { allowedActions: [] } });
+  owner.task = { threadId: "broken", error: { allowedActions: [] } };
   assert.equal(owner.phase, "idle");
   assert.equal(dialog.open, false);
   assert.ok(owner.generation > generation);
@@ -85,7 +85,7 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
   assert.equal(owner.phase, "deleting");
   assert.equal(dialog.open, true);
   assert.match(drawn(owner), />Deleting…<\/button>/);
-  owner.setContext({ threadId: "other", error: { allowedActions: ["deleteTask"], worktreeId: "other-uuid" } });
+  owner.task = { threadId: "other", error: { allowedActions: ["deleteTask"], worktreeId: "other-uuid" } };
   release();
   await request;
   assert.equal(owner.phase, "idle");

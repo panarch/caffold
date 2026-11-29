@@ -34,6 +34,8 @@ import "./conversation-pane/components/current-plan.js";
 import type { CaffoldTaskCurrentPlan } from "./conversation-pane/components/current-plan.js";
 import "./conversation-pane/components/follow-up-composer-dock.js";
 import type { CaffoldTaskFollowUpComposerDock } from "./conversation-pane/components/follow-up-composer-dock.js";
+import "./conversation-pane/components/handoff-dialog.js";
+import type { CaffoldTaskHandoffDialog } from "./conversation-pane/components/handoff-dialog.js";
 
 import styles from "./conversation-pane.css.js";
 
@@ -63,7 +65,6 @@ interface ConversationPaneSnapshot {
 
 export type ConversationPaneIntent =
   | Exclude<ConversationIntent, { type: "suggested-prompt" }>
-  | Extract<ComposerIntentDetail, { type: "handoff" }>
   | { type: "interrupt" }
   | {
       type: "submit";
@@ -79,6 +80,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
   private readonly transcript = new DrawnRef<CaffoldTaskConversation>(this);
   private readonly dock = new DrawnRef<CaffoldTaskFollowUpComposerDock>(this);
   private readonly plan = new DrawnRef<CaffoldTaskCurrentPlan>(this);
+  private readonly handoffDialog = new DrawnRef<CaffoldTaskHandoffDialog>(this);
 
   override render() {
     return html`<section class="task-conversation-pane" aria-label="Task conversation">
@@ -94,6 +96,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
       >
         <caffold-task-current-plan slot="current-plan" ${drawn(this.plan)}></caffold-task-current-plan>
       </caffold-task-follow-up-composer-dock>
+      <caffold-task-handoff-dialog ${drawn(this.handoffDialog)}></caffold-task-handoff-dialog>
     </section>`;
   }
 
@@ -122,6 +125,9 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
     } else {
       this.plan.value?.deactivate();
     }
+    this.handoffDialog.value?.retainFor(
+      active ? composer?.threadId : undefined,
+    );
     this.setComposer(composer);
     this.transcript.value?.setActive(active);
     if (transcript) this.transcript.value?.setSnapshot(transcript);
@@ -175,6 +181,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
 
   deactivate({ retainComposerDom = false } = {}) {
     this.pauseReading();
+    this.handoffDialog.value?.deactivate();
     this.dock.value?.deactivate({ retainComposerDom });
     this.plan.value?.deactivate();
   }
@@ -222,6 +229,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
     return mergeActionHintScopes(
       { mutationRoots: [this, this.renderRoot] },
       this.dock.value?.actionHintScope({ scopeId, clipRoots }),
+      this.handoffDialog.value?.actionHintScope(),
       this.transcript.value?.actionHintScope({
         scopeId: `${scopeId}:conversation`,
         clipRoots,
@@ -235,6 +243,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
 
   keyboardNavigationContexts(scopeId: string) {
     return mergeKeyboardNavigationContexts(
+      this.handoffDialog.value?.keyboardNavigationContexts() ?? [],
       this.dock.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.plan.value?.keyboardNavigationContexts() ?? [],
       this.transcript.value?.keyboardNavigationContexts() ?? [],
@@ -266,8 +275,23 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
 
   private composerIntent(event: CustomEvent<ComposerIntentDetail>) {
     event.stopPropagation();
-    if (!this.dock.value?.composerForEvent(event)) return;
-    if (event.detail.type === "handoff") this.request(event.detail);
+    const dock = this.dock.value;
+    const composer = dock?.composerForEvent(event);
+    if (!composer || !dock) return;
+    if (event.detail.type === "handoff") {
+      const { threadId, cwd, allowHandoff, provider } = composer.context;
+      if (!threadId || !allowHandoff || event.detail.provider === provider)
+        return;
+      void this.handoffDialog.value?.open(
+        {
+          taskId: threadId,
+          cwd,
+          managed: dock.workspaceAccess?.ownerTaskId === threadId,
+          targetProvider: event.detail.provider,
+        },
+        event.detail.opener,
+      );
+    }
     if (event.detail.type === "interrupt") this.request({ type: "interrupt" });
   }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { installCustomElementUnitRegistry } from "../../../../../../tests/support/custom-element-unit.js";
+import { installCustomElementUnitRegistry } from "../../../../../../../../tests/support/custom-element-unit.js";
 const registry = installCustomElementUnitRegistry();
 await import("./handoff-dialog.js");
 const dialog = registry.element("caffold-task-handoff-dialog").prototype;
@@ -78,7 +78,7 @@ test("retries adoption of the same created Task with its original options while 
   }
 });
 
-test("a response received after deactivation cannot adopt or submit the created Task", { timeout: 5000 }, async () => {
+test("a late handoff cannot adopt or submit the created Task after its source leaves the pane", { timeout: 5000 }, async () => {
   const previousFetch = globalThis.fetch;
   const previousWindow = globalThis.window;
   globalThis.window = { location: { origin: "http://localhost" }, setTimeout, clearTimeout, dispatchEvent() {} };
@@ -95,13 +95,16 @@ test("a response received after deactivation cannot adopt or submit the created 
     ready: true, created: null, createdOptions: null, generation: 1, isConnected: true, opener: null,
     options: { value: { submissionOptions: () => ({ provider: "codex" }), setContext() {}, hidePopovers() {} } },
     dialog: { value: { close() {} } },
+    deactivate() { dialog.deactivate.call(this); },
     transition(next) { dialog.transition.call(this, next); }, requestUpdate() {},
     dispatchEvent() { adopted += 1; },
   };
   try {
     const pending = dialog.start.call(owner);
     await Promise.race([started, pending.then(() => { throw new Error("Creation ended before calling fetch"); })]);
-    dialog.deactivate.call(owner);
+    dialog.retainFor.call(owner, "source");
+    assert.equal(owner.state.phase, "creating");
+    dialog.retainFor.call(owner, undefined);
     complete(new Response(JSON.stringify({ activeTask: { threadId: "created" }, prompt: "Preparation" }), { status: 200, headers: { "content-type": "application/json" } }));
     await pending;
     assert.equal(adopted, 0);

@@ -361,7 +361,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
   }
 
   private handleClose() {
-    if (this.state.phase === "forking") {
+    if (this.dialog.value?.open || this.state.phase === "forking") {
       return;
     }
     this.generation += 1;

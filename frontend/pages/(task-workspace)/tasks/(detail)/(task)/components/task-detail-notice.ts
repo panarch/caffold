@@ -12,7 +12,10 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
+import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#components/loading-text.js";
+import "./task-detail-notice/components/broken-delete-dialog.js";
+import type { CaffoldBrokenTaskDeleteDialog } from "./task-detail-notice/components/broken-delete-dialog.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./task-detail-notice.css.js";
@@ -22,7 +25,9 @@ type Domain = "git" | "github";
 interface LoadErrorNotice {
   kind: "load-error";
   domain: Domain | null;
-  error: Pick<TaskResponseError, "code" | "message" | "allowedActions">;
+  threadId: string;
+  title: string | undefined;
+  error: TaskResponseError;
   hasMissingSection: boolean;
   archiving: boolean;
   archiveError: string | undefined;
@@ -40,8 +45,9 @@ const ACTION_LABELS = {
   "retry-task-detail": "Retry",
 } as const;
 
+type RecoveryAction = keyof typeof ACTION_LABELS;
 export interface TaskDetailNoticeIntent {
-  type: keyof typeof ACTION_LABELS;
+  type: Exclude<RecoveryAction, "delete-broken-task">;
 }
 
 /** What Task Detail shows while the selected Task cannot be read. */
@@ -56,14 +62,40 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
   accessor snapshot: TaskDetailNoticeSnapshot | null = null;
 
   private readonly hints = new ActionHints(this, { clipRoots: () => [this] });
+  private readonly deleteDialog = new DrawnRef<CaffoldBrokenTaskDeleteDialog>(
+    this,
+  );
 
   actionHintScope(pull: ActionHintPull = {}) {
     return this.hints.scope(pull);
   }
 
+  keyboardNavigationContexts() {
+    return this.deleteDialog.value?.keyboardNavigationContexts() ?? [];
+  }
+
+  deactivate() {
+    this.deleteDialog.value?.reset();
+  }
+
   override render() {
     const notice = this.snapshot;
     if (!notice) return nothing;
+    const action = notice.kind === "load-error" ? recoveryAction(notice) : null;
+    return html`${this.message(notice, action)}${
+      action === "delete-broken-task"
+        ? html`<caffold-broken-task-delete-dialog
+          ${drawn(this.deleteDialog)}
+          .task=${notice}
+        ></caffold-broken-task-delete-dialog>`
+        : nothing
+    }`;
+  }
+
+  private message(
+    notice: TaskDetailNoticeSnapshot,
+    action: RecoveryAction | null,
+  ) {
     if (notice.kind === "select-task") {
       return html`<p class="surface-message task-detail-state-message">Select a task.</p>`;
     }
@@ -79,7 +111,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
                 "Task details are temporarily unavailable.")
               : html`<caffold-loading-text>Loading Task context...</caffold-loading-text>`
           }</p>
-          ${failed ? this.errorAction(notice) : nothing}
+          ${failed && action ? this.errorAction(notice, action) : nothing}
         </div>
       </section>`;
     }
@@ -93,13 +125,11 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
     return html`<section class="task-detail-load-error" role="alert">
       <p>${heading}</p>
       <p class="task-detail-error-message">${error.message}</p>
-      ${this.errorAction(notice)}
+      ${action ? this.errorAction(notice, action) : nothing}
     </section>`;
   }
 
-  private errorAction(notice: LoadErrorNotice) {
-    const type = recoveryAction(notice);
-    if (!type) return nothing;
+  private errorAction(notice: LoadErrorNotice, type: RecoveryAction) {
     const label = ACTION_LABELS[type];
     const archive = type === "archive";
     const busy = archive && notice.archiving;
@@ -115,7 +145,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
       class="task-secondary-button"
       data-task-action=${type}
       ?disabled=${busy}
-      @click=${() => this.requestAction(type)}
+      @click=${(event: MouseEvent) => this.requestAction(type, event)}
     >${busy ? "Archiving..." : label}</button>`;
     // Keep focus on the same action. A different action gets its own button.
     return html`${keyed(type, button)}${
@@ -125,7 +155,13 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
     }`;
   }
 
-  private requestAction(type: TaskDetailNoticeIntent["type"]) {
+  private requestAction(type: RecoveryAction, event: MouseEvent) {
+    if (type === "delete-broken-task") {
+      // Give the native modal its return target for pointer and keyboard activation.
+      (event.currentTarget as HTMLButtonElement).focus({ preventScroll: true });
+      this.deleteDialog.value?.openTask();
+      return;
+    }
     this.dispatchEvent(
       new CustomEvent<TaskDetailNoticeIntent>(
         "caffold:task-detail-notice-intent",
@@ -144,7 +180,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
 function recoveryAction({
   error,
   hasMissingSection,
-}: LoadErrorNotice): TaskDetailNoticeIntent["type"] | null {
+}: LoadErrorNotice): RecoveryAction | null {
   const actions = error.allowedActions;
   if (actions?.includes("archiveTask")) return "archive";
   if (

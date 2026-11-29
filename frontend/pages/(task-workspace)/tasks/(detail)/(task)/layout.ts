@@ -23,7 +23,6 @@ import {
   taskResponseError,
   unpinTask,
 } from "#app/api.js";
-import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { routeDomain } from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -50,7 +49,6 @@ import {
   promptSubmissionState,
   TASK_TRANSPORT_STATE,
   type TaskTransportState,
-  taskThreadStatusType,
 } from "../../runtime-state.js";
 import { cleanLogicalPath } from "../../task-format.js";
 import {
@@ -58,8 +56,6 @@ import {
   taskRepositoryPath,
   taskThreadId,
 } from "../../task-list-model.js";
-import "./components/broken-delete-dialog.js";
-import type { CaffoldBrokenTaskDeleteDialog } from "./components/broken-delete-dialog.js";
 import "./components/conversation-pane.js";
 import type {
   CaffoldTaskConversationPane,
@@ -67,17 +63,8 @@ import type {
   ConversationUpdateKind,
   FollowUpComposerState,
 } from "./components/conversation-pane.js";
-import "./components/handoff-dialog.js";
-import type { CaffoldTaskHandoffDialog } from "./components/handoff-dialog.js";
 import "./components/task-detail-notice.js";
-import type {
-  CaffoldTaskDetailNotice,
-  TaskDetailNoticeIntent,
-  TaskDetailNoticeSnapshot,
-} from "./components/task-detail-notice.js";
-import "./components/task-fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import type { ServerPaths } from "../../components/directory-path.js";
 import type {
   BrokenTaskDeleteIntent,
   TaskDetailIntent,
@@ -86,15 +73,14 @@ import { TASK_DETAIL_INTENT_EVENT } from "../task-detail-intent-event.js";
 import type { TaskDetailTransportChangeDetail } from "../task-detail-transport-change-event.js";
 import { TASK_DETAIL_TRANSPORT_CHANGE_EVENT } from "../task-detail-transport-change-event.js";
 import type {
-  CaffoldTaskForkDialog,
-  TaskForkFailedDetail,
-} from "./components/task-fork-dialog.js";
-import "./components/force-archive-dialog.js";
-import type {
-  CaffoldTaskForceArchiveDialog,
-  ForceArchiveConfirmation,
-} from "./components/force-archive-dialog.js";
-import { TaskArchive } from "./layout/archive.js";
+  CaffoldTaskDetailNotice,
+  TaskDetailNoticeIntent,
+  TaskDetailNoticeSnapshot,
+} from "./components/task-detail-notice.js";
+import {
+  type ForceArchiveConfirmation,
+  TaskArchive,
+} from "./layout/archive.js";
 import {
   projectionRevision,
   TaskConversations,
@@ -119,6 +105,8 @@ const ARCHIVING = "Unavailable while the Task is archiving.";
 // The surface of the open Task that Detail shows.
 type TaskDetailView = "conversation" | "review" | "git" | "github" | "terminal";
 
+export type { ForceArchiveConfirmation } from "./layout/archive.js";
+
 type TaskPanePresentation =
   | "pane"
   | "waiting"
@@ -141,7 +129,7 @@ interface ActionState {
 
 // What the Task screen tells its owner about the open Task: the Task once
 // read, its live connection, whether it is absent, where it works, and its
-// Archive, Fork, and pin requests.
+// Archive and pin requests.
 export interface TaskSubjectSnapshot {
   workspaceAccess?: TaskDetail["workspaceAccess"];
   task: Task | null;
@@ -258,12 +246,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly conversationPane = new DrawnRef<CaffoldTaskConversationPane>(
     this,
   );
-  private readonly handoffDialog = new DrawnRef<CaffoldTaskHandoffDialog>(this);
-  private readonly forkDialog = new DrawnRef<CaffoldTaskForkDialog>(this);
-  private readonly brokenDeleteDialog =
-    new DrawnRef<CaffoldBrokenTaskDeleteDialog>(this);
-  private readonly forceArchiveDialog =
-    new DrawnRef<CaffoldTaskForceArchiveDialog>(this);
   private readonly absenceNotice = new DrawnRef<CaffoldTaskAbsence>(this);
   private readonly detailNotice = new DrawnRef<CaffoldTaskDetailNotice>(this);
 
@@ -384,6 +366,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   deactivate({ retainComposerDom = false } = {}) {
     this.endTaskRequests();
+    this.detailNotice.value?.deactivate();
     this.restoreActionToken += 1;
     this.restoreStateValue = { loading: false, error: null };
     this.detailSession.deactivate();
@@ -392,10 +375,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   // Ends the open Task's requests, including older history and Task actions.
   private endTaskRequests() {
-    this.handoffDialog.value?.deactivate();
-    this.forkDialog.value?.deactivate();
-    this.brokenDeleteDialog.value?.reset();
-    this.forceArchiveDialog.value?.reset();
     this.history.deactivate();
     this.turnInterrupt.leave();
     this.archive.leave();
@@ -451,11 +430,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (this.shownView !== "conversation" || !pane) {
       return own;
     }
-    return mergeActionHintScopes(
-      own,
-      this.handoffDialog.value?.actionHintScope(),
-      pane.actionHintScope(scopeId, this),
-    );
+    return mergeActionHintScopes(own, pane.actionHintScope(scopeId, this));
   }
 
   scrollSurfaceScope() {
@@ -474,24 +449,19 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const deletionContexts = mergeKeyboardNavigationContexts(
-      this.brokenDeleteDialog.value?.keyboardNavigationContexts() ?? [],
-      this.forceArchiveDialog.value?.keyboardNavigationContexts() ?? [],
-      this.handoffDialog.value?.keyboardNavigationContexts() ?? [],
-      this.forkDialog.value?.keyboardNavigationContexts() ?? [],
-    );
+    const notice = this.detailNotice.value;
+    if (notice) return notice.keyboardNavigationContexts();
     if (
       this.hidden ||
       this.shownView !== "conversation" ||
       !this.selectedThreadId
     ) {
-      return deletionContexts;
+      return [];
     }
-    return mergeKeyboardNavigationContexts(
-      deletionContexts,
+    return (
       this.conversationPane.value?.keyboardNavigationContexts(
         `task:${this.selectedThreadId}`,
-      ) ?? [],
+      ) ?? []
     );
   }
 
@@ -824,7 +794,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   // Any request about the open Task that finds it archived or missing says so
   // for the whole conversation, through the conversation session.
-  private reportTaskAbsence(threadId: string, error: unknown) {
+  reportTaskAbsence(threadId: string, error: unknown) {
     const absence = taskAbsence(error);
     if (absence) {
       this.detailSession.subjectGone(threadId, absence);
@@ -985,26 +955,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.conversationPane.value?.setComposer(this.followUpComposerState());
   }
 
-  openForceArchiveConfirmation(opener?: Element | null) {
-    const target = this.archive.targetFor(this.selectedThreadId);
-    if (!target) return;
-    this.forceArchiveDialog.value?.openTask(
-      {
-        ...target,
-        title:
-          this.metadata.current?.task?.title ||
-          this.managedTask?.title ||
-          target.threadId,
-      },
-      opener,
-    );
-  }
-
-  private forceArchiveConfirmed(event: CustomEvent<ForceArchiveConfirmation>) {
-    event.stopPropagation();
-    void this.archiveSelectedTask(event.detail);
-  }
-
   async archiveSelectedTask(confirmation?: ForceArchiveConfirmation) {
     const request = this.archive.start(this.selectedThreadId, confirmation);
     if (!request) return;
@@ -1037,64 +987,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
         composed: true,
         detail: { type: "task-archived", task },
       }),
-    );
-  }
-
-  // Opens the fork dialog for an idle Task whose agent can fork, starting in
-  // the folder New Task would start in from this Task. A linked worktree is
-  // the Task's own; its repository's checkout is not.
-  openForkDialog(opener: Element | null | undefined, server: ServerPaths) {
-    const task = this.metadata.current?.task ?? null;
-    if (
-      !this.selectedThreadId ||
-      this.archive.loading ||
-      !["codex", "claude", "grok", "copilot"].includes(
-        this.metadata.current?.provider ?? "",
-      ) ||
-      taskThreadStatusType(task) !== "idle" ||
-      isTaskTransportStale(this.detailSession.state)
-    ) {
-      return;
-    }
-    this.forkDialog.value?.open(
-      {
-        taskId: this.selectedThreadId,
-        folder: this.newTaskContextPath(),
-        worktree: Boolean(task?.worktree?.linked),
-        server,
-      },
-      opener,
-    );
-  }
-
-  // A fork that failed because its Task is gone shows that instead.
-  private forkFailed(event: CustomEvent<TaskForkFailedDetail>) {
-    event.stopPropagation();
-    const { taskId, error } = event.detail;
-    if (
-      taskId === this.selectedThreadId &&
-      this.reportTaskAbsence(taskId, error)
-    ) {
-      this.forkDialog.value?.deactivate();
-    }
-  }
-
-  private openHandoff(provider: string, opener?: HTMLElement | null) {
-    const taskId = this.selectedThreadId;
-    if (
-      !taskId ||
-      !this.handoffAvailable() ||
-      provider === this.metadata.current?.provider
-    )
-      return;
-    void this.handoffDialog.value?.open(
-      {
-        taskId,
-        cwd: this.activeCwdPath(),
-        managed: this.metadata.current?.workspaceAccess?.ownerTaskId === taskId,
-        targetProvider: provider,
-      },
-      opener,
     );
   }
 
@@ -1206,14 +1098,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private draw() {
     this.requestUpdate();
     this.performUpdate();
-    this.brokenDeleteDialog.value?.setContext({
-      threadId: this.selectedThreadId,
-      title:
-        taskThreadId(this.managedTask) === this.selectedThreadId
-          ? this.managedTask?.title
-          : this.metadata.current?.task?.title,
-      error: this.detailLoadError,
-    });
     const absence = this.detailSession.absence;
     if (absence) {
       this.absenceNotice.value?.setSnapshot({
@@ -1271,11 +1155,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   setManagedTask(task: { threadId: string; title?: string } | null) {
     this.managedTask = task;
-    this.brokenDeleteDialog.value?.setContext({
-      threadId: this.selectedThreadId,
-      title: task?.title,
-      error: this.detailLoadError,
-    });
+    this.requestUpdate();
   }
 
   private readonly composerSubmissionState = (threadId: string) => {
@@ -1432,19 +1312,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       <caffold-loading-text ?hidden=${!this.waitsForConversation()}
         >Loading conversation…</caffold-loading-text
       >
-      <caffold-task-force-archive-dialog
-        ${drawn(this.forceArchiveDialog)}
-        @caffold:task-force-archive-confirmed=${this.forceArchiveConfirmed}
-      ></caffold-task-force-archive-dialog>
-      <caffold-task-handoff-dialog ${drawn(this.handoffDialog)}></caffold-task-handoff-dialog>
-      <caffold-task-fork-dialog
-        ${drawn(this.forkDialog)}
-        @caffold:task-fork-failed=${this.forkFailed}
-      ></caffold-task-fork-dialog>
-      <caffold-broken-task-delete-dialog
-        ${drawn(this.brokenDeleteDialog)}
-        @caffold:task-detail-intent=${this.brokenDeleteIntent}
-      ></caffold-broken-task-delete-dialog>
     `;
   }
 
@@ -1464,6 +1331,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
       const archive = this.archive.snapshot;
       return {
         kind: "load-error",
+        threadId: this.selectedThreadId,
+        title:
+          taskThreadId(this.managedTask) === this.selectedThreadId
+            ? this.managedTask?.title
+            : this.metadata.current?.task?.title,
         domain,
         error,
         hasMissingSection: Boolean(this.missingSectionId),
@@ -1488,6 +1360,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         return html`<caffold-task-detail-notice
           ${drawn(this.detailNotice)}
           .snapshot=${this.presentation}
+          @caffold:task-detail-intent=${this.brokenDeleteIntent}
           @caffold:task-detail-notice-intent=${this.noticeIntent}
         ></caffold-task-detail-notice>`;
     }
@@ -1501,9 +1374,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
         break;
       case "reconnect-section":
         this.openSectionRecovery();
-        break;
-      case "delete-broken-task":
-        this.brokenDeleteDialog.value?.openTask();
         break;
       case "retry-task-detail":
         void this.loadSelectedTask();
@@ -1550,9 +1420,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
           intent.resolve,
         ).catch((error) => intent.resolve({ status: "rejected", error }));
         break;
-      case "handoff":
-        this.openHandoff(intent.provider, intent.opener);
-        break;
       case "interrupt":
         this.promptSubmissions.stopUpload(this.selectedThreadId);
         void this.interruptSelectedTask();
@@ -1565,6 +1432,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
     event.stopPropagation();
+    if (event.detail.threadId !== this.selectedThreadId) return;
     this.detailLoadError = event.detail.error as TaskResponseError;
     this.loading = false;
     this.draw();

@@ -67,7 +67,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   const failed = drawn(owner);
   assert.match(failed, /task-detail-placeholder"><caffold-task-detail-notice /);
   assert.deepEqual(owner.presentation, {
-    kind: "load-error", domain: null, error: owner.detailLoadError,
+    kind: "load-error", threadId: "thread-b", title: undefined, domain: null, error: owner.detailLoadError,
     hasMissingSection: false, archiving: false, archiveError: undefined,
   });
 
@@ -98,7 +98,6 @@ test("offers the visible pane or its covering notice to Action Hints", () => {
     presentation: "pane",
     absenceNotice: { value: undefined },
     detailNotice: { value: undefined },
-    handoffDialog: { value: undefined },
     conversationPane: { value: {
       actionHintScope(id, parent) {
         assert.equal(id, "task:thread-a");
@@ -120,24 +119,19 @@ test("offers the visible pane or its covering notice to Action Hints", () => {
   assert.deepEqual(owner.actionHintScope().targets.map(({ id }) => id), ["task:thread-a:absence"]);
 });
 
-test("merges Task dialog keyboard contexts with the visible conversation pane", () => {
+test("the covering notice supplies its modal context and the visible conversation supplies its own", () => {
   const owner = screen({
-    brokenDeleteDialog: { value: undefined },
-    forceArchiveDialog: { value: { keyboardNavigationContexts: () => [{ id: "force-archive" }] } },
-    handoffDialog: { value: { keyboardNavigationContexts: () => [{ id: "handoff" }] } },
-    forkDialog: { value: { keyboardNavigationContexts: () => [{ id: "task-fork" }] } },
+    detailNotice: { value: { keyboardNavigationContexts: () => [{ id: "broken-delete" }] } },
     conversationPane: { value: { keyboardNavigationContexts(scopeId) {
       assert.equal(scopeId, "task:thread-a");
       return [{ id: "pane" }];
     } } },
   });
-  assert.deepEqual(owner.keyboardNavigationContexts(), [
-    { id: "force-archive" }, { id: "handoff" }, { id: "task-fork" }, { id: "pane" },
-  ]);
+  assert.deepEqual(owner.keyboardNavigationContexts(), [{ id: "broken-delete" }]);
+  owner.detailNotice.value = undefined;
+  assert.deepEqual(owner.keyboardNavigationContexts(), [{ id: "pane" }]);
   owner.reviewView = "review";
-  assert.deepEqual(owner.keyboardNavigationContexts(), [
-    { id: "force-archive" }, { id: "handoff" }, { id: "task-fork" },
-  ]);
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
 });
 
 test("one phrase covers an opening conversation until its Task details and history are read", () => {

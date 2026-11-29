@@ -18,6 +18,7 @@ test("reads Current Plan from the visible Task even without a follow-up input", 
   const owner = {
     performUpdate() {},
     dock: {},
+    handoffDialog: {},
     plan: { value: {
       setContext(context) { contexts.push(context); },
       deactivate() { contexts.push(null); },
@@ -53,6 +54,7 @@ test("combines actions from the dock, transcript, and plan within the pane", () 
   const parent = {};
   const owner = {
     dock: { value: contribution("input", dockRoot) },
+    handoffDialog: { value: undefined },
     transcript: { value: contribution("message", {}) },
     plan: { value: contribution("plan", {}) },
   };
@@ -66,18 +68,19 @@ test("combines actions from the dock, transcript, and plan within the pane", () 
   assert.deepEqual(pane.actionHintScope.call(owner, "task:a", parent).targets.map(({ id }) => id), ["message", "plan"]);
 });
 
-test("offers each child's keyboard contexts in input, plan, transcript order", () => {
+test("offers the handoff modal and its input, plan, and transcript contexts", () => {
   const owner = {
     dock: { value: { keyboardNavigationContexts(scopeId) {
       assert.equal(scopeId, "task:a");
       return [{ id: "input" }];
     } } },
+    handoffDialog: { value: { keyboardNavigationContexts: () => [{ id: "handoff" }] } },
     plan: { value: { keyboardNavigationContexts: () => [{ id: "plan" }] } },
     transcript: { value: { keyboardNavigationContexts: () => [{ id: "message" }] } },
   };
-  assert.deepEqual(pane.keyboardNavigationContexts.call(owner, "task:a"), [{ id: "input" }, { id: "plan" }, { id: "message" }]);
+  assert.deepEqual(pane.keyboardNavigationContexts.call(owner, "task:a"), [{ id: "handoff" }, { id: "input" }, { id: "plan" }, { id: "message" }]);
   owner.plan.value = undefined;
-  assert.deepEqual(pane.keyboardNavigationContexts.call(owner, "task:a"), [{ id: "input" }, { id: "message" }]);
+  assert.deepEqual(pane.keyboardNavigationContexts.call(owner, "task:a"), [{ id: "handoff" }, { id: "input" }, { id: "message" }]);
 });
 
 test("only the mounted input can submit for its Task", () => {

@@ -2086,7 +2086,7 @@ test("switching Tasks during a foreground store check still recovers the Task li
   const row = (task) => page.locator(
     `caffold-active-task-list .task-row[data-thread-id="${task.threadId}"]`,
   );
-  const heading = page.locator("caffold-task-detail-summary h2");
+  const heading = page.locator("caffold-task-detail-summary .task-detail-heading > h2");
   await page.goto(`/tasks/${a.threadId}`);
   await expect(heading).toHaveText(a.title);
   await expect.poll(listSubscriptions).toBe(1);

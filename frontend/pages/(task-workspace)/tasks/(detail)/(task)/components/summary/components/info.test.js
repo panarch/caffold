@@ -204,12 +204,16 @@ test("reads where the Task works as one line, and its paths as New Task reads a 
   assert.deepEqual(outsideRoot.paths, [["path", "Path", "/Volumes/work/notes"]]);
 });
 
-test("folds its paths when the popover closes or another Task takes its place", () => {
+test("folds paths on popover close and dismisses Task Info dialogs when the Task changes", () => {
+  let forkDismissals = 0;
+  let archiveDismissals = 0;
   const host = owner(info, {
     snapshot: taskInfoSnapshot({ task: canonical(), canonicalTaskAvailable: true }),
     pathsOpen: true,
     infoPopover: { value: null },
     infoButton: { value: null },
+    forkDialog: { value: { deactivate() { forkDismissals += 1; } } },
+    forceArchiveDialog: { value: { reset() { archiveDismissals += 1; } } },
     actions: { value: { setPopoverOpen() {} } },
   });
   info.handleBeforeToggle.call(host, {
@@ -222,6 +226,8 @@ test("folds its paths when the popover closes or another Task takes its place", 
     newState: "closed",
   });
   assert.equal(host.pathsOpen, false);
+  assert.equal(forkDismissals, 0);
+  assert.equal(archiveDismissals, 0);
 
   host.pathsOpen = true;
   const previous = host.snapshot;
@@ -231,6 +237,8 @@ test("folds its paths when the popover closes or another Task takes its place", 
   });
   info.willUpdate.call(host, new Map([["snapshot", previous]]));
   assert.equal(host.pathsOpen, false);
+  assert.equal(forkDismissals, 1);
+  assert.equal(archiveDismissals, 1);
 });
 
 function drawnActions(snapshot, languageServers = {}) {
@@ -323,7 +331,7 @@ test("offers Discard changes and archive under Archive when Task Detail offers i
   const error = new Error("managed worktree has uncommitted changes: /tmp/worktree");
   const under = drawnActions({
     task: { threadId: "thread-a", threadStatus: IDLE },
-    archiveState: { loading: false, error, forceOffered: true },
+    archiveState: { loading: false, error, forceTarget: { threadId: "thread-a", worktreeId: "tree", path: "/tmp/worktree" } },
   }).under("archive");
   assert.match(
     under,

@@ -1799,16 +1799,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/finished-runs.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js" => {
@@ -1835,40 +1835,40 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/force-archive-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/force-archive-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/force-archive-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/force-archive-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css.js" => {
@@ -2987,8 +2987,10 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",
             "pages/(task-workspace)/tasks/(detail)/components/git-menu.css",
             "pages/(task-workspace)/layout.css",
@@ -3183,7 +3185,10 @@ mod tests {
         for path in [
             "pages/components/update-result-dialog.js",
             "pages/(task-workspace)/components/update-task-dialog.js",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.js",
             "pages/(task-workspace)/components/language-server-install-dialog.js",
         ] {
             let dialog = get(path).expect("update dialog js asset");

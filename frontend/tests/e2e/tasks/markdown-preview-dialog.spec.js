@@ -213,7 +213,7 @@ test("dismisses the old preview before the next Task's detail arrives", { tag: [
   await expect(dialog).not.toHaveAttribute("open", "");
 
   await emitTaskDetailBootstrap(page, { ...scenario.detailResponse({ task: nextTask, events: [] }), threadId });
-  await expect(page.locator("caffold-task-detail-summary h2")).toHaveText("Second conversation");
+  await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText("Second conversation");
   await expect(dialog).not.toHaveAttribute("open", "");
   expect(scenario.pageErrors).toEqual([]);
 });

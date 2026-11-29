@@ -631,7 +631,7 @@ test("keeps the task info leaf and popover stable across canonical sync", { tag:
     summaryDetail(activeTask, 2),
     "summary-state-update",
   );
-  await expect(summary.locator("h2")).toHaveText("Canonical summary update");
+  await expect(summary.locator(".task-detail-heading > h2")).toHaveText("Canonical summary update");
   await expect(
     taskDetailsPopover.locator('[data-task-info-field="title"]'),
   ).toHaveText("Canonical summary update");
@@ -917,7 +917,7 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${childThreadId}$`));
   await expect(dialog).toBeHidden();
-  await expect(page.locator("caffold-task-detail-summary h2")).toHaveText(
+  await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText(
     "Fork of Source task",
   );
   await expect(
@@ -1471,6 +1471,51 @@ test("keeps the source selected and shows a fork failure in the dialog", { tag: 
   await expect(dialog).toBeHidden();
 });
 
+test("cancels Fork from the Review header by keyboard and returns focus to Task details", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  const task = {
+    ...summaryTask("fork_from_review", "Source in Review", "repo-fork-review", 100),
+    worktree: null,
+  };
+  await installSummaryFixture(page, [task]);
+  await installFolders(page, { "repo-fork-review": [] });
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const review = page.locator("caffold-task-review");
+  await expect(review).toBeVisible();
+
+  const dialog = await openForkDialog(page);
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  await cancel.focus();
+  await page.keyboard.press("f");
+  const cancelHint = dialog.locator("caffold-action-hint-dialog > dialog:modal")
+    .getByRole("button", { name: / — Cancel$/ });
+  await expect(cancelHint).toBeVisible();
+  const code = await cancelHint.getAttribute("data-action-hint-code");
+  await page.keyboard.type(code.toLowerCase());
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Task details/ })).toBeFocused();
+  await expect(review).toBeVisible();
+});
+
+test("shows a missing source reported by Fork in place of the Task", { tag: "@server-steady" }, async ({ page }) => {
+  const task = summaryTask("gone_fork_source", "Missing fork source", "repo-fork-missing", 100);
+  await installSummaryFixture(page, [task]);
+  await installFolders(page, { "repo-fork-missing": [] });
+  await page.route(`**/api/tasks/${task.threadId}/fork`, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "task_not_found", message: "Source Task is gone." } },
+    }),
+  );
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const dialog = await openForkDialog(page);
+  await dialog.getByRole("button", { name: "Fork task", exact: true }).click();
+  await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
+  await expect(dialog).toBeHidden();
+});
+
 test("uses light-dismiss review popovers and preserves them across same-Task sync", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -1550,7 +1595,7 @@ test("uses light-dismiss review popovers and preserves them across same-Task syn
     summaryDetail(renamedTask, 2),
     "review-popover-update",
   );
-  await expect(summary.locator("h2")).toHaveText(
+  await expect(summary.locator(".task-detail-heading > h2")).toHaveText(
     "Canonical review popover update",
   );
   await expect(gitPopover).toBeVisible();
@@ -1762,7 +1807,7 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
     "unrelated-summary-update",
   );
   await expect(
-    page.locator("caffold-task-detail-summary h2"),
+    page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("Renamed stable info spinner");
   await page.evaluate((threadId) => {
     const source = window.__taskSummaryEventSources.find((candidate) =>

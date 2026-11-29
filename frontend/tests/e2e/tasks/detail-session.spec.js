@@ -659,7 +659,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
   // in: the summary heading, the conversation, the prompt, and two messages.
   const regions = () =>
     elementHandles(tasksPage, [
-      "caffold-task-detail-summary h2",
+      "caffold-task-detail-summary .task-detail-heading > h2",
       ".task-conversation-scroll",
       'caffold-task-detail .task-follow-up-form textarea[name="prompt"]',
       '.task-message[data-event-id="event-live-render-boundary"], .task-assistant-message[data-event-id="event-live-render-boundary"]',
@@ -1079,7 +1079,7 @@ test("keeps the managed header and Archive escape hatch when canonical Detail di
     );
   }
   await expect(
-    page.locator("caffold-task-detail-summary h2"),
+    page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("New task");
   await expect(
     page.getByRole("button", { name: "Task details, unavailable" }),
@@ -1134,7 +1134,7 @@ test("keeps the managed header and Archive escape hatch when canonical Detail di
     page.locator(".task-detail-error-message"),
   ).toHaveText("Codex app-server is unavailable");
   await expect(
-    page.locator("caffold-task-detail-summary h2"),
+    page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("New task");
   await expect(page.locator(".task-detail")).toHaveCount(1);
   await expect(page.locator(".task-detail")).toBeHidden();

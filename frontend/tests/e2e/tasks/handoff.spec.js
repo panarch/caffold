@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, popoverActionHintDialog } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { taskDetailFixture } from "../support/task-api-fixture.js";
 import {
   AGENT_MODELS_FIXTURE, activeTaskProjection, canonicalTaskState, captureReviewScreenshot,
   createdTaskResponse, emitTaskDetailBootstrap, installEventSourceMock, mockAgentModels,
@@ -188,6 +189,44 @@ for (const managed of [true, false]) {
     }
   });
 }
+
+test("leaving Conversation for Review closes Handoff and keeps the source draft", { tag: "@server-steady" }, async ({ page }) => {
+  const detail = taskDetailFixture();
+  detail.threadId = detail.task.id = detail.task.threadId = "handoff-leave-pane";
+  detail.provider = "claude";
+  detail.workspaceAccess = { mode: "readWrite" };
+  await installEventSourceMock(page, { autoOpen: true });
+  await page.route(/\/api\/agent\/models(?:\?|$)/, route => route.fulfill({ json: {
+    models: [
+      AGENT_MODELS_FIXTURE.models[0],
+      { provider: "claude", model: "claude-model", displayName: "Claude model", isDefault: true, efforts: [], speeds: [] },
+    ],
+    unavailable: [],
+  } }));
+  await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: activeTaskProjection([detail.task]) }));
+  await page.route("**/api/tasks/handoff-leave-pane", route => route.fulfill({ json: detail }));
+
+  await page.goto("/tasks/handoff-leave-pane");
+  await emitTaskDetailBootstrap(page, detail);
+  const composer = page.locator(".task-follow-up-form");
+  const draft = composer.getByRole("textbox", { name: "Follow-up prompt" });
+  await draft.fill("Keep the source draft");
+  await composer.getByRole("button", { name: /^Choose model/ }).click();
+  await composer.getByRole("button", { name: "Codex", exact: true }).click();
+  await composer.getByRole("button", { name: "Continue with Codex", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Continue with another agent" });
+  await expect(dialog).toBeVisible();
+
+  await page.evaluate(() => {
+    history.pushState({}, "", "/tasks/handoff-leave-pane/review");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.locator("caffold-task-review")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  await expect(draft).toHaveValue("Keep the source draft");
+  await expect(dialog).toBeHidden();
+});
 
 for (const unavailable of [true, false]) {
   test(`keeps the existing model-picker lock for ${unavailable ? "unavailable workspaces" : "active ordinary Tasks"}`, { tag: "@server-steady" }, async ({ page }) => {

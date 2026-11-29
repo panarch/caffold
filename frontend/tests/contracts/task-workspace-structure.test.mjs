@@ -269,7 +269,11 @@ test("registered dialog contexts stay owned and compose through public providers
     "pages/(task-workspace)/tasks/(detail)/(github)/layout.ts",
   );
 
-  for (const source of [appShell, workspace, tasks, section, task, github]) {
+  const taskComponents = "pages/(task-workspace)/tasks/(detail)/(task)/components";
+  const info = readFrontend(`${taskComponents}/summary/components/info.ts`);
+  const pane = readFrontend(`${taskComponents}/conversation-pane.ts`);
+
+  for (const source of [appShell, workspace, tasks, section, info, pane, github]) {
     assert.match(source, /mergeKeyboardNavigationContexts\(/);
   }
   assert.match(appShell, /this\.updateDialog\.value\?\.keyboardNavigationContexts/);
@@ -304,6 +308,10 @@ test("registered product dialogs retain one context-local keyboard presentation"
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.ts",
     "pages/(task-workspace)/tasks/components/image-preview-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.ts",
@@ -503,7 +511,7 @@ test("Task Info keeps action presentation in its private leaf", () => {
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.ts",
   );
 
-  assert.match(info, /import "\.\/info\/components\/actions\.js"/);
+  assert.match(info, /(?:import|from) "\.\/info\/components\/actions\.js"/);
   assert.match(info, /<caffold-task-detail-info-actions\b/);
   assert.match(info, /caffold:task-detail-info-action-intent/);
   assert.doesNotMatch(info, /data-task-info-action|forkDisabledReason/);

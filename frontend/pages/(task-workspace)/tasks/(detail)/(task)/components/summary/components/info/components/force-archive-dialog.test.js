@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { installCustomElementUnitRegistry } from "../../../../../../tests/support/custom-element-unit.js";
+import { installCustomElementUnitRegistry } from "../../../../../../../../../../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./force-archive-dialog.js");

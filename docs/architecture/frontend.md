@@ -1159,9 +1159,9 @@ that destination.
 
 Task Detail's private `layout/archive.ts` moves between `idle`, `archiving`,
 and `forceOffered`. An archive refusal that names both `forceArchive` and a
-worktree ID makes that target available in the Task details popover. The native
-`force-archive-dialog` captures the Task and worktree IDs. Cancel and Escape
-return focus to the Task details button and keep the offer available. On
+worktree ID makes that target available in the Task details popover. Task Info
+opens its native `force-archive-dialog` with the offered Task and worktree IDs.
+Cancel and Escape keep the offer available. On
 confirmation the archive owner checks both IDs against the current offer before
 Task Detail sends the forced request. An ordinary retry clears the offer.
 Leaving the Task releases the old focus target, closes the confirmation, and
@@ -1173,18 +1173,17 @@ notice already stands there. The Composer uses the same reason for Send and its
 locked turn options. Task actions hold their language-server requests on the
 same archive snapshot.
 
-Task Detail's `task-fork-dialog` owns forking the open Task: the chosen folder,
-the request and its generation, the created child, and focus return to the
-Task details button. Its closed, choosing, and forking phases change through
-one transition table; dismissal waits while forking, and deactivation rejects
-a later completion. The Fork task row only asks Task Detail to open it with
-the folder New Task would start in and whether the Task runs in its own linked
-worktree. The dialog hands the created child to the existing
-`caffold:task-created` owner and keeps a child that was not opened, so the next
-press opens it instead of forking again. A failure stays in the dialog and is
-published as `caffold:task-fork-failed`, through which Task Detail shows the
-Task's absence when the failure says the Task is gone. Leaving the Task
-deactivates the dialog.
+Task Info mounts both archive confirmation and `task-fork-dialog` beside its
+popover. The same header opens them from Conversation or Review and restores
+focus to the Task details button after cancellation. The Fork task row opens
+the dialog in the folder New Task would start in and tells it whether the
+source uses its own linked worktree. The dialog owns folder selection and the
+fork request. Dismissal waits while the request runs. Leaving the Task closes
+the dialog and drops a later completion. The dialog hands the created child
+to the existing `caffold:task-created` owner and keeps a child it could not
+open, so the next press opens that child. An ordinary failure stays in the
+dialog. If the server reports that the source Task is gone, Task Info passes
+the source ID and failure through the summary to the Task session.
 
 For keyboard navigation, each of these layout owners merges only the public
 scope of the child it currently presents. `caffold-tasks-page` composes Task
@@ -1423,8 +1422,12 @@ The conversation pane (`caffold-task-conversation-pane`) mounts Conversation
 above the follow-up Composer dock. It supplies
 the Current Plan strip to the dock, appends a suggested prompt to the active
 input, and asks the transcript to reconcile its scroll when the input grows.
-It combines their keyboard actions and directs each prompt result back to the
-input that submitted it. Task Detail owns the request. Conversation places
+The pane combines its children's keyboard actions and directs each prompt
+result back to the input that submitted it. Task Detail owns the prompt request.
+When the active follow-up Composer requests another agent, the pane opens its
+Handoff dialog for that Task. The dialog hands the created Task and its
+preparation prompt to the Tasks page only while the source is still visible.
+Conversation places
 the transcript entries and remembers each Task's Thinking disclosure choices
 by entry. Its private `conversation/reading-position`
 module remembers each Task's visible event and its offset, or follows the
@@ -1487,8 +1490,11 @@ when the Composer appears; Conversation draws no loading notice of its own.
 Once drawn, the conversation pane stays mounted while another Task opens.
 `caffold-task-detail-notice` draws the selection prompt, Git and GitHub
 loading panels, and errors that cover the pane. It owns the recovery buttons
-and their Action Hints. Task Detail handles their intents to archive, open
-Section folder recovery, open the deletion dialog, or retry the read.
+and their Action Hints. When a broken worktree can be deleted, the notice
+opens its own confirmation dialog from the recovery button. The dialog
+checks the current diagnosis again after a failed deletion. Task Detail
+receives the resulting diagnosis for the selected Task and handles archive,
+Section folder recovery, and retry requests from the notice.
 
 Conversation owns the inline retry for a refresh failure while the selected
 Task is still readable. Each Thinking row owns its native summary, its Hint,
@@ -2771,6 +2777,10 @@ frontend/
 |               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts
+|               |       |-- summary/components/info/components/task-fork-dialog.ts
+|               |       |-- summary/components/info/components/force-archive-dialog.ts
+|               |       |-- task-detail-notice.ts
+|               |       |-- task-detail-notice/components/broken-delete-dialog.ts
 |               |       |-- conversation-pane.ts
 |               |       `-- conversation-pane/components/
 |               |           |-- conversation.ts
@@ -2784,6 +2794,7 @@ frontend/
 |               |           |   |-- mermaid-preview-dialog.ts
 |               |           |   `-- code-block.ts
 |               |           |-- follow-up-composer-dock.ts
+|               |           |-- handoff-dialog.ts
 |               |           |-- current-plan.ts
 |               |           `-- current-plan/
 |               |               |-- model.ts

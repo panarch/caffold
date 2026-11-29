@@ -6,13 +6,13 @@ import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import type { BrokenTaskDeleteIntent } from "../../task-detail-intent-event.js";
-import { TASK_DETAIL_INTENT_EVENT } from "../../task-detail-intent-event.js";
+import type { BrokenTaskDeleteIntent } from "#tasks/(detail)/task-detail-intent-event.js";
+import { TASK_DETAIL_INTENT_EVENT } from "#tasks/(detail)/task-detail-intent-event.js";
 
 import styles from "./broken-delete-dialog.css.js";
 
 // The Task a broken worktree keeps from opening, as its Task screen holds it.
-export interface BrokenTaskContext {
+interface BrokenTaskContext {
   threadId: string;
   title?: string | null;
   error: TaskResponseError | null;
@@ -67,7 +67,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
     this.reset();
   }
 
-  setContext(context: BrokenTaskContext | null) {
+  set task(context: BrokenTaskContext | null) {
     const error = context?.error;
     const next =
       error?.allowedActions?.includes("deleteTask") && error.worktreeId
@@ -259,12 +259,17 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
       if (eligible) {
         this.transition("failure");
         this.failure = error instanceof Error ? error : new Error(`${error}`);
-        this.intent({ type: "broken-delete-error", error: diagnostic });
+        this.intent({
+          type: "broken-delete-error",
+          threadId: target.threadId,
+          error: diagnostic,
+        });
       } else {
         this.transition("refused");
         this.dialog.value?.close();
         this.intent({
           type: "broken-delete-error",
+          threadId: target.threadId,
           error: diagnostic ?? error,
         });
       }

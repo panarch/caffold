@@ -1,5 +1,9 @@
 import type { TaskResponseError } from "#app/api.js";
-import type { ForceArchiveConfirmation } from "../components/force-archive-dialog.js";
+
+export interface ForceArchiveConfirmation {
+  threadId: string;
+  worktreeId: string;
+}
 
 // Only an archive refusal can offer a worktree for confirmation. Both kinds
 // of request wait for their own response. Leaving the Task retires that
@@ -46,15 +50,8 @@ export class TaskArchive {
     return {
       loading: this.loading,
       error: this.state.error ?? null,
-      forceOffered: Boolean(this.state.target),
+      forceTarget: this.state.target ?? null,
     };
-  }
-
-  targetFor(threadId: string) {
-    const { phase, target } = this.state;
-    return phase === "forceOffered" && target?.threadId === threadId
-      ? target
-      : null;
   }
 
   start(threadId: string, confirmation?: ForceArchiveConfirmation) {
