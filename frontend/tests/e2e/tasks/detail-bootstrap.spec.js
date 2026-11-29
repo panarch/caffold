@@ -5,6 +5,7 @@ import {
   activeLiveUpdateChannels,
   activeTaskProjection,
   canonicalTaskState,
+  captureReviewScreenshot,
   emitTaskDetailBootstrap,
   installEventSourceMock,
   isScrolledToBottom,
@@ -115,6 +116,45 @@ async function activeDetailSource(page, threadId) {
     .toBe(true);
   return threadId;
 }
+
+test("Git keeps its loading and recovery panel inside the Task area while the Task is unavailable", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  await installEventSourceMock(page, { autoOpen: true });
+  await mockAgentModels(page);
+  const threadId = "thread_git_waiting";
+  const task = taskRecord(threadId, "Git during Task recovery", 1_767_400_000_000);
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  await page.goto(`/tasks/${threadId}/git/log`);
+  await activeDetailSource(page, threadId);
+  const region = page.locator("caffold-task-detail .tasks-detail-region");
+  const panel = region.getByRole("region", { name: "Git", exact: true });
+  const heading = panel.getByRole("heading", { name: "Git", exact: true });
+  const loading = panel.getByText("Loading Task context...", { exact: true });
+  await expect(heading).toBeInViewport();
+  await expect(loading).toBeInViewport();
+  const area = await region.boundingBox();
+  const box = await panel.boundingBox();
+  expect(Math.abs(area.height - box.height)).toBeLessThanOrEqual(1);
+  const title = await heading.boundingBox();
+  expect((await loading.boundingBox()).y).toBeGreaterThan(title.y + title.height);
+
+  const message = `Could not open /repositories/${"long-folder-name/".repeat(6)}${"c9a874bd".repeat(14)}/checkout`;
+  await page.evaluate(({ id, detail, message }) => {
+    window.__caffoldTaskSse.source(id).emit("task-sync", {
+      threadId: id, revision: detail.revision, reason: "stream-bootstrap", detail,
+      error: { code: "managed_worktree_unavailable", message, allowedActions: ["retry"] },
+    });
+  }, { id: threadId, detail: loadingDetail(threadId, 1), message });
+  const diagnostic = panel.getByRole("alert").getByText(message, { exact: true });
+  await expect(diagnostic).toBeInViewport();
+  const text = await diagnostic.boundingBox();
+  expect(text.x).toBeGreaterThan(box.x);
+  expect(text.x + text.width).toBeLessThan(box.x + box.width);
+  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toBeInViewport();
+  expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "git-task-load-error");
+});
 
 test("uses one SSE snapshot for initial detail, reconnect, and cursor history", { tag: "@all-viewports" }, async ({
   page,

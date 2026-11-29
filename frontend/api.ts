@@ -1348,6 +1348,9 @@ export const TASK_ABSENCE = Object.freeze({
 
 export type TaskAbsence = (typeof TASK_ABSENCE)[keyof typeof TASK_ABSENCE];
 
+export const INCOMPLETE_TASK_ARCHIVE_CODE =
+  "managed_worktree_archive_incomplete";
+
 // The absence a failed Task request or a refused Task channel reports, or null
 // for any other failure.
 export function taskAbsence(error: unknown): TaskAbsence | null {

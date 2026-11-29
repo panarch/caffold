@@ -12,6 +12,7 @@ import {
   discardTaskUploads,
   forceArchiveTask,
   getTask,
+  INCOMPLETE_TASK_ARCHIVE_CODE,
   interruptTask,
   markTaskSeen,
   pinTask,
@@ -90,6 +91,12 @@ import "./components/current-plan.js";
 import "./components/handoff-dialog.js";
 import type { CaffoldTaskCurrentPlan } from "./components/current-plan.js";
 import type { CaffoldTaskHandoffDialog } from "./components/handoff-dialog.js";
+import "./components/task-detail-notice.js";
+import type {
+  CaffoldTaskDetailNotice,
+  TaskDetailNoticeIntent,
+  TaskDetailNoticeSnapshot,
+} from "./components/task-detail-notice.js";
 import "./components/task-fork-dialog.js";
 import type {
   CaffoldTaskForkDialog,
@@ -102,7 +109,6 @@ import type {
 } from "./components/markdown-preview-dialog.js";
 import "./components/mermaid-preview-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { scopedStyle } from "#app/scoped-style.js";
 import { closestAcrossShadowRoots } from "#app/shadow-roots.js";
 import type { ServerPaths } from "../../components/directory-path.js";
 import { NORMAL_SPEED } from "../../components/task-turn-options.js";
@@ -151,15 +157,19 @@ import {
   type TaskSyncMessage,
 } from "./session.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./layout.css.js";
 
 const CLEAN_COMPOSER_CACHE_LIMIT = 6;
 const ARCHIVING = "Unavailable while the Task is archiving.";
-const INCOMPLETE_ARCHIVE_CODE = "managed_worktree_archive_incomplete";
 
 // The surface of the open Task that Detail shows.
 type TaskDetailView = "conversation" | "review" | "git" | "github" | "terminal";
+
+type TaskPanePresentation =
+  | "pane"
+  | "waiting"
+  | "absence"
+  | TaskDetailNoticeSnapshot;
 
 // The route Detail opened a Task on.
 interface TaskRoute {
@@ -245,10 +255,7 @@ type UpdateKind = ConversationSnapshot["updateKind"];
  */
 @customElement("caffold-task-detail")
 export class CaffoldTaskDetail extends CaffoldElement {
-  static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
-    styles,
-  ];
+  static override styles = styles;
 
   private reviewView: TaskDetailView = "conversation";
   // Whether Detail shows this Task's conversation in its floating card over a
@@ -333,8 +340,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private activeFollowUpComposerThreadId = "";
   // The conversation pane once drawn: the Task and surface it last showed.
   private pane: { threadId: string; view: TaskDetailView } | null = null;
-  // What shows in the pane's place, or null where the pane shows.
-  private notice: TemplateResult | typeof nothing | null = nothing;
+  private presentation: TaskPanePresentation = "waiting";
   private readonly hints = new ActionHints(this);
   private readonly conversationPane = new DrawnRef<HTMLElement>(this);
   private readonly conversationComponent =
@@ -358,6 +364,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly forceArchiveDialog =
     new DrawnRef<CaffoldTaskForceArchiveDialog>(this);
   private readonly absenceNotice = new DrawnRef<CaffoldTaskAbsence>(this);
+  private readonly detailNotice = new DrawnRef<CaffoldTaskDetailNotice>(this);
 
   override connectedCallback() {
     super.connectedCallback();
@@ -591,7 +598,16 @@ export class CaffoldTaskDetail extends CaffoldElement {
       });
     }
     const pane = this.conversationPane.value;
-    if (this.notice !== null || this.shownView !== "conversation" || !pane) {
+    if (this.presentation !== "pane") {
+      return mergeActionHintScopes(
+        own,
+        this.detailNotice.value?.actionHintScope({
+          scopeId,
+          clipRoots: [this],
+        }),
+      );
+    }
+    if (this.shownView !== "conversation" || !pane) {
       return own;
     }
     const composer = this.followUpComposer();
@@ -1141,7 +1157,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       !outcome.ok &&
       !outcome.stale &&
       !outcome.absence &&
-      error?.code !== INCOMPLETE_ARCHIVE_CODE
+      error?.code !== INCOMPLETE_TASK_ARCHIVE_CODE
     ) {
       throw outcome.error ?? new Error("Task detail recovery failed.");
     }
@@ -1920,10 +1936,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (this.shownView !== "conversation") {
       return false;
     }
-    const shownDetail =
-      this.hasSelectedTaskDetail() &&
-      !Array.isArray(this.detailLoadError?.allowedActions);
-    return shownDetail
+    return this.hasReadableTaskDetail()
       ? Boolean(this.taskDetail?.historyLoading) && this.events.length === 0
       : this.loading;
   }
@@ -2249,10 +2262,17 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
   }
 
+  private hasReadableTaskDetail() {
+    return (
+      this.hasSelectedTaskDetail() &&
+      !Array.isArray(this.detailLoadError?.allowedActions)
+    );
+  }
+
   protected override willUpdate() {
-    this.notice = this.regionNotice();
+    this.presentation = this.panePresentation();
     const task = this.taskDetail?.task;
-    if (this.notice === null && task) {
+    if (this.presentation === "pane" && task) {
       this.pane = { threadId: taskThreadId(task), view: this.shownView };
     }
   }
@@ -2264,7 +2284,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   override render() {
-    const notice = this.notice;
+    const showPane = this.presentation === "pane";
+    const notice = this.renderNotice();
     const pane = this.pane;
     const access = this.taskDetail?.workspaceAccess;
     // What the line above the follow-up Composer says, if anything.
@@ -2282,7 +2303,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         class="task-detail"
         data-thread-id=${pane.threadId}
         data-task-detail-view=${pane.view}
-        ?hidden=${notice !== null}
+        ?hidden=${!showPane}
       >
         <section
           ${drawn(this.conversationPane)}
@@ -2330,7 +2351,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       <div class="tasks-detail-region">${
         conversation
           ? html`${conversation}${
-              notice === null
+              showPane
                 ? nothing
                 : html`<div class="task-detail-placeholder">${notice}</div>`
             }`
@@ -2355,119 +2376,67 @@ export class CaffoldTaskDetail extends CaffoldElement {
     `;
   }
 
-  // What shows in the conversation's place: why the Task is absent, its
-  // loading or failure, or that there is no Task. Null where the
-  // conversation shows.
-  private regionNotice() {
-    if (this.detailSession.absence) {
-      return html`<caffold-task-absence
-        ${drawn(this.absenceNotice)}
-        @caffold:task-absence-intent=${this.absenceIntent}
-      ></caffold-task-absence>`;
-    }
+  // What covers the retained pane while its Task cannot be read.
+  private panePresentation(): TaskPanePresentation {
+    if (this.detailSession.absence) return "absence";
     const error = this.detailLoadError;
-    const readable =
-      this.hasSelectedTaskDetail() && !Array.isArray(error?.allowedActions);
-    const domain = this.reviewView === "git" || this.reviewView === "github";
+    const readable = this.hasReadableTaskDetail();
+    const domain =
+      this.reviewView === "git" || this.reviewView === "github"
+        ? this.reviewView
+        : null;
     if (this.loading && !readable) {
-      return domain
-        ? this.pendingDomainTemplate("Loading Task context...", false)
-        : nothing;
+      return domain ? { kind: "domain-loading", domain } : "waiting";
     }
     if (error && !readable) {
-      if (domain) {
-        return this.pendingDomainTemplate(
-          error.message ?? "Task details are temporarily unavailable.",
-          true,
-        );
-      }
-      return html`<section class="task-detail-load-error" role="alert">
-        <p>${
-          error.code === INCOMPLETE_ARCHIVE_CODE
-            ? "Task archive is incomplete."
-            : Array.isArray(error.allowedActions)
-              ? "The task worktree is unavailable."
-              : "Task details are temporarily unavailable."
-        }</p>
-        <p class="task-detail-error-message">${error.message}</p>
-        ${this.loadErrorAction()}
-      </section>`;
+      const archive = this.archive.snapshot;
+      return {
+        kind: "load-error",
+        domain,
+        error,
+        hasMissingSection: Boolean(this.missingSectionId),
+        archiving: archive.loading,
+        archiveError: archive.error?.message,
+      };
     }
-    return this.taskDetail?.task
-      ? null
-      : html`<p class="surface-message task-detail-state-message"
-          >Select a task.</p
-        >`;
+    return this.taskDetail?.task ? "pane" : { kind: "select-task" };
   }
 
-  // What may still be done with a Task that could not be read: what the
-  // server allows, or Retry when it named nothing.
-  private loadErrorAction() {
-    const actions = this.detailLoadError?.allowedActions;
-    if (actions?.includes("archiveTask")) {
-      const { loading, error } = this.archive.snapshot;
-      return html`
-        <button
-          ${this.hints.button({
-            id: "load-error",
-            label: "Archive task",
-            action: ACTION_HINT_ACTION.TASK_ARCHIVE,
-          })}
-          type="button"
-          class="task-secondary-button"
-          ?disabled=${loading}
-          @click=${() => void this.archiveSelectedTask()}
-        >${loading ? "Archiving..." : "Archive task"}</button>
-        ${
-          error
-            ? html`<p class="task-detail-error-message">${error.message}</p>`
-            : nothing
-        }
-      `;
+  private renderNotice() {
+    switch (this.presentation) {
+      case "pane":
+      case "waiting":
+        return nothing;
+      case "absence":
+        return html`<caffold-task-absence
+          ${drawn(this.absenceNotice)}
+          @caffold:task-absence-intent=${this.absenceIntent}
+        ></caffold-task-absence>`;
+      default:
+        return html`<caffold-task-detail-notice
+          ${drawn(this.detailNotice)}
+          .snapshot=${this.presentation}
+          @caffold:task-detail-notice-intent=${this.noticeIntent}
+        ></caffold-task-detail-notice>`;
     }
-    if (
-      this.missingSectionId &&
-      this.detailLoadError?.code?.startsWith("managed_worktree_") &&
-      this.detailLoadError.code !== "managed_worktree_missing"
-    ) {
-      return html`<button
-        ${this.hints.button({
-          id: "load-error",
-          label: "Reconnect Section folder",
-          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-        })}
-        type="button"
-        class="task-secondary-button"
-        @click=${this.openSectionRecovery}
-      >Reconnect Section folder</button>`;
+  }
+
+  private noticeIntent(event: CustomEvent<TaskDetailNoticeIntent>) {
+    event.stopPropagation();
+    switch (event.detail.type) {
+      case "archive":
+        void this.archiveSelectedTask();
+        break;
+      case "reconnect-section":
+        this.openSectionRecovery();
+        break;
+      case "delete-broken-task":
+        this.brokenDeleteDialog.value?.openTask();
+        break;
+      case "retry-task-detail":
+        if (this.selectedThreadId) void this.openTask(this.selectedThreadId);
+        break;
     }
-    if (actions?.includes("deleteTask")) {
-      return html`<button
-        ${this.hints.button({
-          id: "load-error",
-          label: "Delete task",
-          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-        })}
-        type="button"
-        class="task-secondary-button"
-        data-task-action="delete-broken-task"
-        @click=${this.deleteBrokenTask}
-      >Delete task</button>`;
-    }
-    if (!actions || actions.includes("retry")) {
-      return html`<button
-        ${this.hints.button({
-          id: "load-error",
-          label: "Retry",
-          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-        })}
-        type="button"
-        class="task-secondary-button"
-        data-task-action="retry-task-detail"
-        @click=${this.retryTaskDetail}
-      >Retry</button>`;
-    }
-    return nothing;
   }
 
   private openSectionRecovery() {
@@ -2488,36 +2457,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
         },
       }),
     );
-  }
-
-  // Git or GitHub before the Task they belong to could be read.
-  private pendingDomainTemplate(message: string, error: boolean) {
-    const title = this.reviewView === "github" ? "GitHub" : "Git";
-    return html`<section
-      class="task-domain-pending"
-      data-task-domain=${this.reviewView}
-      aria-label=${title}
-    >
-      <header><h2>${title}</h2></header>
-      <div class="task-domain-pending-body" role=${error ? "alert" : nothing}>
-        <p>${
-          error
-            ? message
-            : html`<caffold-loading-text>${message}</caffold-loading-text>`
-        }</p>
-        ${error ? this.loadErrorAction() : nothing}
-      </div>
-    </section>`;
-  }
-
-  private deleteBrokenTask() {
-    this.brokenDeleteDialog.value?.openTask();
-  }
-
-  private retryTaskDetail() {
-    if (this.selectedThreadId) {
-      void this.openTask(this.selectedThreadId);
-    }
   }
 
   private conversationIntent(event: CustomEvent<ConversationIntent>) {

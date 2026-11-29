@@ -26,7 +26,7 @@ function screen(state = {}) {
     detailSession: { absence: null, state: "ready" },
     archive: new TaskArchive(),
     pane: null,
-    notice: null,
+    presentation: "waiting",
     ...state,
   }));
   owner.hints = new ActionHints(owner);
@@ -37,16 +37,6 @@ function drawn(owner) {
   owner.willUpdate();
   return templateHtml(owner.render()).replace(/\s+/g, " ");
 }
-
-test("only the server's actions decide whether an unavailable worktree offers Delete or Retry", () => {
-  const action = (error) =>
-    templateHtml(taskDetail.loadErrorAction.call(screen({ detailLoadError: error })));
-  assert.match(action({ allowedActions: ["deleteTask"] }), /delete-broken-task/);
-  assert.doesNotMatch(action({ allowedActions: ["deleteTask"] }), /Retry/);
-  assert.equal(action({ allowedActions: [] }), "");
-  assert.match(action({ allowedActions: ["retry"] }), /Retry/);
-  assert.match(action(new Error("provider unavailable")), /Retry/);
-});
 
 test("the conversation pane stays once drawn, hidden under what shows in its place", () => {
   const owner = screen({ loading: true });
@@ -74,31 +64,32 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
     allowedActions: ["deleteTask"],
   });
   const failed = drawn(owner);
-  assert.match(failed, /task-detail-placeholder"><section class="task-detail-load-error" role="alert">/);
-  assert.match(failed, /The task worktree is unavailable\./);
-  assert.match(failed, /Worktree is gone/);
-  assert.match(failed, /data-task-action="delete-broken-task"/);
+  assert.match(failed, /task-detail-placeholder"><caffold-task-detail-notice /);
+  assert.deepEqual(owner.presentation, {
+    kind: "load-error", domain: null, error: owner.detailLoadError,
+    hasMissingSection: false, archiving: false, archiveError: undefined,
+  });
 
   owner.detailLoadError = null;
   owner.detailSession = { absence: "archived", state: "ready" };
   assert.match(drawn(owner), /task-detail-placeholder"><caffold-task-absence /);
 });
 
-test("Git and GitHub name a Task they are waiting for in their own panel", () => {
+test("projects the routed domain and current Section into the notice on each update", () => {
   const owner = screen({ reviewView: "github", loading: true });
-  const pending = drawn(owner);
-  assert.match(pending, /<section class="task-domain-pending" data-task-domain="github" aria-label="GitHub"/);
-  assert.match(pending, /<caffold-loading-text>Loading Task context\.\.\.<\/caffold-loading-text>/);
-  assert.doesNotMatch(pending, /role="status"/, "the phrase announces itself");
-  assert.match(pending, /task-domain-pending-body" role=""/);
+  assert.match(drawn(owner), /<caffold-task-detail-notice /);
+  assert.deepEqual(owner.presentation, { kind: "domain-loading", domain: "github" });
 
   owner.loading = false;
-  owner.detailLoadError = new Error("Unavailable");
-  const failed = drawn(owner);
-  assert.match(failed, /task-domain-pending-body" role="alert"/);
-  assert.match(failed, /<p>Unavailable<\/p>/);
-  assert.match(failed, /data-task-action="retry-task-detail"/);
-  assert.doesNotMatch(failed, /<caffold-loading-text>Loading Task/);
+  owner.detailLoadError = { code: "managed_worktree_unavailable", message: "Missing repository" };
+  drawn(owner);
+  assert.equal(owner.presentation.domain, "github");
+  assert.equal(owner.presentation.hasMissingSection, false);
+
+  owner.requestUpdate = () => {};
+  owner.setMissingSection("section-a");
+  drawn(owner);
+  assert.equal(owner.presentation.hasMissingSection, true);
 });
 
 test("offers the conversation, follow-up Composer, and Current Plan while the conversation shows", () => {
@@ -113,8 +104,10 @@ test("offers the conversation, follow-up Composer, and Current Plan while the co
   const pane = {};
   let composer = { parentElement: slot, ...part("prompt", {}) };
   const owner = Object.assign(screen(), {
-    hints: { scope: () => ({ targets: [{ id: "load-error" }] }) },
+    presentation: "pane",
+    hints: { scope: () => ({ targets: [{ id: "workspace-owner" }] }) },
     absenceNotice: { value: undefined },
+    detailNotice: { value: undefined },
     handoffDialog: { value: undefined },
     conversationPane: { value: pane },
     followUpComposerSlot: { value: slot },
@@ -125,7 +118,7 @@ test("offers the conversation, follow-up Composer, and Current Plan while the co
   const scope = () => taskDetail.actionHintScope.call(owner);
   const ids = () => scope().targets.map(({ id }) => id);
 
-  assert.deepEqual(ids(), ["load-error", "prompt", "conversation-action", "plan"]);
+  assert.deepEqual(ids(), ["workspace-owner", "prompt", "conversation-action", "plan"]);
   assert.deepEqual(pulls.map(({ scopeId }) => scopeId), [
     "task:thread-a",
     "task:thread-a:conversation",
@@ -135,10 +128,13 @@ test("offers the conversation, follow-up Composer, and Current Plan while the co
   assert.ok(scope().mutationRoots.includes(slot));
 
   composer = null;
-  assert.deepEqual(ids(), ["load-error", "conversation-action", "plan"]);
+  assert.deepEqual(ids(), ["workspace-owner", "conversation-action", "plan"]);
 
-  owner.notice = {};
+  owner.presentation = { kind: "load-error" };
+  owner.hints = { scope: () => ({ targets: [] }) };
+  owner.detailNotice.value = part("load-error", {});
   assert.deepEqual(ids(), ["load-error"], "a read that failed offers its action");
+  assert.deepEqual(pulls.at(-1), { scopeId: "task:thread-a", clipRoots: [owner] });
 
   owner.absenceNotice = {
     value: { actionHintScope: ({ scopeId }) => ({ targets: [{ id: scopeId }] }) },

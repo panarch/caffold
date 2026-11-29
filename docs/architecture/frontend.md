@@ -1451,8 +1451,15 @@ conversation already on screen while its page is read goes without it.
 The same element stays through both waits, so it neither restarts nor moves
 when the Composer appears; Conversation draws no loading notice of its own.
 
-Conversation also owns its Detail retry and exact rendered Thinking disclosure
-controls. Detail retry uses Conversation's coarse owner; each Thinking
+Once drawn, the conversation pane stays mounted while another Task opens.
+`caffold-task-detail-notice` draws the selection prompt, Git and GitHub
+loading panels, and errors that cover the pane. It owns the recovery buttons
+and their Action Hints. Task Detail handles their intents to archive, open
+Section folder recovery, open the deletion dialog, or retry the read.
+
+Conversation owns the inline retry for a refresh failure while the selected
+Task is still readable, and its exact rendered Thinking disclosure controls.
+The inline retry uses Conversation's coarse owner; each Thinking
 disclosure uses the exact retained timeline entry that contains it. A custom
 child owns its own controls: Approval owns its offered decisions, Command owns
 its active disclosure or terminal View output, Tool Call owns its View details,

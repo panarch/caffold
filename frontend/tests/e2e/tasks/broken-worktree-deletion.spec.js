@@ -92,7 +92,7 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
   await expect(dialog).toBeHidden();
 });
 
-test("a broken worktree offers deletion with native focus, cancellation and one confirmed request", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+test("a broken worktree offers deletion with native focus, cancellation and one confirmed request", { tag: ["@all-viewports", "@webkit"] }, async ({ page, browserName }, testInfo) => {
   const listing = await installTasks(page);
   let requests = 0;
   let release;
@@ -113,7 +113,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(workspaceHint.getByRole("button", { name: / — Delete task$/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(workspaceHint).toBeHidden();
-  await button.click();
+  await button.press("Enter");
   const dialog = page.locator("caffold-broken-task-delete-dialog > dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(task.title);
@@ -123,7 +123,8 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(dialog).toContainText("cannot be undone");
   await expect(dialog).toContainText("Local Git branches will be kept");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await page.keyboard.press("Tab");
+  // macOS WebKit uses Option+Tab to include buttons in native Tab navigation.
+  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(dialog.getByRole("button", { name: "Delete task", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
