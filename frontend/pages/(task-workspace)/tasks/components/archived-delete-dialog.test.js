@@ -12,9 +12,9 @@ const deleteDialog = registry.element("caffold-task-archived-delete-dialog").pro
 after(() => registry.restore());
 
 test("keeps a reopened retained dialog bound across a stale close event", () => {
+  const target = { kind: "task", threadId: "thread/1", title: "Delete archived task" };
   const owner = elementStandIn(deleteDialog, {
-    pendingThreadId: "thread/1",
-    taskTitle: "Delete archived task",
+    target,
     dialog: { value: { open: true, returnValue: "cancel" } },
     dispatchEvent() {
       throw new Error("A stale close event must not dispatch deletion.");
@@ -23,6 +23,5 @@ test("keeps a reopened retained dialog bound across a stale close event", () => 
 
   owner.handleClose();
 
-  assert.equal(owner.pendingThreadId, "thread/1");
-  assert.equal(owner.taskTitle, "Delete archived task");
+  assert.equal(owner.target, target);
 });

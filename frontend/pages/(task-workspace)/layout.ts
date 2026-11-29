@@ -886,7 +886,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       </section>
       <caffold-task-archived-delete-dialog
         ${drawn(this.parts.of("archived-delete-dialog"))}
-        @caffold:task-archived-delete-confirmed=${this.deleteArchivedTask}
+        @caffold:task-archived-delete-confirmed=${this.deleteArchivedTasks}
       ></caffold-task-archived-delete-dialog>
       <caffold-task-switcher-dialog
         ${drawn(this.parts.of("task-switcher-dialog"))}
@@ -927,8 +927,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
 
   private taskNavigatorIntent(event: CustomEvent<TaskNavigatorIntentDetail>) {
     const intent = event.detail;
-    if (intent?.type === "delete-archived-task") {
-      this.archivedDeleteDialog.openTask(intent.task);
+    if (intent?.type === "delete-archived-tasks") {
+      this.archivedDeleteDialog.open(intent.target);
     } else if (intent?.type === "open-task-switcher") {
       this.openTaskSwitcher();
     }
@@ -1006,11 +1006,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.syncPresentationState();
   }
 
-  private deleteArchivedTask(
+  private deleteArchivedTasks(
     event: CustomEvent<TaskArchivedDeleteConfirmedDetail>,
   ) {
     event.stopPropagation();
-    void this.taskNavigator.deleteThread(`${event.detail?.threadId ?? ""}`);
+    void this.taskNavigator.deleteThreads(event.detail.threadIds);
   }
 
   private openSwitchedTaskFromDialog(

@@ -113,11 +113,11 @@ test("draws each archived Task with its time, availability and two actions", () 
     ],
     nextCursor: "cursor-2",
   });
-  list.deleting.add("thread-a");
+  list.deletions.set("thread-a", "deleting");
 
   const drawn = html(list);
   assert.doesNotMatch(drawn, /caffold-task-status-chip/);
-  assert.match(drawn, /^<header class="task-list-section-header"><h2>Archived<\/h2><span class="task-list-section-count">2<\/span><\/header>/);
+  assert.match(drawn, /^<header class="task-list-section-header"><h2>Archived<\/h2><\/header>/);
   assert.ok(drawn.indexOf("Beta") < drawn.indexOf("Alpha"), "most recent first");
   assert.match(drawn, /<li class="task-archived-row" data-thread-id="thread-b" data-task-list-key="[^"]*"><div class="task-archived-copy" title="Beta"><span class="task-row-title">Beta<\/span><span class="task-row-indicators"><time class="task-row-meta task-row-time" datetime="2026-01-02T00:00:00.000Z"[^>]*>[^<]*<\/time><\/span><\/div><div class="task-archived-actions"><span class="task-archived-unavailable-status" role="img" aria-label="Conversation unavailable; restore is not available"/);
   assert.match(drawn, /<button type="button" class="task-archived-action-button" data-task-action="restore-archived-task" data-thread-id="thread-a" aria-label="Restore Alpha" title="Restore task" \?disabled="true"/);
@@ -180,7 +180,7 @@ function archivedHost(properties) {
     taskOperations: ready,
     restoring: new Set(),
     restoreErrors: new Map(),
-    deleting: new Set(),
+    deletions: new Map(),
     deleteErrors: new Map(),
     attributes,
     classes,

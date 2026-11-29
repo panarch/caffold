@@ -48,9 +48,9 @@ way.
 
 ## Delete permanently
 
-The delete button, a trash can on the same row, asks for confirmation, then
-deletes the agent's conversation and Caffold's record of the Task. Your local
-Git branch is kept. Deletion cannot be undone.
+Under **Archived**, use the trash can beside a Task to delete it, or beside a
+group to delete its loaded Tasks. **Delete permanently** removes the selected
+conversations and Task data. Your local Git branches are kept.
 
 ## Delete a broken worktree Task
 

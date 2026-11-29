@@ -1002,7 +1002,6 @@ test("archived task deletion dialog owns its modal state and markup", () => {
   );
   assert.doesNotMatch(workspace, /<dialog|pendingDeleteTask|showModal\(/);
   assert.match(deleteDialog, /<dialog/);
-  assert.match(deleteDialog, /pendingThreadId/);
   assert.match(deleteDialog, /dialog\.showModal\(\)/);
   assert.match(deleteDialog, /TASK_ARCHIVED_DELETE_CONFIRMED_EVENT/);
 });

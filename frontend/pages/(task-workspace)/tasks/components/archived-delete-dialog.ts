@@ -5,12 +5,12 @@ import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { taskThreadId } from "../task-list-model.js";
+import type { ArchivedDeleteTarget } from "../task-navigator-intent-event.js";
 
 import styles from "./archived-delete-dialog.css.js";
 
 export interface TaskArchivedDeleteConfirmedDetail {
-  threadId: string;
+  threadIds: readonly string[];
 }
 
 export const TASK_ARCHIVED_DELETE_CONFIRMED_EVENT =
@@ -19,9 +19,7 @@ export const TASK_ARCHIVED_DELETE_CONFIRMED_EVENT =
 @customElement("caffold-task-archived-delete-dialog")
 export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
   @state()
-  private accessor taskTitle = "";
-  @state()
-  private accessor pendingThreadId: string | null = null;
+  private accessor target: ArchivedDeleteTarget | null = null;
 
   static override styles = styles;
 
@@ -30,30 +28,44 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
 
   override render() {
+    const target = this.target;
+    const group = target?.kind === "group" ? target : null;
+    const count = group?.threadIds.length ?? 1;
+    const targetKey = target
+      ? targetThreadIds(target).map(encodeURIComponent).join(",")
+      : "";
     return html`
       <dialog
         ${drawn(this.dialog)}
         ${this.keyboard.modal({
-          id: `archived-task-delete:${encodeURIComponent(
-            this.pendingThreadId ?? "",
-          )}`,
+          id: `archived-task-delete:${targetKey}`,
         })}
         closedby="any"
         aria-labelledby="task-delete-dialog-title"
-        aria-describedby="task-delete-dialog-description"
+        aria-describedby="task-delete-target task-delete-dialog-description"
         @close=${this.handleClose}
       >
         <form method="dialog" class="task-delete-dialog-card">
           <h2 id="task-delete-dialog-title">
-            Permanently delete archived task?
+            ${
+              group
+                ? `Permanently delete ${count} loaded archived ${count === 1 ? "task" : "tasks"}?`
+                : "Permanently delete archived task?"
+            }
           </h2>
-          <p class="task-delete-dialog-task">${this.taskTitle}</p>
+          <p id="task-delete-target" class="task-delete-dialog-task"
+            >${target?.kind === "task" ? target.title : group?.label}</p
+          >
           <p id="task-delete-dialog-description">
-            This deletes the Codex conversation and Caffold-owned task data.<br>
+            This deletes the agent conversation history and Caffold-owned task data.<br>
             It cannot be restored.
           </p>
           <p class="task-delete-dialog-preserved">
-            Your local Git branch will be kept.
+            ${
+              count === 1
+                ? "Your local Git branch will be kept."
+                : "Your local Git branches will be kept."
+            }
           </p>
           <footer class="task-delete-dialog-actions">
             <button
@@ -90,22 +102,12 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
     `;
   }
 
-  openTask(
-    task:
-      | { threadId?: string | null; id?: string | null; title?: string | null }
-      | null
-      | undefined,
-  ) {
-    const threadId = taskThreadId(task);
-    if (!threadId) {
-      return;
-    }
-    this.pendingThreadId = threadId;
-    this.taskTitle = task?.title ?? threadId;
+  open(target: ArchivedDeleteTarget) {
     const dialog = this.dialog.value;
     if (!dialog || dialog.open) {
       return;
     }
+    this.target = target;
     dialog.returnValue = "";
     dialog.showModal();
   }
@@ -123,11 +125,10 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
     if (!dialog || dialog.open) {
       return;
     }
-    const threadId = this.pendingThreadId;
+    const target = this.target;
     const confirmed = dialog.returnValue === "delete";
-    this.pendingThreadId = null;
-    this.taskTitle = "";
-    if (!confirmed || !threadId) {
+    this.target = null;
+    if (!confirmed || !target) {
       return;
     }
     this.dispatchEvent(
@@ -136,11 +137,17 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
         {
           bubbles: true,
           composed: true,
-          detail: { threadId },
+          detail: {
+            threadIds: targetThreadIds(target),
+          },
         },
       ),
     );
   }
+}
+
+function targetThreadIds(target: ArchivedDeleteTarget) {
+  return target.kind === "task" ? [target.threadId] : target.threadIds;
 }
 
 declare global {

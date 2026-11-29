@@ -229,7 +229,8 @@ for (const theme of ["light", "dark"]) {
 
       const archived = page.locator("caffold-archived-task-list");
       await expect(archived.getByRole("button", { name: /^Restore / })).toHaveCount(2);
-      await expect(archived.getByRole("button", { name: /^Delete / })).toHaveCount(2);
+      await expect(archived.locator(".task-archived-row").getByRole("button", { name: /^Delete / })).toHaveCount(2);
+      await expect(archived.getByRole("button", { name: /^Delete loaded archived tasks in / })).toHaveCount(2);
       await expect(archived.locator("time")).toHaveCount(2);
       await expect(archived.locator("caffold-task-status-chip")).toHaveCount(0);
 

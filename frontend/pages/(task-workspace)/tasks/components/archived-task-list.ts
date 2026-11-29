@@ -37,7 +37,10 @@ import {
   taskWorktreeLabel,
   upsertTask,
 } from "../task-list-model.js";
-import type { ArchivedTaskListIntent } from "../task-navigator-intent-event.js";
+import type {
+  ArchivedDeleteTarget,
+  ArchivedTaskListIntent,
+} from "../task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
@@ -94,6 +97,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private loadMoreError: Error | null = null;
   private nextCursor: string | null = null;
   private requestId = 0;
+  private readonly deletedDuringRead = new Set<string>();
   private loadPromise: Promise<{
     tasks: ArchivedTask[];
     nextCursor: string | null;
@@ -104,7 +108,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private taskOperations = taskStoreOperationsPresentation(null);
   private readonly restoring = new Set<string>();
   private readonly restoreErrors = new Map<string, Error>();
-  private readonly deleting = new Set<string>();
+  private readonly deletions = new Map<string, "queued" | "deleting">();
   private readonly deleteErrors = new Map<string, Error>();
   private readonly iconsReady = () => this.requestUpdate();
 
@@ -236,22 +240,35 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     }
   }
 
-  async deleteThread(threadId: string) {
-    if (!threadId || !this.canChange(threadId)) {
-      return null;
+  async deleteThreads(threadIds: readonly string[]) {
+    const pending = threadIds.filter((id) => this.canChange(id));
+    for (const id of pending) {
+      this.deletions.set(id, "queued");
     }
-    this.deleting.add(threadId);
+    for (const id of pending) {
+      if (this.isConnected && this.mutationsAvailable) {
+        await this.deleteThread(id);
+      } else {
+        this.deletions.delete(id);
+      }
+    }
+    this.draw();
+  }
+
+  private async deleteThread(threadId: string) {
+    this.deletions.set(threadId, "deleting");
     this.deleteErrors.delete(threadId);
     this.draw();
     try {
-      const response = await deleteTask(threadId);
+      await deleteTask(threadId);
+      if (this.loading || this.loadingMore) {
+        this.deletedDuringRead.add(threadId);
+      }
       this.removeTask(threadId);
-      return response;
     } catch (error) {
       this.deleteErrors.set(threadId, asError(error));
-      return null;
     } finally {
-      this.deleting.delete(threadId);
+      this.deletions.delete(threadId);
       this.draw();
     }
   }
@@ -299,7 +316,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     }
     const tasks = sortTasksByRecency(this.archivedTasks);
     const blocked = this.taskOperations.blocked;
-    let content: TemplateResult;
+    let content: TemplateResult | typeof nothing;
     if (blocked && !tasks.length) {
       content = html`<p class="task-section-message"
         >${this.taskOperations.message}</p
@@ -325,7 +342,9 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
         >Retry</button>
       </div>`;
     } else if (!tasks.length) {
-      content = html`<p class="task-section-message"
+      content = this.nextCursor
+        ? nothing
+        : html`<p class="task-section-message"
         >No archived Caffold tasks.</p
       >`;
     } else {
@@ -341,7 +360,6 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     return html`
       <header class="task-list-section-header">
         <h2>Archived</h2>
-        <span class="task-list-section-count">${tasks.length}</span>
       </header>
       ${content}
       ${this.paginationTemplate()}
@@ -390,6 +408,8 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const [icon, label] = group.repository
       ? ["FolderGit2", "Git repository"]
       : ["Folder", "Directory"];
+    const groupName = group.rootPath || group.label;
+    const deleteLabel = `Delete loaded archived tasks in ${groupName}`;
     return html`<li
       class="task-repository-group"
       data-task-repository-key=${group.key}
@@ -397,7 +417,25 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       <div class="task-repository-header" title=${group.rootPath}>
         ${inlineIcon(icon, label, "task-repository-icon")}
         <span class="task-repository-label">${group.label}</span>
-        <span class="task-repository-count">${group.tasks.length}</span>
+        <button
+          ${this.hints.button({
+            id: `delete-archived-group:${group.key}`,
+            label: deleteLabel,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          })}
+          type="button"
+          class="task-archived-action-button task-delete-button"
+          data-task-action="delete-archived-group"
+          aria-label=${deleteLabel}
+          title=${deleteLabel}
+          ?disabled=${group.tasks.some((task) => !this.canChange(taskThreadId(task)))}
+          @click=${(event: Event) =>
+            this.requestDelete(event, {
+              kind: "group",
+              label: groupName,
+              threadIds: group.tasks.map(taskThreadId),
+            })}
+        >${inlineIcon("Trash2", deleteLabel, "task-archived-action-icon")}</button>
       </div>
       <ol class="task-list">${repeat(
         group.tasks,
@@ -410,12 +448,8 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private rowTemplate(task: ArchivedTask, repositoryKey: string) {
     const threadId = taskThreadId(task);
     const restoring = this.restoring.has(threadId);
-    const deleting = this.deleting.has(threadId);
-    const disabled =
-      restoring ||
-      deleting ||
-      isTaskTransportStale(this.transportState) ||
-      this.taskOperations.blocked;
+    const deleting = this.deletions.get(threadId) === "deleting";
+    const disabled = !this.canChange(threadId);
     const restoreError = this.restoreErrors.get(threadId);
     const deleteError = this.deleteErrors.get(threadId);
     const restoreLabel = restoring
@@ -506,7 +540,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
               : (deleteError?.message ?? "Permanently delete task")
           }
           ?disabled=${disabled}
-          @click=${(event: Event) => this.requestDelete(event, task)}
+          @click=${(event: Event) => this.requestDelete(event, { kind: "task", threadId, title: task.title })}
         >${inlineIcon(
           deleting ? "LoaderCircle" : "Trash2",
           deleteLabel,
@@ -560,9 +594,14 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private canChange(threadId: string) {
     return (
       !this.restoring.has(threadId) &&
-      !this.deleting.has(threadId) &&
-      !isTaskTransportStale(this.transportState) &&
-      !this.taskOperations.blocked
+      !this.deletions.has(threadId) &&
+      this.mutationsAvailable
+    );
+  }
+
+  private get mutationsAvailable() {
+    return (
+      !isTaskTransportStale(this.transportState) && !this.taskOperations.blocked
     );
   }
 
@@ -573,7 +612,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     }
   }
 
-  private requestDelete(event: Event, task: ArchivedTask) {
+  private requestDelete(event: Event, target: ArchivedDeleteTarget) {
     event.stopPropagation();
     if (this.taskOperations.blocked) {
       return;
@@ -582,7 +621,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       new CustomEvent<ArchivedTaskListIntent>(TASK_NAVIGATOR_INTENT_EVENT, {
         bubbles: true,
         composed: true,
-        detail: { type: "delete-archived-task", task },
+        detail: { type: "delete-archived-tasks", target },
       }),
     );
   }
@@ -603,6 +642,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
 
   private async performLoad() {
     const requestId = ++this.requestId;
+    this.deletedDuringRead.clear();
     this.loading = true;
     this.loadingMore = false;
     this.error = null;
@@ -613,7 +653,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       if (requestId !== this.requestId) {
         return null;
       }
-      this.archivedTasks = response.tasks ?? [];
+      this.archivedTasks = this.survivingTasks(response.tasks ?? []);
       this.nextCursor = response.nextCursor ?? null;
       this.loading = false;
       this.loaded = true;
@@ -643,6 +683,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       return null;
     }
     const requestId = ++this.requestId;
+    this.deletedDuringRead.clear();
     this.loadingMore = true;
     this.loadMoreError = null;
     this.draw();
@@ -653,7 +694,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       }
       this.archivedTasks = mergeTaskListPage(
         this.archivedTasks,
-        response.tasks ?? [],
+        this.survivingTasks(response.tasks ?? []),
       );
       this.nextCursor = response.nextCursor ?? null;
       this.loadingMore = false;
@@ -668,6 +709,13 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       this.draw();
       return null;
     }
+  }
+
+  // A read started before DELETE succeeded can still include the deleted Task.
+  private survivingTasks(tasks: ArchivedTask[]) {
+    return tasks.filter(
+      (task) => !this.deletedDuringRead.has(taskThreadId(task)),
+    );
   }
 
   // The first answer, either way, is announced once after drawing it.

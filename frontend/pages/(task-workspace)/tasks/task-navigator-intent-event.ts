@@ -1,4 +1,4 @@
-import type { ActiveTaskRecovery, ArchivedTask } from "#app/api.js";
+import type { ActiveTaskRecovery } from "#app/api.js";
 
 export const TASK_NAVIGATOR_INTENT_EVENT = "caffold:task-navigator-intent";
 
@@ -12,11 +12,13 @@ export type ActiveTaskListIntent =
     }
   | { type: "select-section"; sectionId: string };
 
-// What the list asks of its navigator's owner: deleting an archived Task needs the
-// person to confirm it first.
+// The exact archived Tasks shown to the person for confirmation.
+export type ArchivedDeleteTarget =
+  | { kind: "task"; title: string; threadId: string }
+  | { kind: "group"; label: string; threadIds: readonly string[] };
 export interface ArchivedTaskListIntent {
-  type: "delete-archived-task";
-  task: ArchivedTask;
+  type: "delete-archived-tasks";
+  target: ArchivedDeleteTarget;
 }
 
 // What the navigator asks of its owner beside what its lists ask.

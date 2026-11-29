@@ -203,8 +203,8 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     return this.archivedTaskList.restoreThread(threadId);
   }
 
-  deleteThread(threadId: string) {
-    return this.archivedTaskList.deleteThread(threadId);
+  deleteThreads(threadIds: readonly string[]) {
+    return this.archivedTaskList.deleteThreads(threadIds);
   }
 
   removeTask(threadId: string) {

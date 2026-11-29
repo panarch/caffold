@@ -85,7 +85,8 @@ above the Archived section.
 The Archived section is left out while no Task is archived; an Archived list
 that could not be read keeps the section to show its error.
 
-Archived rows show their last completion or activity time alongside Restore
+Each Archived group header has a Delete button for the loaded Tasks in that
+repository or directory. Archived rows show their last completion or activity time alongside Restore
 and Delete. They carry no running, approval, input, error, or background-work
 badge. Restore and Delete retain their own request progress and failure
 indicators; a conversation-unavailable warning replaces Restore when the
