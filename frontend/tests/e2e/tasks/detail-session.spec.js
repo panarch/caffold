@@ -249,18 +249,30 @@ test("work details show only direct item times instead of repeating the turn anc
   ).toHaveCount(0);
 });
 
-test("a Task working without a turn ID keeps Stop pending through another working update", { tag: "@server-changes" }, async ({
+test("a Task working without a turn ID keeps Stop pending through older history and a working update", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
   const detail = taskDetailFixture({ running: true });
   detail.task.latestTurnStatus = null;
   detail.task.activeTurn = null;
+  detail.eventsPage.nextCursor = "earlier";
   let interruptRequests = 0;
   let releaseInterrupt;
   const interruptGate = new Promise((resolve) => { releaseInterrupt = resolve; });
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
+  );
+  await page.route("**/api/tasks/thread-1?cursor=earlier", (route) =>
+    route.fulfill({ json: {
+      ...taskDetailFixture(), revision: 3,
+      events: [{
+        id: "earlier-answer", threadId: detail.threadId, type: "assistant_message",
+        payload: { turnId: "earlier-turn", text: "Answer from the earlier turn." },
+        position: { anchorMs: 1, index: 0 },
+      }],
+      eventsRange: { from: null, to: { anchorMs: 1, index: 0 } },
+    } }),
   );
   await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
     interruptRequests += 1;
@@ -293,6 +305,12 @@ test("a Task working without a turn ID keeps Stop pending through another workin
   await expect.poll(() => interruptRequests).toBe(1);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
   try {
+    await page.getByRole("button", { name: "Load older messages" }).click();
+    await expect(page.getByText("Answer from the earlier turn.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Running task" })).toBeVisible();
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toBeDisabled();
+
     await page.evaluate((message) => {
       window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
     }, {

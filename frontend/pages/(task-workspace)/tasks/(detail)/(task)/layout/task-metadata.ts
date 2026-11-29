@@ -25,18 +25,19 @@ export class TaskMetadataState {
     this.detail = null;
   }
 
-  // A history page or an older read can supply a missing detail. Only a
-  // current read can replace an existing one and settle its loading or error.
-  applyDetail(
-    detail: TaskDetail,
-    { revision = detail.revision, historyPage = false } = {},
-  ) {
-    const accepted =
-      !historyPage && this.acceptRevision(taskDetailThreadId(detail), revision);
-    if (accepted || !this.detail) {
-      this.detail = { ...detail, task: this.retainTask(detail.task) };
+  applyDetail(detail: TaskDetail, revision = detail.revision) {
+    if (!this.acceptRevision(taskDetailThreadId(detail), revision)) {
+      this.seedIfMissing(detail);
+      return false;
     }
-    return accepted;
+    this.detail = { ...detail, task: this.retainTask(detail.task) };
+    return true;
+  }
+
+  // A history page or an older read can fill the detail without advancing
+  // the session revision.
+  seedIfMissing(detail: TaskDetail) {
+    this.detail ??= { ...detail };
   }
 
   applyState(message: TaskStateMessage) {

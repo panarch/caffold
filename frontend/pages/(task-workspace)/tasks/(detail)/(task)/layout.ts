@@ -216,19 +216,16 @@ export class CaffoldTaskDetail extends CaffoldElement {
         throw error;
       }),
     apply: (detail, { threadId, cursor }) =>
-      this.applyCanonicalTaskDetail(threadId, detail, {
-        historyCursor: cursor,
-        updateKind: "prepend",
-      }),
+      this.applyOlderHistoryPage(threadId, detail, cursor),
     change: () => {
-      if (this.applyingCanonicalDetail) {
+      if (this.applyingHistorySnapshot) {
         return;
       }
       this.conversationUpdateKind = "preserve";
       this.draw();
     },
   });
-  private applyingCanonicalDetail = false;
+  private applyingHistorySnapshot = false;
   private readonly turnInterrupt = new TurnInterrupt();
   private readonly archive = new TaskArchive();
   private pinActionToken = 0;
@@ -657,26 +654,18 @@ export class CaffoldTaskDetail extends CaffoldElement {
     threadId: string,
     detail: TaskDetail | null | undefined,
     {
-      revision = detail?.revision,
+      revision,
       resetRevision = false,
-      historyCursor = null,
       updateKind = "preserve",
       detailError = null,
     }: {
       revision?: number;
       resetRevision?: boolean;
-      historyCursor?: string | null;
-      updateKind?: UpdateKind;
+      updateKind?: Exclude<UpdateKind, "prepend" | null>;
       detailError?: unknown;
     } = {},
   ) {
-    if (
-      threadId !== this.selectedThreadId ||
-      !detail ||
-      taskDetailThreadId(detail) !== threadId
-    ) {
-      return false;
-    }
+    if (!this.isSelectedDetail(threadId, detail)) return false;
     if (
       resetRevision &&
       !this.restartTaskBaseline(threadId, detail.eventRevision)
@@ -685,31 +674,54 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     const events = this.conversations.applySnapshot(detail);
     if (!events) return false;
-    const historyPage = historyCursor !== null;
-    const currentRead = this.metadata.applyDetail(detail, {
-      revision,
-      historyPage,
-    });
-    if (!historyPage)
-      this.promptSubmissions.observe(threadId, events, "detail");
-    if (currentRead) this.turnInterrupt.observe(detail.task);
-    // The answer renders once below with its own update kind, so a history
-    // change it causes does not render first and move the conversation.
-    this.applyingCanonicalDetail = true;
-    try {
-      this.history.accept(
-        detail,
-        historyCursor,
-        this.conversations.events(threadId),
-      );
-    } finally {
-      this.applyingCanonicalDetail = false;
-    }
+    const currentRead = this.metadata.applyDetail(detail, revision);
+    this.promptSubmissions.observe(threadId, events, "detail");
     if (currentRead) {
+      this.turnInterrupt.observe(detail.task);
       this.detailLoadError = detailError
         ? taskResponseError(detailError)
         : null;
       this.loading = detail.syncState === "loading" && !this.detailLoadError;
+    }
+    this.displayConversationSnapshot(threadId, detail, updateKind);
+    return true;
+  }
+
+  private applyOlderHistoryPage(
+    threadId: string,
+    detail: TaskDetail,
+    cursor: string,
+  ) {
+    if (!this.isSelectedDetail(threadId, detail)) return;
+    if (!this.conversations.applySnapshot(detail)) return;
+    this.metadata.seedIfMissing(detail);
+    this.displayConversationSnapshot(threadId, detail, "prepend", cursor);
+  }
+
+  private isSelectedDetail(
+    threadId: string,
+    detail: TaskDetail | null | undefined,
+  ): detail is TaskDetail {
+    return (
+      !!detail &&
+      threadId === this.selectedThreadId &&
+      taskDetailThreadId(detail) === threadId
+    );
+  }
+
+  private displayConversationSnapshot(
+    threadId: string,
+    detail: TaskDetail,
+    updateKind: UpdateKind,
+    cursor: string | null = null,
+  ) {
+    // accept() publishes synchronously. Draw with the snapshot's scroll
+    // behavior once the retained events and their cursor agree.
+    this.applyingHistorySnapshot = true;
+    try {
+      this.history.accept(detail, cursor, this.conversations.events(threadId));
+    } finally {
+      this.applyingHistorySnapshot = false;
     }
     this.conversationUpdateKind = updateKind;
     this.draw();
@@ -717,7 +729,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       this.finishInitialConversationLoad(threadId);
     }
     this.markDisplayedTaskSeen(threadId, this.metadata.current?.task);
-    return true;
   }
 
   // A server restart can publish both Task metadata and conversation events

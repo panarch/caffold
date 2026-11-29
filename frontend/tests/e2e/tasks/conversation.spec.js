@@ -297,6 +297,53 @@ for (const delivery of [
   });
 }
 
+test("an older page can show a sent prompt while it still awaits current detail confirmation", { tag: "@server-changes" }, async ({ page }) => {
+  const threadId = "thread-paged-prompt";
+  const now = 1_767_310_000_000;
+  const { detail } = await openBoundedExtentTask(page, {
+    threadId, title: "Paged prompt", now, events: [],
+  });
+  const question = {
+    id: "paged-prompt", threadId, type: "user_message",
+    payload: { turnId: "turn-extent", itemId: "question", text: "Continue working" },
+    position: { anchorMs: now, index: 0 },
+  };
+  await page.route(`**/api/tasks/${threadId}/prompts`, (route) => route.fulfill({
+    json: { threadId, turnId: "turn-extent", userMessageId: "question", steered: true },
+  }));
+  const prompt = page.getByRole("textbox", { name: "Follow-up prompt" });
+  await prompt.fill(question.payload.text);
+  await prompt.press("Enter");
+  const syncing = page.getByText("Accepted - syncing...", { exact: true });
+  await expect(syncing).toBeVisible();
+
+  const answer = extentEvent(threadId, now, 1, "The answer arrived first.");
+  await page.route(`**/api/tasks/${threadId}?cursor=before-answer`, (route) => route.fulfill({
+    json: {
+      ...detail, revision: 3, eventRevision: 3, events: [question],
+      eventsRange: { from: null, to: question.position },
+    },
+  }));
+  await emitTaskStream(page, threadId, "task-sync", {
+    threadId, revision: 2, reason: "canonical", detail: {
+      ...detail, revision: 2, eventRevision: 2, events: [answer],
+      eventsRange: { from: answer.position, to: null }, eventsPage: { nextCursor: "before-answer" },
+    },
+  });
+  await page.getByRole("button", { name: "Load older messages" }).click();
+  await expect(page.locator('.task-event[data-event-id="paged-prompt"]')).toBeVisible();
+  await expect(syncing).toBeVisible();
+
+  await emitTaskStream(page, threadId, "task-sync", {
+    threadId, revision: 4, reason: "canonical", detail: {
+      ...detail, revision: 4, eventRevision: 4, events: [question, answer],
+      eventsRange: { from: question.position, to: null },
+    },
+  });
+  await expect(syncing).toBeHidden();
+  await expect(page.getByRole("listitem").filter({ hasText: question.payload.text })).toHaveCount(1);
+});
+
 test("keeps events seen before a bounded snapshot's extent when that snapshot arrives", { tag: "@server-changes" }, async ({
   page,
 }) => {

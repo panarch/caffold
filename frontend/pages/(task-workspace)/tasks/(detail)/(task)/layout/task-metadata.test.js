@@ -59,7 +59,7 @@ test("current detail and streamed settings follow the same Task revision", () =>
 test("an unversioned response can update the detail without lowering its revision", () => {
   const metadata = new TaskMetadataState();
   const task = { threadId: "a", title: "Read" };
-  metadata.applyDetail({ task, revision: 2 }, { revision: 10 });
+  metadata.applyDetail({ task, revision: 2 }, 10);
   assert.equal(metadata.revisionFor("a"), 10);
   assert.equal(metadata.current.revision, 2);
 
@@ -76,14 +76,14 @@ test("an unversioned response can update the detail without lowering its revisio
 test("a history page or an older read seeds a missing detail without replacing current settings", () => {
   const metadata = new TaskMetadataState();
   const detail = { task: { threadId: "a", title: "Previous title" }, revision: 20 };
-  assert.equal(metadata.applyDetail(detail, { historyPage: true }), false);
+  metadata.seedIfMissing(detail);
   assert.deepEqual(metadata.current, detail);
   assert.equal(metadata.revisionFor("a"), 0);
 
   const latest = { task: { threadId: "a", title: "Current title" }, revision: 5 };
   assert.equal(metadata.applyDetail(latest), true);
   const current = metadata.current;
-  assert.equal(metadata.applyDetail(detail, { historyPage: true }), false);
+  metadata.seedIfMissing(detail);
   assert.equal(metadata.current, current);
   assert.equal(metadata.revisionFor("a"), 5);
 
