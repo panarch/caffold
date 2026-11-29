@@ -495,6 +495,46 @@ test("hands Work Details the finished turn's work between its prompt and answer"
   assert.deepEqual(entries[1].events, [first, thinking, second, call]);
 });
 
+test("keeps only the opening prompt outside finished work, even with no commands", () => {
+  const prompt = turnEvent("prompt", "user_message", 1, {
+    text: "Summarize the report.",
+  });
+  const firstSteer = turnEvent("short", "user_message", 2, {
+    text: "Keep it short.",
+  });
+  const secondSteer = turnEvent("language", "user_message", 3, {
+    text: "In Korean.",
+  });
+  const answer = turnEvent("answer", "assistant_message", 4, {
+    text: "Done.", phase: "final",
+  });
+
+  const { entries } = conversationEntries([prompt, firstSteer, secondSteer, answer], null);
+
+  assert.deepEqual(entries.map(({ kind }) => kind), [
+    "user-message", "turn-work", "assistant-message",
+  ]);
+  assert.equal(entries[0].eventId, prompt.id);
+  assert.deepEqual(entries[1].events, [firstSteer, secondSteer]);
+  assert.equal(entries[2].eventId, answer.id);
+});
+
+test("a message steering a background turn folds with its work even without an opening prompt", () => {
+  const start = turnEvent("start", "turn_started", 1, {
+    origin: { type: "backgroundTask" },
+  });
+  const steer = turnEvent("steer", "user_message", 2, {
+    text: "Also check the log.",
+  });
+  const check = commandEvent("log", 3, "completed");
+  const end = turnEvent("end", "turn_interrupted", 4, { status: "interrupted" });
+
+  const { entries } = conversationEntries([start, steer, check, end], null);
+
+  assert.deepEqual(entries.map(({ kind }) => kind), ["turn-work"]);
+  assert.deepEqual(entries[0].events, [steer, check]);
+});
+
 test("a running turn folds the empty thinking between its commands into the group", () => {
   // How a Claude turn arrives: an empty thinking block before each command.
   const opening = emptyThinking("t1", 2);
