@@ -633,13 +633,15 @@ duration, and an MCP call with its server; its other item kinds are other
 work. Claude names an MCP tool after its server and reports no server apart
 from it. Grok reports an MCP call's server once the call ends, and a call's
 result arrives with its raw output; content sent before that describes the
-call. Antigravity CLI 1.5.1 reports a tool's `name` and `rawInput`; its live MCP
-updates expose a summary, with no separate server or result. Command updates
-can carry `rawOutput.output` and `exit_code`. Its native record keeps
-the arguments of every step that records a tool call, including CLI 1.5.1's
-generic tool steps and their text results. Older native step kinds retain MCP
-text, viewed file content and errors; a step
-that records no tool call is other work.
+call. Antigravity reports a tool's `name` and `rawInput`. CLI 1.5.19 and newer
+also send `rawOutput` text for successful MCP calls and `read_file`, which
+Caffold shows in the live turn. When the CLI omits the output, the native
+record supplies the result on reconstruction. A native MCP step can also
+identify the server. Command updates can carry `rawOutput.output` and
+`exit_code`. The native record keeps the arguments of every step that records
+a tool call, including CLI 1.5.1's generic tool steps and their text results.
+Older native step kinds retain MCP text, viewed file content and errors.
+A step that records no tool call is other work.
 A Claude `thinking` block that carries text is the agent's
 progress note between tool calls and reads as an agent message; an empty one
 reads as reasoning with nothing to show. A file citation that Codex's document

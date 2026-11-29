@@ -12,8 +12,8 @@ use uuid::Uuid;
 use super::super::{AntigravityError, protocol, record::Snapshot};
 use crate::agent::{
     ActivityStatus, CommandExecution, ConversationItem, GeneratedImage, ItemKind, MessageContent,
-    MessagePhase, SessionEventKind, TokenCount, TokenUsage, ToolCall, Turn, TurnOrigin, TurnPage,
-    TurnState, TurnStatus,
+    MessagePhase, SessionEventKind, TokenCount, TokenUsage, ToolCall, ToolResultPart, Turn,
+    TurnOrigin, TurnPage, TurnState, TurnStatus,
 };
 
 pub(super) struct Live {
@@ -351,7 +351,13 @@ impl Live {
                 }
                 let item_id = format!("{id}:tool:{tool}");
                 let previous = turn.items.iter().position(|item| item.id == item_id);
-                let item = tool_item(full, item_id, previous.map(|i| &turn.items[i]), at)?;
+                let item = tool_item(
+                    full,
+                    &update["rawOutput"],
+                    item_id,
+                    previous.map(|i| &turn.items[i]),
+                    at,
+                )?;
                 match previous {
                     Some(index) => {
                         turn.items[index] = item;
@@ -539,6 +545,7 @@ impl Live {
 
 fn tool_item(
     value: &Value,
+    update_output: &Value,
     id: String,
     previous: Option<&ConversationItem>,
     at: u64,
@@ -605,7 +612,23 @@ fn tool_item(
                     .filter_map(|location| location["path"].as_str().map(str::to_string))
                     .collect(),
             },
-            _ => tool_call(value, title),
+            _ => {
+                let name = value["name"].as_str();
+                let result = if status == ActivityStatus::Completed
+                    && name.is_some_and(|name| name == "read_file" || name.starts_with("mcp_"))
+                {
+                    tool_result(update_output, previous)
+                } else {
+                    Vec::new()
+                };
+                ItemKind::ToolCall(ToolCall {
+                    name: name.map_or(title, str::to_string),
+                    server: None,
+                    input: (!input.is_null()).then(|| input.clone()),
+                    result,
+                    duration_ms: None,
+                })
+            }
         }
     };
     Ok(ConversationItem {
@@ -616,18 +639,14 @@ fn tool_item(
     })
 }
 
-/// CLI 1.5.1 reports the tool's name and raw input, but no separate MCP server
-/// or result. Keep that reported input; the native record supplies full tool
-/// arguments and result text when the conversation is reconstructed.
-fn tool_call(value: &Value, title: String) -> ItemKind {
-    let input = &value["rawInput"];
-    ItemKind::ToolCall(ToolCall {
-        name: value["name"].as_str().map_or(title, str::to_string),
-        server: None,
-        input: (!input.is_null()).then(|| input.clone()),
-        result: Vec::new(),
-        duration_ms: None,
-    })
+/// A partial update can omit the output. Carry forward only a published
+/// result, since text from an earlier in-progress update can describe the work.
+fn tool_result(output: &Value, previous: Option<&ConversationItem>) -> Vec<ToolResultPart> {
+    match (output, previous.map(|item| &item.kind)) {
+        (Value::String(text), _) if !text.is_empty() => vec![ToolResultPart::Text(text.clone())],
+        (Value::Null, Some(ItemKind::ToolCall(call))) => call.result.clone(),
+        _ => Vec::new(),
+    }
 }
 
 fn turn_usage(value: &Value) -> Option<TokenCount> {
@@ -666,12 +685,12 @@ mod tests {
     }
 
     #[test]
-    fn a_cli_mcp_call_keeps_the_reported_name_and_input_without_inventing_a_server_or_result() {
+    fn an_mcp_call_without_output_keeps_its_reported_name_and_input() {
         let mut live = Live::new(TurnPage::default());
         let turn = prompt(&mut live);
         live.update(&json!({
-            "sessionUpdate":"tool_call", "toolCallId":"call_1", "kind":"other", "status":"pending",
-            "title":"caffold_rename_current_task", "content":[],
+            "sessionUpdate":"tool_call", "toolCallId":"call_1", "kind":"other", "status":"in_progress",
+            "title":"Run mcp_caffold_rename_current_task",
             "name":"mcp_caffold_rename_current_task",
             "rawInput":{"toolSummary":"Rename current task"}
         }))
@@ -679,8 +698,7 @@ mod tests {
         let running = live.read_page(None, 8).unwrap().unwrap().turns[0].items[1].clone();
         live.update(&json!({
             "sessionUpdate":"tool_call_update", "toolCallId":"call_1", "status":"completed",
-            "rawOutput":"Rename current task",
-            "content":[{"type":"content", "content":{"type":"text", "text":"Rename current task"}}]
+            "name":"mcp_caffold_rename_current_task", "rawInput":{"toolSummary":"Rename current task"}
         }))
         .unwrap();
         let page = live.read_page(None, 8).unwrap().unwrap();
@@ -700,6 +718,89 @@ mod tests {
                 result: Vec::new(),
                 duration_ms: None,
             })
+        );
+    }
+
+    #[test]
+    fn a_completed_mcp_call_publishes_its_text_once_and_keeps_it_on_partial_updates() {
+        let mut live = Live::new(TurnPage::default());
+        let turn = prompt(&mut live);
+        let events = live.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "note", "name": "mcp_caffold_read_note",
+            "status": "completed", "rawInput": {"toolSummary": "Read note"}, "rawOutput": "Read note",
+            "content": [{"type": "content", "content": {"type": "text", "text": "Read note"}}]
+        })).unwrap();
+        let [SessionEventKind::ItemChanged { turn_id, item, .. }] = events.as_slice() else {
+            panic!("the completed call must publish its live item");
+        };
+        assert_eq!(turn_id, &turn.id);
+        assert_eq!(item.id, format!("{}:tool:note", turn.id));
+        assert_eq!(item.status, ActivityStatus::Completed);
+        assert!(matches!(&item.kind, ItemKind::ToolCall(call)
+            if call.result == [ToolResultPart::Text("Read note".into())]));
+
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "note", "title": "Note read"
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert_eq!(&page.turns[0].items[1], item);
+
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "note", "rawOutput": {"ok": true}
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert!(
+            matches!(&page.turns[0].items[1].kind, ItemKind::ToolCall(call)
+            if call.result.is_empty())
+        );
+    }
+
+    #[test]
+    fn a_file_read_publishes_only_text_received_for_the_completed_call() {
+        let mut live = Live::new(TurnPage::default());
+        prompt(&mut live);
+        live.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "file", "name": "read_file",
+            "kind": "read", "status": "in_progress", "rawOutput": "Reading sample.txt"
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert!(
+            matches!(&page.turns[0].items[1].kind, ItemKind::ToolCall(call)
+            if call.result.is_empty())
+        );
+
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "file", "status": "completed"
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert!(
+            matches!(&page.turns[0].items[1].kind, ItemKind::ToolCall(call)
+            if call.result.is_empty())
+        );
+
+        let text = "Showing lines 1-2 of 2\n1: one\n2: two";
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "file", "rawOutput": text
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert!(
+            matches!(&page.turns[0].items[1].kind, ItemKind::ToolCall(call)
+            if call.result == [ToolResultPart::Text(text.into())])
+        );
+
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "file", "rawOutput": ""
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert!(
+            matches!(&page.turns[0].items[1].kind, ItemKind::ToolCall(call)
+            if call.result.is_empty())
         );
     }
 
