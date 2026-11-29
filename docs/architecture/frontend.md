@@ -1306,13 +1306,18 @@ Conversation keys entries by exact identity, not projection revision or
 position. A canonical reorder therefore moves an existing entry instead of
 replacing its DOM and state.
 
-The adjacent task-scoped Detail session owns snapshot acquisition while Detail
-keeps the canonical Task metadata and rendering cache. Its private
-`layout/conversation.ts` applies publication revisions to exact identities and
-owned membership extents, including deletion evidence. A newer Task revision
-cannot reject an unrelated conversation page, and a newer bounded page cannot
-reject an older delta outside that page. Unscoped answers update exact
-identities only; optimistic submissions remain local overlays.
+The Task Detail session acquires snapshots. Detail keeps the selected Task
+and its metadata. Its private `layout/conversation.ts` retains one event list
+per Task. The Conversation view reads the selected Task's list, and a prompt
+response updates the list of the Task that sent it, even after a switch.
+Equivalent records keep the same list on a repeated sync. Snapshots and
+stream events enter that list with their resolved file links.
+
+Within that owner, `layout/conversation/projection.ts` tracks publication
+revisions for each event identity and membership extent, including deletions.
+An older delta can still update an identity outside a newer page's extent.
+After the submission owner reconciles any confirmed message, `layout/history.ts`
+uses the retained positions to track pages and their cursors.
 
 The session phases are inactive, waiting for bootstrap, waiting for readable
 sync, streaming, REST fallback, unavailable, and absent. It alone transitions
@@ -2734,6 +2739,8 @@ frontend/
 |               |   `-- components/special-keys.ts
 |               |-- (task)/
 |               |   |-- layout.ts
+|               |   |-- layout/conversation.ts
+|               |   |-- layout/conversation/projection.ts
 |               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts

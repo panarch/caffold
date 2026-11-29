@@ -158,6 +158,10 @@ test("a late rejection restores the original Task's input while another Task is 
   const b = taskDetailFixture();
   b.threadId = "thread-b";
   b.task = { ...b.task, id: "thread-b", threadId: "thread-b", title: "Second Task" };
+  b.events = [{
+    id: "reply-b", threadId: "thread-b", type: "assistant_message",
+    position: { anchorMs: 1, index: 0 }, payload: { text: "Second Task reply" },
+  }];
   await page.unroute("**/api/tasks");
   await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([a.task, b.task]) }));
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: a }));
@@ -178,10 +182,16 @@ test("a late rejection restores the original Task's input while another Task is 
   await prompt.fill("First Task draft");
   await prompt.press("Enter");
   expect(await requested.promise).toBe("First Task draft");
+  const transcript = page.locator("caffold-task-conversation");
+  const pending = transcript.locator('.task-message[data-message-role="user"]').filter({ hasText: "First Task draft" });
+  await expect(pending).toBeVisible();
 
   const navigator = page.locator("caffold-task-navigator");
   await navigator.locator('.task-row[data-thread-id="thread-b"]').click();
   await emitTaskDetailBootstrap(page, b);
+  const otherReply = transcript.locator('.task-assistant-message[data-event-id="reply-b"]');
+  await expect(otherReply).toContainText("Second Task reply");
+  await expect(pending).toHaveCount(0);
   await prompt.fill("Second Task draft");
   release.resolve();
   await expect.poll(() => originalComposer.evaluate((element) =>
@@ -190,10 +200,13 @@ test("a late rejection restores the original Task's input while another Task is 
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveValue("Second Task draft");
   await expect(dock.getByRole("alert")).toHaveCount(0);
+  await expect(otherReply).toBeVisible();
 
   await navigator.locator('.task-row[data-thread-id="thread-1"]').click();
   await emitTaskDetailBootstrap(page, a);
   expect(await dock.locator("caffold-task-composer").evaluate((element, original) => element === original, originalComposer)).toBe(true);
   await expect(prompt).toHaveValue("First Task draft");
   await expect(dock.getByRole("alert")).toHaveText("Request A was rejected.");
+  await expect(pending).toHaveCount(0);
+  await expect(otherReply).toHaveCount(0);
 });

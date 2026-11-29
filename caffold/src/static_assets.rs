@@ -1349,6 +1349,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation/projection.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation/projection.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/(task)/layout/held-turn-choices.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3550,6 +3556,7 @@ mod tests {
         for path in [
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/archive.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation/projection.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/held-turn-choices.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/history.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.js",

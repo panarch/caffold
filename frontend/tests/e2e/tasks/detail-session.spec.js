@@ -459,22 +459,9 @@ test("updates stable detail regions and preserves an active IME composition", { 
     });
   }, liveEvent);
   await expect(tasksPage).not.toContainText("Duplicate delta must be ignored");
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detailElement) => {
-        const event = detailElement.events.find(
-          (candidate) => candidate.id === "event-live-render-boundary",
-        );
-        return {
-          summary: event?.summary,
-          text: event?.payload?.text,
-        };
-      }),
-    )
-    .toEqual({
-      summary: "Assistant response",
-      text: "Only the conversation changed.",
-    });
+  await expect(
+    tasksPage.locator('.task-assistant-message[data-event-id="event-live-render-boundary"]'),
+  ).toContainText("Only the conversation changed.");
   expect(
     await page.evaluate(([summaryHeading, conversationScroller, prompt]) => {
       const nodes = window.__detailRegionNodes;
@@ -1948,15 +1935,8 @@ test("reconciles a canonical final answer over a retained transient item after r
   await page.goto(`/tasks/${threadId}?cwd=src`);
   await emitTaskDetailBootstrap(page, initialDetail);
   const tasksPage = page.locator("caffold-tasks-page");
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return detail.events.find((event) =>
-          event.payload?.itemId === "item_canonical_item_recovery"
-        )?.type;
-      }),
-    )
-    .toBe("assistant_message");
+  const transientStatus = tasksPage.locator(`.task-event-status[data-event-id="${eventId}"]`);
+  await expect(transientStatus).toContainText("Preparing response");
 
   await expect
     .poll(() =>
@@ -2028,35 +2008,16 @@ test("reconciles a canonical final answer over a retained transient item after r
     { registryKey, threadId, canonicalTask, answer: canonicalAnswer },
   );
 
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        const event = detail.events.find(
-          (candidate) =>
-            candidate.payload?.itemId === "item_canonical_item_recovery",
-        );
-        return {
-          summary: event?.summary,
-          status: event?.payload?.status ?? null,
-          position: event?.position,
-        };
-      }),
-    )
-    .toEqual({
-      summary: "Assistant response",
-      status: null,
-      position: canonicalAnswer.position,
-    });
-
   const finalAnswer = tasksPage.locator(
     `.task-assistant-message[data-event-id="${eventId}"]`,
   );
   await expect(finalAnswer).toContainText(
     "The canonical final answer survived the reconnect.",
   );
-  await expect(
-    tasksPage.locator(`.task-event-status[data-event-id="${eventId}"]`),
-  ).toHaveCount(0);
+  await expect(transientStatus).toHaveCount(0);
+  expect(await finalAnswer.locator("caffold-task-assistant-message").evaluate(
+    (message) => message.event.position,
+  )).toEqual(canonicalAnswer.position);
 });
 
 test("accepts canonical task sync after stream revisions restart", { tag: "@server-changes" }, async ({ page }) => {

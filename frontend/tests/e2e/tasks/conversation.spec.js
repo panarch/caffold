@@ -1792,19 +1792,11 @@ test("keeps task event chronology stable through approval, completion, and reloa
   });
   await commandDialog.getByRole("button", { name: "Close command output" }).click();
   await expect(completedCommandAction).toBeFocused();
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        const final = detail
-          .events.find(
-          (entry) =>
-            entry.type === "assistant_message" &&
-            entry.payload?.phase === "final",
-        );
-        return final?.position?.anchorMs;
-      }),
-    )
-    .toBe(canonicalFinal.position.anchorMs);
+  const finalRow = tasksPage.locator(`.task-assistant-message[data-event-id="${canonicalFinal.id}"]`);
+  await expect(finalRow).toContainText("The event order is stable.");
+  expect(await finalRow.locator("caffold-task-assistant-message").evaluate(
+    (message) => message.event.position,
+  )).toEqual(canonicalFinal.position);
   await expect(
     tasksPage.locator(
       '.task-work-details-item[data-event-type="assistant_message"]',

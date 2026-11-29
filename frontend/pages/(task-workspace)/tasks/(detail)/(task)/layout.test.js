@@ -6,6 +6,7 @@ import {
 } from "../../../../../tests/support/custom-element-unit.js";
 import { templateHtml } from "../../../../../tests/support/lit-template.js";
 import { TaskArchive } from "./layout/archive.js";
+import { TaskConversations } from "./layout/conversation.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
@@ -21,7 +22,7 @@ function screen(state = {}) {
     taskDetail: null,
     detailLoadError: null,
     loading: false,
-    events: [],
+    conversations: new TaskConversations(),
     detailSession: { absence: null, state: "ready" },
     archive: new TaskArchive(),
     pane: null,
@@ -223,14 +224,15 @@ test("one phrase covers an opening conversation until its Task details and histo
     "while a read is under way the phrase follows the body, which hides a Task whose worktree is unavailable",
   );
   assert.equal(waiting({ loading: true, reviewView: "git" }), false, "Git shows its own pending panel");
-  const kept = [{ id: "thread-a:turn-1:assistant" }];
+  const conversations = new TaskConversations();
+  conversations.setEvents("thread-a", [{ id: "thread-a:turn-1:assistant" }]);
   assert.equal(
-    waiting({ taskDetail: readTask(true), events: kept }),
+    waiting({ taskDetail: readTask(true), conversations }),
     false,
     "a conversation on screen stays readable while its history is read",
   );
   assert.equal(
-    waiting({ loading: true, events: kept }),
+    waiting({ loading: true, conversations }),
     true,
     "kept entries are not on screen until their Task is read",
   );

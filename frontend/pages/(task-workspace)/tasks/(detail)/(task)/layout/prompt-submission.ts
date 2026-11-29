@@ -18,6 +18,7 @@ import {
   handoffOptimisticSubmission,
   optimisticUserMessageEvent,
 } from "#tasks/task-events.js";
+import type { TaskConversations } from "./conversation.js";
 import { UploadDiscards } from "./prompt-submission/discards.js";
 import {
   PROMPT_SUBMISSION_EVENT as EVENT,
@@ -46,8 +47,6 @@ interface PendingPrompt {
 }
 
 interface SubmissionHost {
-  events(threadId: string): TaskEvent[];
-  setEvents(threadId: string, events: TaskEvent[]): void;
   progress(eventId: string, progress: PromptUpload["progress"] | null): void;
   changed(
     threadId: string,
@@ -64,7 +63,13 @@ export class PromptSubmissions {
   private readonly discards = new UploadDiscards({
     discard: discardTaskUploads,
   });
-  constructor(private readonly host: SubmissionHost) {}
+  constructor(
+    private readonly conversations: Pick<
+      TaskConversations,
+      "events" | "setEvents"
+    >,
+    private readonly host: SubmissionHost,
+  ) {}
 
   async submit(
     { threadId, prompt, attachments, options }: PromptToSend,
@@ -102,9 +107,9 @@ export class PromptSubmissions {
       resolve,
     };
     this.pending.set(threadId, request);
-    this.host.setEvents(
+    this.conversations.setEvents(
       threadId,
-      appendOptimisticEvent(this.host.events(threadId), event),
+      appendOptimisticEvent(this.conversations.events(threadId), event),
     );
     this.host.changed(threadId, "submitted");
 
@@ -230,7 +235,7 @@ export class PromptSubmissions {
 
     if (!this.transition(request, EVENT.PROMPT_ACCEPTED)) return;
     request.accepted = accepted;
-    this.confirm(request, this.host.events(threadId));
+    this.confirm(request, this.conversations.events(threadId));
     this.updateMessage(request, (message) =>
       withPromptSubmissionState(message, PROMPT_SUBMISSION_STATE.ACCEPTED),
     );
@@ -267,9 +272,11 @@ export class PromptSubmissions {
       this.host.progress(eventId, null);
       this.discards.discard(threadId, upload.folder);
     }
-    this.host.setEvents(
+    this.conversations.setEvents(
       threadId,
-      this.host.events(threadId).filter((event) => event.id !== eventId),
+      this.conversations
+        .events(threadId)
+        .filter((event) => event.id !== eventId),
     );
     request.resolve({ status: "rejected", error });
     this.host.changed(threadId, "withdrawn");
@@ -286,8 +293,8 @@ export class PromptSubmissions {
     );
     if (!confirmed || !this.transition(request, EVENT.CANONICAL_CONFIRMED))
       return;
-    const current = this.host.events(threadId);
-    this.host.setEvents(
+    const current = this.conversations.events(threadId);
+    this.conversations.setEvents(
       threadId,
       request.detailPositions.has(eventIdentityKey(confirmed))
         ? current.filter((event) => event.id !== eventId)
@@ -301,8 +308,8 @@ export class PromptSubmissions {
     request: PendingPrompt,
     update: (event: TaskEvent) => TaskEvent,
   ) {
-    const events = this.host.events(request.threadId);
-    this.host.setEvents(
+    const events = this.conversations.events(request.threadId);
+    this.conversations.setEvents(
       request.threadId,
       events.map((event) =>
         event.id === request.eventId ? update(event) : event,

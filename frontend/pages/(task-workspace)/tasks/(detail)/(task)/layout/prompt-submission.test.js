@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { captureUploadRequests } from "#app/tests/support/upload-request.js";
+import { TaskConversations } from "./conversation.js";
 import { PromptSubmissions } from "./prompt-submission.js";
 
 test("an uploading Task refuses another send before starting its files", async (t) => {
-  const { submissions, uploads, http, view } = captureSubmissions(t);
+  const { submissions, uploads, http, conversations } = captureSubmissions(t);
   const first = [];
   const firstSend = submissions.submit({
     threadId: "task", prompt: "First", attachments: [{ name: "one", file: new Blob() }],
     options: { activeTurnId: null },
   }, (result) => first.push(result));
-  const firstId = view.events[0].id;
+  const firstId = conversations.events("task")[0].id;
   const duplicate = [];
   await submissions.submit({
     threadId: "task", prompt: "Second", attachments: [{ name: "two", file: new Blob() }],
@@ -22,38 +23,38 @@ test("an uploading Task refuses another send before starting its files", async (
   assert.match(duplicate[0].error.message, /already being submitted/);
   assert.equal(uploads.length, 1);
   assert.deepEqual(http, []);
-  assert.deepEqual(view.events.map((event) => event.id), [firstId]);
+  assert.deepEqual(conversations.events("task").map((event) => event.id), [firstId]);
   uploads[0].respond(201, {});
   await firstSend;
   assert.deepEqual(first, [{ status: "accepted" }]);
 });
 
 test("stopping after the last file answers keeps its queued completion out of the next send", async (t) => {
-  const { submissions, uploads, http, view } = captureSubmissions(t);
+  const { submissions, uploads, http, conversations, view } = captureSubmissions(t);
   const attachment = { name: "log.txt", file: new Blob(["abcd"]) };
   const first = [];
   const firstSend = submissions.submit(
     { threadId: "task", prompt: "First", attachments: [attachment], options: { activeTurnId: null } }, (result) => first.push(result),
   );
-  const firstId = view.events[0].id;
+  const firstId = conversations.events("task")[0].id;
   uploads[0].progress(2);
   assert.deepEqual(view.progress, [[firstId, { percent: 50, lines: [0.5] }]]);
   uploads[0].respond(201, {});
   // The transfer answered, but its promise continuation has not run yet.
   submissions.stopUpload("task");
   assert.deepEqual(first, [{ status: "rejected", error: null }]);
-  assert.deepEqual(view.events, []);
+  assert.deepEqual(conversations.events("task"), []);
 
   const second = [];
   const secondSend = submissions.submit(
     { threadId: "task", prompt: "Second", attachments: [attachment], options: { activeTurnId: null } }, (result) => second.push(result),
   );
-  const secondId = view.events[0].id;
+  const secondId = conversations.events("task")[0].id;
   uploads[0].progress(4);
   await firstSend;
   assert.deepEqual(view.progress, [[firstId, { percent: 50, lines: [0.5] }], [firstId, null]]);
   assert.equal(submissions.isUploading("task"), true);
-  assert.deepEqual(view.events.map((event) => event.id), [secondId]);
+  assert.deepEqual(conversations.events("task").map((event) => event.id), [secondId]);
   assert.deepEqual(http, [{ method: "DELETE", path: uploads[0].url.slice(0, -"/log.txt".length) }]);
 
   uploads[1].respond(201, {});
@@ -103,14 +104,13 @@ function captureSubmissions(t) {
     http.push({ method, path: url.pathname, ...(body && { body: JSON.parse(body) }) });
     return Response.json({ threadId: "task", userMessageId: "accepted" });
   });
-  const view = { events: [], progress: [], failures: [] };
-  const submissions = new PromptSubmissions({
-    events: () => view.events,
-    setEvents: (_threadId, events) => { view.events = events; },
+  const view = { progress: [], failures: [] };
+  const conversations = new TaskConversations();
+  const submissions = new PromptSubmissions(conversations, {
     progress: (id, value) => view.progress.push([id, value]),
     changed() {},
     holdTurnChoices() {},
     reportFailure: (_threadId, error) => view.failures.push(error),
   });
-  return { submissions, uploads, http, view };
+  return { submissions, uploads, http, conversations, view };
 }
