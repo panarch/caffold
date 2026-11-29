@@ -472,67 +472,36 @@ test("a pending approval keeps the commands on either side apart", () => {
   assert.equal(kinds.filter((kind) => kind === "command").length, 2);
 });
 
-test("a finished turn counts a folded group of commands as one update", () => {
+test("hands Work Details the finished turn's work between its prompt and answer", () => {
   const idleTask = {
     id: "thread-1",
     threadId: "thread-1",
     threadStatus: { type: "idle" },
   };
-  const events = [
-    turnEvent("thread-1:turn-1:prompt", "user_message", 1, {
-      itemId: "prompt",
-      text: "Run the checks.",
-    }),
-    commandEvent("a", 2, "completed"),
-    commandEvent("b", 3, "completed"),
-    commandEvent("c", 4, "failed"),
-    turnEvent("thread-1:turn-1:thinking", "reasoning", 5, {
-      itemId: "thinking",
-      summary: ["The last check failed."],
-    }),
-    commandEvent("d", 6, "completed"),
-    turnEvent("thread-1:turn-1:final", "assistant_message", 7, {
-      itemId: "final",
-      phase: "final",
-      text: "One check failed.",
-    }),
-    turnEvent("thread-1:turn-1:end", "turn_completed", 8, {
-      status: "completed",
-    }),
-  ];
+  const prompt = turnEvent("prompt", "user_message", 1, {
+    text: "Run the checks.",
+  });
+  const first = commandEvent("a", 2, "completed");
+  const thinking = emptyThinking("thinking", 3);
+  const second = commandEvent("b", 4, "failed");
+  const call = toolCallEvent("read-log", 5, "completed");
+  const answer = turnEvent("final", "assistant_message", 6, {
+    phase: "final",
+    text: "One check failed.",
+  });
+  const end = turnEvent("end", "turn_completed", 7, { status: "completed" });
 
-  assert.deepEqual(updateCounts(conversationEntries(events, idleTask)), [
-    "3 updates",
+  const entries = conversationEntries(
+    [prompt, first, thinking, second, call, answer, end],
+    idleTask,
+  );
+
+  assert.deepEqual(entries.map(({ kind }) => kind), [
+    "user-message",
+    "turn-work",
+    "assistant-message",
   ]);
-});
-
-test("a finished turn counts a folded group of tool calls as one update", () => {
-  const idleTask = {
-    id: "thread-1",
-    threadId: "thread-1",
-    threadStatus: { type: "idle" },
-  };
-  const events = [
-    turnEvent("thread-1:turn-1:prompt", "user_message", 1, {
-      itemId: "prompt",
-      text: "Read the notes.",
-    }),
-    toolCallEvent("a", 2, "completed"),
-    toolCallEvent("b", 3, "completed"),
-    toolCallEvent("c", 4, "completed"),
-    turnEvent("thread-1:turn-1:final", "assistant_message", 5, {
-      itemId: "final",
-      phase: "final",
-      text: "Read all three.",
-    }),
-    turnEvent("thread-1:turn-1:end", "turn_completed", 6, {
-      status: "completed",
-    }),
-  ];
-
-  assert.deepEqual(updateCounts(conversationEntries(events, idleTask)), [
-    "1 update",
-  ]);
+  assert.deepEqual(entries[1].events, [first, thinking, second, call]);
 });
 
 test("a running turn folds the empty thinking between its commands into the group", () => {
@@ -565,43 +534,6 @@ test("a running turn folds the empty thinking between its commands into the grou
     closing,
   ]);
 });
-
-test("a finished Claude turn of commands and empty thinking is one update", () => {
-  const idleTask = {
-    id: "thread-1",
-    threadId: "thread-1",
-    threadStatus: { type: "idle" },
-  };
-  const events = [
-    turnEvent("thread-1:turn-1:prompt", "user_message", 1, {
-      itemId: "prompt",
-      text: "Run the checks.",
-    }),
-    emptyThinking("t1", 2),
-    commandEvent("a", 3, "completed"),
-    emptyThinking("t2", 4),
-    commandEvent("b", 5, "failed"),
-    emptyThinking("t3", 6),
-    turnEvent("thread-1:turn-1:final", "assistant_message", 7, {
-      itemId: "final",
-      phase: "final",
-      text: "One check failed.",
-    }),
-    turnEvent("thread-1:turn-1:end", "turn_completed", 8, {
-      status: "completed",
-    }),
-  ];
-
-  assert.deepEqual(updateCounts(conversationEntries(events, idleTask)), [
-    "1 update",
-  ]);
-});
-
-function updateCounts(entries) {
-  return entries
-    .filter(({ kind }) => kind === "turn-work")
-    .map(({ updateText }) => updateText);
-}
 
 function emptyThinking(itemId, anchorMs) {
   return turnEvent(itemId, "reasoning", anchorMs, {

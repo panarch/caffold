@@ -725,7 +725,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
             ${drawn(this.parts.of(`work-details:${entry.identity}`))}
             .identity=${entry.identity}
             .label=${entry.label}
-            .updateText=${entry.updateText}
             .events=${entry.events}
             .filePathPresentationBase=${entry.filePathPresentationBase}
           ></caffold-task-work-details>

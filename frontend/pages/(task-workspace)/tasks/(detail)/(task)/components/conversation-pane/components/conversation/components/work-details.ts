@@ -100,8 +100,6 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   accessor identity = "";
   @property({ attribute: false })
   accessor label = "Work details";
-  @property({ attribute: false })
-  accessor updateText = "";
   @property({ attribute: false, hasChanged: changedEventList })
   accessor events: TaskEvent[] = [];
   @property({ attribute: false })
@@ -145,6 +143,7 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   // person chose.
   override render() {
     const open = this.disclosureState().get("root") ?? false;
+    const count = this.items.length;
     const outputs = outputOrdinals(this.items);
     const parts = {
       parts: this.parts,
@@ -190,7 +189,7 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
               )}
             </span>
           </span>
-          <span class="task-work-details-count">${this.updateText}</span>
+          <span class="task-work-details-count">${count === 1 ? "1 update" : `${count} updates`}</span>
         </summary>
         <div ${drawn(this.body)} class="task-work-details-body">${repeat(
           this.items,

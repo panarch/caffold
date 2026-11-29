@@ -141,7 +141,6 @@ export interface TurnWorkEntry {
   identity: string;
   turnId: string;
   label: string;
-  updateText: string;
   events: TaskEvent[];
   filePathPresentationBase: string;
 }
@@ -707,7 +706,6 @@ function turnWorkEntry(
   filePathPresentationBase: string,
 ): TurnWorkEntry {
   const duration = turnDurationLabel(group.events, terminalEvent);
-  const count = turnWorkItemCount(workEvents);
   const threadId = task?.threadId ?? workEvents[0]?.threadId ?? "";
   const identity = `${threadId}:turn-work:${turnGroupDisclosureIdentity(group)}`;
   return {
@@ -715,7 +713,6 @@ function turnWorkEntry(
     identity,
     turnId: group.turnId,
     label: duration ? `Worked for ${duration}` : "Work details",
-    updateText: count === 1 ? "1 update" : `${count} updates`,
     events: [...workEvents],
     filePathPresentationBase,
   };
@@ -730,24 +727,6 @@ function turnGroupDisclosureIdentity(group: TurnGroup) {
 
   const eventId = group.events.map((event) => event.id.trim()).find(Boolean);
   return eventId || eventIdentityKey(group.events[0]) || turnId;
-}
-
-function turnWorkItemCount(events: TaskEvent[]) {
-  let count = 0;
-  let combinedType = "";
-  for (const segment of groupFinishedRuns(events)) {
-    const type = segment.event?.type ?? "";
-    if (type === "reasoning" || type === "file_change") {
-      if (combinedType !== type) {
-        count += 1;
-        combinedType = type;
-      }
-      continue;
-    }
-    combinedType = "";
-    count += 1;
-  }
-  return count;
 }
 
 function turnDurationLabel(

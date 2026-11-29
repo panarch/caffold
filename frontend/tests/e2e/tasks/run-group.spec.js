@@ -208,7 +208,14 @@ test("an open group stays open when its finished turn folds into work details", 
     status: "completed",
     exitCode: 0,
   });
-  await openTask(page, task, [started(), prompt(), fmt, clippy]);
+  const work = [
+    emptyThinking("opening", now + 500),
+    fmt,
+    emptyThinking("between", now + 1_500),
+    clippy,
+    emptyThinking("closing", now + 2_500),
+  ];
+  await openTask(page, task, [started(), prompt(), ...work]);
   const conversation = page.locator("caffold-task-conversation");
   const activeGroup = conversation.locator(
     ".task-run-group > caffold-task-run-group",
@@ -227,8 +234,7 @@ test("an open group stays open when its finished turn folds into work details", 
     taskDetail(completedTask, [
       started(),
       prompt(),
-      fmt,
-      clippy,
+      ...work,
       finalMessage(now + 3_000),
       turnCompleted(now + 4_000),
     ], 5),
@@ -236,7 +242,9 @@ test("an open group stays open when its finished turn folds into work details", 
   );
   await expect(conversation.locator(".task-run-group")).toHaveCount(0);
   const workDetails = conversation.locator("caffold-task-work-details > details");
+  await expect(workDetails.locator(".task-work-details-count")).toHaveText("1 update");
   await workDetails.locator(":scope > summary").click();
+  await expect(workDetails.locator(".task-work-details-item")).toHaveCount(1);
   const group = workDetails.locator(
     ".task-work-details-run-group > caffold-task-run-group",
   );
@@ -288,7 +296,7 @@ test("work details offer a folded group's rows to the keyboard only while it is 
 
   const conversation = page.locator("caffold-task-conversation");
   const workDetails = conversation.locator("caffold-task-work-details > details");
-  await expect(workDetails.locator(":scope > summary")).toContainText("3 updates");
+  await expect(workDetails.locator(".task-work-details-count")).toHaveText("3 updates");
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
   await expect(workDetails).toHaveAttribute("open", "");
   const group = workDetails.locator(
@@ -571,7 +579,7 @@ test("an open group of tool calls stays open in work details and offers each cal
   );
   await expect(conversation.locator(".task-run-group")).toHaveCount(0);
   const workDetails = conversation.locator("caffold-task-work-details > details");
-  await expect(workDetails.locator(":scope > summary")).toContainText("1 update");
+  await expect(workDetails.locator(".task-work-details-count")).toHaveText("1 update");
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
   const group = workDetails.locator(
     ".task-work-details-run-group > caffold-task-run-group",
