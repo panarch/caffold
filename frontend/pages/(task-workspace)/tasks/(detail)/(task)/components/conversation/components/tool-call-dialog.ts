@@ -1,5 +1,5 @@
 import { html, nothing } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import {
   ACTION_HINT_ACTION,
@@ -33,8 +33,8 @@ import styles from "./tool-call-dialog.css.js";
  */
 @customElement("caffold-task-tool-call-dialog")
 export class CaffoldTaskToolCallDialog extends CaffoldElement {
-  @state()
-  private accessor threadId = "";
+  @property({ attribute: false })
+  accessor threadId = "";
   @state()
   private accessor toolCall: TaskEvent | null = null;
   // Counts the times a call was opened, so each opening, of the same call
@@ -61,13 +61,6 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
-  setThreadId(threadId: string) {
-    if (this.threadId && this.threadId !== threadId) {
-      this.dismiss();
-    }
-    this.threadId = threadId;
   }
 
   openToolCall(event: TaskEvent) {

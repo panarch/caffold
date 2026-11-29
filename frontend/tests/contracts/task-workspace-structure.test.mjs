@@ -283,8 +283,7 @@ test("registered dialog contexts stay owned and compose through public providers
   assert.match(taskNew, /this\.create\.value\?\.keyboardNavigationContexts/);
   assert.match(section, /this\.conversationShortcuts\(\)\?\.keyboardNavigationContexts/);
   assert.match(task, /this\.currentPlanComponent\.value\?\.keyboardNavigationContexts/);
-  assert.match(task, /this\.commandDialog\.value\?\.keyboardNavigationContexts/);
-  assert.match(task, /this\.markdownPreviewDialog\.value\?\.keyboardNavigationContexts/);
+  assert.match(task, /this\.conversationComponent\.value\?\.keyboardNavigationContexts/);
   assert.match(github, /this\.taskStartDialog\.keyboardNavigationContexts/);
   assert.doesNotMatch(
     workspace,
@@ -306,10 +305,10 @@ test("registered product dialogs retain one context-local keyboard presentation"
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.ts",
     "pages/(task-workspace)/tasks/components/image-preview-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/components/document-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.ts",
   ];
@@ -335,10 +334,10 @@ test("product dialog CSS does not style nested keyboard presentation dialogs", (
     "pages/(task-workspace)/tasks/components/image-preview-dialog.css",
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
     "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.css",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.css",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.css",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.css",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.css",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/components/document-dialog.css",
     "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.css",
   ];
@@ -440,13 +439,7 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(activeTaskList, /selectedSection: this\.sectionFor/);
 
   assert.match(taskLayout, /import "\.\/components\/conversation\.js"/);
-  assert.match(taskLayout, /import "\.\/components\/command-dialog\.js"/);
-  assert.match(taskLayout, /import "\.\/components\/markdown-preview-dialog\.js"/);
-  assert.match(taskLayout, /import "\.\/components\/mermaid-preview-dialog\.js"/);
   assert.match(taskLayout, /<caffold-task-conversation\b/);
-  assert.match(taskLayout, /<caffold-task-command-dialog\b/);
-  assert.match(taskLayout, /<caffold-task-markdown-preview-dialog\b/);
-  assert.match(taskLayout, /<caffold-task-mermaid-preview-dialog\b/);
   assert.doesNotMatch(taskLayout, /\(review\)|\(git\)|\(github\)/);
   assert.doesNotMatch(
     taskLayout,

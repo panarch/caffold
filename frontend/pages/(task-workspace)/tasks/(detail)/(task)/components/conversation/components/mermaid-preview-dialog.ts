@@ -1,5 +1,5 @@
 import { html } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
   ActionHints,
@@ -10,27 +10,21 @@ import "#app/keyboard-navigation/components/presentation.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
-import "#components/markdown-preview.js";
+import "./mermaid-preview-dialog/components/mermaid-diagram.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
+import type { MermaidPreviewRequest } from "./code-block.js";
+import type { CaffoldTaskMermaidDiagram } from "./mermaid-preview-dialog/components/mermaid-diagram.js";
 
-import styles from "./markdown-preview-dialog.css.js";
-
-// What a Markdown preview opens with: the Markdown, and the control focus
-// returns to when the preview closes.
-export interface MarkdownPreviewRequest {
-  markdown?: string | null;
-  opener?: Element | null;
-}
+import styles from "./mermaid-preview-dialog.css.js";
 
 /**
- * Markdown an agent wrote, drawn over the Task screen. The dialog belongs to
- * one Task and closes when another Task opens.
+ * A Mermaid diagram an agent wrote, drawn over the Task screen. The dialog
+ * belongs to one Task and closes when another Task opens.
  */
-@customElement("caffold-task-markdown-preview-dialog")
-export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
-  @state()
-  private accessor threadId = "";
+@customElement("caffold-task-mermaid-preview-dialog")
+export class CaffoldTaskMermaidPreviewDialog extends CaffoldElement {
+  @property({ attribute: false })
+  accessor threadId = "";
 
   static override styles = styles;
 
@@ -39,7 +33,7 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
-  private readonly preview = new DrawnRef<CaffoldMarkdownPreview>(this);
+  private readonly diagram = new DrawnRef<CaffoldTaskMermaidDiagram>(this);
 
   override connectedCallback() {
     super.connectedCallback();
@@ -52,20 +46,17 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
     window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
-  openMarkdown({ markdown, opener }: MarkdownPreviewRequest = {}) {
+  openMermaid({ source, opener }: MermaidPreviewRequest = {}) {
     this.opener = opener instanceof HTMLElement ? opener : null;
-    this.preview.value?.setMarkdown(markdown, { scroll: { top: 0, left: 0 } });
+    const diagram = this.diagram.value;
+    if (diagram) {
+      diagram.source = `${source ?? ""}`;
+      diagram.active = true;
+    }
     const dialog = this.dialog.value;
     if (dialog && !dialog.open) {
       dialog.showModal();
     }
-  }
-
-  setThreadId(threadId: string) {
-    if (this.threadId && this.threadId !== threadId) {
-      this.dismiss();
-    }
-    this.threadId = threadId;
   }
 
   // Leaving the Task does not return focus to a conversation that is no
@@ -83,46 +74,45 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
       actionHints: (pull) =>
         mergeActionHintScopes(
           this.hints.scope(pull),
-          this.preview.value?.actionHintScope({
+          this.diagram.value?.actionHintScope({
             ...pull,
-            scopeId: `${pull.scopeId}:preview`,
-            actions: { link: ACTION_HINT_ACTION.LINK_OPEN },
+            scopeId: `${pull.scopeId}:diagram`,
           }),
         ),
       scroll: (pull) =>
-        this.preview.value?.scrollSurfaceScope({
+        this.diagram.value?.scrollSurfaceScope({
           ...pull,
-          scopeId: `${pull.scopeId}:preview`,
-          label: "Markdown preview",
+          scopeId: `${pull.scopeId}:diagram`,
+          label: "Mermaid preview",
         }) ?? emptyScrollSurfaceScope(),
     });
   }
 
   override render() {
-    const closeLabel = "Close Markdown preview";
+    const closeLabel = "Close Mermaid preview";
     const closeIcon = inlineIcon(
       "X",
       closeLabel,
-      "task-markdown-preview-close-icon",
+      "task-mermaid-preview-close-icon",
     );
     return html`<dialog
       ${drawn(this.dialog)}
       ${this.keyboard.modal({
         id: this.threadId
-          ? `task-markdown-preview:${encodeURIComponent(this.threadId)}`
-          : "task-markdown-preview",
+          ? `task-mermaid-preview:${encodeURIComponent(this.threadId)}`
+          : "task-mermaid-preview",
       })}
       closedby="any"
-      aria-labelledby="task-markdown-preview-title"
+      aria-labelledby="task-mermaid-preview-title"
       @close=${this.handleClose}
     >
-      <article class="task-markdown-preview-card">
-        <header class="task-markdown-preview-header">
+      <article class="task-mermaid-preview-card">
+        <header class="task-mermaid-preview-header">
           <h2
-            id="task-markdown-preview-title"
-            class="task-markdown-preview-title"
-          >Markdown preview</h2>
-          <form method="dialog" class="task-markdown-preview-close-form">
+            id="task-mermaid-preview-title"
+            class="task-mermaid-preview-title"
+          >Mermaid preview</h2>
+          <form method="dialog" class="task-mermaid-preview-close-form">
             <button
               ${this.hints.button({
                 id: "close",
@@ -130,15 +120,15 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
-              class="task-markdown-preview-close"
+              class="task-mermaid-preview-close"
               aria-label=${closeLabel}
               title=${closeLabel}
             >${closeIcon}</button>
           </form>
         </header>
-        <caffold-markdown-preview
-          ${drawn(this.preview)}
-        ></caffold-markdown-preview>
+        <caffold-task-mermaid-diagram
+          ${drawn(this.diagram)}
+        ></caffold-task-mermaid-diagram>
       </article>
       <caffold-keyboard-navigation-presentation
         ${this.keyboard.presentation()}
@@ -150,6 +140,10 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
     if (this.dialog.value?.open) {
       return;
     }
+    const diagram = this.diagram.value;
+    if (diagram) {
+      diagram.active = false;
+    }
     const opener = this.opener;
     this.opener = null;
     if (opener?.isConnected) {
@@ -160,6 +154,6 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    "caffold-task-markdown-preview-dialog": CaffoldTaskMarkdownPreviewDialog;
+    "caffold-task-mermaid-preview-dialog": CaffoldTaskMermaidPreviewDialog;
   }
 }

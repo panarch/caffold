@@ -1,5 +1,5 @@
 import { html, nothing } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import {
   ACTION_HINT_ACTION,
@@ -40,8 +40,8 @@ interface CommandView {
  */
 @customElement("caffold-task-command-dialog")
 export class CaffoldTaskCommandDialog extends CaffoldElement {
-  @state()
-  private accessor threadId = "";
+  @property({ attribute: false })
+  accessor threadId = "";
 
   static override styles = styles;
 
@@ -66,13 +66,6 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
-  setThreadId(threadId: string) {
-    if (this.threadId && this.threadId !== threadId) {
-      this.dismiss();
-    }
-    this.threadId = threadId;
   }
 
   openCommand(event: TaskEvent) {

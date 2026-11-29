@@ -135,13 +135,10 @@ test("offers the conversation, follow-up Composer, and Current Plan while the co
   assert.deepEqual(ids(), ["task:thread-a:absence"]);
 });
 
-test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool call, Markdown preview, and Mermaid preview modals independently", () => {
+test("merges Task, Composer, Current Plan, and Conversation keyboard contexts", () => {
   const composerContext = { id: "composer-popover" };
   const planContext = { id: "current-plan" };
-  const commandContext = { id: "command-output" };
-  const toolCallContext = { id: "tool-call-details" };
-  const markdownPreviewContext = { id: "markdown-preview" };
-  const mermaidPreviewContext = { id: "mermaid-preview" };
+  const conversationContext = { id: "conversation-modal" };
   const dock = {
     keyboardNavigationContexts(scopeId) {
       assert.equal(scopeId, "task:thread-a");
@@ -161,17 +158,8 @@ test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool ca
     currentPlanComponent: {
       value: { keyboardNavigationContexts: () => [planContext] },
     },
-    commandDialog: {
-      value: { keyboardNavigationContexts: () => [commandContext] },
-    },
-    toolCallDialog: {
-      value: { keyboardNavigationContexts: () => [toolCallContext] },
-    },
-    markdownPreviewDialog: {
-      value: { keyboardNavigationContexts: () => [markdownPreviewContext] },
-    },
-    mermaidPreviewDialog: {
-      value: { keyboardNavigationContexts: () => [mermaidPreviewContext] },
+    conversationComponent: {
+      value: { keyboardNavigationContexts: () => [conversationContext] },
     },
   };
 
@@ -183,10 +171,7 @@ test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool ca
       { id: "task-fork" },
       composerContext,
       planContext,
-      commandContext,
-      toolCallContext,
-      markdownPreviewContext,
-      mermaidPreviewContext,
+      conversationContext,
     ],
   );
   owner.currentPlanComponent = { value: undefined };
@@ -197,29 +182,13 @@ test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool ca
       { id: "handoff" },
       { id: "task-fork" },
       composerContext,
-      commandContext,
-      toolCallContext,
-      markdownPreviewContext,
-      mermaidPreviewContext,
+      conversationContext,
     ],
   );
-  owner.markdownPreviewDialog = { value: undefined };
+  owner.shownView = "review";
   assert.deepEqual(
     taskDetail.keyboardNavigationContexts.call(owner),
-    [
-      { id: "force-archive" },
-      { id: "handoff" },
-      { id: "task-fork" },
-      composerContext,
-      commandContext,
-      toolCallContext,
-      mermaidPreviewContext,
-    ],
-  );
-  owner.mermaidPreviewDialog = { value: undefined };
-  assert.deepEqual(
-    taskDetail.keyboardNavigationContexts.call(owner),
-    [{ id: "force-archive" }, { id: "handoff" }, { id: "task-fork" }, composerContext, commandContext, toolCallContext],
+    [{ id: "force-archive" }, { id: "handoff" }, { id: "task-fork" }],
   );
 });
 

@@ -26,6 +26,25 @@ function conversationOwner({ entries, parts = {}, approvals = {}, ...rest }) {
   }));
 }
 
+test("exposes the four dialog keyboard contexts while this conversation is active", () => {
+  const owner = conversationOwner({
+    commandDialog: { value: { keyboardNavigationContexts: () => [{ id: "command" }] } },
+    toolCallDialog: { value: { keyboardNavigationContexts: () => [{ id: "tool" }] } },
+    markdownPreviewDialog: { value: { keyboardNavigationContexts: () => [{ id: "markdown" }] } },
+    mermaidPreviewDialog: { value: { keyboardNavigationContexts: () => [{ id: "mermaid" }] } },
+  });
+  assert.deepEqual(owner.keyboardNavigationContexts(), [
+    { id: "command" }, { id: "tool" }, { id: "markdown" }, { id: "mermaid" },
+  ]);
+
+  owner.active = false;
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
+
+  owner.active = true;
+  owner.snapshot.task = null;
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
+});
+
 test("offers its own Scroll surface and each part's while it shows a Task", () => {
   const pulls = [];
   const part = (id) => ({

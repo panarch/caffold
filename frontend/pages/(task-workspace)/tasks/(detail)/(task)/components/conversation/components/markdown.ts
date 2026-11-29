@@ -23,7 +23,7 @@ import {
 } from "#app/scroll-scope.js";
 import { closestAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { CaffoldTaskCodeBlock } from "#tasks/(detail)/(task)/components/code-block.js";
+import { CaffoldTaskCodeBlock } from "./code-block.js";
 
 import styles from "./markdown.css.js";
 

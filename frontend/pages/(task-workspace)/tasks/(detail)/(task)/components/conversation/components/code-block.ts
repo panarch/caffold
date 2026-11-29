@@ -9,8 +9,6 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
-import type { MarkdownPreviewRequest } from "./markdown-preview-dialog.js";
-import type { MermaidPreviewRequest } from "./mermaid-preview-dialog.js";
 
 import styles from "./code-block.css.js";
 
@@ -20,6 +18,20 @@ const PREVIEW_LABEL = "Preview Markdown";
 const MERMAID_PREVIEW_LABEL = "Preview Mermaid";
 
 type CopyState = "idle" | "copying" | "copied" | "failed";
+
+// What a Markdown preview opens with: the Markdown, and the control focus
+// returns to when the preview closes.
+export interface MarkdownPreviewRequest {
+  markdown?: string | null;
+  opener?: Element | null;
+}
+
+// What a Mermaid preview opens with: the diagram's source, and the control
+// focus returns to when the preview closes.
+export interface MermaidPreviewRequest {
+  source?: string | null;
+  opener?: Element | null;
+}
 
 // A block of code on the Task screen, with its name and the actions on it: a
 // fenced block of an agent's Markdown, or what a tool call took and returned

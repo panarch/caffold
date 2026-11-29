@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import test, { after } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { elementStandIn, installCustomElementUnitRegistry } from "../../../../../../../../tests/support/custom-element-unit.js";
+import { elementStandIn, installCustomElementUnitRegistry } from "../../../../../../../../../../tests/support/custom-element-unit.js";
 
 // The diagram loads Mermaid from jsDelivr when it first draws. This stand-in
 // answers that address, so each test decides when the library arrives and

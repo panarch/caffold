@@ -74,10 +74,6 @@ import {
 } from "../../task-list-model.js";
 import "./components/broken-delete-dialog.js";
 import type { CaffoldBrokenTaskDeleteDialog } from "./components/broken-delete-dialog.js";
-import "./components/command-dialog.js";
-import type { CaffoldTaskCommandDialog } from "./components/command-dialog.js";
-import "./components/tool-call-dialog.js";
-import type { CaffoldTaskToolCallDialog } from "./components/tool-call-dialog.js";
 import "./components/conversation.js";
 import type {
   CaffoldTaskConversation,
@@ -97,16 +93,6 @@ import type {
   TaskDetailNoticeSnapshot,
 } from "./components/task-detail-notice.js";
 import "./components/task-fork-dialog.js";
-import type {
-  CaffoldTaskForkDialog,
-  TaskForkFailedDetail,
-} from "./components/task-fork-dialog.js";
-import "./components/markdown-preview-dialog.js";
-import type {
-  CaffoldTaskMarkdownPreviewDialog,
-  MarkdownPreviewRequest,
-} from "./components/markdown-preview-dialog.js";
-import "./components/mermaid-preview-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ServerPaths } from "../../components/directory-path.js";
 import { NORMAL_SPEED } from "../../components/task-turn-options.js";
@@ -118,9 +104,9 @@ import { TASK_DETAIL_INTENT_EVENT } from "../task-detail-intent-event.js";
 import type { TaskDetailTransportChangeDetail } from "../task-detail-transport-change-event.js";
 import { TASK_DETAIL_TRANSPORT_CHANGE_EVENT } from "../task-detail-transport-change-event.js";
 import type {
-  CaffoldTaskMermaidPreviewDialog,
-  MermaidPreviewRequest,
-} from "./components/mermaid-preview-dialog.js";
+  CaffoldTaskForkDialog,
+  TaskForkFailedDetail,
+} from "./components/task-fork-dialog.js";
 import "./components/force-archive-dialog.js";
 import type {
   CaffoldTaskForceArchiveDialog,
@@ -240,14 +226,13 @@ interface FollowUpRequest {
 type UpdateKind = ConversationSnapshot["updateKind"];
 
 /**
- * The open Task below its summary: its conversation with the dialogs over it,
- * the Current Plan and Composer that follow it, and what shows in their place
- * while the Task cannot be read.
+ * The open Task's conversation, the Current Plan and Composer that follow it,
+ * and what shows in their place while the Task cannot be read.
  *
  * The Tasks Detail layout opens a Task here and reads its state right after,
  * so it draws at once wherever its state changes. The conversation pane stays
- * once drawn, hidden under whatever shows in its place, so the conversation
- * and its dialogs keep their state. Its dock keeps each Task's Composer.
+ * once drawn, hidden under whatever shows in its place. Its dock keeps each
+ * Task's Composer.
  */
 @customElement("caffold-task-detail")
 export class CaffoldTaskDetail extends CaffoldElement {
@@ -336,16 +321,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly conversationPane = new DrawnRef<HTMLElement>(this);
   private readonly conversationComponent =
     new DrawnRef<CaffoldTaskConversation>(this);
-  private readonly commandDialog = new DrawnRef<CaffoldTaskCommandDialog>(this);
   private readonly handoffDialog = new DrawnRef<CaffoldTaskHandoffDialog>(this);
   private readonly forkDialog = new DrawnRef<CaffoldTaskForkDialog>(this);
-  private readonly toolCallDialog = new DrawnRef<CaffoldTaskToolCallDialog>(
-    this,
-  );
-  private readonly markdownPreviewDialog =
-    new DrawnRef<CaffoldTaskMarkdownPreviewDialog>(this);
-  private readonly mermaidPreviewDialog =
-    new DrawnRef<CaffoldTaskMermaidPreviewDialog>(this);
   private readonly currentPlanComponent = new DrawnRef<CaffoldTaskCurrentPlan>(
     this,
   );
@@ -527,12 +504,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.restoreActionToken += 1;
     this.restoreStateValue = { loading: false, error: null };
     this.detailSession.deactivate();
+    this.conversationComponent.value?.setActive(false);
     this.composerDock.value?.deactivate({ retainComposerDom });
     this.currentPlanComponent.value?.deactivate();
   }
 
-  // Ends what the open Task's surfaces have in flight: its requests, older
-  // history, and the dialogs opened over its conversation.
+  // Ends the open Task's requests, including older history and Task actions.
   private endTaskRequests() {
     this.handoffDialog.value?.deactivate();
     this.forkDialog.value?.deactivate();
@@ -546,10 +523,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.pinStateValue = { loading: false, error: null };
     this.approvalActionToken += 1;
     this.initialConversationLoad = null;
-    this.commandDialog.value?.dismiss();
-    this.toolCallDialog.value?.dismiss();
-    this.markdownPreviewDialog.value?.dismiss();
-    this.mermaidPreviewDialog.value?.dismiss();
   }
 
   currentDetail() {
@@ -649,10 +622,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         `task:${this.selectedThreadId}`,
       ) ?? [],
       this.currentPlanComponent.value?.keyboardNavigationContexts() ?? [],
-      this.commandDialog.value?.keyboardNavigationContexts() ?? [],
-      this.toolCallDialog.value?.keyboardNavigationContexts() ?? [],
-      this.markdownPreviewDialog.value?.keyboardNavigationContexts() ?? [],
-      this.mermaidPreviewDialog.value?.keyboardNavigationContexts() ?? [],
+      this.conversationComponent.value?.keyboardNavigationContexts() ?? [],
     );
   }
 
@@ -1869,10 +1839,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
           : this.taskDetail?.task?.title,
       error: this.detailLoadError,
     });
-    this.commandDialog.value?.setThreadId(this.selectedThreadId);
-    this.toolCallDialog.value?.setThreadId(this.selectedThreadId);
-    this.markdownPreviewDialog.value?.setThreadId(this.selectedThreadId);
-    this.mermaidPreviewDialog.value?.setThreadId(this.selectedThreadId);
     const absence = this.detailSession.absence;
     if (absence) {
       this.absenceNotice.value?.setSnapshot({
@@ -1885,7 +1851,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.syncCurrentPlan();
     this.syncFollowUpComposer();
     this.conversationComponent.value?.setActive(
-      this.shownView === "conversation",
+      this.shownView === "conversation" && this.presentation === "pane",
     );
     if (this.shownView === "conversation") {
       this.syncConversationSnapshot();
@@ -2078,7 +2044,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       transportState: this.detailSession.state,
       updateKind: this.conversationUpdateKind,
     });
-    this.toolCallDialog.value?.follow(this.events);
     this.conversationUpdateKind = null;
   }
 
@@ -2156,21 +2121,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
           <caffold-task-conversation
             ${drawn(this.conversationComponent)}
             @caffold:task-conversation-intent=${this.conversationIntent}
-            @caffold:task-markdown-preview-intent=${this.previewMarkdown}
-            @caffold:task-mermaid-preview-intent=${this.previewMermaid}
           ></caffold-task-conversation>
-          <caffold-task-command-dialog
-            ${drawn(this.commandDialog)}
-          ></caffold-task-command-dialog>
-          <caffold-task-tool-call-dialog
-            ${drawn(this.toolCallDialog)}
-          ></caffold-task-tool-call-dialog>
-          <caffold-task-markdown-preview-dialog
-            ${drawn(this.markdownPreviewDialog)}
-          ></caffold-task-markdown-preview-dialog>
-          <caffold-task-mermaid-preview-dialog
-            ${drawn(this.mermaidPreviewDialog)}
-          ></caffold-task-mermaid-preview-dialog>
           <caffold-task-follow-up-composer-dock
             ${drawn(this.composerDock)}
             .workspaceAccess=${this.taskDetail?.workspaceAccess}
@@ -2312,28 +2263,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
       case "approval":
         void this.resolveApproval(intent.approvalId, intent.decision);
         break;
-      case "command-output":
-        this.commandDialog.value?.openCommand(intent.command);
-        break;
-      case "tool-call-details":
-        this.toolCallDialog.value?.openToolCall(intent.toolCall);
-        break;
       case "suggested-prompt":
         this.composerDock.value?.activeComposer?.appendSuggestedPrompt(
           intent.prompt,
         );
         break;
     }
-  }
-
-  private previewMarkdown(event: CustomEvent<MarkdownPreviewRequest>) {
-    event.stopPropagation();
-    this.markdownPreviewDialog.value?.openMarkdown(event.detail);
-  }
-
-  private previewMermaid(event: CustomEvent<MermaidPreviewRequest>) {
-    event.stopPropagation();
-    this.mermaidPreviewDialog.value?.openMermaid(event.detail);
   }
 
   private brokenDeleteIntent(event: CustomEvent<BrokenTaskDeleteIntent>) {

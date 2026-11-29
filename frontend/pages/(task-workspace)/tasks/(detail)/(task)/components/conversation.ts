@@ -10,6 +10,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { Task, TaskEvent } from "#app/api.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   emptyScrollSurfaceScope,
   mergeScrollSurfaceScopes,
@@ -40,6 +41,8 @@ import {
   type CommandDisclosureIntentDetail,
   type CommandIntentDetail,
 } from "./conversation/components/command.js";
+import "./conversation/components/command-dialog.js";
+import type { CaffoldTaskCommandDialog } from "./conversation/components/command-dialog.js";
 import {
   CaffoldTaskRunGroup,
   type RunGroupDisclosureIntentDetail,
@@ -49,6 +52,10 @@ import {
   ARRIVING_MS,
   type MarkdownRenderedDetail,
 } from "./conversation/components/markdown.js";
+import "./conversation/components/markdown-preview-dialog.js";
+import type { CaffoldTaskMarkdownPreviewDialog } from "./conversation/components/markdown-preview-dialog.js";
+import "./conversation/components/mermaid-preview-dialog.js";
+import type { CaffoldTaskMermaidPreviewDialog } from "./conversation/components/mermaid-preview-dialog.js";
 import "./conversation/components/message-attachments.js";
 import "./conversation/components/older-history.js";
 import type {
@@ -59,6 +66,8 @@ import {
   CaffoldTaskToolCall,
   type ToolCallIntentDetail,
 } from "./conversation/components/tool-call.js";
+import "./conversation/components/tool-call-dialog.js";
+import type { CaffoldTaskToolCallDialog } from "./conversation/components/tool-call-dialog.js";
 import "./conversation/components/user-message.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -99,9 +108,7 @@ export type ConversationIntent =
   | { type: "retry-detail" }
   | { type: "approval"; approvalId: string; decision: string }
   | { type: "suggested-prompt"; prompt: string }
-  | { type: "older-history"; retry?: boolean }
-  | { type: "command-output"; command: TaskEvent }
-  | { type: "tool-call-details"; toolCall: TaskEvent };
+  | { type: "older-history"; retry?: boolean };
 
 // Where a reader was in the conversation: the first event in view and how far
 // from the top it stood, and whether they were at the bottom.
@@ -126,7 +133,7 @@ type DisclosureTarget = { open: boolean } & (
 
 type DisclosureAnchor = DisclosureTarget & { offset: number };
 
-// The components a conversation draws, its own and the ones they mount.
+// The transcript components whose rendered sizes determine the reader's place.
 const CONVERSATION_COMPONENTS = [
   "caffold-task-active-turn",
   "caffold-task-approval",
@@ -156,7 +163,7 @@ interface EntryPart {
 
 /**
  * A Task's conversation: its entries in order, the row that reads older
- * messages, and the reader's place in it.
+ * messages, the reader's place in it, and the dialogs opened from its entries.
  *
  * The Task screen hands it each snapshot, and the conversation draws it at
  * once, entries and all, then keeps the reader's place: at the bottom while new
@@ -204,6 +211,14 @@ export class CaffoldTaskConversation extends CaffoldElement {
   // The column's contents, which slide while the column clips them.
   private readonly flow = new DrawnRef<HTMLDivElement>(this);
   private readonly list = new DrawnRef<HTMLOListElement>(this);
+  private readonly commandDialog = new DrawnRef<CaffoldTaskCommandDialog>(this);
+  private readonly toolCallDialog = new DrawnRef<CaffoldTaskToolCallDialog>(
+    this,
+  );
+  private readonly markdownPreviewDialog =
+    new DrawnRef<CaffoldTaskMarkdownPreviewDialog>(this);
+  private readonly mermaidPreviewDialog =
+    new DrawnRef<CaffoldTaskMermaidPreviewDialog>(this);
   private readonly olderHistoryElement = new DrawnRef<CaffoldTaskOlderHistory>(
     this,
   );
@@ -223,6 +238,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    this.dismissDialogs();
     this.rememberScroll();
     this.active = false;
     this.pendingDisclosureAnchorByThread.delete(this.snapshot.threadId);
@@ -264,7 +280,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
       this.pendingMarkdownScrollByThread.get(previousThreadId) ??
       this.rememberScroll(previousThreadId);
     const nextThreadId = nextSnapshot.threadId;
-    if (previousThreadId !== nextThreadId) {
+    if (previousThreadId !== nextThreadId || !nextSnapshot.task) {
+      this.dismissDialogs();
       this.pendingDisclosureAnchorByThread.delete(previousThreadId);
       this.pendingMarkdownScrollByThread.delete(previousThreadId);
     }
@@ -281,6 +298,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
         : storedScroll,
       wasOnScreen,
     );
+    this.toolCallDialog.value?.follow(nextSnapshot.events);
     return true;
   }
 
@@ -312,6 +330,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
       return;
     }
     if (!nextActive) {
+      this.dismissDialogs();
       this.rememberScroll();
       this.active = false;
       this.pendingDisclosureAnchorByThread.delete(this.snapshot.threadId);
@@ -345,6 +364,25 @@ export class CaffoldTaskConversation extends CaffoldElement {
   }
 
   override render() {
+    const { threadId } = this.snapshot;
+    return html`
+      ${this.renderTranscript()}
+      <caffold-task-command-dialog
+        ${drawn(this.commandDialog)} .threadId=${threadId}
+      ></caffold-task-command-dialog>
+      <caffold-task-tool-call-dialog
+        ${drawn(this.toolCallDialog)} .threadId=${threadId}
+      ></caffold-task-tool-call-dialog>
+      <caffold-task-markdown-preview-dialog
+        ${drawn(this.markdownPreviewDialog)} .threadId=${threadId}
+      ></caffold-task-markdown-preview-dialog>
+      <caffold-task-mermaid-preview-dialog
+        ${drawn(this.mermaidPreviewDialog)} .threadId=${threadId}
+      ></caffold-task-mermaid-preview-dialog>
+    `;
+  }
+
+  private renderTranscript() {
     const { task, threadId, historyError, detailError } = this.snapshot;
     if (!task) {
       return nothing;
@@ -375,6 +413,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
         @caffold:task-older-history-intent=${this.requestOlderHistory}
         @caffold:task-command-intent=${this.openCommandOutput}
         @caffold:task-tool-call-intent=${this.openToolCallDetails}
+        @caffold:task-markdown-preview-intent=${this.previewMarkdown}
+        @caffold:task-mermaid-preview-intent=${this.previewMermaid}
         @caffold:task-command-disclosure-intent=${this.holdCommandAnchor}
         @caffold:task-run-group-disclosure-intent=${this.holdGroupAnchor}
         @caffold:task-work-details-disclosure-intent=${this.holdWorkAnchor}
@@ -436,6 +476,16 @@ export class CaffoldTaskConversation extends CaffoldElement {
     if (this.dataset.transportState !== transportState) {
       this.dataset.transportState = transportState;
     }
+  }
+
+  keyboardNavigationContexts() {
+    if (!this.active || !this.snapshot.task) return [];
+    return mergeKeyboardNavigationContexts(
+      this.commandDialog.value?.keyboardNavigationContexts() ?? [],
+      this.toolCallDialog.value?.keyboardNavigationContexts() ?? [],
+      this.markdownPreviewDialog.value?.keyboardNavigationContexts() ?? [],
+      this.mermaidPreviewDialog.value?.keyboardNavigationContexts() ?? [],
+    );
   }
 
   actionHintScope({
@@ -866,9 +916,12 @@ export class CaffoldTaskConversation extends CaffoldElement {
   }
 
   private waitingComponents() {
-    return componentsBelow(this.renderRoot).filter(
-      (component) => component.isUpdatePending,
-    );
+    const scroller = this.scrollerElement.value;
+    return scroller
+      ? componentsBelow(scroller).filter(
+          (component) => component.isUpdatePending,
+        )
+      : [];
   }
 
   private thinkingOpen(entry: ThinkingEntry) {
@@ -993,7 +1046,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
         eventIdentityKey(entry) === commandKey,
     );
     if (command) {
-      this.dispatchIntent({ type: "command-output", command });
+      this.commandDialog.value?.openCommand(command);
     }
   }
 
@@ -1017,8 +1070,29 @@ export class CaffoldTaskConversation extends CaffoldElement {
         entry.type === "tool_call" && eventIdentityKey(entry) === toolCallKey,
     );
     if (toolCall) {
-      this.dispatchIntent({ type: "tool-call-details", toolCall });
+      this.toolCallDialog.value?.openToolCall(toolCall);
     }
+  }
+
+  private previewMarkdown(
+    event: HTMLElementEventMap["caffold:task-markdown-preview-intent"],
+  ) {
+    event.stopPropagation();
+    this.markdownPreviewDialog.value?.openMarkdown(event.detail);
+  }
+
+  private previewMermaid(
+    event: HTMLElementEventMap["caffold:task-mermaid-preview-intent"],
+  ) {
+    event.stopPropagation();
+    this.mermaidPreviewDialog.value?.openMermaid(event.detail);
+  }
+
+  private dismissDialogs() {
+    this.commandDialog.value?.dismiss();
+    this.toolCallDialog.value?.dismiss();
+    this.markdownPreviewDialog.value?.dismiss();
+    this.mermaidPreviewDialog.value?.dismiss();
   }
 
   private holdCommandAnchor(event: CustomEvent<CommandDisclosureIntentDetail>) {

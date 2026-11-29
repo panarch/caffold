@@ -1811,64 +1811,64 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog/components/mermaid-diagram.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog/components/mermaid-diagram.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog/components/mermaid-diagram.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog/components/mermaid-diagram.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.js" => {
@@ -1883,16 +1883,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/code-block.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/code-block.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/code-block.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/code-block.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.css.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/entries.js" => {
@@ -2897,6 +2897,12 @@ mod tests {
             "pages/(task-workspace)/components/navigation.css",
             "pages/(task-workspace)/components/update-task-dialog.css",
             "pages/(task-workspace)/components/language-server-install-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",
@@ -3466,7 +3472,7 @@ mod tests {
                 .any(|window| window == b"caffold-task-markdown")
         );
         let code_block =
-            get("pages/(task-workspace)/tasks/(detail)/(task)/components/code-block.js")
+            get("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.js")
                 .expect("tasks code-block component js");
         assert_eq!(code_block.content_type, "text/javascript; charset=utf-8");
         assert!(
@@ -3658,23 +3664,23 @@ mod tests {
                 b"caffold-task-changed-files".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/command-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.js",
                 b"caffold-task-command-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/tool-call-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.js",
                 b"caffold-task-tool-call-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/markdown-preview-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.js",
                 b"caffold-task-markdown-preview-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.js",
                 b"caffold-task-mermaid-preview-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/mermaid-preview-dialog/components/mermaid-diagram.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js",
                 b"caffold-task-mermaid-diagram".as_slice(),
             ),
             (

@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 
 import {
   installCustomElementUnitRegistry,
-} from "../../../../../../tests/support/custom-element-unit.js";
+} from "../../../../../../../../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./mermaid-preview-dialog.js");
@@ -128,7 +128,7 @@ test("stops its diagram and returns focus only once the dialog has closed", () =
   assert.equal(owner.opener, null);
 });
 
-test("closes without returning focus when its Task changes", () => {
+test("dismisses the preview without returning focus to the old opener", () => {
   let closed = 0;
   const dialog = {
     open: true,
@@ -137,18 +137,13 @@ test("closes without returning focus when its Task changes", () => {
       this.open = false;
     },
   };
-  const opener = { isConnected: true, focus() {} };
-  const owner = dialogHost({ threadId: "", opener, dialog: { value: dialog } });
+  const opener = { isConnected: true, focus: () => assert.fail("old opener was focused") };
+  const owner = dialogHost({ opener, dialog: { value: dialog } });
 
-  owner.setThreadId("thread/1");
-  owner.setThreadId("thread/1");
-  assert.equal(closed, 0);
-  assert.equal(owner.opener, opener);
-
-  owner.setThreadId("thread/2");
+  owner.dismiss();
+  owner.handleClose();
   assert.equal(closed, 1);
   assert.equal(owner.opener, null);
-  assert.equal(owner.threadId, "thread/2");
 });
 
 // A dialog whose native dialog and diagram are the given stand-ins.

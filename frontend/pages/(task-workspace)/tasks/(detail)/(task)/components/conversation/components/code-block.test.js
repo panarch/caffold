@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 
-import { installCustomElementUnitRegistry } from "../../../../../../tests/support/custom-element-unit.js";
-import { templateHtml } from "../../../../../../tests/support/lit-template.js";
+import { installCustomElementUnitRegistry } from "../../../../../../../../tests/support/custom-element-unit.js";
+import { templateHtml } from "../../../../../../../../tests/support/lit-template.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./code-block.js");

@@ -1134,13 +1134,10 @@ Outside a Git repository the header hides the button. On a phone, a Task header 
 the view switch's row while it waits. A Task switch, deactivation, successful
 Archive, or an archived or missing Task clears that fallback identity.
 
-`caffold-task-detail` is the canonical owner of the selected Task
-snapshot and live event application, Conversation, Command dialog, Tool call
-details dialog, code-block Markdown and Mermaid preview dialogs, current-plan
-strip,
-follow-up Composer, and Task mutations. It publishes a subject snapshot upward; it does not mount Integrated
-Review, Git, GitHub, or their Summary controls. It marks its Task seen
-(`PUT /api/tasks/{id}/seen`) only while the window is visible and the
+`caffold-task-detail` applies the selected Task's canonical snapshots and live
+events, handles Task mutations, and mounts Conversation, the current-plan strip,
+and the follow-up Composer dock. It publishes a subject snapshot upward and
+marks its Task seen (`PUT /api/tasks/{id}/seen`) only while the window is visible and the
 conversation shows, on the Conversation screen or in the open floating card,
 so a turn that ends behind a file screen, the terminal, or the folded card
 stays unseen until the conversation shows.
@@ -1470,15 +1467,20 @@ its active disclosure or terminal View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
 disclosure, Message Attachments owns each picture's preview, and Code Block
-owns Wrap, Copy, and Preview. Code Block sits beside the dialogs under the Task
-Detail components because Markdown and two dialogs draw it: Markdown hands it
-each fence's code and name, and Tool Call Details and Command Output hand it
-the input, each text or JSON result piece, and the output, named JSON or Plain
-text, drawing new blocks each time they open. Preview appears only on a block
-named `markdown`, `md`, or `mermaid`. A Markdown block asks Task Detail to open
-its code-block Markdown preview dialog with the block's text at that moment,
-rendered through the shared Markdown Preview; a Mermaid block asks it to open
-its code-block Mermaid preview dialog with the block's source at that moment.
+owns Wrap, Copy, and Preview. Markdown and the Command Output and Tool Call
+Details dialogs share Conversation's Code Block. Markdown supplies each fence's
+code and language. The dialogs supply command output, tool input, and each text
+or JSON result, labeled Plain text or JSON.
+
+Conversation mounts Command Output, Tool Call Details, Markdown preview, and
+Mermaid preview beside its transcript scroller. Each opens as a native modal
+over the whole app, including from the floating conversation. Conversation
+opens the selected command or tool call from its current events. An open Tool
+Call Details follows the same call as results arrive. For a `markdown`, `md`, or
+`mermaid` fence, the code block supplies its source and the Preview button to
+return focus to. The Markdown dialog uses the shared Markdown Preview to render
+that source. The dialogs stay mounted across updates to the same Task and
+close when the Task changes or its conversation is deactivated.
 
 The Mermaid preview dialog has the Markdown preview dialog's frame. Its own
 diagram component draws the source in the browser with the official Mermaid
@@ -2735,14 +2737,16 @@ frontend/
 |               |   `-- components/
 |               |       |-- summary.ts
 |               |       |-- conversation.ts
-|               |       |-- command-dialog.ts
-|               |       |-- tool-call-dialog.ts
-|               |       |-- code-block.ts
+|               |       |-- conversation/components/
+|               |       |   |-- command-dialog.ts
+|               |       |   |-- tool-call-dialog.ts
+|               |       |   |-- markdown-preview-dialog.ts
+|               |       |   |-- mermaid-preview-dialog.ts
+|               |       |   `-- code-block.ts
 |               |       |-- current-plan.ts
-|               |       |-- current-plan/
-|               |       |   |-- model.ts
-|               |       |   `-- components/document-dialog.ts
-|               |       `-- conversation/...
+|               |       `-- current-plan/
+|               |           |-- model.ts
+|               |           `-- components/document-dialog.ts
 |               |-- (section)/
 |               |   |-- layout.ts
 |               |   `-- components/
