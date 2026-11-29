@@ -78,8 +78,9 @@ can change depends on the agent; see [Approval modes](approvals.md#approval-mode
 
 ## Other ways to start a Task
 
-- **From a Section.** Select a Section in the Task list to start a Task in its
-  directory with the choices last used there. See [Sections](sections.md).
+- **From a Section.** Choose **New Task** (+) on a Section in the Task list to
+  start a Task in its directory with the choices last used there. See
+  [Sections](sections.md).
 - **From GitHub.** An Issue or a Pull Request can start a Task that prepares its
   own worktree. See [GitHub](../review/github.md).
 - **From an existing conversation.** Fork a Codex, Claude Code, Grok, or GitHub Copilot

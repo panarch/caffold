@@ -381,28 +381,28 @@ test("structural shadows separate fixed regions from floating elevation", () => 
 });
 
 test("unseen completion attention blinks the marker without hiding it", () => {
-  const activeList = readFrontend(
-    "pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css",
+  const mark = readFrontend(
+    "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css",
   );
-  const activeTaskListView = readFrontend(
-    "pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.ts",
+  const markView = readFrontend(
+    "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.ts",
   );
 
-  cssBlockMatching(activeList, ".task-unseen-complete::before", [
+  cssBlockMatching(mark, ":scope::before", [
     /animation: task-unseen-complete-blink 2\.4s ease-in-out infinite/,
     /animation-delay: var\(--task-unseen-attention-delay, 0ms\)/,
   ]);
   assert.match(
-    activeList,
+    mark,
     /@keyframes task-unseen-complete-blink[\s\S]*opacity: 1[\s\S]*opacity: 0\.35/,
   );
   assert.match(
-    activeList,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.task-unseen-complete::before[\s\S]*animation: none[\s\S]*opacity: 1/,
+    mark,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*:scope::before[\s\S]*animation: none[\s\S]*opacity: 1/,
   );
   assert.match(
-    activeTaskListView,
-    /style="--task-unseen-attention-delay: \$\{attentionDelayMs\}ms"/,
+    markView,
+    /style="--task-unseen-attention-delay: \$\{attentionDelayMs\(threadId\)\}ms"/,
   );
 });
 
@@ -1283,9 +1283,10 @@ test("task rows use full-width selection and compact repository grouping", () =>
     sectionOwner,
     ":host {",
   );
+  // The open Section shows on its New Task button; the header only folds.
   const selectedSection = cssBlock(
     sectionOwner,
-    /\n\.task-repository-header:has\(\s*> button\.task-repository-select\[aria-current="page"\]\s*\),/,
+    '\n.section-open[aria-current="page"] {',
   );
 
   assert.doesNotMatch(row, /border-left/);
@@ -1294,7 +1295,8 @@ test("task rows use full-width selection and compact repository grouping", () =>
   assert.doesNotMatch(selected, /border-left/);
   assert.doesNotMatch(section, /border-left/);
   assert.doesNotMatch(selectedSection, /border-left/);
-  assert.match(selectedSection, /background: var\(--selection-bg\)/);
+  assert.match(selectedSection, /background: var\(--control-active-bg\)/);
+  assert.doesNotMatch(sectionOwner, /task-repository-select\[aria-current/);
   assert.match(row, /width: calc\(100% \+ var\(--task-repository-indent\)\)/);
   assert.match(
     row,

@@ -771,10 +771,11 @@ test("a folded section of GitHub content opens with F, and its links then get co
     name: "Folded reference",
     exact: true,
   });
+  // The pull body's two sections; the Task list's Section headers fold too.
   const disclosureLabels = () => page.locator("caffold-app-shell").evaluate(
     (shell) => shell.actionHintScope().targets
       .map((target) => target.label)
-      .filter((label) => /^(Expand|Collapse) /.test(label)),
+      .filter((label) => /^(Expand|Collapse) (Test output|Raw log)$/.test(label)),
   );
   await expect(details).not.toHaveAttribute("open", "");
 

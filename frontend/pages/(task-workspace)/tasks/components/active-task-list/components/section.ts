@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -12,9 +12,12 @@ import {
   type TaskOperationsPresentation,
   taskStoreOperationsPresentation,
 } from "#app/pages/(task-workspace)/task-store-status.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import "#tasks/components/task-status-chip.js";
+import { type TaskStatusView, taskStatusView } from "#tasks/runtime-state.js";
 import { sectionLabel } from "#tasks/task-format.js";
 import { type ListedTask, taskThreadId } from "#tasks/task-list-model.js";
 import { moveListItemBefore } from "../move-list-item.js";
@@ -22,7 +25,9 @@ import {
   CaffoldActiveTaskRow,
   type TaskRowIntent,
 } from "./section/components/row.js";
+import { unseenCompleteMark } from "./section/unseen-complete.js";
 
+import unseenComplete from "./section/component-styles/unseen-complete.css.js";
 import styles from "./section.css.js";
 
 export const ACTIVE_TASK_SECTION_INTENT_EVENT =
@@ -61,7 +66,8 @@ export interface SectionSnapshot {
   pending: boolean;
 }
 
-// What the person asks of a Section through its header.
+// What the person asks of a Section through its header. Folding stays with the
+// Section.
 type SectionAction =
   | { type: "select-section" }
   | { type: "move"; direction: "up" | "down" }
@@ -74,6 +80,18 @@ export type SectionIntent =
 
 const POINTER_DRAG_THRESHOLD_PX = 5;
 
+// The ids of the groups folded in this browser, as a JSON array.
+const FOLDED_GROUPS_KEY = "caffold:task-list-folded-groups";
+
+// A folded header names the most pressing of these among its hidden Tasks.
+const PRESSING_STATUSES: TaskStatusView["status"][] = [
+  "waiting_for_approval",
+  "waiting_on_user_input",
+  "failed",
+  "running",
+  "background",
+];
+
 interface PointerGesture {
   pointerId: number;
   handle: HTMLButtonElement;
@@ -83,18 +101,27 @@ interface PointerGesture {
 }
 
 /**
- * One Section of the Active list: a header that opens it and a list of its
- * Task rows.
+ * One Section of the Active list: a header that folds and unfolds it, and a
+ * list of its Task rows.
  *
- * The header is this element's template. The rows are kept outside it: the
- * Section creates, removes, and moves them with `moveBefore()`, and takes in a
- * row another Section hands over, so a Task keeps its row element wherever it
- * goes. Its own intents and its rows' leave as
- * `ACTIVE_TASK_SECTION_INTENT_EVENT`.
+ * The header is this element's template: the Section's name with a chevron,
+ * then, in the columns the rows keep for their marks, what its folded Tasks
+ * are doing and a New Task button that opens the Section. The pinned group
+ * folds the same way; the Tasks awaiting recovery never fold. Which groups are
+ * folded is this browser's choice, kept in `localStorage`, and a folded group
+ * unfolds when the Task the list selects comes into it.
+ *
+ * The rows are kept outside the template: the Section creates, removes, and
+ * moves them with `moveBefore()`, and takes in a row another Section hands
+ * over, so a Task keeps its row element wherever it goes. Its own intents and
+ * its rows' leave as `ACTIVE_TASK_SECTION_INTENT_EVENT`.
  */
 @customElement("caffold-active-task-section")
 export class CaffoldActiveTaskSection extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(unseenComplete, ".task-unseen-complete"),
+    styles,
+  ];
 
   private snapshot: SectionSnapshot = {
     section: null,
@@ -105,6 +132,8 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     revealTasks: false,
     pending: false,
   };
+  // The fold stored for this group, shown while it has rows to fold.
+  private folded = false;
   private pointerGesture: PointerGesture | null = null;
   private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
@@ -152,7 +181,9 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       prune = true,
     }: { availableRows?: Map<string, HTMLLIElement>; prune?: boolean } = {},
   ) {
+    const previous = this.snapshot;
     this.snapshot = snapshot;
+    this.settleFold(previous);
     if (
       this.pointerGesture &&
       (snapshot.pending || snapshot.reorderMode !== "sections")
@@ -195,9 +226,11 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
 
   actionHintScope(pull: ActionHintPull = {}) {
     const own = this.hints.scope(pull);
+    const rowsHidden =
+      this.snapshot.reorderMode === "sections" || this.showsFolded();
     return mergeActionHintScopes(
       own,
-      ...(this.snapshot.reorderMode === "sections"
+      ...(rowsHidden
         ? []
         : this.rowComponents().map((row) => row.actionHintScope(pull))),
     );
@@ -245,7 +278,8 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     }
   }
 
-  // A Task changed without moving: only its row draws again.
+  // A Task changed without moving: only its row draws again, and the header
+  // when it speaks for the folded rows.
   updateTask(task: ListedTask) {
     const threadId = taskThreadId(task);
     const row = this.rowFor(threadId);
@@ -263,6 +297,10 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       },
     };
     this.syncRow(row, task);
+    if (this.showsFolded()) {
+      this.requestUpdate();
+      this.performUpdate();
+    }
     return true;
   }
 
@@ -311,8 +349,8 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     }
   }
 
-  // The header names the Section, counts its Tasks, and holds its reorder
-  // handle; the rows' list stays empty here and is the Section's to fill.
+  // The header names the Section and holds its controls; the rows' list stays
+  // empty here and is the Section's to fill.
   override render() {
     const { section } = this.snapshot;
     const header = section ? this.header(section) : nothing;
@@ -330,6 +368,12 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       this.dataset.reorderMode = reorderMode;
     }
     this.toggleAttribute("data-task-reveal", revealTasks);
+    this.toggleAttribute("data-folded", this.showsFolded());
+    this.toggleAttribute(
+      "data-header-only",
+      Boolean(section && !section.recovery && !section.tasks.length) ||
+        this.showsFolded(),
+    );
     const sectionId =
       section && !section.recovery && !section.pinned ? section.id : undefined;
     if (this.dataset.sectionId !== sectionId) {
@@ -341,12 +385,19 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     }
   }
 
-  // A selectable Section opens from a button; a recovery or pinned group, or
-  // any Section while the list reorders, shows the same name without one.
+  // A group with rows to fold folds from its header; a group without, the
+  // Tasks awaiting recovery, and every group while Sections reorder show the
+  // same name without a button. A Section opens from its New Task button,
+  // which shows the Section that is open. Reordering takes the header's marks
+  // away, as it takes a row's, and Section reordering puts the handle in
+  // their place.
   private header(section: ListedSection) {
     const { reorderMode, selectedSectionId, pending } = this.snapshot;
     const label = section.label ?? sectionLabel(section.name);
     const group = section.recovery || section.pinned;
+    const sorting = reorderMode === "sections";
+    const foldable = this.canFold() && !sorting;
+    const folded = this.showsFolded();
     const [icon, iconLabel] = section.recovery
       ? ["CircleAlert", "Section recovery"]
       : section.pinned
@@ -363,40 +414,69 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
             </span>
           `
         : label;
+    const chevron = foldable
+      ? inlineIcon(
+          folded ? "ChevronRight" : "ChevronDown",
+          "",
+          "task-repository-chevron",
+        )
+      : nothing;
     const name = html`${inlineIcon(
       icon,
       iconLabel,
       section.pinned
         ? "task-repository-icon task-repository-pin-icon"
         : "task-repository-icon",
-    )}<span class="task-repository-label">${labelContent}</span>`;
-    const current = group
+    )}<span class="task-repository-title"
+      ><span class="task-repository-label">${labelContent}</span>${chevron}</span
+    >`;
+    let select: TemplateResult;
+    if (foldable) {
+      select = html`<button
+        ${this.hints.disclosure({
+          id: `section:${section.id}:fold`,
+          label: `${folded ? "Expand" : "Collapse"} ${label}`,
+          action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
+        })}
+        type="button"
+        class="task-repository-select"
+        title=${section.name}
+        data-section-id=${group ? nothing : section.id}
+        aria-expanded=${folded ? "false" : "true"}
+        data-active-task-section-action="toggle-section"
+        ?disabled=${pending}
+        @click=${this.toggleFold}
+      >${name}</button>`;
+    } else {
+      select = html`<div
+        class="task-repository-select"
+        title=${section.name}
+        data-section-id=${group ? nothing : section.id}
+      >${name}</div>`;
+    }
+    const open = group
       ? nothing
-      : selectedSectionId === section.id
-        ? "page"
-        : "false";
-    const select =
-      !group && reorderMode === "none"
-        ? html`<button
-            ${this.hints.button({
-              id: `section:${section.id}`,
-              label: `Open section: ${label}`,
-              action: ACTION_HINT_ACTION.SECTION_OPEN,
-            })}
-            type="button"
-            class="task-repository-select"
-            title=${section.name}
-            data-section-id=${section.id}
-            aria-current=${current}
-            data-active-task-section-action="open-section"
-            @click=${this.openSection}
-          >${name}</button>`
-        : html`<div
-            class="task-repository-select"
-            title=${section.name}
-            data-section-id=${group ? nothing : section.id}
-            aria-current=${current}
-          >${name}</div>`;
+      : html`<button
+          ${this.hints.button({
+            id: `section:${section.id}`,
+            label: `New Task in ${label}`,
+            action: ACTION_HINT_ACTION.SECTION_OPEN,
+          })}
+          type="button"
+          class="section-open"
+          data-section-id=${section.id}
+          data-active-task-section-action="open-section"
+          aria-current=${selectedSectionId === section.id ? "page" : "false"}
+          aria-label=${`New Task in ${label}`}
+          title=${`New Task in ${label}`}
+          @click=${this.openSection}
+        >${inlineIcon("Plus", "", "section-open-icon")}</button>`;
+    const marks =
+      reorderMode === "none"
+        ? html`<span class="task-repository-end"
+            >${folded ? this.foldedMark(section) : nothing}${open}</span
+          >`
+        : nothing;
     const handle = group
       ? nothing
       : html`<button
@@ -420,9 +500,68 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
           "Reorder Section",
           "section-reorder-handle-icon",
         )}</button>`;
-    return html`${select}<span class="task-repository-count"
-      >${section.tasks.length}</span
-    >${handle}`;
+    return html`${select}${marks}${handle}`;
+  }
+
+  // What a folded header says for the rows it hides, in a row's own order:
+  // the first Task that finished unseen, or else the most pressing state.
+  private foldedMark(section: ListedSection) {
+    const { selectedThreadId } = this.snapshot;
+    const unseen = section.tasks.find(
+      (task) => task.unseen && taskThreadId(task) !== selectedThreadId,
+    );
+    if (unseen) {
+      return unseenCompleteMark(taskThreadId(unseen), "task-repository-mark");
+    }
+    const pressing = mostPressing(section.tasks);
+    return pressing
+      ? html`<caffold-task-status-chip
+          class="task-repository-mark"
+          .task=${pressing}
+          staggered
+        ></caffold-task-status-chip>`
+      : nothing;
+  }
+
+  // The fold this browser stored for a group is taken when the group first
+  // arrives, and a folded group unfolds when the selected Task comes into it.
+  // Folding the group of the selected Task keeps it folded.
+  private settleFold(previous: SectionSnapshot) {
+    const { section, selectedThreadId } = this.snapshot;
+    const id = section?.id ?? "";
+    if (id !== (previous.section?.id ?? "")) {
+      this.folded = foldedGroups().has(id);
+    }
+    const arrived =
+      holdsTask(section, selectedThreadId) &&
+      !(
+        selectedThreadId === previous.selectedThreadId &&
+        holdsTask(previous.section, selectedThreadId)
+      );
+    if (arrived && this.folded) {
+      this.setFold(false);
+    }
+  }
+
+  private toggleFold(event: Event) {
+    event.stopPropagation();
+    this.setFold(!this.folded);
+    this.requestUpdate();
+  }
+
+  private setFold(folded: boolean) {
+    this.folded = folded;
+    storeFold(this.snapshot.section?.id ?? "", folded);
+  }
+
+  // Only rows fold: the Tasks awaiting recovery always show theirs.
+  private canFold() {
+    const section = this.snapshot.section;
+    return Boolean(section && !section.recovery && section.tasks.length);
+  }
+
+  private showsFolded() {
+    return this.folded && this.canFold();
   }
 
   // The rows in the Section's order: kept where they are, taken in from
@@ -638,6 +777,61 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   private rowComponentFor(threadId: string) {
     const row = this.rowFor(threadId);
     return (row && rowComponents.get(row)) ?? null;
+  }
+}
+
+function holdsTask(section: ListedSection | null, threadId: string) {
+  return Boolean(
+    threadId && section?.tasks.some((task) => taskThreadId(task) === threadId),
+  );
+}
+
+function mostPressing(tasks: ListedTask[]) {
+  let pressing: ListedTask | null = null;
+  let rank = PRESSING_STATUSES.length;
+  for (const task of tasks) {
+    const status = taskStatusView(task)?.status;
+    const taskRank = status ? PRESSING_STATUSES.indexOf(status) : -1;
+    if (taskRank >= 0 && taskRank < rank) {
+      pressing = task;
+      rank = taskRank;
+    }
+  }
+  return pressing;
+}
+
+// The groups folded in this browser. What cannot be read folds nothing.
+function foldedGroups() {
+  try {
+    const stored: unknown = JSON.parse(
+      window.localStorage.getItem(FOLDED_GROUPS_KEY) ?? "[]",
+    );
+    return new Set(
+      Array.isArray(stored)
+        ? stored.filter((id): id is string => typeof id === "string")
+        : [],
+    );
+  } catch {
+    return new Set<string>();
+  }
+}
+
+// Read again before each write, as every group writes the same list. A group
+// that leaves the list keeps its entry, so it comes back as it was.
+function storeFold(groupId: string, folded: boolean) {
+  const groups = foldedGroups();
+  if (!groupId || groups.has(groupId) === folded) {
+    return;
+  }
+  if (folded) {
+    groups.add(groupId);
+  } else {
+    groups.delete(groupId);
+  }
+  try {
+    window.localStorage.setItem(FOLDED_GROUPS_KEY, JSON.stringify([...groups]));
+  } catch {
+    // localStorage can be unavailable in private or restricted contexts.
   }
 }
 

@@ -441,6 +441,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css.js",
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js",
+  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
+  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js",
   "/assets/pages/(task-workspace)/tasks/components/archived-task-list.css.js",
   "/assets/pages/(task-workspace)/tasks/components/archived-task-list.js",
   "/assets/pages/(task-workspace)/tasks/recovery/page.css.js",

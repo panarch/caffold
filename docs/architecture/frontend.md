@@ -2874,12 +2874,31 @@ answer is dropped for another read
 ([Task channels](live-updates.md#task-channels)). Each
 `caffold-active-task-section` owns its Section header and Task list; the pinned
 Tasks and the Tasks awaiting recovery each form one more group that it draws
-under a label. Each private `caffold-active-task-row` owns one Task row's
-selection and reorder interaction. Section and row components raise semantic
-intents to their parent instead of acquiring list API or persistence ownership.
-Normal Action Hint scope exposes Task and Section navigation. Active Task
-reorder scope replaces those navigation targets with visible row handles; active
-Section reorder scope uses visible Section handles. The navigator also exposes
+under a label. The section also owns whether its rows are folded: its header
+button folds and unfolds them, and each browser keeps the folded group ids
+(Section ids, and `pinned`) in `localStorage` as
+`caffold:task-list-folded-groups`, which a section reads when its group first
+arrives and rewrites from a fresh read on each change; an id whose group has
+left the list stays, so the group returns as it was. When the selected Task
+comes into a folded group, through a new selection, the first list read, or a
+move, the section unfolds it; folding the selected Task's group keeps it
+folded. A folded header draws the state of its hidden rows in the columns rows
+keep for their marks: beside the header's New Task button, or at the end in
+the Pinned header, which has none. New Task raises the Section selection and
+carries `aria-current="page"` for the open Section, drawn pressed; reordering
+takes the marks and New Task away, as it takes a row's marks. A section that
+shows only its header, folded or with no rows of its own, sets
+`data-header-only` on its host, and the list sets the next group close to it. A row and a folded header draw an unseen completion from
+the section's private `section/unseen-complete.ts` and the shared
+`section/component-styles/unseen-complete.css`. Each private
+`caffold-active-task-row` owns one Task row's selection and reorder
+interaction. Section and row components raise semantic intents to their parent
+instead of acquiring list API or persistence ownership.
+Normal Action Hint scope exposes Task navigation, each foldable header as a
+disclosure, and Section navigation through New Task; a folded group adds no
+row targets. Active Task reorder scope replaces the navigation targets with
+visible row handles and keeps the headers' disclosures; active Section reorder
+scope uses visible Section handles. The navigator also exposes
 its exact Finish button. Handle activation only focuses the retained button, so
 its existing Arrow-key move, pending gate, focus restoration, and live
 announcement remain with the row or Section owner. Reorder blocks Scroll scope,
@@ -2968,7 +2987,9 @@ at the nearest common owner of the components that use it.
 `secondary-button.css`, the bordered text button, and `switch.css`, a switch
 drawn on its own checkbox; `pages/component-styles/`
 holds `busy-spin.css`; `pages/(task-workspace)/tasks/component-styles/` holds
-`action-icon.css`, the icon in a Tasks action. A shared style's rules start at
+`action-icon.css`, the icon in a Tasks action; and the Active list section's
+`component-styles/` holds `unseen-complete.css`, the unseen-completion mark its
+rows and folded header share. A shared style's rules start at
 `:scope`, name no consumer, and may define their own keyframes; its head
 comment says what it draws. `frontend/scoped-style.ts` applies any of them and
 names none. A component imports the stylesheet's module and puts

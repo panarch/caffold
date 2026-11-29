@@ -1,5 +1,8 @@
+/* Task states read the same in the header and in the rows. */
 :host {
   display: block;
+  --task-status-chip-warning-background: var(--warning-chip-bg);
+  --task-status-chip-danger-background: var(--danger-chip-bg);
 }
 
 .task-repository-header {
@@ -48,14 +51,16 @@ button.task-repository-select {
 }
 
 .task-repository-header:has(> button.task-repository-select:focus-visible),
-.task-repository-header:has(> .section-reorder-handle:focus-visible) {
+.task-repository-header:has(> .section-reorder-handle:focus-visible),
+.task-repository-header:has(.section-open:focus-visible) {
   background: var(--surface-muted);
   color: var(--text);
 }
 
 @media (hover: hover) {
   .task-repository-header:has(> button.task-repository-select:hover),
-  .task-repository-header:has(> .section-reorder-handle:hover) {
+  .task-repository-header:has(> .section-reorder-handle:hover),
+  .task-repository-header:has(.section-open:hover) {
     background: var(--surface-muted);
     color: var(--text);
   }
@@ -65,14 +70,6 @@ button.task-repository-select {
 .task-repository-header:has(> .section-reorder-handle:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-
-.task-repository-header:has(
-  > button.task-repository-select[aria-current="page"]
-),
-.task-repository-header:has(> div.task-repository-select[aria-current="page"]) {
-  background: var(--selection-bg);
-  color: var(--text);
 }
 
 button.task-repository-select:focus-visible,
@@ -91,6 +88,23 @@ button.task-repository-select:focus-visible,
 /* Lucide draws the pin upright; the Pinned group tilts it like a pushpin. */
 .task-repository-pin-icon {
   rotate: 45deg;
+}
+
+/* The chevron follows the name, however long or short, and the name gives way
+   to it. */
+.task-repository-title {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-2);
+  min-width: 0;
+}
+
+.task-repository-chevron {
+  display: block;
+  flex: none;
+  width: var(--task-list-icon-size);
+  height: var(--task-list-icon-size);
+  stroke-width: 1.8;
 }
 
 .task-repository-label {
@@ -126,19 +140,23 @@ button.task-repository-select:focus-visible,
   }
 }
 
-.task-repository-count {
+/* The header's marks keep the columns a row keeps for its own: a folded
+   group's state where a row shows its worktree, New Task where a row shows
+   its time. Above the header's button, they let a press through to it. Like
+   a row's marks, they fade in as reordering ends. */
+.task-repository-end {
   position: relative;
   z-index: 1;
+  display: grid;
   grid-column: 2;
   grid-row: 1;
-  justify-self: end;
-  width: max(var(--interface-icon-slot-size), 3ch);
-  min-width: 2ch;
+  grid-template-columns:
+    var(--task-list-icon-size)
+    max(var(--interface-icon-slot-size), 3ch);
+  align-items: center;
+  justify-content: end;
+  gap: 0.375rem;
   opacity: 1;
-  color: var(--muted);
-  font-size: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
   pointer-events: none;
   transition: opacity 120ms ease-out;
 
@@ -147,10 +165,72 @@ button.task-repository-select:focus-visible,
   }
 }
 
-:host([data-reorder-mode="tasks"]) .task-repository-count,
-:host([data-reorder-mode="sections"]) .task-repository-count {
-  opacity: 0;
-  transition-duration: 0ms;
+.task-repository-mark {
+  grid-column: 1;
+  justify-self: center;
+}
+
+/* Without New Task, as in the Pinned header, the mark takes the end, where a
+   row shows its own. */
+.task-repository-end:not(:has(.section-open)) > .task-repository-mark {
+  grid-column: 2;
+}
+
+/* New Task fills the time column's square. The square is the button itself,
+   so a tap's highlight takes its shape, and the press reaches past it, as
+   wide as a compact control and as tall as the header. */
+.section-open {
+  position: relative;
+  display: grid;
+  grid-column: 2;
+  justify-self: stretch;
+  aspect-ratio: 1;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--control-fg);
+  cursor: pointer;
+  pointer-events: auto;
+
+  &::after {
+    position: absolute;
+    inset-block: calc((100% - var(--task-list-row-height)) / 2);
+    inset-inline: calc((100% - var(--interface-compact-hit-size)) / 2);
+    content: "";
+  }
+
+  &:focus-visible {
+    border-color: var(--border-strong);
+    background: var(--surface-muted);
+    color: var(--text);
+    outline: none;
+  }
+}
+
+@media (hover: hover) {
+  .section-open:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-muted);
+    color: var(--text);
+  }
+}
+
+/* The open Section shows on its New Task, pressed the way the list's menu
+   button is while the list reorders, so the header stays a fold control. */
+.section-open[aria-current="page"] {
+  border-color: var(--control-active-border);
+  background: var(--control-active-bg);
+  color: var(--control-active-text);
+}
+
+.section-open-icon {
+  display: block;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+  stroke-width: 1.9;
 }
 
 .section-reorder-handle {
@@ -181,7 +261,8 @@ button.task-repository-select:focus-visible,
   stroke-width: 1.9;
 }
 
-:host([data-reorder-mode="sections"]) > .task-list {
+:host([data-reorder-mode="sections"]) > .task-list,
+:host([data-folded]) > .task-list {
   display: none;
 }
 
@@ -219,7 +300,7 @@ button.task-repository-select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .task-repository-count {
+  .task-repository-end {
     transition: none;
   }
 

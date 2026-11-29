@@ -63,6 +63,12 @@
   margin-top: var(--interface-space-8);
 }
 
+/* A group whose Section shows only its header sits close to the next, as
+   every group does while Sections reorder. */
+.task-repository-group:has(> [data-header-only]) + .task-repository-group {
+  margin-top: var(--interface-space-2);
+}
+
 :host([data-reorder-mode="sections"])
   .task-repository-group
   + .task-repository-group {

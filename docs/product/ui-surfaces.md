@@ -91,10 +91,22 @@ badge. Restore and Delete retain their own request progress and failure
 indicators; a conversation-unavailable warning replaces Restore when the
 provider cannot confirm the conversation exists.
 
-Managed Section headers are selectable and open Section Detail. Recovery and
-Pinned group headings remain labels only. The selected Section is represented
-by local id; its managed logical path supplies the fixed cwd and its repository
-capability controls which shared review surfaces are available.
+A Section header or the Pinned header folds its group's Task rows and unfolds
+them again; a chevron after the name shows which. A group with no row of its
+own, and the heading of Tasks awaiting recovery, does not fold. A folded header
+shows the state of the Tasks it hides, in a row's own order: the unseen
+completion of any Task but the open one, or else the most pressing of awaiting
+approval, awaiting input, failed, running, and background work. Opening a Task
+of a folded group from elsewhere, such as the Task Switcher or a link, unfolds
+that group; folding the open Task's group keeps it folded. Each browser keeps
+which groups are folded. Headers that show no rows, folded or of a Section
+whose Tasks are all pinned, sit close together, as in Section reorder mode.
+
+Each managed Section header ends with New Task (+), which opens Section Detail;
+the open Section's New Task shows as pressed, and its header stays a fold
+control without a selection mark. The selected Section is
+represented by local id; its managed logical path supplies the fixed cwd and
+its repository capability controls which shared review surfaces are available.
 
 A verified missing Section directory adds a small warning beside its name.
 Section Detail replaces creation with an inline folder reconnection form,
@@ -114,10 +126,12 @@ pinned keeps its header with no rows under it. Pins are kept on the Mac, so
 every screen shows the same Pinned group.
 
 Task reorder mode moves Tasks within their current Section, and pinned Tasks
-among themselves. Section reorder mode presents the managed Section headers
-without their Task rows and moves the Sections as units; the Pinned group stays
-first. Only one mode is active at a time; recovery and Archived content are not
-reorderable.
+among themselves; a folded group still unfolds from its header there, and the
+headers show neither New Task nor the state of folded Tasks, as rows show no
+state there. Section reorder mode presents the managed Section headers
+without their Task rows, chevrons, or New Task and moves the Sections as units;
+the Pinned group stays first. Only one mode is active at a time; recovery and
+Archived content are not reorderable.
 
 Selecting a Task opens its Conversation. Direct Task URLs load by `threadId`
 without requiring the Task to appear in the currently loaded navigator page.

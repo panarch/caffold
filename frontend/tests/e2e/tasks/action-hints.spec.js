@@ -92,7 +92,8 @@ test("shows only declared visible targets in frozen visual order", { tag: "@all-
   // New Task waits inside the Task list actions menu while Tasks are listed.
   await expect(dialog.locator('[data-action-hint-code="N"]')).toHaveCount(0);
   await expect(badge).toBeVisible();
-  await expect(dialog.getByLabel(/Open section:/i)).toHaveCount(1);
+  await expect(dialog.getByLabel(/ — New Task in /)).toHaveCount(1);
+  await expect(dialog.getByLabel(/ — Collapse /)).toHaveCount(1);
 
   const createPrompt = page.locator(
     'caffold-task-new textarea[name="prompt"]',
@@ -2095,12 +2096,21 @@ async function captureActionHintVisualState(page) {
         target(control, [taskNew, createScroll]),
       );
     }
-    for (const control of deepAll(
-      navigator.shadowRoot,
-      '.task-repository-select[data-active-task-section-action="open-section"]',
-    )) {
-      const name = control.querySelector(".task-repository-label")?.textContent ?? "";
-      automaticTargets.set(`Open section: ${name}`, target(control, [navigator, taskScroll]));
+    for (const header of deepAll(navigator.shadowRoot, ".task-repository-header")) {
+      const name = header.querySelector(".task-repository-label")?.textContent.trim() ?? "";
+      const fold = header.querySelector(
+        '.task-repository-select[data-active-task-section-action="toggle-section"]',
+      );
+      if (fold) {
+        const verb = fold.getAttribute("aria-expanded") === "true" ? "Collapse" : "Expand";
+        automaticTargets.set(`${verb} ${name}`, target(fold, [navigator, taskScroll]));
+      }
+      const open = header.querySelector(
+        '.section-open[data-active-task-section-action="open-section"]',
+      );
+      if (open) {
+        automaticTargets.set(`New Task in ${name}`, target(open, [navigator, taskScroll]));
+      }
     }
     const workspaceNavigation = first("caffold-task-workspace-navigation");
     const workspaceModeNames = {

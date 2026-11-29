@@ -93,11 +93,14 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
   const sectionHeader = page.locator(
     'caffold-active-task-list caffold-active-task-section[data-section-id="fixture-section-1"] > .task-repository-header',
   );
-  const sectionCount = sectionHeader.locator(".task-repository-count");
+  const newTask = sectionHeader.locator(".section-open");
   await expect(section).toBeVisible();
   await expect(section).toHaveJSProperty("tagName", "BUTTON");
-  await expect.poll(() => sectionCount.evaluate((count) => {
-    const bounds = count.getBoundingClientRect();
+  await expect(section).toHaveAttribute("data-active-task-section-action", "toggle-section");
+  await expect(newTask).toHaveAttribute("aria-label", "New Task in home");
+  // The header's own button folds; New Task sits above it and takes its press.
+  await expect.poll(() => newTask.evaluate((button) => {
+    const bounds = button.getBoundingClientRect();
     const x = bounds.left + bounds.width / 2;
     const y = bounds.top + bounds.height / 2;
     // The document names only the outermost host at a point.
@@ -107,30 +110,45 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
       if (!inner || inner === hit) break;
       hit = inner;
     }
-    return hit?.closest(".task-repository-select")?.tagName ?? "";
-  })).toBe("BUTTON");
+    return hit?.closest("button")?.className ?? "";
+  })).toBe("section-open");
+  await section.click();
+  await expect(page).toHaveURL("/");
+  await expect(section).toHaveAttribute("aria-expanded", "false");
+  await section.click();
+  await expect(section).toHaveAttribute("aria-expanded", "true");
   await activateActionHint(
     page,
-    /Open section: home$/,
+    /New Task in home$/,
   );
 
   await expect(page).toHaveURL("/?section=fixture-section-1");
-  await expect(section).toHaveAttribute("aria-current", "page");
-  const selectionPresentation = await section.evaluate((element) => {
-    const probe = document.createElement("span");
-    probe.style.background = "var(--selection-bg)";
-    document.body.append(probe);
-    const expectedBackground = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    const style = getComputedStyle(element.parentElement);
+  // The open Section shows on its New Task; the header stays a fold control.
+  await expect(newTask).toHaveAttribute("aria-current", "page");
+  await expect(section).not.toHaveAttribute("aria-current");
+  const selectionPresentation = await newTask.evaluate((element) => {
+    const token = (name) => {
+      const probe = document.createElement("span");
+      probe.style.background = `var(${name})`;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    };
+    const header = getComputedStyle(element.closest(".task-repository-header"));
     return {
-      actualBackground: style.backgroundColor,
-      borderLeftWidth: style.borderLeftWidth,
-      expectedBackground,
+      actualBackground: getComputedStyle(element).backgroundColor,
+      expectedBackground: token("--control-active-bg"),
+      headerBackground: header.backgroundColor,
+      selectionBackground: token("--selection-bg"),
+      borderLeftWidth: header.borderLeftWidth,
     };
   });
   expect(selectionPresentation.actualBackground).toBe(
     selectionPresentation.expectedBackground,
+  );
+  expect(selectionPresentation.headerBackground).not.toBe(
+    selectionPresentation.selectionBackground,
   );
   expect(selectionPresentation.borderLeftWidth).toBe("0px");
   const detail = page.locator("caffold-detail-layout");
@@ -958,7 +976,7 @@ test("keeps a repository Section draft while switching shared surfaces", { tag: 
 
   await page.goto("/");
   await page.locator(
-    'caffold-active-task-list .task-repository-select[data-section-id="fixture-section-1"]',
+    'caffold-active-task-list .section-open[data-section-id="fixture-section-1"]',
   ).click();
 
   const detail = page.locator("caffold-detail-layout");
