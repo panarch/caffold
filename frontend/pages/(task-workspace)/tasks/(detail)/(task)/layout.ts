@@ -34,10 +34,9 @@ import {
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#components/loading-text.js";
 import type {
-  CaffoldTaskComposer,
-  ComposerIntentDetail,
   ComposerSubmission,
   ComposerSubmitDetail,
+  SubmissionResult,
 } from "../../components/composer.js";
 import "../../components/task-absence.js";
 import type {
@@ -61,17 +60,14 @@ import {
 } from "../../task-list-model.js";
 import "./components/broken-delete-dialog.js";
 import type { CaffoldBrokenTaskDeleteDialog } from "./components/broken-delete-dialog.js";
-import "./components/conversation.js";
+import "./components/conversation-pane.js";
 import type {
-  CaffoldTaskConversation,
-  ConversationIntent,
-  ConversationSnapshot,
-} from "./components/conversation.js";
-import "./components/current-plan.js";
-import "./components/follow-up-composer-dock.js";
-import type { CaffoldTaskFollowUpComposerDock } from "./components/follow-up-composer-dock.js";
+  CaffoldTaskConversationPane,
+  ConversationPaneIntent,
+  ConversationUpdateKind,
+  FollowUpComposerState,
+} from "./components/conversation-pane.js";
 import "./components/handoff-dialog.js";
-import type { CaffoldTaskCurrentPlan } from "./components/current-plan.js";
 import type { CaffoldTaskHandoffDialog } from "./components/handoff-dialog.js";
 import "./components/task-detail-notice.js";
 import type {
@@ -82,7 +78,6 @@ import type {
 import "./components/task-fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ServerPaths } from "../../components/directory-path.js";
-import { NORMAL_SPEED } from "../../components/task-turn-options.js";
 import type {
   BrokenTaskDeleteIntent,
   TaskDetailIntent,
@@ -164,11 +159,9 @@ export interface TaskPinChangedHandoff {
   listed: Promise<unknown> | null;
 }
 
-type UpdateKind = ConversationSnapshot["updateKind"];
-
 /**
- * The open Task's conversation, the Current Plan and Composer that follow it,
- * and what shows in their place while the Task cannot be read.
+ * Owns the open Task's data and actions, its conversation pane, and the
+ * notices shown while the Task cannot be read.
  *
  * The Tasks Detail layout opens a Task here and reads its state right after,
  * so it draws at once wherever its state changes. The conversation pane stays
@@ -234,16 +227,13 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private restoreActionToken = 0;
   private restoreStateValue: ActionState = { loading: false, error: null };
   private absentTaskTitle = "";
-  private conversationUpdateKind: UpdateKind = null;
+  private conversationUpdateKind: ConversationUpdateKind = null;
   private initialConversationLoad: { threadId: string } | null = null;
   private readonly promptSubmissions = new PromptSubmissions(
     this.conversations,
     {
       progress: (eventId, progress) =>
-        this.conversationComponent.value?.setPromptUploadProgress(
-          eventId,
-          progress,
-        ),
+        this.conversationPane.value?.setPromptUploadProgress(eventId, progress),
       changed: (threadId, change) => {
         if (threadId !== this.selectedThreadId) return;
         const updateKinds = {
@@ -265,17 +255,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
   // The conversation pane once drawn: the Task and surface it last showed.
   private pane: { threadId: string; view: TaskDetailView } | null = null;
   private presentation: TaskPanePresentation = "waiting";
-  private readonly conversationPane = new DrawnRef<HTMLElement>(this);
-  private readonly conversationComponent =
-    new DrawnRef<CaffoldTaskConversation>(this);
+  private readonly conversationPane = new DrawnRef<CaffoldTaskConversationPane>(
+    this,
+  );
   private readonly handoffDialog = new DrawnRef<CaffoldTaskHandoffDialog>(this);
   private readonly forkDialog = new DrawnRef<CaffoldTaskForkDialog>(this);
-  private readonly currentPlanComponent = new DrawnRef<CaffoldTaskCurrentPlan>(
-    this,
-  );
-  private readonly composerDock = new DrawnRef<CaffoldTaskFollowUpComposerDock>(
-    this,
-  );
   private readonly brokenDeleteDialog =
     new DrawnRef<CaffoldBrokenTaskDeleteDialog>(this);
   private readonly forceArchiveDialog =
@@ -305,7 +289,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   setLiveUpdates(liveUpdates: WorkspaceLiveUpdates | null | undefined) {
     this.performUpdate();
     this.liveUpdates = liveUpdates ?? null;
-    this.currentPlanComponent.value?.setLiveUpdates(this.liveUpdates);
+    this.conversationPane.value?.setLiveUpdates(this.liveUpdates);
   }
 
   prepare(
@@ -326,7 +310,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       const wasShown = this.shownView === "conversation";
       this.reviewView = taskDetailSurface(options.route, targetThreadId);
       if (wasShown && this.shownView !== "conversation") {
-        this.conversationComponent.value?.setActive(false);
+        this.conversationPane.value?.pauseReading();
       }
       this.detailLoadError = null;
       this.draw();
@@ -387,42 +371,14 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return false;
     }
-    if (submission && !this.submitCreatedTaskPrompt(threadId, submission)) {
-      return false;
-    }
-    void this.detailSession.attach(threadId);
-    return true;
-  }
-
-  // Move the browser-owned initial submission into the new Task before its
-  // route takes over. From this point on it is an ordinary prompt request: the
-  // same optimistic event, exact accepted item identity, failure classifier,
-  // composer restoration, and reconciliation used by every later message.
-  private submitCreatedTaskPrompt(
-    threadId: string,
-    submission: Partial<ComposerSubmission>,
-  ) {
-    const composer = this.composerDock.value?.activeComposer;
     if (
-      !composer ||
-      composer.context.threadId !== threadId ||
-      this.selectedThreadId !== threadId
+      submission &&
+      (this.selectedThreadId !== threadId ||
+        !this.conversationPane.value?.adoptSubmission(threadId, submission))
     ) {
       return false;
     }
-    const adopted = composer.adoptSubmission({
-      ...submission,
-      threadId,
-    });
-    if (!adopted) {
-      return false;
-    }
-    void this.sendFollowUpSubmission(composer, adopted).catch((error) => {
-      composer.resolveSubmission(adopted.submissionId, {
-        status: "rejected",
-        error,
-      });
-    });
+    void this.detailSession.attach(threadId);
     return true;
   }
 
@@ -431,9 +387,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.restoreActionToken += 1;
     this.restoreStateValue = { loading: false, error: null };
     this.detailSession.deactivate();
-    this.conversationComponent.value?.setActive(false);
-    this.composerDock.value?.deactivate({ retainComposerDom });
-    this.currentPlanComponent.value?.deactivate();
+    this.conversationPane.value?.deactivate({ retainComposerDom });
   }
 
   // Ends the open Task's requests, including older history and Task actions.
@@ -497,19 +451,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (this.shownView !== "conversation" || !pane) {
       return own;
     }
-    const clipRoots = [this, pane];
     return mergeActionHintScopes(
       own,
       this.handoffDialog.value?.actionHintScope(),
-      this.composerDock.value?.actionHintScope({ scopeId, clipRoots }),
-      this.conversationComponent.value?.actionHintScope({
-        scopeId: `${scopeId}:conversation`,
-        clipRoots,
-      }),
-      this.currentPlanComponent.value?.actionHintScope({
-        scopeId: `${scopeId}:current-plan`,
-        clipRoots,
-      }),
+      pane.actionHintScope(scopeId, this),
     );
   }
 
@@ -522,10 +467,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return emptyScrollSurfaceScope();
     }
-    const conversation = this.conversationComponent.value;
-    return conversation && hasScrollLayoutBox(conversation)
-      ? conversation.scrollSurfaceScope()
-      : emptyScrollSurfaceScope();
+    return (
+      this.conversationPane.value?.scrollSurfaceScope() ??
+      emptyScrollSurfaceScope()
+    );
   }
 
   keyboardNavigationContexts() {
@@ -544,11 +489,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     return mergeKeyboardNavigationContexts(
       deletionContexts,
-      this.composerDock.value?.keyboardNavigationContexts(
+      this.conversationPane.value?.keyboardNavigationContexts(
         `task:${this.selectedThreadId}`,
       ) ?? [],
-      this.currentPlanComponent.value?.keyboardNavigationContexts() ?? [],
-      this.conversationComponent.value?.keyboardNavigationContexts() ?? [],
     );
   }
 
@@ -559,7 +502,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
 
     this.initialConversationLoad =
-      this.conversationComponent.value?.hasScrollSnapshot(threadId)
+      this.conversationPane.value?.hasScrollSnapshot(threadId)
         ? null
         : { threadId };
     this.loading = true;
@@ -661,7 +604,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }: {
       revision?: number;
       resetRevision?: boolean;
-      updateKind?: Exclude<UpdateKind, "prepend" | null>;
+      updateKind?: Exclude<ConversationUpdateKind, "prepend" | null>;
       detailError?: unknown;
     } = {},
   ) {
@@ -712,7 +655,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private displayConversationSnapshot(
     threadId: string,
     detail: TaskDetail,
-    updateKind: UpdateKind,
+    updateKind: ConversationUpdateKind,
     cursor: string | null = null,
   ) {
     // accept() publishes synchronously. Draw with the snapshot's scroll
@@ -817,7 +760,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   reconcileVisibleSurface() {
     if (this.shownView === "conversation") {
-      this.conversationComponent.value?.reconcileViewportResize();
+      this.conversationPane.value?.reconcileViewportResize();
     }
   }
 
@@ -833,7 +776,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.floatingConversationShown = shown;
     this.draw();
     if (shown) {
-      this.conversationComponent.value?.reconcileViewportResize();
+      this.conversationPane.value?.reconcileViewportResize();
       this.markDisplayedTaskSeen(
         this.selectedThreadId,
         this.metadata.current?.task,
@@ -944,8 +887,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   private async sendFollowUpSubmission(
-    composer: CaffoldTaskComposer,
-    submission: Partial<ComposerSubmitDetail> = {},
+    submission: ComposerSubmitDetail,
+    resolve: (result: SubmissionResult) => void,
   ) {
     const submissionId = `${submission.submissionId ?? ""}`;
     const threadId =
@@ -953,7 +896,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const prompt = `${submission.prompt ?? ""}`.trim();
     const attachments = [...(submission.attachments ?? [])];
     if (!submissionId || !threadId || (!prompt && !attachments.length)) {
-      composer.resolveSubmission(submissionId, {
+      resolve({
         status: "rejected",
         error: new Error("Could not identify this task prompt."),
       });
@@ -961,11 +904,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     if (
       this.selectedThreadId !== threadId ||
-      taskThreadId(this.metadata.current?.task) !== threadId ||
-      composer.context.threadId !== threadId ||
-      this.composerDock.value?.activeComposer !== composer
+      taskThreadId(this.metadata.current?.task) !== threadId
     ) {
-      composer.resolveSubmission(submissionId, {
+      resolve({
         status: "rejected",
         error: new Error(
           "This prompt belongs to a task that is no longer selected.",
@@ -974,7 +915,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
     if (isTaskTransportStale(this.detailSession.state)) {
-      composer.resolveSubmission(submissionId, {
+      resolve({
         status: "rejected",
         error: new Error(
           "Caffold server is unavailable. Wait for the task to reconnect.",
@@ -983,7 +924,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
     if (this.archive.loading) {
-      composer.resolveSubmission(submissionId, {
+      resolve({
         status: "rejected",
         error: new Error(ARCHIVING),
       });
@@ -995,10 +936,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       : { ...submission.options, activeTurnId: null };
     await this.promptSubmissions.submit(
       { threadId, prompt, attachments, options },
-      (result) => {
-        composer.resolveSubmission(submissionId, result);
-        this.composerDock.value?.submissionFinished(composer);
-      },
+      resolve,
     );
   }
 
@@ -1010,7 +948,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
     if (!request) return;
     const { threadId } = request;
-    this.syncFollowUpComposer();
+    this.conversationPane.value?.setComposer(this.followUpComposerState());
     let response: Awaited<ReturnType<typeof interruptTask>>;
     try {
       response = await interruptTask(threadId);
@@ -1025,7 +963,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         this.turnInterrupt.finish(request, failure) === "current" &&
         !this.reportTaskAbsence(threadId, failure)
       ) {
-        this.syncFollowUpComposer();
+        this.conversationPane.value?.setComposer(this.followUpComposerState());
       }
       return;
     }
@@ -1033,7 +971,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (!reply) return;
     const { cancelledPrompts, ...detail } = response;
     if (taskDetailThreadId(detail) === threadId) {
-      this.composerDock.value?.activeComposer?.restoreCancelledPrompts(
+      this.conversationPane.value?.restoreCancelledPrompts(
+        threadId,
         cancelledPrompts,
       );
       if (reply === "superseded") return;
@@ -1043,7 +982,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         return;
       }
     }
-    this.syncFollowUpComposer();
+    this.conversationPane.value?.setComposer(this.followUpComposerState());
   }
 
   openForceArchiveConfirmation(opener?: Element | null) {
@@ -1217,7 +1156,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
     const actionToken = ++this.approvalActionToken;
     const threadId = this.selectedThreadId;
-    this.conversationComponent.value?.setApprovalError(approvalId, null);
+    this.conversationPane.value?.setApprovalError(approvalId, null);
     try {
       const detail = await resolveTaskApproval(threadId, approvalId, decision);
       if (
@@ -1243,10 +1182,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       if (this.reportTaskAbsence(threadId, error)) {
         return;
       }
-      this.conversationComponent.value?.setApprovalError(
-        approvalId,
-        error as Error,
-      );
+      this.conversationPane.value?.setApprovalError(approvalId, error as Error);
     }
   }
 
@@ -1266,8 +1202,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     return this.history.request(options);
   }
 
-  // The region draws, then each child is handed what it shows, and the owner
-  // hears the open Task's state.
+  // Draw the Task, hand the pane its snapshot, then publish the Task to Detail.
   private draw() {
     this.requestUpdate();
     this.performUpdate();
@@ -1288,14 +1223,16 @@ export class CaffoldTaskDetail extends CaffoldElement {
         error: this.restoreStateValue.error,
       });
     }
-    this.syncCurrentPlan();
-    this.syncFollowUpComposer();
-    this.conversationComponent.value?.setActive(
-      this.shownView === "conversation" && this.presentation === "pane",
-    );
-    if (this.shownView === "conversation") {
-      this.syncConversationSnapshot();
-    }
+    const shown = this.shownView === "conversation";
+    this.conversationPane.value?.setSnapshot({
+      active: shown && this.presentation === "pane",
+      transcript: shown ? this.conversationSnapshot() : null,
+      composer: this.followUpComposerState(),
+      workspaceRoot: this.selectedTaskContextPath(),
+      liveUpdates: this.liveUpdates,
+      submissionState: this.composerSubmissionState,
+    });
+    if (shown) this.conversationUpdateKind = null;
     this.emitSubjectSnapshot();
   }
 
@@ -1341,90 +1278,38 @@ export class CaffoldTaskDetail extends CaffoldElement {
     });
   }
 
-  private readonly composerSubmissionState: CaffoldTaskFollowUpComposerDock["submissionState"] =
-    (threadId) => {
-      if (this.promptSubmissions.hasPending(threadId)) return "pending";
-      const unknown = this.conversations
-        .events(threadId)
-        .some(
-          (event) =>
-            event?.type === "user_message" &&
-            promptSubmissionState(event) ===
-              PROMPT_SUBMISSION_STATE.OUTCOME_UNKNOWN,
-        );
-      return unknown ? PROMPT_SUBMISSION_STATE.OUTCOME_UNKNOWN : null;
-    };
+  private readonly composerSubmissionState = (threadId: string) => {
+    if (this.promptSubmissions.hasPending(threadId)) return "pending";
+    const unknown = this.conversations
+      .events(threadId)
+      .some(
+        (event) =>
+          event?.type === "user_message" &&
+          promptSubmissionState(event) ===
+            PROMPT_SUBMISSION_STATE.OUTCOME_UNKNOWN,
+      );
+    return unknown ? PROMPT_SUBMISSION_STATE.OUTCOME_UNKNOWN : null;
+  };
 
-  private syncFollowUpComposer() {
+  private followUpComposerState(): FollowUpComposerState | null {
     const detail = this.metadata.current;
     const threadId = taskThreadId(detail?.task);
-    const dock = this.composerDock.value;
-    if (!dock) return;
-    if (!detail?.task || threadId !== this.selectedThreadId) {
-      dock.deactivate();
-      return;
-    }
-    const turnChoices = this.heldTurnChoices.forSettings(
+    if (!detail?.task || threadId !== this.selectedThreadId) return null;
+    return {
       threadId,
-      this.metadata.revisionFor(threadId),
-    );
-    const access = detail.workspaceAccess;
-    const readOnly = access?.mode === "readOnly";
-    const turnActive = isTaskActivelyWorking(detail.task);
-    dock.show(
-      {
+      detail,
+      cwd: this.activeCwdPath(),
+      transportState: this.detailSession.state,
+      turnChoices: this.heldTurnChoices.forSettings(
         threadId,
-        cwd: this.activeCwdPath(),
-        readOnly,
-        disabled:
-          isTaskTransportStale(this.detailSession.state) ||
-          Boolean(access && access.mode !== "readWrite"),
-        settingsLocked: turnActive || readOnly || turnChoices === "hold",
-        allowHandoff: this.handoffAvailable(),
-        turnActive,
-        uploading: this.promptSubmissions.isUploading(threadId),
-        interrupting: this.turnInterrupt.loading,
-        interruptError: this.turnInterrupt.error?.message ?? "",
-        provider: `${detail.provider ?? ""}`.trim(),
-        model: `${detail.model ?? ""}`.trim(),
-        effort: `${detail.reasoningEffort ?? ""}`.trim(),
-        speed: detail.speed ?? NORMAL_SPEED,
-        permissionMode: `${detail.permissionMode ?? ""}`.trim(),
-      },
-      detail.context,
-      turnChoices === "release",
-    );
-  }
-
-  private syncCurrentPlan() {
-    const currentPlan = this.currentPlanComponent.value;
-    const task = this.metadata.current?.task ?? null;
-    const threadId = taskThreadId(task);
-    if (!currentPlan) {
-      return;
-    }
-    currentPlan.setLiveUpdates(this.liveUpdates);
-    if (
-      this.shownView !== "conversation" ||
-      !task ||
-      threadId !== this.selectedThreadId
-    ) {
-      currentPlan.deactivate();
-      return;
-    }
-    currentPlan.setContext({
-      threadId,
-      cwd: this.currentPlanCwdPath(),
-      rootPath: this.selectedTaskContextPath() || this.currentPlanCwdPath(),
-    });
-  }
-
-  private currentPlanCwdPath() {
-    const cwdPath = this.metadata.current?.task?.cwdPath;
-    if (typeof cwdPath !== "string") {
-      return "";
-    }
-    return cleanLogicalPath(cwdPath) || ".";
+        this.metadata.revisionFor(threadId),
+      ),
+      allowHandoff: this.handoffAvailable(),
+      uploading: this.promptSubmissions.isUploading(threadId),
+      interrupting: this.turnInterrupt.loading,
+      interruptError: this.turnInterrupt.error?.message ?? "",
+      unavailableReason: this.archive.loading ? ARCHIVING : "",
+    };
   }
 
   private isInitialConversationLoadPending(threadId = this.selectedThreadId) {
@@ -1441,42 +1326,25 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
   }
 
-  private syncConversationSnapshot() {
-    const conversation = this.conversationComponent.value;
-    const task = this.metadata.current?.task ?? null;
-    if (!conversation) {
-      this.conversationUpdateKind = null;
-      return;
-    }
-    if (!task || taskThreadId(task) !== this.selectedThreadId) {
-      conversation.setSnapshot({
-        threadId: this.selectedThreadId,
-        task: null,
-        events: [],
-        eventsPage: { nextCursor: null },
-        loadingOlder: false,
-        detailError: null,
-        historyError: null,
-        transportState: this.detailSession.state,
-        updateKind: null,
-      });
-      this.conversationUpdateKind = null;
-      return;
-    }
-    conversation.setSnapshot({
-      threadId: this.selectedThreadId,
+  private conversationSnapshot() {
+    const threadId = this.selectedThreadId;
+    const current = this.metadata.current?.task;
+    const task = current && taskThreadId(current) === threadId ? current : null;
+    const transportState = this.detailSession.state;
+    return {
+      threadId,
       task,
-      events: this.conversations.events(this.selectedThreadId),
-      eventsPage: this.eventsPage,
-      loadingOlder: this.loadingOlderEvents,
-      detailError: isTaskTransportStale(this.detailSession.state)
-        ? null
-        : this.detailLoadError,
-      historyError: this.historyLoadError,
-      transportState: this.detailSession.state,
-      updateKind: this.conversationUpdateKind,
-    });
-    this.conversationUpdateKind = null;
+      events: task ? this.conversations.events(threadId) : [],
+      eventsPage: task ? this.eventsPage : { nextCursor: null },
+      loadingOlder: Boolean(task && this.loadingOlderEvents),
+      detailError:
+        task && !isTaskTransportStale(transportState)
+          ? this.detailLoadError
+          : null,
+      historyError: task ? this.historyLoadError : null,
+      transportState,
+      updateKind: task ? this.conversationUpdateKind : null,
+    };
   }
 
   private activeCwdPath() {
@@ -1545,30 +1413,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
         data-task-detail-view=${pane.view}
         ?hidden=${!showPane}
       >
-        <section
+        <caffold-task-conversation-pane
           ${drawn(this.conversationPane)}
-          class="task-conversation-pane"
-          aria-label="Task conversation"
-        >
-          <caffold-task-conversation
-            ${drawn(this.conversationComponent)}
-            @caffold:task-conversation-intent=${this.conversationIntent}
-          ></caffold-task-conversation>
-          <caffold-task-follow-up-composer-dock
-            ${drawn(this.composerDock)}
-            .workspaceAccess=${this.metadata.current?.workspaceAccess}
-            .unavailableReason=${this.archive.loading ? ARCHIVING : ""}
-            .submissionState=${this.composerSubmissionState}
-            @caffold:task-composer-submit=${this.composerSubmit}
-            @caffold:task-composer-intent=${this.composerIntent}
-            @caffold:task-composer-layout-change=${this.composerResized}
-            @caffold:task-composer-options-ended=${this.composerOptionsEnded}
-          >
-            <caffold-task-current-plan
-              slot="current-plan" ${drawn(this.currentPlanComponent)}
-            ></caffold-task-current-plan>
-          </caffold-task-follow-up-composer-dock>
-        </section>
+          @caffold:task-conversation-pane-intent=${this.paneIntent}
+          @caffold:task-composer-options-ended=${this.composerOptionsEnded}
+        ></caffold-task-conversation-pane>
       </div>`;
     return html`
       <div class="tasks-detail-region">${
@@ -1682,7 +1531,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
   }
 
-  private conversationIntent(event: CustomEvent<ConversationIntent>) {
+  private paneIntent(event: CustomEvent<ConversationPaneIntent>) {
     event.stopPropagation();
     const intent = event.detail;
     switch (intent?.type) {
@@ -1695,10 +1544,18 @@ export class CaffoldTaskDetail extends CaffoldElement {
       case "approval":
         void this.resolveApproval(intent.approvalId, intent.decision);
         break;
-      case "suggested-prompt":
-        this.composerDock.value?.activeComposer?.appendSuggestedPrompt(
-          intent.prompt,
-        );
+      case "submit":
+        void this.sendFollowUpSubmission(
+          intent.submission,
+          intent.resolve,
+        ).catch((error) => intent.resolve({ status: "rejected", error }));
+        break;
+      case "handoff":
+        this.openHandoff(intent.provider, intent.opener);
+        break;
+      case "interrupt":
+        this.promptSubmissions.stopUpload(this.selectedThreadId);
+        void this.interruptSelectedTask();
         break;
     }
   }
@@ -1725,45 +1582,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
   ) {
     event.stopPropagation();
     this.heldTurnChoices.forget(event.detail.threadId);
-  }
-
-  private composerSubmit(event: CustomEvent<ComposerSubmitDetail>) {
-    const composer = this.composerDock.value?.composerForEvent(event);
-    if (!composer) {
-      return;
-    }
-    event.stopPropagation();
-    void this.sendFollowUpSubmission(composer, event.detail).catch((error) => {
-      const submissionId = `${event.detail?.submissionId ?? ""}`;
-      composer.resolveSubmission(submissionId, {
-        status: "rejected",
-        error,
-      });
-    });
-  }
-
-  private composerIntent(event: CustomEvent<ComposerIntentDetail>) {
-    if (!this.composerDock.value?.composerForEvent(event)) {
-      return;
-    }
-    event.stopPropagation();
-    if (event.detail?.type === "handoff") {
-      this.openHandoff(event.detail.provider, event.detail.opener);
-      return;
-    }
-    if (event.detail?.type !== "interrupt") return;
-    // Stop takes back a message still uploading, and stops the turn as well
-    // when one is running.
-    this.promptSubmissions.stopUpload(this.selectedThreadId);
-    void this.interruptSelectedTask();
-  }
-
-  private composerResized(event: Event) {
-    if (!this.composerDock.value?.composerForEvent(event)) {
-      return;
-    }
-    event.stopPropagation();
-    this.conversationComponent.value?.reconcileViewportResize();
   }
 }
 

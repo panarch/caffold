@@ -1135,10 +1135,10 @@ the view switch's row while it waits. A Task switch, deactivation, successful
 Archive, or an archived or missing Task clears that fallback identity.
 
 `caffold-task-detail` applies the selected Task's canonical snapshots and live
-events, handles Task mutations, and mounts Conversation, the current-plan strip,
-and the follow-up Composer dock. It publishes a subject snapshot upward and
-marks its Task seen (`PUT /api/tasks/{id}/seen`) only while the window is visible and the
-conversation shows, on the Conversation screen or in the open floating card,
+events, handles Task mutations, and mounts the conversation pane. It publishes
+a subject snapshot upward and marks its Task seen (`PUT /api/tasks/{id}/seen`)
+only while the window is visible and the conversation shows, on the
+Conversation screen or in the open floating card,
 so a turn that ends behind a file screen, the terminal, or the folded card
 stays unseen until the conversation shows.
 
@@ -1419,8 +1419,13 @@ Summary components send intents upward and do not own repository requests.
 
 ### Conversation
 
-Conversation owns transcript rendering, disclosure, and scroll state. Its
-sibling in Task Detail is the follow-up Composer dock. The dock mounts the
+The conversation pane (`caffold-task-conversation-pane`) mounts Conversation
+above the follow-up Composer dock. It supplies
+the Current Plan strip to the dock, appends a suggested prompt to the active
+input, and asks the transcript to reconcile its scroll when the input grows.
+It combines their keyboard actions and directs each prompt result back to the
+input that submitted it. Task Detail owns the request. Conversation owns
+transcript rendering, disclosure, and scroll state. The dock mounts the
 selected Task's own Composer, places the workspace or archiving notice above
 the input, and keeps the same input and attachments when the person returns
 to that Task. An inactive Composer is retained while it has a draft,
@@ -1430,15 +1435,14 @@ recently used clean inactive Composers. Moving from Tasks to Settings ends
 editing and transport work with the mounted Composer and its draft in place.
 
 What gets narrow reads the room it has, not the window, so the Conversation
-screen beside the Task list and the floating card read the same rules. Task
-Detail's conversation pane is the `task-conversation-pane` container, and from
-its width Task Detail sets the edge the conversation's text, the Current Plan
-strip, and the follow-up Composer's panel share: `--task-detail-column-inset`
-and the follow-up Composer's gutter are 0.875rem, or 0.625rem at 860px and
-narrower, the gutter also on a touch screen. In phone portrait the follow-up
-Composer becomes a bar along the screen's bottom edge, which Task Detail also
-sets, by the window, and the model and approval-mode menus are placed by the
-window as well. Conversation pads its scroller from those values and is
+screen beside the Task list and the floating card read the same rules. The
+pane sets the shared edge for the transcript, Current Plan strip, and follow-up
+Composer from the width of its `task-conversation-pane` container.
+`--task-detail-column-inset` and the follow-up Composer's gutter are
+0.875rem, or 0.625rem at 860px and narrower. Touch screens also use the
+smaller gutter. On a phone in portrait the pane places the follow-up Composer
+edge to edge along the bottom. The model and approval-mode menus use the
+viewport for placement. Conversation pads its scroller from those values and is
 the `task-conversation` container its rows read inside that padding: a user
 message takes up to 92% of its row at 840px and narrower, and at 600px command
 and tool-call summaries leave out their metadata and the working row takes two
@@ -1623,7 +1627,7 @@ provider subscription state remain with their existing owners.
 
 ### Current plan
 
-`caffold-task-current-plan` is a stable child of Task Detail in the dock's
+`caffold-task-current-plan` is mounted by the conversation pane in the dock's
 Current Plan slot. The Composer and any notice above it determine the dock's
 height. The plan sits above both and can appear or disappear with the input
 still in place. Conversation keeps a projection-independent bottom

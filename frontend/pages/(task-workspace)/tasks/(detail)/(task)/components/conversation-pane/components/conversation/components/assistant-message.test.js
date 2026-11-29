@@ -3,8 +3,8 @@ import test, { after } from "node:test";
 
 import {
   installCustomElementUnitRegistry,
-} from "../../../../../../../../tests/support/custom-element-unit.js";
-import { formatDate } from "../../../../../task-format.js";
+} from "../../../../../../../../../../tests/support/custom-element-unit.js";
+import { formatDate } from "../../../../../../../task-format.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./assistant-message.js");

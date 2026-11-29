@@ -1421,34 +1421,46 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/session.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/model.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/model.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/components/document-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/components/document-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/components/document-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/components/document-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/summary.css.js" => {
@@ -1589,190 +1601,190 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/copy-value.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/older-history.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/older-history.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/older-history.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/older-history.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/active-turn.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/active-turn.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/active-turn.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/active-turn.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/active-turn.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/active-turn.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/copy-button.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/copy-button.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/copy-button.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/copy-button.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/suggested-prompts.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/suggested-prompts.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/suggested-prompts.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/suggested-prompts.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/message-attachments.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/message-attachments.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/message-attachments.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/message-attachments.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/user-message.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/user-message.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/user-message.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/user-message.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/changed-files.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/changed-files.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/changed-files.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/changed-files.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/approval.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/approval.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/approval.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/approval.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command/model.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command/model.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call/model.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call/model.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call/model.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call/model.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group/model.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group/model.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/finished-runs.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/finished-runs.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/finished-runs.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/finished-runs.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.css.js" => {
@@ -1787,16 +1799,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js" => {
@@ -1847,106 +1859,106 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/entries.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/entries.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/work-details.css.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/work-details.css.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/work-details.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/work-details.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(review)/layout.css.js" => {
@@ -2933,12 +2945,29 @@ mod tests {
             "pages/(task-workspace)/components/navigation.css",
             "pages/(task-workspace)/components/update-task-dialog.css",
             "pages/(task-workspace)/components/language-server-install-dialog.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.css",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/task-fork-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",
@@ -3488,14 +3517,20 @@ mod tests {
             "pages/(task-workspace)/tasks/task-events.js",
             "pages/(task-workspace)/tasks/task-format.js",
             "pages/(task-workspace)/tasks/task-list-model.js",
-            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/entries.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call/model.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/finished-runs.js",
         ] {
             let asset = get(path).expect("tasks state module");
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");
             assert!(asset.body.starts_with(b"export ") || asset.body.starts_with(b"import "));
         }
         let tasks_markdown =
-            get("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.js")
+            get("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.js")
                 .expect("tasks markdown component js");
         assert_eq!(
             tasks_markdown.content_type,
@@ -3508,7 +3543,7 @@ mod tests {
                 .any(|window| window == b"caffold-task-markdown")
         );
         let code_block =
-            get("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/code-block.js")
+            get("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.js")
                 .expect("tasks code-block component js");
         assert_eq!(code_block.content_type, "text/javascript; charset=utf-8");
         assert!(
@@ -3654,11 +3689,27 @@ mod tests {
                 b"caffold-task-absence".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.css.js",
+                b".task-conversation-pane".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.js",
+                b"caffold-task-conversation-pane".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.js",
                 b"caffold-task-follow-up-composer-dock".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.js",
+                b"caffold-task-current-plan".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.js",
+                b"caffold-current-plan-document-dialog".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js",
                 b".task-follow-up-composer-notice".as_slice(),
             ),
             (
@@ -3670,79 +3721,79 @@ mod tests {
                 b".task-domain-pending".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.js",
                 b"caffold-task-conversation".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/older-history.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.js",
                 b"caffold-task-older-history".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/active-turn.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.js",
                 b"caffold-task-active-turn".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.js",
                 b"caffold-task-assistant-message".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/copy-button.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.js",
                 b"caffold-task-assistant-message-copy-button".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/assistant-message/components/suggested-prompts.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.js",
                 b"caffold-task-assistant-message-suggested-prompts".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/message-attachments.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.js",
                 b"caffold-task-message-attachments".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/user-message.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.js",
                 b"caffold-task-user-message".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/changed-files.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.js",
                 b"caffold-task-changed-files".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.js",
                 b"caffold-task-command-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.js",
                 b"caffold-task-tool-call-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown-preview-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.js",
                 b"caffold-task-markdown-preview-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.js",
                 b"caffold-task-mermaid-preview-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.js",
                 b"caffold-task-mermaid-diagram".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/approval.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.js",
                 b"caffold-task-approval".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/command.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.js",
                 b"caffold-task-command".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/run-group.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.js",
                 b"caffold-task-run-group".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/tool-call.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.js",
                 b"caffold-task-tool-call".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/work-details.js",
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.js",
                 b"caffold-task-work-details".as_slice(),
             ),
             (
@@ -3890,8 +3941,8 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/task-store-recovery.js",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.css",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.js",
-            "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js",
-            "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.js",
             "/assets/pages/(task-workspace)/task-store-status.js",

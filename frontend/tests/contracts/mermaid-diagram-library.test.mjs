@@ -4,7 +4,7 @@ import test from "node:test";
 
 const frontendUrl = new URL("../../", import.meta.url);
 const DIAGRAM =
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram";
+  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram";
 
 function read(path) {
   return readFileSync(new URL(path, frontendUrl), "utf8");

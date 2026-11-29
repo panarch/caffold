@@ -3,11 +3,11 @@ import test, { after } from "node:test";
 
 import {
   installCustomElementUnitRegistry,
-} from "../../../../../../../../tests/support/custom-element-unit.js";
+} from "../../../../../../../../../../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
 const { TASK_IMAGE_PREVIEW_EVENT } = await import(
-  "../../../../../components/image-preview-dialog.js"
+  "../../../../../../../components/image-preview-dialog.js"
 );
 await import("./message-attachments.js");
 const Attachments = registry.element("caffold-task-message-attachments");

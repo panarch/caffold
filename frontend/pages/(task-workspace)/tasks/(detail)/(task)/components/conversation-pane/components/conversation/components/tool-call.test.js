@@ -4,8 +4,8 @@ import test, { after } from "node:test";
 import {
   elementStandIn,
   installCustomElementUnitRegistry,
-} from "../../../../../../../../tests/support/custom-element-unit.js";
-import { templateHtml } from "../../../../../../../../tests/support/lit-template.js";
+} from "../../../../../../../../../../tests/support/custom-element-unit.js";
+import { templateHtml } from "../../../../../../../../../../tests/support/lit-template.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./tool-call.js");
