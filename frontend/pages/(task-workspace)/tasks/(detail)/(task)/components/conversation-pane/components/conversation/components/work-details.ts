@@ -31,6 +31,7 @@ import {
   type TaskFilePath,
   taskEventObservedMs,
 } from "#tasks/task-format.js";
+import { type UserMessageEntry, userMessageEntry } from "../entries.js";
 import {
   type FinishedRunKind,
   groupFinishedRuns,
@@ -46,6 +47,8 @@ import "./run-group.js";
 import type { CaffoldTaskRunGroup } from "./run-group.js";
 import "./tool-call.js";
 import type { CaffoldTaskToolCall } from "./tool-call.js";
+import "./user-message.js";
+import type { CaffoldTaskUserMessage } from "./user-message.js";
 
 import styles from "./work-details.css.js";
 
@@ -65,6 +68,7 @@ export interface WorkDetailsDisclosureIntentDetail {
 // One entry of a finished turn's work, in the order the turn did it.
 type WorkItem =
   | { kind: "message"; key: string; identity: string; event: TaskEvent }
+  | (UserMessageEntry & { key: string })
   | { kind: "command"; key: string; identity: string; event: TaskEvent }
   | { kind: "tool-call"; key: string; identity: string; event: TaskEvent }
   | {
@@ -328,7 +332,8 @@ type WorkItemPart =
   | CaffoldTaskCommand
   | CaffoldTaskRunGroup
   | CaffoldTaskToolCall
-  | CaffoldTaskAssistantMessage;
+  | CaffoldTaskAssistantMessage
+  | CaffoldTaskUserMessage;
 
 // Where an item's parts are kept and how its printed output scrolls.
 interface WorkItemParts {
@@ -378,6 +383,19 @@ function workItemTemplate(
         ${drawn(parts.of(`message:${item.identity}`))}
         .event=${item.event}
       ></caffold-task-assistant-message>
+    </article>`;
+  }
+  if (item.kind === "user-message") {
+    return html`<article
+      class="task-work-details-item task-work-details-message"
+      data-event-type="user_message"
+    >
+      <caffold-task-user-message
+        ${drawn(parts.of(item.key))}
+        .text=${item.text}
+        .attachments=${item.attachments}
+        .time=${item.time}
+      ></caffold-task-user-message>
     </article>`;
   }
   if (item.kind === "command") {
@@ -555,6 +573,13 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
         identity,
         event,
       });
+    } else if (event.type === "user_message") {
+      const message = userMessageEntry(event);
+      items.push(
+        message.kind === "user-message"
+          ? { ...message, key: `user-message:${identity}` }
+          : { kind: "other", key: identity, event },
+      );
     } else if (event.type === "command_execution") {
       items.push({
         kind: "command",

@@ -5,6 +5,7 @@ import {
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import {
+  PASTED_IMAGE_BASE64,
   activeTaskProjection,
   canonicalTaskState,
   captureReviewScreenshot,
@@ -252,6 +253,63 @@ test("an open group stays open when its finished turn folds into work details", 
   await expect(
     group.locator(".task-run-group-item > caffold-task-command"),
   ).toHaveCount(2);
+});
+
+test("steering stays between command runs when a turn finishes and its history is reopened", { tag: "@server-changes" }, async ({ page }) => {
+  const task = activeTask();
+  const events = [
+    started(),
+    prompt(),
+    commandEvent("format", now + 1_000, { command: "cargo fmt", status: "completed" }),
+    commandEvent("check", now + 2_000, { command: "cargo check", status: "completed" }),
+    turnEvent("event_steer", "user_message", now + 3_000, {
+      itemId: "steer",
+      text: "Check the screenshot too.",
+      content: [{
+        type: "image",
+        url: `data:image/png;base64,${PASTED_IMAGE_BASE64}`,
+        name: "screen.png",
+      }],
+    }),
+    commandEvent("test", now + 4_000, { command: "cargo test", status: "completed" }),
+  ];
+  await openTask(page, task, events);
+
+  const rows = page.locator("ol.task-conversation > li");
+  await expect(rows).toHaveCount(4);
+  await expect(rows).toContainText([
+    "Run the checks.", "Ran 2 commands", "Check the screenshot too.", "cargo test",
+  ]);
+
+  const completedTask = {
+    ...task,
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+  };
+  const history = [...events, finalMessage(now + 5_000), turnCompleted(now + 6_000)];
+  await emitTaskSync(page, taskDetail(completedTask, history, 2), 2);
+
+  const work = rows.locator("caffold-task-work-details");
+  const summary = work.locator(":scope > details > summary");
+  const steer = work.locator("caffold-task-user-message");
+  await expect(rows).toHaveCount(3);
+  await expect(rows).toContainText(["Run the checks.", "3 updates", "The checks ran."]);
+  await expect(steer).toBeHidden();
+  await summary.click();
+  const items = work.locator(".task-work-details-body > article");
+  await expect(items).toContainText(["Ran 2 commands", "Check the screenshot too.", "cargo test"]);
+  const preview = steer.getByRole("button", { name: "Preview screen.png" });
+  await preview.scrollIntoViewIfNeeded();
+  await activateActionHint(page, /Preview screen\.png$/);
+  const dialog = page.locator("caffold-task-image-preview-dialog > dialog:modal");
+  await expect(dialog.locator("[data-task-image-preview-name]")).toHaveText("screen.png");
+
+  await openTask(page, completedTask, history);
+  await expect(rows).toHaveCount(3);
+  await expect(steer).toBeHidden();
+  await summary.click();
+  await expect(items).toHaveCount(3);
+  await expect(items).toContainText(["Ran 2 commands", "Check the screenshot too.", "cargo test"]);
+  await expect(preview).toBeVisible();
 });
 
 test("work details offer a folded group's rows to the keyboard only while it is open", { tag: "@server-steady" }, async ({

@@ -397,9 +397,18 @@ function completedTurnEntries(
   filePathPresentationBase: string,
 ): Array<[TaskEvent[], ConversationEntry | null]> {
   const output: Array<[TaskEvent[], ConversationEntry | null]> = [];
+  // A background task opens its own turn. Every user message in it is steering.
+  const openingPrompt = group.events.some(
+    (event) =>
+      (event.type === "turn_started" || event === terminalEvent) &&
+      event.payload?.origin?.type === "backgroundTask",
+  )
+    ? undefined
+    : group.events.find((event) => event.type === "user_message");
   const workEvents = group.events.filter(
     (event) =>
       isWorkEvent(event) ||
+      (event.type === "user_message" && event !== openingPrompt) ||
       (event.type === "assistant_message" && event !== finalAssistantEvent),
   );
   const approvals = group.events.filter(
@@ -415,11 +424,9 @@ function completedTurnEntries(
     }),
   ];
 
-  output.push(
-    ...group.events
-      .filter((event) => event.type === "user_message")
-      .map(entryOf),
-  );
+  if (openingPrompt) {
+    output.push(entryOf(openingPrompt));
+  }
   const lastWork = workEvents.at(-1);
   if (lastWork) {
     output.push([
@@ -555,7 +562,9 @@ function statusEntry(event: TaskEvent): StatusEntry {
 // A prompt, drawn by `caffold-task-user-message` from what it said and how far
 // its delivery has got. The entry stays by identity while that changes, so an
 // upload's progress and a picture's preview button survive each update.
-function userMessageEntry(event: TaskEvent): ConversationEntry {
+export function userMessageEntry(
+  event: TaskEvent,
+): UserMessageEntry | StatusEntry {
   const message = userMessagePresentation(event.payload ?? {});
   const text = message.text.trim();
   if (!text && !message.attachments.length) {

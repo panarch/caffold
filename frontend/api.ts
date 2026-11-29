@@ -2159,6 +2159,7 @@ export interface TaskFileLink {
 export interface TaskEventPayload {
   itemId?: string;
   turnId?: string | null;
+  origin?: { type: "user" | "backgroundTask" | "unknown" };
   threadId?: string;
   // A prompt this browser sent that the agent's history does not hold yet.
   optimistic?: boolean;
