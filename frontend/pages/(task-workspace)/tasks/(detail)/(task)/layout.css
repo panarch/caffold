@@ -46,19 +46,8 @@ caffold-loading-text {
   min-height: 0;
 }
 
-.task-review-slot {
-  display: none;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .task-detail[data-task-detail-view="review"] caffold-task-conversation-pane {
   display: none;
-}
-
-.task-detail[data-task-detail-view="review"] .task-review-slot {
-  display: block;
 }
 
 .task-detail[data-task-detail-view="git"] caffold-task-conversation-pane,
