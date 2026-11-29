@@ -114,6 +114,43 @@ test("takes a Task state change without rebuilding the conversation", { tag: "@s
   expect(detailReads).toBe(readsBeforeState);
 });
 
+test("a later conversation update preserves newer Task settings and workspace access", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const detail = {
+    ...taskDetailFixture(),
+    workspaceAccess: { mode: "readWrite" },
+  };
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, detail);
+  await page.evaluate((message) => {
+    window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
+  }, {
+    threadId: detail.threadId, revision: 12,
+    task: { ...detail.task, title: "Task with read-only access" },
+    workspaceAccess: { mode: "readOnly", ownerTaskId: "owner" },
+    provider: detail.provider, permissionMode: detail.permissionMode,
+  });
+  const title = page.getByRole("heading", { name: "Task with read-only access" });
+  const ownerLink = page.locator("caffold-task-follow-up-composer-dock").getByRole("link", { name: "Open the current Task" });
+  await expect(title).toBeVisible();
+  await expect(ownerLink).toHaveAttribute("href", "/tasks/owner");
+
+  const message = {
+    id: "later-reply", threadId: detail.threadId, type: "assistant_message",
+    payload: { turnId: "turn", itemId: "reply", text: "A later conversation update.", phase: "final" },
+    position: { anchorMs: 100, index: 0 },
+  };
+  await page.evaluate((snapshot) => {
+    window.__caffoldTaskSse.source(snapshot.threadId).emit("task-sync", {
+      threadId: snapshot.threadId, reason: "prompt-reconciliation", revision: snapshot.revision, detail: snapshot,
+    });
+  }, { ...detail, revision: 11, eventRevision: 2, events: [message] });
+
+  await expect(page.getByText("A later conversation update.", { exact: true })).toBeVisible();
+  await expect(title).toBeVisible();
+  await expect(ownerLink).toBeVisible();
+});
+
 test("work details show only direct item times instead of repeating the turn anchor", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -1620,9 +1657,9 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await expect(composer).toHaveAttribute("aria-busy", "false");
 });
 
-test("canonical action responses reject foreign tasks and preserve history cursors", { tag: "@server-steady" }, async ({
+test("canonical action responses reject foreign tasks and preserve history cursors", { tag: "@server-changes" }, async ({
   page,
-}, testInfo) => {
+}) => {
   await installTaskApiFixture(page);
   const initialDetail = taskDetailFixture({
     running: true,
@@ -1634,6 +1671,9 @@ test("canonical action responses reject foreign tasks and preserve history curso
 
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: initialDetail }),
+  );
+  await page.route("**/api/tasks/thread-1?*", (route) =>
+    route.fulfill({ json: { ...initialDetail, eventsPage: { nextCursor: null } } }),
   );
   await page.route("**/api/tasks/thread-1/interrupt", (route) => {
     interruptRequests += 1;
@@ -1688,20 +1728,13 @@ test("canonical action responses reject foreign tasks and preserve history curso
   await expect(
     tasksPage.getByRole("heading", { name: "Canonical interrupt response" }),
   ).toBeVisible();
-  await expect(tasksPage.locator(".task-load-older")).toHaveCount(1);
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return {
-          threadId: detail.taskDetail?.task?.threadId,
-          nextCursor: detail.eventsPage?.nextCursor,
-        };
-      }),
-    )
-    .toEqual({
-      threadId: "thread-1",
-      nextCursor: "older-action-events",
-    });
+  const historyRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/tasks/thread-1" && url.searchParams.has("cursor");
+  });
+  await tasksPage.getByRole("button", { name: "Load older messages" }).click();
+  const cursor = new URL((await historyRequest).url()).searchParams.get("cursor");
+  expect(cursor).toBe("older-action-events");
 });
 
 test("accepts canonical task detail after stream revisions restart", { tag: "@server-changes" }, async ({ page }) => {

@@ -1355,6 +1355,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation/projection.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/detail-value.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/detail-value.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/(task)/layout/held-turn-choices.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -1395,6 +1401,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/discards.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/task-metadata.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/task-metadata.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/session.js" => {
@@ -3557,6 +3569,7 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/archive.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation/projection.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/detail-value.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/held-turn-choices.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/history.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.js",
@@ -3564,6 +3577,7 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/discards.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/task-metadata.js",
         ] {
             let asset = get(path).expect("task conversation owner asset");
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");

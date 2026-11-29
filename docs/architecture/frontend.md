@@ -1262,13 +1262,18 @@ events. For conversation events, Detail applies snapshots at the current or a
 newer watermark and applies only strictly newer deltas. Deltas buffered before
 a readable bootstrap pass through the same check, so a snapshot cannot be
 followed by a stale intermediate render. A new stream bootstrap resets this
-process-local baseline for its connection generation. The separate Task
-session `revision` orders canonical Task reads and metadata; it does not
-substitute for conversation publication order. A `task-state` carries that
-revision with the Task record, composer settings, and context usage alone:
-Detail applies it when its revision is current or newer, leaves the
-conversation as it is, and keeps only the newest one while it waits for a
-readable bootstrap.
+process-local baseline for its connection generation.
+
+Detail's private `layout/task-metadata.ts` holds the current Task detail and
+the last accepted session `revision` for each Task. Full reads and streamed
+`task-state` updates use that revision to update the Task record, workspace
+access, Composer settings, and context usage. A read with the same or a newer
+revision can replace the detail. An unversioned update keeps the last session
+revision. Older reads and history pages may fill an empty detail and leave
+the revision in place. A partial update needs a detail for the same Task and
+keeps its workspace access when the update omits it. A valid loading
+bootstrap on reconnect retains the readable detail while its session revision
+starts again. The session buffers the newest `task-state` until the readable sync.
 
 When the exact message confirms a prompt that started a turn, the submission
 owner finishes the request and gives Detail the settings revision from the
@@ -1306,8 +1311,8 @@ Conversation keys entries by exact identity, not projection revision or
 position. A canonical reorder therefore moves an existing entry instead of
 replacing its DOM and state.
 
-The Task Detail session acquires snapshots. Detail keeps the selected Task
-and its metadata. Its private `layout/conversation.ts` retains one event list
+The Task Detail session acquires snapshots. Detail selects the Task to show.
+Its private `layout/conversation.ts` retains one event list
 per Task. The Conversation view reads the selected Task's list, and a prompt
 response updates the list of the Task that sent it, even after a switch.
 Equivalent records keep the same list on a repeated sync. Snapshots and
@@ -2741,6 +2746,7 @@ frontend/
 |               |   |-- layout.ts
 |               |   |-- layout/conversation.ts
 |               |   |-- layout/conversation/projection.ts
+|               |   |-- layout/task-metadata.ts
 |               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts

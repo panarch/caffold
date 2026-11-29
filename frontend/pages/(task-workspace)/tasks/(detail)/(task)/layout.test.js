@@ -7,6 +7,8 @@ import {
 import { templateHtml } from "../../../../../tests/support/lit-template.js";
 import { TaskArchive } from "./layout/archive.js";
 import { TaskConversations } from "./layout/conversation.js";
+import { HeldTurnChoices } from "./layout/held-turn-choices.js";
+import { TaskMetadataState } from "./layout/task-metadata.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
@@ -15,11 +17,13 @@ const taskDetail = TaskDetail.prototype;
 after(() => registry.restore());
 
 // A Task screen with only the state its drawing reads, and no conversation.
-function screen(state = {}) {
+function screen({ taskDetail, ...state } = {}) {
+  const metadata = new TaskMetadataState();
+  if (taskDetail) metadata.applyDetail(taskDetail);
   return Object.create(TaskDetail.prototype, Object.getOwnPropertyDescriptors({
     reviewView: "conversation",
     selectedThreadId: "thread-a",
-    taskDetail: null,
+    metadata,
     detailLoadError: null,
     loading: false,
     conversations: new TaskConversations(),
@@ -42,7 +46,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   assert.equal(owner.pane, null);
 
   owner.loading = false;
-  owner.taskDetail = { task: { threadId: "thread-a" } };
+  owner.metadata.applyDetail({ task: { threadId: "thread-a" } });
   const shown = drawn(owner);
   assert.match(shown, /class="task-detail" data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="false"/);
   assert.doesNotMatch(shown, /task-detail-placeholder/);
@@ -50,7 +54,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   assert.match(shown, /<caffold-task-follow-up-composer-dock /);
 
   owner.selectedThreadId = "thread-b";
-  owner.taskDetail = null;
+  owner.metadata.retainFor("thread-b");
   owner.loading = true;
   const waiting = drawn(owner);
   assert.match(waiting, /data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="true"/,
@@ -300,10 +304,40 @@ test("a retained Composer cannot submit for the selected Task", async () => {
   assert.equal(rejected, 2);
 
   owner.selectedThreadId = "thread-a";
-  owner.taskDetail.task.threadId = "thread-a";
+  owner.metadata.applyDetail({ task: { threadId: "thread-a" } });
   owner.composerDock.value.activeComposer = { context: { threadId: "thread-a" } };
   await owner.sendFollowUpSubmission(stale, { threadId: "thread-a", submissionId: "from-a", prompt: "Old input" });
   assert.equal(rejected, 3);
+});
+
+test("a rejected bootstrap preserves the Task revision and held Composer settings", () => {
+  const threadId = "thread-a";
+  const task = { threadId, title: "Current title" };
+  const owner = screen({
+    taskDetail: { task, revision: 12 },
+    heldTurnChoices: new HeldTurnChoices(),
+    history: { activate() {} },
+  });
+  owner.heldTurnChoices.hold(threadId, 15);
+
+  const loading = { threadId, task: null };
+  assert.equal(owner.applyTaskStreamSync({
+    threadId, reason: "stream-bootstrap", revision: 1, detail: loading,
+  }), false);
+  assert.equal(owner.metadata.revisionFor(threadId), 12);
+  assert.equal(owner.heldTurnChoices.forSettings(threadId, 12), "hold");
+
+  const readable = { threadId, task: { threadId, title: "Stale title" } };
+  assert.equal(owner.applyTaskStreamSync({
+    threadId, reason: "stream-bootstrap", revision: 2, detail: readable,
+  }), false);
+  assert.equal(owner.metadata.revisionFor(threadId), 12);
+  assert.equal(owner.currentDetail().task.title, "Current title");
+  assert.equal(owner.heldTurnChoices.forSettings(threadId, 12), "hold");
+  assert.equal(owner.applyTaskStreamState({
+    threadId, revision: 11, task: { threadId, title: "Late title" },
+  }), false);
+  assert.equal(owner.currentDetail().task.title, "Current title");
 });
 
 test("open preserves a loaded task and marks an unseen completion as seen", async () => {
@@ -324,7 +358,7 @@ test("open preserves a loaded task and marks an unseen completion as seen", asyn
     },
   });
   const detail = await owner.open("thread-a", { preserveLoadedTask: true });
-  assert.equal(detail, owner.taskDetail);
+  assert.equal(detail, owner.currentDetail());
   assert.equal(seenThreadId, "thread-a");
 });
 

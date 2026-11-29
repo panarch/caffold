@@ -102,12 +102,12 @@ import type {
 import { TaskArchive } from "./layout/archive.js";
 import {
   projectionRevision,
-  sameDetailValue,
   TaskConversations,
 } from "./layout/conversation.js";
 import { HeldTurnChoices } from "./layout/held-turn-choices.js";
 import { ConversationHistory } from "./layout/history.js";
 import { PromptSubmissions } from "./layout/prompt-submission.js";
+import { TaskMetadataState } from "./layout/task-metadata.js";
 import {
   type TaskDetailOutcome,
   TaskDetailSession,
@@ -182,8 +182,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   // Whether Detail shows this Task's conversation in its floating card over a
   // screen that shows a file. The route's view stays what it is.
   private floatingConversationShown = false;
-  private taskDetail: TaskDetail | null = null;
-  private readonly taskDetailRevisionByThread = new Map<string, number>();
+  private readonly metadata = new TaskMetadataState();
   private readonly heldTurnChoices = new HeldTurnChoices();
   private readonly conversations = new TaskConversations();
   private detailLoadError: TaskResponseError | null = null;
@@ -217,8 +216,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       }),
     apply: (detail, { threadId, cursor }) =>
       this.applyCanonicalTaskDetail(threadId, detail, {
-        preserveCurrentTask: true,
-        historyPage: true,
         historyCursor: cursor,
         updateKind: "prepend",
       }),
@@ -327,7 +324,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (
       options.preserveLoadedTask &&
       this.selectedThreadId === targetThreadId &&
-      taskDetailThreadId(this.taskDetail) === targetThreadId
+      taskDetailThreadId(this.metadata.current) === targetThreadId
     ) {
       const wasShown = this.shownView === "conversation";
       this.reviewView = taskDetailSurface(options.route, targetThreadId);
@@ -362,10 +359,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.selectedThreadId = targetThreadId;
     this.history.activate(targetThreadId);
     this.reviewView = taskDetailSurface(options.route, targetThreadId);
-    this.taskDetail =
-      taskDetailThreadId(this.taskDetail) === targetThreadId
-        ? this.taskDetail
-        : null;
+    this.metadata.retainFor(targetThreadId);
     this.detailLoadError = null;
     this.draw();
   }
@@ -381,12 +375,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     if (
       options.preserveLoadedTask &&
-      taskDetailThreadId(this.taskDetail) === targetThreadId
+      taskDetailThreadId(this.metadata.current) === targetThreadId
     ) {
       this.loading = false;
-      this.markDisplayedTaskSeen(targetThreadId, this.taskDetail?.task);
+      this.markDisplayedTaskSeen(targetThreadId, this.metadata.current?.task);
       void this.detailSession.attach(targetThreadId);
-      return this.taskDetail;
+      return this.metadata.current;
     }
     return await this.openTask(targetThreadId);
   }
@@ -477,19 +471,19 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   currentDetail() {
-    return this.taskDetail;
+    return this.metadata.current;
   }
 
   detailSnapshot(): TaskSubjectSnapshot {
-    const task = this.taskDetail?.task ?? null;
+    const task = this.metadata.current?.task ?? null;
     return {
       task: task && taskThreadId(task) === this.selectedThreadId ? task : null,
       transportState: this.detailSession.state,
       absent: Boolean(this.detailSession.absence),
       contextPath: this.activeCwdPath(),
-      provider: `${this.taskDetail?.provider ?? ""}`.trim(),
+      provider: `${this.metadata.current?.provider ?? ""}`.trim(),
       archiveState: this.archive.snapshot,
-      workspaceAccess: this.taskDetail?.workspaceAccess,
+      workspaceAccess: this.metadata.current?.workspaceAccess,
       pinState: this.pinStateValue,
     };
   }
@@ -597,10 +591,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (outcome.ok) {
       // A conversation whose page follows its Task's details is still opening
       // until that page is drawn.
-      if (!this.taskDetail?.historyLoading) {
+      if (!this.metadata.current?.historyLoading) {
         this.finishInitialConversationLoad(threadId);
       }
-      return outcome.detail ?? this.taskDetail;
+      return outcome.detail ?? this.metadata.current;
     }
     if (outcome.absence) {
       return null;
@@ -614,68 +608,40 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   private applyTaskStreamSync(message: TaskSyncMessage) {
-    const threadId = `${message?.threadId ?? ""}`;
-    const detail = message?.detail;
-    const preserveReadableDetail =
+    const { threadId, detail } = message;
+    if (threadId !== this.selectedThreadId) return false;
+    const bootstrap = message.reason === "stream-bootstrap";
+    if (
+      bootstrap &&
       !message.error &&
-      message.reason === "stream-bootstrap" &&
-      !detail?.task &&
-      taskDetailThreadId(this.taskDetail) === threadId &&
-      Boolean(this.taskDetail?.task);
-    const applied = preserveReadableDetail
-      ? this.applyTaskStreamBaseline(
-          threadId,
-          message.revision,
-          detail?.eventRevision,
-        )
-      : this.applyCanonicalTaskDetail(threadId, detail, {
-          revision: message.revision,
-          resetRevision: message.reason === "stream-bootstrap",
-          detailError: message.error,
-          updateKind: this.liveConversationUpdateKind(threadId),
-        });
-    if (!applied) {
-      return false;
+      this.metadata.keepsReadableOnBootstrap(threadId, detail)
+    ) {
+      return this.restartTaskBaseline(
+        threadId,
+        detail?.eventRevision,
+        message.revision,
+      );
     }
-    return true;
+    return this.applyCanonicalTaskDetail(threadId, detail, {
+      revision: message.revision,
+      resetRevision: bootstrap,
+      detailError: message.error,
+      updateKind: this.liveConversationUpdateKind(threadId),
+    });
   }
 
   // A change beside the conversation: the Task's status, title, settings, or
   // context. The conversation is left as it is; its items arrive as events.
   private applyTaskStreamState(message: TaskStateMessage) {
-    const threadId = `${message?.threadId ?? ""}`;
-    const current = this.taskDetail;
     if (
-      threadId !== this.selectedThreadId ||
-      !current ||
-      taskDetailThreadId(current) !== threadId ||
-      !message.task ||
-      !this.acceptTaskDetailRevision(threadId, message.revision)
+      message.threadId !== this.selectedThreadId ||
+      !this.metadata.applyState(message)
     ) {
       return false;
     }
-    const currentTask = current.task;
-    const task =
-      currentTask && sameDetailValue(currentTask, message.task)
-        ? currentTask
-        : message.task;
-    if (!isTaskActivelyWorking(task) || !task?.activeTurn?.id) {
-      this.interruptStateValue = { loading: false, error: null };
-    }
-    this.taskDetail = {
-      ...current,
-      revision: message.revision,
-      workspaceAccess: message.workspaceAccess ?? current.workspaceAccess,
-      task,
-      provider: message.provider,
-      permissionMode: message.permissionMode,
-      model: message.model,
-      reasoningEffort: message.reasoningEffort,
-      speed: message.speed,
-      context: message.context,
-    };
+    this.clearFinishedInterrupt();
     this.draw();
-    this.markDisplayedTaskSeen(threadId, task);
+    this.markDisplayedTaskSeen(message.threadId, this.metadata.current?.task);
     return true;
   }
 
@@ -691,21 +657,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
           ? "bottom"
           : "preserve",
     });
-  }
-
-  private applyTaskStreamBaseline(
-    threadId: string,
-    revision: number | undefined,
-    eventRevision: number | undefined,
-  ) {
-    if (threadId !== this.selectedThreadId) {
-      return false;
-    }
-    this.restartTaskBaseline(threadId);
-    return (
-      this.acceptTaskDetailRevision(threadId, revision) &&
-      projectionRevision(eventRevision) !== null
-    );
   }
 
   private applyTaskStreamEvent(message: TaskEventMessage) {
@@ -724,16 +675,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
     {
       revision = detail?.revision,
       resetRevision = false,
-      preserveCurrentTask = false,
-      historyPage = false,
       historyCursor = null,
       updateKind = "preserve",
       detailError = null,
     }: {
       revision?: number;
       resetRevision?: boolean;
-      preserveCurrentTask?: boolean;
-      historyPage?: boolean;
       historyCursor?: string | null;
       updateKind?: UpdateKind;
       detailError?: unknown;
@@ -746,33 +693,22 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return false;
     }
-    if (resetRevision) {
-      this.restartTaskBaseline(threadId);
+    if (
+      resetRevision &&
+      !this.restartTaskBaseline(threadId, detail.eventRevision)
+    ) {
+      return false;
     }
     const events = this.conversations.applySnapshot(detail);
     if (!events) return false;
-    const acceptMetadata =
-      !historyPage && this.acceptTaskDetailRevision(threadId, revision);
+    const historyPage = historyCursor !== null;
+    const currentRead = this.metadata.applyDetail(detail, {
+      revision,
+      historyPage,
+    });
     if (!historyPage)
       this.promptSubmissions.observe(threadId, events, "detail");
-    const currentTask =
-      taskDetailThreadId(this.taskDetail) === threadId
-        ? this.taskDetail?.task
-        : null;
-    const nextTask =
-      preserveCurrentTask || !acceptMetadata
-        ? (currentTask ?? detail.task)
-        : detail.task;
-    const stableTask =
-      currentTask && sameDetailValue(currentTask, nextTask)
-        ? currentTask
-        : nextTask;
-    if (!isTaskActivelyWorking(stableTask) || !stableTask?.activeTurn?.id) {
-      this.interruptStateValue = { loading: false, error: null };
-    }
-    if (acceptMetadata || !this.taskDetail) {
-      this.taskDetail = { ...detail, task: stableTask };
-    }
+    this.clearFinishedInterrupt();
     // The answer renders once below with its own update kind, so a history
     // change it causes does not render first and move the conversation.
     this.applyingCanonicalDetail = true;
@@ -785,27 +721,34 @@ export class CaffoldTaskDetail extends CaffoldElement {
     } finally {
       this.applyingCanonicalDetail = false;
     }
-    const canonicalError = detailError ? taskResponseError(detailError) : null;
-    if (acceptMetadata) {
-      this.loading = detail?.syncState === "loading" && !canonicalError;
-      this.detailLoadError = canonicalError;
+    if (currentRead) {
+      this.detailLoadError = detailError
+        ? taskResponseError(detailError)
+        : null;
+      this.loading = detail.syncState === "loading" && !this.detailLoadError;
     }
     this.conversationUpdateKind = updateKind;
     this.draw();
     if (!detail.historyLoading) {
       this.finishInitialConversationLoad(threadId);
     }
-    this.markDisplayedTaskSeen(threadId, this.taskDetail?.task);
+    this.markDisplayedTaskSeen(threadId, this.metadata.current?.task);
     return true;
   }
 
   // A server restart can publish both Task metadata and conversation events
   // at lower revisions. Keep the retained content while accepting that baseline.
-  private restartTaskBaseline(threadId: string) {
-    this.taskDetailRevisionByThread.delete(threadId);
+  private restartTaskBaseline(
+    threadId: string,
+    eventRevision: number | undefined,
+    revision?: number,
+  ) {
+    if (projectionRevision(eventRevision) === null) return false;
+    this.metadata.restartRevision(threadId, revision);
     this.heldTurnChoices.restartRevision(threadId);
     this.conversations.resetRevision(threadId);
     this.history.activate(threadId);
+    return true;
   }
 
   // A Task is seen only while its conversation shows in a visible window. A
@@ -836,22 +779,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
     });
   }
 
-  private acceptTaskDetailRevision(
-    threadId: string,
-    revision: number | undefined,
-  ) {
-    const value = Number(revision);
-    if (!threadId || !Number.isFinite(value) || value <= 0) {
-      return true;
-    }
-    const current = this.taskDetailRevisionByThread.get(threadId) ?? 0;
-    if (value < current) {
-      return false;
-    }
-    this.taskDetailRevisionByThread.set(threadId, value);
-    return true;
-  }
-
   private handleStreamStateChange(
     state: TaskTransportState,
     previousState: TaskTransportState,
@@ -879,7 +806,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (!this.selectedThreadId) {
       return;
     }
-    if (this.loading && !this.taskDetail?.task) {
+    if (this.loading && !this.metadata.current?.task) {
       void this.openTask(this.selectedThreadId);
       return;
     }
@@ -912,7 +839,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.draw();
     if (shown) {
       this.conversationComponent.value?.reconcileViewportResize();
-      this.markDisplayedTaskSeen(this.selectedThreadId, this.taskDetail?.task);
+      this.markDisplayedTaskSeen(
+        this.selectedThreadId,
+        this.metadata.current?.task,
+      );
     }
   }
 
@@ -930,7 +860,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       throw outcome.error ?? new Error("Task detail recovery failed.");
     }
-    this.markDisplayedTaskSeen(this.selectedThreadId, this.taskDetail?.task);
+    this.markDisplayedTaskSeen(
+      this.selectedThreadId,
+      this.metadata.current?.task,
+    );
     return outcome;
   }
 
@@ -940,12 +873,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private handleSubjectAbsent() {
     this.endTaskRequests();
     this.absentTaskTitle =
-      this.taskDetail?.task?.title ||
+      this.metadata.current?.task?.title ||
       (taskThreadId(this.managedTask) === this.selectedThreadId
         ? this.managedTask?.title
         : "") ||
       this.absentTaskTitle;
-    this.taskDetail = null;
+    this.metadata.clear();
     this.loading = false;
     this.detailLoadError = null;
     this.draw();
@@ -1033,7 +966,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     if (
       this.selectedThreadId !== threadId ||
-      taskThreadId(this.taskDetail?.task) !== threadId ||
+      taskThreadId(this.metadata.current?.task) !== threadId ||
       composer.context.threadId !== threadId ||
       this.composerDock.value?.activeComposer !== composer
     ) {
@@ -1061,7 +994,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       });
       return;
     }
-    const task = this.taskDetail?.task;
+    const task = this.metadata.current?.task;
     const options = isTaskActivelyWorking(task)
       ? { activeTurnId: task?.activeTurn?.id ?? null }
       : { ...submission.options, activeTurnId: null };
@@ -1074,8 +1007,15 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
   }
 
+  private clearFinishedInterrupt() {
+    const task = this.metadata.current?.task;
+    if (!isTaskActivelyWorking(task) || !task?.activeTurn?.id) {
+      this.interruptStateValue = { loading: false, error: null };
+    }
+  }
+
   private async interruptSelectedTask() {
-    const task = this.taskDetail?.task ?? null;
+    const task = this.metadata.current?.task ?? null;
     if (
       !this.selectedThreadId ||
       this.interruptStateValue.loading ||
@@ -1131,7 +1071,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       {
         ...target,
         title:
-          this.taskDetail?.task?.title ||
+          this.metadata.current?.task?.title ||
           this.managedTask?.title ||
           target.threadId,
       },
@@ -1183,12 +1123,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
   // the folder New Task would start in from this Task. A linked worktree is
   // the Task's own; its repository's checkout is not.
   openForkDialog(opener: Element | null | undefined, server: ServerPaths) {
-    const task = this.taskDetail?.task ?? null;
+    const task = this.metadata.current?.task ?? null;
     if (
       !this.selectedThreadId ||
       this.archive.loading ||
       !["codex", "claude", "grok", "copilot"].includes(
-        this.taskDetail?.provider ?? "",
+        this.metadata.current?.provider ?? "",
       ) ||
       taskThreadStatusType(task) !== "idle" ||
       isTaskTransportStale(this.detailSession.state)
@@ -1223,14 +1163,14 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (
       !taskId ||
       !this.handoffAvailable() ||
-      provider === this.taskDetail?.provider
+      provider === this.metadata.current?.provider
     )
       return;
     void this.handoffDialog.value?.open(
       {
         taskId,
         cwd: this.activeCwdPath(),
-        managed: this.taskDetail?.workspaceAccess?.ownerTaskId === taskId,
+        managed: this.metadata.current?.workspaceAccess?.ownerTaskId === taskId,
         targetProvider: provider,
       },
       opener,
@@ -1239,9 +1179,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   private handoffAvailable() {
     return (
-      this.taskDetail?.workspaceAccess?.mode === "readWrite" &&
+      this.metadata.current?.workspaceAccess?.mode === "readWrite" &&
       !this.archive.loading &&
-      !isTaskActivelyWorking(this.taskDetail.task)
+      !isTaskActivelyWorking(this.metadata.current.task)
     );
   }
 
@@ -1354,7 +1294,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       title:
         taskThreadId(this.managedTask) === this.selectedThreadId
           ? this.managedTask?.title
-          : this.taskDetail?.task?.title,
+          : this.metadata.current?.task?.title,
       error: this.detailLoadError,
     });
     const absence = this.detailSession.absence;
@@ -1397,7 +1337,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return false;
     }
     return this.hasReadableTaskDetail()
-      ? Boolean(this.taskDetail?.historyLoading) &&
+      ? Boolean(this.metadata.current?.historyLoading) &&
           this.conversations.events(this.selectedThreadId).length === 0
       : this.loading;
   }
@@ -1434,35 +1374,32 @@ export class CaffoldTaskDetail extends CaffoldElement {
     };
 
   private syncFollowUpComposer() {
-    const task = this.taskDetail?.task ?? null;
-    const threadId = taskThreadId(task);
+    const detail = this.metadata.current;
+    const threadId = taskThreadId(detail?.task);
     const dock = this.composerDock.value;
     if (!dock) return;
-    if (!task || threadId !== this.selectedThreadId) {
+    if (!detail?.task || threadId !== this.selectedThreadId) {
       dock.deactivate();
       return;
     }
     const turnChoices = this.heldTurnChoices.forSettings(
       threadId,
-      this.taskDetailRevisionByThread.get(threadId),
+      this.metadata.revisionFor(threadId),
     );
+    const access = detail.workspaceAccess;
+    const readOnly = access?.mode === "readOnly";
+    const turnActive = isTaskActivelyWorking(detail.task);
     dock.show(
       {
         threadId,
         cwd: this.activeCwdPath(),
-        readOnly: this.taskDetail?.workspaceAccess?.mode === "readOnly",
+        readOnly,
         disabled:
           isTaskTransportStale(this.detailSession.state) ||
-          Boolean(
-            this.taskDetail?.workspaceAccess &&
-              this.taskDetail.workspaceAccess.mode !== "readWrite",
-          ),
-        settingsLocked:
-          isTaskActivelyWorking(task) ||
-          this.taskDetail?.workspaceAccess?.mode === "readOnly" ||
-          turnChoices === "hold",
+          Boolean(access && access.mode !== "readWrite"),
+        settingsLocked: turnActive || readOnly || turnChoices === "hold",
         allowHandoff: this.handoffAvailable(),
-        turnActive: isTaskActivelyWorking(task),
+        turnActive,
         uploading: this.promptSubmissions.isUploading(threadId),
         interrupting: this.interruptStateValue.loading,
         interruptError: `${
@@ -1470,20 +1407,20 @@ export class CaffoldTaskDetail extends CaffoldElement {
           this.interruptStateValue.error ??
           ""
         }`,
-        provider: `${this.taskDetail?.provider ?? ""}`.trim(),
-        model: `${this.taskDetail?.model ?? ""}`.trim(),
-        effort: `${this.taskDetail?.reasoningEffort ?? ""}`.trim(),
-        speed: this.taskDetail?.speed ?? NORMAL_SPEED,
-        permissionMode: `${this.taskDetail?.permissionMode ?? ""}`.trim(),
+        provider: `${detail.provider ?? ""}`.trim(),
+        model: `${detail.model ?? ""}`.trim(),
+        effort: `${detail.reasoningEffort ?? ""}`.trim(),
+        speed: detail.speed ?? NORMAL_SPEED,
+        permissionMode: `${detail.permissionMode ?? ""}`.trim(),
       },
-      this.taskDetail?.context,
+      detail.context,
       turnChoices === "release",
     );
   }
 
   private syncCurrentPlan() {
     const currentPlan = this.currentPlanComponent.value;
-    const task = this.taskDetail?.task ?? null;
+    const task = this.metadata.current?.task ?? null;
     const threadId = taskThreadId(task);
     if (!currentPlan) {
       return;
@@ -1505,7 +1442,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   private currentPlanCwdPath() {
-    const cwdPath = this.taskDetail?.task?.cwdPath;
+    const cwdPath = this.metadata.current?.task?.cwdPath;
     if (typeof cwdPath !== "string") {
       return "";
     }
@@ -1528,7 +1465,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   private syncConversationSnapshot() {
     const conversation = this.conversationComponent.value;
-    const task = this.taskDetail?.task ?? null;
+    const task = this.metadata.current?.task ?? null;
     if (!conversation) {
       this.conversationUpdateKind = null;
       return;
@@ -1570,14 +1507,14 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   selectedTaskContextPath() {
     return cleanLogicalPath(
-      this.taskDetail?.task?.worktree?.rootPath ||
-        this.taskDetail?.task?.cwdPath ||
+      this.metadata.current?.task?.worktree?.rootPath ||
+        this.metadata.current?.task?.cwdPath ||
         "",
     );
   }
 
   newTaskContextPath() {
-    return taskRepositoryPath(this.taskDetail?.task);
+    return taskRepositoryPath(this.metadata.current?.task);
   }
 
   get taskDetailView() {
@@ -1593,7 +1530,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   hasSelectedTaskDetail() {
     return Boolean(
       this.selectedThreadId &&
-        this.taskDetail?.task?.threadId === this.selectedThreadId,
+        this.metadata.current?.task?.threadId === this.selectedThreadId,
     );
   }
 
@@ -1606,7 +1543,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   protected override willUpdate() {
     this.presentation = this.panePresentation();
-    const task = this.taskDetail?.task;
+    const task = this.metadata.current?.task;
     if (this.presentation === "pane" && task) {
       this.pane = { threadId: taskThreadId(task), view: this.shownView };
     }
@@ -1641,7 +1578,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
           ></caffold-task-conversation>
           <caffold-task-follow-up-composer-dock
             ${drawn(this.composerDock)}
-            .workspaceAccess=${this.taskDetail?.workspaceAccess}
+            .workspaceAccess=${this.metadata.current?.workspaceAccess}
             .unavailableReason=${this.archive.loading ? ARCHIVING : ""}
             .submissionState=${this.composerSubmissionState}
             @caffold:task-composer-submit=${this.composerSubmit}
@@ -1707,7 +1644,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         archiveError: archive.error?.message,
       };
     }
-    return this.taskDetail?.task ? "pane" : { kind: "select-task" };
+    return this.metadata.current?.task ? "pane" : { kind: "select-task" };
   }
 
   private renderNotice() {
