@@ -1228,6 +1228,16 @@ The submission module's discard queue retries unreachable folders when
 Caffold next answers a request and raises `caffold:origin-reachable`. Each
 folder has at most one discard in flight. Any server answer settles it.
 
+Detail's private `layout/turn-interrupt.ts` tracks Stop requests for the open
+Task. The Composer holds Stop until the request answers or the Task reports
+that the work ended. A Task working without a turn ID stays stoppable and a
+repeat of that observation keeps its request pending. When a named turn gives
+way to another, the new turn can be stopped. Once a newer Stop starts, the
+earlier request can only return its cancelled messages to the Composer.
+Only the request for the current work can show an inline error.
+Leaving the Task retires its outstanding requests, including on a later visit
+to the same Task.
+
 Detail shows every prompt optimistically. The prompt response returns the
 user-item identity established by the agent adapter; only a backend Detail or
 live stream event carrying that exact item identity retires the optimistic
@@ -2747,6 +2757,7 @@ frontend/
 |               |   |-- layout/conversation.ts
 |               |   |-- layout/conversation/projection.ts
 |               |   |-- layout/task-metadata.ts
+|               |   |-- layout/turn-interrupt.ts
 |               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts

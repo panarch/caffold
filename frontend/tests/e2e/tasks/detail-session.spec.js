@@ -249,7 +249,7 @@ test("work details show only direct item times instead of repeating the turn anc
   ).toHaveCount(0);
 });
 
-test("active task without a canonical turn offers the composer Stop action", { tag: "@server-steady" }, async ({
+test("a Task working without a turn ID keeps Stop pending through another working update", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
@@ -257,11 +257,14 @@ test("active task without a canonical turn offers the composer Stop action", { t
   detail.task.latestTurnStatus = null;
   detail.task.activeTurn = null;
   let interruptRequests = 0;
+  let releaseInterrupt;
+  const interruptGate = new Promise((resolve) => { releaseInterrupt = resolve; });
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
     interruptRequests += 1;
+    await interruptGate;
     return route.fulfill({ json: detail });
   });
 
@@ -288,6 +291,22 @@ test("active task without a canonical turn offers the composer Stop action", { t
 
   await stop.click();
   await expect.poll(() => interruptRequests).toBe(1);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  try {
+    await page.evaluate((message) => {
+      window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
+    }, {
+      threadId: detail.threadId, revision: detail.revision + 1,
+      task: { ...detail.task, title: "Background work continues" },
+      provider: detail.provider,
+    });
+    await expect(page.getByRole("heading", { name: "Background work continues" })).toBeVisible();
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toBeDisabled();
+  } finally {
+    releaseInterrupt();
+  }
+  await expect(stop).toBeEnabled();
 });
 
 test("keeps the composer Stop action stable while an interrupt request is pending", { tag: "@server-changes" }, async ({
@@ -336,7 +355,23 @@ test("keeps the composer Stop action stable while an interrupt request is pendin
   await expect(primaryAction).toBeEnabled();
 });
 
-test("returns the messages a stop cancelled to the composer ahead of the draft", { tag: "@server-changes" }, async ({
+test("an unreadable Stop response releases the button and shows the request error", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const running = taskDetailFixture({ running: true });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
+  await page.route("**/api/tasks/thread-1/interrupt", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "" }),
+  );
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, running);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  const stop = form.getByRole("button", { name: "Stop current turn", exact: true });
+  await stop.click();
+  await expect(form.locator(".task-composer-interrupt-error")).toHaveText("The server returned no result for the Stop request.");
+  await expect(stop).toBeEnabled();
+});
+
+test("returns cancelled messages ahead of the draft after the stream has already ended the turn", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
@@ -378,6 +413,12 @@ test("returns the messages a stop cancelled to the composer ahead of the draft",
   await expect.poll(() => interruptRequests).toBe(1);
   await prompt.fill("Continue after the stop");
 
+  await page.evaluate((detail) => {
+    window.__caffoldTaskSse.source(detail.threadId).emit("task-sync", {
+      threadId: detail.threadId, reason: "turn-completed", revision: detail.revision, detail,
+    });
+  }, stoppedDetail);
+  await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
   releaseInterrupt();
 
   // A message's files come back as the words that name them; they are still
@@ -386,6 +427,97 @@ test("returns the messages a stop cancelled to the composer ahead of the draft",
     `Also say pong.\n\n${withPicture}\n\nContinue after the stop`,
   );
   await expect(form.locator(".task-composer-attachment")).toHaveCount(0);
+});
+
+test("an older Stop can return a prompt without settling a newer turn's Stop", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const running = taskDetailFixture({ running: true });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
+  let firstReply;
+  let secondReply;
+  const firstGate = new Promise((resolve) => { firstReply = resolve; });
+  const secondGate = new Promise((resolve) => { secondReply = resolve; });
+  const stopped = taskDetailFixture();
+  let requests = 0;
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await firstGate;
+      return route.fulfill({ json: { ...stopped, revision: 0, cancelledPrompts: [{ prompt: "First turn's message" }] } });
+    }
+    await secondGate;
+    return route.fulfill({ json: { ...stopped, revision: 3, cancelledPrompts: [] } });
+  });
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, running);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  const stop = form.getByRole("button", { name: "Stop current turn", exact: true });
+  await stop.click();
+  await expect.poll(() => requests).toBe(1);
+  await page.evaluate((message) => {
+    window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
+  }, {
+    threadId: running.threadId, revision: 2, provider: running.provider,
+    task: { ...running.task, title: "Second turn", activeTurn: { id: "two", startedAtMs: 2 } },
+  });
+  await expect(page.getByRole("heading", { name: "Second turn" })).toBeVisible();
+  await stop.click();
+  await expect.poll(() => requests).toBe(2);
+  try {
+    firstReply();
+    await expect(form.getByRole("textbox", { name: "Follow-up prompt" })).toHaveValue("First turn's message");
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toBeDisabled();
+    await expect(page.getByRole("heading", { name: "Second turn" })).toBeVisible();
+  } finally {
+    secondReply();
+  }
+  await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
+});
+
+test("returning to a Task retires the Stop from its earlier visit", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const first = taskDetailFixture({ running: true });
+  const other = taskDetailFixture();
+  other.threadId = "other";
+  other.task = { ...other.task, threadId: "other", id: "other", title: "Other Task" };
+  await page.route("**/api/tasks", (route) =>
+    route.fulfill({ json: activeTaskProjection([first.task, other.task]) }),
+  );
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: first }));
+  await page.route("**/api/tasks/other", (route) => route.fulfill({ json: other }));
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt");
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+    await gate;
+    return route.fulfill({ json: {
+      ...first, revision: first.revision + 1,
+      task: { ...first.task, title: "Answer from previous visit" },
+      cancelledPrompts: [{ prompt: "Earlier visit" }],
+    } });
+  });
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, first);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  await expect(form.getByRole("button", { name: "Stop current turn", exact: true })).toBeEnabled();
+  // Await the completed action before checking that its reply had no effect.
+  const finished = page.locator("caffold-task-detail").evaluate((detail) => detail.interruptSelectedTask());
+  await started;
+  await expect(form).toHaveAttribute("aria-busy", "true");
+  const list = page.locator("caffold-task-navigator");
+  await list.locator('.task-row[data-thread-id="other"]').click();
+  await emitTaskDetailBootstrap(page, other);
+  await expect(page.getByRole("heading", { name: "Other Task" })).toBeVisible();
+  await list.locator('.task-row[data-thread-id="thread-1"]').click();
+  await emitTaskDetailBootstrap(page, first);
+  const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
+  await prompt.fill("Draft on this visit");
+  release();
+  await finished;
+  await expect(prompt).toHaveValue("Draft on this visit");
+  await expect(page.getByRole("heading", { name: "Running task" })).toBeVisible();
+  await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
 });
 
 test("updates stable detail regions and preserves an active IME composition", { tag: "@server-changes" }, async ({
@@ -1689,6 +1821,7 @@ test("canonical action responses reject foreign tasks and preserve history curso
             threadId: "foreign-thread",
             title: "Foreign interrupt response",
           },
+          cancelledPrompts: [{ prompt: "Message from the foreign Task" }],
           eventsPage: { nextCursor: null },
           eventsRange: null,
           historyLoading: true,
@@ -1721,6 +1854,8 @@ test("canonical action responses reject foreign tasks and preserve history curso
     tasksPage.getByRole("heading", { name: "Running task" }),
   ).toBeVisible();
 
+  await expect(tasksPage.getByRole("button", { name: "Stop current turn", exact: true })).toBeEnabled();
+  await expect(tasksPage.getByRole("textbox", { name: "Follow-up prompt" })).toHaveValue("");
   await tasksPage
     .getByRole("button", { name: "Stop current turn", exact: true })
     .click();

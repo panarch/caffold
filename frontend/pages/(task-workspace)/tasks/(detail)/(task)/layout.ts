@@ -108,6 +108,7 @@ import { HeldTurnChoices } from "./layout/held-turn-choices.js";
 import { ConversationHistory } from "./layout/history.js";
 import { PromptSubmissions } from "./layout/prompt-submission.js";
 import { TaskMetadataState } from "./layout/task-metadata.js";
+import { TurnInterrupt } from "./layout/turn-interrupt.js";
 import {
   type TaskDetailOutcome,
   TaskDetailSession,
@@ -228,8 +229,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     },
   });
   private applyingCanonicalDetail = false;
-  private interruptActionToken = 0;
-  private interruptStateValue: ActionState = { loading: false, error: null };
+  private readonly turnInterrupt = new TurnInterrupt();
   private readonly archive = new TaskArchive();
   private pinActionToken = 0;
   private pinStateValue: ActionState = { loading: false, error: null };
@@ -343,8 +343,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       this.forceArchiveDialog.value?.reset();
       this.composerDock.value?.deactivate();
       this.history.deactivate();
-      this.interruptActionToken += 1;
-      this.interruptStateValue = { loading: false, error: null };
+      this.turnInterrupt.leave();
       this.archive.leave();
       this.pinActionToken += 1;
       this.pinStateValue = { loading: false, error: null };
@@ -461,8 +460,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.brokenDeleteDialog.value?.reset();
     this.forceArchiveDialog.value?.reset();
     this.history.deactivate();
-    this.interruptActionToken += 1;
-    this.interruptStateValue = { loading: false, error: null };
+    this.turnInterrupt.leave();
     this.archive.leave();
     this.pinActionToken += 1;
     this.pinStateValue = { loading: false, error: null };
@@ -639,7 +637,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return false;
     }
-    this.clearFinishedInterrupt();
+    this.turnInterrupt.observe(message.task);
     this.draw();
     this.markDisplayedTaskSeen(message.threadId, this.metadata.current?.task);
     return true;
@@ -708,7 +706,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     });
     if (!historyPage)
       this.promptSubmissions.observe(threadId, events, "detail");
-    this.clearFinishedInterrupt();
+    if (currentRead) this.turnInterrupt.observe(detail.task);
     // The answer renders once below with its own update kind, so a history
     // change it causes does not render first and move the conversation.
     this.applyingCanonicalDetail = true;
@@ -1007,61 +1005,48 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
   }
 
-  private clearFinishedInterrupt() {
-    const task = this.metadata.current?.task;
-    if (!isTaskActivelyWorking(task) || !task?.activeTurn?.id) {
-      this.interruptStateValue = { loading: false, error: null };
-    }
-  }
-
   private async interruptSelectedTask() {
-    const task = this.metadata.current?.task ?? null;
-    if (
-      !this.selectedThreadId ||
-      this.interruptStateValue.loading ||
-      !isTaskActivelyWorking(task) ||
-      isTaskTransportStale(this.detailSession.state)
-    ) {
+    if (isTaskTransportStale(this.detailSession.state)) return;
+    const request = this.turnInterrupt.start(
+      this.selectedThreadId,
+      this.metadata.current?.task,
+    );
+    if (!request) return;
+    const { threadId } = request;
+    this.syncFollowUpComposer();
+    let response: Awaited<ReturnType<typeof interruptTask>>;
+    try {
+      response = await interruptTask(threadId);
+      if (!response)
+        throw new Error("The server returned no result for the Stop request.");
+    } catch (error) {
+      const failure = taskResponseError(
+        error,
+        "The Task could not be stopped.",
+      );
+      if (
+        this.turnInterrupt.finish(request, failure) === "current" &&
+        !this.reportTaskAbsence(threadId, failure)
+      ) {
+        this.syncFollowUpComposer();
+      }
       return;
     }
-
-    const actionToken = ++this.interruptActionToken;
-    const threadId = this.selectedThreadId;
-    this.interruptStateValue = { loading: true, error: null };
-    this.syncFollowUpComposer();
-    try {
-      const { cancelledPrompts, ...detail } = await interruptTask(threadId);
-      if (
-        actionToken !== this.interruptActionToken ||
-        threadId !== this.selectedThreadId
-      ) {
-        return;
-      }
-      this.interruptStateValue = { loading: false, error: null };
+    const reply = this.turnInterrupt.finish(request);
+    if (!reply) return;
+    const { cancelledPrompts, ...detail } = response;
+    if (taskDetailThreadId(detail) === threadId) {
       this.composerDock.value?.activeComposer?.restoreCancelledPrompts(
         cancelledPrompts,
       );
+      if (reply === "superseded") return;
       if (
-        !this.applyCanonicalTaskDetail(threadId, detail, {
-          updateKind: "live",
-        })
-      ) {
-        this.syncFollowUpComposer();
-        return;
-      }
-    } catch (error) {
-      if (
-        actionToken !== this.interruptActionToken ||
-        threadId !== this.selectedThreadId
+        this.applyCanonicalTaskDetail(threadId, detail, { updateKind: "live" })
       ) {
         return;
       }
-      this.interruptStateValue = { loading: false, error: error as Error };
-      if (this.reportTaskAbsence(threadId, error)) {
-        return;
-      }
-      this.syncFollowUpComposer();
     }
+    this.syncFollowUpComposer();
   }
 
   openForceArchiveConfirmation(opener?: Element | null) {
@@ -1401,12 +1386,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
         allowHandoff: this.handoffAvailable(),
         turnActive,
         uploading: this.promptSubmissions.isUploading(threadId),
-        interrupting: this.interruptStateValue.loading,
-        interruptError: `${
-          this.interruptStateValue.error?.message ??
-          this.interruptStateValue.error ??
-          ""
-        }`,
+        interrupting: this.turnInterrupt.loading,
+        interruptError: this.turnInterrupt.error?.message ?? "",
         provider: `${detail.provider ?? ""}`.trim(),
         model: `${detail.model ?? ""}`.trim(),
         effort: `${detail.reasoningEffort ?? ""}`.trim(),

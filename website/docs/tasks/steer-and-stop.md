@@ -11,11 +11,12 @@ answer it or stop the turn first.
 
 ## Stop a turn
 
-While a turn runs and the Composer is empty, the send button becomes
-**Stop current turn**. The next input stays disabled while stopping.
-Stopping keeps everything the agent already did.
+While the agent is working, choose **Stop current turn** in the Composer.
+Its square icon replaces the send arrow when the Composer is empty. Work the
+agent has already done stays in place.
 
-When the agent confirms that prompts were canceled before it took them in,
-they return to the Composer in the order you sent them, ahead of anything you
-were typing, so you can send them again or discard them. Their **Attached files**
-lists still name the files already uploaded; pictures are not attached again.
+You can start writing your next message right away. If stopping the turn
+cancels messages the agent hasn't picked up yet, they appear at the start of
+your draft in the order you sent them. Keep, edit, or remove them before
+sending your draft. Uploaded files are still listed under **Attached files**.
+Reattach a picture if you want to send it as an image again.

@@ -329,6 +329,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/discards.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/task-metadata.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/turn-interrupt.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/current-plan/model.js",
