@@ -6,7 +6,8 @@ import {
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { dialogFrame } from "../support/dialog-frame.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
-import { captureReviewScreenshot } from "../support/task-fixtures.js";
+import { installTaskReviewFixture } from "../support/task-review-fixture.js";
+import { captureReviewScreenshot, emitTaskDetailBootstrap } from "../support/task-fixtures.js";
 
 const PREVIEW_SOURCE = [
   "## Release notes",
@@ -127,7 +128,34 @@ test("previews a Markdown fence in a modal and returns focus to its Preview butt
   expect(scenario.pageErrors).toEqual([]);
 });
 
-test("keeps the preview through a detail rerender and closes it when the Task changes or its detail is left", { tag: "@server-changes" }, async ({
+test("opens a preview above the floating conversation and returns focus to its code block", { tag: ["@desktop", "@webkit"] }, async ({
+  page,
+}) => {
+  await installTaskReviewFixture(page);
+  await seedPreviewTask(page, "thread_floating_markdown_preview", [PREVIEW_SOURCE]);
+  await page.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await page.locator('caffold-git-diff-changes-tree button[data-file-tree-relative-path="planner.rs"]').click();
+  const floating = page.locator("caffold-task-detail-floating-conversation");
+  await floating.getByRole("button", { name: "Show the conversation" }).click();
+  const card = floating.locator(".floating-conversation-card");
+  const opener = finalMarkdown(page).getByRole("button", { name: "Preview Markdown" });
+  await opener.click();
+
+  const modal = page.locator("caffold-task-conversation caffold-task-markdown-preview-dialog > dialog:modal");
+  await expect(modal.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  const frame = await modal.boundingBox();
+  const cardFrame = await card.boundingBox();
+  expect(frame.x).toBeLessThan(cardFrame.x);
+  // The card stays underneath the modal, including its focusable header.
+  await floating.locator(".floating-conversation-header").focus();
+  await expect(modal.getByRole("button", { name: "Close Markdown preview" })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("keeps the same preview through a refresh error and closes it on leaving Task Detail", { tag: ["@server-changes", "@webkit"] }, async ({
   page,
 }) => {
   const scenario = await seedPreviewTask(
@@ -135,7 +163,6 @@ test("keeps the preview through a detail rerender and closes it when the Task ch
     "thread_markdown_preview_lifecycle",
     [PREVIEW_SOURCE],
   );
-  const tasksPage = page.locator("caffold-tasks-page");
   const previewButton = finalMarkdown(page).getByRole("button", { name: "Preview Markdown" });
   const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
 
@@ -160,18 +187,33 @@ test("keeps the preview through a detail rerender and closes it when the Task ch
   ).toBe(true);
   await expect(dialog.getByRole("heading", { name: "Release notes" })).toBeVisible();
 
-  await tasksPage.evaluate((element) => {
-    element.prepareRoute({ kind: "tasks", new: true });
+  await page.evaluate(() => {
+    history.pushState({}, "", "/tasks/new");
+    window.dispatchEvent(new PopStateEvent("popstate"));
   });
+  await expect(page).toHaveURL("/tasks/new");
+  await expect(dialog).not.toHaveAttribute("open", "");
+  expect(scenario.pageErrors).toEqual([]);
+});
+
+test("dismisses the old preview before the next Task's detail arrives", { tag: ["@server-changes", "@webkit"] }, async ({
+  page,
+}) => {
+  const scenario = await seedPreviewTask(page, "thread_markdown_preview_switch", [PREVIEW_SOURCE]);
+  const threadId = "thread_markdown_preview_other";
+  const nextTask = { ...scenario.task, id: threadId, threadId, title: "Second conversation" };
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  await finalMarkdown(page).getByRole("button", { name: "Preview Markdown" }).click();
+  await expect(dialog).toHaveAttribute("open", "");
+  await page.evaluate((threadId) => {
+    history.pushState({}, "", `/tasks/${threadId}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, threadId);
+  await expect(page).toHaveURL(`/tasks/${threadId}`);
   await expect(dialog).not.toHaveAttribute("open", "");
 
-  await page.goto("/tasks/" + scenario.threadId);
-  await expect(finalMarkdown(page)).toHaveAttribute("data-render-state", "markdown");
-  await previewButton.click();
-  await expect(dialog).toHaveAttribute("open", "");
-  await tasksPage.evaluate((element) => {
-    element.prepareRoute({ kind: "tasks", threadId: "thread_markdown_preview_other" });
-  });
+  await emitTaskDetailBootstrap(page, { ...scenario.detailResponse({ task: nextTask, events: [] }), threadId });
+  await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText("Second conversation");
   await expect(dialog).not.toHaveAttribute("open", "");
   expect(scenario.pageErrors).toEqual([]);
 });

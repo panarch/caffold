@@ -1,0 +1,1179 @@
+import { html, type LitElement, nothing } from "lit";
+import { customElement } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
+import { repeat } from "lit/directives/repeat.js";
+import {
+  ACTION_HINT_ACTION,
+  type ActionHintPull,
+  ActionHints,
+  emptyActionHintScope,
+  mergeActionHintScopes,
+} from "#app/action-hints.js";
+import type { Task, TaskEvent } from "#app/api.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import {
+  emptyScrollSurfaceScope,
+  mergeScrollSurfaceScopes,
+  type ScrollSurfacePull,
+  ScrollSurfaces,
+} from "#app/scroll-scope.js";
+import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import {
+  isTaskTransportStale,
+  type TaskTransportState,
+} from "#tasks/runtime-state.js";
+import {
+  dedupeCanonicalEvents,
+  eventIdentityKey,
+  pendingApprovals,
+} from "#tasks/task-events.js";
+import "./conversation/components/active-turn.js";
+import "./conversation/components/approval.js";
+import type {
+  ApprovalIntentDetail,
+  CaffoldTaskApproval,
+} from "./conversation/components/approval.js";
+import "./conversation/components/assistant-message.js";
+import type { SuggestedPromptIntentDetail } from "./conversation/components/assistant-message.js";
+import "./conversation/components/changed-files.js";
+import {
+  CaffoldTaskCommand,
+  type CommandDisclosureIntentDetail,
+  type CommandIntentDetail,
+} from "./conversation/components/command.js";
+import "./conversation/components/command-dialog.js";
+import type { CaffoldTaskCommandDialog } from "./conversation/components/command-dialog.js";
+import type { MarkdownRenderedDetail } from "./conversation/components/markdown.js";
+import {
+  CaffoldTaskRunGroup,
+  type RunGroupDisclosureIntentDetail,
+} from "./conversation/components/run-group.js";
+import "./conversation/components/markdown-preview-dialog.js";
+import type { CaffoldTaskMarkdownPreviewDialog } from "./conversation/components/markdown-preview-dialog.js";
+import "./conversation/components/mermaid-preview-dialog.js";
+import type { CaffoldTaskMermaidPreviewDialog } from "./conversation/components/mermaid-preview-dialog.js";
+import "./conversation/components/message-attachments.js";
+import "./conversation/components/older-history.js";
+import type {
+  CaffoldTaskOlderHistory,
+  OlderHistoryIntentDetail,
+} from "./conversation/components/older-history.js";
+import {
+  CaffoldTaskThinking,
+  type ThinkingDisclosureIntentDetail,
+} from "./conversation/components/thinking.js";
+import {
+  CaffoldTaskToolCall,
+  type ToolCallIntentDetail,
+} from "./conversation/components/tool-call.js";
+import "./conversation/components/tool-call-dialog.js";
+import type { CaffoldTaskToolCallDialog } from "./conversation/components/tool-call-dialog.js";
+import "./conversation/components/user-message.js";
+import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
+import type { UploadProgress } from "./conversation/components/user-message.js";
+import {
+  CaffoldTaskWorkDetails,
+  type WorkDetailsDisclosureIntentDetail,
+} from "./conversation/components/work-details.js";
+import {
+  type ConversationEntry,
+  conversationEntries,
+} from "./conversation/entries.js";
+import {
+  ConversationReadingPosition,
+  type ConversationUpdateKind,
+} from "./conversation/reading-position.js";
+
+import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import styles from "./conversation.css.js";
+
+// What the Task screen hands the conversation: the Task, its events, how far
+// its history has been read, and how the last change arrived. `updateKind`
+// says where the reader should be after it: kept at the bottom, at the bottom
+// only if they were there, kept in place above what was prepended, or where
+// they were.
+export interface ConversationSnapshot {
+  threadId: string;
+  task: Task | null;
+  events: TaskEvent[];
+  eventsPage: { nextCursor: string | null };
+  loadingOlder: boolean;
+  detailError: Error | null;
+  historyError: Error | null;
+  transportState: TaskTransportState;
+  updateKind: ConversationUpdateKind;
+}
+
+// What the conversation asks of the Task screen.
+export type ConversationIntent =
+  | { type: "retry-detail" }
+  | { type: "approval"; approvalId: string; decision: string }
+  | { type: "suggested-prompt"; prompt: string }
+  | { type: "older-history"; retry?: boolean };
+
+// A disclosure the person just toggled, and where its summary stood. Its
+// owner opens or closes it after the click; the conversation then moves so the
+// summary stays under the pointer.
+type DisclosureTarget = { open: boolean } & (
+  | { owner: "thinking"; row: DrawnRef<Element> }
+  | { owner: "work-details"; identity: string; key: string }
+  | { owner: "command"; commandKey: string }
+  | { owner: "run-group"; identity: string }
+);
+
+// The transcript components whose rendered sizes determine the reader's place.
+const CONVERSATION_COMPONENTS = [
+  "caffold-task-active-turn",
+  "caffold-task-approval",
+  "caffold-task-assistant-message",
+  "caffold-task-assistant-message-copy-button",
+  "caffold-task-assistant-message-suggested-prompts",
+  "caffold-task-changed-files",
+  "caffold-task-command",
+  "caffold-task-run-group",
+  "caffold-task-markdown",
+  "caffold-task-code-block",
+  "caffold-task-message-attachments",
+  "caffold-task-older-history",
+  "caffold-task-thinking",
+  "caffold-task-tool-call",
+  "caffold-task-user-message",
+  "caffold-task-work-details",
+].join(", ");
+
+// A part of an entry, which the conversation pulls Action Hints and Scroll
+// surfaces from.
+interface EntryPart {
+  actionHintScope(pull: ActionHintPull): ReturnType<ActionHints["scope"]>;
+  scrollSurfaceScope?(
+    pull: ScrollSurfacePull,
+  ): ReturnType<ScrollSurfaces["scope"]>;
+}
+
+/**
+ * Draws the Task's transcript and handles intents from its entries and dialogs.
+ * Reading position measures both sides of the synchronous transcript update.
+ */
+@customElement("caffold-task-conversation")
+export class CaffoldTaskConversation extends CaffoldElement {
+  static override styles = [
+    scopedStyle(secondaryButton, ".task-secondary-button"),
+    styles,
+  ];
+
+  snapshot: ConversationSnapshot = {
+    threadId: "",
+    task: null,
+    events: [],
+    eventsPage: { nextCursor: null },
+    loadingOlder: false,
+    detailError: null,
+    historyError: null,
+    transportState: "idle",
+    updateKind: null,
+  };
+  active = true;
+  // Which Thinking disclosures each Task's reader left open or closed.
+  private readonly thinkingChoices = new Map<string, Map<string, boolean>>();
+  // How far a message's files have gone up. It is kept here to hand to a
+  // message drawn anew, as when its Task is opened again mid-upload.
+  private uploadProgressByEvent = new Map<string, UploadProgress>();
+  // The entries last drawn, which the keyboard modes read their parts by.
+  private shownEntries: ConversationEntry[] = [];
+  private readonly scrollerElement = new DrawnRef<HTMLDivElement>(this);
+  private readonly column = new DrawnRef<HTMLDivElement>(this);
+  // The column's contents, which slide while the column clips them.
+  private readonly flow = new DrawnRef<HTMLDivElement>(this);
+  private readonly list = new DrawnRef<HTMLOListElement>(this);
+  private readonly commandDialog = new DrawnRef<CaffoldTaskCommandDialog>(this);
+  private readonly toolCallDialog = new DrawnRef<CaffoldTaskToolCallDialog>(
+    this,
+  );
+  private readonly markdownPreviewDialog =
+    new DrawnRef<CaffoldTaskMarkdownPreviewDialog>(this);
+  private readonly mermaidPreviewDialog =
+    new DrawnRef<CaffoldTaskMermaidPreviewDialog>(this);
+  private readonly olderHistoryElement = new DrawnRef<CaffoldTaskOlderHistory>(
+    this,
+  );
+  // Each entry's parts, by what they are and the entry's identity.
+  private readonly parts = new DrawnRefs<Element>(this);
+  private readonly approvals = new DrawnRefs<CaffoldTaskApproval>(this);
+  private readonly hints: ActionHints = new ActionHints(this, {
+    clipRoots: () => [this, this.scrollerElement.value],
+  });
+  private readonly surfaces = new ScrollSurfaces(this);
+  private readonly readingPosition = new ConversationReadingPosition({
+    surface: () => {
+      const scroller = this.scrollerElement.value;
+      const column = this.column.value;
+      const flow = this.flow.value;
+      const list = this.list.value;
+      return scroller && column && flow && list
+        ? { scroller, column, flow, list }
+        : null;
+    },
+    groupHolding: (eventId) => this.runGroupEntryHolding(eventId),
+    markdownLoading: () => this.hasPendingMarkdownRender(),
+  });
+
+  override connectedCallback() {
+    super.connectedCallback();
+    this.active = true;
+    this.draw(null);
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    this.dismissDialogs();
+    this.readingPosition.suspend();
+    this.active = false;
+  }
+
+  setSnapshot(snapshot: Partial<ConversationSnapshot> = {}) {
+    const previousSnapshot = this.snapshot;
+    const previousThreadId = previousSnapshot.threadId;
+    const nextSnapshot: ConversationSnapshot = {
+      ...previousSnapshot,
+      ...snapshot,
+      threadId: snapshot.threadId ?? "",
+      task: snapshot.task ?? null,
+      events: [...(snapshot.events ?? [])],
+      eventsPage: snapshot.eventsPage ?? { nextCursor: null },
+      loadingOlder: Boolean(snapshot.loadingOlder),
+      detailError: snapshot.detailError ?? null,
+      historyError: snapshot.historyError ?? null,
+      transportState: snapshot.transportState ?? "idle",
+      updateKind: snapshot.updateKind ?? null,
+    };
+    if (sameConversationSnapshot(previousSnapshot, nextSnapshot)) {
+      this.snapshot = {
+        ...previousSnapshot,
+        updateKind: nextSnapshot.updateKind,
+      };
+      if (nextSnapshot.updateKind === "bottom") {
+        this.readingPosition.toBottom();
+      }
+      return false;
+    }
+    if (previousThreadId !== nextSnapshot.threadId || !nextSnapshot.task) {
+      this.dismissDialogs();
+    }
+    this.snapshot = nextSnapshot;
+    this.draw(nextSnapshot.updateKind);
+    this.toolCallDialog.value?.follow(nextSnapshot.events);
+    return true;
+  }
+
+  setPromptUploadProgress(eventId: string, progress: UploadProgress | null) {
+    if (progress) {
+      this.uploadProgressByEvent.set(eventId, progress);
+    } else {
+      this.uploadProgressByEvent.delete(eventId);
+    }
+    this.drawNow();
+  }
+
+  setApprovalError(approvalId: string, error: Error | null) {
+    const card = this.approvalComponents().find(
+      (candidate) => candidate.approvalId === approvalId,
+    );
+    if (!card) {
+      return;
+    }
+    card.setError(error);
+    this.draw(null);
+  }
+
+  setActive(active: boolean) {
+    const nextActive = Boolean(active);
+    if (this.active === nextActive) {
+      return;
+    }
+    if (!nextActive) {
+      this.dismissDialogs();
+      this.readingPosition.suspend();
+      this.active = false;
+      this.drawNow();
+      return;
+    }
+    this.active = true;
+    this.draw(null);
+  }
+
+  reconcileViewportResize() {
+    this.readingPosition.viewportResized();
+  }
+
+  hasScrollSnapshot(threadId: string) {
+    return this.readingPosition.hasPlace(threadId);
+  }
+
+  override render() {
+    const { threadId } = this.snapshot;
+    return html`
+      ${this.renderTranscript()}
+      <caffold-task-command-dialog
+        ${drawn(this.commandDialog)} .threadId=${threadId}
+      ></caffold-task-command-dialog>
+      <caffold-task-tool-call-dialog
+        ${drawn(this.toolCallDialog)} .threadId=${threadId}
+      ></caffold-task-tool-call-dialog>
+      <caffold-task-markdown-preview-dialog
+        ${drawn(this.markdownPreviewDialog)} .threadId=${threadId}
+      ></caffold-task-markdown-preview-dialog>
+      <caffold-task-mermaid-preview-dialog
+        ${drawn(this.mermaidPreviewDialog)} .threadId=${threadId}
+      ></caffold-task-mermaid-preview-dialog>
+    `;
+  }
+
+  private renderTranscript() {
+    const { task, threadId, historyError, detailError } = this.snapshot;
+    if (!task) {
+      return nothing;
+    }
+    const controlsDisabled = isTaskTransportStale(this.snapshot.transportState);
+    const entries = conversationEntries(
+      this.snapshot.events,
+      task,
+      pendingApprovals(this.snapshot.events),
+      { controlsDisabled },
+    );
+    this.shownEntries = entries;
+    return html`
+      <div
+        ${drawn(this.scrollerElement)}
+        ${this.surfaces.surface({
+          id: "scroll",
+          clipRoots: () => [this, this.scrollerElement.value],
+        })}
+        class="task-conversation-scroll"
+        @scroll=${this.handleScroll}
+        @wheel=${this.readingPosition.takeHold}
+        @touchstart=${this.readingPosition.takeHold}
+        @pointerdown=${this.readingPosition.takeHold}
+        @keydown=${this.readingPosition.takeHold}
+        @caffold:task-approval-intent=${this.sendApproval}
+        @caffold:task-suggested-prompt-intent=${this.sendSuggestedPrompt}
+        @caffold:task-older-history-intent=${this.requestOlderHistory}
+        @caffold:task-command-intent=${this.openCommandOutput}
+        @caffold:task-tool-call-intent=${this.openToolCallDetails}
+        @caffold:task-markdown-preview-intent=${this.previewMarkdown}
+        @caffold:task-mermaid-preview-intent=${this.previewMermaid}
+        @caffold:task-thinking-disclosure-intent=${this.rememberThinking}
+        @caffold:task-command-disclosure-intent=${this.holdCommandAnchor}
+        @caffold:task-run-group-disclosure-intent=${this.holdGroupAnchor}
+        @caffold:task-work-details-disclosure-intent=${this.holdWorkAnchor}
+        @caffold:task-markdown-rendered=${this.handleMarkdownRendered}
+      >
+        <div ${drawn(this.column)} class="task-conversation-column">
+          <div ${drawn(this.flow)} class="task-conversation-flow">
+            <div class="task-conversation-notices">${
+              detailError
+                ? html`<div
+                    class="task-detail-load-error task-detail-load-error-inline"
+                    role="alert"
+                  >
+                    <p>Task details could not be refreshed.</p>
+                    <p class="task-load-error-message">${detailError.message}</p>
+                    <button
+                      ${this.hints.button({
+                        id: "retry-detail",
+                        label: "Retry",
+                        action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                      })}
+                      type="button"
+                      class="task-secondary-button"
+                      data-task-action="retry-task-detail"
+                      data-conversation-action="retry-detail"
+                      @click=${this.retryDetail}
+                    >Retry</button>
+                  </div>`
+                : nothing
+            }</div>
+            <caffold-task-older-history
+              ${drawn(this.olderHistoryElement)}
+              .threadId=${threadId}
+              .hasOlder=${Boolean(this.snapshot.eventsPage.nextCursor)}
+              .loading=${this.snapshot.loadingOlder}
+              .error=${historyError?.message ?? null}
+              .active=${this.active}
+            ></caffold-task-older-history>
+            <ol
+              ${drawn(this.list)}
+              class="task-conversation"
+              aria-label="Task conversation"
+            >${keyed(
+              threadId,
+              repeat(
+                entries,
+                (entry) => entry.identity,
+                (entry) => this.entryTemplate(entry, controlsDisabled),
+              ),
+            )}</ol>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  override updated() {
+    const { transportState } = this.snapshot;
+    if (this.dataset.transportState !== transportState) {
+      this.dataset.transportState = transportState;
+    }
+  }
+
+  keyboardNavigationContexts() {
+    if (!this.active || !this.snapshot.task) return [];
+    return mergeKeyboardNavigationContexts(
+      this.commandDialog.value?.keyboardNavigationContexts() ?? [],
+      this.toolCallDialog.value?.keyboardNavigationContexts() ?? [],
+      this.markdownPreviewDialog.value?.keyboardNavigationContexts() ?? [],
+      this.mermaidPreviewDialog.value?.keyboardNavigationContexts() ?? [],
+    );
+  }
+
+  actionHintScope({
+    scopeId = "",
+    clipRoots = [],
+    ...pull
+  }: ActionHintPull = {}) {
+    const target = scopeId || `task:${this.snapshot.threadId}:conversation`;
+    const own = this.hints.scope({ ...pull, scopeId: target, clipRoots });
+    if (!this.active || !this.snapshot.task) {
+      return emptyActionHintScope();
+    }
+    const scroller = this.scrollerElement.value;
+    const partClipRoots = [this, scroller, this.list.value, ...clipRoots];
+    return mergeActionHintScopes(
+      own,
+      this.olderHistoryElement.value?.actionHintScope({
+        scopeId: `${target}:older-history`,
+        clipRoots: present([this, scroller, ...clipRoots]),
+      }),
+      ...this.shownEntries.flatMap((entry) =>
+        this.entryParts(entry).map(({ kind, part }) =>
+          part.actionHintScope({
+            scopeId: `${target}:${kind}:${entry.identity}`,
+            clipRoots: present(partClipRoots),
+          }),
+        ),
+      ),
+    );
+  }
+
+  scrollSurfaceScope({
+    scopeId = "",
+    clipRoots = [],
+    ...pull
+  }: ScrollSurfacePull = {}) {
+    const target = scopeId || `task:${this.snapshot.threadId}:conversation`;
+    const own = this.surfaces.scope({
+      ...pull,
+      scopeId: target,
+      label: "Conversation",
+      clipRoots,
+    });
+    if (!this.active || !this.snapshot.task) {
+      return emptyScrollSurfaceScope();
+    }
+    const partClipRoots = present([
+      this,
+      this.scrollerElement.value,
+      this.list.value,
+      ...clipRoots,
+    ]);
+    return mergeScrollSurfaceScopes(
+      own,
+      ...this.shownEntries.flatMap((entry) =>
+        this.entryParts(entry).map(({ kind, part }) =>
+          part.scrollSurfaceScope?.({
+            scopeId: `${target}:${kind}:${entry.identity}`,
+            clipRoots: partClipRoots,
+          }),
+        ),
+      ),
+    );
+  }
+
+  scroller() {
+    return this.scrollerElement.value ?? null;
+  }
+
+  conversationList() {
+    return this.list.value ?? null;
+  }
+
+  olderHistory() {
+    return this.olderHistoryElement.value ?? null;
+  }
+
+  approvalComponents() {
+    return this.shownEntries.flatMap((entry) =>
+      entry.kind === "approvals"
+        ? entry.requests.flatMap((request) => {
+            const card = this.approvals.get(request.approvalId ?? "");
+            return card ? [card] : [];
+          })
+        : [],
+    );
+  }
+
+  // The components an entry draws, each with the name its scope goes by.
+  private entryParts(entry: ConversationEntry) {
+    const part = (kind: string, key = kind) => {
+      const found = this.parts.get(`${key}:${entry.identity}`);
+      return found ? [{ kind, part: found as unknown as EntryPart }] : [];
+    };
+    switch (entry.kind) {
+      case "user-message":
+      case "assistant-message":
+        return part("message");
+      case "generated-image":
+        return part("attachments");
+      case "thinking":
+        return part("thinking");
+      case "command":
+        return part("command");
+      case "tool-call":
+        return part("tool-call");
+      case "run-group":
+        return part("run-group");
+      case "turn-work":
+        return part("work-details");
+      case "approvals":
+        return entry.requests.flatMap((request) => {
+          const card = this.approvals.get(request.approvalId ?? "");
+          return card
+            ? [
+                {
+                  kind: `approval:${encodeURIComponent(card.approvalId)}`,
+                  part: card as EntryPart,
+                },
+              ]
+            : [];
+        });
+      default:
+        return [];
+    }
+  }
+
+  private entryTemplate(entry: ConversationEntry, controlsDisabled: boolean) {
+    const { threadId } = this.snapshot;
+    switch (entry.kind) {
+      case "status":
+        return html`<li
+          class="task-event task-event-status"
+          data-event-id=${entry.eventId || nothing}
+          data-event-type=${entry.eventType}
+          data-event-status=${entry.status}
+        >
+          <span class="task-status-chip">${entry.summary}</span>
+          ${observedTime(entry.time)}
+        </li>`;
+      case "user-message":
+        return html`<li
+          class="task-event task-message"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+          data-message-role="user"
+        >
+          <caffold-task-user-message
+            ${drawn(this.parts.of(`message:${entry.identity}`))}
+            .text=${entry.text}
+            .attachments=${entry.attachments}
+            .deliveryState=${entry.deliveryState}
+            .time=${entry.time}
+            .uploadLines=${entry.uploadLines}
+            .uploadProgress=${
+              this.uploadProgressByEvent.get(entry.eventId) ?? null
+            }
+          ></caffold-task-user-message>
+        </li>`;
+      case "generated-image":
+        return html`<li
+          class="task-event task-message"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+          data-message-role="assistant"
+        >
+          <div class="task-message-header">${observedTime(entry.time)}</div>
+          <caffold-task-message-attachments
+            ${drawn(this.parts.of(`attachments:${entry.identity}`))}
+            .attachments=${entry.attachments}
+          ></caffold-task-message-attachments>
+        </li>`;
+      case "assistant-message":
+        return html`<li
+          class="task-event task-assistant-message"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+        >
+          <caffold-task-assistant-message
+            ${drawn(this.parts.of(`message:${entry.identity}`))}
+            .event=${entry.event}
+            .phase=${entry.phase}
+            .turnCompletedMs=${entry.turnCompletedMs}
+            .controlsDisabled=${controlsDisabled}
+          ></caffold-task-assistant-message>
+        </li>`;
+      case "thinking":
+        return html`<li
+          class="task-event task-thinking"
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+        >
+          <caffold-task-thinking
+            ${drawn(this.parts.of(`thinking:${entry.identity}`))}
+            .entry=${entry}
+            .chosenOpen=${this.thinkingChoices.get(threadId)?.get(entry.disclosureKey)}
+          ></caffold-task-thinking>
+        </li>`;
+      case "tool":
+        return html`<li
+          class="task-event task-tool-card"
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+          data-tool-tone=${entry.tone}
+        >
+          <header>
+            <strong>${entry.label}</strong>
+            ${observedTime(entry.time)}
+          </header>
+          <pre
+            ${this.surfaces.surface({
+              id: `tool-output:${entry.identity}:scroll`,
+              label: () => `${entry.label || "Tool"} output`,
+              axes: ["horizontal"],
+              clipRoots: () => [this, this.list.value],
+            })}
+          >${entry.text}</pre>
+        </li>`;
+      case "tool-call":
+        return html`<li
+          class="task-event task-tool-call"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+        >
+          <caffold-task-tool-call
+            ${drawn(this.parts.of(`tool-call:${entry.identity}`))}
+            .event=${entry.event}
+          ></caffold-task-tool-call>
+        </li>`;
+      case "command":
+        return html`<li
+          class="task-event task-command"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+        >
+          <caffold-task-command
+            ${drawn(this.parts.of(`command:${entry.identity}`))}
+            .event=${entry.event}
+          ></caffold-task-command>
+        </li>`;
+      case "run-group":
+        return html`<li
+          ${drawn(this.parts.of(`entry:${entry.identity}`))}
+          class="task-event task-run-group"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${
+            entry.runKind === "command" ? "command_execution" : "tool_call"
+          }
+        >
+          <caffold-task-run-group
+            ${drawn(this.parts.of(`run-group:${entry.identity}`))}
+            .identity=${entry.identity}
+            .runKind=${entry.runKind}
+            .events=${entry.events}
+          ></caffold-task-run-group>
+        </li>`;
+      case "file-change":
+        return html`<li
+          class="task-event task-file-change"
+          data-event-id=${entry.eventId || nothing}
+          data-conversation-entry-key=${entry.identity}
+          data-event-type=${entry.eventType}
+        >
+          <article>
+            <header>
+              <strong>Files changed</strong>
+              ${observedTime(entry.time)}
+            </header>
+            <p>${entry.summary}</p>
+            <caffold-task-changed-files
+              .files=${entry.files}
+            ></caffold-task-changed-files>
+          </article>
+        </li>`;
+      case "turn-work":
+        return html`<li
+          class="task-event task-turn-work"
+          data-turn-id=${entry.turnId}
+          data-conversation-entry-key=${entry.identity}
+        >
+          <caffold-task-work-details
+            ${drawn(this.parts.of(`work-details:${entry.identity}`))}
+            .identity=${entry.identity}
+            .label=${entry.label}
+            .events=${entry.events}
+            .filePathPresentationBase=${entry.filePathPresentationBase}
+          ></caffold-task-work-details>
+        </li>`;
+      case "approvals":
+        return html`<li
+          class="task-event task-approval-flow"
+          data-conversation-entry-key=${entry.identity}
+        >
+          <section
+            class="task-approvals"
+            aria-label="Pending approvals"
+          >${repeat(
+            entry.requests,
+            (request) => request.approvalId ?? "",
+            (request) => html`<caffold-task-approval
+              ${drawn(this.approvals.of(request.approvalId ?? ""))}
+              data-approval-id=${request.approvalId ?? ""}
+              .threadId=${threadId}
+              .request=${request}
+              .disabled=${controlsDisabled}
+              .active=${this.active}
+            ></caffold-task-approval>`,
+          )}</section>
+        </li>`;
+      case "active-turn":
+        return html`<li
+          class="task-event task-turn-active"
+          data-active-turn-started-ms=${entry.startedMs ?? nothing}
+          data-turn-id=${entry.turnId}
+          data-conversation-entry-key=${entry.identity}
+        >
+          <caffold-task-active-turn
+            .startedMs=${entry.startedMs}
+            .state=${entry.state}
+            .active=${this.active}
+          ></caffold-task-active-turn>
+        </li>`;
+    }
+  }
+
+  private draw(kind: ConversationUpdateKind) {
+    const threadId =
+      this.isConnected && this.active && this.snapshot.task
+        ? this.snapshot.threadId
+        : null;
+    this.readingPosition.redraw(threadId, kind, () => this.drawNow());
+  }
+
+  // Lit would draw each component in the microtask after its values change,
+  // and a component's children after it. This runs those updates now, the
+  // conversation's own first, until none waits.
+  private drawNow() {
+    this.requestUpdate();
+    this.performUpdate();
+    for (
+      let waiting = this.waitingComponents();
+      waiting.length;
+      waiting = this.waitingComponents()
+    ) {
+      for (const component of waiting) {
+        (component as unknown as { performUpdate(): void }).performUpdate();
+      }
+    }
+  }
+
+  private waitingComponents() {
+    const scroller = this.scrollerElement.value;
+    return scroller
+      ? componentsBelow(scroller).filter(
+          (component) => component.isUpdatePending,
+        )
+      : [];
+  }
+
+  private rememberThinking(event: CustomEvent<ThinkingDisclosureIntentDetail>) {
+    const owner = event.composedPath()[0];
+    if (!(owner instanceof CaffoldTaskThinking)) return;
+    const entry = owner.entry;
+    const threadId = this.snapshot.threadId;
+    if (!threadId || !entry?.disclosureKey) return;
+    const row = this.parts.of(`thinking:${entry.identity}`);
+    if (row.value !== owner) return;
+    event.stopPropagation();
+
+    const { open } = event.detail;
+    this.holdDisclosureAnchor(
+      { owner: "thinking", row, open },
+      owner.disclosureAnchorTop(),
+      owner,
+    );
+    let choices = this.thinkingChoices.get(threadId);
+    if (!choices) {
+      choices = new Map();
+      this.thinkingChoices.set(threadId, choices);
+    }
+    choices.set(entry.disclosureKey, open);
+  }
+
+  private retryDetail(event: Event) {
+    event.stopPropagation();
+    this.dispatchIntent({ type: "retry-detail" });
+  }
+
+  private sendApproval(event: CustomEvent<ApprovalIntentDetail>) {
+    const owner = this.approvalComponents().find(
+      (card) => card === event.target,
+    );
+    if (!owner) {
+      return;
+    }
+    event.stopPropagation();
+    const { threadId, approvalId, decision } = event.detail;
+    if (
+      !this.active ||
+      isTaskTransportStale(this.snapshot.transportState) ||
+      threadId !== this.snapshot.threadId ||
+      owner.approvalId !== approvalId
+    ) {
+      return;
+    }
+    this.dispatchIntent({ type: "approval", approvalId, decision });
+  }
+
+  // A suggested request goes to the Composer only while one could be sent from
+  // there, and only from a message this conversation is showing.
+  private sendSuggestedPrompt(event: CustomEvent<SuggestedPromptIntentDetail>) {
+    const owner = event.target;
+    if (
+      !(owner instanceof HTMLElement) ||
+      !this.conversationList()?.contains(owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    const { threadId, prompt } = event.detail;
+    if (
+      !this.active ||
+      isTaskTransportStale(this.snapshot.transportState) ||
+      threadId !== this.snapshot.threadId ||
+      !prompt.trim()
+    ) {
+      return;
+    }
+    this.dispatchIntent({ type: "suggested-prompt", prompt });
+  }
+
+  private requestOlderHistory(event: CustomEvent<OlderHistoryIntentDetail>) {
+    if (
+      event.target !== this.olderHistory() ||
+      event.detail.threadId !== this.snapshot.threadId ||
+      !this.active
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    this.dispatchIntent({ type: "older-history", retry: event.detail.retry });
+  }
+
+  private openCommandOutput(event: CustomEvent<CommandIntentDetail>) {
+    // The element that sent it: a command in Work details' root reaches this
+    // root with Work details as its target.
+    const owner = event.composedPath()[0];
+    if (
+      !(owner instanceof CaffoldTaskCommand) ||
+      !containsAcrossShadowRoots(this, owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    if (event.detail.type !== "command-output") {
+      return;
+    }
+    const { commandKey } = event.detail;
+    const command = dedupeCanonicalEvents(this.snapshot.events).find(
+      (entry) =>
+        entry.type === "command_execution" &&
+        eventIdentityKey(entry) === commandKey,
+    );
+    if (command) {
+      this.commandDialog.value?.openCommand(command);
+    }
+  }
+
+  private openToolCallDetails(event: CustomEvent<ToolCallIntentDetail>) {
+    // The element that sent it: a tool call in Work details' root reaches this
+    // root with Work details as its target.
+    const owner = event.composedPath()[0];
+    if (
+      !(owner instanceof CaffoldTaskToolCall) ||
+      !containsAcrossShadowRoots(this, owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    if (event.detail.type !== "tool-call-details") {
+      return;
+    }
+    const { toolCallKey } = event.detail;
+    const toolCall = dedupeCanonicalEvents(this.snapshot.events).find(
+      (entry) =>
+        entry.type === "tool_call" && eventIdentityKey(entry) === toolCallKey,
+    );
+    if (toolCall) {
+      this.toolCallDialog.value?.openToolCall(toolCall);
+    }
+  }
+
+  private previewMarkdown(
+    event: HTMLElementEventMap["caffold:task-markdown-preview-intent"],
+  ) {
+    event.stopPropagation();
+    this.markdownPreviewDialog.value?.openMarkdown(event.detail);
+  }
+
+  private previewMermaid(
+    event: HTMLElementEventMap["caffold:task-mermaid-preview-intent"],
+  ) {
+    event.stopPropagation();
+    this.mermaidPreviewDialog.value?.openMermaid(event.detail);
+  }
+
+  private dismissDialogs() {
+    this.commandDialog.value?.dismiss();
+    this.toolCallDialog.value?.dismiss();
+    this.markdownPreviewDialog.value?.dismiss();
+    this.mermaidPreviewDialog.value?.dismiss();
+  }
+
+  private holdCommandAnchor(event: CustomEvent<CommandDisclosureIntentDetail>) {
+    const owner = event.composedPath()[0];
+    if (
+      !(owner instanceof CaffoldTaskCommand) ||
+      !containsAcrossShadowRoots(this, owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    const { commandKey, open } = event.detail;
+    if (commandKey) {
+      this.holdDisclosureAnchor(
+        { owner: "command", commandKey, open },
+        owner.disclosureAnchorTop(),
+        owner,
+      );
+    }
+  }
+
+  private holdGroupAnchor(event: CustomEvent<RunGroupDisclosureIntentDetail>) {
+    const owner = event.composedPath()[0];
+    if (
+      !(owner instanceof CaffoldTaskRunGroup) ||
+      !containsAcrossShadowRoots(this, owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    const { identity, open } = event.detail;
+    if (identity) {
+      this.holdDisclosureAnchor(
+        { owner: "run-group", identity, open },
+        owner.disclosureAnchorTop(),
+        owner,
+      );
+    }
+  }
+
+  private holdWorkAnchor(
+    event: CustomEvent<WorkDetailsDisclosureIntentDetail>,
+  ) {
+    const owner = event.composedPath()[0];
+    if (
+      !(owner instanceof CaffoldTaskWorkDetails) ||
+      !containsAcrossShadowRoots(this, owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    const { identity, key, open } = event.detail;
+    if (identity && key) {
+      this.holdDisclosureAnchor(
+        { owner: "work-details", identity, key, open },
+        owner.disclosureAnchorTop(key),
+        owner,
+      );
+    }
+  }
+
+  private handleMarkdownRendered(event: CustomEvent<MarkdownRenderedDetail>) {
+    event.stopPropagation();
+    this.readingPosition.markdownRendered(event.detail);
+  }
+
+  private handleScroll() {
+    this.readingPosition.scrolled();
+    const scroller = this.scroller();
+    if (
+      !this.active ||
+      !scroller?.clientHeight ||
+      this.snapshot.loadingOlder ||
+      this.snapshot.historyError ||
+      !this.snapshot.eventsPage.nextCursor ||
+      scroller.scrollTop > 32
+    ) {
+      return;
+    }
+    this.dispatchIntent({ type: "older-history" });
+  }
+
+  private dispatchIntent(intent: ConversationIntent) {
+    this.dispatchEvent(
+      new CustomEvent<ConversationIntent>("caffold:task-conversation-intent", {
+        bubbles: true,
+        composed: true,
+        detail: intent,
+      }),
+    );
+  }
+
+  // The entry a reader was anchored on may have folded into a group since;
+  // the group's entry then stands where the reader was looking.
+  private runGroupEntryHolding(eventId: string) {
+    const holding = this.shownEntries.find(
+      (entry) =>
+        entry.kind === "run-group" &&
+        (
+          this.parts.get(`run-group:${entry.identity}`) as
+            | CaffoldTaskRunGroup
+            | undefined
+        )?.holdsEvent(eventId),
+    );
+    return holding
+      ? ((this.parts.get(`entry:${holding.identity}`) as HTMLElement) ?? null)
+      : null;
+  }
+
+  private holdDisclosureAnchor(
+    target: DisclosureTarget,
+    top: number | null,
+    owner: Element,
+  ) {
+    const scroller = this.scroller();
+    if (scroller && containsAcrossShadowRoots(scroller, owner)) {
+      this.readingPosition.holdDisclosure(top, target.open, () =>
+        disclosureState(scroller, target),
+      );
+    }
+  }
+
+  private hasPendingMarkdownRender() {
+    const list = this.conversationList();
+    return Boolean(
+      list &&
+        componentsNamed(list, "caffold-task-markdown").some(
+          (markdown) => markdown.dataset.renderState === "loading",
+        ),
+    );
+  }
+}
+
+// Whether the disclosure a pending anchor names is open, and where its summary
+// stands, or `null` once it is gone.
+function disclosureState(scroller: HTMLElement, pending: DisclosureTarget) {
+  if (pending.owner === "work-details") {
+    const owner = componentsNamed(scroller, "caffold-task-work-details").find(
+      (entry) => entry.identity === pending.identity,
+    );
+    return owner
+      ? {
+          open: owner.disclosureOpen(pending.key),
+          top: owner.disclosureAnchorTop(pending.key),
+        }
+      : null;
+  }
+  if (pending.owner === "command") {
+    const owner = componentsNamed(scroller, "caffold-task-command").find(
+      (entry) => entry.commandKey === pending.commandKey,
+    );
+    return owner
+      ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
+      : null;
+  }
+  if (pending.owner === "run-group") {
+    const owner = componentsNamed(scroller, "caffold-task-run-group").find(
+      (entry) => entry.identity === pending.identity,
+    );
+    return owner
+      ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
+      : null;
+  }
+  const owner = pending.row.value;
+  return owner instanceof CaffoldTaskThinking
+    ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
+    : null;
+}
+
+// The conversation's components below `root`, in that root and in their own.
+function componentsBelow(root: ParentNode): LitElement[] {
+  return [
+    ...root.querySelectorAll<LitElement>(CONVERSATION_COMPONENTS),
+  ].flatMap((component) => [
+    component,
+    ...(component.shadowRoot ? componentsBelow(component.shadowRoot) : []),
+  ]);
+}
+
+function componentsNamed<K extends keyof HTMLElementTagNameMap>(
+  root: ParentNode,
+  name: K,
+) {
+  return componentsBelow(root).filter(
+    (component): component is LitElement & HTMLElementTagNameMap[K] =>
+      component.localName === name,
+  );
+}
+
+// The name an entry's keyboard and scroll actions are known by.
+function observedTime(time: string) {
+  return time ? html`<time>${time}</time>` : nothing;
+}
+
+// The roots that are drawn.
+function present(roots: Array<Element | null | undefined>) {
+  return roots.filter((root): root is Element => root != null);
+}
+
+function sameConversationSnapshot(
+  left: ConversationSnapshot,
+  right: ConversationSnapshot,
+) {
+  return (
+    left.threadId === right.threadId &&
+    left.task === right.task &&
+    left.events.length === right.events.length &&
+    left.events.every((event, index) => event === right.events[index]) &&
+    left.eventsPage.nextCursor === right.eventsPage.nextCursor &&
+    left.loadingOlder === right.loadingOlder &&
+    left.detailError === right.detailError &&
+    left.historyError === right.historyError &&
+    left.transportState === right.transportState
+  );
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "caffold-task-conversation": CaffoldTaskConversation;
+  }
+
+  interface HTMLElementEventMap {
+    "caffold:task-conversation-intent": CustomEvent<ConversationIntent>;
+  }
+}

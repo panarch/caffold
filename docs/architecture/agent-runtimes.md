@@ -1044,8 +1044,8 @@ caffold/src/app/tasks/detail.rs          canonical Detail and history membership
 caffold/src/app/tasks/events.rs          observation reconciliation and publication
 frontend/pages/(task-workspace)/tasks/task-events.ts
                                         exact-identity projection operations
-frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout.ts
-                                        snapshot/delta application and rendering cache
+frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.ts
+                                        per-Task event lists and snapshot/delta application
 runners/caffold/                         transport-only runner crate
 ```
 

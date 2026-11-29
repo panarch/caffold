@@ -1,87 +1,69 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ConversationProjection } from "./conversation.js";
+import { TaskConversations } from "./conversation.js";
 
-const item = (id, time, text = id) => ({
-  id, threadId: "t", type: "assistant_message",
-  position: { anchorMs: time, index: 0 }, payload: { itemId: id, text },
-});
-const snapshot = (events, eventRevision, eventsRange) => ({ events, eventRevision, eventsRange });
-const from = (time) => ({ from: { anchorMs: time, index: 0 }, to: null });
+test("a local prompt and its later withdrawal belong to the Task that sent it", () => {
+  const conversations = new TaskConversations();
+  const pending = { id: "local", threadId: "a", type: "user_message", payload: { optimistic: true } };
+  conversations.setEvents("a", [pending]);
+  assert.deepEqual(conversations.events("a"), [pending]);
+  assert.deepEqual(conversations.events("b"), []);
 
-test("publication order is scoped to a snapshot's extent and a delta's identity", () => {
-  const model = new ConversationProjection();
-  let events = model.snapshot([], snapshot([item("one", 1)], 10, from(1)));
-  events = model.snapshot(events, snapshot([item("three", 3)], 30, from(3)));
-  events = model.delta(events, item("two", 2), 20);
-  assert.deepEqual(events.map(({ id }) => id), ["one", "two", "three"]);
-  assert.equal(model.delta(events, item("three", 3, "stale"), 29), null);
-  assert.equal(model.delta(events, item("two", 2), 20), null);
-});
+  const reply = { id: "reply", threadId: "b", type: "assistant_message", payload: { text: "B" } };
+  const visible = conversations.applySnapshot({ task: { threadId: "b" }, events: [reply], eventRevision: 1 });
+  assert.deepEqual(visible, [reply]);
 
-test("late recovery adds missing records while retaining newer identities and completion", () => {
-  const model = new ConversationProjection();
-  let events = model.delta([], item("three", 3, "complete"), 31);
-  events = model.snapshot(events, snapshot([item("one", 1), item("two", 2)], 30, from(1)));
-  assert.deepEqual(events.map(({ payload }) => payload.text), ["one", "two", "complete"]);
+  conversations.setEvents("a", []);
+  assert.deepEqual(conversations.events("a"), []);
+  assert.strictEqual(conversations.events("b"), visible);
+  assert.deepEqual(visible, [reply]);
 });
 
-test("a deletion extent rejects even an unseen stale delta and stale snapshot", () => {
-  const model = new ConversationProjection();
-  let events = model.snapshot([], snapshot([], 20, from(1)));
-  assert.equal(model.delta(events, item("deleted", 2), 19), null);
-  events = model.snapshot(events, snapshot([item("deleted", 2)], 19, from(1)));
-  assert.deepEqual(events, []);
-  assert.equal(model.delta(events, item("new", 2), 21).length, 1);
+test("equivalent snapshots keep the list and resolved file links given to the view", () => {
+  const conversations = new TaskConversations();
+  const event = {
+    id: "note", threadId: "a", type: "assistant_message", position: { anchorMs: 1, index: 0 },
+    payload: { phase: "final", text: "See file" },
+  };
+  const link = { eventId: "note", target: "README.md", taskRelativePath: "README.md" };
+  const detail = {
+    threadId: "a", eventRevision: 1, eventsRange: { from: null, to: null },
+    events: [event], fileLinks: [link, { ...link, eventId: "other" }],
+  };
+  const first = conversations.applySnapshot(detail);
+  assert.deepEqual(first, [{ ...event, fileLinks: [link] }]);
+
+  const equivalent = { ...event, payload: { text: "See file", phase: "final" } };
+  const repeated = conversations.applySnapshot({ ...detail, eventRevision: 2, events: [equivalent] });
+  assert.strictEqual(repeated, first);
+  assert.strictEqual(conversations.events("a"), first);
+
+  const revisedLink = { ...link, taskRelativePath: "docs/README.md" };
+  const accepted = conversations.applyEvent({
+    threadId: "a", eventRevision: 3, event, fileLinks: [revisedLink],
+  });
+  assert.deepEqual(accepted, { ...event, fileLinks: [revisedLink] });
+  assert.deepEqual(conversations.events("a")[0].fileLinks, [revisedLink]);
+  assert.deepEqual(first[0].fileLinks, [link]);
 });
 
-test("repeated boundaries outside membership preserve their retained content and position", () => {
-  const model = new ConversationProjection();
-  let events = model.snapshot([], snapshot([item("prompt", 1)], 10, from(1)));
-  events = model.snapshot(events, snapshot([item("prompt", 4, "repeat"), item("answer", 5)], 20, from(3)));
-  assert.equal(events[0].payload.text, "prompt");
-  assert.equal(events[0].position.anchorMs, 1);
-});
+test("a reconnect lets just its Task accept a lower publication revision", () => {
+  const conversations = new TaskConversations();
+  const first = { id: "reply", threadId: "a", type: "assistant_message", payload: { text: "A" } };
+  conversations.applyEvent({ threadId: "a", event: first, eventRevision: 10 });
+  const second = { ...first, threadId: "b", payload: { text: "B" } };
+  conversations.applyEvent({ threadId: "b", event: second, eventRevision: 12 });
+  const beforeA = conversations.events("a");
+  const beforeB = conversations.events("b");
 
-test("unscoped snapshots own exact identities only, and optimistic overlays survive deletion", () => {
-  const model = new ConversationProjection();
-  const optimistic = { ...item("local", 2), payload: { text: "pending", optimistic: true } };
-  let events = model.snapshot([optimistic], snapshot([item("one", 1)], 10));
-  events = model.snapshot(events, snapshot([item("one", 1, "new")], 11));
-  assert.deepEqual(events.map(({ payload }) => payload.text), ["new", "pending"]);
-  events = model.snapshot(events, snapshot([], 12, { from: null, to: null }));
-  assert.deepEqual(events, [optimistic]);
-});
+  conversations.resetRevision("a");
+  assert.strictEqual(conversations.events("a"), beforeA);
+  const restarted = { ...first, payload: { text: "Restarted A" } };
+  assert.deepEqual(conversations.applyEvent({ threadId: "a", event: restarted, eventRevision: 1 }), restarted);
+  assert.equal(conversations.events("a")[0].payload.text, "Restarted A");
 
-test("invalid revisions are rejected and a new baseline may restart revision numbering", () => {
-  const model = new ConversationProjection();
-  for (const revision of [undefined, null, -1, 1.5, "12"]) {
-    assert.equal(model.snapshot([], snapshot([], revision)), null);
-    assert.equal(model.delta([], item("one", 1), revision), null);
-  }
-  let events = model.delta([], item("one", 1), 100);
-  model.reset();
-  events = model.snapshot(events, snapshot([item("one", 1, "restart")], 1, from(1)));
-  assert.equal(events[0].payload.text, "restart");
-});
-
-test("display reconstruction removes old identities outside the latest page and fences stale history", () => {
-  const model = new ConversationProjection();
-  let events = model.snapshot([], { ...snapshot([item("old", 1)], 10, from(1)), eventEpoch: "old" });
-  events = model.delta(events, item("new-live", 4), 25);
-  events = model.snapshot(events, { ...snapshot([item("native", 3)], 24, from(3)), eventEpoch: "new", eventResetRevision: 20 });
-  assert.deepEqual(events.map(({id}) => id), ["native", "new-live"]);
-  assert.equal(model.delta(events, item("old", 1), 19), null);
-  assert.equal(model.snapshot(events, { ...snapshot([item("old", 1)], 19, from(1)), eventEpoch: "old" }), null);
-});
-
-test("ordinary reconnect keeps older pages while a new backend replaces display identities", () => {
-  const model = new ConversationProjection();
-  let events = model.snapshot([], { ...snapshot([item("old-page", 1), item("live", 3)], 10, from(1)), eventEpoch: "backend-one" });
-  model.reset();
-  events = model.snapshot(events, { ...snapshot([item("live", 3)], 11, from(3)), eventEpoch: "backend-one" });
-  assert.deepEqual(events.map(({id}) => id), ["old-page", "live"]);
-  model.reset();
-  events = model.snapshot(events, { ...snapshot([item("native", 3)], 1, from(3)), eventEpoch: "backend-two" });
-  assert.deepEqual(events.map(({id}) => id), ["native"]);
+  assert.equal(conversations.applyEvent({ threadId: "b", event: second, eventRevision: 1 }), null);
+  assert.strictEqual(conversations.events("b"), beforeB);
+  assert.equal(conversations.applyEvent({ threadId: "b", event: first, eventRevision: 20 }), null);
+  assert.strictEqual(conversations.events("b"), beforeB);
 });

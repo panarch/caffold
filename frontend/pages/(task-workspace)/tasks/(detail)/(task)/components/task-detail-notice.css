@@ -1,0 +1,79 @@
+:host {
+  display: flow-root;
+  height: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  --task-detail-header-padding-inline: var(--interface-space-7);
+}
+
+.task-detail-state-message {
+  padding-inline-start: calc(
+    var(--interface-space-7) +
+    var(--task-header-leading-space, 0rem)
+  );
+}
+
+.task-detail-load-error {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.5rem;
+  max-width: 680px;
+  margin: 1.75rem auto;
+  padding: 0 1.25rem;
+  color: var(--text);
+}
+
+.task-detail-load-error p {
+  margin: 0;
+}
+
+.task-detail-error-message {
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-domain-pending {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.task-domain-pending > header {
+  display: flex;
+  align-items: center;
+  min-height: var(--task-workspace-header-size);
+  padding: 0 var(--task-detail-header-padding-inline);
+  border-bottom: 1px solid var(--border);
+}
+
+.task-domain-pending h2,
+.task-domain-pending p {
+  margin: 0;
+}
+
+.task-domain-pending h2 {
+  font-size: var(--task-detail-header-title-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-domain-pending-body {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--interface-space-4);
+  padding-inline: var(--task-detail-header-padding-inline);
+  color: var(--muted);
+}
+
+caffold-loading-text {
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+@media (max-width: 520px) {
+  :host {
+    --task-detail-header-padding-inline: var(--interface-space-4);
+  }
+}

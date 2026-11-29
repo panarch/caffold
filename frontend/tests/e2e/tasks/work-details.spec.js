@@ -24,6 +24,8 @@ test("owns disclosure presentation and preserves its identity across canonical u
   const owner = page.locator("caffold-task-work-details");
   const disclosure = owner.locator(":scope > details");
   const summary = disclosure.locator(":scope > summary");
+  const count = summary.locator(".task-work-details-count");
+  const items = disclosure.locator(".task-work-details-body > .task-work-details-item");
   const collapsedChevron = summary.locator(
     ".task-work-details-chevron-collapsed",
   );
@@ -66,6 +68,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
 
   await expect(owner).toHaveCount(1);
   await expect(disclosure).not.toHaveAttribute("open", "");
+  await expect(count).toHaveText("6 updates");
   await expect(collapsedChevron).toBeVisible();
   await expect(expandedChevron).not.toBeVisible();
   await expect
@@ -89,6 +92,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
 
   await expect(disclosure).toHaveAttribute("open", "");
+  await expect(items).toHaveCount(6);
   await expect
     .poll(() => summary.evaluate((element) => element.getRootNode().activeElement === element))
     .toBe(true);
@@ -130,32 +134,36 @@ test("owns disclosure presentation and preserves its identity across canonical u
   await page.keyboard.press("Escape");
   await captureReviewScreenshot(page, testInfo, "task-work-details-expanded");
 
+  const latePlan = scenario.eventRecord(
+    "late-plan",
+    "plan",
+    "Plan updated",
+    { turnId: "turn_1", text: "Recheck the planner fixtures." },
+    7,
+  );
   await expect
-    .poll(() => page.evaluate(() => window.__caffoldMockEventSources.length))
-    .toBeGreaterThan(0);
+    .poll(() => page.evaluate(
+      (threadId) => window.__caffoldTaskSse.source(threadId)?.readyState,
+      scenario.threadId,
+    ))
+    .toBe(1);
   await page.evaluate(
-    ({ detail, threadId }) => {
-      const source = window.__caffoldMockEventSources.find(
-        (candidate) =>
-          candidate.url === `/api/tasks/${threadId}/stream` &&
-          candidate.readyState !== 2,
-      );
-      if (!source) {
-        throw new Error(`Task detail stream not found for ${threadId}`);
-      }
-      source.emit("task-sync", {
-        threadId,
+    (detail) => {
+      window.__caffoldTaskSse.source(detail.threadId).emit("task-sync", {
+        threadId: detail.threadId,
         revision: detail.revision,
         reason: "canonical-sync",
         detail,
       });
     },
-    {
-      threadId: scenario.threadId,
-      detail: scenario.detailResponse({ revision: 2 }),
-    },
+    scenario.detailResponse({
+      revision: 2,
+      events: [...scenario.events, latePlan],
+    }),
   );
 
+  await expect(count).toHaveText("7 updates");
+  await expect(items).toHaveCount(7);
   await expect
     .poll(() => owner.evaluate((element) => element === window.__workDetailsOwner))
     .toBe(true);

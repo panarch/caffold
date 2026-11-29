@@ -672,7 +672,7 @@ its folder rows.
 Work Details declares its root summary,
 Run Group declares its summary,
 active Command declares its summary while terminal Command keeps View output,
-Conversation declares only the exact Thinking summaries it rendered, Git Log
+Thinking declares its own summary, Git Log
 declares its commit-body toggle, and GitHub Markdown declares the `summary` of
 each `details` in the GitHub content it renders. Target identity stays stable
 across open state while the accessible Hint label changes between Expand and
@@ -737,10 +737,10 @@ or terminal View output from the same provider, Tool Call declares its View
 details, Assistant Message Copy declares
 its one button, Suggested Prompts declares one action per request that can be
 chosen, Message Attachments declares one Preview per picture it can
-open, Code Block declares Wrap, Copy, and Preview, and Conversation
-merges those public scopes through its retained Assistant Message, User
-Message, Message Attachments, Markdown, Run Group, Tool Call, and Work
-Details children. Reusable
+open, and Code Block declares Wrap, Copy, and Preview. Thinking includes
+its Markdown links while its summary is open. Conversation merges the
+scopes of its retained rows, including Thinking, Assistant Message, User
+Message, Message Attachments, Run Group, Tool Call, and Work Details. Reusable
 controls such as the segmented
 control, file tree, pagination, file navigator, and file viewer expose public
 scope providers; their screen owner supplies the semantic action and scope
@@ -1134,14 +1134,11 @@ Outside a Git repository the header hides the button. On a phone, a Task header 
 the view switch's row while it waits. A Task switch, deactivation, successful
 Archive, or an archived or missing Task clears that fallback identity.
 
-`caffold-task-detail` is the canonical owner of the selected Task
-snapshot and live event application, Conversation, Command dialog, Tool call
-details dialog, code-block Markdown and Mermaid preview dialogs, current-plan
-strip,
-follow-up Composer, and Task mutations. It publishes a subject snapshot upward; it does not mount Integrated
-Review, Git, GitHub, or their Summary controls. It marks its Task seen
-(`PUT /api/tasks/{id}/seen`) only while the window is visible and the
-conversation shows, on the Conversation screen or in the open floating card,
+`caffold-task-detail` applies the selected Task's canonical snapshots and live
+events, handles Task mutations, and mounts the conversation pane. It publishes
+a subject snapshot upward and marks its Task seen (`PUT /api/tasks/{id}/seen`)
+only while the window is visible and the conversation shows, on the
+Conversation screen or in the open floating card,
 so a turn that ends behind a file screen, the terminal, or the folded card
 stays unseen until the conversation shows.
 
@@ -1160,29 +1157,33 @@ Hints, keyboard contexts, and scroll surfaces with the file screen's. A field in
 the open card leaves editing for the card's header, and Tasks asks Detail for
 that destination.
 
-Task Detail's `force-archive-dialog` owns only native confirmation, the captured
-Task/worktree identity, and focus return to the stable Task details button.
-Cancel/Escape send no mutation. Task Detail owns the archive request, checks the
-captured identity against the current failure, and ignores stale completions.
-While it runs, pin, prompt, and settled-prompts requests wait: Task Detail
-refuses them, draws the reason above the follow-up Composer unless a workspace
-notice already stands there, and hands it to the Composer, which holds its
-requests and titles Send and its locked turn options with it. Task actions
-hold their language-server requests on the same snapshot value.
-Leaving the Task resets the confirmation without returning focus to the old Task.
+Task Detail's private `layout/archive.ts` moves between `idle`, `archiving`,
+and `forceOffered`. An archive refusal that names both `forceArchive` and a
+worktree ID makes that target available in the Task details popover. Task Info
+opens its native `force-archive-dialog` with the offered Task and worktree IDs.
+Cancel and Escape keep the offer available. On
+confirmation the archive owner checks both IDs against the current offer before
+Task Detail sends the forced request. An ordinary retry clears the offer.
+Leaving the Task releases the old focus target, closes the confirmation, and
+retires the request. A late response cannot change the reopened Task.
 
-Task Detail's `task-fork-dialog` owns forking the open Task: the chosen folder,
-the request and its generation, the created child, and focus return to the
-Task details button. Its closed, choosing, and forking phases change through
-one transition table; dismissal waits while forking, and deactivation rejects
-a later completion. The Fork task row only asks Task Detail to open it with
-the folder New Task would start in and whether the Task runs in its own linked
-worktree. The dialog hands the created child to the existing
-`caffold:task-created` owner and keeps a child that was not opened, so the next
-press opens it instead of forking again. A failure stays in the dialog and is
-published as `caffold:task-fork-failed`, through which Task Detail shows the
-Task's absence when the failure says the Task is gone. Leaving the Task
-deactivates the dialog.
+During either request, Task Detail holds pin, prompt, and settled-prompts
+actions. It draws the reason above the follow-up Composer unless a workspace
+notice already stands there. The Composer uses the same reason for Send and its
+locked turn options. Task actions hold their language-server requests on the
+same archive snapshot.
+
+Task Info mounts both archive confirmation and `task-fork-dialog` beside its
+popover. The same header opens them from Conversation or Review and restores
+focus to the Task details button after cancellation. The Fork task row opens
+the dialog in the folder New Task would start in and tells it whether the
+source uses its own linked worktree. The dialog owns folder selection and the
+fork request. Dismissal waits while the request runs. Leaving the Task closes
+the dialog and drops a later completion. The dialog hands the created child
+to the existing `caffold:task-created` owner and keeps a child it could not
+open, so the next press opens that child. An ordinary failure stays in the
+dialog. If the server reports that the source Task is gone, Task Info passes
+the source ID and failure through the summary to the Task session.
 
 For keyboard navigation, each of these layout owners merges only the public
 scope of the child it currently presents. `caffold-tasks-page` composes Task
@@ -1201,29 +1202,40 @@ definitive-rejection rollback; it cannot issue a second request. The empty Task
 answer carries the Task's Detail response, its Active list row, and that row's
 placement. When it arrives, the page hands the Detail response and the
 submission snapshot to Detail, and the row and placement to the navigator.
-Detail then owns the text, attachments, options, optimistic entry, and retry
-state. Creation and prompt submission are separate HTTP requests, while this
+Detail passes the snapshot to the same submission owner as its follow-up
+Composer. Creation and prompt submission are separate HTTP requests, while this
 in-page handoff preserves the one-action experience and prevents a duplicate
 request between them.
 
-A pending prompt moves through one transition table in the Detail layout's
-private `layout/prompt-submission.ts`: idle, uploading, sending, and accepted.
-Every change of node goes through that table, so an upload finishing, a stop,
-the prompt response, and the canonical item each apply only from the node they
-belong to; a late arrival for a prompt that has moved on is dropped. A prompt
-with attachments uploads them one at a time before its prompt request, and a
-new prompt may still replace one that is accepted but not yet canonical. Upload
-progress is presentation rather than a node: Detail hands each byte count to
-Conversation, which passes it to that prompt's User Message; the message paints
-its header and file-list bars in place instead of rendering the list again. A
-stop while uploading aborts the upload,
-discards the send's folder, and returns the message to the Composer,
-separately from the interrupt request the same stop makes for a running turn.
-Discards belong to the private `layout/upload-discards.ts`, where each folder
-is sending, waiting, or settled. Any answer from Caffold settles it; a discard
-that cannot reach Caffold waits and is sent again on
-`caffold:origin-reachable`, which any request that Caffold answers raises. A
-waiting folder is sent once per answer, never twice at the same time.
+Task Detail delegates each submission to `layout/prompt-submission.ts`. The
+module owns the pending request for each Task and applies its transition table
+to submit, stop, upload completion, the prompt response, and confirmation by
+the agent's history. A prompt with attachments enters uploading. Its private
+`prompt-submission/upload.ts` prepares the paths, uploads the files in order,
+and reports progress for each file and for the whole message. The last file
+moves the request to sending. A prompt without attachments starts in sending.
+Acceptance waits for the exact canonical item, and another submission can
+replace that accepted request. Each completion applies only to its own request.
+Detail passes progress to Conversation, and the User Message updates its
+header and file-list bars in place.
+
+Stopping an upload returns the prompt and its files to its Composer. A stop
+during a running turn also asks Detail to interrupt that turn. A stopped
+upload, failed upload, or definitively rejected prompt queues its folder for
+removal. When delivery is uncertain, the files stay available to the agent.
+The submission module's discard queue retries unreachable folders when
+Caffold next answers a request and raises `caffold:origin-reachable`. Each
+folder has at most one discard in flight. Any server answer settles it.
+
+Detail's private `layout/turn-interrupt.ts` tracks Stop requests for the open
+Task. The Composer holds Stop until the request answers or the Task reports
+that the work ended. A Task working without a turn ID stays stoppable and a
+repeat of that observation keeps its request pending. When a named turn gives
+way to another, the new turn can be stopped. Once a newer Stop starts, the
+earlier request can only return its cancelled messages to the Composer.
+Only the request for the current work can show an inline error.
+Leaving the Task retires its outstanding requests, including on a later visit
+to the same Task.
 
 Detail shows every prompt optimistically. The prompt response returns the
 user-item identity established by the agent adapter; only a backend Detail or
@@ -1235,10 +1247,9 @@ The first message has no exception: Task creation carries title-source metadata
 but no submitted conversation item, and the later ordinary prompt response
 supplies its accepted identity.
 
-When the identity is established, the accepted event inherits that browser's
-existing optimistic position until a Detail snapshot supplies the
-provider-history position; confirming one item must not make it jump behind an
-answer already on screen.
+When that identity is established, the submission owner retires the local
+entry. The confirmed message takes its position from the backend conversation
+projection, including when a live event arrives before the Detail snapshot.
 
 If transport fails before a prompt response supplies its identity, a later
 equal provider-projected message does not erase that outcome-unknown
@@ -1260,22 +1271,30 @@ events. For conversation events, Detail applies snapshots at the current or a
 newer watermark and applies only strictly newer deltas. Deltas buffered before
 a readable bootstrap pass through the same check, so a snapshot cannot be
 followed by a stale intermediate render. A new stream bootstrap resets this
-process-local baseline for its connection generation. The separate Task
-session `revision` orders canonical Task reads and metadata; it does not
-substitute for conversation publication order. A `task-state` carries that
-revision with the Task record, composer settings, and context usage alone:
-Detail applies it when its revision is current or newer, leaves the
-conversation as it is, and keeps only the newest one while it waits for a
-readable bootstrap.
+process-local baseline for its connection generation.
 
-A confirmed prompt that started a turn leaves the Composer's one-turn choices
-in place, with its turn options locked, until Detail holds Task metadata at or
-after the session revision the prompt response names. That revision recorded
-the turn's composer settings, so the Composer is shown them before the choices
-go and moves from what was sent straight to what the Task recorded. A stream
-bootstrap answers for those settings whatever revision it carries, because
-session revisions start again with the server. A response without a revision
-lets the choices go at once, and a steered prompt keeps them.
+Detail's private `layout/task-metadata.ts` holds the current Task detail and
+the last accepted session `revision` for each Task. Full reads and streamed
+`task-state` updates use that revision to update the Task record, workspace
+access, Composer settings, and context usage. A read with the same or a newer
+revision can replace the detail. An unversioned update keeps the last session
+revision. Older reads and history pages may fill an empty detail and leave
+the revision in place. A partial update needs a detail for the same Task and
+keeps its workspace access when the update omits it. A valid loading
+bootstrap on reconnect retains the readable detail while its session revision
+starts again. The session buffers the newest `task-state` until the readable sync.
+
+When the exact message confirms a prompt that started a turn, the submission
+owner finishes the request and gives Detail the settings revision from the
+prompt response. Detail's private `layout/held-turn-choices.ts` tracks the
+minimum session revision for each Task awaiting settings. The Composer keeps
+its one-turn choices visible and locked until Detail gives it settings at or
+after the revision named by the prompt response, then releases those choices.
+If those settings arrived first, Detail delivers them and releases the choices
+as soon as the message is confirmed. A response without a revision releases
+the choices on the next settings delivery. A new stream bootstrap also
+satisfies an existing hold because session revisions start again with the
+server. Steering a running turn preserves its choices.
 
 Detail applies every Detail answer, whether a bootstrap, a notification
 snapshot, or an older cursor page, through one rule keyed on the answer's
@@ -1301,13 +1320,18 @@ Conversation keys entries by exact identity, not projection revision or
 position. A canonical reorder therefore moves an existing entry instead of
 replacing its DOM and state.
 
-The adjacent task-scoped Detail session owns snapshot acquisition while Detail
-keeps the canonical Task metadata and rendering cache. Its private
-`layout/conversation.ts` applies publication revisions to exact identities and
-owned membership extents, including deletion evidence. A newer Task revision
-cannot reject an unrelated conversation page, and a newer bounded page cannot
-reject an older delta outside that page. Unscoped answers update exact
-identities only; optimistic submissions remain local overlays.
+The Task Detail session acquires snapshots. Detail selects the Task to show.
+Its private `layout/conversation.ts` retains one event list
+per Task. The Conversation view reads the selected Task's list, and a prompt
+response updates the list of the Task that sent it, even after a switch.
+Equivalent records keep the same list on a repeated sync. Snapshots and
+stream events enter that list with their resolved file links.
+
+Within that owner, `layout/conversation/projection.ts` tracks publication
+revisions for each event identity and membership extent, including deletions.
+An older delta can still update an identity outside a newer page's extent.
+After the submission owner reconciles any confirmed message, `layout/history.ts`
+uses the retained positions to track pages and their cursors.
 
 The session phases are inactive, waiting for bootstrap, waiting for readable
 sync, streaming, REST fallback, unavailable, and absent. It alone transitions
@@ -1394,22 +1418,41 @@ Summary components send intents upward and do not own repository requests.
 
 ### Conversation
 
-Conversation owns transcript rendering, disclosure, and scroll state. Task
-Detail owns the follow-up Composer as its stable sibling. Both exist only under
-the Task subject and are preserved by Task identity through incremental shell
-updates. Moving from Tasks to Settings ends active editing and transport work
-without destroying a retained Composer draft.
+The conversation pane (`caffold-task-conversation-pane`) mounts Conversation
+above the follow-up Composer dock. It supplies
+the Current Plan strip to the dock, appends a suggested prompt to the active
+input, and asks the transcript to reconcile its scroll when the input grows.
+The pane combines its children's keyboard actions and directs each prompt
+result back to the input that submitted it. Task Detail owns the prompt request.
+When the active follow-up Composer requests another agent, the pane opens its
+Handoff dialog for that Task. The dialog hands the created Task and its
+preparation prompt to the Tasks page only while the source is still visible.
+Conversation places
+the transcript entries and remembers each Task's Thinking disclosure choices
+by entry. Its private `conversation/reading-position`
+module remembers each Task's visible event and its offset, or follows the
+bottom. While Markdown finishes rendering it can hold that event through
+successive changes in height. Scrolling to another message replaces that
+anchor. Only the visible transcript observes its column
+or holds a disclosure summary in place. Leaving it releases both, including
+when another Task reuses the same scroll element. The dock mounts the
+selected Task's own Composer, places the workspace or archiving notice above
+the input, and keeps the same input and attachments when the person returns
+to that Task. An inactive Composer is retained while it has a draft,
+attachment, or error to restore, or its Task has a pending prompt request or
+a message with an unknown delivery outcome. The dock also keeps the six most
+recently used clean inactive Composers. Moving from Tasks to Settings ends
+editing and transport work with the mounted Composer and its draft in place.
 
 What gets narrow reads the room it has, not the window, so the Conversation
-screen beside the Task list and the floating card read the same rules. Task
-Detail's conversation pane is the `task-conversation-pane` container, and from
-its width Task Detail sets the edge the conversation's text, the Current Plan
-strip, and the follow-up Composer's panel share: `--task-detail-column-inset`
-and the follow-up Composer's gutter are 0.875rem, or 0.625rem at 860px and
-narrower, the gutter also on a touch screen. In phone portrait the follow-up
-Composer becomes a bar along the screen's bottom edge, which Task Detail also
-sets, by the window, and the model and approval-mode menus are placed by the
-window as well. Conversation pads its scroller from those values and is
+screen beside the Task list and the floating card read the same rules. The
+pane sets the shared edge for the transcript, Current Plan strip, and follow-up
+Composer from the width of its `task-conversation-pane` container.
+`--task-detail-column-inset` and the follow-up Composer's gutter are
+0.875rem, or 0.625rem at 860px and narrower. Touch screens also use the
+smaller gutter. On a phone in portrait the pane places the follow-up Composer
+edge to edge along the bottom. The model and approval-mode menus use the
+viewport for placement. Conversation pads its scroller from those values and is
 the `task-conversation` container its rows read inside that padding: a user
 message takes up to 92% of its row at 840px and narrower, and at 600px command
 and tool-call summaries leave out their metadata and the working row takes two
@@ -1444,23 +1487,37 @@ conversation already on screen while its page is read goes without it.
 The same element stays through both waits, so it neither restarts nor moves
 when the Composer appears; Conversation draws no loading notice of its own.
 
-Conversation also owns its Detail retry and exact rendered Thinking disclosure
-controls. Detail retry uses Conversation's coarse owner; each Thinking
-disclosure uses the exact retained timeline entry that contains it. A custom
-child owns its own controls: Approval owns its offered decisions, Command owns
+Once drawn, the conversation pane stays mounted while another Task opens.
+`caffold-task-detail-notice` draws the selection prompt, Git and GitHub
+loading panels, and errors that cover the pane. It owns the recovery buttons
+and their Action Hints. When a broken worktree can be deleted, the notice
+opens its own confirmation dialog from the recovery button. The dialog
+checks the current diagnosis again after a failed deletion. Task Detail
+receives the resulting diagnosis for the selected Task and handles archive,
+Section folder recovery, and retry requests from the notice.
+
+Conversation owns the inline retry for a refresh failure while the selected
+Task is still readable. Each Thinking row owns its native summary, its Hint,
+and the Markdown beneath it. It reports the summary's position so the transcript
+can keep it in place when toggled. Approval owns its offered decisions, Command owns
 its active disclosure or terminal View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
 disclosure, Message Attachments owns each picture's preview, and Code Block
-owns Wrap, Copy, and Preview. Code Block sits beside the dialogs under the Task
-Detail components because Markdown and two dialogs draw it: Markdown hands it
-each fence's code and name, and Tool Call Details and Command Output hand it
-the input, each text or JSON result piece, and the output, named JSON or Plain
-text, drawing new blocks each time they open. Preview appears only on a block
-named `markdown`, `md`, or `mermaid`. A Markdown block asks Task Detail to open
-its code-block Markdown preview dialog with the block's text at that moment,
-rendered through the shared Markdown Preview; a Mermaid block asks it to open
-its code-block Mermaid preview dialog with the block's source at that moment.
+owns Wrap, Copy, and Preview. Markdown and the Command Output and Tool Call
+Details dialogs share Conversation's Code Block. Markdown supplies each fence's
+code and language. The dialogs supply command output, tool input, and each text
+or JSON result, labeled Plain text or JSON.
+
+Conversation mounts Command Output, Tool Call Details, Markdown preview, and
+Mermaid preview beside its transcript scroller. Each opens as a native modal
+over the whole app, including from the floating conversation. Conversation
+opens the selected command or tool call from its current events. An open Tool
+Call Details follows the same call as results arrive. For a `markdown`, `md`, or
+`mermaid` fence, the code block supplies its source and the Preview button to
+return focus to. The Markdown dialog uses the shared Markdown Preview to render
+that source. The dialogs stay mounted across updates to the same Task and
+close when the Task changes or its conversation is deactivated.
 
 The Mermaid preview dialog has the Markdown preview dialog's frame. Its own
 diagram component draws the source in the browser with the official Mermaid
@@ -1504,7 +1561,7 @@ state, time, and uploading file lines, and mounts Message Attachments for the
 pictures; a generated picture's entry mounts the same list directly.
 Conversation retains a prompt's entry by identity, so a delivery change or an
 upload's progress patches the message already on screen.
-Assistant Message, User Message, Markdown, Run Group, and Work Details
+Assistant Message, User Message, Thinking, Markdown, Run Group, and Work Details
 merge only the direct retained children they mount. A stream patch can
 therefore retire only the replaced
 entry, approval card, or child owner while unaffected sibling, App Shell, and
@@ -1582,10 +1639,10 @@ provider subscription state remain with their existing owners.
 
 ### Current plan
 
-`caffold-task-current-plan` is another stable child of Task Detail inside the
-stable follow-up Composer dock. The Composer alone determines the dock's flow
-height; the current-plan host is positioned above it, so plan presentation does
-not move the Composer. Conversation keeps a projection-independent bottom
+`caffold-task-current-plan` is mounted by the conversation pane in the dock's
+Current Plan slot. The Composer and any notice above it determine the dock's
+height. The plan sits above both and can appear or disappear with the input
+still in place. Conversation keeps a projection-independent bottom
 scroll allowance large enough for the compact floating control. The parent
 supplies the selected Task identity, that Task's canonical `cwdPath`, the Task
 project root used only for file-path presentation, and the workspace live
@@ -2713,18 +2770,35 @@ frontend/
 |               |   `-- components/special-keys.ts
 |               |-- (task)/
 |               |   |-- layout.ts
+|               |   |-- layout/conversation.ts
+|               |   |-- layout/conversation/projection.ts
+|               |   |-- layout/task-metadata.ts
+|               |   |-- layout/turn-interrupt.ts
 |               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts
-|               |       |-- conversation.ts
-|               |       |-- command-dialog.ts
-|               |       |-- tool-call-dialog.ts
-|               |       |-- code-block.ts
-|               |       |-- current-plan.ts
-|               |       |-- current-plan/
-|               |       |   |-- model.ts
-|               |       |   `-- components/document-dialog.ts
-|               |       `-- conversation/...
+|               |       |-- summary/components/info/components/task-fork-dialog.ts
+|               |       |-- summary/components/info/components/force-archive-dialog.ts
+|               |       |-- task-detail-notice.ts
+|               |       |-- task-detail-notice/components/broken-delete-dialog.ts
+|               |       |-- conversation-pane.ts
+|               |       `-- conversation-pane/components/
+|               |           |-- conversation.ts
+|               |           |-- conversation/reading-position.ts
+|               |           |-- conversation/components/
+|               |           |   |-- thinking.ts
+|               |           |   |-- markdown.ts
+|               |           |   |-- command-dialog.ts
+|               |           |   |-- tool-call-dialog.ts
+|               |           |   |-- markdown-preview-dialog.ts
+|               |           |   |-- mermaid-preview-dialog.ts
+|               |           |   `-- code-block.ts
+|               |           |-- follow-up-composer-dock.ts
+|               |           |-- handoff-dialog.ts
+|               |           |-- current-plan.ts
+|               |           `-- current-plan/
+|               |               |-- model.ts
+|               |               `-- components/document-dialog.ts
 |               |-- (section)/
 |               |   |-- layout.ts
 |               |   `-- components/

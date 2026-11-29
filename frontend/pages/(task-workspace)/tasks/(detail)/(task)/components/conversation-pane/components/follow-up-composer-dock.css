@@ -1,0 +1,40 @@
+:host {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+
+slot[name="current-plan"]::slotted(*) {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: 100%;
+}
+
+.task-follow-up-composer-slot {
+  display: contents;
+}
+
+/* Sits right above the Composer and explains it, so it starts and wraps
+   where the Composer's prompt text does. */
+.task-follow-up-composer-notice {
+  --task-follow-up-composer-notice-text-inset: calc(
+    var(--task-follow-up-composer-panel-border-inline) +
+    var(--task-follow-up-composer-panel-padding-inline) +
+    var(--task-composer-prompt-padding-inline)
+  );
+  width: min(
+    calc(100% - 2 * var(--task-follow-up-composer-gutter)),
+    var(--task-follow-up-composer-max-width)
+  );
+  margin: 0 auto;
+  padding: var(--interface-space-4)
+    var(--task-follow-up-composer-notice-text-inset);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+.task-follow-up-composer-notice a {
+  color: var(--control-fg);
+}

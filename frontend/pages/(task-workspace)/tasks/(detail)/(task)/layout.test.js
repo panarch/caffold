@@ -5,31 +5,34 @@ import {
   installCustomElementUnitRegistry,
 } from "../../../../../tests/support/custom-element-unit.js";
 import { templateHtml } from "../../../../../tests/support/lit-template.js";
+import { TaskArchive } from "./layout/archive.js";
+import { TaskConversations } from "./layout/conversation.js";
+import { HeldTurnChoices } from "./layout/held-turn-choices.js";
+import { TaskMetadataState } from "./layout/task-metadata.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
 const TaskDetail = registry.element("caffold-task-detail");
 const taskDetail = TaskDetail.prototype;
-const { ActionHints } = await import("#app/action-hints.js");
 after(() => registry.restore());
 
 // A Task screen with only the state its drawing reads, and no conversation.
-function screen(state = {}) {
-  const owner = Object.create(TaskDetail.prototype, Object.getOwnPropertyDescriptors({
+function screen({ taskDetail, ...state } = {}) {
+  const metadata = new TaskMetadataState();
+  if (taskDetail) metadata.applyDetail(taskDetail);
+  return Object.create(TaskDetail.prototype, Object.getOwnPropertyDescriptors({
     reviewView: "conversation",
     selectedThreadId: "thread-a",
-    taskDetail: null,
+    metadata,
     detailLoadError: null,
     loading: false,
-    events: [],
+    conversations: new TaskConversations(),
     detailSession: { absence: null, state: "ready" },
-    archiveStateValue: { loading: false, error: null },
+    archive: new TaskArchive(),
     pane: null,
-    notice: null,
+    presentation: "waiting",
     ...state,
   }));
-  owner.hints = new ActionHints(owner);
-  return owner;
 }
 
 function drawn(owner) {
@@ -37,31 +40,20 @@ function drawn(owner) {
   return templateHtml(owner.render()).replace(/\s+/g, " ");
 }
 
-test("only the server's actions decide whether an unavailable worktree offers Delete or Retry", () => {
-  const action = (error) =>
-    templateHtml(taskDetail.loadErrorAction.call(screen({ detailLoadError: error })));
-  assert.match(action({ allowedActions: ["deleteTask"] }), /delete-broken-task/);
-  assert.doesNotMatch(action({ allowedActions: ["deleteTask"] }), /Retry/);
-  assert.equal(action({ allowedActions: [] }), "");
-  assert.match(action({ allowedActions: ["retry"] }), /Retry/);
-  assert.match(action(new Error("provider unavailable")), /Retry/);
-});
-
 test("the conversation pane stays once drawn, hidden under what shows in its place", () => {
   const owner = screen({ loading: true });
   assert.doesNotMatch(drawn(owner), /class="task-detail"/, "no pane before a Task is read");
   assert.equal(owner.pane, null);
 
   owner.loading = false;
-  owner.taskDetail = { task: { threadId: "thread-a" } };
+  owner.metadata.applyDetail({ task: { threadId: "thread-a" } });
   const shown = drawn(owner);
   assert.match(shown, /class="task-detail" data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="false"/);
   assert.doesNotMatch(shown, /task-detail-placeholder/);
-  assert.match(shown, /<caffold-task-conversation /);
-  assert.match(shown, /class="task-follow-up-composer-slot"/);
+  assert.match(shown, /<caffold-task-conversation-pane /);
 
   owner.selectedThreadId = "thread-b";
-  owner.taskDetail = null;
+  owner.metadata.retainFor("thread-b");
   owner.loading = true;
   const waiting = drawn(owner);
   assert.match(waiting, /data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="true"/,
@@ -73,167 +65,73 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
     allowedActions: ["deleteTask"],
   });
   const failed = drawn(owner);
-  assert.match(failed, /task-detail-placeholder"><section class="task-detail-load-error" role="alert">/);
-  assert.match(failed, /The task worktree is unavailable\./);
-  assert.match(failed, /Worktree is gone/);
-  assert.match(failed, /data-task-action="delete-broken-task"/);
+  assert.match(failed, /task-detail-placeholder"><caffold-task-detail-notice /);
+  assert.deepEqual(owner.presentation, {
+    kind: "load-error", threadId: "thread-b", title: undefined, domain: null, error: owner.detailLoadError,
+    hasMissingSection: false, archiving: false, archiveError: undefined,
+  });
 
   owner.detailLoadError = null;
   owner.detailSession = { absence: "archived", state: "ready" };
   assert.match(drawn(owner), /task-detail-placeholder"><caffold-task-absence /);
 });
 
-test("Git and GitHub name a Task they are waiting for in their own panel", () => {
+test("projects the routed domain and current Section into the notice on each update", () => {
   const owner = screen({ reviewView: "github", loading: true });
-  const pending = drawn(owner);
-  assert.match(pending, /<section class="task-domain-pending" data-task-domain="github" aria-label="GitHub"/);
-  assert.match(pending, /<caffold-loading-text>Loading Task context\.\.\.<\/caffold-loading-text>/);
-  assert.doesNotMatch(pending, /role="status"/, "the phrase announces itself");
-  assert.match(pending, /task-domain-pending-body" role=""/);
+  assert.match(drawn(owner), /<caffold-task-detail-notice /);
+  assert.deepEqual(owner.presentation, { kind: "domain-loading", domain: "github" });
 
   owner.loading = false;
-  owner.detailLoadError = new Error("Unavailable");
-  const failed = drawn(owner);
-  assert.match(failed, /task-domain-pending-body" role="alert"/);
-  assert.match(failed, /<p>Unavailable<\/p>/);
-  assert.match(failed, /data-task-action="retry-task-detail"/);
-  assert.doesNotMatch(failed, /<caffold-loading-text>Loading Task/);
+  owner.detailLoadError = { code: "managed_worktree_unavailable", message: "Missing repository" };
+  drawn(owner);
+  assert.equal(owner.presentation.domain, "github");
+  assert.equal(owner.presentation.hasMissingSection, false);
+
+  owner.requestUpdate = () => {};
+  owner.setMissingSection("section-a");
+  drawn(owner);
+  assert.equal(owner.presentation.hasMissingSection, true);
 });
 
-test("offers the conversation, follow-up Composer, and Current Plan while the conversation shows", () => {
-  const pulls = [];
-  const part = (id, root) => ({
-    actionHintScope(pull) {
-      pulls.push(pull);
-      return { targets: [{ id }], mutationRoots: [root] };
-    },
-  });
-  const slot = {};
-  const pane = {};
-  let composer = { parentElement: slot, ...part("prompt", {}) };
-  const owner = Object.assign(screen(), {
-    hints: { scope: () => ({ targets: [{ id: "load-error" }] }) },
+test("offers the visible pane or its covering notice to Action Hints", () => {
+  const owner = screen({
+    presentation: "pane",
     absenceNotice: { value: undefined },
-    handoffDialog: { value: undefined },
-    conversationPane: { value: pane },
-    followUpComposerSlot: { value: slot },
-    conversationComponent: { value: part("conversation-action", {}) },
-    currentPlanComponent: { value: part("plan", {}) },
-    followUpComposer: () => composer,
+    detailNotice: { value: undefined },
+    conversationPane: { value: {
+      actionHintScope(id, parent) {
+        assert.equal(id, "task:thread-a");
+        assert.equal(parent, owner);
+        return { targets: [{ id: "pane" }] };
+      },
+    } },
   });
-  const scope = () => taskDetail.actionHintScope.call(owner);
-  const ids = () => scope().targets.map(({ id }) => id);
+  assert.deepEqual(owner.actionHintScope().targets.map(({ id }) => id), ["pane"]);
 
-  assert.deepEqual(ids(), ["load-error", "prompt", "conversation-action", "plan"]);
-  assert.deepEqual(pulls.map(({ scopeId }) => scopeId), [
-    "task:thread-a",
-    "task:thread-a:conversation",
-    "task:thread-a:current-plan",
-  ]);
-  assert.deepEqual(pulls[0].clipRoots, [owner, pane]);
-  assert.ok(scope().mutationRoots.includes(slot));
+  owner.presentation = { kind: "load-error" };
+  owner.detailNotice.value = { actionHintScope(pull) {
+    assert.deepEqual(pull, { scopeId: "task:thread-a", clipRoots: [owner] });
+    return { targets: [{ id: "load-error" }] };
+  } };
+  assert.deepEqual(owner.actionHintScope().targets.map(({ id }) => id), ["load-error"]);
 
-  composer = null;
-  assert.deepEqual(ids(), ["load-error", "conversation-action", "plan"]);
-
-  owner.notice = {};
-  assert.deepEqual(ids(), ["load-error"], "a read that failed offers its action");
-
-  owner.absenceNotice = {
-    value: { actionHintScope: ({ scopeId }) => ({ targets: [{ id: scopeId }] }) },
-  };
-  assert.deepEqual(ids(), ["task:thread-a:absence"]);
+  owner.absenceNotice.value = { actionHintScope: ({ scopeId }) => ({ targets: [{ id: scopeId }] }) };
+  assert.deepEqual(owner.actionHintScope().targets.map(({ id }) => id), ["task:thread-a:absence"]);
 });
 
-test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool call, Markdown preview, and Mermaid preview modals independently", () => {
-  const composerContext = { id: "composer-popover" };
-  const planContext = { id: "current-plan" };
-  const commandContext = { id: "command-output" };
-  const toolCallContext = { id: "tool-call-details" };
-  const markdownPreviewContext = { id: "markdown-preview" };
-  const mermaidPreviewContext = { id: "mermaid-preview" };
-  const slot = {};
-  const composer = {
-    parentElement: slot,
-    keyboardNavigationContexts(options) {
-      assert.equal(options.scopeId, "task:thread-a");
-      return [composerContext];
-    },
-  };
-  const owner = {
-    hidden: false,
-    shownView: "conversation",
-    selectedThreadId: "thread-a",
-    performUpdate() {},
-    brokenDeleteDialog: { value: undefined },
-    forceArchiveDialog: { value: { keyboardNavigationContexts: () => [{ id: "force-archive" }] } },
-    handoffDialog: { value: { keyboardNavigationContexts: () => [{ id: "handoff" }] } },
-    forkDialog: { value: { keyboardNavigationContexts: () => [{ id: "task-fork" }] } },
-    followUpComposer: () => composer,
-    followUpComposerSlot: { value: slot },
-    currentPlanComponent: {
-      value: { keyboardNavigationContexts: () => [planContext] },
-    },
-    commandDialog: {
-      value: { keyboardNavigationContexts: () => [commandContext] },
-    },
-    toolCallDialog: {
-      value: { keyboardNavigationContexts: () => [toolCallContext] },
-    },
-    markdownPreviewDialog: {
-      value: { keyboardNavigationContexts: () => [markdownPreviewContext] },
-    },
-    mermaidPreviewDialog: {
-      value: { keyboardNavigationContexts: () => [mermaidPreviewContext] },
-    },
-  };
-
-  assert.deepEqual(
-    taskDetail.keyboardNavigationContexts.call(owner),
-    [
-      { id: "force-archive" },
-      { id: "handoff" },
-      { id: "task-fork" },
-      composerContext,
-      planContext,
-      commandContext,
-      toolCallContext,
-      markdownPreviewContext,
-      mermaidPreviewContext,
-    ],
-  );
-  owner.currentPlanComponent = { value: undefined };
-  assert.deepEqual(
-    taskDetail.keyboardNavigationContexts.call(owner),
-    [
-      { id: "force-archive" },
-      { id: "handoff" },
-      { id: "task-fork" },
-      composerContext,
-      commandContext,
-      toolCallContext,
-      markdownPreviewContext,
-      mermaidPreviewContext,
-    ],
-  );
-  owner.markdownPreviewDialog = { value: undefined };
-  assert.deepEqual(
-    taskDetail.keyboardNavigationContexts.call(owner),
-    [
-      { id: "force-archive" },
-      { id: "handoff" },
-      { id: "task-fork" },
-      composerContext,
-      commandContext,
-      toolCallContext,
-      mermaidPreviewContext,
-    ],
-  );
-  owner.mermaidPreviewDialog = { value: undefined };
-  assert.deepEqual(
-    taskDetail.keyboardNavigationContexts.call(owner),
-    [{ id: "force-archive" }, { id: "handoff" }, { id: "task-fork" }, composerContext, commandContext, toolCallContext],
-  );
+test("the covering notice supplies its modal context and the visible conversation supplies its own", () => {
+  const owner = screen({
+    detailNotice: { value: { keyboardNavigationContexts: () => [{ id: "broken-delete" }] } },
+    conversationPane: { value: { keyboardNavigationContexts(scopeId) {
+      assert.equal(scopeId, "task:thread-a");
+      return [{ id: "pane" }];
+    } } },
+  });
+  assert.deepEqual(owner.keyboardNavigationContexts(), [{ id: "broken-delete" }]);
+  owner.detailNotice.value = undefined;
+  assert.deepEqual(owner.keyboardNavigationContexts(), [{ id: "pane" }]);
+  owner.reviewView = "review";
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
 });
 
 test("one phrase covers an opening conversation until its Task details and history are read", () => {
@@ -267,14 +165,15 @@ test("one phrase covers an opening conversation until its Task details and histo
     "while a read is under way the phrase follows the body, which hides a Task whose worktree is unavailable",
   );
   assert.equal(waiting({ loading: true, reviewView: "git" }), false, "Git shows its own pending panel");
-  const kept = [{ id: "thread-a:turn-1:assistant" }];
+  const conversations = new TaskConversations();
+  conversations.setEvents("thread-a", [{ id: "thread-a:turn-1:assistant" }]);
   assert.equal(
-    waiting({ taskDetail: readTask(true), events: kept }),
+    waiting({ taskDetail: readTask(true), conversations }),
     false,
     "a conversation on screen stays readable while its history is read",
   );
   assert.equal(
-    waiting({ loading: true, events: kept }),
+    waiting({ loading: true, conversations }),
     true,
     "kept entries are not on screen until their Task is read",
   );
@@ -283,38 +182,97 @@ test("one phrase covers an opening conversation until its Task details and histo
 
 test("force archive rejects a confirmation captured for another Task or worktree", async () => {
   const owner = screen({
-    archiveStateValue: { loading: false, error: { allowedActions: ["forceArchive"], worktreeId: "current" } },
-    emitSubjectSnapshot() { assert.fail("a stale confirmation must not start a request"); },
+    draw() { assert.fail("a stale confirmation must not start a request"); },
   });
+  const request = owner.archive.start("thread-a");
+  owner.archive.refuse(request, Object.assign(new Error("Worktree is dirty"), {
+    allowedActions: ["forceArchive"], worktreeId: "current",
+  }));
   await owner.archiveSelectedTask({ threadId: "thread-b", worktreeId: "current" });
   await owner.archiveSelectedTask({ threadId: "thread-a", worktreeId: "previous" });
-  assert.equal(owner.archiveStateValue.loading, false);
+  assert.equal(owner.archive.loading, false);
 });
 
 test("holds the Task's own requests while an archive runs", async () => {
   const outcomes = [];
-  const composer = {
-    resolveSubmission: (submissionId, { status, error }) =>
-      outcomes.push([submissionId, status, error.message]),
-  };
   const owner = screen({
     taskDetail: { task: { threadId: "thread-a" } },
-    archiveStateValue: { loading: true, error: null },
     pinStateValue: { loading: false, error: null },
-    followUpComposers: new Map([["thread-a", composer]]),
-    activeFollowUpComposerThreadId: "thread-a",
     emitSubjectSnapshot() { assert.fail("a held request must not start"); },
   });
+  owner.archive.start("thread-a");
   await owner.pinSelectedTask(true);
   assert.equal(owner.pinStateValue.loading, false);
-  await owner.sendFollowUpSubmission(composer, {
+  await owner.sendFollowUpSubmission({
     submissionId: "follow-up:1",
     threadId: "thread-a",
     prompt: "Keep going",
-  });
+  }, ({ status, error }) => outcomes.push([status, error.message]));
   assert.deepEqual(outcomes, [
-    ["follow-up:1", "rejected", "Unavailable while the Task is archiving."],
+    ["rejected", "Unavailable while the Task is archiving."],
   ]);
+});
+
+test("rejects a prompt whose Task is no longer selected", async () => {
+  const owner = screen({
+    selectedThreadId: "thread-b",
+    taskDetail: { task: { threadId: "thread-b" } },
+  });
+  let result;
+  await owner.sendFollowUpSubmission(
+    { threadId: "thread-a", submissionId: "from-a", prompt: "Still A" },
+    (answer) => { result = answer; },
+  );
+  assert.equal(result.status, "rejected");
+  assert.match(result.error.message, /no longer selected/);
+});
+
+test("stops the first prompt handoff if another Task is selected during creation", () => {
+  const owner = screen({
+    prepare(threadId) { this.selectedThreadId = threadId; },
+    applyCanonicalTaskDetail() {
+      this.selectedThreadId = "thread-b";
+      return true;
+    },
+    conversationPane: { value: {
+      adoptSubmission() { assert.fail("input must belong to the selected Task"); },
+    } },
+    detailSession: { attach() { assert.fail("superseded Task cannot attach"); } },
+  });
+  assert.equal(owner.adoptCreatedDetail(
+    { task: { threadId: "thread-a" } },
+    { prompt: "First prompt" },
+  ), false);
+});
+
+test("a rejected bootstrap preserves the Task revision and held Composer settings", () => {
+  const threadId = "thread-a";
+  const task = { threadId, title: "Current title" };
+  const owner = screen({
+    taskDetail: { task, revision: 12 },
+    heldTurnChoices: new HeldTurnChoices(),
+    history: { activate() {} },
+  });
+  owner.heldTurnChoices.hold(threadId, 15);
+
+  const loading = { threadId, task: null };
+  assert.equal(owner.applyTaskStreamSync({
+    threadId, reason: "stream-bootstrap", revision: 1, detail: loading,
+  }), false);
+  assert.equal(owner.metadata.revisionFor(threadId), 12);
+  assert.equal(owner.heldTurnChoices.forSettings(threadId, 12), "hold");
+
+  const readable = { threadId, task: { threadId, title: "Stale title" } };
+  assert.equal(owner.applyTaskStreamSync({
+    threadId, reason: "stream-bootstrap", revision: 2, detail: readable,
+  }), false);
+  assert.equal(owner.metadata.revisionFor(threadId), 12);
+  assert.equal(owner.currentDetail().task.title, "Current title");
+  assert.equal(owner.heldTurnChoices.forSettings(threadId, 12), "hold");
+  assert.equal(owner.applyTaskStreamState({
+    threadId, revision: 11, task: { threadId, title: "Late title" },
+  }), false);
+  assert.equal(owner.currentDetail().task.title, "Current title");
 });
 
 test("open preserves a loaded task and marks an unseen completion as seen", async () => {
@@ -335,7 +293,7 @@ test("open preserves a loaded task and marks an unseen completion as seen", asyn
     },
   });
   const detail = await owner.open("thread-a", { preserveLoadedTask: true });
-  assert.equal(detail, owner.taskDetail);
+  assert.equal(detail, owner.currentDetail());
   assert.equal(seenThreadId, "thread-a");
 });
 
@@ -427,7 +385,7 @@ test("opening the floating card marks the Task's unseen finished turn seen", () 
     taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     seenRequestKeys,
     draw() {},
-    conversationComponent: { value: { reconcileViewportResize() {} } },
+    conversationPane: { value: { reconcileViewportResize() {} } },
   });
 
   whileVisible(() => {

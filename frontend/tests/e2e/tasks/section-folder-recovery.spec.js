@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
-import { enterActionHints } from "../support/action-hints.js";
+import { activateActionHint, enterActionHints } from "../support/action-hints.js";
 import {
   installEventSourceMock,
   mockAgentModels,
@@ -558,10 +558,10 @@ test("the recovery picker keeps editing Escape and exposes its own Action Hints"
   ).toBeHidden();
 });
 
-test("Task errors lead to the same Section recovery surface", {
-  tag: "@server-changes"
+test("an open Task error offers Section recovery when its folder goes missing", {
+  tag: ["@server-changes", "@webkit"]
 }, async ({ page }) => {
-  await fixture(page);
+  const state = await fixture(page, { status: "available" });
   await page.route("**/api/tasks/one", (route) =>
     route.fulfill({
       status: 409,
@@ -602,9 +602,17 @@ test("Task errors lead to the same Section recovery surface", {
       }
     })
   );
-  await page
-    .getByRole("button", { name: "Reconnect Section folder", exact: true })
-    .click();
+  const notice = page.locator("caffold-task-detail-notice");
+  const retry = notice.getByRole("button", { name: "Retry", exact: true });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  state.status = "missing";
+  await page.evaluate(() => window.__taskListSource.emit("task-list-refresh", {}));
+  const reconnect = notice.getByRole("button", { name: "Reconnect Section folder", exact: true });
+  await expect(reconnect).toBeVisible();
+  await expect(reconnect).not.toBeFocused();
+  await expect(retry).toHaveCount(0);
+  await activateActionHint(page, "Reconnect Section folder");
   await expect(page).toHaveURL("/?section=source");
   await expect(
     page

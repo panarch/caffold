@@ -608,7 +608,7 @@ test("creates a task with responsive composer controls and canonical approval st
     tasksPage.locator('[data-task-info-path="path"] .task-detail-path-value'),
   ).toHaveText(contextPath);
   await expect(tasksPage.locator(".task-conversation")).toBeVisible();
-  await expect(tasksPage.locator(".task-detail-summary h2")).toHaveCSS(
+  await expect(tasksPage.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveCSS(
     "font-size",
     touchInterface ? "13.8125px" : "13px",
   );

@@ -7,7 +7,10 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { Task, TaskWorktree } from "#app/api.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import {
+  KeyboardContexts,
+  mergeKeyboardNavigationContexts,
+} from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -16,24 +19,32 @@ import {
   type ServerPaths,
 } from "#tasks/components/directory-path.js";
 import "#tasks/components/task-status-chip.js";
+import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
 import { formatTaskStatus, taskStatusView } from "#tasks/runtime-state.js";
 import {
   cleanRelativeTaskPath,
   sectionLabel,
   shortId,
 } from "#tasks/task-format.js";
-import { taskThreadId } from "#tasks/task-list-model.js";
-import "./info/components/actions.js";
+import { taskRepositoryPath, taskThreadId } from "#tasks/task-list-model.js";
 import "./info/components/copy-value.js";
+import "./info/components/force-archive-dialog.js";
+import "./info/components/task-fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import type {
-  CaffoldTaskDetailInfoActions,
-  TaskInfoActionIntent,
-  TaskInfoActionsSnapshot,
+import {
+  type CaffoldTaskDetailInfoActions,
+  type TaskInfoActionIntent,
+  type TaskInfoActionsSnapshot,
+  taskForkAction,
 } from "./info/components/actions.js";
 import type { CaffoldTaskDetailInfoCopyValue } from "./info/components/copy-value.js";
+import type { CaffoldTaskForceArchiveDialog } from "./info/components/force-archive-dialog.js";
+import type {
+  CaffoldTaskForkDialog,
+  TaskForkFailedDetail,
+} from "./info/components/task-fork-dialog.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import actionIcon from "#tasks/component-styles/action-icon.css.js";
@@ -41,8 +52,11 @@ import styles from "./info.css.js";
 
 let taskInfoInstanceId = 0;
 
-// What Task Info asks of the Task screen: one of its actions.
-export type TaskInfoIntent = TaskInfoActionIntent;
+// The Task owns the archive and pin requests and reconciles a fork's source.
+export type TaskInfoIntent =
+  | { type: "archive"; confirmation?: ForceArchiveConfirmation }
+  | { type: "pin" | "unpin" }
+  | ({ type: "fork-failed" } & TaskForkFailedDetail);
 
 // What Task Info shows: what its actions show, the directory the Task screen
 // works in, for a Task whose own is not known, and the server's root and home
@@ -67,6 +81,7 @@ export function taskInfoSnapshot(
     archiveState: {
       loading: Boolean(snapshot.archiveState?.loading),
       error: snapshot.archiveState?.error ?? null,
+      forceTarget: snapshot.archiveState?.forceTarget ?? null,
     },
     pinned: snapshot.pinned ?? null,
     pinState: {
@@ -112,6 +127,9 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   private readonly infoPopover = new DrawnRef<HTMLDivElement>(this);
   private readonly actions = new DrawnRef<CaffoldTaskDetailInfoActions>(this);
   private readonly copies = new DrawnRefs<CaffoldTaskDetailInfoCopyValue>(this);
+  private readonly forkDialog = new DrawnRef<CaffoldTaskForkDialog>(this);
+  private readonly forceArchiveDialog =
+    new DrawnRef<CaffoldTaskForceArchiveDialog>(this);
 
   override connectedCallback() {
     super.connectedCallback();
@@ -308,10 +326,24 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           ${this.keyboard.presentation()}
         ></caffold-keyboard-navigation-presentation>
       </div>
+      <caffold-task-fork-dialog
+        ${drawn(this.forkDialog)}
+        @caffold:task-fork-failed=${this.forkFailed}
+      ></caffold-task-fork-dialog>
+      <caffold-task-force-archive-dialog
+        ${drawn(this.forceArchiveDialog)}
+        @caffold:task-force-archive-confirmed=${this.forceArchiveConfirmed}
+      ></caffold-task-force-archive-dialog>
     `;
   }
 
   deactivate() {
+    this.forkDialog.value?.deactivate();
+    this.forceArchiveDialog.value?.reset();
+    this.closePopover();
+  }
+
+  private closePopover() {
     const popover = this.infoPopover.value;
     if (!popover?.matches(":popover-open")) {
       return;
@@ -321,11 +353,6 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     } catch {
       // The component may have been detached during a parent transition.
     }
-  }
-
-  // Where focus returns once what the popover opened closes.
-  detailsButton() {
-    return this.infoButton.value ?? null;
   }
 
   actionHintScope({ scopeId = "task-detail", ...pull }: ActionHintPull = {}) {
@@ -338,7 +365,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     scopeId?: string;
   } = {}) {
     const threadId = taskThreadId(this.snapshot.task);
-    return this.keyboard.contexts({
+    const popover = this.keyboard.contexts({
       scopeId,
       actionHints: (pull) =>
         mergeActionHintScopes(
@@ -352,6 +379,11 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           this.actions.value?.actionHintScope(pull),
         ),
     });
+    return mergeKeyboardNavigationContexts(
+      popover,
+      this.forkDialog.value?.keyboardNavigationContexts() ?? [],
+      this.forceArchiveDialog.value?.keyboardNavigationContexts() ?? [],
+    );
   }
 
   private togglePaths() {
@@ -375,17 +407,65 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
 
   private handleDismiss(event: Event) {
     if (event.target === this.infoPopover.value) {
-      this.deactivate();
+      this.closePopover();
     }
   }
 
   private actionIntent(event: CustomEvent<TaskInfoActionIntent>) {
     event.stopPropagation();
+    const { type } = event.detail;
+    const snapshot = this.snapshot;
+    const task = snapshot.task;
+    if (!task) return;
+    if (type === "fork") {
+      const fork = taskForkAction(snapshot);
+      if (!fork || fork.disabledReason) return;
+      const canonical = task as Task;
+      this.forkDialog.value?.open(
+        {
+          taskId: taskThreadId(canonical),
+          folder: taskRepositoryPath(canonical),
+          worktree: Boolean(canonical.worktree?.linked),
+          server: snapshot.serverPaths,
+        },
+        this.infoButton.value,
+      );
+    } else if (type === "force-archive") {
+      const { forceTarget, loading } = snapshot.archiveState;
+      if (
+        loading ||
+        !forceTarget ||
+        forceTarget.threadId !== taskThreadId(task)
+      )
+        return;
+      this.forceArchiveDialog.value?.openTask(
+        {
+          ...forceTarget,
+          title: task.title || forceTarget.threadId,
+        },
+        this.infoButton.value,
+      );
+    } else {
+      this.request({ type });
+    }
+  }
+
+  private forceArchiveConfirmed(event: CustomEvent<ForceArchiveConfirmation>) {
+    event.stopPropagation();
+    this.request({ type: "archive", confirmation: event.detail });
+  }
+
+  private forkFailed(event: CustomEvent<TaskForkFailedDetail>) {
+    event.stopPropagation();
+    this.request({ type: "fork-failed", ...event.detail });
+  }
+
+  private request(intent: TaskInfoIntent) {
     this.dispatchEvent(
       new CustomEvent<TaskInfoIntent>("caffold:task-detail-info-intent", {
         bubbles: true,
         composed: true,
-        detail: { type: event.detail.type },
+        detail: intent,
       }),
     );
   }

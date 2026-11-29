@@ -1,135 +1,104 @@
-import type {
-  TaskDetail,
-  TaskEvent,
-  TaskEventPosition,
-  TaskEventsRange,
-} from "#app/api.js";
-import {
-  applyDetailRange,
-  applyProjectionDelta,
-  eventIdentityKey,
-  taskEventPosition,
-} from "#tasks/task-events.js";
+import type { TaskDetail, TaskEvent, TaskFileLink } from "#app/api.js";
+import { taskDetailThreadId } from "#tasks/task-list-model.js";
+import type { TaskEventMessage } from "../session.js";
+import { ConversationProjection } from "./conversation/projection.js";
+import { sameDetailValue } from "./detail-value.js";
 
-interface RevisedRange extends TaskEventsRange {
-  revision: number;
+export {
+  comparePositions,
+  projectionRevision,
+} from "./conversation/projection.js";
+
+interface RetainedConversation {
+  events: TaskEvent[];
+  projection: ConversationProjection;
 }
 
-// Publication revisions apply only to the identities or membership extents
-// the server supplied. Extents also remember deletions, so an unseen stale
-// delta cannot resurrect an item removed by a newer snapshot.
-export class ConversationProjection {
-  private items = new Map<string, number>();
-  private ranges: RevisedRange[] = [];
-  private resetRevision = 0;
-  private epoch: string | null = null;
+// Each Task has one list for its server records and local prompt overlays.
+export class TaskConversations {
+  private readonly byThread = new Map<string, RetainedConversation>();
 
-  reset() {
-    this.items = new Map();
-    this.ranges = [];
-    this.resetRevision = 0;
+  events(threadId: string) {
+    return this.byThread.get(threadId)?.events ?? [];
   }
 
-  snapshot(current: TaskEvent[], detail: TaskDetail) {
-    const revision = projectionRevision(detail?.eventRevision);
-    if (revision === null) return null;
-    const reset = projectionRevision(detail.eventResetRevision) ?? 0;
-    if (detail.eventEpoch && detail.eventEpoch !== this.epoch) {
-      if (reset < this.resetRevision) return null;
-      current = current.filter(
-        (event) =>
-          event.payload?.optimistic ||
-          (this.revision(event) > reset && this.epoch !== null && reset > 0),
-      );
-      this.epoch = detail.eventEpoch;
-    }
-    if (reset > this.resetRevision) {
-      current = current.filter(
-        (event) => event.payload?.optimistic || this.revision(event) > reset,
-      );
-      this.ranges.push({ from: null, to: null, revision: reset });
-      this.resetRevision = reset;
-    }
-    const range = detail.eventsRange ?? null;
-    const existing = new Map(
-      current.map((event) => [eventIdentityKey(event), event]),
-    );
-    const accepted = (detail.events ?? []).filter((event) => {
-      const previous = existing.get(eventIdentityKey(event));
-      // Repeated prompt/start boundaries outside an extent cannot replace a
-      // retained item outside that extent (including its stable position).
-      if (previous && range && !within(previous, range)) return false;
-      return (
-        revision >= Math.max(this.revision(event), this.revision(previous))
-      );
+  setEvents(threadId: string, events: TaskEvent[]) {
+    retainEvents(this.forTask(threadId), events);
+  }
+
+  resetRevision(threadId: string) {
+    this.byThread.get(threadId)?.projection.reset();
+  }
+
+  applySnapshot(detail: TaskDetail) {
+    const conversation = this.forTask(taskDetailThreadId(detail));
+    const events = conversation.projection.snapshot(conversation.events, {
+      ...detail,
+      events: withDetailFileLinks(detail.events ?? [], detail.fileLinks),
     });
-    const retained = current.filter(
-      (event) =>
-        event.payload?.optimistic ||
-        !range ||
-        !within(event, range) ||
-        revision < this.revision(event),
+    return events && retainEvents(conversation, events);
+  }
+
+  applyEvent(message: TaskEventMessage) {
+    const { threadId, event, fileLinks, eventRevision } = message;
+    if (!event || event.threadId !== threadId) return null;
+    const entry = withEventFileLinks(event, fileLinks);
+    const conversation = this.forTask(threadId);
+    const events = conversation.projection.delta(
+      conversation.events,
+      entry,
+      eventRevision,
     );
-    for (const event of accepted)
-      this.items.set(eventIdentityKey(event), revision);
-    if (range) {
-      this.ranges = this.ranges.filter(
-        (previous) =>
-          previous.revision > revision || !containsRange(range, previous),
-      );
-      this.ranges.push({ ...range, revision });
+    if (!events) return null;
+    retainEvents(conversation, events);
+    return entry;
+  }
+
+  private forTask(threadId: string) {
+    let conversation = this.byThread.get(threadId);
+    if (!conversation) {
+      conversation = { events: [], projection: new ConversationProjection() };
+      this.byThread.set(threadId, conversation);
     }
-    return applyDetailRange(retained, accepted, null);
-  }
-
-  delta(current: TaskEvent[], event: TaskEvent, value: unknown) {
-    const revision = projectionRevision(value);
-    if (revision === null || !eventIdentityKey(event)) return null;
-    const previous = current.find(
-      (candidate) => eventIdentityKey(candidate) === eventIdentityKey(event),
-    );
-    if (revision <= Math.max(this.revision(event), this.revision(previous)))
-      return null;
-    this.items.set(eventIdentityKey(event), revision);
-    return applyProjectionDelta(current, event);
-  }
-
-  private revision(event: TaskEvent | undefined) {
-    if (!event) return -1;
-    return this.ranges.reduce(
-      (revision, range) =>
-        within(event, range) ? Math.max(revision, range.revision) : revision,
-      this.items.get(eventIdentityKey(event)) ?? -1,
-    );
+    return conversation;
   }
 }
 
-export function projectionRevision(value: unknown) {
-  return Number.isSafeInteger(value) && (value as number) >= 0
-    ? (value as number)
-    : null;
+function retainEvents(conversation: RetainedConversation, events: TaskEvent[]) {
+  if (!sameDetailValue(conversation.events, events)) {
+    conversation.events = [...events];
+  }
+  return conversation.events;
 }
 
-export function comparePositions(
-  left: TaskEventPosition,
-  right: TaskEventPosition,
+function withDetailFileLinks(
+  events: TaskEvent[],
+  fileLinks: TaskFileLink[] | undefined,
 ) {
-  return left.anchorMs - right.anchorMs || left.index - right.index;
-}
-
-function within(event: TaskEvent, range: TaskEventsRange) {
-  const position = taskEventPosition(event);
-  return (
-    position &&
-    (!range.from || comparePositions(position, range.from) >= 0) &&
-    (!range.to || comparePositions(position, range.to) <= 0)
+  const linksByEvent = new Map<string, TaskFileLink[]>();
+  for (const link of Array.isArray(fileLinks) ? fileLinks : []) {
+    const eventId = `${link?.eventId ?? ""}`.trim();
+    if (!eventId) {
+      continue;
+    }
+    const links = linksByEvent.get(eventId) ?? [];
+    links.push(link);
+    linksByEvent.set(eventId, links);
+  }
+  return events.map((event) =>
+    withEventFileLinks(event, linksByEvent.get(`${event?.id ?? ""}`)),
   );
 }
 
-function containsRange(outer: TaskEventsRange, inner: TaskEventsRange) {
-  return (
-    (!outer.from ||
-      (inner.from && comparePositions(outer.from, inner.from) <= 0)) &&
-    (!outer.to || (inner.to && comparePositions(outer.to, inner.to) >= 0))
+function withEventFileLinks(
+  event: TaskEvent,
+  fileLinks: TaskFileLink[] | undefined,
+) {
+  const links = (Array.isArray(fileLinks) ? fileLinks : []).filter(
+    (link) =>
+      `${link?.eventId ?? ""}` === `${event.id ?? ""}` &&
+      `${link?.target ?? ""}` &&
+      `${link?.taskRelativePath ?? ""}`,
   );
+  return links.length ? { ...event, fileLinks: links } : event;
 }

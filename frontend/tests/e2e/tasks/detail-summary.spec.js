@@ -631,7 +631,7 @@ test("keeps the task info leaf and popover stable across canonical sync", { tag:
     summaryDetail(activeTask, 2),
     "summary-state-update",
   );
-  await expect(summary.locator("h2")).toHaveText("Canonical summary update");
+  await expect(summary.locator(".task-detail-heading > h2")).toHaveText("Canonical summary update");
   await expect(
     taskDetailsPopover.locator('[data-task-info-field="title"]'),
   ).toHaveText("Canonical summary update");
@@ -917,7 +917,7 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${childThreadId}$`));
   await expect(dialog).toBeHidden();
-  await expect(page.locator("caffold-task-detail-summary h2")).toHaveText(
+  await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText(
     "Fork of Source task",
   );
   await expect(
@@ -1198,6 +1198,70 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   );
 });
 
+test("a reopened Task confirms the current worktree even when its previous archive refusal arrives last", { tag: "@server-changes" }, async ({ page }) => {
+  const task = summaryTask("archive_reopened", "Task to archive", "repo", 100);
+  task.worktree.linked = true;
+  const other = summaryTask("archive_other", "Other Task", "repo-other", 200);
+  await installSummaryFixture(page, [task, other]);
+  const archiveUrl = `/api/tasks/${task.threadId}/archive`;
+  const firstRequest = Promise.withResolvers();
+  const releaseFirst = Promise.withResolvers();
+  let normalRequests = 0;
+  await page.route(`**${archiveUrl}`, async (route) => {
+    normalRequests++;
+    if (normalRequests === 1) {
+      firstRequest.resolve();
+      await releaseFirst.promise;
+      return route.fulfill({ status: 409, json: { error: {
+        message: "Previous checkout is dirty", allowedActions: ["forceArchive"],
+        worktreeId: "previous", worktreePath: "/managed/previous",
+      } } });
+    }
+    return route.fulfill({ status: 409, json: { error: {
+      message: "Current checkout is dirty", allowedActions: ["forceArchive"],
+      worktreeId: "current", worktreePath: "/managed/current",
+    } } });
+  });
+  const confirmed = [];
+  await page.route(`**${archiveUrl}/force`, (route) => {
+    confirmed.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { error: {
+      code: "task_active", message: "Finish or stop the running Task before archiving it.",
+    } } });
+  });
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const info = page.getByRole("button", { name: /^Task details/ });
+  const actions = page.locator("caffold-task-detail-info-actions");
+  const archive = actions.locator('[data-task-info-action="archive"]');
+  const discard = actions.getByRole("button", { name: "Discard changes and archive", exact: true });
+  // Keep the public intent's promise so the final confirmation follows the
+  // old response being handled by Task Detail, including any resulting draw.
+  const previousArchive = page.locator("caffold-task-detail").evaluate((detail) =>
+    detail.archiveSelectedTask(),
+  );
+  await firstRequest.promise;
+  await page.locator(`.task-row[data-thread-id="${other.threadId}"]`).click();
+  await emitTaskDetailBootstrap(page, summaryDetail(other));
+  await page.locator(`.task-row[data-thread-id="${task.threadId}"]`).click();
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  await info.click();
+  await archive.click();
+  await expect(actions).toContainText("Current checkout is dirty");
+
+  releaseFirst.resolve();
+  await previousArchive;
+  await discard.click();
+  const dialog = page.getByRole("dialog", { name: "Discard changes and archive?", exact: true });
+  await expect(dialog).toContainText("/managed/current");
+  expect(confirmed).toEqual([]);
+  await dialog.getByRole("button", { name: "Discard changes and archive", exact: true }).click();
+  await info.click();
+  await expect(actions).toContainText("Finish or stop the running Task before archiving it.");
+  await expect(discard).toHaveCount(0);
+  expect(confirmed).toEqual([{ expectedWorktreeId: "current" }]);
+});
+
 test("leaves Fork out of an Antigravity Task's details", { tag: "@server-steady" }, async ({ page }) => {
   const threadId = "thread_summary_antigravity_fork";
   const task = {
@@ -1407,6 +1471,51 @@ test("keeps the source selected and shows a fork failure in the dialog", { tag: 
   await expect(dialog).toBeHidden();
 });
 
+test("cancels Fork from the Review header by keyboard and returns focus to Task details", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  const task = {
+    ...summaryTask("fork_from_review", "Source in Review", "repo-fork-review", 100),
+    worktree: null,
+  };
+  await installSummaryFixture(page, [task]);
+  await installFolders(page, { "repo-fork-review": [] });
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const review = page.locator("caffold-task-review");
+  await expect(review).toBeVisible();
+
+  const dialog = await openForkDialog(page);
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  await cancel.focus();
+  await page.keyboard.press("f");
+  const cancelHint = dialog.locator("caffold-action-hint-dialog > dialog:modal")
+    .getByRole("button", { name: / — Cancel$/ });
+  await expect(cancelHint).toBeVisible();
+  const code = await cancelHint.getAttribute("data-action-hint-code");
+  await page.keyboard.type(code.toLowerCase());
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Task details/ })).toBeFocused();
+  await expect(review).toBeVisible();
+});
+
+test("shows a missing source reported by Fork in place of the Task", { tag: "@server-steady" }, async ({ page }) => {
+  const task = summaryTask("gone_fork_source", "Missing fork source", "repo-fork-missing", 100);
+  await installSummaryFixture(page, [task]);
+  await installFolders(page, { "repo-fork-missing": [] });
+  await page.route(`**/api/tasks/${task.threadId}/fork`, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "task_not_found", message: "Source Task is gone." } },
+    }),
+  );
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const dialog = await openForkDialog(page);
+  await dialog.getByRole("button", { name: "Fork task", exact: true }).click();
+  await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
+  await expect(dialog).toBeHidden();
+});
+
 test("uses light-dismiss review popovers and preserves them across same-Task sync", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -1486,7 +1595,7 @@ test("uses light-dismiss review popovers and preserves them across same-Task syn
     summaryDetail(renamedTask, 2),
     "review-popover-update",
   );
-  await expect(summary.locator("h2")).toHaveText(
+  await expect(summary.locator(".task-detail-heading > h2")).toHaveText(
     "Canonical review popover update",
   );
   await expect(gitPopover).toBeVisible();
@@ -1698,7 +1807,7 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
     "unrelated-summary-update",
   );
   await expect(
-    page.locator("caffold-task-detail-summary h2"),
+    page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("Renamed stable info spinner");
   await page.evaluate((threadId) => {
     const source = window.__taskSummaryEventSources.find((candidate) =>

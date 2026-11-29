@@ -135,7 +135,7 @@ test("floats ignored current documents above the stable composer and updates the
     const title = element.shadowRoot.querySelector("[data-current-plan-title]");
     const progress = element.shadowRoot.querySelector("[data-current-plan-progress]");
     const composerPanel = composer.shadowRoot.querySelector(".task-composer-panel");
-    const composerDock = element.closest(".task-follow-up-composer-dock");
+    const composerDock = element.closest("caffold-task-follow-up-composer-dock");
     const stripBox = strip.getBoundingClientRect();
     const planBox = plan.getBoundingClientRect();
     const checklistBox = checklist.getBoundingClientRect();

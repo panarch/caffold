@@ -2200,6 +2200,53 @@ test("keeps its end when Markdown replaces the loading notice there", { tag: ["@
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 });
 
+test("keeps the reader's newer position when prepended Markdown finishes", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, { threadId: "thread_read_during_markdown" });
+  await scenario.seedCompletedTask();
+  scenario.events = Array.from({ length: 32 }, (_, index) =>
+    scenario.eventRecord(`read-${index}`, "user_message", "User prompt", {
+      text: `Prompt ${index}. ${"A line in the conversation. ".repeat(12)}`,
+    }, index + 1),
+  );
+  let releaseWords;
+  const wordsHeld = new Promise((resolve) => { releaseWords = resolve; });
+  await page.route("https://cdn.jsdelivr.net/npm/@pierre/words@**", async (route) => {
+    await wordsHeld;
+    await route.fallback();
+  });
+  try {
+    await page.goto(`/tasks/${scenario.threadId}`);
+    const transcript = page.locator("caffold-task-conversation");
+    const row = (id) => transcript.locator(`.task-event[data-event-id="${id}"]`);
+    const readRow = (anchor) => anchor.evaluate((element) => {
+      const scroller = element.closest(".task-conversation-scroll");
+      scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
+      scroller.dispatchEvent(new Event("scroll"));
+      return element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    });
+    const offset = (anchor) => anchor.evaluate((element) =>
+      element.getBoundingClientRect().top - element.closest(".task-conversation-scroll").getBoundingClientRect().top,
+    );
+    const firstOffset = await readRow(row("read-6"));
+    const older = scenario.eventRecord("older-answer", "assistant_message", "Assistant response", {
+      text: Array.from({ length: 24 }, (_, index) => `Paragraph ${index}.`).join("\n\n"),
+    });
+    await transcript.evaluate((element, event) => element.setSnapshot({
+      ...element.snapshot, events: [event, ...element.snapshot.events], updateKind: "prepend",
+    }), older);
+    const markdown = transcript.locator("caffold-task-markdown");
+    await expect(markdown).toHaveAttribute("data-render-state", "loading");
+    expect(Math.abs(await offset(row("read-6")) - firstOffset)).toBeLessThan(1);
+
+    const nextOffset = await readRow(row("read-14"));
+    releaseWords();
+    await expect(markdown).toHaveAttribute("data-render-state", "markdown");
+    await expect.poll(async () => Math.abs(await offset(row("read-14")) - nextOffset)).toBeLessThan(1);
+  } finally {
+    releaseWords();
+  }
+});
+
 // Whether the conversation's attached pictures are drawn, so nothing above
 // its end grows any more.
 function picturesDrawn(scroller) {

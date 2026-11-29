@@ -70,7 +70,7 @@ export class ConversationHistory {
   private readonly apply: (
     detail: TaskDetail,
     context: { threadId: string; cursor: string },
-  ) => unknown;
+  ) => void;
   private readonly change: (presentation: HistoryPresentation) => void;
   private readonly pagesByThread = new Map<string, HistoryPage[]>();
   private readonly offeredContinuations = new Map<

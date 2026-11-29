@@ -10,7 +10,6 @@ import type {
   LanguageServerFailure,
   LanguageServerStatus,
   Task,
-  TaskResponseError,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { LanguageServerInstall } from "#app/pages/(task-workspace)/components/language-server-install-dialog.js";
@@ -18,6 +17,7 @@ import { languageServerMemory } from "#app/pages/(task-workspace)/language-serve
 import { scopedStyle } from "#app/scoped-style.js";
 import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import type { TaskSubjectSnapshot } from "#tasks/(detail)/(task)/layout.js";
 import {
   isTaskTransportStale,
   type TaskTransportState,
@@ -57,7 +57,7 @@ export interface TaskInfoActionsSnapshot {
   archiveBlockedByActive: boolean;
   transportState: TaskTransportState;
   provider: string;
-  archiveState: TaskActionState;
+  archiveState: TaskSubjectSnapshot["archiveState"];
   pinned: boolean | null;
   pinState: TaskActionState;
   worktreePrepared: boolean;
@@ -171,20 +171,11 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     const pinDescription = pinned
       ? "Return it to its Section."
       : "Keep it at the top of the Task list.";
-    // Until the Task's details name its agent, Fork waits dimmed for them.
-    const forkOffered = snapshot.provider
-      ? FORKING_PROVIDERS.includes(snapshot.provider)
-      : !snapshot.canonicalTaskAvailable;
-    const forkUnavailable = archiveWait || forkDisabledReason(snapshot);
+    const fork = taskForkAction(snapshot);
     const archiveUnavailable =
       !archiving && snapshot.archiveBlockedByActive ? IDLE_ONLY : "";
     const archiveError = actionErrorMessage(snapshot.archiveState.error);
-    const archiveFailure = snapshot.archiveState
-      .error as TaskResponseError | null;
-    const canForceArchive = Boolean(
-      archiveFailure?.allowedActions?.includes("forceArchive") &&
-        archiveFailure.worktreeId,
-    );
+    const forceTarget = snapshot.archiveState.forceTarget;
     const languageServers = this.languageServers;
     const repository = languageServers.repository;
     const servers = repository?.servers ?? [];
@@ -346,7 +337,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
               }`
       }
       ${
-        forkOffered
+        fork
           ? html`<button
               ${this.hints.button({
                 id: `${threadId}:fork`,
@@ -358,13 +349,13 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
               type="button"
               class="task-detail-action"
               data-task-info-action="fork"
-              ?disabled=${Boolean(forkUnavailable)}
+              ?disabled=${Boolean(fork.disabledReason)}
               @click=${this.requestAction}
             >
               ${actionIcon("Split", this.rowIcons.of("fork"))}
               <span class="task-detail-action-label">Fork task</span>
               <span class="task-detail-action-description">${
-                forkUnavailable ||
+                fork.disabledReason ||
                 "Copies the conversation, not the files, into a new Task."
               }</span>
             </button>`
@@ -397,7 +388,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
         }</span>
       </button>
       ${
-        archiveError || canForceArchive
+        archiveError || forceTarget
           ? html`<div class="task-detail-action-under">
               ${
                 archiveError
@@ -408,7 +399,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   : nothing
               }
               ${
-                canForceArchive
+                forceTarget
                   ? html`<button
                       ${this.hints.button({
                         id: `${threadId}:force-archive`,
@@ -585,9 +576,17 @@ function languageServerSaid({ state, failure }: LanguageServerStatus) {
     : "";
 }
 
-// Why an agent that forks cannot fork the Task now, besides an archive, or
-// nothing.
+// Both the row and the dialog opener use the current Task's eligibility.
+export function taskForkAction(snapshot: TaskInfoActionsSnapshot) {
+  const offered = snapshot.provider
+    ? FORKING_PROVIDERS.includes(snapshot.provider)
+    : !snapshot.canonicalTaskAvailable;
+  if (!offered) return null;
+  return { disabledReason: forkDisabledReason(snapshot) };
+}
+
 function forkDisabledReason(snapshot: TaskInfoActionsSnapshot) {
+  if (snapshot.archiveState.loading) return ARCHIVING;
   if (!snapshot.canonicalTaskAvailable) {
     return "Available once Task details load.";
   }

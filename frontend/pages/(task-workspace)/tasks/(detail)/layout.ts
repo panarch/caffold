@@ -1346,15 +1346,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
     event.stopPropagation();
     if (event.detail?.type === "archive") {
-      void this.taskDetail.value?.archiveSelectedTask();
-    } else if (event.detail?.type === "force-archive") {
-      this.taskDetail.value?.openForceArchiveConfirmation(
-        this.taskSummary.value?.detailsButton(),
+      void this.taskDetail.value?.archiveSelectedTask(
+        event.detail.confirmation,
       );
-    } else if (event.detail?.type === "fork") {
-      this.taskDetail.value?.openForkDialog(
-        this.taskSummary.value?.detailsButton(),
-        this.serverPaths,
+    } else if (event.detail?.type === "fork-failed") {
+      this.taskDetail.value?.reportTaskAbsence(
+        event.detail.taskId,
+        event.detail.error,
       );
     } else if (event.detail?.type === "pin" || event.detail?.type === "unpin") {
       void this.taskDetail.value?.pinSelectedTask(event.detail.type === "pin");

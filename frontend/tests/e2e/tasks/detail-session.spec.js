@@ -18,8 +18,6 @@ import {
   installEventSourceMock,
   isScrolledToBottom,
   mockAgentModels,
-  openTaskWithBootstrap,
-  pasteImage,
   scrollTop,
 } from "../support/task-fixtures.js";
 
@@ -114,6 +112,43 @@ test("takes a Task state change without rebuilding the conversation", { tag: "@s
   ).toHaveAccessibleName("Context usage: 25%");
   await expect(answer).toHaveAttribute("data-identity-marker", "kept");
   expect(detailReads).toBe(readsBeforeState);
+});
+
+test("a later conversation update preserves newer Task settings and workspace access", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const detail = {
+    ...taskDetailFixture(),
+    workspaceAccess: { mode: "readWrite" },
+  };
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, detail);
+  await page.evaluate((message) => {
+    window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
+  }, {
+    threadId: detail.threadId, revision: 12,
+    task: { ...detail.task, title: "Task with read-only access" },
+    workspaceAccess: { mode: "readOnly", ownerTaskId: "owner" },
+    provider: detail.provider, permissionMode: detail.permissionMode,
+  });
+  const title = page.getByRole("heading", { name: "Task with read-only access" });
+  const ownerLink = page.locator("caffold-task-follow-up-composer-dock").getByRole("link", { name: "Open the current Task" });
+  await expect(title).toBeVisible();
+  await expect(ownerLink).toHaveAttribute("href", "/tasks/owner");
+
+  const message = {
+    id: "later-reply", threadId: detail.threadId, type: "assistant_message",
+    payload: { turnId: "turn", itemId: "reply", text: "A later conversation update.", phase: "final" },
+    position: { anchorMs: 100, index: 0 },
+  };
+  await page.evaluate((snapshot) => {
+    window.__caffoldTaskSse.source(snapshot.threadId).emit("task-sync", {
+      threadId: snapshot.threadId, reason: "prompt-reconciliation", revision: snapshot.revision, detail: snapshot,
+    });
+  }, { ...detail, revision: 11, eventRevision: 2, events: [message] });
+
+  await expect(page.getByText("A later conversation update.", { exact: true })).toBeVisible();
+  await expect(title).toBeVisible();
+  await expect(ownerLink).toBeVisible();
 });
 
 test("work details show only direct item times instead of repeating the turn anchor", { tag: "@server-steady" }, async ({
@@ -214,19 +249,34 @@ test("work details show only direct item times instead of repeating the turn anc
   ).toHaveCount(0);
 });
 
-test("active task without a canonical turn offers the composer Stop action", { tag: "@server-steady" }, async ({
+test("a Task working without a turn ID keeps Stop pending through older history and a working update", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
   const detail = taskDetailFixture({ running: true });
   detail.task.latestTurnStatus = null;
   detail.task.activeTurn = null;
+  detail.eventsPage.nextCursor = "earlier";
   let interruptRequests = 0;
+  let releaseInterrupt;
+  const interruptGate = new Promise((resolve) => { releaseInterrupt = resolve; });
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", (route) => {
+  await page.route("**/api/tasks/thread-1?cursor=earlier", (route) =>
+    route.fulfill({ json: {
+      ...taskDetailFixture(), revision: 3,
+      events: [{
+        id: "earlier-answer", threadId: detail.threadId, type: "assistant_message",
+        payload: { turnId: "earlier-turn", text: "Answer from the earlier turn." },
+        position: { anchorMs: 1, index: 0 },
+      }],
+      eventsRange: { from: null, to: { anchorMs: 1, index: 0 } },
+    } }),
+  );
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
     interruptRequests += 1;
+    await interruptGate;
     return route.fulfill({ json: detail });
   });
 
@@ -253,6 +303,28 @@ test("active task without a canonical turn offers the composer Stop action", { t
 
   await stop.click();
   await expect.poll(() => interruptRequests).toBe(1);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  try {
+    await page.getByRole("button", { name: "Load older messages" }).click();
+    await expect(page.getByText("Answer from the earlier turn.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Running task" })).toBeVisible();
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toBeDisabled();
+
+    await page.evaluate((message) => {
+      window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
+    }, {
+      threadId: detail.threadId, revision: detail.revision + 1,
+      task: { ...detail.task, title: "Background work continues" },
+      provider: detail.provider,
+    });
+    await expect(page.getByRole("heading", { name: "Background work continues" })).toBeVisible();
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toBeDisabled();
+  } finally {
+    releaseInterrupt();
+  }
+  await expect(stop).toBeEnabled();
 });
 
 test("keeps the composer Stop action stable while an interrupt request is pending", { tag: "@server-changes" }, async ({
@@ -301,7 +373,23 @@ test("keeps the composer Stop action stable while an interrupt request is pendin
   await expect(primaryAction).toBeEnabled();
 });
 
-test("returns the messages a stop cancelled to the composer ahead of the draft", { tag: "@server-changes" }, async ({
+test("an unreadable Stop response releases the button and shows the request error", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const running = taskDetailFixture({ running: true });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
+  await page.route("**/api/tasks/thread-1/interrupt", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "" }),
+  );
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, running);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  const stop = form.getByRole("button", { name: "Stop current turn", exact: true });
+  await stop.click();
+  await expect(form.locator(".task-composer-interrupt-error")).toHaveText("The server returned no result for the Stop request.");
+  await expect(stop).toBeEnabled();
+});
+
+test("returns cancelled messages ahead of the draft after the stream has already ended the turn", { tag: "@server-changes" }, async ({
   page,
 }) => {
   await installTaskApiFixture(page);
@@ -343,6 +431,12 @@ test("returns the messages a stop cancelled to the composer ahead of the draft",
   await expect.poll(() => interruptRequests).toBe(1);
   await prompt.fill("Continue after the stop");
 
+  await page.evaluate((detail) => {
+    window.__caffoldTaskSse.source(detail.threadId).emit("task-sync", {
+      threadId: detail.threadId, reason: "turn-completed", revision: detail.revision, detail,
+    });
+  }, stoppedDetail);
+  await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
   releaseInterrupt();
 
   // A message's files come back as the words that name them; they are still
@@ -351,6 +445,171 @@ test("returns the messages a stop cancelled to the composer ahead of the draft",
     `Also say pong.\n\n${withPicture}\n\nContinue after the stop`,
   );
   await expect(form.locator(".task-composer-attachment")).toHaveCount(0);
+});
+
+test("an older Stop can return a prompt without settling a newer turn's Stop", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const running = taskDetailFixture({ running: true });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
+  let firstReply;
+  let secondReply;
+  const firstGate = new Promise((resolve) => { firstReply = resolve; });
+  const secondGate = new Promise((resolve) => { secondReply = resolve; });
+  const stopped = taskDetailFixture();
+  let requests = 0;
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await firstGate;
+      return route.fulfill({ json: { ...stopped, revision: 0, cancelledPrompts: [{ prompt: "First turn's message" }] } });
+    }
+    await secondGate;
+    return route.fulfill({ json: { ...stopped, revision: 3, cancelledPrompts: [] } });
+  });
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, running);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  const stop = form.getByRole("button", { name: "Stop current turn", exact: true });
+  await stop.click();
+  await expect.poll(() => requests).toBe(1);
+  await page.evaluate((message) => {
+    window.__caffoldTaskSse.source(message.threadId).emit("task-state", message);
+  }, {
+    threadId: running.threadId, revision: 2, provider: running.provider,
+    task: { ...running.task, title: "Second turn", activeTurn: { id: "two", startedAtMs: 2 } },
+  });
+  await expect(page.getByRole("heading", { name: "Second turn" })).toBeVisible();
+  await stop.click();
+  await expect.poll(() => requests).toBe(2);
+  try {
+    firstReply();
+    await expect(form.getByRole("textbox", { name: "Follow-up prompt" })).toHaveValue("First turn's message");
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toBeDisabled();
+    await expect(page.getByRole("heading", { name: "Second turn" })).toBeVisible();
+  } finally {
+    secondReply();
+  }
+  await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
+});
+
+test("returning to a Task retires the Stop from its earlier visit", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const first = taskDetailFixture({ running: true });
+  const other = taskDetailFixture();
+  other.threadId = "other";
+  other.task = { ...other.task, threadId: "other", id: "other", title: "Other Task" };
+  await page.route("**/api/tasks", (route) =>
+    route.fulfill({ json: activeTaskProjection([first.task, other.task]) }),
+  );
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: first }));
+  await page.route("**/api/tasks/other", (route) => route.fulfill({ json: other }));
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt");
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+    await gate;
+    return route.fulfill({ json: {
+      ...first, revision: first.revision + 1,
+      task: { ...first.task, title: "Answer from previous visit" },
+      cancelledPrompts: [{ prompt: "Earlier visit" }],
+    } });
+  });
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, first);
+  const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
+  await expect(form.getByRole("button", { name: "Stop current turn", exact: true })).toBeEnabled();
+  // Await the completed action before checking that its reply had no effect.
+  const finished = page.locator("caffold-task-detail").evaluate((detail) => detail.interruptSelectedTask());
+  await started;
+  await expect(form).toHaveAttribute("aria-busy", "true");
+  const list = page.locator("caffold-task-navigator");
+  await list.locator('.task-row[data-thread-id="other"]').click();
+  await emitTaskDetailBootstrap(page, other);
+  await expect(page.getByRole("heading", { name: "Other Task" })).toBeVisible();
+  await list.locator('.task-row[data-thread-id="thread-1"]').click();
+  await emitTaskDetailBootstrap(page, first);
+  const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
+  await prompt.fill("Draft on this visit");
+  release();
+  await finished;
+  await expect(prompt).toHaveValue("Draft on this visit");
+  await expect(page.getByRole("heading", { name: "Running task" })).toBeVisible();
+  await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
+});
+
+test("the open Task receives its Stop reply while Review is showing", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const running = taskDetailFixture({ running: true });
+  await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([running.task]) }));
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
+  const stopped = taskDetailFixture();
+  stopped.revision = 2;
+  stopped.task.title = "Stopped in Review";
+  let releaseStop;
+  const gate = new Promise((resolve) => { releaseStop = resolve; });
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+    await gate;
+    return route.fulfill({ json: { ...stopped, cancelledPrompts: [{ prompt: "Try again" }] } });
+  });
+
+  await page.goto("/tasks/thread-1");
+  await emitTaskDetailBootstrap(page, running);
+  const form = page.locator(".task-follow-up-form");
+  const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
+  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt");
+  await form.getByRole("button", { name: "Stop current turn" }).click();
+  await started;
+  await prompt.fill("My draft");
+  const review = page.locator("caffold-task-review");
+  try {
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await expect(review).toBeVisible();
+  } finally {
+    releaseStop();
+  }
+  await expect(page.getByRole("heading", { name: "Stopped in Review" })).toBeVisible();
+  await expect(review).toBeVisible();
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  await expect(prompt).toHaveValue("Try again\n\nMy draft");
+  await expect(form.getByRole("button", { name: "Send prompt" })).toBeEnabled();
+});
+
+test("switching Tasks never publishes the previous Task's provider or access with an empty subject", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const first = taskDetailFixture();
+  first.workspaceAccess = { mode: "readOnly", ownerTaskId: "owner" };
+  const second = taskDetailFixture();
+  second.threadId = "other";
+  second.provider = "claude";
+  second.workspaceAccess = { mode: "readWrite" };
+  second.task = { ...second.task, id: "other", threadId: "other", title: "Next Task" };
+  await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([first.task, second.task]) }));
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: first }));
+  await page.route("**/api/tasks/other", (route) => route.fulfill({ json: second }));
+  await page.goto("/tasks/thread-1");
+  await emitTaskDetailBootstrap(page, first);
+  await expect(page.getByRole("link", { name: "Open the current Task" })).toBeVisible();
+
+  const snapshots = await page.locator("caffold-task-detail").evaluateHandle((host) => {
+    const published = [];
+    host.addEventListener("caffold:task-subject-snapshot", ({ detail }) => {
+      published.push({
+        threadId: detail.task?.threadId,
+        provider: detail.provider,
+        access: detail.workspaceAccess?.mode,
+      });
+    });
+    return published;
+  });
+  await page.locator('caffold-task-navigator .task-row[data-thread-id="other"]').click();
+  await emitTaskDetailBootstrap(page, second);
+  await expect(page.getByRole("heading", { name: "Next Task" })).toBeVisible();
+  const published = await snapshots.jsonValue();
+  expect(published.at(-1)).toEqual({ threadId: "other", provider: "claude", access: "readWrite" });
+  const waiting = published.filter(({ threadId }) => !threadId);
+  expect(waiting).not.toContainEqual(expect.objectContaining({ provider: "codex" }));
+  expect(waiting).not.toContainEqual(expect.objectContaining({ access: "readOnly" }));
 });
 
 test("updates stable detail regions and preserves an active IME composition", { tag: "@server-changes" }, async ({
@@ -400,7 +659,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
   // in: the summary heading, the conversation, the prompt, and two messages.
   const regions = () =>
     elementHandles(tasksPage, [
-      "caffold-task-detail-summary h2",
+      "caffold-task-detail-summary .task-detail-heading > h2",
       ".task-conversation-scroll",
       'caffold-task-detail .task-follow-up-form textarea[name="prompt"]',
       '.task-message[data-event-id="event-live-render-boundary"], .task-assistant-message[data-event-id="event-live-render-boundary"]',
@@ -461,22 +720,9 @@ test("updates stable detail regions and preserves an active IME composition", { 
     });
   }, liveEvent);
   await expect(tasksPage).not.toContainText("Duplicate delta must be ignored");
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detailElement) => {
-        const event = detailElement.events.find(
-          (candidate) => candidate.id === "event-live-render-boundary",
-        );
-        return {
-          summary: event?.summary,
-          text: event?.payload?.text,
-        };
-      }),
-    )
-    .toEqual({
-      summary: "Assistant response",
-      text: "Only the conversation changed.",
-    });
+  await expect(
+    tasksPage.locator('.task-assistant-message[data-event-id="event-live-render-boundary"]'),
+  ).toContainText("Only the conversation changed.");
   expect(
     await page.evaluate(([summaryHeading, conversationScroller, prompt]) => {
       const nodes = window.__detailRegionNodes;
@@ -833,7 +1079,7 @@ test("keeps the managed header and Archive escape hatch when canonical Detail di
     );
   }
   await expect(
-    page.locator("caffold-task-detail-summary h2"),
+    page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("New task");
   await expect(
     page.getByRole("button", { name: "Task details, unavailable" }),
@@ -888,7 +1134,7 @@ test("keeps the managed header and Archive escape hatch when canonical Detail di
     page.locator(".task-detail-error-message"),
   ).toHaveText("Codex app-server is unavailable");
   await expect(
-    page.locator("caffold-task-detail-summary h2"),
+    page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("New task");
   await expect(page.locator(".task-detail")).toHaveCount(1);
   await expect(page.locator(".task-detail")).toBeHidden();
@@ -1317,13 +1563,11 @@ test("preserves stable detail children through another task load failure", { tag
     window.__stableTaskReview = element;
   });
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await page.locator("caffold-task-detail").evaluate((detail) => {
-    detail.shadowRoot.querySelector("caffold-task-conversation").dataset.stableChild =
-      "conversation";
-    const composer = detail.shadowRoot.querySelector("caffold-task-composer");
-    composer.dataset.stableChild = "composer";
-    window.__stableTaskComposer = composer;
+  await tasksPage.locator("caffold-task-conversation").evaluate((element) => {
+    element.dataset.stableChild = "conversation";
   });
+  const retainedComposer = await tasksPage.locator("caffold-task-follow-up-composer-dock caffold-task-composer").elementHandle();
+  await retainedComposer.evaluate((element) => { element.dataset.stableChild = "composer"; });
   const conversation = tasksPage.locator(
     '[data-stable-child="conversation"]',
   );
@@ -1349,17 +1593,7 @@ test("preserves stable detail children through another task load failure", { tag
     "Codex app-server request timed out.",
   );
   await expect(conversation).toHaveCount(1);
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return (
-          detail.followUpComposers?.get("thread-stable-a") ===
-            window.__stableTaskComposer &&
-          !window.__stableTaskComposer.isConnected
-        );
-      }),
-    )
-    .toBe(true);
+  await expect.poll(() => retainedComposer.evaluate((element) => element.isConnected)).toBe(false);
   await expect
     .poll(() =>
       tasksPage.locator("caffold-detail-layout").evaluate((detail) => {
@@ -1398,264 +1632,6 @@ test("preserves stable detail children through another task load failure", { tag
     tasksPage.locator('[data-stable-child="composer"]'),
   ).toHaveCount(1);
 });
-test("keeps one Composer and its image draft per thread with a bounded clean inactive cache", { tag: "@server-steady" }, async ({
-  page,
-}, testInfo) => {
-  await installTaskApiFixture(page);
-  await page.unroute("**/api/tasks");
-
-  const now = Date.now();
-  const threadIds = Array.from(
-    { length: 9 },
-    (_, index) => `thread-composer-cache-${index}`,
-  );
-  const details = new Map(
-    threadIds.map((threadId, index) => {
-      const detail = taskDetailFixture({
-        model: "gpt-test",
-        reasoningEffort: "medium",
-      });
-      detail.threadId = threadId;
-      detail.task = {
-        ...detail.task,
-        id: threadId,
-        threadId,
-        title: `Composer cache task ${index}`,
-        preview: `Composer cache preview ${index}`,
-        createdMs: now + index,
-        updatedMs: now + index,
-        recencyMs: now + index,
-      };
-      return [threadId, detail];
-    }),
-  );
-  let promptRequests = 0;
-
-  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        tasks: threadIds.map((threadId) => details.get(threadId).task),
-        nextCursor: null,
-      },
-    }),
-  );
-  await page.route(
-    /\/api\/tasks\/thread-composer-cache-\d+(?:\?|$)/,
-    (route) => {
-      const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-      return route.fulfill({ json: details.get(threadId) });
-    },
-  );
-  await page.route(
-    /\/api\/tasks\/thread-composer-cache-\d+\/prompts(?:\?|$)/,
-    (route) => {
-      promptRequests += 1;
-      const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
-      return route.fulfill({
-        json: {
-          threadId,
-          turnId: `${threadId}-turn`,
-          userMessageId: `${threadId}-message`,
-          steered: false,
-        },
-      });
-    },
-  );
-
-  await page.goto(`/tasks/${threadIds[0]}?cwd=src`);
-  const tasksPage = page.locator("caffold-tasks-page");
-  await emitTaskDetailBootstrap(page, details.get(threadIds[0]));
-  const prompt = tasksPage.getByRole("textbox", { name: "Follow-up prompt" });
-  await prompt.fill("Keep this thread-specific draft");
-  await pasteImage(prompt, "thread-a-draft.png");
-  const attachment = tasksPage.locator(
-    '.task-follow-up-form .task-composer-attachment[title="thread-a-draft.png"]',
-  );
-  const previewImage = attachment.getByRole("button", {
-    name: "Preview thread-a-draft.png",
-  });
-  const removeImage = attachment.getByRole("button", {
-    name: "Remove thread-a-draft.png",
-  });
-  await expect(attachment).toHaveCount(1);
-  // The thumbnail is drawn once its picture has been read.
-  await expect(attachment.locator("img")).toHaveAttribute("src", /^data:/);
-  const imageDraft = await attachment.evaluate((element) => {
-    const preview = element.querySelector('[data-attachment-action="preview-image"]');
-    return {
-      id: preview?.dataset.attachmentId ?? "",
-      src: preview?.querySelector("img")?.getAttribute("src") ?? "",
-    };
-  });
-  expect(imageDraft.id).not.toBe("");
-  expect(imageDraft.src).toMatch(/^data:image\/png;base64,/);
-  await page.locator("caffold-task-detail").evaluate((detail) => {
-    const composer = detail.followUpComposer();
-    const image = composer.state.attachments[0];
-    composer.dataset.cacheIdentity = "stateful";
-    window.__statefulTaskComposer = composer;
-    window.__statefulTaskImage = image;
-    window.__statefulTaskAttachment = composer.shadowRoot
-      .querySelector("caffold-task-composer-attachments")
-      .shadowRoot.querySelector(".task-composer-attachment");
-  });
-
-  const workspaceNavigation = page.locator("caffold-task-workspace-navigation");
-  await workspaceNavigation
-    .locator('button[data-workspace-mode="settings"]')
-    .click();
-  await expect(page).toHaveURL("/settings");
-  await expect(tasksPage).toBeHidden();
-  const settingsRetention = await page.locator("caffold-task-detail").evaluate((detail, threadId) => {
-    const composer = detail.followUpComposers.get(threadId);
-    return {
-      sameComposer: composer === window.__statefulTaskComposer,
-      sameImage: composer.state.attachments[0] === window.__statefulTaskImage,
-      sameAttachment:
-        composer.shadowRoot
-          .querySelector("caffold-task-composer-attachments")
-          .shadowRoot.querySelector(".task-composer-attachment") ===
-        window.__statefulTaskAttachment,
-      connected: composer.isConnected,
-    };
-  }, threadIds[0]);
-  expect(settingsRetention).toEqual({
-    sameComposer: true,
-    sameImage: true,
-    sameAttachment: true,
-    connected: true,
-  });
-  await workspaceNavigation
-    .locator('button[data-workspace-mode="tasks"]')
-    .click();
-  await expect(tasksPage).toBeVisible();
-  await expect(prompt).toHaveValue("Keep this thread-specific draft");
-  await expect(attachment).toHaveCount(1);
-
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[1]));
-  await page.locator("caffold-task-detail").evaluate((detail, threadId) => {
-    window.__oldestCleanTaskComposer =
-      detail.followUpComposers.get(threadId);
-  }, threadIds[1]);
-  for (const threadId of threadIds.slice(2)) {
-    await openTaskWithBootstrap(tasksPage, details.get(threadId));
-  }
-
-  const cache = await page.locator("caffold-task-detail").evaluate((detail, ids) => {
-    const active = detail.followUpComposer();
-    const stateful = detail.followUpComposers.get(ids[0]);
-    return {
-      keys: [...detail.followUpComposers.keys()],
-      statefulRetained: stateful === window.__statefulTaskComposer,
-      statefulConnected: window.__statefulTaskComposer.isConnected,
-      statefulImageRetained:
-        stateful.state.attachments[0] === window.__statefulTaskImage,
-      oldestCleanRetained: detail.followUpComposers.has(ids[1]),
-      oldestCleanConnected: window.__oldestCleanTaskComposer.isConnected,
-      activeThreadId: active?.dataset.threadId ?? "",
-      activeImageCount: active.state.attachments.length,
-      connectedComposers:
-        detail.shadowRoot.querySelectorAll("caffold-task-composer").length,
-    };
-  }, threadIds);
-  expect(cache.keys).toHaveLength(8);
-  expect(cache.statefulRetained).toBe(true);
-  expect(cache.statefulConnected).toBe(false);
-  expect(cache.statefulImageRetained).toBe(true);
-  expect(cache.oldestCleanRetained).toBe(false);
-  expect(cache.oldestCleanConnected).toBe(false);
-  expect(cache.activeThreadId).toBe(threadIds.at(-1));
-  expect(cache.activeImageCount).toBe(0);
-  expect(cache.connectedComposers).toBe(1);
-  await expect(attachment).toHaveCount(0);
-
-  const staleSubmission = await page.locator("caffold-task-detail").evaluate(
-    async (detail, { staleThreadId, activeThreadId }) => {
-      const composer = window.__statefulTaskComposer;
-      const originalResolve = composer.resolveSubmission.bind(composer);
-      let resolution = null;
-      composer.resolveSubmission = (submissionId, result) => {
-        resolution = result;
-        return originalResolve(submissionId, result);
-      };
-      await detail.sendFollowUpSubmission(composer, {
-        submissionId: "stale-submission",
-        threadId: staleThreadId,
-        prompt: "Do not send this stale prompt",
-        attachments: [window.__statefulTaskImage],
-      });
-      return {
-        selectedThreadId: detail.selectedThreadId,
-        activeThreadId,
-        resolutionStatus: resolution?.status ?? "",
-      };
-    },
-    {
-      staleThreadId: threadIds[0],
-      activeThreadId: threadIds.at(-1),
-    },
-  );
-  expect(staleSubmission).toEqual({
-    selectedThreadId: threadIds.at(-1),
-    activeThreadId: threadIds.at(-1),
-    resolutionStatus: "rejected",
-  });
-  expect(promptRequests).toBe(0);
-  await prompt.fill("Keep this isolated Task B draft");
-
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[2]));
-  await page.locator("caffold-task-detail").evaluate((detail, threadId) => {
-    if (
-      detail.followUpComposer() !== detail.followUpComposers.get(threadId)
-    ) {
-      throw new Error("The activated clean cached Composer was evicted.");
-    }
-  }, threadIds[2]);
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[0]));
-  await expect(
-    tasksPage.locator(
-      'caffold-task-composer[data-cache-identity="stateful"]',
-    ),
-  ).toBeVisible();
-  await expect(prompt).toHaveValue("Keep this thread-specific draft");
-  await expect(attachment).toHaveCount(1);
-  await expect(previewImage).toHaveAttribute("data-attachment-id", imageDraft.id);
-  await expect(attachment.locator("img")).toHaveAttribute("src", imageDraft.src);
-  await expect(removeImage).toBeVisible();
-  const taskRetention = await page.locator("caffold-task-detail").evaluate((detail) => {
-    return {
-      sameComposer: detail.followUpComposer() === window.__statefulTaskComposer,
-      sameImage:
-        detail.followUpComposer().state.attachments[0] ===
-        window.__statefulTaskImage,
-    };
-  });
-  expect(taskRetention).toEqual({ sameComposer: true, sameImage: true });
-
-  const previewDialog = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog > dialog",
-  );
-  await previewImage.click();
-  await expect(previewDialog).toBeVisible();
-  await expect(
-    previewDialog.locator("[data-task-image-preview-name]"),
-  ).toHaveText("thread-a-draft.png");
-  await expect(
-    previewDialog.locator("[data-task-image-preview-image]"),
-  ).toHaveAttribute("src", imageDraft.src);
-  await previewDialog
-    .getByRole("button", { name: "Close image preview" })
-    .click();
-  await expect(previewDialog).not.toBeVisible();
-
-  await removeImage.click();
-  await expect(attachment).toHaveCount(0);
-
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds.at(-1)));
-  await expect(prompt).toHaveValue("Keep this isolated Task B draft");
-  await expect(attachment).toHaveCount(0);
-});
-
 test("keeps prompt, interrupt, and approval request errors with their owning controls", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -1753,9 +1729,7 @@ test("keeps prompt, interrupt, and approval request errors with their owning con
   await expect(interruptError).toHaveText("Interrupt failed by fixture.");
   await expect(approvalError).toHaveText("Approval failed by fixture.");
 
-  const ownedErrors = await page.locator("caffold-task-detail").evaluate((detail, summary) => {
-    const conversation = detail.shadowRoot.querySelector("caffold-task-conversation");
-    const composer = detail.followUpComposer();
+  const ownedErrors = await page.locator("caffold-task-detail").evaluate((detail, [summary, conversation, composer]) => {
     return {
       detailErrorFields: ["error", "interruptError", "approvalErrors"].filter(
         (field) => Object.hasOwn(detail, field),
@@ -1766,7 +1740,10 @@ test("keeps prompt, interrupt, and approval request errors with their owning con
       approval: conversation.shadowRoot.querySelector("caffold-task-approval").errorMessage,
       prompt: composer.context.requestError,
     };
-  }, await page.locator("caffold-task-detail-summary").elementHandle());
+  }, await elementHandles(tasksPage, [
+    "caffold-task-detail-summary", "caffold-task-conversation",
+    "caffold-task-follow-up-composer-dock caffold-task-composer",
+  ]));
   expect(ownedErrors).toEqual({
     detailErrorFields: [],
     summaryOwnsInterruptError: false,
@@ -1834,35 +1811,19 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, initialDetail);
   const tasksPage = page.locator("caffold-tasks-page");
+  const pendingMessage = tasksPage.locator('caffold-task-user-message[data-delivery-state="sending"]');
   const composer = tasksPage.locator(".task-follow-up-form");
   await composer
     .getByRole("textbox", { name: "Follow-up prompt" })
     .fill(promptText);
   await composer.locator(".task-primary-action-button").click();
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return {
-          requests: detail.followUpRequests.size,
-          submissions: detail.followUpComposer().activeSubmissions.size,
-        };
-      }),
-    )
-    .toEqual({ requests: 1, submissions: 1 });
+  await expect(pendingMessage).toHaveCount(1);
+  await expect(composer).toHaveAttribute("aria-busy", "true");
 
-  await page
-    .locator("caffold-task-detail")
-    .evaluate((detail) => detail.loadOlderEvents());
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return {
-          requests: detail.followUpRequests.size,
-          submissions: detail.followUpComposer().activeSubmissions.size,
-        };
-      }),
-    )
-    .toEqual({ requests: 1, submissions: 1 });
+  await tasksPage.getByRole("button", { name: "Load older messages", exact: true }).click();
+  await expect(tasksPage.locator('[data-event-id="event-older-matching-prompt"]')).toBeVisible();
+  await expect(pendingMessage).toHaveCount(1);
+  await expect(composer).toHaveAttribute("aria-busy", "true");
 
   const unavailableDetail = {
     ...initialDetail,
@@ -1911,33 +1872,18 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await expect(
     tasksPage.locator(".task-detail-load-error-inline"),
   ).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return {
-          requests: detail.followUpRequests.size,
-          submissions: detail.followUpComposer().activeSubmissions.size,
-        };
-      }),
-    )
-    .toEqual({ requests: 1, submissions: 1 });
+  await expect(pendingMessage).toHaveCount(1);
+  await expect(composer).toHaveAttribute("aria-busy", "true");
 
   releasePrompt();
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return {
-          requests: detail.followUpRequests.size,
-          submissions: detail.followUpComposer().activeSubmissions.size,
-        };
-      }),
-    )
-    .toEqual({ requests: 0, submissions: 0 });
+  await expect(tasksPage.locator("caffold-task-user-message[data-delivery-state]")).toHaveCount(0);
+  await expect(tasksPage.locator('[data-event-id="event-refresh-canonical-prompt"]')).toBeVisible();
+  await expect(composer).toHaveAttribute("aria-busy", "false");
 });
 
-test("canonical action responses reject foreign tasks and preserve history cursors", { tag: "@server-steady" }, async ({
+test("canonical action responses reject foreign tasks and preserve history cursors", { tag: "@server-changes" }, async ({
   page,
-}, testInfo) => {
+}) => {
   await installTaskApiFixture(page);
   const initialDetail = taskDetailFixture({
     running: true,
@@ -1949,6 +1895,9 @@ test("canonical action responses reject foreign tasks and preserve history curso
 
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: initialDetail }),
+  );
+  await page.route("**/api/tasks/thread-1?*", (route) =>
+    route.fulfill({ json: { ...initialDetail, eventsPage: { nextCursor: null } } }),
   );
   await page.route("**/api/tasks/thread-1/interrupt", (route) => {
     interruptRequests += 1;
@@ -1964,6 +1913,7 @@ test("canonical action responses reject foreign tasks and preserve history curso
             threadId: "foreign-thread",
             title: "Foreign interrupt response",
           },
+          cancelledPrompts: [{ prompt: "Message from the foreign Task" }],
           eventsPage: { nextCursor: null },
           eventsRange: null,
           historyLoading: true,
@@ -1996,6 +1946,8 @@ test("canonical action responses reject foreign tasks and preserve history curso
     tasksPage.getByRole("heading", { name: "Running task" }),
   ).toBeVisible();
 
+  await expect(tasksPage.getByRole("button", { name: "Stop current turn", exact: true })).toBeEnabled();
+  await expect(tasksPage.getByRole("textbox", { name: "Follow-up prompt" })).toHaveValue("");
   await tasksPage
     .getByRole("button", { name: "Stop current turn", exact: true })
     .click();
@@ -2003,20 +1955,13 @@ test("canonical action responses reject foreign tasks and preserve history curso
   await expect(
     tasksPage.getByRole("heading", { name: "Canonical interrupt response" }),
   ).toBeVisible();
-  await expect(tasksPage.locator(".task-load-older")).toHaveCount(1);
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return {
-          threadId: detail.taskDetail?.task?.threadId,
-          nextCursor: detail.eventsPage?.nextCursor,
-        };
-      }),
-    )
-    .toEqual({
-      threadId: "thread-1",
-      nextCursor: "older-action-events",
-    });
+  const historyRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/tasks/thread-1" && url.searchParams.has("cursor");
+  });
+  await tasksPage.getByRole("button", { name: "Load older messages" }).click();
+  const cursor = new URL((await historyRequest).url()).searchParams.get("cursor");
+  expect(cursor).toBe("older-action-events");
 });
 
 test("accepts canonical task detail after stream revisions restart", { tag: "@server-changes" }, async ({ page }) => {
@@ -2250,15 +2195,8 @@ test("reconciles a canonical final answer over a retained transient item after r
   await page.goto(`/tasks/${threadId}?cwd=src`);
   await emitTaskDetailBootstrap(page, initialDetail);
   const tasksPage = page.locator("caffold-tasks-page");
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        return detail.events.find((event) =>
-          event.payload?.itemId === "item_canonical_item_recovery"
-        )?.type;
-      }),
-    )
-    .toBe("assistant_message");
+  const transientStatus = tasksPage.locator(`.task-event-status[data-event-id="${eventId}"]`);
+  await expect(transientStatus).toContainText("Preparing response");
 
   await expect
     .poll(() =>
@@ -2330,35 +2268,16 @@ test("reconciles a canonical final answer over a retained transient item after r
     { registryKey, threadId, canonicalTask, answer: canonicalAnswer },
   );
 
-  await expect
-    .poll(() =>
-      page.locator("caffold-task-detail").evaluate((detail) => {
-        const event = detail.events.find(
-          (candidate) =>
-            candidate.payload?.itemId === "item_canonical_item_recovery",
-        );
-        return {
-          summary: event?.summary,
-          status: event?.payload?.status ?? null,
-          position: event?.position,
-        };
-      }),
-    )
-    .toEqual({
-      summary: "Assistant response",
-      status: null,
-      position: canonicalAnswer.position,
-    });
-
   const finalAnswer = tasksPage.locator(
     `.task-assistant-message[data-event-id="${eventId}"]`,
   );
   await expect(finalAnswer).toContainText(
     "The canonical final answer survived the reconnect.",
   );
-  await expect(
-    tasksPage.locator(`.task-event-status[data-event-id="${eventId}"]`),
-  ).toHaveCount(0);
+  await expect(transientStatus).toHaveCount(0);
+  expect(await finalAnswer.locator("caffold-task-assistant-message").evaluate(
+    (message) => message.event.position,
+  )).toEqual(canonicalAnswer.position);
 });
 
 test("accepts canonical task sync after stream revisions restart", { tag: "@server-changes" }, async ({ page }) => {

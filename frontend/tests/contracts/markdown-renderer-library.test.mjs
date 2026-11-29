@@ -5,7 +5,7 @@ import test from "node:test";
 const frontendUrl = new URL("../../", import.meta.url);
 const MARKDOWN_OWNERS = [
   "components/markdown-preview.ts",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/components/markdown.ts",
+  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.ts",
 ];
 
 function read(path) {

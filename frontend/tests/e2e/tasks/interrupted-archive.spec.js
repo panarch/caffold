@@ -151,6 +151,20 @@ test("an occupied archived path shows the task problem without offering archive"
   await captureReviewScreenshot(page, testInfo, "worktree-path-occupied-light");
 });
 
+test("an Archive refusal replaces the recovery action when the worktree path has become occupied", { tag: "@server-steady" }, async ({ page }) => {
+  await installFixture(page, { theme: "light" });
+  await page.route(archivePath, (route) =>
+    route.fulfill({ status: 409, json: { error: occupied } }),
+  );
+  await page.goto(`/tasks/${threadId}`);
+  await emitDiagnosis(page, diagnosis);
+  const notice = page.locator(taskNotice);
+  await notice.getByRole("button", { name: "Archive task" }).click();
+  await expect(notice).toContainText(occupied.message);
+  await expect(notice.getByRole("button")).toHaveCount(0);
+  await expect(page).toHaveURL(`/tasks/${threadId}`);
+});
+
 async function installFixture(page, { theme, error = diagnosis }) {
   await installBrowserDefaults(page);
   await installEventSourceMock(page, { autoOpen: true });

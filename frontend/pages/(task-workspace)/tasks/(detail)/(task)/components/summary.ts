@@ -46,10 +46,6 @@ export class CaffoldTaskDetailSummary extends CaffoldElement {
     this.info.value?.deactivate();
   }
 
-  detailsButton() {
-    return this.info.value?.detailsButton() ?? null;
-  }
-
   actionHintScope(pull: ActionHintPull = {}) {
     return this.info.value?.actionHintScope(pull) ?? emptyActionHintScope();
   }
@@ -83,7 +79,7 @@ export class CaffoldTaskDetailSummary extends CaffoldElement {
       new CustomEvent<TaskSummaryIntent>("caffold:task-detail-summary-intent", {
         bubbles: true,
         composed: true,
-        detail: { type: event.detail.type },
+        detail: event.detail,
       }),
     );
   }

@@ -699,7 +699,7 @@ test("stands beside Back the way the Task list header spaces its own buttons", {
         titleClearance: title.left - switcher.right,
       };
     },
-    await page.locator("caffold-task-detail-summary h2").elementHandle(),
+    await page.locator("caffold-task-detail-summary .task-detail-heading > h2").elementHandle(),
   );
 
   expect(layout.gap).toBeCloseTo(headerGap, 1);

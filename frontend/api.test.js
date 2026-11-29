@@ -26,6 +26,7 @@ import {
   uploadTaskFile,
 } from "./api.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "./origin-reachability.js";
+import { FakeUploadRequest } from "./tests/support/upload-request.js";
 
 const originalBrowserGlobals = {
   fetch: globalThis.fetch,
@@ -389,44 +390,6 @@ test("keeps external fork preview and creation on their dedicated API boundary",
     },
   ]);
 });
-
-class FakeUploadRequest extends EventTarget {
-  static sent = [];
-
-  constructor() {
-    super();
-    this.upload = new EventTarget();
-    this.headers = {};
-    FakeUploadRequest.sent.push(this);
-  }
-
-  open(method, url) {
-    this.method = method;
-    this.url = url;
-  }
-
-  setRequestHeader(name, value) {
-    this.headers[name] = value;
-  }
-
-  send(body) {
-    this.body = body;
-  }
-
-  abort() {
-    this.dispatchEvent(new Event("abort"));
-  }
-
-  progress(loaded) {
-    this.upload.dispatchEvent(Object.assign(new Event("progress"), { loaded }));
-  }
-
-  respond(status, payload) {
-    this.status = status;
-    this.responseText = JSON.stringify(payload);
-    this.dispatchEvent(new Event("load"));
-  }
-}
 
 function installUploadHarness() {
   FakeUploadRequest.sent = [];

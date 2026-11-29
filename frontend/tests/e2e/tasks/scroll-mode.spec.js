@@ -684,11 +684,10 @@ test("keeps keyboard scrolling on the Conversation native anchor path", { tag: "
   await page.keyboard.press("s");
   await selector.getByLabel(/^[A-Z]+ — Conversation$/).click();
   await page.keyboard.press("k");
+  await expect.poll(() => conversation.evaluate((element) =>
+    element.scrollHeight - element.clientHeight - element.scrollTop,
+  )).toBeGreaterThan(8);
   const beforeUpdate = await conversation.evaluate((element) => element.scrollTop);
-  await expect.poll(() => page.locator("caffold-task-conversation").evaluate(
-    (element, threadId) => element.scrollByThread.get(threadId)?.atBottom,
-    detail.threadId,
-  )).toBe(false);
 
   await page.evaluate(({ threadId, event }) => {
     window.__taskDetailSource.emit("task-event", {
