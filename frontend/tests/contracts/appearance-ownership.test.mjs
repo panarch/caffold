@@ -1272,7 +1272,6 @@ test("task rows use full-width selection and compact repository grouping", () =>
     "pages/(task-workspace)/tasks/components/archived-task-list.css",
   );
   const row = cssBlock(activeRow, "\n.task-row {");
-  const archivedRow = cssBlock(archivedList, "\n.task-archived-row {");
   const focus = cssBlock(activeRow, "\n.task-row:focus-visible,");
   const hover = cssBlock(activeRow, /\n\s*\.task-row:hover \{/);
   const selected = cssBlock(
@@ -1304,18 +1303,6 @@ test("task rows use full-width selection and compact repository grouping", () =>
   );
   assert.match(
     row,
-    /padding-inline-start: var\(--interface-space-8\)/,
-  );
-  assert.match(
-    archivedRow,
-    /width: calc\(100% \+ var\(--task-repository-indent\)\)/,
-  );
-  assert.match(
-    archivedRow,
-    /margin-inline-start: calc\(0rem - var\(--task-repository-indent\)\)/,
-  );
-  assert.match(
-    archivedRow,
     /padding-inline-start: var\(--interface-space-8\)/,
   );
   assert.match(row, /grid-template-columns: minmax\(0, 1fr\) 3rem/);

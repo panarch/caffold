@@ -10,10 +10,6 @@
 }
 
 .task-list-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   padding: 0.25rem 0.75rem 0.4375rem;
   color: var(--muted);
 }
@@ -24,11 +20,6 @@
   font-weight: 700;
   letter-spacing: 0.045em;
   text-transform: uppercase;
-}
-
-.task-list-section-count {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .task-section-message {
@@ -57,7 +48,8 @@
 }
 
 .task-repository-groups {
-  --task-repository-indent: calc(9px + var(--task-list-icon-size));
+  --group-padding: var(--interface-space-5);
+  --group-gap: var(--interface-space-4);
 
   margin: 0;
   padding: 0;
@@ -70,15 +62,11 @@
 
 .task-repository-header {
   display: grid;
-  grid-template-columns:
-    var(--task-list-icon-size)
-    minmax(0, 1fr)
-    max(var(--interface-icon-slot-size), 3ch);
+  grid-template-columns: var(--task-list-icon-size) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.4375rem;
+  gap: var(--group-gap);
   min-height: var(--interface-space-14);
-  padding: 0.1875rem 0.5625rem;
-  border-left: 3px solid transparent;
+  padding-inline: var(--group-padding);
   background: transparent;
   color: var(--muted);
   font-size: var(--task-group-font-size);
@@ -99,28 +87,18 @@
   white-space: nowrap;
 }
 
-.task-repository-count {
-  min-width: 2ch;
-  color: var(--muted);
-  font-size: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.task-repository-group > .task-list {
-  margin-left: var(--task-repository-indent);
-}
-
 .task-archived-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.375rem;
-  width: calc(100% + var(--task-repository-indent));
   min-height: var(--task-list-row-height);
-  margin-inline-start: calc(0rem - var(--task-repository-indent));
-  padding: 0 0.5625rem;
-  padding-inline-start: var(--interface-space-8);
+  padding-inline: calc(
+      var(--group-padding) +
+      var(--task-list-icon-size) +
+      var(--group-gap)
+    )
+    var(--group-padding);
 }
 
 .task-archived-copy {

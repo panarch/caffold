@@ -35,7 +35,7 @@ function archivedTask(threadId, title, conversationAvailable = true) {
   };
 }
 
-async function mockArchivedList(page, tasks) {
+async function mockArchivedList(page, tasks, nextCursor = null) {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       contentType: "application/json",
@@ -45,7 +45,7 @@ async function mockArchivedList(page, tasks) {
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ tasks, nextCursor: null }),
+      body: JSON.stringify({ tasks, nextCursor }),
     }),
   );
 }
@@ -156,6 +156,113 @@ test("confirms permanent deletion and removes the archived row only after succes
       'caffold-task-navigator .task-list-section[data-task-section="archived"]',
     ),
   ).toHaveCount(0);
+});
+
+test("aligns archived group and row actions while long names yield space to the buttons", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  const task = archivedTask("layout", "Long archived task title ".repeat(20));
+  task.repositoryPath = `projects/${"long-repository-name-".repeat(12)}`;
+  await mockArchivedList(page, [task]);
+  await page.goto("/tasks");
+
+  const group = page.locator(".task-repository-group").filter({ has: page.getByRole("button", { name: /Delete loaded archived tasks/ }) });
+  const groupDelete = group.getByRole("button", { name: /Delete loaded archived tasks/ });
+  await expect(groupDelete.locator("svg")).toBeVisible();
+  const groupButton = await groupDelete.boundingBox();
+  const rowButton = await group.getByRole("button", { name: /Delete Long archived task/ }).boundingBox();
+  expect(groupButton.x).toBeCloseTo(rowButton.x, 1);
+  expect(groupButton.width).toEqual(rowButton.width);
+  expect(groupButton.height).toEqual(rowButton.height);
+  const groupLabel = group.locator(".task-repository-label");
+  const title = group.locator(".task-row-title");
+  expect((await title.boundingBox()).x).toBeCloseTo((await groupLabel.boundingBox()).x, 1);
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await groupLabel.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "archived-group-actions");
+});
+
+test("confirms the loaded group once and deletes its snapshot sequentially across a row failure", { tag: "@server-changes" }, async ({ page }) => {
+  const first = archivedTask("first", "First task");
+  const second = archivedTask("second", "Second task");
+  const later = archivedTask("later", "Loaded after confirmation opened");
+  const other = { ...archivedTask("other", "Other group"), repositoryPath: "repos/other" };
+  await mockArchivedList(page, [first, second, other], "more");
+  const nextPage = Promise.withResolvers();
+  await page.route("**/api/tasks/archived?cursor=more", async (route) => {
+    await nextPage.promise;
+    await route.fulfill({ json: { tasks: [later], nextCursor: null } });
+  });
+  const firstResponse = Promise.withResolvers();
+  const deletes = [];
+  await page.route(/\/api\/tasks\/(first|second|later|other)$/, async (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    deletes.push(id);
+    if (deletes.length === 1) {
+      await firstResponse.promise;
+      return route.fulfill({ status: 503, json: { error: { message: "Could not delete the first task." } } });
+    }
+    return route.fulfill({ json: { threadId: id } });
+  });
+
+  await page.goto("/tasks");
+  const groupButton = page.getByRole("button", { name: /Delete loaded archived tasks in .*project$/ });
+  await groupButton.click();
+  const dialog = page.getByRole("dialog", { name: "Permanently delete 2 loaded archived tasks?" });
+  await expect(dialog).toContainText("project");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(deletes).toEqual([]);
+
+  await page.getByRole("button", { name: "Load more archived tasks" }).click();
+  await activateActionHint(page, /Delete loaded archived tasks in .*project$/);
+  await expect(dialog).toBeVisible();
+  nextPage.resolve();
+  const laterRow = page.locator('.task-archived-row[data-thread-id="later"]');
+  await expect(laterRow).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect.poll(() => deletes.slice()).toEqual(["first"]);
+  await expect(groupButton).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Restore Second task" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Delete Second task" })).toBeDisabled();
+  expect(deletes).toEqual(["first"]);
+
+  firstResponse.resolve();
+  await expect(page.locator('.task-archived-row[data-thread-id="second"]')).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Could not delete the first task.");
+  expect(deletes).toEqual(["first", "second"]);
+  await page.getByRole("button", { name: "Retry deleting First task" }).click();
+  await page.getByRole("dialog", { name: "Permanently delete archived task?" })
+    .getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.locator('.task-archived-row[data-thread-id="first"]')).toHaveCount(0);
+  await expect(laterRow).toBeVisible();
+  await expect(page.locator('.task-archived-row[data-thread-id="other"]')).toBeVisible();
+  expect(deletes).toEqual(["first", "second", "first"]);
+});
+
+test("keeps a deleted group out of an archived page already in flight", { tag: "@server-changes" }, async ({ page }) => {
+  const first = archivedTask("first", "First task");
+  const later = archivedTask("later", "Later task");
+  await mockArchivedList(page, [first], "more");
+  const pageStarted = Promise.withResolvers();
+  const pageResponse = Promise.withResolvers();
+  await page.route("**/api/tasks/archived?cursor=more", async (route) => {
+    pageStarted.resolve();
+    await pageResponse.promise;
+    await route.fulfill({ json: { tasks: [first, later], nextCursor: null } });
+  });
+  await page.route("**/api/tasks/first", (route) => route.fulfill({ json: { threadId: "first" } }));
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Load more archived tasks" }).click();
+  await pageStarted.promise;
+  await page.getByRole("button", { name: /Delete loaded archived tasks/ }).click();
+  await page.getByRole("dialog", { name: "Permanently delete 1 loaded archived task?" })
+    .getByRole("button", { name: "Delete permanently" }).click();
+  const archived = page.locator("caffold-archived-task-list");
+  await expect(archived.locator(".task-archived-row")).toHaveCount(0);
+  await expect(archived.getByText("No archived Caffold tasks.")).toHaveCount(0);
+  await expect(archived.getByRole("button", { name: /Loading more/ })).toBeVisible();
+  pageResponse.resolve();
+  await expect(archived.locator(".task-row-title")).toHaveText(["Later task"]);
 });
 
 test("activates Archived retry, paging, restore, and Task-list scrolling through the workspace", { tag: "@all-viewports" }, async ({

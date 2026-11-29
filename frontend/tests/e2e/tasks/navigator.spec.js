@@ -295,7 +295,7 @@ test("shows active Tasks first and appends a settled Archived section without re
     '.task-list-section[data-task-section="archived"]',
   );
   await expect(archivedSection).toBeVisible();
-  await expect(archivedSection.locator(".task-list-section-count")).toHaveText("1");
+  await expect(archivedSection.locator(".task-archived-row")).toHaveCount(1);
   await expect(archivedSection).toContainText("Archived after active");
   expect(await activeRow.evaluate((row) =>
     row === window.__initialActiveRow &&
@@ -2637,7 +2637,6 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   await expect(archivedGroup.locator(".task-archived-row").first()).toBeVisible();
   const archivedTreeLayout = await archivedGroup
     .evaluate((group) => {
-      const icon = group.querySelector(".task-repository-icon");
       const row = group.querySelector(".task-archived-row");
       const title = group.querySelector(".task-row-title");
       const restoreButton = group.querySelector(
@@ -2661,10 +2660,6 @@ test("archives and restores an idle Caffold task through the grouped Archived se
             (rowBounds.top + rowBounds.height / 2),
         ),
         titleFontSize: Number.parseFloat(getComputedStyle(title).fontSize),
-        titleInset:
-          titleBounds.left - group.getBoundingClientRect().left,
-        titleOffsetFromIcon:
-          titleBounds.left - icon.getBoundingClientRect().left,
       };
     });
   const expectedArchivedRowHeight = expectedTaskRowHeight(
@@ -2682,12 +2677,6 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   );
   expect(archivedTreeLayout.restoreCenterDelta).toBeLessThanOrEqual(0.5);
   expect(archivedTreeLayout.titleCenterDelta).toBeLessThanOrEqual(0.5);
-  expect(archivedTreeLayout.titleInset).toBeCloseTo(
-    archivedTreeLayout.rootFontSize,
-    1,
-  );
-  expect(archivedTreeLayout.titleOffsetFromIcon).toBeGreaterThan(0);
-  expect(archivedTreeLayout.titleOffsetFromIcon).toBeLessThanOrEqual(5);
   await captureReviewScreenshot(page, testInfo, "tasks-archived-section");
   const restoreButton = archivedSection.getByRole("button", {
     name: "Restore Archive round trip",
@@ -4176,7 +4165,7 @@ test("brings the Archived section in once the first Task archived elsewhere is r
   await expect(
     archivedSection.locator(`.task-archived-row[data-thread-id="${archived.threadId}"]`),
   ).toBeVisible();
-  await expect(archivedSection.locator(".task-list-section-count")).toHaveText("1");
+  await expect(archivedSection.locator(".task-archived-row")).toHaveCount(1);
 });
 
 test("patches Task rows in place without reordering and preserves a running spinner", { tag: "@server-changes" }, async ({
