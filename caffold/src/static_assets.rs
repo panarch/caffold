@@ -1781,6 +1781,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/finished-runs.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2965,6 +2977,7 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css",
@@ -3794,6 +3807,10 @@ mod tests {
             (
                 "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.js",
                 b"caffold-task-run-group".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.js",
+                b"caffold-task-thinking".as_slice(),
             ),
             (
                 "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.js",

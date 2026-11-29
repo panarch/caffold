@@ -141,7 +141,7 @@ test("merges its own actions with older history's and each part's while it shows
     parts: {
       "message:prompt-a": part("prompt-preview"),
       "attachments:picture-a": part("generated-preview"),
-      "thinking:thinking-a": part("thinking-copy"),
+      "thinking:thinking-a": part("thinking-toggle"),
       "command:command-a": part("command-output"),
       "tool-call:tool-a": part("tool-details"),
       "run-group:group-a": part("group-toggle"),
@@ -163,7 +163,7 @@ test("merges its own actions with older history's and each part's while it shows
       "older-page",
       "prompt-preview",
       "generated-preview",
-      "thinking-copy",
+      "thinking-toggle",
       "command-output",
       "tool-details",
       "group-toggle",

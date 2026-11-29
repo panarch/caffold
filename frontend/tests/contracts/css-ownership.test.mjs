@@ -130,6 +130,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css", "caffold-task-assistant-message-suggested-prompts"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.css", "caffold-task-changed-files"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css", "caffold-task-run-group"],
+  ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.css", "caffold-task-thinking"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.css", "caffold-task-command"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css", "caffold-task-tool-call"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css", "caffold-task-markdown"],

@@ -9,14 +9,12 @@
   );
 }
 
-.task-thinking-content,
 .task-file-change p {
   font-size: var(--conversation-font-size);
   line-height: var(--conversation-line-height);
 }
 
 .task-message > .task-message-header,
-.task-thinking summary,
 .task-tool-card header,
 .task-file-change header {
   font-size: var(--interface-meta-font-size);
@@ -24,7 +22,6 @@
 }
 
 .task-message > .task-message-header,
-.task-thinking summary,
 .task-tool-card header,
 .task-file-change header,
 .task-file-change p {
@@ -172,7 +169,6 @@
 }
 
 .task-turn-work,
-.task-thinking details,
 .task-command,
 .task-run-group,
 .task-tool-call,
@@ -203,7 +199,6 @@
   width: min(100%, 700px);
 }
 
-.task-thinking details,
 .task-tool-card,
 .task-file-change article {
   border: 1px solid var(--border);
@@ -211,11 +206,6 @@
   background: var(--surface-subtle);
 }
 
-.task-thinking[data-thinking-state="complete"] details:not([open]) {
-  background: var(--surface);
-}
-
-.task-thinking summary,
 .task-tool-card header,
 .task-file-change header {
   display: flex;
@@ -225,51 +215,15 @@
   min-height: var(--interface-control-size);
   padding: 0.4375rem 0.6875rem;
   border-bottom: 1px solid var(--border-subtle);
-  cursor: pointer;
-}
-
-.task-thinking details:not([open]) > summary {
-  border-bottom: 0;
-}
-
-.task-thinking summary::marker {
-  color: var(--muted);
-}
-
-.task-thinking-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
-  min-width: 0;
-}
-
-.task-thinking-disclosure-chevron {
-  display: inline-block;
-  width: 0.375rem;
-  height: 0.375rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  flex: 0 0 0.375rem;
-  transform: rotate(-45deg);
-}
-
-.task-thinking details[open] .task-thinking-disclosure-chevron {
-  transform: rotate(45deg);
-}
-
-.task-tool-card header,
-.task-file-change header {
   cursor: default;
 }
 
-.task-thinking summary time,
 .task-tool-card header time,
 .task-file-change header time {
   margin-left: auto;
   font-size: var(--interface-meta-font-size);
 }
 
-.task-thinking-content,
 .task-tool-card pre {
   overflow-x: auto;
   padding: 0.625rem;

@@ -672,7 +672,7 @@ its folder rows.
 Work Details declares its root summary,
 Run Group declares its summary,
 active Command declares its summary while terminal Command keeps View output,
-Conversation declares only the exact Thinking summaries it rendered, Git Log
+Thinking declares its own summary, Git Log
 declares its commit-body toggle, and GitHub Markdown declares the `summary` of
 each `details` in the GitHub content it renders. Target identity stays stable
 across open state while the accessible Hint label changes between Expand and
@@ -737,10 +737,10 @@ or terminal View output from the same provider, Tool Call declares its View
 details, Assistant Message Copy declares
 its one button, Suggested Prompts declares one action per request that can be
 chosen, Message Attachments declares one Preview per picture it can
-open, Code Block declares Wrap, Copy, and Preview, and Conversation
-merges those public scopes through its retained Assistant Message, User
-Message, Message Attachments, Markdown, Run Group, Tool Call, and Work
-Details children. Reusable
+open, and Code Block declares Wrap, Copy, and Preview. Thinking includes
+its Markdown links while its summary is open. Conversation merges the
+scopes of its retained rows, including Thinking, Assistant Message, User
+Message, Message Attachments, Run Group, Tool Call, and Work Details. Reusable
 controls such as the segmented
 control, file tree, pagination, file navigator, and file viewer expose public
 scope providers; their screen owner supplies the semantic action and scope
@@ -1424,8 +1424,9 @@ above the follow-up Composer dock. It supplies
 the Current Plan strip to the dock, appends a suggested prompt to the active
 input, and asks the transcript to reconcile its scroll when the input grows.
 It combines their keyboard actions and directs each prompt result back to the
-input that submitted it. Task Detail owns the request. Conversation owns
-transcript rendering and disclosure. Its private `conversation/reading-position`
+input that submitted it. Task Detail owns the request. Conversation places
+the transcript entries and remembers each Task's Thinking disclosure choices
+by entry. Its private `conversation/reading-position`
 module remembers each Task's visible event and its offset, or follows the
 bottom. While Markdown finishes rendering it can hold that event through
 successive changes in height. Scrolling to another message replaces that
@@ -1490,10 +1491,9 @@ and their Action Hints. Task Detail handles their intents to archive, open
 Section folder recovery, open the deletion dialog, or retry the read.
 
 Conversation owns the inline retry for a refresh failure while the selected
-Task is still readable, and its exact rendered Thinking disclosure controls.
-The inline retry uses Conversation's coarse owner; each Thinking
-disclosure uses the exact retained timeline entry that contains it. A custom
-child owns its own controls: Approval owns its offered decisions, Command owns
+Task is still readable. Each Thinking row owns its native summary, its Hint,
+and the Markdown beneath it. It reports the summary's position so the transcript
+can keep it in place when toggled. Approval owns its offered decisions, Command owns
 its active disclosure or terminal View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
@@ -1555,7 +1555,7 @@ state, time, and uploading file lines, and mounts Message Attachments for the
 pictures; a generated picture's entry mounts the same list directly.
 Conversation retains a prompt's entry by identity, so a delivery change or an
 upload's progress patches the message already on screen.
-Assistant Message, User Message, Markdown, Run Group, and Work Details
+Assistant Message, User Message, Thinking, Markdown, Run Group, and Work Details
 merge only the direct retained children they mount. A stream patch can
 therefore retire only the replaced
 entry, approval card, or child owner while unaffected sibling, App Shell, and
@@ -2771,17 +2771,23 @@ frontend/
 |               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts
-|               |       |-- conversation.ts
-|               |       |-- conversation/components/
-|               |       |   |-- command-dialog.ts
-|               |       |   |-- tool-call-dialog.ts
-|               |       |   |-- markdown-preview-dialog.ts
-|               |       |   |-- mermaid-preview-dialog.ts
-|               |       |   `-- code-block.ts
-|               |       |-- current-plan.ts
-|               |       `-- current-plan/
-|               |           |-- model.ts
-|               |           `-- components/document-dialog.ts
+|               |       |-- conversation-pane.ts
+|               |       `-- conversation-pane/components/
+|               |           |-- conversation.ts
+|               |           |-- conversation/reading-position.ts
+|               |           |-- conversation/components/
+|               |           |   |-- thinking.ts
+|               |           |   |-- markdown.ts
+|               |           |   |-- command-dialog.ts
+|               |           |   |-- tool-call-dialog.ts
+|               |           |   |-- markdown-preview-dialog.ts
+|               |           |   |-- mermaid-preview-dialog.ts
+|               |           |   `-- code-block.ts
+|               |           |-- follow-up-composer-dock.ts
+|               |           |-- current-plan.ts
+|               |           `-- current-plan/
+|               |               |-- model.ts
+|               |               `-- components/document-dialog.ts
 |               |-- (section)/
 |               |   |-- layout.ts
 |               |   `-- components/

@@ -43,12 +43,11 @@ import {
 } from "./conversation/components/command.js";
 import "./conversation/components/command-dialog.js";
 import type { CaffoldTaskCommandDialog } from "./conversation/components/command-dialog.js";
+import type { MarkdownRenderedDetail } from "./conversation/components/markdown.js";
 import {
   CaffoldTaskRunGroup,
   type RunGroupDisclosureIntentDetail,
 } from "./conversation/components/run-group.js";
-import "./conversation/components/markdown.js";
-import type { MarkdownRenderedDetail } from "./conversation/components/markdown.js";
 import "./conversation/components/markdown-preview-dialog.js";
 import type { CaffoldTaskMarkdownPreviewDialog } from "./conversation/components/markdown-preview-dialog.js";
 import "./conversation/components/mermaid-preview-dialog.js";
@@ -59,6 +58,10 @@ import type {
   CaffoldTaskOlderHistory,
   OlderHistoryIntentDetail,
 } from "./conversation/components/older-history.js";
+import {
+  CaffoldTaskThinking,
+  type ThinkingDisclosureIntentDetail,
+} from "./conversation/components/thinking.js";
 import {
   CaffoldTaskToolCall,
   type ToolCallIntentDetail,
@@ -77,7 +80,6 @@ import {
 import {
   type ConversationEntry,
   conversationEntries,
-  type ThinkingEntry,
 } from "./conversation/entries.js";
 import {
   ConversationReadingPosition,
@@ -115,7 +117,7 @@ export type ConversationIntent =
 // owner opens or closes it after the click; the conversation then moves so the
 // summary stays under the pointer.
 type DisclosureTarget = { open: boolean } & (
-  | { owner: "conversation"; key: string }
+  | { owner: "thinking"; row: DrawnRef<Element> }
   | { owner: "work-details"; identity: string; key: string }
   | { owner: "command"; commandKey: string }
   | { owner: "run-group"; identity: string }
@@ -135,6 +137,7 @@ const CONVERSATION_COMPONENTS = [
   "caffold-task-code-block",
   "caffold-task-message-attachments",
   "caffold-task-older-history",
+  "caffold-task-thinking",
   "caffold-task-tool-call",
   "caffold-task-user-message",
   "caffold-task-work-details",
@@ -173,7 +176,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
   };
   active = true;
   // Which Thinking disclosures each Task's reader left open or closed.
-  private disclosureByThread = new Map<string, Map<string, boolean>>();
+  private readonly thinkingChoices = new Map<string, Map<string, boolean>>();
   // How far a message's files have gone up. It is kept here to hand to a
   // message drawn anew, as when its Task is opened again mid-upload.
   private uploadProgressByEvent = new Map<string, UploadProgress>();
@@ -360,6 +363,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
         @caffold:task-tool-call-intent=${this.openToolCallDetails}
         @caffold:task-markdown-preview-intent=${this.previewMarkdown}
         @caffold:task-mermaid-preview-intent=${this.previewMermaid}
+        @caffold:task-thinking-disclosure-intent=${this.rememberThinking}
         @caffold:task-command-disclosure-intent=${this.holdCommandAnchor}
         @caffold:task-run-group-disclosure-intent=${this.holdGroupAnchor}
         @caffold:task-work-details-disclosure-intent=${this.holdWorkAnchor}
@@ -622,55 +626,15 @@ export class CaffoldTaskConversation extends CaffoldElement {
         </li>`;
       case "thinking":
         return html`<li
-          ${drawn(this.parts.of(`entry:${entry.identity}`))}
           class="task-event task-thinking"
           data-conversation-entry-key=${entry.identity}
           data-event-type=${entry.eventType}
-          data-thinking-state=${entry.state}
         >
-          <details
-            ?open=${this.thinkingOpen(entry)}
-            data-disclosure-key=${entry.disclosureKey || nothing}
-            @toggle=${this.followThinking}
-          >
-            <summary
-              ${this.hints.disclosure({
-                id: `thinking:${encodeURIComponent(
-                  entry.identity,
-                )}:${encodeURIComponent(entry.disclosureKey)}`,
-                label: `${
-                  this.thinkingOpen(entry) ? "Collapse" : "Expand"
-                } Thinking`,
-                action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
-                anchor: () =>
-                  this.parts.get(`thinking-chevron:${entry.identity}`) as
-                    | HTMLElement
-                    | undefined,
-                owner: () => this.parts.get(`entry:${entry.identity}`),
-                clipRoots: () => [this.list.value],
-                when: entry.disclosureKey.startsWith("thinking:"),
-              })}
-              @click=${this.toggleThinking}
-            >
-              <span class="task-thinking-label">
-                <span>Thinking</span>
-                <span
-                  ${drawn(this.parts.of(`thinking-chevron:${entry.identity}`))}
-                  class="task-thinking-disclosure-chevron"
-                  aria-hidden="true"
-                ></span>
-              </span>
-              ${observedTime(entry.time)}
-            </summary>
-            <div class="task-thinking-content">
-              <caffold-task-markdown
-                ${drawn(this.parts.of(`thinking:${entry.identity}`))}
-                thread-id=${entry.threadId || nothing}
-                .fileLinks=${entry.fileLinks}
-                .markdown=${entry.text}
-              ></caffold-task-markdown>
-            </div>
-          </details>
+          <caffold-task-thinking
+            ${drawn(this.parts.of(`thinking:${entry.identity}`))}
+            .entry=${entry}
+            .chosenOpen=${this.thinkingChoices.get(threadId)?.get(entry.disclosureKey)}
+          ></caffold-task-thinking>
         </li>`;
       case "tool":
         return html`<li
@@ -837,45 +801,28 @@ export class CaffoldTaskConversation extends CaffoldElement {
       : [];
   }
 
-  private thinkingOpen(entry: ThinkingEntry) {
-    return (
-      this.disclosureByThread
-        .get(this.snapshot.threadId)
-        ?.get(entry.disclosureKey) ?? entry.state === "active"
-    );
-  }
-
-  // A Thinking disclosure has opened or closed, so its Action Hint says the
-  // other.
-  private followThinking() {
-    this.requestUpdate();
-  }
-
-  // The summary toggles the native disclosure; drawing again keeps what the
-  // person chose.
-  private toggleThinking(event: Event) {
-    const summary = event.currentTarget;
-    if (!(summary instanceof Element)) {
-      return;
-    }
-    const disclosure = summary.parentElement;
+  private rememberThinking(event: CustomEvent<ThinkingDisclosureIntentDetail>) {
+    const owner = event.composedPath()[0];
+    if (!(owner instanceof CaffoldTaskThinking)) return;
+    const entry = owner.entry;
     const threadId = this.snapshot.threadId;
-    const key = (disclosure?.dataset.disclosureKey ?? "").trim();
-    if (!(disclosure instanceof HTMLDetailsElement) || !key || !threadId) {
-      return;
-    }
-    const open = !disclosure.open;
+    if (!threadId || !entry?.disclosureKey) return;
+    const row = this.parts.of(`thinking:${entry.identity}`);
+    if (row.value !== owner) return;
+    event.stopPropagation();
+
+    const { open } = event.detail;
     this.holdDisclosureAnchor(
-      { owner: "conversation", key, open },
-      summary.getBoundingClientRect().top,
-      summary,
+      { owner: "thinking", row, open },
+      owner.disclosureAnchorTop(),
+      owner,
     );
-    let state = this.disclosureByThread.get(threadId);
-    if (!state) {
-      state = new Map();
-      this.disclosureByThread.set(threadId, state);
+    let choices = this.thinkingChoices.get(threadId);
+    if (!choices) {
+      choices = new Map();
+      this.thinkingChoices.set(threadId, choices);
     }
-    state.set(key, open);
+    choices.set(entry.disclosureKey, open);
   }
 
   private retryDetail(event: Event) {
@@ -1169,18 +1116,9 @@ function disclosureState(scroller: HTMLElement, pending: DisclosureTarget) {
       ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
       : null;
   }
-  const disclosure = [
-    ...scroller.querySelectorAll<HTMLDetailsElement>(
-      "details[data-disclosure-key]",
-    ),
-  ].find((entry) => entry.dataset.disclosureKey === pending.key);
-  return disclosure
-    ? {
-        open: disclosure.open,
-        top:
-          disclosure.querySelector(":scope > summary")?.getBoundingClientRect()
-            .top ?? null,
-      }
+  const owner = pending.row.value;
+  return owner instanceof CaffoldTaskThinking
+    ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
     : null;
 }
 
