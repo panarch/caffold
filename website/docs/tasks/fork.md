@@ -24,7 +24,7 @@ The second line of the dialog says what the new Task will not have; see
 
 ## Fork a conversation from outside Caffold
 
-1. Select a Section to open it.
+1. Choose **New Task** (+) on a Section to open it.
 2. Under **Existing conversations**, choose **Fork conversation**.
 3. Select the source agent. Enter its Thread ID (Codex) or Session ID
    (Claude, Grok, or GitHub Copilot). Codex also accepts a `codex://threads/…` link.

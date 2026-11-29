@@ -1,0 +1,36 @@
+/* The mark of a Task that finished unseen: a dot in an icon slot that blinks
+   for attention, at the phase `--task-unseen-attention-delay` gives it. */
+:scope {
+  display: inline-grid;
+  width: var(--interface-icon-slot-size);
+  height: var(--interface-icon-slot-size);
+  place-items: center;
+}
+
+:scope::before {
+  width: var(--interface-space-5);
+  height: var(--interface-space-5);
+  border-radius: 50%;
+  background: var(--success);
+  content: "";
+  animation: task-unseen-complete-blink 2.4s ease-in-out infinite;
+  animation-delay: var(--task-unseen-attention-delay, 0ms);
+}
+
+@keyframes task-unseen-complete-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :scope::before {
+    animation: none;
+    opacity: 1;
+  }
+}

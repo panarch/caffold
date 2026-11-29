@@ -819,7 +819,11 @@ test("active and archived Task lists own distinct state and lifecycle boundaries
     navigator,
     /task-reorder-handle|section-reorder-handle/,
   );
-  assert.match(activeRowStyles, /\.task-unseen-complete/);
+  for (const owner of [activeRow, section]) {
+    assert.match(owner, /scopedStyle\(unseenComplete, "\.task-unseen-complete"\)/);
+    assert.match(owner, /unseenCompleteMark\(/);
+  }
+  assert.doesNotMatch(activeRowStyles, /\.task-unseen-complete/);
   assert.match(sectionStyles, /\.task-repository-header|task-repository-select/);
   assert.doesNotMatch(activeStyles, /\.task-row(?:\s|\{|:)/);
   assert.doesNotMatch(
@@ -960,17 +964,14 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   );
   assert.match(
     sectionStyles,
-    /^:host\(\[data-reorder-mode="tasks"\]\) \.task-repository-count,[\s\S]*?transition-duration: 0ms/m,
+    /^:host\(\[data-reorder-mode="sections"\]\) > \.task-list,\n:host\(\[data-folded\]\) > \.task-list \{\n {2}display: none;/m,
   );
   assert.match(sectionStyles, /translateY\(-8px\)/);
   assert.match(
     sectionStyles,
     /^button\.task-repository-select \{[\s\S]*?position: absolute[\s\S]*?inset: 0/m,
   );
-  assert.match(
-    sectionStyles,
-    /^\.task-repository-count \{[\s\S]*?@starting-style/m,
-  );
+  assert.doesNotMatch(sectionStyles, /task-repository-count/);
   assert.match(section, /inlineIcon\(\s*"Grip",\s*"Reorder Section"/);
   assert.match(section, /const POINTER_DRAG_THRESHOLD_PX = 5/);
   assert.match(section, /event\.isPrimary === false/);
@@ -981,7 +982,9 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.match(section, /event\.key === "ArrowUp"/);
   assert.match(section, /event\.key === "ArrowDown"/);
   assert.match(section, /const group = section\.recovery \|\| section\.pinned;/);
-  assert.match(section, /!group && reorderMode === "none"/);
+  // Only a Section opens, and only outside reordering, which clears the marks.
+  assert.match(section, /const open = group\s*\?\s*nothing/);
+  assert.match(section, /const marks =\s*reorderMode === "none"/);
   assert.doesNotMatch(activeStyles, /section-reorder-handle|task-repository-count/);
   assert.match(rowStyles, /min-height: var\(--task-list-row-height\)/);
   assert.match(rowStyles, /@media \(prefers-reduced-motion: reduce\)/);

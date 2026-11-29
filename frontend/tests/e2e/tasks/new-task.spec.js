@@ -1012,7 +1012,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
 
   const navigator = page.locator("caffold-task-navigator");
   await navigator.getByRole("button", { name: "Task list actions" }).click();
-  await navigator.getByRole("button", { name: "New Task" }).click();
+  await navigator.getByRole("button", { name: "New Task", exact: true }).click();
   const newTaskForm = tasksPage.locator(".task-new-form");
   const prompt = newTaskForm.locator('textarea[name="prompt"]');
   await expect(prompt).toBeVisible();

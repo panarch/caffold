@@ -184,28 +184,6 @@ button.task-row {
   justify-self: center;
 }
 
-caffold-task-status-chip {
-  --task-status-chip-warning-background: var(--warning-chip-bg);
-  --task-status-chip-danger-background: var(--danger-chip-bg);
-}
-
-.task-unseen-complete {
-  display: inline-grid;
-  width: var(--interface-icon-slot-size);
-  height: var(--interface-icon-slot-size);
-  place-items: center;
-}
-
-.task-unseen-complete::before {
-  width: var(--interface-space-5);
-  height: var(--interface-space-5);
-  border-radius: 50%;
-  background: var(--success);
-  content: "";
-  animation: task-unseen-complete-blink 2.4s ease-in-out infinite;
-  animation-delay: var(--task-unseen-attention-delay, 0ms);
-}
-
 .task-row-time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -226,25 +204,9 @@ caffold-task-status-chip {
   height: var(--task-list-icon-size);
 }
 
-@keyframes task-unseen-complete-blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .task-row-indicators:not(.task-row-reorder-slot),
   .task-reorder-handle-icon {
     transition: none;
-  }
-
-  .task-unseen-complete::before {
-    animation: none;
-    opacity: 1;
   }
 }

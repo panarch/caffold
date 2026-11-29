@@ -14,10 +14,13 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import "#tasks/components/task-status-chip.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { taskStatusView, taskThreadStatusType } from "#tasks/runtime-state.js";
 import { formatRelativeAgePresentation } from "#tasks/task-format.js";
 import { type ListedTask, taskThreadId } from "#tasks/task-list-model.js";
+import { unseenCompleteMark } from "../unseen-complete.js";
 
+import unseenComplete from "../component-styles/unseen-complete.css.js";
 import styles from "./row.css.js";
 
 export const ACTIVE_TASK_ROW_INTENT_EVENT = "caffold:active-task-row-intent";
@@ -45,8 +48,6 @@ export type TaskRowIntent =
   | { type: "drag-cancel"; threadId: string };
 
 const POINTER_DRAG_THRESHOLD_PX = 5;
-const UNSEEN_ATTENTION_PHASE_COUNT = 8;
-const UNSEEN_ATTENTION_PHASE_INTERVAL_MS = 300;
 
 interface PointerGesture {
   pointerId: number;
@@ -66,7 +67,10 @@ interface PointerGesture {
  */
 @customElement("caffold-active-task-row")
 export class CaffoldActiveTaskRow extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(unseenComplete, ".task-unseen-complete"),
+    styles,
+  ];
 
   private snapshot: TaskRowSnapshot = {
     task: null,
@@ -240,13 +244,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       >`;
     }
     if (task.unseen && threadId !== this.snapshot.selectedThreadId) {
-      const attentionDelayMs = unseenAttentionDelayMs(threadId);
-      return html`<span
-        class="task-row-meta task-unseen-complete"
-        title="Completed - not viewed"
-        aria-label="Completed - not viewed"
-        style="--task-unseen-attention-delay: ${attentionDelayMs}ms"
-      ></span>`;
+      return unseenCompleteMark(threadId, "task-row-meta");
     }
     if (taskStatusView(task)) {
       return html`<caffold-task-status-chip
@@ -413,16 +411,6 @@ function recoveryCopy(task: ActiveTaskRecovery) {
       sectionPlacementPending: "Section placement pending",
     }[task.recovery.reason] ?? "Recovery required"
   );
-}
-
-// Unseen rows blink out of step, each at a phase its thread id picks.
-function unseenAttentionDelayMs(threadId: string) {
-  let checksum = 0;
-  for (const [index, character] of [...threadId].entries()) {
-    checksum += (character.codePointAt(0) ?? 0) * (index + 1);
-  }
-  const phase = checksum % UNSEEN_ATTENTION_PHASE_COUNT;
-  return 0 - phase * UNSEEN_ATTENTION_PHASE_INTERVAL_MS;
 }
 
 declare global {

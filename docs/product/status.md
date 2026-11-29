@@ -59,7 +59,8 @@ boundaries.
 - separate Codex, Claude, Grok, Antigravity, and GitHub Copilot Settings diagnostics, including Claude
   account, plan usage, and runner state, and the Grok executable, leader,
   connection, account, and plan usage, as each CLI reports them;
-- selectable managed Sections with fixed-directory Task creation;
+- managed Sections with fixed-directory Task creation, which fold in the Task
+  list like the Pinned group;
 - pinned Tasks, kept above every Section in the Task list and first in the
   Task Switcher;
 - shared integrated Working Tree/Branch, file/source, Git Compare/Log, and

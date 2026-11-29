@@ -39,7 +39,7 @@ function snapshot(overrides = {}) {
   };
 }
 
-test("merges its header's actions with its rows' unless Sections reorder", () => {
+test("merges its header's actions with its rows' unless Sections reorder or it is folded", () => {
   const pulls = [];
   const scope = (name) => (pull) => {
     pulls.push([name, pull]);
@@ -70,28 +70,74 @@ test("merges its header's actions with its rows' unless Sections reorder", () =>
     section.actionHintScope(pull).targets.map(({ id }) => id),
     ["header"],
   );
+
+  section.snapshot = snapshot();
+  section.folded = true;
+  assert.deepEqual(
+    section.actionHintScope(pull).targets.map(({ id }) => id),
+    ["header"],
+  );
 });
 
-test("draws a header that opens the Section, counts its Tasks, and holds its handle", () => {
+test("draws a header that folds the Section, a New Task button that opens it and shows it open, and its handle", () => {
   const open = html(sectionHost({
     snapshot: snapshot({ selectedSectionId: "section-a" }),
   }));
-  assert.match(open, /^<div class="task-repository-header"><button type="button" class="task-repository-select" title="\/repo\/alpha" data-section-id="section-a" aria-current="page" data-active-task-section-action="open-section"/);
-  assert.match(open, /<span class="task-repository-label">alpha<\/span><\/button><span class="task-repository-count">2<\/span><button type="button" class="section-reorder-handle" data-section-id="section-a" aria-label="Reorder alpha"/);
+  assert.match(open, /^<div class="task-repository-header"><button type="button" class="task-repository-select" title="\/repo\/alpha" data-section-id="section-a" aria-expanded="true" data-active-task-section-action="toggle-section" \?disabled="false" @click="">/);
+  assert.match(open, /<span class="task-repository-title"><span class="task-repository-label">alpha<\/span>/);
+  assert.match(open, /<\/button><span class="task-repository-end"><button type="button" class="section-open" data-section-id="section-a" data-active-task-section-action="open-section" aria-current="page" aria-label="New Task in alpha" title="New Task in alpha" @click="">/);
+  assert.match(open, /<button type="button" class="section-reorder-handle" data-section-id="section-a" aria-label="Reorder alpha"/);
+  assert.doesNotMatch(open, /task-repository-count/);
   assert.match(open, /<ol class="task-list" @caffold:active-task-row-intent=""><\/ol>$/);
 
-  const reordering = html(sectionHost({
-    snapshot: snapshot({ reorderMode: "sections" }),
+  const folded = html(sectionHost({ snapshot: snapshot(), folded: true }));
+  assert.match(folded, /aria-expanded="false" data-active-task-section-action="toggle-section"/);
+  assert.match(
+    html(sectionHost({ snapshot: snapshot({ reorderMode: "tasks", pending: true }) })),
+    /data-active-task-section-action="toggle-section" \?disabled="true"/,
+    "a move being saved holds the fold, as it holds the handles",
+  );
+
+  const reorderingTasks = html(sectionHost({
+    snapshot: snapshot({ reorderMode: "tasks" }),
   }));
-  assert.match(reordering, /<div class="task-repository-select" title="\/repo\/alpha" data-section-id="section-a" aria-current="false">/);
+  assert.match(reorderingTasks, /data-active-task-section-action="toggle-section"/);
+  assert.doesNotMatch(reorderingTasks, /task-repository-end/, "reordering takes the header's marks away");
+  assert.doesNotMatch(
+    html(sectionHost({
+      snapshot: snapshot({
+        reorderMode: "tasks",
+        section: { ...snapshot().section, tasks: [{ threadId: "thread-a", unseen: true }] },
+      }),
+      folded: true,
+    })),
+    /task-repository-mark|task-unseen-complete/,
+    "a folded header says nothing while its rows say nothing either",
+  );
+
+  const reorderingSections = html(sectionHost({
+    snapshot: snapshot({ reorderMode: "sections" }),
+    folded: true,
+  }));
+  assert.match(reorderingSections, /<div class="task-repository-select" title="\/repo\/alpha" data-section-id="section-a">/);
+  assert.doesNotMatch(reorderingSections, /task-repository-end|aria-expanded/);
+
+  const empty = html(sectionHost({
+    snapshot: snapshot({ section: { ...snapshot().section, tasks: [] } }),
+    folded: true,
+  }));
+  assert.match(empty, /<div class="task-repository-select" title="\/repo\/alpha" data-section-id="section-a">/);
+  assert.match(empty, /class="section-open" data-section-id="section-a" data-active-task-section-action="open-section" aria-current="false"/);
+  assert.match(empty, /class="section-open"/, "a Section without rows still opens");
 
   const recovery = html(sectionHost({
     snapshot: snapshot({
       section: { ...snapshot().section, label: "Recovery", recovery: true },
     }),
+    folded: true,
   }));
-  assert.match(recovery, /<div class="task-repository-select" title="\/repo\/alpha" data-section-id="" aria-current="">/);
-  assert.doesNotMatch(recovery, /section-reorder-handle/);
+  assert.match(recovery, /<div class="task-repository-select" title="\/repo\/alpha" data-section-id="">/);
+  assert.doesNotMatch(recovery, /section-reorder-handle|section-open/);
 
   const pinned = html(sectionHost({
     snapshot: snapshot({
@@ -105,15 +151,133 @@ test("draws a header that opens the Section, counts its Tasks, and holds its han
       },
     }),
   }));
-  assert.match(pinned, /<div class="task-repository-select" title="Pinned Tasks" data-section-id="" aria-current="">/);
-  assert.match(pinned, /<span class="task-repository-label">Pinned<\/span><\/div><span class="task-repository-count">1<\/span><\/div>/);
-  assert.doesNotMatch(pinned, /section-reorder-handle/);
+  assert.match(pinned, /<button type="button" class="task-repository-select" title="Pinned Tasks" data-section-id="" aria-expanded="true" data-active-task-section-action="toggle-section" \?disabled="false" @click="">/);
+  assert.match(pinned, /<span class="task-repository-end"><\/span><\/div>/);
+  assert.doesNotMatch(pinned, /section-reorder-handle|section-open/);
 });
+
+test("a folded header shows the first unseen finish, or else the most pressing state", () => {
+  const tasks = [
+    { threadId: "thread-a", threadStatus: { type: "active", activeFlags: [] } },
+    { threadId: "thread-b", threadStatus: { type: "idle" }, unseen: true },
+    {
+      threadId: "thread-c",
+      threadStatus: { type: "active", activeFlags: ["waitingOnApproval"] },
+    },
+  ];
+  const draw = (sectionTasks, overrides = {}) =>
+    html(sectionHost({
+      snapshot: snapshot({
+        section: { ...snapshot().section, tasks: sectionTasks },
+        ...overrides,
+      }),
+      folded: true,
+    }));
+
+  assert.match(draw(tasks), /<span class="task-repository-end"><span class="task-repository-mark task-unseen-complete"/);
+  assert.match(
+    draw(tasks, { selectedThreadId: "thread-b" }),
+    /<span class="task-repository-end"><caffold-task-status-chip class="task-repository-mark" \.task="" staggered>/,
+    "the open Task has been seen",
+  );
+  const pressing = sectionHost({
+    snapshot: snapshot({
+      section: { ...snapshot().section, tasks },
+      selectedThreadId: "thread-b",
+    }),
+    folded: true,
+  });
+  assert.equal(pressing.foldedMark(pressing.snapshot.section).values[0], tasks[2], "approval comes before running");
+  assert.doesNotMatch(
+    draw([{ threadId: "thread-a", threadStatus: { type: "idle" } }]),
+    /task-repository-mark/,
+  );
+  assert.doesNotMatch(
+    html(sectionHost({ snapshot: snapshot({ section: { ...snapshot().section, tasks } }) })),
+    /task-repository-mark/,
+    "an unfolded header leaves the marks to its rows",
+  );
+});
+
+test("takes the fold this browser stored, and unfolds when the selected Task comes in", () => {
+  const stored = new Map([
+    ["caffold:task-list-folded-groups", JSON.stringify(["section-a", "pinned"])],
+  ]);
+  globalThis.window = { localStorage: storage(stored) };
+  const groups = () => JSON.parse(stored.get("caffold:task-list-folded-groups"));
+  const section = sectionHost({ snapshot: emptySnapshot(), folded: false });
+  const arrive = (next) => {
+    const previous = section.snapshot;
+    section.snapshot = next;
+    section.settleFold(previous);
+  };
+
+  arrive(snapshot());
+  assert.equal(section.folded, true);
+
+  arrive(snapshot({ selectedThreadId: "thread-c" }));
+  assert.equal(section.folded, true, "a Task elsewhere leaves it folded");
+
+  arrive(snapshot({ selectedThreadId: "thread-b" }));
+  assert.equal(section.folded, false);
+  assert.deepEqual(groups(), ["pinned"]);
+
+  section.toggleFold(new Event("click"));
+  assert.equal(section.folded, true);
+  assert.deepEqual(groups(), ["pinned", "section-a"]);
+  arrive(snapshot({ selectedThreadId: "thread-b" }));
+  assert.equal(section.folded, true, "folding the selected Task's group keeps it folded");
+
+  const moved = snapshot({ selectedThreadId: "thread-z" });
+  arrive(moved);
+  arrive({
+    ...moved,
+    section: {
+      ...moved.section,
+      tasks: [...moved.section.tasks, { threadId: "thread-z" }],
+    },
+  });
+  assert.equal(section.folded, false, "the selected Task moved in");
+
+  stored.set("caffold:task-list-folded-groups", "not json");
+  const fresh = sectionHost({ snapshot: emptySnapshot(), folded: true });
+  const previous = fresh.snapshot;
+  fresh.snapshot = snapshot();
+  fresh.settleFold(previous);
+  assert.equal(fresh.folded, false, "what cannot be read folds nothing");
+
+  globalThis.window = {
+    localStorage: {
+      getItem: () => "[]",
+      setItem() {
+        throw new Error("storage unavailable");
+      },
+    },
+  };
+  fresh.toggleFold(new Event("click"));
+  assert.equal(fresh.folded, true, "the fold still shows when it cannot be kept");
+});
+
+function emptySnapshot() {
+  return snapshot({ section: null });
+}
+
+function storage(stored) {
+  return {
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value),
+  };
+}
 
 function sectionHost(properties) {
   const section = Object.create(
     Section.prototype,
-    Object.getOwnPropertyDescriptors({ isConnected: true, ...properties }),
+    Object.getOwnPropertyDescriptors({
+      isConnected: true,
+      folded: false,
+      requestUpdate() {},
+      ...properties,
+    }),
   );
   section.hints ??= new ActionHints(section);
   return section;

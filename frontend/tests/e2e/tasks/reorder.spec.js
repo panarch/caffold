@@ -319,8 +319,65 @@ test("moves a Section and finishes reorder through Action Hints", { tag: "@all-v
   const normalTargetLabels = await navigator.evaluate((element) =>
     element.actionHintScope().targets.map((target) => target.label)
   );
-  expect(normalTargetLabels).toContain("Open section: two");
+  expect(normalTargetLabels).toContain("New Task in two");
   expect(normalTargetLabels).not.toContain("Finish reordering Sections");
+});
+
+test("keeps each Section's fold through both reorder modes", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const state = await installSectionReorderFixture(page);
+  state.sections[0].tasks[0].unseen = true;
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "caffold:task-list-folded-groups",
+      JSON.stringify(["section-one"]),
+    );
+  });
+  await page.goto("/");
+  const navigator = page.locator("caffold-task-navigator");
+  const group = (id) =>
+    navigator.locator(`.task-repository-group[data-task-repository-key="${id}"]`);
+  const oneHeader = group("section-one").locator(".task-repository-select");
+  const oneMark = group("section-one").locator(".task-repository-end > .task-unseen-complete");
+  await expect(oneHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(group("section-one").locator(".task-row")).toBeHidden();
+  await expect(oneMark).toBeVisible();
+
+  await enterReorderMode(page, "Sections");
+  await expect(navigator.locator(".task-repository-chevron")).toHaveCount(0);
+  await expect(navigator.locator(".section-open")).toHaveCount(0);
+  await expect(navigator.locator(".task-repository-end")).toHaveCount(0);
+  await expect(oneHeader).toHaveJSProperty("tagName", "DIV");
+  await page.keyboard.press("Escape");
+  await expect(navigator).toHaveAttribute("data-reorder-mode", "none");
+  await expect(oneHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(group("section-two").locator(".task-row")).toBeVisible();
+  await expect(oneMark).toBeVisible();
+
+  // While Tasks reorder, the headers show no marks, as the rows show none.
+  await enterReorderMode(page, "Tasks");
+  await expect(navigator.locator(".task-repository-end")).toHaveCount(0);
+  await expect(oneHeader).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(navigator).toHaveAttribute("data-reorder-mode", "none");
+  await expect(oneMark).toBeVisible();
+
+  await enterReorderMode(page, "Tasks");
+  await expect(group("section-one").locator(".task-reorder-handle")).toBeHidden();
+  const hint = await enterActionHints(page);
+  await expect(hint.getByLabel(/ — Reorder One\./)).toHaveCount(0);
+  await expect(hint.getByLabel(/ — Expand one$/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await activateActionHint(page, "Expand one");
+  await expect(oneHeader).toHaveAttribute("aria-expanded", "true");
+  await expect(group("section-one").locator(".task-reorder-handle")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(navigator).toHaveAttribute("data-reorder-mode", "none");
+  await expect(group("section-one").locator(".task-row")).toBeVisible();
+  await expect(page.evaluate(() =>
+    localStorage.getItem("caffold:task-list-folded-groups")
+  )).resolves.toBe("[]");
 });
 
 test("exits Task reorder with Escape after dismissing Action Hints", { tag: "@server-steady" }, async ({
@@ -430,11 +487,9 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     const list = button.getRootNode().querySelector("caffold-active-task-list");
     const section = list.shadowRoot.querySelector("caffold-active-task-section").shadowRoot;
     const row = section.querySelector("caffold-active-task-row").shadowRoot;
-    const count = section.querySelector(".task-repository-count");
     const icon = row.querySelector(".task-reorder-handle-icon");
     return {
-      countOpacity: getComputedStyle(count).opacity,
-      countTransitionDuration: getComputedStyle(count).transitionDuration,
+      marks: section.querySelectorAll(".task-repository-end").length,
       iconTransitions: icon.getAnimations()
         .map((animation) => animation.transitionProperty)
         .filter(Boolean)
@@ -442,21 +497,17 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     };
   });
   expect(entryMotion).toEqual({
-    countOpacity: "0",
-    countTransitionDuration: "0s",
+    marks: 0,
     iconTransitions: ["opacity", "translate"],
   });
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(toggle).toHaveAttribute("aria-label", "Finish reordering Tasks");
   expect(await iconPaths(toggle)).toEqual(ARROW_DOWN_UP_PATHS);
-  await expect.poll(() => navigator
-    .locator(".task-repository-select")
-    .first()
-    .evaluate((select) => select.tagName)
-  ).toBe("DIV");
+  // A folded Section unfolds from its header while Tasks reorder.
   await expect(
     navigator.locator(".task-repository-select").first(),
-  ).not.toHaveAttribute("data-active-task-section-action");
+  ).toHaveAttribute("data-active-task-section-action", "toggle-section");
+  await expect(navigator.locator(".section-open")).toHaveCount(0);
   const toggleMotion = await toggle
     .locator(".task-action-icon")
     .evaluate((icon) =>
@@ -581,7 +632,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const list = button.getRootNode().querySelector("caffold-active-task-list");
     const section = list.shadowRoot.querySelector("caffold-active-task-section").shadowRoot;
-    const count = section.querySelector(".task-repository-count");
+    const marks = section.querySelector(".task-repository-end");
     const indicators = section
       .querySelector("caffold-active-task-row")
       .shadowRoot.querySelector(".task-row-indicators:not(.task-row-reorder-slot)");
@@ -590,15 +641,15 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
       .filter(Boolean)
       .sort();
     return {
-      countTransitionDuration: getComputedStyle(count).transitionDuration,
-      countTransitions: transitionProperties(count),
+      marksTransitionDuration: getComputedStyle(marks).transitionDuration,
+      marksTransitions: transitionProperties(marks),
       indicatorTransitionDuration: getComputedStyle(indicators).transitionDuration,
       indicatorTransitions: transitionProperties(indicators),
     };
   });
   expect(returnMotion).toEqual({
-    countTransitionDuration: "0.12s",
-    countTransitions: ["opacity"],
+    marksTransitionDuration: "0.12s",
+    marksTransitions: ["opacity"],
     indicatorTransitionDuration: "0.12s",
     indicatorTransitions: ["opacity"],
   });
@@ -656,8 +707,8 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
       group,
       section,
       header: section.shadowRoot.querySelector(".task-repository-header"),
-      label: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select > .task-repository-label"),
-      count: section.shadowRoot.querySelector(".task-repository-header > .task-repository-count"),
+      label: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-label"),
+      title: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-title"),
       rows: Object.fromEntries(rows.map((row) => [row.dataset.threadId, row])),
       components: Object.fromEntries(
         rows.map((row, index) => [row.dataset.threadId, components[index]]),
@@ -714,8 +765,9 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
       group: group === stable.group,
       section: section === stable.section,
       header: section.shadowRoot.querySelector(".task-repository-header") === stable.header,
-      label: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select > .task-repository-label") === stable.label,
-      count: section.shadowRoot.querySelector(".task-repository-header > .task-repository-count") === stable.count,
+      label: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-label") === stable.label,
+      title: Boolean(stable.title) &&
+        section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-title") === stable.title,
       rows: rows.every((row) => row === stable.rows[row.dataset.threadId]),
       components: rows.every((row) =>
         row.querySelector(":scope > caffold-active-task-row") ===
@@ -738,7 +790,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     section: true,
     header: true,
     label: true,
-    count: true,
+    title: true,
     rows: true,
     components: true,
     handles: true,

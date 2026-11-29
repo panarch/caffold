@@ -323,19 +323,23 @@ test("the missing-folder warning stays beside short and truncated Section names"
       const root = host.shadowRoot;
       const label = root.querySelector(".task-repository-name");
       const warning = root.querySelector(".section-folder-warning");
-      const count = root.querySelector(".task-repository-count");
+      const chevron = root.querySelector(".task-repository-chevron");
+      const open = root.querySelector(".section-open");
       return {
         gap:
           warning.getBoundingClientRect().left -
           label.getBoundingClientRect().right,
         warningRight: warning.getBoundingClientRect().right,
-        countLeft: count.getBoundingClientRect().left,
+        chevronLeft: chevron.getBoundingClientRect().left,
+        chevronRight: chevron.getBoundingClientRect().right,
+        openLeft: open.getBoundingClientRect().left,
         truncated: label.scrollWidth > label.clientWidth
       };
     });
     expect(bounds.gap).toBeGreaterThanOrEqual(0);
     expect(bounds.gap).toBeLessThanOrEqual(12);
-    expect(bounds.warningRight).toBeLessThan(bounds.countLeft);
+    expect(bounds.chevronLeft).toBeGreaterThanOrEqual(bounds.warningRight);
+    expect(bounds.chevronRight).toBeLessThan(bounds.openLeft);
     expect(bounds.truncated).toBe(name !== "codger");
   }
 });
@@ -395,7 +399,7 @@ test("an old folder check cannot replace another Section", {
   await expect.poll(() => state.checks).toBe(1);
   await page
     .locator(
-      'caffold-active-task-section[data-section-id="other"] .task-repository-select'
+      'caffold-active-task-section[data-section-id="other"] .section-open'
     )
     .click();
   await expect(page).toHaveURL("/?section=other");
@@ -424,7 +428,7 @@ test("an inactive normal Section ignores its old check and rechecks on return", 
   state.status = "missing";
   await page
     .locator(
-      'caffold-active-task-section[data-section-id="other"] .task-repository-select'
+      'caffold-active-task-section[data-section-id="other"] .section-open'
     )
     .click();
   await expect(page).toHaveURL("/?section=other");
@@ -436,7 +440,7 @@ test("an inactive normal Section ignores its old check and rechecks on return", 
 
   await page
     .locator(
-      'caffold-active-task-section[data-section-id="source"] .task-repository-select'
+      'caffold-active-task-section[data-section-id="source"] .section-open'
     )
     .click();
   await expect(page).toHaveURL("/?section=source");
@@ -510,7 +514,7 @@ test("a mutation finishing after navigation leaves the selected Section intact",
   await expect.poll(() => state.posts.length).toBe(1);
   await page
     .locator(
-      'caffold-active-task-section[data-section-id="other"] .task-repository-select'
+      'caffold-active-task-section[data-section-id="other"] .section-open'
     )
     .click();
   await expect(page).toHaveURL("/?section=other");

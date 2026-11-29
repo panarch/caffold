@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { workspaceTargets } from "../support/action-hints.js";
+import {
+  activateActionHint,
+  enterActionHints,
+  workspaceTargets,
+} from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
   activeListTask,
   activeLiveUpdateChannels,
@@ -159,10 +164,10 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
       section,
       header: section.shadowRoot.querySelector(".task-repository-header"),
       label: section.shadowRoot.querySelector(
-        ".task-repository-header > .task-repository-select > .task-repository-label",
+        ".task-repository-header > .task-repository-select .task-repository-label",
       ),
-      count: section.shadowRoot.querySelector(
-        ".task-repository-header > .task-repository-count",
+      newTask: section.shadowRoot.querySelector(
+        ".task-repository-header > .task-repository-end > .section-open",
       ),
       rows: [...section.shadowRoot.querySelectorAll(".task-list > li")],
       components: [
@@ -188,11 +193,11 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
       header: section.shadowRoot.querySelector(".task-repository-header") ===
         settled.header,
       label: section.shadowRoot.querySelector(
-        ".task-repository-header > .task-repository-select > .task-repository-label",
+        ".task-repository-header > .task-repository-select .task-repository-label",
       ) === settled.label,
-      count: section.shadowRoot.querySelector(
-        ".task-repository-header > .task-repository-count",
-      ) === settled.count,
+      newTask: Boolean(settled.newTask) && section.shadowRoot.querySelector(
+        ".task-repository-header > .task-repository-end > .section-open",
+      ) === settled.newTask,
       rows: rows.every((row, index) => row === settled.rows[index]),
       components: components.every(
         (component, index) => component === settled.components[index],
@@ -203,7 +208,7 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
     section: true,
     header: true,
     label: true,
-    count: true,
+    newTask: true,
     rows: true,
     components: true,
   });
@@ -1215,9 +1220,11 @@ test("keeps a Section whose Tasks are all pinned and draws pinned rows as Sectio
   const emptySection = list.locator(
     '.task-repository-group[data-task-repository-key="section-long"]',
   );
-  await expect(emptySection.locator(".task-repository-count")).toHaveText("0");
   await expect(emptySection.locator(".task-list > li")).toHaveCount(0);
-  await expect(emptySection.locator("button.task-repository-select")).toBeVisible();
+  // With no row of its own the Section has nothing to fold, and still opens.
+  await expect(emptySection.locator("div.task-repository-select")).toBeVisible();
+  await expect(emptySection.locator(".task-repository-chevron")).toHaveCount(0);
+  await expect(emptySection.locator(".section-open")).toBeVisible();
 
   const rowShape = (threadId) =>
     list.locator(`[data-thread-id="${threadId}"] .task-row`).evaluate((row) => {
@@ -1241,6 +1248,520 @@ test("keeps a Section whose Tasks are all pinned and draws pinned rows as Sectio
   });
   expect(pinnedRow.titleRight).toBeLessThanOrEqual(pinnedRow.indicatorsLeft);
   expect(sectionRow.columns).toBe(2);
+});
+
+const FOLDED_GROUPS_KEY = "caffold:task-list-folded-groups";
+const CHEVRON_DOWN_PATH = "m6 9 6 6 6-6";
+const CHEVRON_RIGHT_PATH = "m9 18 6-6-6-6";
+
+function foldTasks() {
+  return {
+    pinned: initialNavigatorTask("thread_fold_pinned", "Pinned work"),
+    alphaRunning: initialNavigatorTask(
+      "thread_fold_alpha_running",
+      "Alpha running",
+      canonicalTaskState("active", { latestTurnStatus: "inProgress" }),
+    ),
+    alphaIdle: {
+      ...initialNavigatorTask("thread_fold_alpha_idle", "Alpha idle"),
+      worktree: true,
+    },
+    betaUnseen: {
+      ...initialNavigatorTask("thread_fold_beta_unseen", "Beta unseen"),
+      unseen: true,
+    },
+    betaApproval: initialNavigatorTask(
+      "thread_fold_beta_approval",
+      "Beta approval",
+      canonicalTaskState("active", {
+        activeFlags: ["waitingOnApproval"],
+        latestTurnStatus: "inProgress",
+      }),
+    ),
+    recovery: initialNavigatorTask("thread_fold_recovery", "Needs recovery"),
+  };
+}
+
+// Two Sections, a pinned Task from the first, and one Task awaiting recovery.
+// `folded` seeds this browser's folds once, so a reload reads what the page
+// stored since.
+async function installFoldFixture(page, {
+  folded = null,
+  alphaName = "workspace/alpha",
+  pinnedUnseen = false,
+} = {}) {
+  await installEventSourceMock(page, {
+    sourceKey: "__taskListEventSource",
+    autoOpen: true,
+  });
+  await mockAgentModels(page);
+  if (folded) {
+    await page.addInitScript(({ key, groups }) => {
+      if (!sessionStorage.getItem("fold-fixture-seeded")) {
+        localStorage.setItem(key, JSON.stringify(groups));
+        sessionStorage.setItem("fold-fixture-seeded", "true");
+      }
+    }, { key: FOLDED_GROUPS_KEY, groups: folded });
+  }
+  const tasks = foldTasks();
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        pinned: [{
+          sectionId: "section-alpha",
+          task: activeListTask({ ...tasks.pinned, unseen: pinnedUnseen }),
+        }],
+        sections: [
+          {
+            id: "section-alpha",
+            name: alphaName,
+            repository: true,
+            tasks: [activeListTask(tasks.alphaRunning), activeListTask(tasks.alphaIdle)],
+          },
+          {
+            id: "section-beta",
+            name: "workspace/beta",
+            repository: false,
+            tasks: [activeListTask(tasks.betaUnseen), activeListTask(tasks.betaApproval)],
+          },
+        ],
+        unsectioned: [{
+          ...activeListTask(tasks.recovery),
+          recovery: { reason: "threadMissing", actions: ["recheck"] },
+        }],
+      },
+    }),
+  );
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({ json: { tasks: [], nextCursor: null } }),
+  );
+  // An opened Task shows its empty conversation.
+  const byThread = new Map(Object.values(tasks).map((task) => [task.threadId, task]));
+  await page.route(/\/api\/agent\/permissions(?:\?|$)/, (route) =>
+    route.fulfill({ json: TASK_PERMISSION_FIXTURE }),
+  );
+  await page.route(/\/api\/tasks\/([^/?]+)\/seen(?:\?|$)/, (route) => {
+    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({ json: { ...byThread.get(threadId), unseen: false } });
+  });
+  await page.route(/\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/, (route) => {
+    const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
+    const task = byThread.get(threadId);
+    return route.fulfill({
+      status: task ? 200 : 404,
+      json: task
+        ? {
+            threadId,
+            syncState: "ready",
+            revision: 1,
+            eventRevision: 1,
+            task,
+            events: [],
+            fileLinks: [],
+            eventsPage: { nextCursor: null },
+            pendingApprovals: [],
+            eventsRange: { from: null, to: null },
+            historyLoading: false,
+            permissionMode: "approveForMe",
+          }
+        : { error: "Task not found" },
+    });
+  });
+  return tasks;
+}
+
+function foldGroup(page, key) {
+  return page.locator(
+    `caffold-active-task-list .task-repository-group[data-task-repository-key="${key}"]`,
+  );
+}
+
+async function chevronPath(group) {
+  return group.locator(".task-repository-chevron path").getAttribute("d");
+}
+
+async function storedFolds(page) {
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), FOLDED_GROUPS_KEY);
+}
+
+test("folds Sections and the Pinned group from their headers, kept in this browser", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installFoldFixture(page);
+  await page.goto("/tasks");
+  const pinned = foldGroup(page, "pinned");
+  const alpha = foldGroup(page, "section-alpha");
+  const beta = foldGroup(page, "section-beta");
+  const recovery = foldGroup(page, "unsectioned");
+  const alphaHeader = alpha.locator(".task-repository-select");
+  await expect(alpha.locator(".task-row")).toHaveCount(2);
+  const listUrl = page.url();
+  await expect(alphaHeader).toHaveAttribute("aria-expanded", "true");
+  expect(await chevronPath(alpha)).toBe(CHEVRON_DOWN_PATH);
+
+  await alphaHeader.click();
+  await expect(alphaHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(alpha.locator(".task-row")).toHaveCount(2);
+  await expect(alpha.locator(".task-row").first()).toBeHidden();
+  expect(await chevronPath(alpha)).toBe(CHEVRON_RIGHT_PATH);
+  await expect(page).toHaveURL(listUrl);
+  await expect(beta.locator(".task-row").first()).toBeVisible();
+
+  await pinned.locator(".task-repository-select").click();
+  await expect(pinned.locator(".task-repository-select")).toHaveAttribute("aria-expanded", "false");
+  await expect(pinned.locator(".task-row")).toBeHidden();
+  expect(await storedFolds(page)).toEqual(["section-alpha", "pinned"]);
+
+  // The Tasks awaiting recovery always show.
+  await expect(recovery.locator("div.task-repository-select")).toBeVisible();
+  await expect(recovery.locator(".task-repository-chevron")).toHaveCount(0);
+  await expect(recovery.locator(".task-row")).toBeVisible();
+
+  await page.reload();
+  await expect(beta.locator(".task-row").first()).toBeVisible();
+  await expect(alphaHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(alpha.locator(".task-row").first()).toBeHidden();
+  await expect(pinned.locator(".task-row")).toBeHidden();
+
+  await alphaHeader.click();
+  await expect(alphaHeader).toHaveAttribute("aria-expanded", "true");
+  await expect(alpha.locator(".task-row").first()).toBeVisible();
+  expect(await storedFolds(page)).toEqual(["pinned"]);
+});
+
+test("a folded header shows what its hidden Tasks are doing and follows them", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const tasks = await installFoldFixture(page, {
+    folded: ["section-alpha", "section-beta"],
+  });
+  await page.goto("/tasks");
+  const alpha = foldGroup(page, "section-alpha");
+  const beta = foldGroup(page, "section-beta");
+  await expect(alpha.locator(".task-repository-select")).toHaveAttribute("aria-expanded", "false");
+
+  // An unseen finish comes first, as in a row.
+  await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toBeVisible();
+  await expect(beta.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(0);
+  await expect(
+    alpha.locator(".task-repository-end > caffold-task-status-chip .task-status-spinner"),
+  ).toBeVisible();
+
+  await page.evaluate((update) => {
+    window.__taskListEventSource.emit("task-updated", update);
+  }, activeListTask({ ...tasks.betaUnseen, unseen: false }));
+  await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toHaveCount(0);
+  // Approval comes before anything else a hidden Task is doing.
+  await expect(beta.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(1);
+  await expect(
+    beta.locator(".task-repository-end > caffold-task-status-chip"),
+  ).toContainText("approval");
+  await expect(
+    beta.locator(".task-repository-end > caffold-task-status-chip .task-status-icon"),
+  ).toBeVisible();
+
+  await page.evaluate((update) => {
+    window.__taskListEventSource.emit("task-updated", update);
+  }, activeListTask({
+    ...tasks.alphaRunning,
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+  }));
+  await expect(alpha.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(0);
+  await expect(alpha.locator(".task-repository-end > .task-unseen-complete")).toHaveCount(0);
+
+  // Unfolded, the rows speak for themselves.
+  await beta.locator(".task-repository-select").click();
+  await expect(beta.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(0);
+  await expect(beta.locator(".task-repository-end > .section-open")).toBeVisible();
+});
+
+test("folds and unfolds a Section from the keyboard", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await installFoldFixture(page);
+  await page.goto("/tasks");
+  const header = foldGroup(page, "section-alpha").locator(".task-repository-select");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+
+  await activateActionHint(page, "Collapse alpha");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  const hint = await enterActionHints(page);
+  await expect(hint.getByLabel(/ — Expand alpha$/)).toBeVisible();
+  await expect(hint.getByLabel(/ — Open task: Alpha /)).toHaveCount(0);
+  await expect(hint.getByLabel(/ — Open task: Beta unseen$/)).toBeVisible();
+  await expect(hint.getByLabel(/ — New Task in alpha$/)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await header.focus();
+  await page.keyboard.press("Enter");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press(" ");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a folded group unfolds when its Task is selected from outside the list", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await installFoldFixture(page, { folded: ["section-alpha", "section-beta"] });
+  await page.goto("/tasks/thread_fold_beta_unseen");
+  const alpha = foldGroup(page, "section-alpha");
+  const beta = foldGroup(page, "section-beta");
+  const betaHeader = beta.locator(".task-repository-select");
+  const betaRow = beta.locator('.task-row[data-thread-id="thread_fold_beta_unseen"]');
+  await expect(betaHeader).toHaveAttribute("aria-expanded", "true");
+  await expect(betaRow).toBeVisible();
+  await expect(betaRow).toHaveAttribute("aria-current", "true");
+  await expect(alpha.locator(".task-repository-select")).toHaveAttribute("aria-expanded", "false");
+  expect(await storedFolds(page)).toEqual(["section-alpha"]);
+
+  // Folding the open Task's group is the person's choice and stays.
+  await betaHeader.click();
+  await expect(betaHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(betaRow).toBeHidden();
+
+  await foldGroup(page, "pinned").locator(".task-row").click();
+  await expect(page).toHaveURL("/tasks/thread_fold_pinned");
+  await expect(betaHeader).toHaveAttribute("aria-expanded", "false");
+
+  // Chosen from the Task switcher, the Task's group opens again.
+  await page
+    .locator("caffold-task-navigator .task-list-primary-header .task-list-switcher")
+    .click();
+  const switcher = page.locator("caffold-task-switcher-dialog > dialog");
+  await expect(switcher).toBeVisible();
+  await switcher.getByRole("button", { name: "Open task: Beta unseen in beta" }).click();
+  await expect(page).toHaveURL("/tasks/thread_fold_beta_unseen");
+  await expect(betaHeader).toHaveAttribute("aria-expanded", "true");
+  await expect(betaRow).toBeVisible();
+  await expect(betaRow).toHaveAttribute("aria-current", "true");
+});
+
+test("lays the Section header on the columns its rows keep", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}, testInfo) => {
+  await installFoldFixture(page, {
+    folded: ["section-beta", "pinned"],
+    alphaName: `workspace/${"a-very-long-section-name-".repeat(6)}`,
+    pinnedUnseen: true,
+  });
+  await page.goto("/tasks");
+  const beta = foldGroup(page, "section-beta");
+  await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toBeVisible();
+  const measure = (key) =>
+    foldGroup(page, key).locator("caffold-active-task-section").evaluate((host) => {
+      const root = host.shadowRoot;
+      const box = (element) => element.getBoundingClientRect();
+      const center = (bounds) => bounds.left + bounds.width / 2;
+      const header = box(root.querySelector(".task-repository-header"));
+      const label = root.querySelector(".task-repository-label");
+      const chevron = box(root.querySelector(".task-repository-chevron"));
+      const open = root.querySelector(".section-open");
+      const openBox = box(open);
+      const icon = box(open.querySelector("svg"));
+      const mark = root.querySelector(".task-repository-mark");
+      // The press reaches over the box's own border, from its padding box.
+      const after = getComputedStyle(open, "::after");
+      const border = Number.parseFloat(getComputedStyle(open).borderLeftWidth);
+      const hit = {
+        left: openBox.left + border + Number.parseFloat(after.left) + 1,
+        right: openBox.right - border - Number.parseFloat(after.right) - 1,
+        top: openBox.top + border + Number.parseFloat(after.top) + 1,
+        bottom: openBox.bottom - border - Number.parseFloat(after.bottom) - 1,
+      };
+      const hitAt = (x, y) => {
+        let hitElement = document.elementFromPoint(x, y);
+        while (hitElement?.shadowRoot) {
+          const inner = hitElement.shadowRoot.elementFromPoint(x, y);
+          if (!inner || inner === hitElement) break;
+          hitElement = inner;
+        }
+        return hitElement?.closest("button")?.className ?? "";
+      };
+      const row = root.querySelector("caffold-active-task-row")?.shadowRoot;
+      const time = row ? box(row.querySelector(".task-row-meta")) : null;
+      return {
+        labelClipped: label.scrollWidth > label.clientWidth,
+        chevronGap: chevron.left - box(label).right,
+        chevronBeforeOpen: chevron.right < openBox.left,
+        openCenter: center(openBox),
+        timeCenter: time ? center(time) : null,
+        markCenter: mark ? center(box(mark)) : null,
+        open: { width: openBox.width, height: openBox.height },
+        iconInsets: [
+          icon.left - openBox.left,
+          openBox.right - icon.right,
+          icon.top - openBox.top,
+          openBox.bottom - icon.bottom,
+        ],
+        hitWidth: hit.right - hit.left + 2,
+        hitHeight: hit.bottom - hit.top + 2,
+        headerHeight: header.height,
+        hits: [
+          hitAt(hit.left, openBox.top + openBox.height / 2),
+          hitAt(hit.right, openBox.top + openBox.height / 2),
+          hitAt(center(openBox), header.top + 1),
+          hitAt(center(openBox), header.bottom - 1),
+          hitAt(hit.left - 3, header.top + header.height / 2),
+        ],
+      };
+    });
+  const alpha = await measure("section-alpha");
+  const betaHeader = await measure("section-beta");
+  const worktreeColumn = await foldGroup(page, "section-alpha")
+    .locator(".task-row-worktree")
+    .evaluate((icon) => {
+      const bounds = icon.getBoundingClientRect();
+      return bounds.left + bounds.width / 2;
+    });
+  const rootFontSize = await page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+
+  expect(alpha.labelClipped).toBe(true);
+  expect(alpha.chevronGap).toBeCloseTo(rootFontSize * 0.25, 0);
+  expect(alpha.chevronBeforeOpen).toBe(true);
+  for (const header of [alpha, betaHeader]) {
+    expect(Math.abs(header.openCenter - alpha.timeCenter)).toBeLessThanOrEqual(1);
+    expect(header.open.width).toBeCloseTo(header.open.height, 1);
+    for (const inset of header.iconInsets) {
+      expect(inset).toBeCloseTo(header.iconInsets[0], 0);
+    }
+    expect(header.hitHeight).toBeCloseTo(header.headerHeight, 0);
+    expect(header.hitWidth).toBeCloseTo(
+      testInfo.project.name === "phone" ? 40 : 30,
+      0,
+    );
+    expect(header.hits.slice(0, 4)).toEqual([
+      "section-open",
+      "section-open",
+      "section-open",
+      "section-open",
+    ]);
+    expect(header.hits[4]).toBe("task-repository-select");
+  }
+  expect(Math.abs(betaHeader.markCenter - worktreeColumn)).toBeLessThanOrEqual(1);
+  expect(alpha.markCenter).toBeNull();
+  // With no New Task, the Pinned header's mark takes the end, as a row's does.
+  const pinnedMark = await foldGroup(page, "pinned")
+    .locator("caffold-active-task-section")
+    .evaluate((host) => {
+      const bounds = host.shadowRoot.querySelector(".task-repository-mark").getBoundingClientRect();
+      return bounds.left + bounds.width / 2;
+    });
+  expect(Math.abs(pinnedMark - alpha.timeCenter)).toBeLessThanOrEqual(1);
+});
+
+test("lets groups that show only their header sit close together", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "caffold:task-list-folded-groups",
+      JSON.stringify(["section-folded"]),
+    );
+  });
+  const listed = (id) => activeListTask(initialNavigatorTask(id, id));
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        pinned: [{ sectionId: "section-empty", task: listed("thread_pinned") }],
+        sections: [
+          { id: "section-open", name: "workspace/open", repository: false, tasks: [listed("thread_open")] },
+          { id: "section-folded", name: "workspace/folded", repository: false, tasks: [listed("thread_folded")] },
+          { id: "section-empty", name: "workspace/empty", repository: false, tasks: [] },
+          { id: "section-last", name: "workspace/last", repository: false, tasks: [listed("thread_last")] },
+        ],
+        unsectioned: [],
+      },
+    }),
+  );
+  await page.goto("/tasks");
+  const groups = page.locator("caffold-active-task-list .task-repository-group");
+  await expect(groups).toHaveCount(5);
+  const gaps = await groups.evaluateAll((elements) => {
+    const token = (name) => {
+      const probe = document.createElement("span");
+      probe.style.marginTop = `var(${name})`;
+      document.body.append(probe);
+      const value = getComputedStyle(probe).marginTop;
+      probe.remove();
+      return value;
+    };
+    const tight = token("--interface-space-2");
+    const wide = token("--interface-space-8");
+    return elements.slice(1).map((group) => {
+      const margin = getComputedStyle(group).marginTop;
+      return `${group.dataset.taskRepositoryKey}:${margin === tight ? "tight" : margin === wide ? "wide" : margin}`;
+    });
+  });
+  // After rows the groups stay apart; after a header alone they close up.
+  expect(gaps).toEqual([
+    "section-open:wide",
+    "section-folded:wide",
+    "section-empty:tight",
+    "section-last:tight",
+  ]);
+});
+
+test("gives New Task a box of its own on hover and focus, and shows the open Section on it", { tag: "@desktop" }, async ({
+  page,
+}) => {
+  await installFoldFixture(page);
+  await page.goto("/tasks");
+  const group = foldGroup(page, "section-beta");
+  const header = group.locator(".task-repository-header");
+  const toggle = group.locator(".task-repository-select");
+  const newTask = group.locator(".section-open");
+  await expect(newTask).toBeVisible();
+  const token = (name) =>
+    page.evaluate((value) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${value})`;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, name);
+  const [muted, strong, activeBackground, activeBorder] = await Promise.all([
+    token("--surface-muted"),
+    token("--border-strong"),
+    token("--control-active-bg"),
+    token("--control-active-border"),
+  ]);
+  const look = async () => ({
+    header: await header.evaluate((element) => getComputedStyle(element).backgroundColor),
+    box: await newTask.evaluate((element) => ({
+      background: getComputedStyle(element).backgroundColor,
+      border: getComputedStyle(element).borderTopColor,
+    })),
+  });
+  const transparent = "rgba(0, 0, 0, 0)";
+  const rest = { header: transparent, box: { background: transparent, border: transparent } };
+  const boxed = { header: muted, box: { background: muted, border: strong } };
+
+  await page.mouse.move(1, 1);
+  expect(await look()).toEqual(rest);
+  await newTask.hover();
+  await expect.poll(look).toEqual(boxed);
+  await toggle.hover({ position: { x: 40, y: 8 } });
+  await expect.poll(look).toEqual({ ...rest, header: muted });
+  await page.mouse.move(1, 1);
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  await expect(newTask).toBeFocused();
+  await expect.poll(look).toEqual(boxed);
+
+  // The open Section shows on New Task, pressed; the header is not painted.
+  await newTask.click();
+  await expect(newTask).toHaveAttribute("aria-current", "page");
+  await page.mouse.move(1, 1);
+  await page.locator(".task-workspace-surface").evaluate((element) => element.focus());
+  await expect.poll(look).toEqual({
+    header: transparent,
+    box: { background: activeBackground, border: activeBorder },
+  });
 });
 
 test("keeps Task row indicator columns aligned across worktree and meta states", { tag: "@all-viewports" }, async ({
@@ -1393,11 +1914,11 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
       const metaBounds = meta.getBoundingClientRect();
       // The row draws in its own root, inside its Section's.
       const section = row.getRootNode().host.getRootNode().host;
-      const countBounds = section.shadowRoot
-        .querySelector(".task-repository-header > .task-repository-count")
-        .getBoundingClientRect();
+      const openBounds = section.shadowRoot
+        .querySelector(".task-repository-header .section-open")
+        ?.getBoundingClientRect();
       return {
-        countCenter: countBounds.left + countBounds.width / 2,
+        openCenter: openBounds ? openBounds.left + openBounds.width / 2 : null,
         display: getComputedStyle(indicators).display,
         hasHorizontalOverflow: row.scrollWidth > row.clientWidth,
         indicatorWidth: indicatorBounds.width,
@@ -1418,11 +1939,14 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
     ({ threadId }) => threadId === "thread_indicator_11_months",
   );
   expect(baseline.worktreeLeft).not.toBeNull();
+  expect(baseline.openCenter).not.toBeNull();
   for (const metrics of layout) {
     expect(metrics.display).toBe("grid");
     expect(metrics.indicatorWidth).toBeCloseTo(rootFontSize * 3, 1);
     expect(metrics.metaCenter).toBeCloseTo(baseline.metaCenter, 1);
-    expect(Math.abs(metrics.countCenter - baseline.metaCenter)).toBeLessThanOrEqual(1);
+    if (metrics.openCenter != null) {
+      expect(Math.abs(metrics.openCenter - baseline.metaCenter)).toBeLessThanOrEqual(1);
+    }
     expect(metrics.hasHorizontalOverflow).toBe(false);
     expect(metrics.worktreeOutsideRow).toBe(false);
     if (metrics.worktreeLeft != null) {
@@ -4003,7 +4527,6 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   ).toBeVisible();
   await expect(groups).toHaveCount(3);
   await expect(groups.nth(0).locator(".task-repository-header")).toContainText("gluesql");
-  await expect(groups.nth(0).locator(".task-repository-count")).toHaveText("2");
   await expect(groups.nth(0).locator(".task-row")).toHaveCount(2);
   await expect(groups.nth(1).locator(".task-repository-header")).toContainText("codger");
   await expect(groups.nth(2).locator(".task-repository-header")).toContainText("notes");
@@ -4121,7 +4644,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await expect(featureTask.locator(".task-unseen-complete")).toHaveCount(0);
   if (testInfo.project.name !== "phone") {
     await tasksPage.getByRole("button", { name: "Task list actions" }).click();
-    await tasksPage.getByRole("button", { name: "New Task" }).click();
+    await tasksPage.getByRole("button", { name: "New Task", exact: true }).click();
     // The menu closed under the pointer; the Section headers below it rest.
     await page.mouse.move(0, 0);
     await expect(page).toHaveURL(

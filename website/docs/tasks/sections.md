@@ -10,7 +10,8 @@ marked with a branch icon.
 
 ## Open a Section
 
-Select a Section's name to open it. An open Section offers, for its directory:
+Choose **New Task** (+) at the end of a Section's row to open it. An open
+Section offers, for its directory:
 
 - **New Task**, which starts a Task there with the model, reasoning level,
   speed, and approval mode of the last turn started in that Section.
@@ -24,6 +25,12 @@ Select a Section's name to open it. An open Section offers, for its directory:
 
 ![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-light-desktop.png#only-light)
 ![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-dark-desktop.png#only-dark)
+
+## Fold a Section
+
+Select a Section's name to fold its Tasks away, and select it again to show
+them; **Pinned** folds the same way. A folded Section still shows how its
+Tasks are doing, and each browser remembers what you folded.
 
 ## Pin a Task
 

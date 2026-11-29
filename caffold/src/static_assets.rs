@@ -2135,6 +2135,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/components/archived-task-list.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2780,6 +2792,7 @@ mod tests {
             "component-styles/switch.css.js",
             "pages/component-styles/busy-spin.css.js",
             "pages/(task-workspace)/tasks/component-styles/action-icon.css.js",
+            "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
         ] {
             let asset = get(path).expect("shared style asset");
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");
@@ -3607,6 +3620,10 @@ mod tests {
                 b"caffold-active-task-row".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js",
+                b"task-unseen-complete".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
                 b"caffold-active-task-section".as_slice(),
             ),
@@ -3962,6 +3979,8 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js",
+            "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css",
+            "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js",
             "/assets/pages/(task-workspace)/tasks/components/archived-task-list.css",
             "/assets/pages/(task-workspace)/tasks/components/archived-task-list.js",
             "/assets/pages/(task-workspace)/tasks/components/task-status-chip.css",
