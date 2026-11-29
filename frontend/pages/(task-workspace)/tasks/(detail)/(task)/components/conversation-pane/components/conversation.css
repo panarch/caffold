@@ -58,14 +58,15 @@
 }
 
 .task-conversation-column {
+  --task-conversation-entry-gap: 1.375rem;
   width: min(100%, 980px);
   min-width: 0;
   margin: 0 auto;
 }
 
-/* While its contents slide to the bottom, the column cuts off what they
-   overhang, so the slide does not lengthen the scroll. */
-.task-conversation-column[data-sliding] {
+/* Sliding entries stop above the current turn's status. Both use the same
+   scrollport, so the status scrolls away when the reader looks back. */
+.task-conversation-column[data-sliding] > .task-conversation-history {
   overflow-y: clip;
 }
 
@@ -82,7 +83,7 @@
 .task-conversation,
 .task-approvals {
   display: grid;
-  gap: 1.375rem;
+  gap: var(--task-conversation-entry-gap);
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -241,8 +242,11 @@
 }
 
 .task-turn-active {
-  justify-self: start;
   width: min(100%, 850px);
+}
+
+.task-conversation-history:has(.task-conversation > li) + .task-turn-active {
+  margin-block-start: var(--task-conversation-entry-gap);
 }
 
 :host(

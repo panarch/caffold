@@ -1333,8 +1333,8 @@ test("keeps cross-turn work chronological and the active status at the timeline 
     .toBeGreaterThan(0);
 
   const visibleTimelineOrder = () =>
-    tasksPage.locator(".task-conversation").evaluate((conversation) =>
-      [...conversation.children].map((entry) => {
+    tasksPage.locator(".task-conversation > li, .task-turn-active").evaluateAll((rows) =>
+      rows.map((entry) => {
         if (entry.classList.contains("task-turn-active")) {
           return `active:${entry.dataset.turnId}`;
         }
@@ -1372,7 +1372,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
     `active:${activeTurnId}`,
   ]);
   await expect(
-    tasksPage.locator(".task-conversation > .task-turn-active:last-child"),
+    tasksPage.locator(".task-turn-active"),
   ).toHaveAttribute("data-turn-id", activeTurnId);
 
   await emitTaskSync(
@@ -1648,9 +1648,6 @@ test("keeps task event chronology stable through approval, completion, and reloa
     tasksPage.locator(".task-conversation").evaluate((conversation) =>
       [...conversation.children]
         .map((entry) => {
-          if (entry.classList.contains("task-turn-active")) {
-            return null;
-          }
           if (entry.classList.contains("task-approval-flow")) {
             return "approval_requested";
           }

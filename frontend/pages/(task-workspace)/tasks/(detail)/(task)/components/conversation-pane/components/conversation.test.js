@@ -18,6 +18,7 @@ function conversationOwner({ entries, parts = {}, approvals = {}, ...rest }) {
     snapshot: { threadId: "thread-a", task: { threadId: "thread-a" } },
     shownEntries: entries,
     scrollerElement: { value: {} },
+    history: { value: { id: "history" } },
     list: { value: {} },
     olderHistoryElement: { value: undefined },
     parts: { get: (key) => parts[key] },
@@ -104,6 +105,7 @@ test("offers its own Scroll surface and each part's while it shows a Task", () =
   assert.deepEqual(pulls[0].clipRoots, [
     owner,
     owner.scrollerElement.value,
+    owner.history.value,
     owner.list.value,
     clip,
   ]);
@@ -183,8 +185,9 @@ test("merges its own actions with older history's and each part's while it shows
     "conversation:approval:approval-a:flow-a",
   ]);
   const scroller = owner.scrollerElement.value;
-  assert.deepEqual(pulls[0].clipRoots, [owner, scroller, clip]);
-  assert.deepEqual(pulls[1].clipRoots, [owner, scroller, owner.list.value, clip]);
+  const history = owner.history.value;
+  assert.deepEqual(pulls[0].clipRoots, [owner, scroller, history, clip]);
+  assert.deepEqual(pulls[1].clipRoots, [owner, scroller, history, owner.list.value, clip]);
 
   owner.active = false;
   assert.deepEqual(conversation.actionHintScope.call(owner, pull).targets, []);
