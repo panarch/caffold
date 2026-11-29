@@ -744,6 +744,7 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   await form.locator('[data-speed="priority"]').click();
   await expect(form.locator('input[name="speed"]')).toHaveValue("priority");
 
+  const originalComposer = await tasksPage.locator("caffold-task-follow-up-composer-dock caffold-task-composer").elementHandle();
   const navigator = page.locator("caffold-task-navigator");
   await navigator
     .locator('.task-row[data-thread-id="thread_option_b"]')
@@ -751,21 +752,14 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   await emitTaskDetailBootstrap(page, detailB);
   await expect(page).toHaveURL("/tasks/thread_option_b");
   expect(
-    await tasksPage.evaluate((element) => {
-      const detail = element.taskDetail().taskDetail.value;
-      const composer = detail.followUpComposers.get("thread_option_a");
-      return {
-        restorable: composer.hasRestorableState(),
-        retained: detail.shouldRetainFollowUpComposer(
-          "thread_option_a",
-          composer,
-        ),
-        options: composer.turnOptions().snapshot(),
-      };
-    }),
+    await originalComposer.evaluate((composer) => ({
+      connected: composer.isConnected,
+      restorable: composer.hasRestorableState(),
+      options: composer.turnOptions().snapshot(),
+    })),
   ).toEqual({
+    connected: false,
     restorable: false,
-    retained: false,
     options: {
       model: "gpt-test",
       effort: "medium",

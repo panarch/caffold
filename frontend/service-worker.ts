@@ -377,6 +377,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation/finished-runs.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/force-archive-dialog.css.js",

@@ -11,12 +11,11 @@ const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
 const TaskDetail = registry.element("caffold-task-detail");
 const taskDetail = TaskDetail.prototype;
-const { ActionHints } = await import("#app/action-hints.js");
 after(() => registry.restore());
 
 // A Task screen with only the state its drawing reads, and no conversation.
 function screen(state = {}) {
-  const owner = Object.create(TaskDetail.prototype, Object.getOwnPropertyDescriptors({
+  return Object.create(TaskDetail.prototype, Object.getOwnPropertyDescriptors({
     reviewView: "conversation",
     selectedThreadId: "thread-a",
     taskDetail: null,
@@ -29,8 +28,6 @@ function screen(state = {}) {
     presentation: "waiting",
     ...state,
   }));
-  owner.hints = new ActionHints(owner);
-  return owner;
 }
 
 function drawn(owner) {
@@ -49,7 +46,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   assert.match(shown, /class="task-detail" data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="false"/);
   assert.doesNotMatch(shown, /task-detail-placeholder/);
   assert.match(shown, /<caffold-task-conversation /);
-  assert.match(shown, /class="task-follow-up-composer-slot"/);
+  assert.match(shown, /<caffold-task-follow-up-composer-dock /);
 
   owner.selectedThreadId = "thread-b";
   owner.taskDetail = null;
@@ -100,38 +97,34 @@ test("offers the conversation, follow-up Composer, and Current Plan while the co
       return { targets: [{ id }], mutationRoots: [root] };
     },
   });
-  const slot = {};
+  const dockRoot = {};
   const pane = {};
-  let composer = { parentElement: slot, ...part("prompt", {}) };
   const owner = Object.assign(screen(), {
     presentation: "pane",
-    hints: { scope: () => ({ targets: [{ id: "workspace-owner" }] }) },
     absenceNotice: { value: undefined },
     detailNotice: { value: undefined },
     handoffDialog: { value: undefined },
     conversationPane: { value: pane },
-    followUpComposerSlot: { value: slot },
+    composerDock: { value: part("dock-action", dockRoot) },
     conversationComponent: { value: part("conversation-action", {}) },
     currentPlanComponent: { value: part("plan", {}) },
-    followUpComposer: () => composer,
   });
   const scope = () => taskDetail.actionHintScope.call(owner);
   const ids = () => scope().targets.map(({ id }) => id);
 
-  assert.deepEqual(ids(), ["workspace-owner", "prompt", "conversation-action", "plan"]);
+  assert.deepEqual(ids(), ["dock-action", "conversation-action", "plan"]);
   assert.deepEqual(pulls.map(({ scopeId }) => scopeId), [
     "task:thread-a",
     "task:thread-a:conversation",
     "task:thread-a:current-plan",
   ]);
   assert.deepEqual(pulls[0].clipRoots, [owner, pane]);
-  assert.ok(scope().mutationRoots.includes(slot));
+  assert.ok(scope().mutationRoots.includes(dockRoot));
 
-  composer = null;
-  assert.deepEqual(ids(), ["workspace-owner", "conversation-action", "plan"]);
+  owner.composerDock.value = undefined;
+  assert.deepEqual(ids(), ["conversation-action", "plan"]);
 
   owner.presentation = { kind: "load-error" };
-  owner.hints = { scope: () => ({ targets: [] }) };
   owner.detailNotice.value = part("load-error", {});
   assert.deepEqual(ids(), ["load-error"], "a read that failed offers its action");
   assert.deepEqual(pulls.at(-1), { scopeId: "task:thread-a", clipRoots: [owner] });
@@ -149,11 +142,9 @@ test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool ca
   const toolCallContext = { id: "tool-call-details" };
   const markdownPreviewContext = { id: "markdown-preview" };
   const mermaidPreviewContext = { id: "mermaid-preview" };
-  const slot = {};
-  const composer = {
-    parentElement: slot,
-    keyboardNavigationContexts(options) {
-      assert.equal(options.scopeId, "task:thread-a");
+  const dock = {
+    keyboardNavigationContexts(scopeId) {
+      assert.equal(scopeId, "task:thread-a");
       return [composerContext];
     },
   };
@@ -166,8 +157,7 @@ test("merges composer popovers, the Task dialogs, Current Plan, Command, Tool ca
     forceArchiveDialog: { value: { keyboardNavigationContexts: () => [{ id: "force-archive" }] } },
     handoffDialog: { value: { keyboardNavigationContexts: () => [{ id: "handoff" }] } },
     forkDialog: { value: { keyboardNavigationContexts: () => [{ id: "task-fork" }] } },
-    followUpComposer: () => composer,
-    followUpComposerSlot: { value: slot },
+    composerDock: { value: dock },
     currentPlanComponent: {
       value: { keyboardNavigationContexts: () => [planContext] },
     },
@@ -294,14 +284,14 @@ test("force archive rejects a confirmation captured for another Task or worktree
 test("holds the Task's own requests while an archive runs", async () => {
   const outcomes = [];
   const composer = {
+    context: { threadId: "thread-a" },
     resolveSubmission: (submissionId, { status, error }) =>
       outcomes.push([submissionId, status, error.message]),
   };
   const owner = screen({
     taskDetail: { task: { threadId: "thread-a" } },
     pinStateValue: { loading: false, error: null },
-    followUpComposers: new Map([["thread-a", composer]]),
-    activeFollowUpComposerThreadId: "thread-a",
+    composerDock: { value: { activeComposer: composer } },
     emitSubjectSnapshot() { assert.fail("a held request must not start"); },
   });
   owner.archive.start("thread-a");
@@ -315,6 +305,34 @@ test("holds the Task's own requests while an archive runs", async () => {
   assert.deepEqual(outcomes, [
     ["follow-up:1", "rejected", "Unavailable while the Task is archiving."],
   ]);
+});
+
+test("a retained Composer cannot submit for the selected Task", async () => {
+  let rejected = 0;
+  const stale = {
+    context: { threadId: "thread-a" },
+    resolveSubmission(id, result) {
+      assert.equal(id, "from-a");
+      assert.equal(result.status, "rejected");
+      assert.match(result.error.message, /no longer selected/);
+      rejected++;
+    },
+  };
+  const owner = screen({
+    selectedThreadId: "thread-b",
+    taskDetail: { task: { threadId: "thread-b" } },
+    composerDock: { value: { activeComposer: { context: { threadId: "thread-b" } } } },
+  });
+  await owner.sendFollowUpSubmission(stale, { threadId: "thread-a", submissionId: "from-a", prompt: "Still A" });
+  assert.equal(rejected, 1);
+  await owner.sendFollowUpSubmission(stale, { threadId: "thread-b", submissionId: "from-a", prompt: "Still A" });
+  assert.equal(rejected, 2);
+
+  owner.selectedThreadId = "thread-a";
+  owner.taskDetail.task.threadId = "thread-a";
+  owner.composerDock.value.activeComposer = { context: { threadId: "thread-a" } };
+  await owner.sendFollowUpSubmission(stale, { threadId: "thread-a", submissionId: "from-a", prompt: "Old input" });
+  assert.equal(rejected, 3);
 });
 
 test("open preserves a loaded task and marks an unseen completion as seen", async () => {

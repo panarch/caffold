@@ -1401,11 +1401,15 @@ Summary components send intents upward and do not own repository requests.
 
 ### Conversation
 
-Conversation owns transcript rendering, disclosure, and scroll state. Task
-Detail owns the follow-up Composer as its stable sibling. Both exist only under
-the Task subject and are preserved by Task identity through incremental shell
-updates. Moving from Tasks to Settings ends active editing and transport work
-without destroying a retained Composer draft.
+Conversation owns transcript rendering, disclosure, and scroll state. Its
+sibling in Task Detail is the follow-up Composer dock. The dock mounts the
+selected Task's own Composer, places the workspace or archiving notice above
+the input, and keeps the same input and attachments when the person returns
+to that Task. An inactive Composer is retained while it has a draft,
+attachment, or error to restore, or its Task has a pending prompt request or
+a message with an unknown delivery outcome. The dock also keeps the six most
+recently used clean inactive Composers. Moving from Tasks to Settings ends
+editing and transport work with the mounted Composer and its draft in place.
 
 What gets narrow reads the room it has, not the window, so the Conversation
 screen beside the Task list and the floating card read the same rules. Task
@@ -1596,10 +1600,10 @@ provider subscription state remain with their existing owners.
 
 ### Current plan
 
-`caffold-task-current-plan` is another stable child of Task Detail inside the
-stable follow-up Composer dock. The Composer alone determines the dock's flow
-height; the current-plan host is positioned above it, so plan presentation does
-not move the Composer. Conversation keeps a projection-independent bottom
+`caffold-task-current-plan` is a stable child of Task Detail in the dock's
+Current Plan slot. The Composer and any notice above it determine the dock's
+height. The plan sits above both and can appear or disappear with the input
+still in place. Conversation keeps a projection-independent bottom
 scroll allowance large enough for the compact floating control. The parent
 supplies the selected Task identity, that Task's canonical `cwdPath`, the Task
 project root used only for file-path presentation, and the workspace live

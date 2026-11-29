@@ -1751,6 +1751,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/broken-delete-dialog.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3594,6 +3606,14 @@ mod tests {
                 b"caffold-task-absence".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js",
+                b"caffold-task-follow-up-composer-dock".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js",
+                b".task-follow-up-composer-notice".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.js",
                 b"caffold-task-detail-notice".as_slice(),
             ),
@@ -3822,6 +3842,8 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/task-store-recovery.js",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.css",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.css.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/follow-up-composer-dock.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.js",
             "/assets/pages/(task-workspace)/task-store-status.js",

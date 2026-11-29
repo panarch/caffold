@@ -665,7 +665,7 @@ test("one retained phrase stands for an opening conversation until its history a
     eventsRange: null,
     historyLoading: true,
   });
-  const composer = tasksPage.locator(".task-follow-up-composer-dock");
+  const composer = tasksPage.locator("caffold-task-follow-up-composer-dock");
   await expect(composer).toBeVisible();
   await expect(phrase).toHaveAttribute("data-opening-phrase", "first");
   expect(
