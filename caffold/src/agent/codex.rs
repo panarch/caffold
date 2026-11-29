@@ -382,6 +382,8 @@ pub(crate) enum CodexThreadError {
     InvalidParams(String),
     #[error("Codex app-server protocol error: {0}")]
     Protocol(String),
+    #[error("Codex app-server: no rollout found for thread id {0}")]
+    MissingRollout(String),
     #[error(
         "Codex keeps this conversation because a fork of it still reads its history. Delete the fork first."
     )]
@@ -421,6 +423,7 @@ impl From<CodexThreadError> for super::AgentError {
             | CodexThreadError::InitializationFailed { .. }
             | CodexThreadError::InvalidParams(_)
             | CodexThreadError::Protocol(_)
+            | CodexThreadError::MissingRollout(_)
             | CodexThreadError::ReferencedByFork => AgentError::Failed(error.to_string()),
         }
     }
@@ -1378,10 +1381,14 @@ impl CodexThreadClient {
     }
 
     pub(crate) async fn delete_thread(&self, thread_id: &str) -> Result<(), CodexThreadError> {
-        let _: EmptyResponse = self
-            .request_typed(THREAD_DELETE, thread_delete_params(thread_id))
-            .await?;
-        Ok(())
+        match self
+            .request_typed::<EmptyResponse, _>(THREAD_DELETE, thread_delete_params(thread_id))
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(CodexThreadError::MissingRollout(id)) if id == thread_id => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) async fn unarchive_thread(
@@ -1924,6 +1931,11 @@ fn classify_json_rpc_error(method: Option<&str>, value: &Value) -> CodexThreadEr
         CodexThreadError::ThreadUnavailable(message)
     } else if error.code == -32600 && matches!(method, Some(TURN_STEER)) {
         CodexThreadError::TurnUnavailable(message)
+    } else if error.code == -32600
+        && matches!(method, Some(THREAD_DELETE))
+        && let Some(id) = message.strip_prefix("no rollout found for thread id ")
+    {
+        CodexThreadError::MissingRollout(id.to_owned())
     } else if error.code == -32600
         && matches!(method, Some(THREAD_DELETE))
         && message.contains(FORK_HISTORY_REFUSAL)
@@ -3318,6 +3330,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn delete_accepts_a_missing_rollout_only_for_the_requested_thread() {
+        let error = classify_json_rpc_error(
+            Some(THREAD_DELETE),
+            &json!({"code": -32600, "message": "no rollout found for thread id thread_1"}),
+        );
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(THREAD_DELETE, error)]);
+        client.delete_thread("thread_1").await.unwrap();
+
+        let error = classify_json_rpc_error(
+            Some(THREAD_DELETE),
+            &json!({"code": -32600, "message": "no rollout found for thread id thread_10"}),
+        );
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(THREAD_DELETE, error)]);
+        assert!(client.delete_thread("thread_1").await.is_err());
+
+        let error = classify_json_rpc_error(
+            Some(THREAD_DELETE),
+            &json!({"code": -32603, "message": "no rollout found for thread id thread_1"}),
+        );
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(THREAD_DELETE, error)]);
+        assert!(client.delete_thread("thread_1").await.is_err());
+    }
+
+    #[tokio::test]
     async fn request_timeouts_do_not_publish_a_connection_error() {
         let request_error = CodexThreadError::RequestTimeout {
             method: THREAD_LIST,
@@ -3497,14 +3533,14 @@ mod tests {
             Some(THREAD_DELETE),
             &json!({
                 "code": -32600,
-                "message": "request rejected"
+                "message": "thread not loaded: thread_1"
             }),
         );
 
         assert!(matches!(
             error,
             CodexThreadError::Protocol(message)
-                if message == "request rejected (code -32600)"
+                if message == "thread not loaded: thread_1 (code -32600)"
         ));
     }
 
