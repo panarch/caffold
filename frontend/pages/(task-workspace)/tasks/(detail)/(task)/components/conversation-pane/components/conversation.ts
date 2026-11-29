@@ -184,7 +184,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
   private shownEntries: ConversationEntry[] = [];
   private readonly scrollerElement = new DrawnRef<HTMLDivElement>(this);
   private readonly column = new DrawnRef<HTMLDivElement>(this);
-  // The column's contents, which slide while the column clips them.
+  private readonly history = new DrawnRef<HTMLDivElement>(this);
+  // Only the history inside the clip moves when the reader follows the stream.
   private readonly flow = new DrawnRef<HTMLDivElement>(this);
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly commandDialog = new DrawnRef<CaffoldTaskCommandDialog>(this);
@@ -202,7 +203,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
   private readonly parts = new DrawnRefs<Element>(this);
   private readonly approvals = new DrawnRefs<CaffoldTaskApproval>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
-    clipRoots: () => [this, this.scrollerElement.value],
+    clipRoots: () => [this, this.scrollerElement.value, this.history.value],
   });
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly readingPosition = new ConversationReadingPosition({
@@ -331,12 +332,12 @@ export class CaffoldTaskConversation extends CaffoldElement {
   }
 
   private renderTranscript() {
-    const { task, threadId, historyError, detailError } = this.snapshot;
+    const { task } = this.snapshot;
     if (!task) {
       return nothing;
     }
     const controlsDisabled = isTaskTransportStale(this.snapshot.transportState);
-    const entries = conversationEntries(
+    const { entries, activeTurn } = conversationEntries(
       this.snapshot.events,
       task,
       pendingApprovals(this.snapshot.events),
@@ -370,52 +371,80 @@ export class CaffoldTaskConversation extends CaffoldElement {
         @caffold:task-markdown-rendered=${this.handleMarkdownRendered}
       >
         <div ${drawn(this.column)} class="task-conversation-column">
-          <div ${drawn(this.flow)} class="task-conversation-flow">
-            <div class="task-conversation-notices">${
-              detailError
-                ? html`<div
-                    class="task-detail-load-error task-detail-load-error-inline"
-                    role="alert"
-                  >
-                    <p>Task details could not be refreshed.</p>
-                    <p class="task-load-error-message">${detailError.message}</p>
-                    <button
-                      ${this.hints.button({
-                        id: "retry-detail",
-                        label: "Retry",
-                        action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                      })}
-                      type="button"
-                      class="task-secondary-button"
-                      data-task-action="retry-task-detail"
-                      data-conversation-action="retry-detail"
-                      @click=${this.retryDetail}
-                    >Retry</button>
-                  </div>`
-                : nothing
-            }</div>
-            <caffold-task-older-history
-              ${drawn(this.olderHistoryElement)}
-              .threadId=${threadId}
-              .hasOlder=${Boolean(this.snapshot.eventsPage.nextCursor)}
-              .loading=${this.snapshot.loadingOlder}
-              .error=${historyError?.message ?? null}
-              .active=${this.active}
-            ></caffold-task-older-history>
-            <ol
-              ${drawn(this.list)}
-              class="task-conversation"
-              aria-label="Task conversation"
-            >${keyed(
-              threadId,
-              repeat(
-                entries,
-                (entry) => entry.identity,
-                (entry) => this.entryTemplate(entry, controlsDisabled),
-              ),
-            )}</ol>
+          <div ${drawn(this.history)} class="task-conversation-history">
+            ${this.renderHistory(entries, controlsDisabled)}
           </div>
+          ${
+            activeTurn
+              ? keyed(
+                  activeTurn.identity,
+                  html`<caffold-task-active-turn
+                    class="task-turn-active"
+                    data-active-turn-started-ms=${activeTurn.startedMs ?? nothing}
+                    data-turn-id=${activeTurn.turnId}
+                    data-conversation-entry-key=${activeTurn.identity}
+                    .startedMs=${activeTurn.startedMs}
+                    .state=${activeTurn.state}
+                    .active=${this.active}
+                  ></caffold-task-active-turn>`,
+                )
+              : nothing
+          }
         </div>
+      </div>
+    `;
+  }
+
+  private renderHistory(
+    entries: ConversationEntry[],
+    controlsDisabled: boolean,
+  ) {
+    const { threadId, historyError, detailError } = this.snapshot;
+    return html`
+      <div ${drawn(this.flow)} class="task-conversation-flow">
+        <div class="task-conversation-notices">${
+          detailError
+            ? html`<div
+                class="task-detail-load-error task-detail-load-error-inline"
+                role="alert"
+              >
+                <p>Task details could not be refreshed.</p>
+                <p class="task-load-error-message">${detailError.message}</p>
+                <button
+                  ${this.hints.button({
+                    id: "retry-detail",
+                    label: "Retry",
+                    action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                  })}
+                  type="button"
+                  class="task-secondary-button"
+                  data-task-action="retry-task-detail"
+                  data-conversation-action="retry-detail"
+                  @click=${this.retryDetail}
+                >Retry</button>
+              </div>`
+            : nothing
+        }</div>
+        <caffold-task-older-history
+          ${drawn(this.olderHistoryElement)}
+          .threadId=${threadId}
+          .hasOlder=${Boolean(this.snapshot.eventsPage.nextCursor)}
+          .loading=${this.snapshot.loadingOlder}
+          .error=${historyError?.message ?? null}
+          .active=${this.active}
+        ></caffold-task-older-history>
+        <ol
+          ${drawn(this.list)}
+          class="task-conversation"
+          aria-label="Task conversation"
+        >${keyed(
+          threadId,
+          repeat(
+            entries,
+            (entry) => entry.identity,
+            (entry) => this.entryTemplate(entry, controlsDisabled),
+          ),
+        )}</ol>
       </div>
     `;
   }
@@ -447,19 +476,23 @@ export class CaffoldTaskConversation extends CaffoldElement {
     if (!this.active || !this.snapshot.task) {
       return emptyActionHintScope();
     }
-    const scroller = this.scrollerElement.value;
-    const partClipRoots = [this, scroller, this.list.value, ...clipRoots];
+    const historyRoots = [this, this.scrollerElement.value, this.history.value];
+    const partClipRoots = present([
+      ...historyRoots,
+      this.list.value,
+      ...clipRoots,
+    ]);
     return mergeActionHintScopes(
       own,
       this.olderHistoryElement.value?.actionHintScope({
         scopeId: `${target}:older-history`,
-        clipRoots: present([this, scroller, ...clipRoots]),
+        clipRoots: present([...historyRoots, ...clipRoots]),
       }),
       ...this.shownEntries.flatMap((entry) =>
         this.entryParts(entry).map(({ kind, part }) =>
           part.actionHintScope({
             scopeId: `${target}:${kind}:${entry.identity}`,
-            clipRoots: present(partClipRoots),
+            clipRoots: partClipRoots,
           }),
         ),
       ),
@@ -484,6 +517,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
     const partClipRoots = present([
       this,
       this.scrollerElement.value,
+      this.history.value,
       this.list.value,
       ...clipRoots,
     ]);
@@ -652,7 +686,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
               id: `tool-output:${entry.identity}:scroll`,
               label: () => `${entry.label || "Tool"} output`,
               axes: ["horizontal"],
-              clipRoots: () => [this, this.list.value],
+              clipRoots: () => [this, this.history.value, this.list.value],
             })}
           >${entry.text}</pre>
         </li>`;
@@ -749,19 +783,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
               .active=${this.active}
             ></caffold-task-approval>`,
           )}</section>
-        </li>`;
-      case "active-turn":
-        return html`<li
-          class="task-event task-turn-active"
-          data-active-turn-started-ms=${entry.startedMs ?? nothing}
-          data-turn-id=${entry.turnId}
-          data-conversation-entry-key=${entry.identity}
-        >
-          <caffold-task-active-turn
-            .startedMs=${entry.startedMs}
-            .state=${entry.state}
-            .active=${this.active}
-          ></caffold-task-active-turn>
         </li>`;
     }
   }

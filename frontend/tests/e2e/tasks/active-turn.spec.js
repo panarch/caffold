@@ -3,9 +3,11 @@ import { installBrowserDefaults } from "../support/browser-defaults.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
+  captureReviewScreenshot,
   emitTaskDetailBootstrap,
   installEventSourceMock,
   mockAgentModels,
+  recordSlides,
 } from "../support/task-fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -86,6 +88,85 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
   ).toHaveCount(0);
 });
 
+test("keeps the working status in place while a new command slides in", { tag: ["@desktop", "@phone", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  await recordSlides(page);
+  const threadId = "thread_working_status_during_slide";
+  const turnId = "turn_running_commands";
+  const startedAtMs = Date.now() - 61_000;
+  const task = activeTask({
+    threadId,
+    turnId,
+    startedAtMs,
+    title: "Running commands",
+  });
+  const prompt = turnEvent({
+    id: "prompt",
+    threadId,
+    turnId,
+    type: "user_message",
+    anchorMs: startedAtMs,
+    payload: { text: "Check the contents of this file.\n".repeat(60) },
+  });
+  const first = turnEvent({
+    id: "first",
+    threadId,
+    turnId,
+    type: "command_execution",
+    anchorMs: startedAtMs + 1,
+    payload: { itemId: "first", status: "inProgress", command: "ls" },
+  });
+  const detail = taskDetail(task, [prompt, first], 1);
+  await routeTaskList(page, [task]);
+  await page.route(
+    new RegExp(`/api/tasks/${threadId}(?:\\?|$)`),
+    (route) => route.fulfill({ json: detail }),
+  );
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+
+  const status = page.locator(".task-turn-active");
+  const state = status.locator(".task-turn-active-state");
+  await expect(state).toHaveText("Running command");
+  await page.evaluate(() => document.fonts.ready);
+  const scroller = page.locator(".task-conversation-scroll");
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event("scroll"));
+  });
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(status).toBeInViewport({ ratio: 1 });
+  const before = await status.boundingBox();
+
+  // The first frame puts the incoming card farthest below its final position.
+  await page.evaluate(() => {
+    window.__holdSlides = true;
+  });
+  const next = turnEvent({
+    id: "next",
+    threadId,
+    turnId,
+    type: "command_execution",
+    anchorMs: startedAtMs + 2,
+    payload: { itemId: "next", status: "inProgress", command: "pwd" },
+  });
+  await emitTaskEvent(page, threadId, next, 2);
+  await expect.poll(() => page.evaluate(() =>
+    window.__slides.some(({ animation }) => animation.playState === "paused"),
+  )).toBe(true);
+
+  await expect(status).toBeInViewport({ ratio: 1 });
+  expect(Math.abs((await status.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
+  expect(await state.evaluate((label) => {
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const { x, y, width, height } = text.getBoundingClientRect();
+    return label.getRootNode().elementFromPoint(x + width / 2, y + height / 2) === label;
+  })).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "active-turn-during-command-slide", { animations: "allow" });
+});
+
 test("preserves active-turn and spinner identity until the turn changes", { tag: "@server-changes" }, async ({
   page,
 }) => {
@@ -142,7 +223,7 @@ test("preserves active-turn and spinner identity until the turn changes", { tag:
         };
         observer.observe(element, options);
         observer.observe(
-          element.querySelector("caffold-task-active-turn").shadowRoot,
+          element.shadowRoot,
           options,
         );
         const source = window.__activeTurnEventSources.find((candidate) =>
@@ -303,9 +384,7 @@ test("preserves active-turn and spinner identity until the turn changes", { tag:
     await secondActiveTurn.evaluate(
       (element) =>
         element !== window.__activeTurnIdentity.element &&
-        element
-          .querySelector("caffold-task-active-turn")
-          .shadowRoot.querySelector(".task-active-turn-spinner") !==
+        element.shadowRoot.querySelector(".task-active-turn-spinner") !==
           window.__activeTurnIdentity.spinner,
     ),
   ).toBe(true);
@@ -429,9 +508,7 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
     await secondActiveTurn.evaluate(
       (element) =>
         element !== window.__activeTurnIdentity.element &&
-        element
-          .querySelector("caffold-task-active-turn")
-          .shadowRoot.querySelector(".task-active-turn-spinner") !==
+        element.shadowRoot.querySelector(".task-active-turn-spinner") !==
           window.__activeTurnIdentity.spinner,
     ),
   ).toBe(true);
@@ -501,7 +578,7 @@ async function routeTaskList(page, tasks) {
 
 async function rememberActiveTurnIdentity(page) {
   await page.locator(".task-turn-active").evaluate((element) => {
-    const turn = element.querySelector("caffold-task-active-turn").shadowRoot;
+    const turn = element.shadowRoot;
     window.__activeTurnIdentity = {
       element,
       spinner: turn.querySelector(".task-active-turn-spinner"),
@@ -523,7 +600,7 @@ async function expectActiveTurnIdentity(page, connected) {
       if (!connected) {
         return !identity.element.isConnected && !identity.spinner.isConnected;
       }
-      const turn = current.querySelector("caffold-task-active-turn").shadowRoot;
+      const turn = current.shadowRoot;
       return (
         current === identity.element &&
         turn.querySelector(".task-active-turn-spinner") === identity.spinner &&

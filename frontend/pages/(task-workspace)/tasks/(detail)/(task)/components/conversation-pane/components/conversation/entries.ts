@@ -36,7 +36,10 @@ import {
   type TaskFilePath,
   taskEventObservedMs,
 } from "#tasks/task-format.js";
-import { activeTurnPresentation } from "./active-turn.js";
+import {
+  type ActiveTurnPresentation,
+  activeTurnPresentation,
+} from "./active-turn.js";
 import type { MessageAttachment } from "./components/message-attachments.js";
 import {
   type FinishedRunKind,
@@ -60,8 +63,7 @@ export type ConversationEntry =
   | RunGroupEntry
   | FileChangeEntry
   | TurnWorkEntry
-  | ApprovalsEntry
-  | ActiveTurnEntry;
+  | ApprovalsEntry;
 
 interface EventEntry {
   identity: string;
@@ -151,12 +153,9 @@ export interface ApprovalsEntry {
   requests: TaskEventPayload[];
 }
 
-export interface ActiveTurnEntry {
-  kind: "active-turn";
+interface ActiveTurnStatus extends ActiveTurnPresentation {
   identity: string;
   turnId: string;
-  startedMs: number | null;
-  state: string;
 }
 
 type TurnGroup = Extract<ConversationGroup, { kind: "turn" }>;
@@ -178,7 +177,7 @@ export function conversationEntries(
   task: Task | null,
   approvals: TaskEvent[] = [],
   { controlsDisabled = false } = {},
-): ConversationEntry[] {
+): { entries: ConversationEntry[]; activeTurn: ActiveTurnStatus | null } {
   const filePathPresentationBase = effectiveTaskFileRoot(task);
   const conversationEvents = sortEventsChronologically(
     dedupeCanonicalEvents(events),
@@ -237,18 +236,20 @@ export function conversationEntries(
     .map((entry, index) => ({ ...entry, index }))
     .sort((left, right) => left.order - right.order || left.index - right.index)
     .map(({ entry }) => entry);
-  if (liveStatusAvailable && isTaskActivelyWorking(task)) {
-    const activeGroup = groups[activeGroupIndex];
-    entries.push(
-      activeTurnEntry(
-        activeGroup?.kind === "turn"
-          ? activeGroup
-          : { turnId: task?.activeTurn?.id ?? "active-turn", events: [] },
-        task,
-      ),
-    );
+  if (!liveStatusAvailable || !isTaskActivelyWorking(task)) {
+    return { entries, activeTurn: null };
   }
-  return entries;
+  const group = groups[activeGroupIndex];
+  const turn = group?.kind === "turn" ? group : null;
+  const turnId = turn?.turnId ?? task?.activeTurn?.id ?? "active-turn";
+  return {
+    entries,
+    activeTurn: {
+      identity: `active-turn:${task?.threadId ?? ""}:${turnId}`,
+      turnId,
+      ...activeTurnPresentation(turn?.events, task),
+    },
+  };
 }
 
 // The entry one event draws on its own, outside a finished turn's work.
@@ -519,20 +520,6 @@ function shouldShowStandaloneEvent(event: TaskEvent, userPrompts: Set<string>) {
     "tool_call",
     "other_work",
   ].includes(event.type);
-}
-
-function activeTurnEntry(
-  group: Pick<TurnGroup, "turnId" | "events">,
-  task: Task | null,
-): ActiveTurnEntry {
-  const presentation = activeTurnPresentation(group.events, task);
-  const threadId = task?.threadId ?? "";
-  return {
-    kind: "active-turn",
-    identity: `active-turn:${threadId}:${group.turnId}`,
-    turnId: group.turnId,
-    ...presentation,
-  };
 }
 
 function approvalsEntry(approvals: TaskEvent[]): ApprovalsEntry {

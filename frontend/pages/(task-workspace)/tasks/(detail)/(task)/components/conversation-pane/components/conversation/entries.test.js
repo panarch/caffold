@@ -18,27 +18,20 @@ test("hands the turn in progress what it is doing and since when", () => {
       status: "inProgress",
     },
   );
-  const compactionCompleted = {
-    ...compactionStarted,
-    summary: "Compacting context: completed",
-    payload: {
-      ...compactionStarted.payload,
-      status: "completed",
-    },
-  };
-  const activeTurn = (events) =>
-    conversationEntries(events, task).find(
-      (entry) => entry.kind === "active-turn",
-    );
-
-  assert.deepEqual(activeTurn([turnStarted, compactionStarted]), {
-    kind: "active-turn",
+  const running = conversationEntries([turnStarted, compactionStarted], task);
+  assert.deepEqual(running.activeTurn, {
     identity: "active-turn:thread-1:turn-1",
     turnId: "turn-1",
     startedMs: 1,
     state: "Compacting context…",
   });
-  assert.equal(activeTurn([turnStarted, compactionCompleted]).state, "Thinking");
+  const compactionCompleted = {
+    ...compactionStarted,
+    summary: "Compacting context: completed",
+    payload: { ...compactionStarted.payload, status: "completed" },
+  };
+  const completed = conversationEntries([turnStarted, compactionCompleted], task);
+  assert.equal(completed.activeTurn.state, "Thinking");
 });
 
 test("hands a prompt to its component as the text it was typed as", () => {
@@ -196,7 +189,7 @@ test("a pending approval stays visible beside the command it is asking about", (
   });
 
   for (const events of [[approval, command], [command, approval]]) {
-    const entries = conversationEntries(events, activeTask(), [approval]);
+    const { entries } = conversationEntries(events, activeTask(), [approval]);
     const approvals = entries.find((entry) => entry.kind === "approvals");
 
     assert.deepEqual(
@@ -224,7 +217,7 @@ test("a running tool call is a row of its own, not a status chip", () => {
     result: [],
   });
 
-  const [entry] = conversationEntries([running], activeTask());
+  const [entry] = conversationEntries([running], activeTask()).entries;
 
   assert.equal(entry.kind, "tool-call");
   assert.equal(entry.event, running, "the row reads the event it stands for");
@@ -247,7 +240,7 @@ test("other work is a card under the agent's own name for it", () => {
     status: "completed",
   });
 
-  const entries = conversationEntries([running, failed, unnamed], activeTask());
+  const { entries } = conversationEntries([running, failed, unnamed], activeTask());
 
   assert.deepEqual(
     entries
@@ -269,7 +262,7 @@ test("an agent failure is an error card, not the agent talking", () => {
     text: "API Error: Connection refused",
   });
 
-  const [entry] = conversationEntries([failure], activeTask());
+  const [entry] = conversationEntries([failure], activeTask()).entries;
 
   assert.equal(entry.kind, "tool", "a failure must not wear the agent's own bubble");
   assert.equal(entry.tone, "danger");
@@ -298,7 +291,7 @@ test("a completed turn shows its failure beside the messages, not folded away", 
     status: "failed",
   });
 
-  const entries = conversationEntries([prompt, failure, ended], idleTask);
+  const { entries } = conversationEntries([prompt, failure, ended], idleTask);
 
   assert.ok(
     entries.some(
@@ -344,7 +337,7 @@ test("a completed background turn renders its answer without a user message", ()
     },
   );
 
-  const entries = conversationEntries([answer, ended], idleTask);
+  const { entries } = conversationEntries([answer, ended], idleTask);
 
   assert.deepEqual(entries.map(({ kind }) => kind), ["assistant-message"]);
   assert.equal(entries[0].event.payload.text, "The background build is done.");
@@ -370,7 +363,7 @@ test("hands the final answer the turn's own completion time", () => {
     observedMs: 1_800_000_000_000,
   };
 
-  const [final] = conversationEntries([answer, ended], idleTask);
+  const [final] = conversationEntries([answer, ended], idleTask).entries;
 
   assert.equal(final.turnCompletedMs, 1_800_000_000_000);
   assert.equal(
@@ -394,7 +387,7 @@ test("a running turn folds finished commands in a row into one entry", () => {
   });
   const lone = commandEvent("d", 7, "completed");
 
-  const entries = conversationEntries(
+  const { entries } = conversationEntries(
     [first, hidden, second, running, message, lone],
     activeTask(),
   );
@@ -405,7 +398,6 @@ test("a running turn folds finished commands in a row into one entry", () => {
     "command",
     "assistant-message",
     "command",
-    "active-turn",
   ]);
   assert.deepEqual(entries[0], {
     kind: "run-group",
@@ -429,7 +421,7 @@ test("a running turn folds finished tool calls in a row into their own entry", (
   const secondCall = toolCallEvent("d", 5, "failed");
   const running = toolCallEvent("e", 6, "inProgress");
 
-  const entries = conversationEntries(
+  const { entries } = conversationEntries(
     [firstCommand, secondCommand, firstCall, secondCall, running],
     activeTask(),
   );
@@ -438,7 +430,6 @@ test("a running turn folds finished tool calls in a row into their own entry", (
     "run-group",
     "run-group",
     "tool-call",
-    "active-turn",
   ]);
   assert.equal(entries[0].runKind, "command");
   assert.deepEqual(entries[1], {
@@ -466,7 +457,7 @@ test("a pending approval keeps the commands on either side apart", () => {
     [before, approval, after],
     activeTask(),
     [approval],
-  ).map(({ kind }) => kind);
+  ).entries.map(({ kind }) => kind);
 
   assert.ok(!kinds.includes("run-group"));
   assert.equal(kinds.filter((kind) => kind === "command").length, 2);
@@ -491,7 +482,7 @@ test("hands Work Details the finished turn's work between its prompt and answer"
   });
   const end = turnEvent("end", "turn_completed", 7, { status: "completed" });
 
-  const entries = conversationEntries(
+  const { entries } = conversationEntries(
     [prompt, first, thinking, second, call, answer, end],
     idleTask,
   );
@@ -513,7 +504,7 @@ test("a running turn folds the empty thinking between its commands into the grou
   const closing = emptyThinking("t3", 6);
   const running = commandEvent("c", 7, "inProgress");
 
-  const entries = conversationEntries(
+  const { entries } = conversationEntries(
     [opening, first, between, second, closing, running],
     activeTask(),
   );
@@ -521,7 +512,6 @@ test("a running turn folds the empty thinking between its commands into the grou
   assert.deepEqual(entries.map(({ kind }) => kind), [
     "run-group",
     "command",
-    "active-turn",
   ]);
   // The group stands where its first entry stood, under that entry's id.
   assert.equal(entries[0].eventId, "t1");

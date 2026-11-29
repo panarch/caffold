@@ -1467,13 +1467,14 @@ counts a reader as at the bottom while the scroll still stands where it last
 put the bottom itself, until a scroll moves it from there: what it shows can
 grow below in the frame before it follows, and the scroll event its own move
 sets off arrives only then. Judged from the scroll alone, either would leave a
-reader at the old bottom as one who had scrolled up. When a live change
-is drawn for that reader, the column's contents then slide up over the distance
-the whole change added in 180 ms, the time added text takes to fade in, and
-successive slides add up, so the view follows without jumping. The column
-clips its contents vertically while they slide, so a slide never lengthens the
-scroll and the bottom stays where the scroll is. A wheel, touch, pointer press,
-or key on the conversation finishes any slide, and so does a transcript that
+reader at the old bottom as one who had scrolled up. When the reader is
+following, the history slides up over the distance a live change added in
+180 ms, the time added text takes to fade in. Successive slides add up. The
+history clips the moving entries at its own edge, keeping the scroll height at
+its final value. The current turn's status sits below that edge in the same
+scrollport. It stays visible during a slide and scrolls away when the reader
+moves up. A wheel, touch, pointer press, or key on the conversation finishes
+any slide, and so does a transcript that
 grows shorter while one is under way, which sends the scroll back. Reduced
 motion leaves out the slide. Opening a Task, a prompt sent, older history, and
 a disclosure place the reader at once. A Task opened for the first time since

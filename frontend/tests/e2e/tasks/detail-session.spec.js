@@ -1573,7 +1573,7 @@ test("preserves stable detail children through another task load failure", { tag
   );
   await conversation.evaluate((element) => {
     window.__stableTaskActiveTurn = element.shadowRoot.querySelector(
-      ".task-turn-active > caffold-task-active-turn",
+      "caffold-task-active-turn",
     );
   });
   await expect
