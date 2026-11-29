@@ -337,30 +337,16 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
 
     if (this.selectedThreadId !== targetThreadId) {
-      this.handoffDialog.value?.deactivate();
-      this.forkDialog.value?.deactivate();
-      this.brokenDeleteDialog.value?.reset();
-      this.forceArchiveDialog.value?.reset();
-      this.composerDock.value?.deactivate();
-      this.history.deactivate();
-      this.turnInterrupt.leave();
-      this.archive.leave();
-      this.pinActionToken += 1;
-      this.pinStateValue = { loading: false, error: null };
-      this.approvalActionToken += 1;
-      this.restoreActionToken += 1;
-      this.restoreStateValue = { loading: false, error: null };
+      this.deactivate();
       this.absentTaskTitle = "";
-      this.reviewView = "conversation";
-      this.detailSession.deactivate();
     }
 
     this.selectedThreadId = targetThreadId;
-    this.history.activate(targetThreadId);
     this.reviewView = taskDetailSurface(options.route, targetThreadId);
     this.metadata.retainFor(targetThreadId);
     this.detailLoadError = null;
-    this.draw();
+    // Activating history draws immediately, so bind the whole Task first.
+    this.history.activate(targetThreadId);
   }
 
   async open(
@@ -381,7 +367,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       void this.detailSession.attach(targetThreadId);
       return this.metadata.current;
     }
-    return await this.openTask(targetThreadId);
+    return await this.loadSelectedTask();
   }
 
   adoptCreatedDetail(
@@ -569,7 +555,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
   }
 
-  private async openTask(threadId: string) {
+  private async loadSelectedTask() {
+    const threadId = this.selectedThreadId;
     if (!threadId) {
       return null;
     }
@@ -578,7 +565,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       this.conversationComponent.value?.hasScrollSnapshot(threadId)
         ? null
         : { threadId };
-    this.selectedThreadId = threadId;
     this.loading = true;
     this.detailLoadError = null;
     this.draw();
@@ -805,7 +791,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
     if (this.loading && !this.metadata.current?.task) {
-      void this.openTask(this.selectedThreadId);
+      void this.loadSelectedTask();
       return;
     }
     this.liveUpdates?.retry();
@@ -923,14 +909,14 @@ export class CaffoldTaskDetail extends CaffoldElement {
           },
         }),
       );
-      this.reopenTask(threadId);
+      this.reopenSelectedTask();
     } catch (error) {
       if (actionToken !== this.restoreActionToken) {
         return;
       }
       this.restoreStateValue = { loading: false, error: null };
       if (taskAlreadyActive(error)) {
-        this.reopenTask(threadId);
+        this.reopenSelectedTask();
         return;
       }
       if (!this.reportTaskAbsence(threadId, error)) {
@@ -941,9 +927,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   // An active Task again: older history starts over, as on a fresh open.
-  private reopenTask(threadId: string) {
-    this.history.activate(threadId);
-    void this.openTask(threadId);
+  private reopenSelectedTask() {
+    this.history.activate(this.selectedThreadId);
+    void this.loadSelectedTask();
   }
 
   private async sendFollowUpSubmission(
@@ -1660,7 +1646,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         this.brokenDeleteDialog.value?.openTask();
         break;
       case "retry-task-detail":
-        if (this.selectedThreadId) void this.openTask(this.selectedThreadId);
+        void this.loadSelectedTask();
         break;
     }
   }
@@ -1693,7 +1679,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         void this.loadOlderEvents({ retry: intent.retry });
         break;
       case "retry-detail":
-        void this.openTask(this.selectedThreadId);
+        void this.loadSelectedTask();
         break;
       case "approval":
         void this.resolveApproval(intent.approvalId, intent.decision);

@@ -520,6 +520,80 @@ test("returning to a Task retires the Stop from its earlier visit", { tag: "@ser
   await expect(form.getByRole("button", { name: "Send prompt", exact: true })).toBeEnabled();
 });
 
+test("the open Task receives its Stop reply while Review is showing", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const running = taskDetailFixture({ running: true });
+  await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([running.task]) }));
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
+  const stopped = taskDetailFixture();
+  stopped.revision = 2;
+  stopped.task.title = "Stopped in Review";
+  let releaseStop;
+  const gate = new Promise((resolve) => { releaseStop = resolve; });
+  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+    await gate;
+    return route.fulfill({ json: { ...stopped, cancelledPrompts: [{ prompt: "Try again" }] } });
+  });
+
+  await page.goto("/tasks/thread-1");
+  await emitTaskDetailBootstrap(page, running);
+  const form = page.locator(".task-follow-up-form");
+  const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
+  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt");
+  await form.getByRole("button", { name: "Stop current turn" }).click();
+  await started;
+  await prompt.fill("My draft");
+  const review = page.locator("caffold-task-review");
+  try {
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await expect(review).toBeVisible();
+  } finally {
+    releaseStop();
+  }
+  await expect(page.getByRole("heading", { name: "Stopped in Review" })).toBeVisible();
+  await expect(review).toBeVisible();
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  await expect(prompt).toHaveValue("Try again\n\nMy draft");
+  await expect(form.getByRole("button", { name: "Send prompt" })).toBeEnabled();
+});
+
+test("switching Tasks never publishes the previous Task's provider or access with an empty subject", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const first = taskDetailFixture();
+  first.workspaceAccess = { mode: "readOnly", ownerTaskId: "owner" };
+  const second = taskDetailFixture();
+  second.threadId = "other";
+  second.provider = "claude";
+  second.workspaceAccess = { mode: "readWrite" };
+  second.task = { ...second.task, id: "other", threadId: "other", title: "Next Task" };
+  await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([first.task, second.task]) }));
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: first }));
+  await page.route("**/api/tasks/other", (route) => route.fulfill({ json: second }));
+  await page.goto("/tasks/thread-1");
+  await emitTaskDetailBootstrap(page, first);
+  await expect(page.getByRole("link", { name: "Open the current Task" })).toBeVisible();
+
+  const snapshots = await page.locator("caffold-task-detail").evaluateHandle((host) => {
+    const published = [];
+    host.addEventListener("caffold:task-subject-snapshot", ({ detail }) => {
+      published.push({
+        threadId: detail.task?.threadId,
+        provider: detail.provider,
+        access: detail.workspaceAccess?.mode,
+      });
+    });
+    return published;
+  });
+  await page.locator('caffold-task-navigator .task-row[data-thread-id="other"]').click();
+  await emitTaskDetailBootstrap(page, second);
+  await expect(page.getByRole("heading", { name: "Next Task" })).toBeVisible();
+  const published = await snapshots.jsonValue();
+  expect(published.at(-1)).toEqual({ threadId: "other", provider: "claude", access: "readWrite" });
+  const waiting = published.filter(({ threadId }) => !threadId);
+  expect(waiting).not.toContainEqual(expect.objectContaining({ provider: "codex" }));
+  expect(waiting).not.toContainEqual(expect.objectContaining({ access: "readOnly" }));
+});
+
 test("updates stable detail regions and preserves an active IME composition", { tag: "@server-changes" }, async ({
   page,
 }) => {
