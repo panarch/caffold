@@ -1563,19 +1563,18 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, initialDetail);
   const tasksPage = page.locator("caffold-tasks-page");
-  const detailOwner = tasksPage.locator("caffold-task-detail");
+  const pendingMessage = tasksPage.locator('caffold-task-user-message[data-delivery-state="sending"]');
   const composer = tasksPage.locator(".task-follow-up-form");
   await composer
     .getByRole("textbox", { name: "Follow-up prompt" })
     .fill(promptText);
   await composer.locator(".task-primary-action-button").click();
-  await expect.poll(() => detailOwner.evaluate((detail) => detail.followUpRequests.size)).toBe(1);
+  await expect(pendingMessage).toHaveCount(1);
   await expect(composer).toHaveAttribute("aria-busy", "true");
 
-  await page
-    .locator("caffold-task-detail")
-    .evaluate((detail) => detail.loadOlderEvents());
-  await expect.poll(() => detailOwner.evaluate((detail) => detail.followUpRequests.size)).toBe(1);
+  await tasksPage.getByRole("button", { name: "Load older messages", exact: true }).click();
+  await expect(tasksPage.locator('[data-event-id="event-older-matching-prompt"]')).toBeVisible();
+  await expect(pendingMessage).toHaveCount(1);
   await expect(composer).toHaveAttribute("aria-busy", "true");
 
   const unavailableDetail = {
@@ -1625,11 +1624,12 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await expect(
     tasksPage.locator(".task-detail-load-error-inline"),
   ).toHaveCount(0);
-  await expect.poll(() => detailOwner.evaluate((detail) => detail.followUpRequests.size)).toBe(1);
+  await expect(pendingMessage).toHaveCount(1);
   await expect(composer).toHaveAttribute("aria-busy", "true");
 
   releasePrompt();
-  await expect.poll(() => detailOwner.evaluate((detail) => detail.followUpRequests.size)).toBe(0);
+  await expect(tasksPage.locator("caffold-task-user-message[data-delivery-state]")).toHaveCount(0);
+  await expect(tasksPage.locator('[data-event-id="event-refresh-canonical-prompt"]')).toBeVisible();
   await expect(composer).toHaveAttribute("aria-busy", "false");
 });
 

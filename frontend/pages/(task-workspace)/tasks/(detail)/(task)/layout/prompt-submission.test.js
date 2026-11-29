@@ -1,57 +1,116 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  PROMPT_SUBMISSION_EVENT as EVENT,
-  PROMPT_SUBMISSION_NODE as NODE,
-  nextPromptSubmissionNode,
-} from "./prompt-submission.js";
+import { captureUploadRequests } from "#app/tests/support/upload-request.js";
+import { PromptSubmissions } from "./prompt-submission.js";
 
-const ALLOWED = [
-  [NODE.IDLE, EVENT.SUBMIT, NODE.SENDING],
-  [NODE.IDLE, EVENT.SUBMIT_WITH_FILES, NODE.UPLOADING],
-  [NODE.UPLOADING, EVENT.FILE_UPLOADED, NODE.UPLOADING],
-  [NODE.UPLOADING, EVENT.FILES_UPLOADED, NODE.SENDING],
-  [NODE.UPLOADING, EVENT.UPLOAD_FAILED, NODE.IDLE],
-  [NODE.UPLOADING, EVENT.STOP, NODE.IDLE],
-  [NODE.SENDING, EVENT.PROMPT_ACCEPTED, NODE.ACCEPTED],
-  [NODE.SENDING, EVENT.PROMPT_REJECTED, NODE.IDLE],
-  [NODE.SENDING, EVENT.PROMPT_OUTCOME_UNKNOWN, NODE.IDLE],
-  [NODE.ACCEPTED, EVENT.CANONICAL_CONFIRMED, NODE.IDLE],
-  [NODE.ACCEPTED, EVENT.SUBMIT, NODE.SENDING],
-  [NODE.ACCEPTED, EVENT.SUBMIT_WITH_FILES, NODE.UPLOADING],
-];
-
-test("every allowed edge leads where the pending prompt goes next", () => {
-  for (const [node, event, next] of ALLOWED) {
-    assert.equal(nextPromptSubmissionNode(node, event), next, `${node} --${event}-->`);
-  }
+test("an uploading Task refuses another send before starting its files", async (t) => {
+  const { submissions, uploads, http, view } = captureSubmissions(t);
+  const first = [];
+  const firstSend = submissions.submit({
+    threadId: "task", prompt: "First", attachments: [{ name: "one", file: new Blob() }],
+    options: { activeTurnId: null },
+  }, (result) => first.push(result));
+  const firstId = view.events[0].id;
+  const duplicate = [];
+  await submissions.submit({
+    threadId: "task", prompt: "Second", attachments: [{ name: "two", file: new Blob() }],
+    options: { activeTurnId: null },
+  }, (result) => duplicate.push(result));
+  assert.equal(duplicate.length, 1);
+  assert.equal(duplicate[0].status, "rejected");
+  assert.match(duplicate[0].error.message, /already being submitted/);
+  assert.equal(uploads.length, 1);
+  assert.deepEqual(http, []);
+  assert.deepEqual(view.events.map((event) => event.id), [firstId]);
+  uploads[0].respond(201, {});
+  await firstSend;
+  assert.deepEqual(first, [{ status: "accepted" }]);
 });
 
-test("every other event is refused where it does not belong", () => {
-  const allowed = new Set(ALLOWED.map(([node, event]) => `${node}:${event}`));
-  const refused = Object.values(NODE).flatMap((node) =>
-    Object.values(EVENT)
-      .filter((event) => !allowed.has(`${node}:${event}`))
-      .map((event) => [node, event]),
+test("stopping after the last file answers keeps its queued completion out of the next send", async (t) => {
+  const { submissions, uploads, http, view } = captureSubmissions(t);
+  const attachment = { name: "log.txt", file: new Blob(["abcd"]) };
+  const first = [];
+  const firstSend = submissions.submit(
+    { threadId: "task", prompt: "First", attachments: [attachment], options: { activeTurnId: null } }, (result) => first.push(result),
   );
+  const firstId = view.events[0].id;
+  uploads[0].progress(2);
+  assert.deepEqual(view.progress, [[firstId, { percent: 50, lines: [0.5] }]]);
+  uploads[0].respond(201, {});
+  // The transfer answered, but its promise continuation has not run yet.
+  submissions.stopUpload("task");
+  assert.deepEqual(first, [{ status: "rejected", error: null }]);
+  assert.deepEqual(view.events, []);
 
-  for (const [node, event] of refused) {
-    assert.equal(nextPromptSubmissionNode(node, event), null, `${node} --${event}-->`);
-  }
-  // The ones a reader would reach for first.
-  assert.equal(nextPromptSubmissionNode(NODE.UPLOADING, EVENT.SUBMIT), null);
-  assert.equal(nextPromptSubmissionNode(NODE.SENDING, EVENT.SUBMIT_WITH_FILES), null);
-  assert.equal(nextPromptSubmissionNode(NODE.SENDING, EVENT.STOP), null);
-  assert.equal(nextPromptSubmissionNode(NODE.ACCEPTED, EVENT.STOP), null);
-  assert.equal(nextPromptSubmissionNode(NODE.IDLE, EVENT.UPLOAD_FAILED), null);
+  const second = [];
+  const secondSend = submissions.submit(
+    { threadId: "task", prompt: "Second", attachments: [attachment], options: { activeTurnId: null } }, (result) => second.push(result),
+  );
+  const secondId = view.events[0].id;
+  uploads[0].progress(4);
+  await firstSend;
+  assert.deepEqual(view.progress, [[firstId, { percent: 50, lines: [0.5] }], [firstId, null]]);
+  assert.equal(submissions.isUploading("task"), true);
+  assert.deepEqual(view.events.map((event) => event.id), [secondId]);
+  assert.deepEqual(http, [{ method: "DELETE", path: uploads[0].url.slice(0, -"/log.txt".length) }]);
+
+  uploads[1].respond(201, {});
+  await secondSend;
+  assert.deepEqual(second, [{ status: "accepted" }]);
+  assert.deepEqual(first, [{ status: "rejected", error: null }]);
+  assert.deepEqual(http.map(({ method }) => method), ["DELETE", "POST"]);
+  assert.match(http[1].body.prompt, /^Second\n/);
+  assert.equal(submissions.isUploading("task"), false);
+  assert.equal(submissions.hasPending("task"), true);
 });
 
-test("an upload that ends after a stop, or a late answer, is stale", () => {
-  const stopped = nextPromptSubmissionNode(NODE.UPLOADING, EVENT.STOP);
-
-  assert.equal(nextPromptSubmissionNode(stopped, EVENT.FILES_UPLOADED), null);
-  assert.equal(nextPromptSubmissionNode(stopped, EVENT.UPLOAD_FAILED), null);
-  assert.equal(nextPromptSubmissionNode(stopped, EVENT.PROMPT_ACCEPTED), null);
-  assert.equal(nextPromptSubmissionNode("unknown", EVENT.SUBMIT), null);
+test("an old file's refusal cannot withdraw its replacement or report that Task absent", async (t) => {
+  const { submissions, uploads, http, view } = captureSubmissions(t);
+  const attachment = { name: "log.txt", file: new Blob(["log"]) };
+  const first = [];
+  const firstSend = submissions.submit(
+    { threadId: "task", prompt: "First", attachments: [attachment], options: { activeTurnId: null } }, (result) => first.push(result),
+  );
+  uploads[0].respond(404, { error: { code: "task_not_found", message: "Task unavailable" } });
+  submissions.stopUpload("task");
+  const second = [];
+  const secondSend = submissions.submit(
+    { threadId: "task", prompt: "Second", attachments: [attachment], options: { activeTurnId: null } }, (result) => second.push(result),
+  );
+  await firstSend;
+  assert.deepEqual(first, [{ status: "rejected", error: null }]);
+  assert.deepEqual(second, []);
+  assert.deepEqual(view.failures, []);
+  assert.equal(submissions.isUploading("task"), true);
+  assert.deepEqual(http.map(({ method }) => method), ["DELETE"]);
+  uploads[1].respond(201, {});
+  await secondSend;
+  assert.deepEqual(second, [{ status: "accepted" }]);
 });
+
+function captureSubmissions(t) {
+  const uploads = captureUploadRequests(t);
+  const originalWindow = globalThis.window;
+  globalThis.window = { location: { origin: "http://localhost" } };
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  });
+  const http = [];
+  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
+    http.push({ method, path: url.pathname, ...(body && { body: JSON.parse(body) }) });
+    return Response.json({ threadId: "task", userMessageId: "accepted" });
+  });
+  const view = { events: [], progress: [], failures: [] };
+  const submissions = new PromptSubmissions({
+    events: () => view.events,
+    setEvents: (_threadId, events) => { view.events = events; },
+    progress: (id, value) => view.progress.push([id, value]),
+    changed() {},
+    holdTurnChoices() {},
+    reportFailure: (_threadId, error) => view.failures.push(error),
+  });
+  return { submissions, uploads, http, view };
+}

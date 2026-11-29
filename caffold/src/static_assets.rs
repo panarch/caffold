@@ -1361,22 +1361,34 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/history.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-attachments.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-attachments.js"
-            ))))
-        }
         "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/layout/upload-discards.js" => {
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/state.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/upload-discards.js"
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/state.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/discards.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/discards.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/session.js" => {
@@ -3540,9 +3552,11 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/held-turn-choices.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/history.js",
-            "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-attachments.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.js",
-            "pages/(task-workspace)/tasks/(detail)/(task)/layout/upload-discards.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/state.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/discards.js",
         ] {
             let asset = get(path).expect("task conversation owner asset");
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");

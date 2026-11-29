@@ -6,7 +6,7 @@ import {
   UPLOAD_DISCARD_NODE as NODE,
   UploadDiscards,
   nextUploadDiscardNode,
-} from "./upload-discards.js";
+} from "./discards.js";
 
 const ALLOWED = [
   [NODE.SENDING, EVENT.ANSWERED, NODE.SETTLED],

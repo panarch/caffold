@@ -1203,29 +1203,30 @@ definitive-rejection rollback; it cannot issue a second request. The empty Task
 answer carries the Task's Detail response, its Active list row, and that row's
 placement. When it arrives, the page hands the Detail response and the
 submission snapshot to Detail, and the row and placement to the navigator.
-Detail then owns the text, attachments, options, optimistic entry, and retry
-state. Creation and prompt submission are separate HTTP requests, while this
+Detail passes the snapshot to the same submission owner as its follow-up
+Composer. Creation and prompt submission are separate HTTP requests, while this
 in-page handoff preserves the one-action experience and prevents a duplicate
 request between them.
 
-A pending prompt moves through one transition table in the Detail layout's
-private `layout/prompt-submission.ts`: idle, uploading, sending, and accepted.
-Every change of node goes through that table, so an upload finishing, a stop,
-the prompt response, and the canonical item each apply only from the node they
-belong to; a late arrival for a prompt that has moved on is dropped. A prompt
-with attachments uploads them one at a time before its prompt request, and a
-new prompt may still replace one that is accepted but not yet canonical. Upload
-progress is presentation rather than a node: Detail hands each byte count to
-Conversation, which passes it to that prompt's User Message; the message paints
-its header and file-list bars in place instead of rendering the list again. A
-stop while uploading aborts the upload,
-discards the send's folder, and returns the message to the Composer,
-separately from the interrupt request the same stop makes for a running turn.
-Discards belong to the private `layout/upload-discards.ts`, where each folder
-is sending, waiting, or settled. Any answer from Caffold settles it; a discard
-that cannot reach Caffold waits and is sent again on
-`caffold:origin-reachable`, which any request that Caffold answers raises. A
-waiting folder is sent once per answer, never twice at the same time.
+Task Detail delegates each submission to `layout/prompt-submission.ts`. The
+module owns the pending request for each Task and applies its transition table
+to submit, stop, upload completion, the prompt response, and confirmation by
+the agent's history. A prompt with attachments enters uploading. Its private
+`prompt-submission/upload.ts` prepares the paths, uploads the files in order,
+and reports progress for each file and for the whole message. The last file
+moves the request to sending. A prompt without attachments starts in sending.
+Acceptance waits for the exact canonical item, and another submission can
+replace that accepted request. Each completion applies only to its own request.
+Detail passes progress to Conversation, and the User Message updates its
+header and file-list bars in place.
+
+Stopping an upload returns the prompt and its files to its Composer. A stop
+during a running turn also asks Detail to interrupt that turn. A stopped
+upload, failed upload, or definitively rejected prompt queues its folder for
+removal. When delivery is uncertain, the files stay available to the agent.
+The submission module's discard queue retries unreachable folders when
+Caffold next answers a request and raises `caffold:origin-reachable`. Each
+folder has at most one discard in flight. Any server answer settles it.
 
 Detail shows every prompt optimistically. The prompt response returns the
 user-item identity established by the agent adapter; only a backend Detail or
@@ -1237,10 +1238,9 @@ The first message has no exception: Task creation carries title-source metadata
 but no submitted conversation item, and the later ordinary prompt response
 supplies its accepted identity.
 
-When the identity is established, the accepted event inherits that browser's
-existing optimistic position until a Detail snapshot supplies the
-provider-history position; confirming one item must not make it jump behind an
-answer already on screen.
+When that identity is established, the submission owner retires the local
+entry. The confirmed message takes its position from the backend conversation
+projection, including when a live event arrives before the Detail snapshot.
 
 If transport fails before a prompt response supplies its identity, a later
 equal provider-projected message does not erase that outcome-unknown
@@ -1270,8 +1270,9 @@ Detail applies it when its revision is current or newer, leaves the
 conversation as it is, and keeps only the newest one while it waits for a
 readable bootstrap.
 
-When the exact message confirms a prompt that started a turn, Detail finishes
-the prompt request. Its private `layout/held-turn-choices.ts` tracks the
+When the exact message confirms a prompt that started a turn, the submission
+owner finishes the request and gives Detail the settings revision from the
+prompt response. Detail's private `layout/held-turn-choices.ts` tracks the
 minimum session revision for each Task awaiting settings. The Composer keeps
 its one-turn choices visible and locked until Detail gives it settings at or
 after the revision named by the prompt response, then releases those choices.

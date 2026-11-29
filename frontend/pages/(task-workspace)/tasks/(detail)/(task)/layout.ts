@@ -7,7 +7,6 @@ import {
 import {
   type ArchivedTask,
   archiveTask,
-  discardTaskUploads,
   forceArchiveTask,
   getTask,
   INCOMPLETE_TASK_ARCHIVE_CODE,
@@ -16,7 +15,6 @@ import {
   pinTask,
   resolveTaskApproval,
   restoreTask,
-  sendTaskPrompt,
   type Task,
   type TaskDetail,
   type TaskEvent,
@@ -26,7 +24,6 @@ import {
   taskAlreadyActive,
   taskResponseError,
   unpinTask,
-  uploadTaskFile,
 } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { routeDomain } from "#app/navigation-routes.js";
@@ -50,7 +47,6 @@ import type {
   TaskAbsenceIntent,
 } from "../../components/task-absence.js";
 import {
-  classifyPromptFailure,
   isTaskActivelyWorking,
   isTaskTransportStale,
   PROMPT_SUBMISSION_STATE,
@@ -58,14 +54,7 @@ import {
   TASK_TRANSPORT_STATE,
   type TaskTransportState,
   taskThreadStatusType,
-  withPromptSubmissionState,
 } from "../../runtime-state.js";
-import {
-  appendOptimisticEvent,
-  eventIdentityKey,
-  handoffOptimisticSubmission,
-  optimisticUserMessageEvent,
-} from "../../task-events.js";
 import { cleanLogicalPath } from "../../task-format.js";
 import {
   taskDetailThreadId,
@@ -119,20 +108,7 @@ import {
 } from "./layout/conversation.js";
 import { HeldTurnChoices } from "./layout/held-turn-choices.js";
 import { ConversationHistory } from "./layout/history.js";
-import {
-  promptWithAttachedFiles,
-  uploadFileNames,
-  uploadFolderName,
-  uploadPath,
-} from "./layout/prompt-attachments.js";
-import {
-  nextPromptSubmissionNode,
-  PROMPT_SUBMISSION_EVENT,
-  PROMPT_SUBMISSION_NODE,
-  type PromptSubmissionEvent,
-  type PromptSubmissionNode,
-} from "./layout/prompt-submission.js";
-import { UploadDiscards } from "./layout/upload-discards.js";
+import { PromptSubmissions } from "./layout/prompt-submission.js";
 import {
   type TaskDetailOutcome,
   TaskDetailSession,
@@ -186,41 +162,6 @@ export interface TaskSubjectSnapshot {
 // back.
 export interface TaskPinChangedHandoff {
   listed: Promise<unknown> | null;
-}
-
-type ComposerAttachment = ComposerSubmission["attachments"][number];
-
-// One file a prompt carries, and how far its upload has gone.
-interface UploadFile {
-  attachment: ComposerAttachment;
-  name: string;
-  path: string;
-  size: number;
-  loaded: number;
-  done: boolean;
-}
-
-// The files of one send: their folder, what stops them, and which one is
-// going up.
-interface PlannedUpload {
-  folder: string;
-  abort: AbortController;
-  current: number;
-  files: UploadFile[];
-}
-
-// The prompt a Task holds from Send until its own history holds it.
-interface FollowUpRequest {
-  submissionId: string;
-  composer: CaffoldTaskComposer;
-  threadId: string;
-  optimisticEventId: string;
-  // The agent's answer names the exact message, turn kind, and settings revision.
-  accepted: Awaited<ReturnType<typeof sendTaskPrompt>> | null;
-  // User messages a detail held before the agent named that one.
-  detailPositionKeys: Set<string>;
-  node: PromptSubmissionNode;
-  upload: PlannedUpload | null;
 }
 
 type UpdateKind = ConversationSnapshot["updateKind"];
@@ -287,7 +228,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
         historyPage: true,
         historyCursor: cursor,
         updateKind: "prepend",
-        reconcilePrompt: false,
       }),
     change: () => {
       if (this.applyingCanonicalDetail) {
@@ -304,17 +244,35 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private pinActionToken = 0;
   private pinStateValue: ActionState = { loading: false, error: null };
   private approvalActionToken = 0;
-  private promptSubmissionSequence = 0;
   private restoreActionToken = 0;
   private restoreStateValue: ActionState = { loading: false, error: null };
   private absentTaskTitle = "";
   private conversationUpdateKind: UpdateKind = null;
   private initialConversationLoad: { threadId: string } | null = null;
-  private readonly followUpRequests = new Map<string, FollowUpRequest>();
-  private readonly uploadDiscards = new UploadDiscards({
-    discard: discardTaskUploads,
+  private readonly promptSubmissions = new PromptSubmissions({
+    events: (threadId) => this.eventsByThread.get(threadId) ?? [],
+    setEvents: (threadId, events) => this.setThreadEvents(threadId, events),
+    progress: (eventId, progress) =>
+      this.conversationComponent.value?.setPromptUploadProgress(
+        eventId,
+        progress,
+      ),
+    changed: (threadId, change) => {
+      if (threadId !== this.selectedThreadId) return;
+      const updateKinds = {
+        submitted: "bottom",
+        updated: "live",
+        withdrawn: "preserve",
+      } as const;
+      this.conversationUpdateKind = updateKinds[change];
+      this.draw();
+    },
+    holdTurnChoices: (threadId, revision) =>
+      this.heldTurnChoices.hold(threadId, revision),
+    reportFailure: (threadId, error) => this.reportTaskAbsence(threadId, error),
   });
-  private readonly originReachable = () => this.uploadDiscards.reachable();
+  private readonly originReachable = () =>
+    this.promptSubmissions.originReachable();
   // The conversation pane once drawn: the Task and surface it last showed.
   private pane: { threadId: string; view: TaskDetailView } | null = null;
   private presentation: TaskPanePresentation = "waiting";
@@ -822,7 +780,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     );
     if (!events) return;
     this.setThreadEvents(threadId, events);
-    this.reconcilePendingPrompt(threadId, [entry]);
+    this.promptSubmissions.observe(threadId, [entry], "stream");
     this.conversationUpdateKind = this.liveConversationUpdateKind(threadId);
     this.draw();
   }
@@ -838,7 +796,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       historyCursor = null,
       updateKind = "preserve",
       detailError = null,
-      reconcilePrompt = true,
     }: {
       revision?: number;
       resetRevision?: boolean;
@@ -847,7 +804,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       historyCursor?: string | null;
       updateKind?: UpdateKind;
       detailError?: unknown;
-      reconcilePrompt?: boolean;
     } = {},
   ) {
     if (
@@ -878,8 +834,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const acceptMetadata =
       !historyPage && this.acceptTaskDetailRevision(threadId, revision);
     if (!historyPage)
-      this.rememberPendingPromptDetailPositions(threadId, events);
-    if (reconcilePrompt) this.reconcilePendingPrompt(threadId, events);
+      this.promptSubmissions.observe(threadId, events, "detail");
     const currentTask =
       taskDetailThreadId(this.taskDetail) === threadId
         ? this.taskDetail?.task
@@ -946,72 +901,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
       this.seenRequestKeys.delete(requestKey);
       this.reportTaskAbsence(threadId, error);
     });
-  }
-
-  // Detail positions remain identifiable if its event arrives before the HTTP
-  // response says which exact user item this request became.
-  private rememberPendingPromptDetailPositions(
-    threadId: string,
-    events: TaskEvent[],
-  ) {
-    const request = this.followUpRequests.get(threadId);
-    if (!request) {
-      return;
-    }
-    for (const event of events) {
-      if (event?.type !== "user_message" || event.payload?.optimistic) {
-        continue;
-      }
-      const key = eventIdentityKey(event);
-      if (key) {
-        request.detailPositionKeys.add(key);
-      }
-    }
-  }
-
-  // What arriving events say about the prompt this Task is still holding.
-  // Detail and single stream events are delivered independently, so either
-  // one may confirm the exact accepted item identity first.
-  private reconcilePendingPrompt(threadId: string, events: TaskEvent[]) {
-    const request = this.followUpRequests.get(threadId);
-    const accepted = request?.accepted;
-    if (!request || !accepted) return;
-
-    // Every prompt is confirmed only by the item identity returned for that
-    // request. Its words are presentation and another client may submit the
-    // same ones.
-    const confirmedEvent = events.find(
-      (event) =>
-        event?.type === "user_message" &&
-        !event.payload?.optimistic &&
-        event.payload?.itemId === accepted.userMessageId,
-    );
-    if (
-      !confirmedEvent ||
-      !this.advancePromptSubmission(
-        threadId,
-        request,
-        PROMPT_SUBMISSION_EVENT.CANONICAL_CONFIRMED,
-      )
-    ) {
-      return;
-    }
-    const currentEvents = this.eventsByThread.get(threadId) ?? [];
-    this.setThreadEvents(
-      threadId,
-      request.detailPositionKeys.has(eventIdentityKey(confirmedEvent))
-        ? currentEvents.filter(
-            (event) => event.id !== request.optimisticEventId,
-          )
-        : handoffOptimisticSubmission(
-            currentEvents,
-            request.optimisticEventId,
-            confirmedEvent,
-          ),
-    );
-    if (!accepted.steered) {
-      this.heldTurnChoices.hold(threadId, accepted.revision);
-    }
   }
 
   private acceptTaskDetailRevision(
@@ -1239,321 +1128,17 @@ export class CaffoldTaskDetail extends CaffoldElement {
       });
       return;
     }
-    const node = nextPromptSubmissionNode(
-      this.followUpRequests.get(threadId)?.node ?? PROMPT_SUBMISSION_NODE.IDLE,
-      attachments.length
-        ? PROMPT_SUBMISSION_EVENT.SUBMIT_WITH_FILES
-        : PROMPT_SUBMISSION_EVENT.SUBMIT,
-    );
-    if (!node) {
-      composer.resolveSubmission(submissionId, {
-        status: "rejected",
-        error: new Error("A prompt is already being submitted for this task."),
-      });
-      return;
-    }
-
-    const upload = attachments.length ? plannedUpload(attachments) : null;
-    const paths = upload?.files.map((file) => file.path) ?? [];
-    const text = upload ? promptWithAttachedFiles(prompt, paths) : prompt;
-    const imagePaths =
-      upload?.files
-        .filter((file) => file.attachment.imageInput)
-        .map((file) => file.path) ?? [];
-    const previousTask =
-      taskThreadId(this.taskDetail?.task) === threadId
-        ? (this.taskDetail?.task ?? null)
-        : null;
-    const active = isTaskActivelyWorking(previousTask);
-    const options = active
-      ? {
-          activeTurnId: previousTask?.activeTurn?.id ?? null,
-        }
-      : {
-          ...(submission.options ?? {}),
-          activeTurnId: null,
-        };
-    const requestId = ++this.promptSubmissionSequence;
-    const optimisticEvent = optimisticUserMessageEvent(
-      threadId,
-      text,
-      attachments.filter((attachment) => attachment.imageInput),
-      requestId,
-      paths,
-    );
-    const followUpRequest: FollowUpRequest = {
-      submissionId,
-      composer,
-      threadId,
-      optimisticEventId: optimisticEvent.id,
-      accepted: null,
-      detailPositionKeys: new Set(),
-      node,
-      upload,
-    };
-    this.followUpRequests.set(threadId, followUpRequest);
-    this.setThreadEvents(
-      threadId,
-      appendOptimisticEvent(
-        this.eventsByThread.get(threadId) ?? [],
-        optimisticEvent,
-      ),
-    );
-    this.conversationUpdateKind = "bottom";
-    this.draw();
-
-    try {
-      if (upload && !(await this.uploadPromptFiles(followUpRequest, upload))) {
-        return;
-      }
-      const response = await sendTaskPrompt(
-        threadId,
-        text,
-        options,
-        imagePaths,
-      );
-      if (response?.threadId !== threadId) {
-        throw new Error("The agent accepted the prompt for a different task.");
-      }
-      const userMessageId = `${response.userMessageId ?? ""}`;
-      if (!userMessageId) {
-        throw new Error(
-          "The agent accepted the prompt without identifying its user message.",
-        );
-      }
-      if (
-        !this.advancePromptSubmission(
-          threadId,
-          followUpRequest,
-          PROMPT_SUBMISSION_EVENT.PROMPT_ACCEPTED,
-        )
-      ) {
-        return;
-      }
-      followUpRequest.accepted = { ...response, userMessageId };
-      this.reconcilePendingPrompt(
-        threadId,
-        this.eventsByThread.get(threadId) ?? [],
-      );
-      this.setThreadEvents(
-        threadId,
-        (this.eventsByThread.get(threadId) ?? []).map((event) =>
-          event.id === optimisticEvent.id
-            ? withPromptSubmissionState(event, PROMPT_SUBMISSION_STATE.ACCEPTED)
-            : event,
-        ),
-      );
-      composer.resolveSubmission(submissionId, {
-        status: "accepted",
-      });
-      if (threadId === this.selectedThreadId) {
-        this.conversationUpdateKind = "live";
-      }
-    } catch (error) {
-      this.reportTaskAbsence(threadId, error);
-      if (followUpRequest.node === PROMPT_SUBMISSION_NODE.UPLOADING) {
-        if (
-          this.advancePromptSubmission(
-            threadId,
-            followUpRequest,
-            PROMPT_SUBMISSION_EVENT.UPLOAD_FAILED,
-          )
-        ) {
-          this.withdrawPromptSubmission(
-            followUpRequest,
-            uploadFailure(error, upload),
-          );
-        }
-        return;
-      }
-      if (followUpRequest.node !== PROMPT_SUBMISSION_NODE.SENDING) {
-        return;
-      }
-      const failureState = classifyPromptFailure(error);
-      if (failureState === PROMPT_SUBMISSION_STATE.OUTCOME_UNKNOWN) {
-        this.advancePromptSubmission(
-          threadId,
-          followUpRequest,
-          PROMPT_SUBMISSION_EVENT.PROMPT_OUTCOME_UNKNOWN,
-        );
-        // The agent may have the message, and be reading its files.
-        this.setThreadEvents(
-          threadId,
-          (this.eventsByThread.get(threadId) ?? []).map((event) =>
-            event.id === optimisticEvent.id
-              ? withPromptSubmissionState(event, failureState)
-              : event,
-          ),
-        );
-        composer.resolveSubmission(submissionId, {
-          status: "outcome-unknown",
-          error: error as Error,
-        });
-        if (threadId === this.selectedThreadId) {
-          this.conversationUpdateKind = "live";
-        }
-      } else {
-        this.advancePromptSubmission(
-          threadId,
-          followUpRequest,
-          PROMPT_SUBMISSION_EVENT.PROMPT_REJECTED,
-        );
-        this.withdrawPromptSubmission(followUpRequest, error as Error);
-      }
-    } finally {
-      this.composerDock.value?.submissionFinished(composer);
-      if (threadId === this.selectedThreadId) {
-        this.draw();
-      }
-    }
-  }
-
-  // The one place a pending prompt's node changes. False when the event does
-  // not belong to where the prompt is, or the prompt is no longer the Task's.
-  private advancePromptSubmission(
-    threadId: string,
-    request: FollowUpRequest,
-    event: PromptSubmissionEvent,
-  ) {
-    if (this.followUpRequests.get(threadId) !== request) {
-      return false;
-    }
-    const next = nextPromptSubmissionNode(request.node, event);
-    if (!next) {
-      return false;
-    }
-    request.node = next;
-    if (next === PROMPT_SUBMISSION_NODE.IDLE) {
-      this.followUpRequests.delete(threadId);
-    }
-    return true;
-  }
-
-  // Up one file at a time, in the order they were attached. False when the
-  // prompt was stopped meanwhile, which already settled it.
-  private async uploadPromptFiles(
-    request: FollowUpRequest,
-    upload: PlannedUpload,
-  ) {
-    const { threadId } = request;
-    for (const [index, file] of upload.files.entries()) {
-      upload.current = index;
-      await uploadTaskFile(
-        threadId,
-        upload.folder,
-        file.name,
-        file.attachment.file,
-        {
-          signal: upload.abort.signal,
-          onProgress: (loaded) => {
-            file.loaded = Math.min(loaded, file.size);
-            this.showUploadProgress(request, upload);
-          },
-        },
-      );
-      const last = index === upload.files.length - 1;
-      if (
-        !this.advancePromptSubmission(
-          threadId,
-          request,
-          last
-            ? PROMPT_SUBMISSION_EVENT.FILES_UPLOADED
-            : PROMPT_SUBMISSION_EVENT.FILE_UPLOADED,
-        )
-      ) {
-        return false;
-      }
-      file.loaded = file.size;
-      file.done = true;
-      this.showUploadProgress(request, upload);
-      this.setThreadEvents(
-        threadId,
-        (this.eventsByThread.get(threadId) ?? []).map((event) =>
-          event.id === request.optimisticEventId
-            ? withUploadedLines(event, upload, last)
-            : event,
-        ),
-      );
-      if (last) {
-        this.conversationComponent.value?.setPromptUploadProgress(
-          request.optimisticEventId,
-          null,
-        );
-      }
-      if (threadId === this.selectedThreadId) {
-        this.conversationUpdateKind = "live";
-        this.draw();
-      }
-    }
-    return true;
-  }
-
-  private showUploadProgress(request: FollowUpRequest, upload: PlannedUpload) {
-    const { files } = upload;
-    const total = files.reduce((sum, file) => sum + file.size, 0);
-    const loaded = files.reduce((sum, file) => sum + file.loaded, 0);
-    const percent = total
-      ? Math.floor((loaded / total) * 100)
-      : Math.floor(
-          (files.filter((file) => file.done).length / files.length) * 100,
-        );
-    this.conversationComponent.value?.setPromptUploadProgress(
-      request.optimisticEventId,
-      {
-        percent,
-        lines: files.map((file) =>
-          file.done ? 1 : file.size ? file.loaded / file.size : 0,
-        ),
+    const task = this.taskDetail?.task;
+    const options = isTaskActivelyWorking(task)
+      ? { activeTurnId: task?.activeTurn?.id ?? null }
+      : { ...submission.options, activeTurnId: null };
+    await this.promptSubmissions.submit(
+      { threadId, prompt, attachments, options },
+      (result) => {
+        composer.resolveSubmission(submissionId, result);
+        this.composerDock.value?.submissionFinished(composer);
       },
     );
-  }
-
-  // Take back a message still uploading. Its files never reached the agent.
-  private stopPromptUpload(threadId: string) {
-    const request = this.followUpRequests.get(threadId);
-    if (
-      request?.node !== PROMPT_SUBMISSION_NODE.UPLOADING ||
-      !this.advancePromptSubmission(
-        threadId,
-        request,
-        PROMPT_SUBMISSION_EVENT.STOP,
-      )
-    ) {
-      return false;
-    }
-    request.upload?.abort.abort();
-    this.withdrawPromptSubmission(request, null);
-    this.draw();
-    return true;
-  }
-
-  // A message the agent never received leaves the conversation and returns
-  // to the Composer, and the files uploaded for it go.
-  private withdrawPromptSubmission(
-    request: FollowUpRequest,
-    error: Error | null,
-  ) {
-    const { threadId } = request;
-    if (request.upload) {
-      this.conversationComponent.value?.setPromptUploadProgress(
-        request.optimisticEventId,
-        null,
-      );
-      this.uploadDiscards.discard(threadId, request.upload.folder);
-    }
-    this.setThreadEvents(
-      threadId,
-      (this.eventsByThread.get(threadId) ?? []).filter(
-        (event) => event.id !== request.optimisticEventId,
-      ),
-    );
-    request.composer.resolveSubmission(request.submissionId, {
-      status: "rejected",
-      error,
-    });
-    if (threadId === this.selectedThreadId) {
-      this.conversationUpdateKind = "preserve";
-    }
   }
 
   private async interruptSelectedTask() {
@@ -1902,7 +1487,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   private readonly composerSubmissionState: CaffoldTaskFollowUpComposerDock["submissionState"] =
     (threadId) => {
-      if (this.followUpRequests.has(threadId)) return "pending";
+      if (this.promptSubmissions.hasPending(threadId)) return "pending";
       const unknown = this.eventsByThread
         .get(threadId)
         ?.some(
@@ -1944,9 +1529,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
           turnChoices === "hold",
         allowHandoff: this.handoffAvailable(),
         turnActive: isTaskActivelyWorking(task),
-        uploading:
-          this.followUpRequests.get(threadId)?.node ===
-          PROMPT_SUBMISSION_NODE.UPLOADING,
+        uploading: this.promptSubmissions.isUploading(threadId),
         interrupting: this.interruptStateValue.loading,
         interruptError: `${
           this.interruptStateValue.error?.message ??
@@ -2322,7 +1905,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (event.detail?.type !== "interrupt") return;
     // Stop takes back a message still uploading, and stops the turn as well
     // when one is running.
-    this.stopPromptUpload(this.selectedThreadId);
+    this.promptSubmissions.stopUpload(this.selectedThreadId);
     void this.interruptSelectedTask();
   }
 
@@ -2333,61 +1916,6 @@ export class CaffoldTaskDetail extends CaffoldElement {
     event.stopPropagation();
     this.conversationComponent.value?.reconcileViewportResize();
   }
-}
-
-// Where each attached file goes when the prompt is sent: one folder for the
-// send, and a name within it no other file of the send has.
-function plannedUpload(attachments: ComposerAttachment[]): PlannedUpload {
-  const folder = uploadFolderName();
-  const names = uploadFileNames(
-    attachments.map((attachment) => attachment.name),
-  );
-  return {
-    folder,
-    abort: new AbortController(),
-    current: 0,
-    files: attachments.map((attachment, index) => ({
-      attachment,
-      name: names[index],
-      path: uploadPath(folder, names[index]),
-      size: attachment.size ?? attachment.file?.size ?? 0,
-      loaded: 0,
-      done: false,
-    })),
-  };
-}
-
-function withUploadedLines(
-  event: TaskEvent,
-  upload: PlannedUpload,
-  finished: boolean,
-): TaskEvent {
-  const { upload: _lines, ...payload } = event.payload ?? {};
-  return {
-    ...event,
-    payload: finished
-      ? { ...payload, submissionState: PROMPT_SUBMISSION_STATE.SENDING }
-      : {
-          ...payload,
-          upload: {
-            lines: upload.files.map((file) => ({
-              path: file.path,
-              done: file.done,
-            })),
-          },
-        },
-  };
-}
-
-function uploadFailure(error: unknown, upload: PlannedUpload | null) {
-  const cause = error as TaskResponseError | null;
-  const name = upload?.files[upload.current]?.name ?? "a file";
-  const failure: TaskResponseError = new Error(
-    `Could not upload ${name}: ${cause?.message ?? error}`,
-  );
-  failure.code = cause?.code;
-  failure.status = cause?.status;
-  return failure;
 }
 
 function withDetailFileLinks(
