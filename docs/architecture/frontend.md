@@ -1425,7 +1425,13 @@ the Current Plan strip to the dock, appends a suggested prompt to the active
 input, and asks the transcript to reconcile its scroll when the input grows.
 It combines their keyboard actions and directs each prompt result back to the
 input that submitted it. Task Detail owns the request. Conversation owns
-transcript rendering, disclosure, and scroll state. The dock mounts the
+transcript rendering and disclosure. Its private `conversation/reading-position`
+module remembers each Task's visible event and its offset, or follows the
+bottom. While Markdown finishes rendering it can hold that event through
+successive changes in height. Scrolling to another message replaces that
+anchor. Only the visible transcript observes its column
+or holds a disclosure summary in place. Leaving it releases both, including
+when another Task reuses the same scroll element. The dock mounts the
 selected Task's own Composer, places the workspace or archiving notice above
 the input, and keeps the same input and attachments when the person returns
 to that Task. An inactive Composer is retained while it has a draft,

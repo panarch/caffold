@@ -1949,6 +1949,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/reading-position.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/reading-position.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3518,6 +3524,7 @@ mod tests {
             "pages/(task-workspace)/tasks/task-format.js",
             "pages/(task-workspace)/tasks/task-list-model.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.js",
+            "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/reading-position.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.js",

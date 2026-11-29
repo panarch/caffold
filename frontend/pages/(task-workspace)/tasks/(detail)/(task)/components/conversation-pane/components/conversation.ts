@@ -48,10 +48,7 @@ import {
   type RunGroupDisclosureIntentDetail,
 } from "./conversation/components/run-group.js";
 import "./conversation/components/markdown.js";
-import {
-  ARRIVING_MS,
-  type MarkdownRenderedDetail,
-} from "./conversation/components/markdown.js";
+import type { MarkdownRenderedDetail } from "./conversation/components/markdown.js";
 import "./conversation/components/markdown-preview-dialog.js";
 import type { CaffoldTaskMarkdownPreviewDialog } from "./conversation/components/markdown-preview-dialog.js";
 import "./conversation/components/mermaid-preview-dialog.js";
@@ -82,6 +79,10 @@ import {
   conversationEntries,
   type ThinkingEntry,
 } from "./conversation/entries.js";
+import {
+  ConversationReadingPosition,
+  type ConversationUpdateKind,
+} from "./conversation/reading-position.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./conversation.css.js";
@@ -100,7 +101,7 @@ export interface ConversationSnapshot {
   detailError: Error | null;
   historyError: Error | null;
   transportState: TaskTransportState;
-  updateKind: "bottom" | "live" | "prepend" | "preserve" | null;
+  updateKind: ConversationUpdateKind;
 }
 
 // What the conversation asks of the Task screen.
@@ -109,17 +110,6 @@ export type ConversationIntent =
   | { type: "approval"; approvalId: string; decision: string }
   | { type: "suggested-prompt"; prompt: string }
   | { type: "older-history"; retry?: boolean };
-
-// Where a reader was in the conversation: the first event in view and how far
-// from the top it stood, and whether they were at the bottom.
-interface ScrollSnapshot {
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-  atBottom: boolean;
-  anchorEventId: string;
-  anchorOffset: number | null;
-}
 
 // A disclosure the person just toggled, and where its summary stood. Its
 // owner opens or closes it after the click; the conversation then moves so the
@@ -130,8 +120,6 @@ type DisclosureTarget = { open: boolean } & (
   | { owner: "command"; commandKey: string }
   | { owner: "run-group"; identity: string }
 );
-
-type DisclosureAnchor = DisclosureTarget & { offset: number };
 
 // The transcript components whose rendered sizes determine the reader's place.
 const CONVERSATION_COMPONENTS = [
@@ -162,15 +150,8 @@ interface EntryPart {
 }
 
 /**
- * A Task's conversation: its entries in order, the row that reads older
- * messages, the reader's place in it, and the dialogs opened from its entries.
- *
- * The Task screen hands it each snapshot, and the conversation draws it at
- * once, entries and all, then keeps the reader's place: at the bottom while new
- * work arrives, on the entry they were reading otherwise, and under the summary
- * of a disclosure they toggled. The Task screen and the place it keeps both
- * read the drawn conversation right after the change, so no part of it is left
- * to draw later.
+ * Draws the Task's transcript and handles intents from its entries and dialogs.
+ * Reading position measures both sides of the synchronous transcript update.
  */
 @customElement("caffold-task-conversation")
 export class CaffoldTaskConversation extends CaffoldElement {
@@ -191,19 +172,11 @@ export class CaffoldTaskConversation extends CaffoldElement {
     updateKind: null,
   };
   active = true;
-  private scrollByThread = new Map<string, ScrollSnapshot>();
   // Which Thinking disclosures each Task's reader left open or closed.
   private disclosureByThread = new Map<string, Map<string, boolean>>();
-  private pendingDisclosureAnchorByThread = new Map<string, DisclosureAnchor>();
-  // The place to keep while Markdown is still being drawn.
-  private pendingMarkdownScrollByThread = new Map<string, ScrollSnapshot>();
   // How far a message's files have gone up. It is kept here to hand to a
   // message drawn anew, as when its Task is opened again mid-upload.
   private uploadProgressByEvent = new Map<string, UploadProgress>();
-  private resizeObserver: ResizeObserver | null = null;
-  // Where the conversation last put its scroll at its end itself, until the
-  // scroll moves from there.
-  private placedEndTop: number | null = null;
   // The entries last drawn, which the keyboard modes read their parts by.
   private shownEntries: ConversationEntry[] = [];
   private readonly scrollerElement = new DrawnRef<HTMLDivElement>(this);
@@ -229,6 +202,19 @@ export class CaffoldTaskConversation extends CaffoldElement {
     clipRoots: () => [this, this.scrollerElement.value],
   });
   private readonly surfaces = new ScrollSurfaces(this);
+  private readonly readingPosition = new ConversationReadingPosition({
+    surface: () => {
+      const scroller = this.scrollerElement.value;
+      const column = this.column.value;
+      const flow = this.flow.value;
+      const list = this.list.value;
+      return scroller && column && flow && list
+        ? { scroller, column, flow, list }
+        : null;
+    },
+    groupHolding: (eventId) => this.runGroupEntryHolding(eventId),
+    markdownLoading: () => this.hasPendingMarkdownRender(),
+  });
 
   override connectedCallback() {
     super.connectedCallback();
@@ -239,11 +225,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.dismissDialogs();
-    this.rememberScroll();
+    this.readingPosition.suspend();
     this.active = false;
-    this.pendingDisclosureAnchorByThread.delete(this.snapshot.threadId);
-    this.pendingMarkdownScrollByThread.delete(this.snapshot.threadId);
-    this.disconnectResizeObserver();
   }
 
   setSnapshot(snapshot: Partial<ConversationSnapshot> = {}) {
@@ -268,36 +251,15 @@ export class CaffoldTaskConversation extends CaffoldElement {
         updateKind: nextSnapshot.updateKind,
       };
       if (nextSnapshot.updateKind === "bottom") {
-        const scroller = this.scroller();
-        if (scroller) {
-          this.placeScroll(scroller, maxScrollTop(scroller), true);
-          this.rememberScroll();
-        }
+        this.readingPosition.toBottom();
       }
       return false;
     }
-    const previousScroll =
-      this.pendingMarkdownScrollByThread.get(previousThreadId) ??
-      this.rememberScroll(previousThreadId);
-    const nextThreadId = nextSnapshot.threadId;
-    if (previousThreadId !== nextThreadId || !nextSnapshot.task) {
+    if (previousThreadId !== nextSnapshot.threadId || !nextSnapshot.task) {
       this.dismissDialogs();
-      this.pendingDisclosureAnchorByThread.delete(previousThreadId);
-      this.pendingMarkdownScrollByThread.delete(previousThreadId);
     }
     this.snapshot = nextSnapshot;
-    const storedScroll = this.scrollByThread.get(nextThreadId) ?? null;
-    // Only a conversation already on screen gives a place read off the
-    // screen; one shown again, as when its Task opens again, has only the
-    // place it was left at.
-    const wasOnScreen =
-      previousThreadId === nextThreadId && previousScroll !== null;
-    this.draw(
-      previousThreadId === nextThreadId
-        ? (previousScroll ?? storedScroll)
-        : storedScroll,
-      wasOnScreen,
-    );
+    this.draw(nextSnapshot.updateKind);
     this.toolCallDialog.value?.follow(nextSnapshot.events);
     return true;
   }
@@ -318,10 +280,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
     if (!card) {
       return;
     }
-    const previousScroll = this.rememberScroll();
     card.setError(error);
-    this.drawNow();
-    this.restoreScroll(previousScroll);
+    this.draw(null);
   }
 
   setActive(active: boolean) {
@@ -331,36 +291,21 @@ export class CaffoldTaskConversation extends CaffoldElement {
     }
     if (!nextActive) {
       this.dismissDialogs();
-      this.rememberScroll();
+      this.readingPosition.suspend();
       this.active = false;
-      this.pendingDisclosureAnchorByThread.delete(this.snapshot.threadId);
-      this.pendingMarkdownScrollByThread.delete(this.snapshot.threadId);
-      this.disconnectResizeObserver();
       this.drawNow();
       return;
     }
     this.active = true;
-    this.drawNow();
-    this.reconcileViewportResize();
-    this.bindResizeObserver();
+    this.draw(null);
   }
 
   reconcileViewportResize() {
-    const scroller = this.scroller();
-    const previousScroll = this.scrollByThread.get(this.snapshot.threadId);
-    if (!scroller || !previousScroll) {
-      return;
-    }
-    if (previousScroll.atBottom) {
-      this.followBottom(scroller, previousScroll.scrollTop);
-    } else {
-      this.restoreAnchor(scroller, previousScroll);
-    }
-    this.rememberScroll();
+    this.readingPosition.viewportResized();
   }
 
   hasScrollSnapshot(threadId: string) {
-    return this.scrollByThread.has(threadId);
+    return this.readingPosition.hasPlace(threadId);
   }
 
   override render() {
@@ -404,10 +349,10 @@ export class CaffoldTaskConversation extends CaffoldElement {
         })}
         class="task-conversation-scroll"
         @scroll=${this.handleScroll}
-        @wheel=${this.takeHold}
-        @touchstart=${this.takeHold}
-        @pointerdown=${this.takeHold}
-        @keydown=${this.takeHold}
+        @wheel=${this.readingPosition.takeHold}
+        @touchstart=${this.readingPosition.takeHold}
+        @pointerdown=${this.readingPosition.takeHold}
+        @keydown=${this.readingPosition.takeHold}
         @caffold:task-approval-intent=${this.sendApproval}
         @caffold:task-suggested-prompt-intent=${this.sendSuggestedPrompt}
         @caffold:task-older-history-intent=${this.requestOlderHistory}
@@ -858,44 +803,12 @@ export class CaffoldTaskConversation extends CaffoldElement {
     }
   }
 
-  // Draws the snapshot and keeps the reader's place. For a reader who was
-  // looking at the conversation's bottom, what a live change added slides into
-  // view once for the whole drawing: from where the bottom stood before it to
-  // where it stands after, whatever the drawing removed and added between.
-  private draw(previousScroll: ScrollSnapshot | null, wasOnScreen = false) {
-    this.drawAndKeepPlace(previousScroll);
-    if (
-      wasOnScreen &&
-      this.snapshot.updateKind === "live" &&
-      previousScroll?.atBottom
-    ) {
-      this.slideUpFrom(previousScroll.scrollTop);
-    }
-  }
-
-  private drawAndKeepPlace(previousScroll: ScrollSnapshot | null) {
-    this.drawNow();
-    const threadId = this.snapshot.threadId;
-    if (!this.snapshot.task) {
-      this.pendingDisclosureAnchorByThread.delete(threadId);
-      this.pendingMarkdownScrollByThread.delete(threadId);
-      this.disconnectResizeObserver();
-      return;
-    }
-    const hasPendingMarkdown = this.hasPendingMarkdownRender();
-    if (hasPendingMarkdown && previousScroll && !previousScroll.atBottom) {
-      this.pendingMarkdownScrollByThread.set(threadId, previousScroll);
-    } else if (!hasPendingMarkdown) {
-      this.pendingMarkdownScrollByThread.delete(threadId);
-    }
-    this.restoreScroll(
-      this.pendingMarkdownScrollByThread.get(threadId) ?? previousScroll,
-    );
-    this.restorePendingDisclosureAnchor(this.scroller(), threadId);
-    this.bindResizeObserver();
-    if (!this.pendingMarkdownScrollByThread.has(threadId)) {
-      this.rememberScroll();
-    }
+  private draw(kind: ConversationUpdateKind) {
+    const threadId =
+      this.isConnected && this.active && this.snapshot.task
+        ? this.snapshot.threadId
+        : null;
+    this.readingPosition.redraw(threadId, kind, () => this.drawNow());
   }
 
   // Lit would draw each component in the microtask after its values change,
@@ -1155,54 +1068,16 @@ export class CaffoldTaskConversation extends CaffoldElement {
   }
 
   private handleMarkdownRendered(event: CustomEvent<MarkdownRenderedDetail>) {
-    const scroller = this.scroller();
-    if (!scroller) {
-      return;
-    }
     event.stopPropagation();
-    const threadId = this.snapshot.threadId;
-    const pendingMarkdownScroll =
-      this.pendingMarkdownScrollByThread.get(threadId);
-    if (pendingMarkdownScroll) {
-      this.restoreScroll(pendingMarkdownScroll);
-      if (!this.hasPendingMarkdownRender()) {
-        this.pendingMarkdownScrollByThread.delete(threadId);
-        this.rememberScroll(threadId);
-      }
-      return;
-    }
-    const { before, nextScrollHeight } = event.detail;
-    // Drawing can pull the scroll back, as when it takes a loading notice
-    // away at the end, so the place before it decides.
-    if (
-      before?.atBottom ||
-      this.atPlacedEnd(before?.scrollTop ?? scroller.scrollTop)
-    ) {
-      this.followBottom(scroller, before?.scrollTop ?? null);
-    } else if (
-      this.restoreAnchor(scroller, this.scrollByThread.get(threadId) ?? null)
-    ) {
-      // Preserve the current event while Markdown replaces fallback text.
-    } else if (before?.aboveViewport && nextScrollHeight !== null) {
-      this.placeScroll(
-        scroller,
-        Math.min(
-          before.scrollTop + (nextScrollHeight - before.scrollHeight),
-          maxScrollTop(scroller),
-        ),
-      );
-    }
-    this.rememberScroll();
+    this.readingPosition.markdownRendered(event.detail);
   }
 
   private handleScroll() {
+    this.readingPosition.scrolled();
     const scroller = this.scroller();
-    if (scroller && !this.atPlacedEnd(scroller.scrollTop)) {
-      this.placedEndTop = null;
-    }
-    this.rememberScroll();
     if (
-      !scroller ||
+      !this.active ||
+      !scroller?.clientHeight ||
       this.snapshot.loadingOlder ||
       this.snapshot.historyError ||
       !this.snapshot.eventsPage.nextCursor ||
@@ -1223,190 +1098,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
     );
   }
 
-  private captureScroll(): ScrollSnapshot | null {
-    const scroller = this.scroller();
-    if (!scroller || scroller.clientHeight === 0) {
-      return null;
-    }
-    const scrollerRect = scroller.getBoundingClientRect();
-    const events = this.eventEntries();
-    const anchor =
-      events.find((event) => {
-        const rect = event.getBoundingClientRect();
-        return (
-          rect.top >= scrollerRect.top + 1 && rect.top < scrollerRect.bottom - 1
-        );
-      }) ??
-      events.find(
-        (event) => event.getBoundingClientRect().bottom > scrollerRect.top + 1,
-      );
-    return {
-      scrollTop: scroller.scrollTop,
-      scrollHeight: scroller.scrollHeight,
-      clientHeight: scroller.clientHeight,
-      atBottom:
-        isScrolledToBottom(scroller) || this.atPlacedEnd(scroller.scrollTop),
-      anchorEventId: anchor?.dataset.eventId ?? "",
-      anchorOffset: anchor
-        ? anchor.getBoundingClientRect().top - scrollerRect.top
-        : null,
-    };
-  }
-
-  private rememberScroll(threadId = this.snapshot.threadId) {
-    const scroll = this.captureScroll();
-    if (scroll && threadId) {
-      this.scrollByThread.set(threadId, scroll);
-    }
-    return scroll;
-  }
-
-  private restoreScroll(previousScroll: ScrollSnapshot | null) {
-    const scroller = this.scroller();
-    if (!scroller) {
-      return;
-    }
-    const kind = this.snapshot.updateKind;
-    const firstSnapshot = !previousScroll;
-    const shouldStickToBottom =
-      firstSnapshot ||
-      kind === "bottom" ||
-      (kind === "live" && previousScroll?.atBottom) ||
-      (!kind && previousScroll?.atBottom);
-    if (shouldStickToBottom) {
-      this.followBottom(scroller, previousScroll?.scrollTop ?? null);
-      return;
-    }
-    if (kind === "prepend" && previousScroll) {
-      if (this.restoreAnchor(scroller, previousScroll)) {
-        return;
-      }
-      this.placeScroll(
-        scroller,
-        Math.min(
-          previousScroll.scrollTop +
-            (scroller.scrollHeight - previousScroll.scrollHeight),
-          maxScrollTop(scroller),
-        ),
-      );
-      return;
-    }
-    if (this.restoreAnchor(scroller, previousScroll)) {
-      return;
-    }
-    if (previousScroll) {
-      this.placeScroll(
-        scroller,
-        Math.min(previousScroll.scrollTop, maxScrollTop(scroller)),
-      );
-    }
-  }
-
-  // Keeps a reader at the bottom there, at once. A conversation that got
-  // shorter has sent the scroll back from where it stood before the change:
-  // the lengthening a slide under way was showing is gone, so it ends there.
-  private followBottom(scroller: HTMLElement, before: number | null) {
-    if (before !== null && before - scroller.scrollTop >= 1) {
-      this.finishSlides();
-    }
-    this.placeScroll(scroller, maxScrollTop(scroller), true);
-  }
-
-  private placeScroll(scroller: HTMLElement, top: number, end = false) {
-    scroller.scrollTop = top;
-    this.placedEndTop = end ? scroller.scrollTop : null;
-  }
-
-  // Whether the scroll still stands where the conversation put its end. What
-  // it shows can grow below before the conversation follows: Markdown drawn,
-  // an entry opened, a scrollport shown again. Until the reader scrolls, the
-  // conversation is still following its end, wherever that has moved.
-  private atPlacedEnd(scrollTop: number) {
-    return (
-      this.placedEndTop !== null && Math.abs(scrollTop - this.placedEndTop) < 1
-    );
-  }
-
-  // The content the scroll moved past since `from` slides up into place over
-  // the time added text takes to fade in, so the view follows without
-  // jumping. The column clips the sliding contents, so a slide never
-  // lengthens the scroll and the bottom stays where the scroll is.
-  private slideUpFrom(from: number) {
-    const scroller = this.scroller();
-    const column = this.column.value;
-    const flow = this.flow.value;
-    const moved = scroller ? scroller.scrollTop - from : 0;
-    if (
-      moved <= 0 ||
-      !column ||
-      !flow ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    column.toggleAttribute("data-sliding", true);
-    const settle = () => {
-      if (!flow.getAnimations().length) {
-        column.removeAttribute("data-sliding");
-      }
-    };
-    flow
-      .animate(
-        [
-          { transform: `translateY(${moved}px)` },
-          { transform: "translateY(0)" },
-        ],
-        { duration: ARRIVING_MS, easing: "ease-out", composite: "add" },
-      )
-      .finished.then(settle, settle);
-  }
-
-  // A reader who takes hold of the conversation finds it where it already is.
-  // Passive, so the browser scrolls without waiting for it.
-  private readonly takeHold = {
-    handleEvent: () => this.finishSlides(),
-    passive: true,
-  };
-
-  private finishSlides() {
-    for (const slide of this.flow.value?.getAnimations() ?? []) {
-      slide.finish();
-    }
-  }
-
-  private restoreAnchor(
-    scroller: HTMLElement,
-    previousScroll: ScrollSnapshot | null,
-  ) {
-    if (
-      !previousScroll?.anchorEventId ||
-      previousScroll.anchorOffset === null ||
-      !Number.isFinite(previousScroll.anchorOffset)
-    ) {
-      return false;
-    }
-    const anchor =
-      this.eventEntries().find(
-        (event) => event.dataset.eventId === previousScroll.anchorEventId,
-      ) ?? this.runGroupEntryHolding(previousScroll.anchorEventId);
-    if (!anchor) {
-      return false;
-    }
-    const currentOffset =
-      anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    this.placeScroll(
-      scroller,
-      Math.min(
-        Math.max(
-          0,
-          scroller.scrollTop + currentOffset - previousScroll.anchorOffset,
-        ),
-        maxScrollTop(scroller),
-      ),
-    );
-    return true;
-  }
-
   // The entry a reader was anchored on may have folded into a group since;
   // the group's entry then stands where the reader was looking.
   private runGroupEntryHolding(eventId: string) {
@@ -1424,74 +1115,17 @@ export class CaffoldTaskConversation extends CaffoldElement {
       : null;
   }
 
-  // The drawn entries that stand for an event, in their order.
-  private eventEntries() {
-    return Array.from(this.list.value?.children ?? []).filter(
-      (entry): entry is HTMLElement =>
-        entry instanceof HTMLElement && Boolean(entry.dataset.eventId),
-    );
-  }
-
   private holdDisclosureAnchor(
     target: DisclosureTarget,
-    anchorTop: number | null,
+    top: number | null,
     owner: Element,
   ) {
     const scroller = this.scroller();
-    const threadId = this.snapshot.threadId;
-    if (
-      !scroller ||
-      !threadId ||
-      !containsAcrossShadowRoots(scroller, owner) ||
-      anchorTop === null ||
-      !Number.isFinite(anchorTop)
-    ) {
-      return;
+    if (scroller && containsAcrossShadowRoots(scroller, owner)) {
+      this.readingPosition.holdDisclosure(top, target.open, () =>
+        disclosureState(scroller, target),
+      );
     }
-    this.pendingDisclosureAnchorByThread.set(threadId, {
-      ...target,
-      offset: anchorTop - scroller.getBoundingClientRect().top,
-    });
-    window.requestAnimationFrame(() => {
-      if (
-        this.snapshot.threadId === threadId &&
-        this.restorePendingDisclosureAnchor(this.scroller(), threadId)
-      ) {
-        this.rememberScroll(threadId);
-      }
-    });
-  }
-
-  private restorePendingDisclosureAnchor(
-    scroller: HTMLElement | null,
-    threadId: string,
-  ) {
-    const pending = this.pendingDisclosureAnchorByThread.get(threadId);
-    if (!scroller || !pending) {
-      return false;
-    }
-    const disclosure = disclosureState(scroller, pending);
-    if (!disclosure) {
-      this.pendingDisclosureAnchorByThread.delete(threadId);
-      return false;
-    }
-    if (disclosure.open !== pending.open) {
-      return false;
-    }
-    if (disclosure.top === null || !Number.isFinite(disclosure.top)) {
-      this.pendingDisclosureAnchorByThread.delete(threadId);
-      return false;
-    }
-    const currentOffset = disclosure.top - scroller.getBoundingClientRect().top;
-    this.placeScroll(
-      scroller,
-      Math.min(
-        Math.max(0, scroller.scrollTop + currentOffset - pending.offset),
-        maxScrollTop(scroller),
-      ),
-    );
-    this.pendingDisclosureAnchorByThread.delete(threadId);
-    return true;
   }
 
   private hasPendingMarkdownRender() {
@@ -1503,55 +1137,11 @@ export class CaffoldTaskConversation extends CaffoldElement {
         ),
     );
   }
-
-  private bindResizeObserver() {
-    this.disconnectResizeObserver();
-    const scroller = this.scroller();
-    const column = this.column.value;
-    const threadId = this.snapshot.threadId;
-    if (
-      !this.active ||
-      !scroller ||
-      !column ||
-      !threadId ||
-      typeof ResizeObserver === "undefined"
-    ) {
-      return;
-    }
-    this.resizeObserver = new ResizeObserver(() => {
-      if (this.scroller() !== scroller) {
-        return;
-      }
-      const pendingMarkdownScroll =
-        this.pendingMarkdownScrollByThread.get(threadId);
-      const previousScroll =
-        pendingMarkdownScroll ?? this.scrollByThread.get(threadId);
-      if (!previousScroll) {
-        return;
-      }
-      if (this.restorePendingDisclosureAnchor(scroller, threadId)) {
-        // A user-controlled disclosure owns this one layout change.
-      } else if (previousScroll.atBottom) {
-        this.followBottom(scroller, previousScroll.scrollTop);
-      } else {
-        this.restoreAnchor(scroller, previousScroll);
-      }
-      if (!pendingMarkdownScroll) {
-        this.rememberScroll(threadId);
-      }
-    });
-    this.resizeObserver.observe(column);
-  }
-
-  private disconnectResizeObserver() {
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-  }
 }
 
 // Whether the disclosure a pending anchor names is open, and where its summary
 // stands, or `null` once it is gone.
-function disclosureState(scroller: HTMLElement, pending: DisclosureAnchor) {
+function disclosureState(scroller: HTMLElement, pending: DisclosureTarget) {
   if (pending.owner === "work-details") {
     const owner = componentsNamed(scroller, "caffold-task-work-details").find(
       (entry) => entry.identity === pending.identity,
@@ -1622,14 +1212,6 @@ function observedTime(time: string) {
 // The roots that are drawn.
 function present(roots: Array<Element | null | undefined>) {
   return roots.filter((root): root is Element => root != null);
-}
-
-function isScrolledToBottom(element: HTMLElement) {
-  return maxScrollTop(element) - element.scrollTop <= 8;
-}
-
-function maxScrollTop(element: HTMLElement) {
-  return Math.max(0, element.scrollHeight - element.clientHeight);
 }
 
 function sameConversationSnapshot(
