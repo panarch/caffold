@@ -213,6 +213,86 @@ test("holds the Task's own requests while an archive runs", async () => {
   ]);
 });
 
+test("a late reply for another approval can supply the next Task revision", async (t) => {
+  const { owner, replies } = approvalScreen(t);
+  const read = owner.resolveApproval("read", "allow");
+  const write = owner.resolveApproval("write", "deny");
+  const detail = { task: { threadId: "thread-a" }, events: [] };
+
+  replies[1].resolve(Response.json({ ...detail, revision: 2, eventRevision: 2 }));
+  await write;
+  assert.equal(owner.currentDetail()?.revision, 2);
+
+  replies[0].resolve(Response.json({ ...detail, revision: 3, eventRevision: 3 }));
+  await read;
+  assert.equal(owner.currentDetail()?.revision, 3);
+});
+
+test("answering the same approval again supersedes only its previous decision", async (t) => {
+  const { owner, replies } = approvalScreen(t);
+  const first = owner.resolveApproval("read", "allow");
+  const retry = owner.resolveApproval("read", "deny");
+  const detail = { task: { threadId: "thread-a" }, events: [] };
+
+  replies[0].resolve(Response.json({ ...detail, revision: 2, eventRevision: 2 }));
+  await first;
+  assert.equal(owner.currentDetail(), null);
+
+  replies[1].resolve(Response.json({ ...detail, revision: 3, eventRevision: 3 }));
+  await retry;
+  assert.equal(owner.currentDetail()?.revision, 3);
+});
+
+test("an approval from an earlier visit cannot report the reopened Task as archived", async (t) => {
+  const { owner, replies } = approvalScreen(t);
+  const previous = owner.resolveApproval("read", "allow");
+  owner.prepare("thread-b");
+  owner.prepare("thread-a");
+  const subjectGone = t.mock.method(owner.detailSession, "subjectGone");
+
+  replies[0].resolve(Response.json({ error: { code: "task_archived" } }, { status: 409 }));
+  await previous;
+  assert.equal(subjectGone.mock.callCount(), 0);
+});
+
+test("an approval that finds the Task missing invalidates its other pending replies", async (t) => {
+  const { owner, replies } = approvalScreen(t);
+  owner.dispatchEvent = () => true;
+  owner.setLiveUpdates({ subscribeTaskDetail: () => ({ close() {}, retry: () => false }) });
+  const session = owner.detailSession.attach("thread-a");
+  const read = owner.resolveApproval("read", "allow");
+  const write = owner.resolveApproval("write", "deny");
+
+  replies[0].resolve(Response.json({ error: { code: "task_not_found" } }, { status: 404 }));
+  await read;
+  assert.equal(owner.detailSession.absence, "not-found");
+  await session;
+
+  replies[1].resolve(Response.json({ task: { threadId: "thread-a" }, revision: 2, eventRevision: 2, events: [] }));
+  await write;
+  assert.equal(owner.currentDetail(), null);
+});
+
+function approvalScreen(t) {
+  const previous = globalThis.window;
+  globalThis.window = { location: { origin: "http://caffold.test" }, setTimeout, clearTimeout };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  const replies = [];
+  t.mock.method(globalThis, "fetch", () => {
+    const reply = Promise.withResolvers();
+    replies.push(reply);
+    return reply.promise;
+  });
+  const owner = new TaskDetail();
+  owner.performUpdate = () => {};
+  owner.draw = () => {};
+  owner.prepare("thread-a");
+  return { owner, replies };
+}
+
 test("rejects a prompt whose Task is no longer selected", async () => {
   const owner = screen({
     selectedThreadId: "thread-b",

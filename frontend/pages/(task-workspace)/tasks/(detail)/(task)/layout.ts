@@ -211,7 +211,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly archive = new TaskArchive();
   private pinActionToken = 0;
   private pinStateValue: ActionState = { loading: false, error: null };
-  private approvalActionToken = 0;
+  // The latest unanswered decision for each approval during this Task visit.
+  private readonly approvalRequests = new Map<string, Promise<TaskDetail>>();
   private restoreActionToken = 0;
   private restoreStateValue: ActionState = { loading: false, error: null };
   private absentTaskTitle = "";
@@ -380,7 +381,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.archive.leave();
     this.pinActionToken += 1;
     this.pinStateValue = { loading: false, error: null };
-    this.approvalActionToken += 1;
+    this.approvalRequests.clear();
     this.initialConversationLoad = null;
   }
 
@@ -1046,35 +1047,26 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
 
-    const actionToken = ++this.approvalActionToken;
     const threadId = this.selectedThreadId;
+    const request = resolveTaskApproval(threadId, approvalId, decision);
+    this.approvalRequests.set(approvalId, request);
+    const isCurrent = () => this.approvalRequests.get(approvalId) === request;
     this.conversationPane.value?.setApprovalError(approvalId, null);
+
     try {
-      const detail = await resolveTaskApproval(threadId, approvalId, decision);
-      if (
-        actionToken !== this.approvalActionToken ||
-        threadId !== this.selectedThreadId
-      ) {
-        return;
-      }
-      if (
-        !this.applyCanonicalTaskDetail(threadId, detail, {
-          updateKind: "live",
-        })
-      ) {
-        return;
+      const detail = await request;
+      if (isCurrent()) {
+        this.applyCanonicalTaskDetail(threadId, detail, { updateKind: "live" });
       }
     } catch (error) {
-      if (
-        actionToken !== this.approvalActionToken ||
-        threadId !== this.selectedThreadId
-      ) {
-        return;
+      if (isCurrent() && !this.reportTaskAbsence(threadId, error)) {
+        this.conversationPane.value?.setApprovalError(
+          approvalId,
+          error as Error,
+        );
       }
-      if (this.reportTaskAbsence(threadId, error)) {
-        return;
-      }
-      this.conversationPane.value?.setApprovalError(approvalId, error as Error);
+    } finally {
+      if (isCurrent()) this.approvalRequests.delete(approvalId);
     }
   }
 

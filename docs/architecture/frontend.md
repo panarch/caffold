@@ -1602,10 +1602,14 @@ surfaces. Conversation keeps each card by approval identity within its entry of
 pending approvals, controls pending membership and placement, and composes
 their public scopes. A card that moves to another entry, as when a finished
 turn gathers its pending approvals into one, is a new card. Task Detail
-owns the approval API call and canonical response acceptance; its error reaches
-the current card through Conversation. Equivalent detail refreshes, request
-errors, and transport disabling preserve the card's native focus, selection,
-and detail scroll. A different Task or approval identity clears local errors.
+owns the approval API call and tracks the latest request for each approval ID
+while that Task is open. It applies current replies through canonical detail
+reconciliation, reports a missing or archived Task through its session, and
+sends other failures to the corresponding card through Conversation. Leaving
+the Task or finding it absent invalidates its outstanding replies. Equivalent
+detail refreshes, request errors, and transport disabling preserve the card's
+native focus, selection, and detail scroll. A different Task or approval
+identity clears local errors.
 
 Conversation mounts `conversation/components/older-history.ts` as a retained
 child outside the timeline list. Older History owns its load button, loading
