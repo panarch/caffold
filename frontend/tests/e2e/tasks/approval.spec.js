@@ -3,8 +3,9 @@ import { activateActionHint } from "../support/action-hints.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
-import { canonicalTaskState, captureReviewScreenshot, stabilizeDynamicText } from "../support/task-fixtures.js";
+import { canonicalTaskState, captureReviewScreenshot, emitTaskDetailBootstrap, stabilizeDynamicText } from "../support/task-fixtures.js";
 
 for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"]]) {
   test(`MCP approval displays ${scopes.length + 3} choices and submits the selected scope`, { tag: "@all-viewports" }, async ({ page }, testInfo) => {
@@ -227,6 +228,54 @@ test("approval owner retains native state through refresh, errors, and lifecycle
   await page.locator("caffold-task-conversation").evaluate((conversation) => conversation.setSnapshot({ ...conversation.snapshot, events: [] }));
   await expect(owner).toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
+});
+
+test("two approval cards show their own errors when the second reply arrives first", { tag: "@server-changes" }, async ({ page }) => {
+  await installBrowserDefaults(page);
+  await installTaskApiFixture(page);
+  const detail = taskDetailFixture({ running: true });
+  detail.task.threadStatus.activeFlags = ["waitingOnApproval"];
+  detail.events = [
+    {
+      id: "read", threadId: detail.threadId, type: "approval_requested", summary: "Read file",
+      payload: { approvalId: "read", title: "Read file", decisions: ["allow", "deny"] },
+      position: { anchorMs: 3, index: 0 },
+    },
+    {
+      id: "write", threadId: detail.threadId, type: "approval_requested", summary: "Write file",
+      payload: { approvalId: "write", title: "Write file", decisions: ["allow", "deny"] },
+      position: { anchorMs: 4, index: 0 },
+    },
+  ];
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+  const readReply = Promise.withResolvers();
+  await page.route("**/approvals/read", async (route) => {
+    await readReply.promise;
+    await route.fulfill({
+      status: 400,
+      json: { error: { code: "approval_not_found", message: "approval request is no longer pending" } },
+    });
+  });
+  await page.route("**/approvals/write", (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: "approval_resolution_mismatch", message: "approval decision does not match the pending request" } },
+    }),
+  );
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, detail);
+
+  const readCard = page.locator('caffold-task-approval[data-approval-id="read"]');
+  const writeCard = page.locator('caffold-task-approval[data-approval-id="write"]');
+  const readRequested = page.waitForRequest("**/approvals/read");
+  await readCard.getByRole("button", { name: "Allow", exact: true }).click();
+  await readRequested;
+  await writeCard.getByRole("button", { name: "Deny", exact: true }).click();
+  await expect(writeCard.getByRole("alert")).toHaveText("approval decision does not match the pending request");
+
+  readReply.resolve();
+  await expect(readCard.getByRole("alert")).toHaveText("approval request is no longer pending");
+  await expect(writeCard.getByRole("alert")).toHaveText("approval decision does not match the pending request");
 });
 
 test("renders permission and network approvals without clipping at appearance extremes", { tag: "@all-viewports" }, async ({
