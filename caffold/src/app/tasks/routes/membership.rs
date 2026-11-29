@@ -3753,17 +3753,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unavailable_archived_conversation_stays_listed_and_can_be_deleted() {
+    async fn archived_delete_can_be_retried_after_codex_times_out_and_removes_the_rollout() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-unavailable-delete";
         let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/delete",
+                CodexThreadError::RequestTimeout {
+                    method: "thread/delete",
+                    request_id: 1,
+                    timeout_ms: 30_000,
+                },
+            ),
             MockCodexResponse::error(
                 "thread/read",
                 CodexThreadError::ThreadUnavailable(
                     "no rollout found for thread id thread-unavailable-delete".to_string(),
                 ),
             ),
-            MockCodexResponse::ok("thread/delete", json!({})),
+            MockCodexResponse::error(
+                "thread/delete",
+                CodexThreadError::MissingRollout(thread_id.to_string()),
+            ),
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
@@ -3777,6 +3788,11 @@ mod tests {
             .restore_managed_composer_settings(thread_id, "default", None)
             .await;
         assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 1);
+
+        assert!(matches!(
+            task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None).await,
+            Err(ApiError::Timeout { .. })
+        ));
 
         let archived =
             list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
@@ -3826,7 +3842,7 @@ mod tests {
                 .into_iter()
                 .map(|(method, _)| method)
                 .collect::<Vec<_>>(),
-            ["thread/read", "thread/delete"]
+            ["thread/delete", "thread/read", "thread/delete"]
         );
     }
 

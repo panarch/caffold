@@ -529,11 +529,12 @@ removes the local archived membership and any managed-worktree ownership
 record, then clears Caffold's ephemeral per-thread resources. The operation
 does not remove a Git branch or an external worktree. These steps are
 intentionally not an atomic cross-system transaction; a failed request keeps
-any remaining local archived record visible so the user can retry.
-App-server refuses `thread/delete` while a fork still reads the thread's
-history, and marks that refusal only in its message wording. The driver
-recognizes the wording and reports that the fork must be deleted first; any
-other `thread/delete` refusal shows app-server's own message.
+any remaining local archived record visible so the user can retry. If
+`thread/delete` reports that the requested thread has no rollout, Caffold
+finishes removing its local record.
+If a fork still reads the thread's history, the driver recognizes app-server's
+refusal and reports that the fork must be deleted first. Other refusals retain
+app-server's message.
 
 ## Browser Status Projection
 
