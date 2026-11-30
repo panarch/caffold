@@ -2778,6 +2778,7 @@ frontend/
 |           |   |-- active-task-list.ts
 |           |   |-- active-task-list/
 |           |   |   |-- list-read.ts
+|           |   |   |-- reorder.ts
 |           |   |   `-- components/
 |           |   |       |-- section.ts
 |           |   |       `-- section/components/row.ts
@@ -2889,8 +2890,13 @@ below `(task)`; shared review and repository domains are siblings below
 Within the Task navigator, `caffold-task-navigator` owns the header's Task list
 actions menu, which opens New Task or selects the exclusive Task or Section
 reorder mode; while a mode is on, the menu's button finishes it.
-`caffold-active-task-list` owns the canonical active projection and serialized
-local reorder mutations. When no Task is active, it draws a guide to New Task
+`caffold-active-task-list` owns the active list. Its private
+`active-task-list/reorder.ts` handles one Task or Section move at a time.
+While the save is pending, the list reapplies the move to incoming lists.
+After the save answers, the list accepts the server's order and waits for a
+fresh read to settle before accepting another move. A refused save first
+restores the original order of the items still present.
+When no Task is active, the list draws a guide to New Task
 in place of its Sections and raises the request to the navigator, which opens
 New Task the way the menu does, finishing a reorder first. Its private read
 graph (`active-task-list/list-read.ts`) is idle, reading, or superseded: a list
@@ -2924,9 +2930,11 @@ disclosure, and Section navigation through New Task; a folded group adds no
 row targets. Active Task reorder scope replaces the navigation targets with
 visible row handles and keeps the headers' disclosures; active Section reorder
 scope uses visible Section handles. The navigator also exposes
-its exact Finish button. Handle activation only focuses the retained button, so
-its existing Arrow-key move, pending gate, focus restoration, and live
-announcement remain with the row or Section owner. Reorder blocks Scroll scope,
+its exact Finish button. Handle activation focuses the retained button. The
+row or Section sends arrow-key moves to the active list, which disables the
+handles while a move is pending. When the move finishes in the same mode,
+the list returns focus through the Section and announces a successful move.
+Reorder blocks Scroll scope,
 and moving or finishing never starts another Hint session automatically.
 
 ## Styling and assets

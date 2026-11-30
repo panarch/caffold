@@ -2153,6 +2153,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/active-task-list/move-list-item.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/components/active-task-list/reorder.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/reorder.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/components/active-task-list/components/section.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3659,6 +3665,10 @@ mod tests {
                 b"moveBefore".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/components/active-task-list/reorder.js",
+                b"TaskListReorder".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js",
                 b"caffold-active-task-row".as_slice(),
             ),
@@ -4042,6 +4052,7 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/active-task-list.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/list-read.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/move-list-item.js",
+            "/assets/pages/(task-workspace)/tasks/components/active-task-list/reorder.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.css",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css",

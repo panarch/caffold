@@ -437,7 +437,7 @@ function readingHost(properties) {
     answerTaskListLoad: null,
     taskListRequestId: 0,
     revisionByThread: new Map(),
-    pendingMove: null,
+    reorder: { reapply() {} },
     pendingTopPlacements: new Map(),
     pendingRuntimeSnapshot: null,
     settled: true,
