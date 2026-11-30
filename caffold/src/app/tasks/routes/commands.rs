@@ -1,4 +1,3 @@
-use super::codex::normalize_approval_decision;
 use super::store::{
     task_store_record_prompt, task_store_update_composer_settings, task_store_worktree_for_thread,
 };
@@ -9,7 +8,7 @@ use super::{
     TaskPromptResponse, TasksQuery,
 };
 use crate::agent::codex::{CodexConnection, CodexThreadClient, CodexThreadError};
-use crate::agent::{AgentError, PromptImage, TurnOptions, TurnRejected};
+use crate::agent::{AgentError, ApprovalDecision, PromptImage, TurnOptions, TurnRejected};
 use crate::app::error::ApiError;
 use crate::app::tasks::lifecycle::CreateTask;
 use crate::app::tasks::presence::active_record;
@@ -497,6 +496,21 @@ pub(super) async fn task_approval(
     Ok(Json(state.detail.read(&agent, &thread_id, None).await?))
 }
 
+fn normalize_approval_decision(decision: &str) -> Result<ApprovalDecision, ApiError> {
+    match decision {
+        "allow" => Ok(ApprovalDecision::Allow),
+        "allowForSession" => Ok(ApprovalDecision::AllowForSession),
+        "cancel" => Ok(ApprovalDecision::Cancel),
+        "allowAlways" => Ok(ApprovalDecision::AllowAlways),
+        "deny" => Ok(ApprovalDecision::Deny),
+        "denyAndStop" => Ok(ApprovalDecision::DenyAndStop),
+        _ => Err(ApiError::BadRequest {
+            code: "invalid_approval_decision",
+            message: "approval decision is not supported".to_string(),
+        }),
+    }
+}
+
 pub(super) async fn require_codex_thread_client(
     state: &TaskState,
 ) -> Result<CodexThreadClient, ApiError> {
@@ -779,6 +793,49 @@ mod tests {
             event.payload.as_ref().unwrap()["approvalId"],
             request_id.to_string()
         );
+    }
+
+    #[test]
+    fn task_approval_recognizes_the_browser_decisions() {
+        assert_eq!(
+            normalize_approval_decision("allow").unwrap(),
+            ApprovalDecision::Allow
+        );
+        assert_eq!(
+            normalize_approval_decision("allowForSession").unwrap(),
+            ApprovalDecision::AllowForSession
+        );
+        assert_eq!(
+            normalize_approval_decision("cancel").unwrap(),
+            ApprovalDecision::Cancel
+        );
+        assert_eq!(
+            normalize_approval_decision("allowAlways").unwrap(),
+            ApprovalDecision::AllowAlways
+        );
+        assert_eq!(
+            normalize_approval_decision("deny").unwrap(),
+            ApprovalDecision::Deny
+        );
+        assert_eq!(
+            normalize_approval_decision("denyAndStop").unwrap(),
+            ApprovalDecision::DenyAndStop
+        );
+    }
+
+    #[test]
+    fn a_decision_caffold_does_not_offer_is_refused() {
+        // A card from an older page, or an agent's own vocabulary leaking
+        // through, is a bad request rather than something to guess at.
+        for sent in ["accept", "acceptForSession", "decline", "unknown", ""] {
+            assert!(matches!(
+                normalize_approval_decision(sent),
+                Err(ApiError::BadRequest {
+                    code: "invalid_approval_decision",
+                    ..
+                })
+            ));
+        }
     }
 
     #[tokio::test]

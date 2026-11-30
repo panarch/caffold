@@ -1,22 +1,33 @@
-use super::{CodexStatusDiagnostics, CodexStatusPayload};
-use crate::agent::ApprovalDecision;
 use crate::agent::codex::{
-    CodexDaemonInfo, CodexReadiness, CodexUpdateOutcome, CodexUpdateReport,
-    RateLimitResetCreditConsumeResponse,
+    CodexDaemonInfo, CodexMcpServerDiagnostic, CodexReadiness, CodexStatusResponse,
+    CodexUpdateOutcome, CodexUpdateReport, RateLimitResetCreditConsumeResponse,
 };
 use crate::app::error::ApiError;
-use crate::app::tasks::TaskState;
-use crate::task_store::RunBy;
-use crate::{
-    agent::codex::CodexMcpServerDiagnostic,
-    task_store::{TaskStore, TaskStoreError},
-};
+use crate::app::tasks::{TaskState, runtime::CodexUsageDiagnostics, sessions::SessionsDiagnostics};
+use crate::task_store::{RunBy, TaskStore, TaskStoreError};
 use axum::Json;
 use axum::extract::State;
 use futures_util::StreamExt;
 use futures_util::stream;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CodexStatusPayload {
+    #[serde(flatten)]
+    status: CodexStatusResponse,
+    diagnostics: CodexStatusDiagnostics,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexStatusDiagnostics {
+    process_generation: u64,
+    process_connected: bool,
+    thread_sessions: SessionsDiagnostics,
+    usage: CodexUsageDiagnostics,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -248,21 +259,6 @@ fn unavailable_mcp_diagnostics(
     }
 }
 
-pub(super) fn normalize_approval_decision(decision: &str) -> Result<ApprovalDecision, ApiError> {
-    match decision {
-        "allow" => Ok(ApprovalDecision::Allow),
-        "allowForSession" => Ok(ApprovalDecision::AllowForSession),
-        "cancel" => Ok(ApprovalDecision::Cancel),
-        "allowAlways" => Ok(ApprovalDecision::AllowAlways),
-        "deny" => Ok(ApprovalDecision::Deny),
-        "denyAndStop" => Ok(ApprovalDecision::DenyAndStop),
-        _ => Err(ApiError::BadRequest {
-            code: "invalid_approval_decision",
-            message: "approval decision is not supported".to_string(),
-        }),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -284,6 +280,35 @@ mod tests {
         app::tasks::test_support::{manage_test_thread, task_state_with_codex_client},
         fs::RootedFs,
     };
+
+    #[tokio::test]
+    async fn status_returns_readiness_and_the_task_runtime_diagnostics() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        state.task_runtime.hold_codex_readiness_for_tests().await;
+        let response = super::super::router(state)
+            .oneshot(
+                Request::get("/api/codex/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        let status: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(status["readiness"]["state"], "error");
+        let diagnostics = &status["diagnostics"];
+        assert_eq!(diagnostics["processGeneration"], 1);
+        assert_eq!(diagnostics["processConnected"], true);
+        assert_eq!(diagnostics["threadSessions"]["trackedSessions"], 0);
+        assert_eq!(diagnostics["usage"]["threads"], json!({}));
+    }
 
     #[tokio::test]
     async fn readiness_answers_what_was_last_found_without_asking_codex() {
@@ -563,36 +588,5 @@ mod tests {
                 .iter()
                 .all(|(_, params)| params["threadId"] != "external")
         );
-    }
-
-    #[test]
-    fn the_browser_answers_with_one_of_caffolds_four_decisions() {
-        let decisions = [
-            ("allow", ApprovalDecision::Allow),
-            ("allowAlways", ApprovalDecision::AllowAlways),
-            ("allowForSession", ApprovalDecision::AllowForSession),
-            ("cancel", ApprovalDecision::Cancel),
-            ("deny", ApprovalDecision::Deny),
-            ("denyAndStop", ApprovalDecision::DenyAndStop),
-        ];
-
-        for (sent, expected) in decisions {
-            assert_eq!(normalize_approval_decision(sent).unwrap(), expected);
-        }
-    }
-
-    #[test]
-    fn a_decision_caffold_does_not_offer_is_refused() {
-        // A card from an older page, or an agent's own vocabulary leaking
-        // through, is a bad request rather than something to guess at.
-        for sent in ["accept", "acceptForSession", "decline", "unknown", ""] {
-            assert!(matches!(
-                normalize_approval_decision(sent),
-                Err(ApiError::BadRequest {
-                    code: "invalid_approval_decision",
-                    ..
-                })
-            ));
-        }
     }
 }
