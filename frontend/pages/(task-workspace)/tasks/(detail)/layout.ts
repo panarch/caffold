@@ -10,7 +10,6 @@ import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   type ParsedRoute,
   routeDomain,
-  routeMode,
   routeUrl,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
@@ -27,7 +26,6 @@ import {
   type TaskTransportState,
   taskThreadStatusType,
 } from "../runtime-state.js";
-import { cleanLogicalPath } from "../task-format.js";
 import {
   type ListedTask,
   taskDetailThreadId,
@@ -65,12 +63,16 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import type { SegmentedControlIntentDetail } from "#components/segmented-control.js";
 import type { RequestGitRouteDetail } from "./(git)/layout.js";
 import type { RequestGithubRouteDetail } from "./(github)/layout.js";
-import {
-  isReviewViewer,
-  type TaskReviewRouteIntentDetail,
-} from "./(review)/layout.js";
+import type { TaskReviewRouteIntentDetail } from "./(review)/layout.js";
 import type { GitHubShortcutIntent } from "./(section)/components/github-shortcuts.js";
 import { ReviewCache } from "./layout/review-cache.js";
+import {
+  repositoryFilePath,
+  routeForChild,
+  routeForView,
+  routeFromRepository,
+  routeFromReview,
+} from "./layout/routes.js";
 import { DetailSubject } from "./layout/subject.js";
 import { TerminalNavigation } from "./layout/terminal-navigation.js";
 import type { TaskDetailIntent } from "./task-detail-intent-event.js";
@@ -93,11 +95,6 @@ interface TaskOpenOptions {
   route?: ParsedRoute | null;
   presentation?: DetailPresentation;
 }
-
-type RepositoryRoute = Pick<
-  ParsedRoute,
-  "kind" | "baseRef" | "headRef" | "page" | "sha" | "number" | "files" | "path"
->;
 
 // The fields a Section route request names; the Section route builder reads
 // each and fills in the rest.
@@ -227,10 +224,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
       surface !== "new" &&
       surface !== "terminal"
     ) {
-      this.requestSectionRoute(
-        { sectionId: this.subject.section.id },
-        { correction: true },
-      );
+      this.requestRoute(routeForView(this.subject, "new"), {
+        correction: true,
+      });
       return this.subject.section;
     }
     await this.activateSharedSurface();
@@ -592,7 +588,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return true;
     }
     const from = this.subject.route;
-    this.requestSubjectRoute(this.terminalNavigation.enter(identity, from));
+    this.requestTerminalRoute(this.terminalNavigation.enter(identity, from));
     return true;
   }
 
@@ -834,7 +830,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         identity,
         path: this.subject.reviewRoot,
         repository: this.subject.repository,
-        route: this.reviewContextRoute(),
+        route: routeForChild(this.subject),
       });
       return review;
     }
@@ -845,9 +841,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private activateRepositorySurface(surface: "git" | "github") {
+    const route = routeForChild(this.subject);
+    if (!route) return null;
     const child =
       surface === "git" ? this.ensureGitLayout() : this.ensureGithubLayout();
-    const route = this.domainContextRoute();
     const repository = this.subject.repository;
     if (!repository?.rootPath) {
       child.deactivate();
@@ -870,7 +867,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         composerSettings: this.subject.section?.composerSettings ?? null,
       },
       routeOptions: {
-        resolvePath: (path: string) => joinLogicalPath(rootPath, path),
+        resolvePath: (path: string) => repositoryFilePath(rootPath, path),
       },
     });
   }
@@ -907,29 +904,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.header.value?.closeRepositoryMenu();
     this.sharedDomainContextKey = key;
     return true;
-  }
-
-  private reviewContextRoute(): ParsedRoute | null {
-    const section = this.subject.section;
-    return section
-      ? {
-          kind: "tasks",
-          threadId: `section:${section.id}`,
-          review: true,
-          ...reviewFields(this.subject.route),
-        }
-      : this.subject.route;
-  }
-
-  private domainContextRoute(): ParsedRoute {
-    const section = this.subject.section;
-    return section
-      ? {
-          kind: routeMode(this.subject.route) ?? "tasks",
-          threadId: `section:${section.id}`,
-          ...domainFields(this.subject.route),
-        }
-      : (this.subject.route ?? { kind: "tasks" });
   }
 
   private deactivateSectionSurfaces() {
@@ -988,44 +962,11 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    const view = event.detail?.value;
-    const preservedReviewRoute = this.reviews
+    const savedReview = this.reviews
       .forSubject(this.subject.identityKey)
       ?.currentTaskRoute();
-    if (this.subjectKind === "section") {
-      const sectionId = `${this.subject.section?.id ?? ""}`;
-      this.requestSectionRoute(
-        view === "new"
-          ? { sectionId }
-          : {
-              sectionId,
-              sectionSurface: "review",
-              ...reviewFields(preservedReviewRoute ?? this.subject.route),
-              reviewScope: view === "branch" ? "branch" : "working",
-            },
-      );
-      return;
-    }
-    const threadId = this.subject.identity?.id;
-    const worktree = this.subject.canonicalTask?.worktree;
-    this.requestTaskRoute(
-      view === "conversation"
-        ? { kind: "tasks", threadId }
-        : {
-            ...(preservedReviewRoute ?? {}),
-            kind: "tasks",
-            threadId,
-            review: true,
-            reviewScope: view === "branch" ? "branch" : "working",
-            reviewNavigator:
-              preservedReviewRoute?.reviewNavigator ??
-              (worktree ? "changes" : "files"),
-            reviewViewer:
-              preservedReviewRoute?.reviewViewer ??
-              (worktree ? "diff" : "source"),
-            path: preservedReviewRoute?.path ?? "",
-            baseRef: preservedReviewRoute?.baseRef ?? "",
-          },
+    this.requestRoute(
+      routeForView(this.subject, event.detail?.value, savedReview),
     );
   }
 
@@ -1035,16 +976,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
     event.stopPropagation();
     const { surface, kind } = event.detail;
-    if (this.subjectKind === "section") {
-      this.requestSectionRoute({
-        sectionId: `${this.subject.section?.id ?? ""}`,
-        sectionSurface: surface,
-        sectionTool: kind,
-      });
-      return;
-    }
-
-    this.requestTaskRoute({ kind, threadId: this.subject.identity?.id });
+    this.requestRoute(routeFromRepository(this.subject, surface, { kind }));
   }
 
   private handleReviewRouteIntent(
@@ -1054,15 +986,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    if (this.subjectKind === "section") {
-      this.requestSectionRoute({
-        sectionId: `${this.subject.section?.id ?? ""}`,
-        sectionSurface: "review",
-        ...reviewFields(event.detail?.route),
-      });
-    } else {
-      this.requestTaskRoute(event.detail?.route);
-    }
+    this.requestRoute(routeFromReview(this.subject, event.detail?.route));
   }
 
   private handleGitRouteIntent(event: CustomEvent<RequestGitRouteDetail>) {
@@ -1070,10 +994,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    this.requestRepositoryRoute(
-      "git",
-      event.detail?.route,
-      event.detail?.options?.updateCurrentRoute,
+    this.requestRoute(
+      routeFromRepository(
+        this.subject,
+        "git",
+        event.detail?.route,
+        event.detail?.options?.updateCurrentRoute,
+      ),
     );
   }
 
@@ -1084,7 +1011,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    this.requestRepositoryRoute("github", event.detail?.route);
+    this.requestRoute(
+      routeFromRepository(this.subject, "github", event.detail?.route),
+    );
   }
 
   private handleSectionDetailIntent(event: CustomEvent<GitHubShortcutIntent>) {
@@ -1097,11 +1026,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    this.requestSectionRoute({
-      sectionId: this.subject.section?.id,
-      sectionSurface: "github",
-      sectionTool: kind,
-    });
+    if (this.subject.section) {
+      this.requestRoute(routeFromRepository(this.subject, "github", { kind }));
+    }
   }
 
   private terminalButtonIntent(event: Event) {
@@ -1152,7 +1079,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!identity || this.subject.requestedSurface !== "terminal") {
       return;
     }
-    this.requestSubjectRoute(this.terminalNavigation.leave(identity));
+    this.requestTerminalRoute(this.terminalNavigation.leave(identity));
   }
 
   private activateTerminal() {
@@ -1167,49 +1094,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return page;
   }
 
-  private requestSubjectRoute(route: ParsedRoute) {
-    if (this.subjectKind === "section") {
-      this.requestSectionRoute(route);
-    } else {
-      this.requestTaskRoute(route);
-    }
+  private requestTerminalRoute(route: ParsedRoute) {
+    this.requestRoute(this.subject.section ? sectionDetailRoute(route) : route);
   }
 
-  private requestRepositoryRoute(
-    surface: "git" | "github",
-    route: RepositoryRoute | undefined,
-    updateCurrentRoute = false,
-  ) {
-    if (!route) {
-      return;
-    }
-    const subject = this.subject.identity;
-    if (!subject) return;
-    // Child file paths start at Caffold's root. URL paths start at the repository.
-    const relativeRoute = route.path
-      ? {
-          ...route,
-          path: repositoryRelativePath(this.subject.repositoryRoot, route.path),
-        }
-      : route;
-    if (subject.kind === "section") {
-      this.requestSectionRoute({
-        // Changing Compare refs keeps the Section's Review choices.
-        ...(updateCurrentRoute ? this.subject.route : {}),
-        sectionId: subject.id,
-        sectionSurface: surface,
-        sectionTool: route.kind,
-        ...domainFields(relativeRoute),
-      });
-    } else {
-      this.requestTaskRoute({ ...relativeRoute, threadId: subject.id });
-    }
-  }
-
-  private requestTaskRoute(route: ParsedRoute | null | undefined) {
-    if (!route || !this.subject.identity?.id) {
-      return;
-    }
+  private requestRoute(route: ParsedRoute | null, { correction = false } = {}) {
+    if (!route) return;
     this.dispatchEvent(
       new CustomEvent<TaskDetailIntent>(TASK_DETAIL_INTENT_EVENT, {
         bubbles: true,
@@ -1217,27 +1107,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         detail: {
           type: routeDomain(route) ? "domain-route" : "review-route",
           route,
-        },
-      }),
-    );
-  }
-
-  private requestSectionRoute(
-    route: SectionRouteRequest,
-    { correction = false } = {},
-  ) {
-    const normalized = sectionDetailRoute(route);
-    if (!normalized) {
-      return;
-    }
-    this.dispatchEvent(
-      new CustomEvent<TaskDetailIntent>(TASK_DETAIL_INTENT_EVENT, {
-        bubbles: true,
-        composed: true,
-        detail: {
-          type: routeDomain(normalized) ? "domain-route" : "review-route",
-          route: normalized,
-          correction,
+          ...(this.subject.section ? { correction } : {}),
         },
       }),
     );
@@ -1278,49 +1148,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
       ":scope > caffold-task-github-layout",
     );
   }
-}
-
-function reviewFields(route: Partial<ParsedRoute> | null | undefined) {
-  const viewer = route?.reviewViewer;
-  return {
-    reviewScope: route?.reviewScope === "branch" ? "branch" : "working",
-    reviewNavigator: route?.reviewNavigator === "files" ? "files" : "changes",
-    reviewViewer: isReviewViewer(viewer) ? viewer : "diff",
-    reviewFind: `${route?.reviewFind ?? ""}`,
-    reviewFindAt: `${route?.reviewFindAt ?? ""}`,
-    path: `${route?.path ?? ""}`,
-    line: route?.line ?? null,
-    baseRef: `${route?.baseRef ?? ""}`,
-  };
-}
-
-function domainFields(route: Partial<RepositoryRoute> | null | undefined) {
-  return {
-    baseRef: `${route?.baseRef ?? ""}`,
-    headRef: `${route?.headRef ?? ""}`,
-    page: route?.page ?? 1,
-    sha: `${route?.sha ?? ""}`,
-    number: route?.number ?? null,
-    files: Boolean(route?.files),
-    path: `${route?.path ?? ""}`,
-  };
-}
-
-function joinLogicalPath(root: string, path: string) {
-  const base = cleanLogicalPath(root);
-  const relative = cleanLogicalPath(path);
-  return relative && relative !== "."
-    ? cleanLogicalPath(`${base}/${relative}`)
-    : base;
-}
-
-function repositoryRelativePath(rootPath: string, path: string) {
-  const target = cleanLogicalPath(path);
-  if (target === rootPath || path.split(/[/\\]/).includes("..")) {
-    return "";
-  }
-  const prefix = `${rootPath}/`;
-  return target.startsWith(prefix) ? target.slice(prefix.length) : target;
 }
 
 declare global {

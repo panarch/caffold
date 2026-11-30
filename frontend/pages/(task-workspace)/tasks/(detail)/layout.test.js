@@ -583,22 +583,44 @@ test("tells the floating conversation whether Task Detail's record has the Task 
   );
 });
 
-test("a Section file route removes the repository prefix once and rejects parent segments", () => {
-  let requestedRoute;
+test("only the current Git child can request navigation to a Section file", () => {
+  const requests = [];
+  const git = { contains: (node) => node === git };
   const owner = elementStandIn(detailLayout, {
     subject: new DetailSubject(),
-    dispatchEvent(event) {
-      requestedRoute = event.detail.route;
-      return true;
-    },
+    gitLayout: () => git,
+    dispatchEvent: (event) => requests.push(event.detail),
   });
+  owner.subject.selectSection({ id: "section-a", name: "src", repository: true });
+  const detail = { route: { kind: "compare", path: "src/lib.rs" } };
+  owner.handleGitRouteIntent({ target: {}, detail, stopPropagation() {} });
+  assert.equal(requests.length, 0);
 
-  owner.subject.selectSection({ id: "section-a", name: "src" });
-  owner.requestRepositoryRoute("git", { kind: "compare", path: "src/src/example.rs" });
-  assert.equal(requestedRoute.path, "src/example.rs");
+  owner.handleGitRouteIntent({ target: git, detail, stopPropagation() {} });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].type, "domain-route");
+  assert.equal(requests[0].route.sectionId, "section-a");
+  assert.equal(requests[0].route.path, "lib.rs");
+});
 
-  owner.requestRepositoryRoute("git", { kind: "compare", path: "src/../example.rs" });
-  assert.equal(requestedRoute.path, "");
+test("a retained Section shortcut cannot open GitHub for a Task with the same ID", () => {
+  const requests = [];
+  const section = { contains: (node) => node === section };
+  const owner = elementStandIn(detailLayout, {
+    subject: new DetailSubject(),
+    sectionDetail: { value: section },
+    dispatchEvent: (event) => requests.push(event.detail.route),
+  });
+  const event = { target: section, detail: { type: "open-github", kind: "pulls" }, stopPropagation() {} };
+  owner.subject.selectSection({ id: "shared", name: "repo", repository: true });
+  owner.handleSectionDetailIntent(event);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].sectionId, "shared");
+  assert.equal(requests[0].sectionTool, "pulls");
+
+  owner.subject.selectTask("shared");
+  owner.handleSectionDetailIntent(event);
+  assert.equal(requests.length, 1);
 });
 
 test("the header toggle requests the Task terminal and the page returns Detail to its Review", () => {

@@ -1128,6 +1128,9 @@ Detail passes the current subject, presented surface, and available tools to
 the view switch's choices, and presents the repository menu and terminal
 button. It combines their keyboard actions. Detail handles the controls'
 intents against the active subject and its saved Review or terminal route.
+Detail's private `layout/routes.ts` converts Review, Git, and GitHub selections
+to the subject's address. When that address opens again, it restores the child
+route and resolves Git and GitHub file paths against the selected repository.
 
 For a selected Task, the Tasks page also passes the matching local
 Active-list row to this layout, with whether the Section listing it is a Git

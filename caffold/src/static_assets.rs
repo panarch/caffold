@@ -1087,6 +1087,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/layout/review-cache.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/layout/routes.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/routes.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/layout/subject.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3882,6 +3888,10 @@ mod tests {
                 b"ReviewCache".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/(detail)/layout/routes.js",
+                b"routeFromRepository".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/(detail)/layout/subject.js",
                 b"DetailSubject".as_slice(),
             ),
@@ -4036,6 +4046,7 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/task-store-recovery.js",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.css",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/layout/routes.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/layout/subject.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/layout/terminal-navigation.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/components/header.css.js",

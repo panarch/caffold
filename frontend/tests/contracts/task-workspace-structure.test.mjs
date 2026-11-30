@@ -451,6 +451,7 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(detailLayout, /class="detail-git-slot"/);
   assert.match(detailLayout, /class="detail-github-slot"/);
   assert.ok(detailLayout.includes('from "./layout/subject.js"'));
+  assert.ok(detailLayout.includes('from "./layout/routes.js"'));
   assert.match(detailLayout, /rebindSharedDomainContext/);
   assert.match(tasksLayout, /reconcileSelectedSection/);
   assert.match(activeTaskList, /selectedSection: this\.sectionFor/);
