@@ -1634,7 +1634,7 @@ test("keeps the shared Review panes inside the task workspace", { tag: "@all-vie
   }
 });
 
-test("keeps browser Back aligned with the semantic Review parent", { tag: ["@desktop", "@foldable"] }, async ({
+test("returns browser Back through the Review files opened in turn", { tag: ["@desktop", "@foldable"] }, async ({
   page,
 }, testInfo) => {
   const { taskScenario, tasksPage, taskReview } =
@@ -1651,12 +1651,18 @@ test("keeps browser Back aligned with the semantic Review parent", { tag: ["@des
     `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner.rs`,
   );
 
+  // Each file is another screen, and Files and Source showed the same Review
+  // another way, so Back walks the files and then leaves for the conversation.
+  await page.goBack();
+  await expect(page).toHaveURL(
+    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`,
+  );
   await page.goBack();
   await expect(page).toHaveURL(
     `/tasks/${taskScenario.threadId}/review?nav=files&view=source`,
   );
   await page.goBack();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
 });
 
 test("keeps the open file shown while the next one loads and names a longer wait", { tag: "@server-changes" }, async ({

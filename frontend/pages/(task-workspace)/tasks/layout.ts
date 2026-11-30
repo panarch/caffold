@@ -504,11 +504,10 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.taskNew.value?.deactivate();
       const recovery = this.taskNavigator()?.recoveryFor(route.threadId);
       if (recovery) {
-        this.requestRoute({
-          kind: "tasks",
-          threadId: route.threadId,
-          recovery: true,
-        });
+        this.requestRoute(
+          { kind: "tasks", threadId: route.threadId, recovery: true },
+          { correction: true },
+        );
         return null;
       }
       const result = await this.taskDetail()?.open(route.threadId, {
@@ -774,7 +773,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       (intent?.type === "review-route" || intent?.type === "domain-route") &&
       intent.route
     ) {
-      this.requestRoute(intent.route);
+      this.requestRoute(intent.route, { correction: intent.correction });
     }
   }
 
@@ -826,7 +825,8 @@ export class CaffoldTasksPage extends CaffoldElement {
       created.activeTopPlacement,
     );
     this.syncSelectedManagedTask();
-    this.requestRoute({ kind: "tasks", threadId });
+    // The New Task the person was on became this Task.
+    this.requestRoute({ kind: "tasks", threadId }, { correction: true });
     return true;
   }
 
@@ -871,7 +871,10 @@ export class CaffoldTasksPage extends CaffoldElement {
         intent.task,
         intent.activeTopPlacement,
       );
-      this.requestRoute({ kind: "tasks", threadId: intent.task.threadId });
+      this.requestRoute(
+        { kind: "tasks", threadId: intent.task.threadId },
+        { correction: true },
+      );
     } else if (intent.resolution === "archived" && intent.task) {
       this.taskNavigator()?.acceptArchivedTask(intent.task);
       this.requestRoute({ kind: "tasks" }, { correction: true });
@@ -958,11 +961,10 @@ export class CaffoldTasksPage extends CaffoldElement {
       return;
     }
     if (this.view === "detail") {
-      this.requestRoute({
-        kind: "tasks",
-        threadId: this.selectedThreadId,
-        recovery: true,
-      });
+      this.requestRoute(
+        { kind: "tasks", threadId: this.selectedThreadId, recovery: true },
+        { correction: true },
+      );
     }
   }
 

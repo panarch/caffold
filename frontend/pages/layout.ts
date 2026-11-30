@@ -25,6 +25,7 @@ import {
   type ParsedRoute,
   parseRoute,
   routeEquals,
+  routeSamePlace,
   routeUrl,
 } from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
@@ -111,6 +112,9 @@ interface PwaUpdateStatus {
 /** Which failed update this browser has told, so it tells each one once. */
 const SEEN_UPDATE_RESULT_KEY = "caffold:update-result-seen";
 
+/** Where each workspace tab reopens, kept for this browser tab across reloads. */
+const TAB_ROUTES_KEY = "caffold:workspace-tab-routes";
+
 /**
  * The application: the workspace, the bootstrap failure that stands in for
  * it, the foreground recovery notice, the Caffold update and build mismatch
@@ -135,7 +139,9 @@ export class CaffoldAppShell extends CaffoldElement {
   private started = false;
   private currentRoute: ParsedRoute | null = null;
   private readonly navigationHistory = new NavigationHistory();
-  private rewindingHistory = false;
+  // The screen a rewind this shell asked for is going up to, until the
+  // browser reaches the entry under the current one.
+  private rewindingTo: ParsedRoute | null = null;
   private writingEntryChain = false;
   private usesNavigationApi = false;
   private initialPath = "";
@@ -230,6 +236,7 @@ export class CaffoldAppShell extends CaffoldElement {
       void this.refreshAboutStatus().catch(() => {});
     });
     const initialRoute = parseRoute(window.location.href);
+    this.navigationHistory.restoreTabRoutes(storedTabRoutes());
     // The entries this writes are the shell's own scaffolding, so they go in
     // while nothing is listening for navigation.
     this.adoptInitialEntry(initialRoute);
@@ -336,20 +343,19 @@ export class CaffoldAppShell extends CaffoldElement {
     route: ParsedRoute | null | undefined,
     options: { correction?: boolean } = {},
   ) {
-    if (!route || this.rewindingHistory) {
+    if (!route || this.rewindingTo) {
       return false;
     }
 
     const entries = options.correction
-      ? this.navigationHistory.resolveCorrection(this.currentRoute, route)
+      ? this.navigationHistory.resolveCorrection(route)
       : this.navigationHistory.resolve(this.currentRoute, route);
     this.keyboardNavigation.routeWillChange();
 
     const [first] = entries;
     if (first.action === NAVIGATION_HISTORY_ACTION.TRAVERSE) {
-      this.rewindingHistory = true;
-      this.navigationHistory.commit(first);
-      window.history.go(-first.steps);
+      this.rewindingTo = route;
+      window.history.back();
       return true;
     }
 
@@ -661,8 +667,14 @@ export class CaffoldAppShell extends CaffoldElement {
         }
         event.intercept({
           handler: async () => {
-            if (!this.currentRoute || !routeEquals(this.currentRoute, route)) {
-              await this.applyRoute(route);
+            // A rewind may already have settled on the screen it asked for,
+            // so the address now shown is what to open.
+            const reached = parseRoute(window.location.href) ?? route;
+            if (
+              !this.currentRoute ||
+              !routeEquals(this.currentRoute, reached)
+            ) {
+              await this.applyRoute(reached);
             }
           },
         });
@@ -676,8 +688,9 @@ export class CaffoldAppShell extends CaffoldElement {
           return;
         }
         this.adoptReachedEntry(route);
-        if (!this.currentRoute || !routeEquals(this.currentRoute, route)) {
-          void this.applyRoute(route);
+        const reached = this.takeRewoundRoute(route);
+        if (!this.currentRoute || !routeEquals(this.currentRoute, reached)) {
+          void this.applyRoute(reached);
         }
       });
       return;
@@ -690,21 +703,23 @@ export class CaffoldAppShell extends CaffoldElement {
       const route = parseRoute(window.location.href);
       if (route) {
         this.adoptReachedEntry(route);
-        void this.applyRoute(route);
+        void this.applyRoute(this.takeRewoundRoute(route));
       }
     });
   }
 
-  // The entry the browser reaches carries where every tab stood when it was
-  // written, so arriving through Back, Forward, or a reload restores that
-  // instead of the shell deciding what the entry should have meant. An entry
-  // the browser created itself, following a native link, arrives without that
-  // record and is given one here: the entry is committed by now, which it is
-  // not yet while the navigation is being intercepted.
+  // The entry the browser reaches records the route under it, so arriving
+  // through Back, Forward, or a reload restores that instead of the shell
+  // deciding what the entry should have meant, and its screen becomes the last
+  // one its tab showed. An entry the browser created itself, following a
+  // native link, arrives without that record and is given one here: the entry
+  // is committed by now, which it is not yet while the navigation is being
+  // intercepted.
   private adoptReachedEntry(route: ParsedRoute | null) {
-    const snapshot = this.readEntryNavigation();
-    if (snapshot) {
-      this.navigationHistory.restore(snapshot);
+    const record = this.readEntryRecord();
+    if (record) {
+      this.navigationHistory.restore(record, route);
+      storeTabRoutes(this.navigationHistory.tabRoutes());
       return;
     }
 
@@ -717,15 +732,25 @@ export class CaffoldAppShell extends CaffoldElement {
     );
   }
 
+  // Going up rewinds to an entry that shows the screen asked for, perhaps in
+  // another way, such as Review's viewer from before the person changed it. The
+  // screen asked for is what opens, so that way stays as the person left it.
+  private takeRewoundRoute(route: ParsedRoute) {
+    const asked = this.rewindingTo;
+    this.rewindingTo = null;
+    return asked && routeSamePlace(asked, route) ? asked : route;
+  }
+
   // A reload or a Back lands on an entry this shell wrote, so its record is
   // restored. A route the browser reached from outside has no record and no
   // entries under it, so the screens it sits under are written in beneath it;
   // otherwise the system Back leaves the application from a screen that
   // plainly has a parent.
   private adoptInitialEntry(route: ParsedRoute | null) {
-    const snapshot = this.readEntryNavigation();
-    if (snapshot) {
-      this.navigationHistory.restore(snapshot);
+    const record = this.readEntryRecord();
+    if (record) {
+      this.navigationHistory.restore(record, route);
+      storeTabRoutes(this.navigationHistory.tabRoutes());
       return;
     }
 
@@ -751,9 +776,10 @@ export class CaffoldAppShell extends CaffoldElement {
     } finally {
       this.writingEntryChain = false;
     }
+    storeTabRoutes(this.navigationHistory.tabRoutes());
   }
 
-  private readEntryNavigation() {
+  private readEntryRecord() {
     return window.history.state?.caffoldNavigation ?? null;
   }
 
@@ -767,7 +793,7 @@ export class CaffoldAppShell extends CaffoldElement {
     action: string,
   ) {
     const url = routeUrl(route);
-    const state = { caffoldNavigation: this.navigationHistory.snapshot() };
+    const state = { caffoldNavigation: this.navigationHistory.record() };
     if (action === NAVIGATION_HISTORY_ACTION.PUSH) {
       window.history.pushState(state, "", url);
     } else {
@@ -893,14 +919,14 @@ export class CaffoldAppShell extends CaffoldElement {
     }
     // A rewind this shell asked for has arrived, and a destination may still
     // correct itself while it opens.
-    this.rewindingHistory = false;
+    this.rewindingTo = null;
     const previousRoute = this.currentRoute;
     this.currentRoute = route;
     if (window.location.pathname + window.location.search !== routeUrl(route)) {
       this.writeEntryChain(
         activation
           ? this.navigationHistory.resolveEntry(previousRoute, route, false)
-          : this.navigationHistory.resolveCorrection(previousRoute, route),
+          : this.navigationHistory.resolveCorrection(route),
       );
     }
     this.setBootstrapError(null);
@@ -936,6 +962,23 @@ function rememberSeenUpdateResult(id: string) {
     window.localStorage.setItem(SEEN_UPDATE_RESULT_KEY, id);
   } catch {
     // A browser that cannot store it tells the same result again next time.
+  }
+}
+
+function storedTabRoutes(): unknown {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(TAB_ROUTES_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function storeTabRoutes(routes: Record<string, string | null>) {
+  try {
+    window.sessionStorage.setItem(TAB_ROUTES_KEY, JSON.stringify(routes));
+  } catch {
+    // A browser that cannot keep it reopens each tab at its start after a
+    // reload.
   }
 }
 

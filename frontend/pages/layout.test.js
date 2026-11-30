@@ -5,6 +5,7 @@ import test, { after } from "node:test";
 import {
   installCustomElementUnitRegistry,
 } from "../tests/support/custom-element-unit.js";
+import { parseRoute, routeUrl } from "../navigation-routes.js";
 import { NavigationHistory } from "./navigation-history.js";
 
 const previousDocument = globalThis.document;
@@ -261,6 +262,163 @@ for (const [label, currentRoute, locationHref, locationPathname, expected] of [
     assert.deepEqual(recovery, { recovered: true });
   });
 }
+
+// A shell owner whose browser history is a stub, with the popstate listener
+// the shell installs, as browsers without the Navigation API use.
+function historyOwner({ currentUrl, beneath, calls }) {
+  const listeners = {};
+  globalThis.window.location = locationAt(currentUrl);
+  globalThis.window.navigation = undefined;
+  globalThis.window.addEventListener = (type, listener) => {
+    listeners[type] = listener;
+  };
+  globalThis.window.history = {
+    state: null,
+    back: () => calls.push("history-back"),
+    pushState: (state, _title, url) => {
+      calls.push(`history-push:${url}`);
+      globalThis.window.history.state = state;
+      globalThis.window.location = locationAt(url);
+    },
+    replaceState: (state, _title, url) => {
+      calls.push(`history-replace:${url}`);
+      globalThis.window.history.state = state;
+      globalThis.window.location = locationAt(url);
+    },
+  };
+  const navigationHistory = new NavigationHistory();
+  navigationHistory.commit({
+    route: parseRoute(currentUrl),
+    action: "replace",
+    beneath: beneath ? parseRoute(beneath) : null,
+  });
+  const owner = Object.create(appShell, Object.getOwnPropertyDescriptors({
+    currentRoute: parseRoute(currentUrl),
+    initialPath: "",
+    navigationHistory,
+    rewindingTo: null,
+    writingEntryChain: false,
+    usesNavigationApi: false,
+    keyboardNavigation: { routeWillChange: () => {} },
+    setBootstrapError: () => {},
+    taskWorkspace: {
+      openRoute: async (route) => calls.push(`open:${routeUrl(route)}`),
+    },
+  }));
+  owner.installNavigationHandlers();
+  // The browser reaching an entry: its address, its state, then the event.
+  const reach = (url, state) => {
+    globalThis.window.location = locationAt(url);
+    globalThis.window.history.state = state;
+    listeners.popstate();
+  };
+  return { owner, reach };
+}
+
+function locationAt(url) {
+  const parsed = new URL(url, "https://caffold.test");
+  return {
+    href: parsed.href,
+    origin: parsed.origin,
+    pathname: parsed.pathname,
+    search: parsed.search,
+  };
+}
+
+test("going up rewinds one entry and opens the screen asked for", async () => {
+  const calls = [];
+  const { owner, reach } = historyOwner({
+    currentUrl: "/tasks/one/review?view=source&file=a.rs",
+    beneath: "/tasks/one/review",
+    calls,
+  });
+
+  assert.equal(
+    owner.navigateToRoute(parseRoute("/tasks/one/review?view=source")),
+    true,
+  );
+  assert.deepEqual(calls, ["history-back"]);
+  // Another request waits for the rewind to arrive.
+  assert.equal(owner.navigateToRoute(parseRoute("/notes")), false);
+
+  // The entry under shows the list in the viewer it had before the person
+  // chose Source, and the viewer they chose is what opens.
+  reach("/tasks/one/review", { caffoldNavigation: { beneath: "/" } });
+  await Promise.resolve();
+  assert.deepEqual(calls, [
+    "history-back",
+    "history-replace:/tasks/one/review?view=source",
+    "open:/tasks/one/review?view=source",
+  ]);
+  assert.deepEqual(globalThis.window.history.state, {
+    caffoldNavigation: { beneath: "/" },
+  });
+  assert.equal(owner.rewindingTo, null);
+});
+
+test("going up takes the entry's place when the screen under is another one", () => {
+  const calls = [];
+  const { owner } = historyOwner({
+    currentUrl: "/tasks/one",
+    beneath: "/tasks/two",
+    calls,
+  });
+
+  owner.navigateToRoute(parseRoute("/"));
+  assert.deepEqual(calls, ["history-replace:/", "open:/"]);
+  assert.deepEqual(globalThis.window.history.state, {
+    caffoldNavigation: { beneath: "/tasks/two" },
+  });
+});
+
+test("records the screen a native link was followed from", async () => {
+  const calls = [];
+  const { reach } = historyOwner({
+    currentUrl: "/tasks/one",
+    beneath: "/",
+    calls,
+  });
+
+  reach("/notes/note-1", null);
+  await Promise.resolve();
+  assert.deepEqual(calls, [
+    "history-replace:/notes/note-1",
+    "open:/notes/note-1",
+  ]);
+  assert.deepEqual(globalThis.window.history.state, {
+    caffoldNavigation: { beneath: "/tasks/one" },
+  });
+});
+
+test("keeps where each tab reopens for this browser tab", () => {
+  const calls = [];
+  const stored = new Map();
+  const { owner } = historyOwner({ currentUrl: "/tasks/one", beneath: "/", calls });
+  globalThis.window.sessionStorage = {
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value),
+  };
+
+  owner.navigateToRoute(parseRoute("/notes/note-1"));
+  assert.deepEqual(JSON.parse(stored.get("caffold:workspace-tab-routes")), {
+    tasks: "/tasks/one",
+    notes: "/notes/note-1",
+    settings: null,
+  });
+
+  // A browser that cannot keep it still moves.
+  globalThis.window.sessionStorage = {
+    getItem: () => {
+      throw new Error("denied");
+    },
+    setItem: () => {
+      throw new Error("denied");
+    },
+  };
+  assert.equal(owner.navigateToRoute(parseRoute("/settings/voice")), true);
+  assert.equal(calls.at(-1), "open:/settings/voice");
+  delete globalThis.window.sessionStorage;
+});
 
 test("asks for the update status only after a recovery that reached Caffold", async () => {
   globalThis.window.location = {

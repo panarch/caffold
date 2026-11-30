@@ -22,7 +22,13 @@ export type TaskDetailIntent =
       task: ActiveTask;
       activeTopPlacement: ActiveTaskTopPlacement;
     }
-  | { type: "review-route" | "domain-route"; route: ParsedRoute };
+  // `correction` marks a route that only refines where the person already is,
+  // which replaces the history entry instead of adding one.
+  | {
+      type: "review-route" | "domain-route";
+      route: ParsedRoute;
+      correction?: boolean;
+    };
 
 declare global {
   interface HTMLElementEventMap {

@@ -223,12 +223,15 @@ handoff.
 The app shell owns one `NavigationHistory` behind the public
 `navigation-history.ts` entry point. It answers what a requested route does to
 the browser history, which entries a route arriving from outside needs beneath
-it, and where each bottom tab reopens, reading only the route schema's declared
-parents and tabs. The shell keeps the browser calls, the entry record it writes
-and reads, and the guard that ignores a request while a rewind it asked for is
-still arriving. It names the route it is writing before each entry, so its
-own scaffolding is never read back as a person navigating, and it writes an
-address the browser loaded before installing its navigation listeners.
+it, and where each bottom tab reopens, reading only the route schema's
+declared parents, tabs, and the query fields that keep a screen's place. The
+shell keeps the browser calls, the entry record it writes and reads, the
+screen a rewind it asked for is going up to, and the guard that ignores a
+request while that rewind is still arriving. It also keeps where each tab
+reopens in `sessionStorage` for the browser tab. It names the route it is
+writing before each entry, so its own scaffolding is never read back as a
+person navigating, and it writes an address the browser loaded before
+installing its navigation listeners.
 
 The app shell owns one `ForegroundRecoveryLifecycle` behind the public
 `foreground-recovery.ts` entry point. It normalizes browser activation and

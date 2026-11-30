@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { waitForActionHintTarget } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { openCompletedTaskForReview } from "./support/task-review-test.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -167,19 +168,20 @@ test("returns a workspace tab to the screen it last showed", { tag: "@server-ste
 
   await tab("tasks").click();
   await expect(page).toHaveURL("/");
+  const entries = await historyLength(page);
 
   await tab("settings").click();
   await expect(page).toHaveURL("/settings/appearance");
 
-  // Reopening a tab deep is an arrival there, so the Settings list is written
-  // back under the page and Back walks up Settings before leaving the tab.
-  await page.goBack();
-  await expect(page).toHaveURL("/settings");
+  // Choosing a tab is one move: Back returns to where it was chosen.
+  expect(await historyLength(page)).toBe(entries + 1);
   await page.goBack();
   await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL("/settings/appearance");
 });
 
-test("puts the screens under a request into another tab's page", { tag: "@server-changes" }, async ({
+test("opens another tab's page from a request as one move", { tag: "@server-changes" }, async ({
   page,
 }) => {
   const healthRequested = Promise.withResolvers();
@@ -190,7 +192,7 @@ test("puts the screens under a request into another tab's page", { tag: "@server
     await route.continue();
   });
   // Opening Voice Input setup from a Task names a Settings page directly, and
-  // the Settings list belongs under it just as it would after a tab change.
+  // Back returns to where it was opened from, as after a tab change.
   try {
     await page.goto("/");
     await healthRequested.promise;
@@ -217,8 +219,6 @@ test("puts the screens under a request into another tab's page", { tag: "@server
   }
   await expect(page).toHaveURL("/settings/voice");
 
-  await page.goBack();
-  await expect(page).toHaveURL("/settings");
   await page.goBack();
   await expect(page).toHaveURL("/");
 });
@@ -251,9 +251,11 @@ test("keeps tab depth and Back on the History fallback path", { tag: "@server-st
   await expect(page).toHaveURL("/settings/appearance");
 
   await page.goBack();
-  await expect(page).toHaveURL("/settings");
-  await page.goBack();
   await expect(page).toHaveURL("/");
+  await page.goBack();
+  await expect(page).toHaveURL("/settings/appearance");
+  await page.goBack();
+  await expect(page).toHaveURL("/settings");
 });
 
 // A link, a notification, or a typed address opens its screen with nothing
@@ -287,10 +289,9 @@ for (const [label, prepare] of [
   });
 }
 
-// A native link inside a tab is a step in that tab's flow, so Back returns to
-// the screen it was followed from. A link into another tab is an arrival, and
-// that tab's own screens go in beneath it.
-test("puts the screens under a link that crosses into another tab", { tag: "@server-steady" }, async ({
+// A native link is one move wherever it leads, so Back returns to the screen
+// it was followed from.
+test("returns from a link to the screen it was followed from", { tag: "@server-steady" }, async ({
   page,
 }) => {
   await page.goto("/settings/keyboard");
@@ -306,10 +307,153 @@ test("puts the screens under a link that crosses into another tab", { tag: "@ser
   await followLink(page, "/notes/link-target");
   await expect(page).toHaveURL("/notes/link-target");
   await page.goBack();
-  await expect(page).toHaveURL("/notes");
+  await expect(page).toHaveURL("/settings/appearance");
+});
+
+// Browser Back returns to the screen just left, whatever its place: another
+// page beside the list, or another surface of the same Task.
+test("adds an entry for each Settings page chosen beside the list", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await page.goto("/settings/appearance");
+  const workspace = page.locator("caffold-task-workspace");
+  await expect(workspace.locator("caffold-settings-appearance-page")).toBeVisible();
+  const entries = await historyLength(page);
+
+  await workspace.locator('button[data-settings-section="keyboard"]').click();
+  await expect(page).toHaveURL("/settings/keyboard");
+  await workspace.locator('button[data-settings-section="voice"]').click();
+  await expect(page).toHaveURL("/settings/voice");
+  expect(await historyLength(page)).toBe(entries + 2);
+
+  await page.goBack();
+  await expect(page).toHaveURL("/settings/keyboard");
   await page.goBack();
   await expect(page).toHaveURL("/settings/appearance");
 });
+
+test("returns from Review to the conversation it was opened from", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const { taskScenario, tasksPage, taskReview } =
+    await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review`);
+  const entries = await historyLength(page);
+
+  // Showing the same Review another way keeps its entry.
+  await taskReview.getByRole("button", { name: "Files", exact: true }).click();
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review?nav=files`);
+  expect(await historyLength(page)).toBe(entries);
+
+  await page.goBack();
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await page.goForward();
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review?nav=files`);
+});
+
+// The phone's own Back goes up a level without adding an entry. It rewinds
+// when the screen above is the one under, and otherwise the screen above takes
+// the page's place, so Back from the list skips the page that was left.
+test("rewinds a phone's Back to the list the page was opened from", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const workspace = page.locator("caffold-task-workspace");
+  await workspace.locator('button[data-settings-section="appearance"]').click();
+  await expect(page).toHaveURL("/settings/appearance");
+  const entries = await historyLength(page);
+
+  await workspace.getByRole("button", { name: "Back to settings" }).click();
+  await expect(page).toHaveURL("/settings");
+  expect(await historyLength(page)).toBe(entries);
+  await page.goForward();
+  await expect(page).toHaveURL("/settings/appearance");
+});
+
+test("puts the list in place of a page a link opened when a phone's Back goes up", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await page.goto("/notes");
+  await expect(page.locator("caffold-notes-navigator")).toBeVisible();
+  await followLink(page, "/settings/appearance");
+  await expect(page).toHaveURL("/settings/appearance");
+  const workspace = page.locator("caffold-task-workspace");
+  const entries = await historyLength(page);
+
+  await workspace.getByRole("button", { name: "Back to settings" }).click();
+  await expect(page).toHaveURL("/settings");
+  expect(await historyLength(page)).toBe(entries);
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+});
+
+test("puts the list in place of a page its tab reopened when a phone's Back goes up", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const workspace = page.locator("caffold-task-workspace");
+  const tab = (mode) =>
+    workspace.locator(`.task-workspace-navigation button[data-workspace-mode="${mode}"]`);
+  await workspace.locator('button[data-settings-section="appearance"]').click();
+  await expect(page).toHaveURL("/settings/appearance");
+  // A phone shows Tasks home without tabs while it has no Tasks, so the page
+  // is left for Notes, which keeps them.
+  await tab("notes").click();
+  await expect(page).toHaveURL("/notes");
+  await tab("settings").click();
+  await expect(page).toHaveURL("/settings/appearance");
+  const entries = await historyLength(page);
+
+  await workspace.getByRole("button", { name: "Back to settings" }).click();
+  await expect(page).toHaveURL("/settings");
+  expect(await historyLength(page)).toBe(entries);
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+});
+
+test("keeps the viewer chosen on a file when a phone's Back rewinds to its list", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const { taskScenario, tasksPage, taskReview } =
+    await openCompletedTaskForReview(page);
+  const review = `/tasks/${taskScenario.threadId}/review`;
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+  await expect(page).toHaveURL(`${review}?file=planner.rs`);
+  const entries = await historyLength(page);
+
+  await taskReview.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(page).toHaveURL(`${review}?view=source&file=planner.rs`);
+  await taskReview.getByRole("button", { name: "Back to navigator" }).click();
+
+  await expect(page).toHaveURL(`${review}?view=source`);
+  expect(await historyLength(page)).toBe(entries);
+  await page.goForward();
+  await expect(page).toHaveURL(`${review}?view=source&file=planner.rs`);
+});
+
+test("reopens each tab where it was left after a reload", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const workspace = page.locator("caffold-task-workspace");
+  const tab = (mode) =>
+    workspace.locator(`.task-workspace-navigation button[data-workspace-mode="${mode}"]`);
+  await workspace.locator('button[data-settings-section="keyboard"]').click();
+  await expect(page).toHaveURL("/settings/keyboard");
+  await tab("tasks").click();
+  await expect(page).toHaveURL("/");
+
+  await page.reload();
+  await expect(workspace.locator("caffold-task-navigator")).toBeVisible();
+  await tab("settings").click();
+  await expect(page).toHaveURL("/settings/keyboard");
+});
+
+function historyLength(page) {
+  return page.evaluate(() => window.history.length);
+}
 
 function followLink(page, href) {
   return page.evaluate((target) => {

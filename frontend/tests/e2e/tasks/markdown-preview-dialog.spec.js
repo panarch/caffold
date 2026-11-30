@@ -238,8 +238,6 @@ test("closes the preview when a Note link in it opens the Note", { tag: "@server
   await expect(dialog).not.toHaveAttribute("open", "");
   await expect(page.locator('caffold-note-document[data-note-side="primary"]')).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL("/notes");
-  await page.goBack();
   await expect(page).toHaveURL("/tasks/" + scenario.threadId);
   await expect(dialog).not.toHaveAttribute("open", "");
   expect(scenario.pageErrors).toEqual([]);
