@@ -10,6 +10,7 @@ import {
 
 const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
+const { RepositorySurfaces } = await import("./layout/repository-surfaces.js");
 const detailLayout = registry.element("caffold-detail-layout").prototype;
 after(() => registry.restore());
 
@@ -68,11 +69,9 @@ test("merges the header with only the active direct-child surface", () => {
     taskDetail: { value: task },
     sectionDetail: { value: section },
     reviews: { active: { actionHintScope: () => ({ targets: [reviewTarget] }) } },
-    gitLayout() {
-      return { actionHintScope: () => ({ targets: [gitTarget] }) };
-    },
-    githubLayout() {
-      return { actionHintScope: () => ({ targets: [githubTarget] }) };
+    repositories: {
+      git: { actionHintScope: () => ({ targets: [gitTarget] }) },
+      github: { actionHintScope: () => ({ targets: [githubTarget] }) },
     },
     terminalPage: { value: {
         actionHintScope(options) {
@@ -165,8 +164,6 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     taskDetail: { value: task },
     header: { value: null },
     reviews: { active: null },
-    gitLayout: () => null,
-    githubLayout: () => null,
     floatingConversation: { value: null },
   });
 
@@ -207,8 +204,7 @@ test("deactivation closes the shared header and active surfaces", () => {
     header: { value: { deactivate: () => calls.push("header") } },
     terminalPage: { value: { deactivate: () => calls.push("terminal") } },
     reviews: { deactivate: () => calls.push("review") },
-    gitLayout: () => ({ deactivate: () => calls.push("git") }),
-    githubLayout: () => ({ deactivate: () => calls.push("github") }),
+    repositories: { deactivate: () => calls.push("repositories") },
   };
 
   detailLayout.deactivateSharedChildren.call(owner);
@@ -217,8 +213,7 @@ test("deactivation closes the shared header and active surfaces", () => {
     "header",
     "terminal",
     "review",
-    "git",
-    "github",
+    "repositories",
   ]);
 });
 
@@ -230,12 +225,10 @@ test("delegates Scroll to the presented layout across Task and Section routes", 
     reviews: { active: {
       scrollSurfaceScope: () => ({ surfaces: [{ id: "review-tree" }] }),
     } },
-    gitLayout: () => ({
-      scrollSurfaceScope: () => ({ surfaces: [{ id: "compare-tree" }] }),
-    }),
-    githubLayout: () => ({
-      scrollSurfaceScope: () => ({ surfaces: [{ id: "pull-list" }] }),
-    }),
+    repositories: {
+      git: { scrollSurfaceScope: () => ({ surfaces: [{ id: "compare-tree" }] }) },
+      github: { scrollSurfaceScope: () => ({ surfaces: [{ id: "pull-list" }] }) },
+    },
     floatingConversation: { value: null },
   });
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
@@ -378,8 +371,7 @@ test("opening a Task presents its published snapshot once before activating Revi
     floatingConversation: { value: null },
     header: { value: null },
     terminalPage: { value: null },
-    gitLayout: () => null,
-    githubLayout: () => null,
+    repositories: new RepositorySurfaces({ value: null }, { value: null }),
     reviews: { show: () => ({
       setDetailContext: ({ identity, path }) => calls.push([identity.id, path]),
     }) },
@@ -424,8 +416,7 @@ test("a Section activates with its own data and stays active when the previous T
     header: { value: null },
     terminalPage: { value: null },
     reviews: { deactivate() {} },
-    gitLayout: () => null,
-    githubLayout: () => null,
+    repositories: new RepositorySurfaces({ value: null }, { value: null }),
   });
 
   const openingTask = owner.open("thread-a");
@@ -556,7 +547,7 @@ test("only uses a listed Task while the route still identifies it and the Task i
 test("tells the floating conversation whether Task Detail's record has the Task unseen", () => {
   const snapshots = [];
   const owner = taskOwner({
-    rebindSharedDomainContext() {},
+    syncRepositoryContext() {},
     draw() {},
     syncHeaderVisibility() {},
     taskDetail: { value: { reconcileVisibleSurface() {} } },
@@ -588,7 +579,7 @@ test("only the current Git child can request navigation to a Section file", () =
   const git = { contains: (node) => node === git };
   const owner = elementStandIn(detailLayout, {
     subject: new DetailSubject(),
-    gitLayout: () => git,
+    repositories: { git },
     dispatchEvent: (event) => requests.push(event.detail),
   });
   owner.subject.selectSection({ id: "section-a", name: "src", repository: true });

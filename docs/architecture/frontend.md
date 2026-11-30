@@ -2212,9 +2212,11 @@ Connection and activation are separate concepts for shared Detail domain childre
   safe DOM-local state.
 - disconnection/destroy performs deactivation plus instance cleanup.
 
-Git and GitHub instances stay mounted in hidden shared sibling slots while the
-Detail layout is connected. A subject or repository-context change is a hard
-data-rebind boundary even though the outer surface may stay selected.
+Detail's private `layout/repository-surfaces.ts` mounts Git and GitHub in
+separate slots on first use. A screen can reuse its read while it stays active
+at the same address. Leaving the screen keeps its DOM until Detail disconnects,
+and returning starts a fresh read. Changing the subject, repository directory,
+or repository availability resets both mounted screens.
 
 Every async writer checks an owner generation, route identity, context identity,
 or nested request token. A late response cannot reactivate an inactive child,

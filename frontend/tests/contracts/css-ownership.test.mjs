@@ -185,7 +185,7 @@ const shadowRootStyles = new Map([
 // Child hosts drawn outside the component entry point and placed in its shadow root.
 const placedChildren = new Map([
   ["caffold-code-viewer", ["caffold-code-name-menu"]],
-  ["caffold-detail-layout", ["caffold-task-review"]],
+  ["caffold-detail-layout", ["caffold-task-review", "caffold-task-git-layout", "caffold-task-github-layout"]],
   ["caffold-diff-viewer", ["caffold-code-name-menu"]],
   ["caffold-notes-workspace", ["caffold-notes-navigator"]],
 ]);

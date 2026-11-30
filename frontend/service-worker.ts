@@ -271,6 +271,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/task-navigator-intent-event.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/layout/repository-surfaces.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout/review-cache.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout/routes.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout/subject.js",

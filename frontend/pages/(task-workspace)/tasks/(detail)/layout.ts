@@ -10,7 +10,6 @@ import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   type ParsedRoute,
   routeDomain,
-  routeUrl,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -31,10 +30,6 @@ import {
   taskDetailThreadId,
   taskThreadId,
 } from "../task-list-model.js";
-import "./(git)/layout.js";
-import type { CaffoldTaskGitLayout } from "./(git)/layout.js";
-import "./(github)/layout.js";
-import type { CaffoldTaskGithubLayout } from "./(github)/layout.js";
 import "./(section)/layout.js";
 import type {
   CaffoldSectionDetail,
@@ -65,9 +60,9 @@ import type { RequestGitRouteDetail } from "./(git)/layout.js";
 import type { RequestGithubRouteDetail } from "./(github)/layout.js";
 import type { TaskReviewRouteIntentDetail } from "./(review)/layout.js";
 import type { GitHubShortcutIntent } from "./(section)/components/github-shortcuts.js";
+import { RepositorySurfaces } from "./layout/repository-surfaces.js";
 import { ReviewCache } from "./layout/review-cache.js";
 import {
-  repositoryFilePath,
   routeForChild,
   routeForView,
   routeFromRepository,
@@ -119,8 +114,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private readonly subject = new DetailSubject();
   private presentation: DetailPresentation = "reading";
   private serverPaths: ServerPaths = {};
-  private sharedDomainContextKey = "";
-  private lastRepositoryRouteUrl = "";
   private transportAvailable = true;
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
   private liveUpdates: WorkspaceLiveUpdates | null = null;
@@ -134,6 +127,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private readonly reviews = new ReviewCache(this.reviewSlot);
   private readonly gitSlot = new DrawnRef<HTMLDivElement>(this);
   private readonly githubSlot = new DrawnRef<HTMLDivElement>(this);
+  private readonly repositories = new RepositorySurfaces(
+    this.gitSlot,
+    this.githubSlot,
+  );
   private readonly terminalPage = new DrawnRef<CaffoldTerminalPage>(this);
 
   override connectedCallback() {
@@ -145,15 +142,14 @@ export class CaffoldDetailLayout extends CaffoldElement {
     super.disconnectedCallback();
     this.deactivate();
     this.reviews.clear();
-    this.gitLayout()?.remove();
-    this.githubLayout()?.remove();
+    this.repositories.clear();
   }
 
   setLiveUpdates(liveUpdates: WorkspaceLiveUpdates | null | undefined) {
     this.performUpdate();
     this.liveUpdates = liveUpdates ?? null;
     this.taskDetail.value?.setLiveUpdates(this.liveUpdates);
-    this.gitLayout()?.setLiveUpdates(this.liveUpdates);
+    this.repositories.git?.setLiveUpdates(this.liveUpdates);
     this.reviews.setLiveUpdates(this.liveUpdates);
   }
 
@@ -240,7 +236,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   updateSection(section: DetailSection) {
     if (!this.subject.updateSection(section)) return false;
     this.sectionDetail.value?.setSection(section);
-    this.githubLayout()?.setContext({
+    this.repositories.github?.setContext({
       composerSettings: section.composerSettings ?? null,
     });
     return true;
@@ -492,9 +488,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
       case "review":
         return this.reviews.active;
       case "git":
-        return this.gitLayout();
       case "github":
-        return this.githubLayout();
+        return this.repositories[surface];
       default:
         return null;
     }
@@ -768,7 +763,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private syncTaskPresentation() {
-    this.rebindSharedDomainContext();
+    this.syncRepositoryContext();
     const surface = this.subject.presentedSurface;
     this.draw();
     this.syncHeaderVisibility(surface);
@@ -784,7 +779,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!this.subject.section) {
       return;
     }
-    this.rebindSharedDomainContext();
+    this.syncRepositoryContext();
     const surface = this.subject.presentedSurface;
     this.draw();
     this.floatingConversation.value?.setSnapshot({
@@ -805,15 +800,17 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (surface !== "review") {
       this.reviews.deactivate();
     }
-    if (surface !== "git") {
-      this.gitLayout()?.deactivate();
-    }
-    if (surface !== "github") {
-      this.githubLayout()?.deactivate();
-    }
     if (surface !== "terminal") {
       this.terminalPage.value?.deactivate();
     }
+    if (surface === "git" || surface === "github") {
+      return this.repositories.activate(
+        surface,
+        this.subject,
+        this.liveUpdates,
+      );
+    }
+    this.repositories.deactivate();
     if (surface === "terminal") {
       return this.activateTerminal();
     }
@@ -834,42 +831,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       });
       return review;
     }
-    if (surface === "git" || surface === "github") {
-      return this.activateRepositorySurface(surface);
-    }
     return null;
-  }
-
-  private activateRepositorySurface(surface: "git" | "github") {
-    const route = routeForChild(this.subject);
-    if (!route) return null;
-    const child =
-      surface === "git" ? this.ensureGitLayout() : this.ensureGithubLayout();
-    const repository = this.subject.repository;
-    if (!repository?.rootPath) {
-      child.deactivate();
-      child.reset();
-      child.prepareRoute(route);
-      return child;
-    }
-    const { rootPath } = repository;
-    const url = routeUrl(this.subject.route);
-    // Leaving the screen or changing repository context deactivates the child.
-    // Only a child still on screen can reuse its read for the same address.
-    if (child.active && this.lastRepositoryRouteUrl === url) {
-      return child;
-    }
-    this.lastRepositoryRouteUrl = url;
-    return child.activate(route, {
-      context: {
-        path: rootPath,
-        repository,
-        composerSettings: this.subject.section?.composerSettings ?? null,
-      },
-      routeOptions: {
-        resolvePath: (path: string) => repositoryFilePath(rootPath, path),
-      },
-    });
   }
 
   // The terminal screen may give the header's height to the terminal. Tasks
@@ -886,24 +848,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
     );
   }
 
-  private rebindSharedDomainContext() {
-    const identity = this.subject.identity;
-    const key = JSON.stringify([
-      identity?.kind,
-      identity?.id,
-      this.subject.repositoryRoot,
-      this.subject.hasRepository,
-    ]);
-    if (key === this.sharedDomainContextKey) {
-      return false;
+  private syncRepositoryContext() {
+    if (this.repositories.rebind(this.subject)) {
+      this.header.value?.closeRepositoryMenu();
     }
-    this.gitLayout()?.deactivate();
-    this.githubLayout()?.deactivate();
-    this.gitLayout()?.reset();
-    this.githubLayout()?.reset();
-    this.header.value?.closeRepositoryMenu();
-    this.sharedDomainContextKey = key;
-    return true;
   }
 
   private deactivateSectionSurfaces() {
@@ -915,8 +863,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.header.value?.deactivate();
     this.terminalPage.value?.deactivate();
     this.reviews.deactivate();
-    this.gitLayout()?.deactivate();
-    this.githubLayout()?.deactivate();
+    this.repositories.deactivate();
   }
 
   private taskTransportChange(
@@ -990,7 +937,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private handleGitRouteIntent(event: CustomEvent<RequestGitRouteDetail>) {
-    if (!this.gitLayout()?.contains(event.target as Node)) {
+    if (!this.repositories.git?.contains(event.target as Node)) {
       return;
     }
     event.stopPropagation();
@@ -1007,7 +954,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private handleGithubRouteIntent(
     event: CustomEvent<RequestGithubRouteDetail>,
   ) {
-    if (!this.githubLayout()?.contains(event.target as Node)) {
+    if (!this.repositories.github?.contains(event.target as Node)) {
       return;
     }
     event.stopPropagation();
@@ -1113,40 +1060,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
     );
   }
 
-  private ensureGitLayout() {
-    let layout = this.gitLayout();
-    if (!layout) {
-      layout = document.createElement("caffold-task-git-layout");
-      layout.setLiveUpdates(this.liveUpdates);
-      this.gitSlot.value?.replaceChildren(layout);
-    }
-    return layout;
-  }
-
-  private ensureGithubLayout() {
-    let layout = this.githubLayout();
-    if (!layout) {
-      layout = document.createElement("caffold-task-github-layout");
-      this.githubSlot.value?.replaceChildren(layout);
-    }
-    return layout;
-  }
-
   private draw() {
     this.requestUpdate();
     this.performUpdate();
-  }
-
-  private gitLayout() {
-    return this.gitSlot.value?.querySelector<CaffoldTaskGitLayout>(
-      ":scope > caffold-task-git-layout",
-    );
-  }
-
-  private githubLayout() {
-    return this.githubSlot.value?.querySelector<CaffoldTaskGithubLayout>(
-      ":scope > caffold-task-github-layout",
-    );
   }
 }
 

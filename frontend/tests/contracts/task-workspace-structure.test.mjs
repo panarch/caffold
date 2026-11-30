@@ -405,6 +405,9 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   const reviewCache = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/layout/review-cache.ts",
   );
+  const repositorySurfaces = readFrontend(
+    "pages/(task-workspace)/tasks/(detail)/layout/repository-surfaces.ts",
+  );
   const taskLayout = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/(task)/layout.ts",
   );
@@ -433,9 +436,11 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
     "pages/(task-workspace)/tasks/components/active-task-list.ts",
   );
 
-  for (const child of ["(git)", "(github)"]) {
-    assert.ok(detailLayout.includes(`import "./${child}/layout.js"`));
-  }
+  assert.ok(detailLayout.includes('from "./layout/repository-surfaces.js"'));
+  assert.ok(repositorySurfaces.includes('import "../(git)/layout.js"'));
+  assert.ok(repositorySurfaces.includes('import "../(github)/layout.js"'));
+  assert.ok(repositorySurfaces.includes('document.createElement("caffold-task-git-layout")'));
+  assert.ok(repositorySurfaces.includes('document.createElement("caffold-task-github-layout")'));
   assert.ok(detailLayout.includes('from "./layout/review-cache.js"'));
   assert.ok(reviewCache.includes('import "../(review)/layout.js"'));
   assert.ok(reviewCache.includes('document.createElement("caffold-task-review")'));
@@ -452,7 +457,6 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(detailLayout, /class="detail-github-slot"/);
   assert.ok(detailLayout.includes('from "./layout/subject.js"'));
   assert.ok(detailLayout.includes('from "./layout/routes.js"'));
-  assert.match(detailLayout, /rebindSharedDomainContext/);
   assert.match(tasksLayout, /reconcileSelectedSection/);
   assert.match(activeTaskList, /selectedSection: this\.sectionFor/);
 

@@ -1437,13 +1437,19 @@ test("keeps Pull Request headers, actions, and Markdown inside the foldable Task
 test("retains the same Task GitHub DOM and refreshes lists when reactivated", { tag: "@server-steady" }, async ({ page }) => {
   const fixture = await installLinkedWorktreeGithubFixture(page);
 
-  await openLinkedWorktreePullRequests(page);
+  await page.goto(`/tasks/${THREAD_ID}`);
+  await expect(page.getByRole("button", { name: "Open Git and GitHub" })).toBeEnabled();
   const githubLayout = page.locator("caffold-task-github-layout");
+  await expect(githubLayout).toHaveCount(0);
+  await chooseLinkedWorktreeGithubList(page, "Pull Requests");
+  await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
   const pullsPage = page.locator("caffold-github-pulls-list-page");
   await expect(pullsPage).toContainText(
     "Reject unsupported table function arguments",
   );
   expect(fixture.counts.pulls).toBe(1);
+  await expect(page.locator("caffold-task-git-layout")).toHaveCount(0);
+  await expect(githubLayout).toHaveJSProperty("active", true);
   await githubLayout.evaluate((layout) => {
     layout.dataset.testIdentity = "retained";
   });
@@ -1452,7 +1458,7 @@ test("retains the same Task GitHub DOM and refreshes lists when reactivated", { 
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
   await expect(githubLayout).toBeHidden();
   await expect(githubLayout).toHaveAttribute("data-test-identity", "retained");
-  await page.waitForTimeout(150);
+  await expect(githubLayout).toHaveJSProperty("active", false);
   expect(fixture.counts.pulls).toBe(1);
 
   await chooseLinkedWorktreeGithubList(page, "Pull Requests");
