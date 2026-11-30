@@ -8,6 +8,7 @@ import {
   workspaceTargets,
 } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { routeHostFaces } from "./support/host-fonts.js";
 import { focusLook, pointerHovers } from "./support/focus-look.js";
 import { captureReviewScreenshot, mockAgentModels } from "./support/task-fixtures.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
@@ -1486,6 +1487,7 @@ test("constrained pairs keep long headings and horizontal code inside their pane
 
 test("paired Notes size three equal floating tabs from the selected font and keep that width across viewports", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   await stubNotes(page);
+  await routeHostFaces(page, ["inter", "pretendard"]);
   await page.goto("/notes/storage?beside=inbox");
   await expect(documentPane(page, "primary").locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await expect(documentPane(page, "secondary").locator("caffold-markdown-preview h1")).toHaveText("Inbox");
@@ -1502,6 +1504,12 @@ test("paired Notes size three equal floating tabs from the selected font and kee
         element.getBoundingClientRect();
         await document.fonts.ready;
       }, { scale, theme, preset });
+      // Inter and Pretendard come from the host and draw once their faces load.
+      if (!["geist-sans", "system"].includes(preset)) {
+        await expect.poll(() =>
+          page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--font-ui")),
+        ).toContain(`Caffold font ${preset}`);
+      }
       const naturalWidth = (await footer.boundingBox()).width;
       fontWidths.push({ preset, scale, naturalWidth });
       for (const width of [641, 736, 761, 763, 933, 1280, 1920]) {

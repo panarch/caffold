@@ -35,6 +35,7 @@ caffold-runner = { path = "../runners/caffold" }
 chrono = "0.4.45"
 clap = { version = "4.5.40", features = ["derive"] }
 copilot-sdk = { version = "=2.0.0", default-features = false, features = ["local-runtime"] }
+flate2 = "1.1.10"
 futures-util = "0.3.32"
 gluesql = { version = "0.21.0", default-features = false, features = ["gluesql_memory_storage", "gluesql-redb-storage"] }
 hmac = "0.12.1"
@@ -62,6 +63,7 @@ tokio-tungstenite = "0.30.0"
 tower = "0.5.3"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
+ttf-parser = "0.25.1"
 two-face = { version = "0.5.2", default-features = false, features = ["syntect-onig"] }
 unicode-segmentation = "1.13.3"
 uuid = { version = "1.23.4", features = ["v4", "v7"] }

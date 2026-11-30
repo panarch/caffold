@@ -1,0 +1,382 @@
+:host {
+  container: settings-fonts / inline-size;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+}
+
+.settings-content-scroll {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding-block: var(--settings-content-padding-block);
+  padding-inline: var(--settings-content-padding-inline);
+}
+
+.settings-content-section {
+  display: grid;
+  width: min(100%, var(--settings-content-max-width));
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.settings-content-section > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--interface-space-8);
+  padding-bottom: var(--interface-space-6);
+  border-bottom: 1px solid var(--border);
+}
+
+p,
+h3,
+ul {
+  margin: 0;
+}
+
+.settings-content-section > header p {
+  color: var(--muted);
+  font-size: var(--settings-page-description-size);
+  line-height: var(--interface-line-height);
+}
+
+/* The page has three kinds of fonts, so its sections stand further apart
+   than one Settings list's. */
+.settings-content-section > section {
+  display: grid;
+  justify-items: start;
+  gap: var(--interface-space-4);
+  min-width: 0;
+  margin-top: var(--interface-space-16);
+}
+
+.settings-content-section > section h3 {
+  font-size: var(--settings-field-label-size);
+  line-height: var(--interface-line-height);
+}
+
+.settings-fonts-heading {
+  display: flex;
+  justify-self: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--interface-space-8);
+  min-width: 0;
+}
+
+.settings-fonts-heading h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What a section holds and what Caffold decides for it, close under the
+   heading. */
+.settings-fonts-guide {
+  display: grid;
+  gap: var(--interface-space-2);
+  margin-top: calc(var(--interface-space-2) - var(--interface-space-4));
+  color: var(--muted);
+  font-size: var(--settings-field-description-size);
+  line-height: var(--interface-line-height);
+}
+
+.settings-fonts-guide ul {
+  padding-left: 1.25em;
+}
+
+.settings-fonts-guide strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings-fonts-message,
+.settings-fonts-rejected,
+.settings-fonts-notice {
+  padding: var(--interface-space-5) var(--interface-space-6);
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: var(--settings-field-description-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+.settings-fonts-message,
+.settings-fonts-rejected {
+  justify-self: stretch;
+  border-left-color: var(--danger);
+}
+
+.settings-fonts-message {
+  margin-top: var(--interface-space-6);
+}
+
+.settings-fonts-rejected {
+  display: grid;
+  gap: var(--interface-space-2);
+  list-style: none;
+}
+
+.settings-fonts-rejected strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings-fonts-none {
+  color: var(--muted);
+}
+
+/* One row per font, a line between rows. Rows fill the column. */
+.settings-fonts-list {
+  justify-self: stretch;
+  min-width: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-fonts-list > li {
+  display: grid;
+  gap: var(--interface-space-4);
+  min-width: 0;
+  padding-block: var(--interface-space-6);
+  border-top: 1px solid var(--border);
+}
+
+.settings-fonts-list > li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+/* The text takes the row and wraps; the controls keep their own width at the
+   end of the row, centred beside the text. */
+.settings-fonts-row,
+.settings-fonts-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--interface-space-8);
+  min-width: 0;
+}
+
+.settings-fonts-choice {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+}
+
+.settings-fonts-copy {
+  display: grid;
+  gap: var(--interface-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-fonts-copy strong,
+.settings-fonts-copy label {
+  font-size: var(--settings-field-label-size);
+  font-weight: 600;
+}
+
+.settings-fonts-copy > span {
+  color: var(--muted);
+  font-size: var(--settings-field-description-size);
+}
+
+.settings-fonts-choice-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--settings-context-action-size);
+  align-items: center;
+  gap: var(--interface-space-4);
+  min-width: 0;
+}
+
+/* The browser's own list opens; only its arrow is drawn here. */
+.settings-fonts-select {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.settings-fonts-select select {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--interface-control-size);
+  min-width: 0;
+  min-height: var(--interface-control-size);
+  border: 1px solid var(--border);
+  border-radius: 0.3125rem;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0
+    calc(var(--interface-space-5) + 0.875rem + var(--interface-space-4)) 0
+    var(--interface-space-5);
+  font: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.settings-fonts-select select:focus-visible {
+  border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-fonts-select-icon {
+  position: absolute;
+  top: 50%;
+  right: var(--interface-space-5);
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.settings-fonts-reset-slot {
+  display: grid;
+  width: var(--settings-context-action-size);
+  height: var(--settings-context-action-size);
+  place-items: center;
+}
+
+.settings-fonts-reset {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: grid;
+  width: var(--settings-context-action-size);
+  height: var(--settings-context-action-size);
+  min-height: var(--settings-context-action-size);
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--control-fg);
+  cursor: pointer;
+}
+
+.settings-fonts-reset::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--interface-compact-hit-outset) 0;
+  border: 1px solid var(--border);
+  border-radius: 0.3125rem;
+  background: var(--surface);
+  content: "";
+}
+
+.settings-fonts-icon {
+  display: block;
+  flex: none;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
+.settings-fonts-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--interface-space-8);
+}
+
+.settings-fonts-preview {
+  box-sizing: border-box;
+  display: grid;
+  justify-self: stretch;
+  gap: var(--interface-space-4);
+  min-width: 0;
+  padding: var(--interface-space-5) var(--interface-space-6);
+  border: 1px solid var(--border);
+  border-radius: 0.3125rem;
+  background: var(--surface);
+  font-size: var(--task-list-font-size);
+}
+
+.settings-fonts-preview span,
+.settings-fonts-preview code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-fonts-preview span {
+  font-family: var(--font-ui);
+}
+
+.settings-fonts-preview code {
+  color: var(--code-text);
+  font-family: var(--font-code);
+  white-space: pre-wrap;
+}
+
+.settings-fonts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--interface-space-4);
+}
+
+.settings-fonts-button {
+  display: inline-flex;
+  min-height: var(--settings-page-action-size);
+  align-items: center;
+  justify-content: center;
+  gap: var(--interface-space-3);
+  padding: 0 var(--interface-space-5);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--control-fg);
+  font: inherit;
+  font-size: var(--settings-text-size);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-fonts-button:focus-visible,
+.settings-fonts-reset:focus-visible {
+  border-color: var(--border-strong);
+  outline: none;
+  background: var(--control-hover-bg);
+}
+
+@media (hover: hover) {
+  .settings-fonts-button:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    outline: none;
+    background: var(--control-hover-bg);
+  }
+}
+
+.settings-fonts-button:disabled {
+  color: var(--disabled-text);
+  cursor: default;
+}
+
+/* Narrow pages put a font choice and the notice's button under their text. A
+   row keeps its buttons beside its text and stacks two of them, each as wide
+   as its label. */
+@container settings-fonts (max-width: 32rem) {
+  .settings-fonts-choice,
+  .settings-fonts-notice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-fonts-actions {
+    flex-direction: column;
+    align-items: end;
+  }
+
+  .settings-fonts-notice .settings-fonts-button {
+    justify-self: start;
+  }
+}
+
+:host([hidden]),
+[hidden] {
+  display: none;
+}

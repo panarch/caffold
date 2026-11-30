@@ -1,7 +1,15 @@
-# Bundled fonts
+# Fonts
 
-Every bundled font is distributed under the SIL Open Font License 1.1. Each font
-keeps its release's unmodified license text beside it as `<Name>-OFL.txt`.
+The app ships two fonts, the files in this directory: Geist Sans for the
+interface and GeistMono Nerd Font for code. Every other font below is a preset.
+Its files are in `website/docs/assets/fonts/presets/`, caffold.dev serves them
+from `https://caffold.dev/assets/fonts/presets/`, and a host downloads a preset
+when someone chooses **Download** in Settings → Fonts.
+`caffold/src/app/fonts/preset_catalog.rs` pins each file's size and SHA-256,
+and its tests check that the published files match.
+
+Every font is distributed under the SIL Open Font License 1.1. Each keeps its
+release's unmodified license text beside it as `<Name>-OFL.txt`.
 
 Interface and code fonts are copied unmodified from the upstream project's own
 release. The [Nerd Fonts](#nerd-fonts) builds of the code fonts are converted
@@ -88,11 +96,11 @@ license file; `MonaspaceNeon-OFL.txt` comes from the repository at the same tag.
 ## Nerd Fonts
 
 [`ryanoasis/nerd-fonts`](https://github.com/ryanoasis/nerd-fonts) release
-`v3.5.1`. Each face is the release's `Nerd Font Mono` build of one bundled code
-font: the font with icon sets and Powerline symbols added, each fitted to one
-cell. Three builds carry another name because the original's license reserves
-it: D2 Coding, IBM Plex Mono, and Monaspace become D2KodingLigature, BlexMono,
-and Monaspice.
+`v3.5.1`. Each face is the release's `Nerd Font Mono` build of one of the code
+fonts above: the font with icon sets and Powerline symbols added, each fitted to
+one cell. Three builds carry another name because the original's license
+reserves it: D2 Coding, IBM Plex Mono, and Monaspace become D2KodingLigature,
+BlexMono, and Monaspice.
 
 The release ships TTF and OTF only. Each file is converted with fontTools
 `4.66.1` (Brotli `1.2.0`), which keeps every table and glyph outline:

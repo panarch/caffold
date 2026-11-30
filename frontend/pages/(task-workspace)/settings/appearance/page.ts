@@ -12,48 +12,19 @@ import {
   APPEARANCE_RANGE_SETTINGS,
   type AppearanceRangeName,
   type AppearanceRangeSetting,
-  CODE_TYPEFACE_PRESETS,
   DEFAULT_APPEARANCE_SETTINGS,
   getSettings,
   resetAppearanceRangeSetting,
   resetAppearanceSettings,
   type Settings,
   setAppearanceRangeSetting,
-  setCodeTypefacePreset,
   setThemeMode,
-  setUiTypefacePreset,
   THEME_MODES,
-  type TypefacePreset,
-  UI_TYPEFACE_PRESETS,
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 
 import styles from "./page.css.js";
-
-type TypefaceSetting = "uiTypefacePreset" | "codeTypefacePreset";
-
-const TYPEFACE_SETTINGS: Readonly<
-  Record<
-    TypefaceSetting,
-    {
-      label: string;
-      presets: Readonly<Record<string, TypefacePreset>>;
-      apply: (value: string) => unknown;
-    }
-  >
-> = Object.freeze({
-  uiTypefacePreset: Object.freeze({
-    label: "Interface font",
-    presets: UI_TYPEFACE_PRESETS,
-    apply: setUiTypefacePreset,
-  }),
-  codeTypefacePreset: Object.freeze({
-    label: "Code font",
-    presets: CODE_TYPEFACE_PRESETS,
-    apply: setCodeTypefacePreset,
-  }),
-});
 
 const SETTING_DESCRIPTIONS: Readonly<Record<AppearanceRangeName, string>> =
   Object.freeze({
@@ -67,7 +38,6 @@ const SETTING_DESCRIPTIONS: Readonly<Record<AppearanceRangeName, string>> =
 const INTERFACE_GROUP =
   "settings-appearance-group settings-range-group settings-interface-group";
 
-const TYPEFACES = Object.keys(TYPEFACE_SETTINGS) as TypefaceSetting[];
 const RANGES = Object.keys(APPEARANCE_RANGE_SETTINGS) as AppearanceRangeName[];
 
 // The controls stay in place while settings change, so a range being dragged
@@ -91,7 +61,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly themeLabels = new DrawnRefs<HTMLLabelElement>(this);
-  private readonly typefaceSelects = new DrawnRefs<HTMLSelectElement>(this);
 
   override connectedCallback() {
     super.connectedCallback();
@@ -115,7 +84,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
     const settings = this.settings;
     const allDefault =
       settings.themeMode === DEFAULT_APPEARANCE_SETTINGS.themeMode &&
-      [...TYPEFACES, ...RANGES].every(
+      RANGES.every(
         (name) => settings[name] === DEFAULT_APPEARANCE_SETTINGS[name],
       );
     const resetAllIcon = inlineIcon("RotateCcw", "", "settings-reset-all-icon");
@@ -130,10 +99,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
       >
         <div class="settings-section">
           <header>
-            <p>
-              Choose Caffold's theme and font, then adjust interface and text
-              size.
-            </p>
+            <p>Choose Caffold's theme, then adjust interface and text size.</p>
             <button
               ${this.hints.button({
                 id: "reset-all",
@@ -151,7 +117,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
             </button>
           </header>
           ${this.themeSetting()}
-          ${this.typefaceSetting()}
           <div class=${INTERFACE_GROUP}>
             ${this.rangeField("interfaceScalePercent")}
           </div>
@@ -159,16 +124,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
         </div>
       </div>
     `;
-  }
-
-  // A `.value` binding would land before the options it names.
-  override updated() {
-    for (const setting of TYPEFACES) {
-      const select = this.typefaceSelects.get(setting);
-      if (select && select.value !== this.settings[setting]) {
-        select.value = this.settings[setting];
-      }
-    }
   }
 
   actionHintScope({
@@ -238,73 +193,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
               reset: () => setThemeMode(DEFAULT_APPEARANCE_SETTINGS.themeMode),
             })}
           </div>
-        </div>
-      </div>
-    `;
-  }
-
-  private typefaceSetting() {
-    return html`
-      <div class="settings-appearance-group settings-typeface-group">
-        ${TYPEFACES.map((setting) => this.typefaceField(setting))}
-        <div class="settings-preview-field">
-          <div class="settings-typeface-preview" aria-label="Font preview">
-            <span>Latin · 한글 · 漢字 · ひらがな · カタカナ · 123</span>
-            <code>const tree = "├─ src/main.rs";</code>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  private typefaceField(setting: TypefaceSetting) {
-    const definition = TYPEFACE_SETTINGS[setting];
-    const id = `settings-${toKebabCase(setting)}`;
-    const presets = Object.values(definition.presets);
-    const nerdFonts = presets.filter((preset) => preset.nerdFont);
-    const label = definition.label.toLowerCase();
-    const selected = this.settings[setting];
-    const shown = definition.presets[selected]?.label || selected;
-    return html`
-      <div class="settings-field">
-        <div class="settings-field-copy">
-          <label for=${id}>${definition.label}</label>
-        </div>
-        <div class="settings-typeface-control">
-          <select
-            ${drawn(this.typefaceSelects.of(setting))}
-            ${this.hints.select({
-              id: `typeface:${setting}`,
-              label: shown
-                ? `Choose ${label} (current ${shown})`
-                : `Choose ${label}`,
-              action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
-            })}
-            id=${id}
-            data-typeface-setting=${setting}
-            @change=${(event: Event) =>
-              definition.apply((event.target as HTMLSelectElement).value)}
-          >
-            ${typefaceOptions(presets.filter((preset) => !preset.nerdFont))}
-            ${
-              nerdFonts.length > 0
-                ? html`
-                  <optgroup label="Nerd Fonts">
-                    ${typefaceOptions(nerdFonts)}
-                  </optgroup>
-                `
-                : ""
-            }
-          </select>
-          ${resetAction(this.hints, {
-            id: `reset-typeface:${setting}`,
-            action: "reset-typeface",
-            label: `Reset ${label}`,
-            typefaceSetting: setting,
-            isDefault:
-              this.settings[setting] === DEFAULT_APPEARANCE_SETTINGS[setting],
-            reset: () => definition.apply(DEFAULT_APPEARANCE_SETTINGS[setting]),
-          })}
         </div>
       </div>
     `;
@@ -402,16 +290,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
   }
 }
 
-function typefaceOptions(presets: TypefacePreset[]) {
-  return presets.map(
-    (preset) => html`
-      <option value=${preset.id}>
-        ${preset.label}
-      </option>
-    `,
-  );
-}
-
 function resetAction(
   hints: ActionHints,
   {
@@ -419,7 +297,6 @@ function resetAction(
     action,
     label,
     setting,
-    typefaceSetting,
     isDefault,
     reset,
   }: {
@@ -427,7 +304,6 @@ function resetAction(
     action: string;
     label: string;
     setting?: string;
-    typefaceSetting?: string;
     isDefault: boolean;
     reset: () => unknown;
   },
@@ -446,7 +322,6 @@ function resetAction(
         data-reset-label=${label}
         title=${label}
         data-setting=${setting ?? nothing}
-        data-typeface-setting=${typefaceSetting ?? nothing}
         ?disabled=${isDefault}
         ?hidden=${isDefault}
         @click=${reset}

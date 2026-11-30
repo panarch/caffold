@@ -800,15 +800,27 @@ The Notes surface only reads them.
 
 ## Settings
 
-The Settings list names four groups of pages: Interface (Appearance,
+The Settings list names four groups of pages: Interface (Appearance, Fonts,
 Keyboard, Voice Input), Code (Files, Language Servers), Server (Name & Icon,
 Remote Access, Notifications), and Agents (Decision Model, Codex, Claude,
 Grok, Antigravity, GitHub Copilot). About Caffold comes last, outside them.
 
 Settings includes:
 
-- Appearance controls for System/Light/Dark theme, the Interface and Code
-  typefaces, Interface scale, Conversation text, and Code text;
+- Appearance controls for System/Light/Dark theme, Interface scale,
+  Conversation text, and Code text;
+- Fonts, which chooses the Interface and Code fonts this browser draws with,
+  lists the presets the host can download with **Download**, **Cancel**, and
+  **Delete**, and keeps uploaded fonts with **Upload fonts**. Geist Sans and
+  GeistMono Nerd Font are built in; every other font is on the host for every
+  browser to choose. An upload takes TrueType and OpenType files: an interface
+  font must be variable across weights 400 to 700, and a code font monospaced
+  and either variable or a Regular (400) and a Bold (700) file, as the
+  Uploaded section says under its heading. A font missing its Bold or Regular
+  file waits for it before it can be chosen, and a refused file is listed with
+  the reason. When the chosen font is not on the host, still needs a file, or
+  this browser cannot read it, the role draws with its built-in font and Fonts
+  says so under the choice;
 - Keyboard, which turns [keyboard navigation](#keyboard-navigation) on or off
   and lists the shortcuts it provides;
 - Files, which orders shared file trees either folders first or with every
@@ -905,8 +917,9 @@ Normal update checking and readiness are distinct from the viewport-fixed red
 build-mismatch alert. That exceptional alert appears only after update checking
 has settled without a prepared replacement for a differing server build.
 
-Appearance, Keyboard, and Files choices are persisted in browser-local settings
-rather than Task or server state.
+Appearance, Fonts, Keyboard, and Files choices are persisted in browser-local
+settings rather than Task or server state. The fonts Fonts offers beyond the
+built-in two are kept on the host.
 
 On phones and tablets the page keeps one scale: pinching does not zoom it, and
 neither does tapping into a field. Turning the device does not resize the text.

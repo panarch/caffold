@@ -1,21 +1,33 @@
 # Settings
 
 Open **Settings** at the bottom of the navigation pane. What you set in
-**Appearance**, **Keyboard**, and **Files** is saved in each browser;
-everything else is saved on the host.
+**Appearance**, **Fonts**, **Keyboard**, and **Files** is saved in each
+browser; everything else is saved on the host.
 
 ![Settings → Appearance](../assets/screenshots/settings-appearance-light-desktop.png#only-light)
 ![Settings → Appearance](../assets/screenshots/settings-appearance-dark-desktop.png#only-dark)
 
 ## Appearance
 
-**Theme** is **System**, **Light**, or **Dark**. **Interface font**
-and **Code font** choose the typefaces, with a sample below them. The code
-fonts under **Nerd Fonts** also draw the icons and Powerline symbols that
-terminal prompts use.
-**Interface size** scales controls and interface text, while
-**Conversation text** and **Code text** set the size of conversations and of
-code, diffs, and command output. **Reset all** returns to the defaults.
+**Theme** is **System**, **Light**, or **Dark**. **Interface size** scales
+controls and interface text, while **Conversation text** and **Code text** set
+the size of conversations and of code, diffs, and command output. **Reset all**
+returns to the defaults.
+
+## Fonts
+
+**Interface font** and **Code font** choose the fonts this browser uses, with a
+sample below them. Geist is built in, and the code fonts under **Nerd Fonts**
+also draw the icons and Powerline symbols that terminal prompts use.
+
+Other fonts are kept on the host for every browser. **Download** fetches one of
+the fonts Caffold offers, and **Upload fonts** adds your own TTF or OTF files: a
+variable font, or a monospaced code font's Regular (400) and Bold (700) files.
+Each section says what it holds, and **Uploaded** lists which files Caffold
+uses.
+
+![Settings → Fonts](../assets/screenshots/settings-fonts-light-desktop.png#only-light)
+![Settings → Fonts](../assets/screenshots/settings-fonts-dark-desktop.png#only-dark)
 
 ## Keyboard
 

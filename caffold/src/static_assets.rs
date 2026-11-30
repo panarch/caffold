@@ -208,90 +208,6 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
         "fonts/GeistSans-OFL.txt" => Some(plain_text(include_str!(
             "../../frontend/assets/fonts/GeistSans-OFL.txt"
         ))),
-        "fonts/Inter-Variable.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/Inter-Variable.woff2"
-        ))),
-        "fonts/Inter-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/Inter-OFL.txt"
-        ))),
-        "fonts/Pretendard-Variable.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/Pretendard-Variable.woff2"
-        ))),
-        "fonts/Pretendard-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/Pretendard-OFL.txt"
-        ))),
-        "fonts/D2Coding-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/D2Coding-Regular.woff2"
-        ))),
-        "fonts/D2Coding-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/D2Coding-Bold.woff2"
-        ))),
-        "fonts/D2Coding-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/D2Coding-OFL.txt"
-        ))),
-        "fonts/0xProto-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/0xProto-Regular.woff2"
-        ))),
-        "fonts/0xProto-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/0xProto-Bold.woff2"
-        ))),
-        "fonts/0xProto-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/0xProto-OFL.txt"
-        ))),
-        "fonts/GeistMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/GeistMono-Regular.woff2"
-        ))),
-        "fonts/GeistMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/GeistMono-Bold.woff2"
-        ))),
-        "fonts/GeistMono-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/GeistMono-OFL.txt"
-        ))),
-        "fonts/IBMPlexMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/IBMPlexMono-Regular.woff2"
-        ))),
-        "fonts/IBMPlexMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/IBMPlexMono-Bold.woff2"
-        ))),
-        "fonts/IBMPlexMono-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/IBMPlexMono-OFL.txt"
-        ))),
-        "fonts/JetBrainsMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/JetBrainsMono-Regular.woff2"
-        ))),
-        "fonts/JetBrainsMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/JetBrainsMono-Bold.woff2"
-        ))),
-        "fonts/JetBrainsMono-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/JetBrainsMono-OFL.txt"
-        ))),
-        "fonts/MonaspaceNeon-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/MonaspaceNeon-Regular.woff2"
-        ))),
-        "fonts/MonaspaceNeon-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/MonaspaceNeon-Bold.woff2"
-        ))),
-        "fonts/MonaspaceNeon-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/MonaspaceNeon-OFL.txt"
-        ))),
-        "fonts/D2KodingLigatureNerdFontMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/D2KodingLigatureNerdFontMono-Regular.woff2"
-        ))),
-        "fonts/D2KodingLigatureNerdFontMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/D2KodingLigatureNerdFontMono-Bold.woff2"
-        ))),
-        "fonts/D2KodingLigatureNerdFont-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/D2KodingLigatureNerdFont-OFL.txt"
-        ))),
-        "fonts/0xProtoNerdFontMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/0xProtoNerdFontMono-Regular.woff2"
-        ))),
-        "fonts/0xProtoNerdFontMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/0xProtoNerdFontMono-Bold.woff2"
-        ))),
-        "fonts/0xProtoNerdFont-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/0xProtoNerdFont-OFL.txt"
-        ))),
         "fonts/GeistMonoNerdFontMono-Regular.woff2" => Some(woff2(include_bytes!(
             "../../frontend/assets/fonts/GeistMonoNerdFontMono-Regular.woff2"
         ))),
@@ -300,33 +216,6 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
         ))),
         "fonts/GeistMonoNerdFont-OFL.txt" => Some(plain_text(include_str!(
             "../../frontend/assets/fonts/GeistMonoNerdFont-OFL.txt"
-        ))),
-        "fonts/BlexMonoNerdFontMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/BlexMonoNerdFontMono-Regular.woff2"
-        ))),
-        "fonts/BlexMonoNerdFontMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/BlexMonoNerdFontMono-Bold.woff2"
-        ))),
-        "fonts/BlexMonoNerdFont-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/BlexMonoNerdFont-OFL.txt"
-        ))),
-        "fonts/JetBrainsMonoNerdFontMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/JetBrainsMonoNerdFontMono-Regular.woff2"
-        ))),
-        "fonts/JetBrainsMonoNerdFontMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/JetBrainsMonoNerdFontMono-Bold.woff2"
-        ))),
-        "fonts/JetBrainsMonoNerdFont-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/JetBrainsMonoNerdFont-OFL.txt"
-        ))),
-        "fonts/MonaspiceNeNerdFontMono-Regular.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/MonaspiceNeNerdFontMono-Regular.woff2"
-        ))),
-        "fonts/MonaspiceNeNerdFontMono-Bold.woff2" => Some(woff2(include_bytes!(
-            "../../frontend/assets/fonts/MonaspiceNeNerdFontMono-Bold.woff2"
-        ))),
-        "fonts/MonaspiceNeNerdFont-OFL.txt" => Some(plain_text(include_str!(
-            "../../frontend/assets/fonts/MonaspiceNeNerdFont-OFL.txt"
         ))),
         "icons/caffold.png" => Some(png(include_bytes!(
             "../../frontend/assets/icons/caffold.png"
@@ -502,6 +391,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
         "pages/(task-workspace)/settings/appearance/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/appearance/page.js"
+        )))),
+        "pages/(task-workspace)/settings/fonts/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/fonts/page.css.js"
+        )))),
+        "pages/(task-workspace)/settings/fonts/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/fonts/page.js"
+        )))),
+        "pages/(task-workspace)/settings/fonts/lifecycle.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/fonts/lifecycle.js"
         )))),
         "pages/(task-workspace)/settings/keyboard/page.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
@@ -3078,6 +2979,7 @@ mod tests {
             "pages/(task-workspace)/settings/components/navigator/components/item.css",
             "pages/(task-workspace)/settings/components/refresh-button.css",
             "pages/(task-workspace)/settings/files/page.css",
+            "pages/(task-workspace)/settings/fonts/page.css",
             "pages/(task-workspace)/settings/language-servers/page.css",
             "pages/(task-workspace)/settings/grok/page.css",
             "pages/(task-workspace)/settings/antigravity/page.css",
@@ -3277,64 +3179,29 @@ mod tests {
 
         let fonts_module = get("fonts.js").expect("fonts module asset");
         assert_eq!(fonts_module.content_type, "text/javascript; charset=utf-8");
-        assert!(fonts_module.body.starts_with(b"export const"));
+        assert!(fonts_module.body.starts_with(b"import "));
 
-        for family in ["GeistSans", "Inter", "Pretendard"] {
-            let path = format!("fonts/{family}-Variable.woff2");
-            let font = get(&path).unwrap_or_else(|| panic!("{path} font asset"));
+        for path in [
+            "fonts/GeistSans-Variable.woff2",
+            "fonts/GeistMonoNerdFontMono-Regular.woff2",
+            "fonts/GeistMonoNerdFontMono-Bold.woff2",
+        ] {
+            let font = get(path).unwrap_or_else(|| panic!("{path} font asset"));
             assert_eq!(font.content_type, "font/woff2");
             assert!(font.body.starts_with(b"wOF2"));
-
-            let path = format!("fonts/{family}-OFL.txt");
-            let license = get(&path).unwrap_or_else(|| panic!("{path} license asset"));
-            assert_eq!(license.content_type, "text/plain; charset=utf-8");
-            assert!(license.body.starts_with(b"Copyright"));
         }
-
-        for family in [
-            "D2Coding",
-            "0xProto",
-            "GeistMono",
-            "IBMPlexMono",
-            "JetBrainsMono",
-            "MonaspaceNeon",
-        ] {
-            for weight in ["Regular", "Bold"] {
-                let path = format!("fonts/{family}-{weight}.woff2");
-                let font = get(&path).unwrap_or_else(|| panic!("{path} font asset"));
-                assert_eq!(font.content_type, "font/woff2");
-                assert!(font.body.starts_with(b"wOF2"));
-            }
-
-            let path = format!("fonts/{family}-OFL.txt");
-            let license = get(&path).unwrap_or_else(|| panic!("{path} license asset"));
-            assert_eq!(license.content_type, "text/plain; charset=utf-8");
-            assert!(license.body.starts_with(b"Copyright"));
-        }
-
-        for family in [
-            "D2KodingLigature",
-            "0xProto",
-            "GeistMono",
-            "BlexMono",
-            "JetBrainsMono",
-            "MonaspiceNe",
-        ] {
-            for weight in ["Regular", "Bold"] {
-                let path = format!("fonts/{family}NerdFontMono-{weight}.woff2");
-                let font = get(&path).unwrap_or_else(|| panic!("{path} font asset"));
-                assert_eq!(font.content_type, "font/woff2");
-                assert!(font.body.starts_with(b"wOF2"));
-            }
-
-            let path = format!("fonts/{family}NerdFont-OFL.txt");
-            let license = get(&path).unwrap_or_else(|| panic!("{path} license asset"));
+        for path in ["fonts/GeistSans-OFL.txt", "fonts/GeistMonoNerdFont-OFL.txt"] {
+            let license = get(path).unwrap_or_else(|| panic!("{path} license asset"));
             assert_eq!(license.content_type, "text/plain; charset=utf-8");
             assert!(
                 String::from_utf8_lossy(license.body).contains("SIL Open Font License"),
                 "{path} carries the OFL text"
             );
         }
+
+        // Every other font is a preset the host downloads from caffold.dev.
+        assert!(get("fonts/JetBrainsMono-Regular.woff2").is_none());
+        assert!(get("fonts/Inter-Variable.woff2").is_none());
 
         let settings_page = get("pages/(task-workspace)/settings/appearance/page.js")
             .expect("settings appearance page js asset");
@@ -3381,6 +3248,8 @@ mod tests {
             "pages/(task-workspace)/settings/components/navigator/components/item.js",
             "pages/(task-workspace)/settings/keyboard/page.js",
             "pages/(task-workspace)/settings/files/page.js",
+            "pages/(task-workspace)/settings/fonts/page.js",
+            "pages/(task-workspace)/settings/fonts/lifecycle.js",
             "pages/(task-workspace)/settings/language-servers/page.js",
             "pages/(task-workspace)/settings/language-servers/lifecycle.js",
             "pages/(task-workspace)/language-servers.js",

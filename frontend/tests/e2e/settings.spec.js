@@ -389,7 +389,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
     clipped: false,
   });
   expect(groups).toEqual([
-    named("Interface", ["appearance", "keyboard", "voice"]),
+    named("Interface", ["appearance", "fonts", "keyboard", "voice"]),
     named("Code", ["files", "language-servers"]),
     named("Server", ["name-and-icon", "remote-access", "notifications"]),
     named("Agents", ["decision-model", "codex", "claude", "grok", "antigravity", "copilot"]),
@@ -2542,6 +2542,7 @@ test("gives every Settings route one page title and landmark hierarchy", { tag: 
 }) => {
   const routes = [
     ["/settings/appearance", "Appearance", "caffold-settings-appearance-page"],
+    ["/settings/fonts", "Fonts", "caffold-settings-fonts-page"],
     ["/settings/keyboard", "Keyboard", "caffold-settings-keyboard-page"],
     ["/settings/files", "Files", "caffold-settings-files-page"],
     ["/settings/language-servers", "Language Servers", "caffold-settings-language-servers-page"],
@@ -2764,8 +2765,6 @@ test("reflows Settings from the detail pane width at maximum Interface scale", {
     const interfaceControl = rect(
       ".settings-interface-group .settings-range-control",
     );
-    const typefaceSelect = rect(".settings-typeface-control select");
-    const typefacePreview = rect(".settings-typeface-preview");
     const conversationControl = rect(
       '[data-setting="conversationTextPx"]',
     );
@@ -2776,9 +2775,6 @@ test("reflows Settings from the detail pane width at maximum Interface scale", {
       ),
       interfaceLeftDifference: Math.abs(
         interfaceCopy.left - interfaceControl.left,
-      ),
-      typefacePreviewLeftDifference: Math.abs(
-        typefaceSelect.left - typefacePreview.left,
       ),
       textPreviewLeftDifference: Math.abs(
         conversationControl.left - textPreview.left,
@@ -2791,7 +2787,6 @@ test("reflows Settings from the detail pane width at maximum Interface scale", {
   } else {
     expect(appearanceLayout.interfaceTopDifference).toBeLessThanOrEqual(1);
   }
-  expect(appearanceLayout.typefacePreviewLeftDifference).toBeLessThanOrEqual(1);
   expect(appearanceLayout.textPreviewLeftDifference).toBeLessThanOrEqual(1);
   await captureReviewScreenshot(
     page,
@@ -2927,8 +2922,6 @@ test("Appearance offers its other choices, its controls, and the resets of chang
     ["theme:system", "Use System theme"],
     ["theme:light", "Use Light theme"],
     ["reset-theme", "Reset theme"],
-    ["typeface:uiTypefacePreset", "Choose interface font (current Geist Sans)"],
-    ["typeface:codeTypefacePreset", "Choose code font (current GeistMono Nerd Font)"],
     ["range:interfaceScalePercent", "Adjust Interface size (100%)"],
     ["range:conversationTextPx", "Adjust Conversation text (14px)"],
     ["range:codeTextPx", "Adjust Code text (16px)"],
@@ -3099,9 +3092,6 @@ test("hands Action Hints off to native Appearance controls", { tag: "@all-viewpo
 
   const appearance = page.locator("caffold-settings-appearance-page");
   const light = appearance.getByRole("radio", { name: "Light" });
-  const typeface = appearance.locator(
-    'select[data-typeface-setting="uiTypefacePreset"]',
-  );
   const conversationRange = range(appearance, "conversationTextPx");
   await expect(appearance.getByRole("radio", { name: "System" })).toBeChecked();
 
@@ -3113,10 +3103,7 @@ test("hands Action Hints off to native Appearance controls", { tag: "@all-viewpo
   await expect(hint.getByLabel(/ — Use System theme$/)).toBeVisible();
   await expect(hint.getByLabel(/ — Use Light theme$/)).toHaveCount(0);
   await expect(
-    hint.getByLabel(/ — Choose interface font \(current Geist Sans\)$/),
-  ).toBeVisible();
-  await expect(
-    hint.getByLabel(/ — Choose code font \(current GeistMono Nerd Font\)$/),
+    hint.getByLabel(/ — Adjust Conversation text \(14px\)$/),
   ).toBeVisible();
   await captureReviewScreenshot(
     page,
@@ -3124,21 +3111,6 @@ test("hands Action Hints off to native Appearance controls", { tag: "@all-viewpo
     "settings-appearance-native-control-hints",
   );
   await page.keyboard.press("Escape");
-
-  await activateActionHint(page, "Choose interface font (current Geist Sans)");
-  await expect(typeface).toBeFocused();
-  await typeface.selectOption("system");
-  await expect(typeface).toHaveValue("system");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-ui-typeface-preset",
-    "system",
-  );
-  if (await typeface.evaluate((control) => control.matches(":open"))) {
-    await page.keyboard.press("Escape");
-  }
-  await expect.poll(() =>
-    typeface.evaluate((control) => control.matches(":open"))
-  ).toBe(false);
 
   await conversationRange.evaluate((control) => {
     control.dataset.actionHintIdentity = "retained";
@@ -3263,7 +3235,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   await expect(settingsSmallText).toHaveCSS("font-size", "14px");
   await setRange(interfaceRange, 100);
   const inlineResets = settingsPage.locator(".settings-inline-reset");
-  await expect(inlineResets).toHaveCount(6);
+  await expect(inlineResets).toHaveCount(4);
   for (const reset of await inlineResets.all()) {
     await expect(reset).toBeHidden();
   }
@@ -3402,9 +3374,6 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   await expect(settingsPage.locator(".settings-interface-preview")).toHaveCount(
     0,
   );
-  await expect(settingsPage.locator(".settings-typeface-preview")).toHaveCount(
-    1,
-  );
   await expect(settingsPage.locator(".settings-text-preview")).toHaveCount(1);
   await expect(settingsPage.locator(".settings-conversation-preview")).toHaveCount(
     1,
@@ -3447,242 +3416,6 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   await expect(codeRange).toHaveValue("13");
   for (const reset of await inlineResets.all()) {
     await expect(reset).toBeHidden();
-  }
-});
-
-test("switches and persists the local typeface presets", { tag: "@all-viewports" }, async ({ page }) => {
-  await page.goto("/settings/appearance");
-
-  const settingsPage = page.locator("caffold-settings-appearance-page");
-  const uiSelect = settingsPage.locator(
-    'select[data-typeface-setting="uiTypefacePreset"]',
-  );
-  const codeSelect = settingsPage.locator(
-    'select[data-typeface-setting="codeTypefacePreset"]',
-  );
-  await expect(uiSelect.locator("option")).toHaveText([
-    "Geist Sans",
-    "Inter",
-    "Pretendard",
-    "System",
-  ]);
-  await expect(uiSelect.locator("optgroup")).toHaveCount(0);
-  await expect(codeSelect.locator(":scope > option")).toHaveText([
-    "D2 Coding",
-    "0xProto",
-    "Geist Mono",
-    "IBM Plex Mono",
-    "JetBrains Mono",
-    "Monaspace Neon",
-    "System Mono",
-  ]);
-  await expect(codeSelect.locator("optgroup")).toHaveCount(1);
-  await expect(
-    codeSelect.locator('optgroup[label="Nerd Fonts"] > option'),
-  ).toHaveText([
-    "D2KodingLigature Nerd Font",
-    "0xProto Nerd Font",
-    "GeistMono Nerd Font",
-    "BlexMono Nerd Font",
-    "JetBrainsMono Nerd Font",
-    "MonaspiceNe Nerd Font",
-  ]);
-  await expect(uiSelect).not.toContainText("Mono");
-  await expect(codeSelect).not.toContainText("Noto Sans Mono CJK KR");
-  await expect(codeSelect).not.toContainText("Included");
-  await expect(codeSelect).not.toContainText("No download");
-  await expect(uiSelect).toHaveValue("geist-sans");
-  await expect(codeSelect).toHaveValue("geist-mono-nerd-font");
-  await expect(uiSelect).not.toHaveAttribute("aria-describedby", /.+/);
-  await expect(settingsPage.locator("[data-typeface-description]")).toHaveCount(
-    0,
-  );
-  const typefacePreview = settingsPage.locator(".settings-typeface-preview");
-  await expect(typefacePreview.locator("span")).toHaveText(
-    "Latin · 한글 · 漢字 · ひらがな · カタカナ · 123",
-  );
-  await expect(typefacePreview.locator("code")).toHaveText(
-    'const tree = "├─ src/main.rs";',
-  );
-  expect(
-    await typefacePreview.evaluate((preview) => {
-      const [specimen, code] = preview.children;
-      const specimenBounds = specimen.getBoundingClientRect();
-      const codeBounds = code.getBoundingClientRect();
-      return codeBounds.top > specimenBounds.top;
-    }),
-  ).toBe(true);
-  const resetUiFont = settingsPage.locator(
-    'button[data-action="reset-typeface"][data-typeface-setting="uiTypefacePreset"]',
-  );
-  const resetCodeFont = settingsPage.locator(
-    'button[data-action="reset-typeface"][data-typeface-setting="codeTypefacePreset"]',
-  );
-  await expect(resetUiFont).toBeHidden();
-  await expect(resetCodeFont).toBeHidden();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-ui-typeface-preset",
-    "geist-sans",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-code-typeface-preset",
-    "geist-mono-nerd-font",
-  );
-
-  await uiSelect.selectOption("pretendard");
-  await expect(typefacePreview.locator("span")).toHaveText(
-    "Latin · 한글 · 漢字 · ひらがな · カタカナ · 123",
-  );
-  await expect(resetUiFont).toBeVisible();
-  await expect(resetCodeFont).toBeHidden();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-ui-typeface-preset",
-    "pretendard",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-code-typeface-preset",
-    "geist-mono-nerd-font",
-  );
-
-  await codeSelect.selectOption("d2-coding");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-ui-typeface-preset",
-    "pretendard",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-code-typeface-preset",
-    "d2-coding",
-  );
-  await expect
-    .poll(() =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SETTINGS_KEY),
-    )
-    .toMatchObject({
-      uiTypefacePreset: "pretendard",
-      codeTypefacePreset: "d2-coding",
-    });
-
-  await settingsPage
-    .getByRole("button", { name: "Reset interface font" })
-    .click();
-  await expect(uiSelect).toHaveValue("geist-sans");
-  await expect(resetUiFont).toBeHidden();
-  await expect(codeSelect).toHaveValue("d2-coding");
-  await expect(resetCodeFont).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SETTINGS_KEY),
-    )
-    .toMatchObject({
-      uiTypefacePreset: "geist-sans",
-      codeTypefacePreset: "d2-coding",
-    });
-
-  await codeSelect.selectOption("blex-mono-nerd-font");
-  await expect(codeSelect).toHaveValue("blex-mono-nerd-font");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-code-typeface-preset",
-    "blex-mono-nerd-font",
-  );
-  await expect
-    .poll(() =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SETTINGS_KEY),
-    )
-    .toMatchObject({ codeTypefacePreset: "blex-mono-nerd-font" });
-
-  await settingsPage.getByRole("button", { name: "Reset code font" }).click();
-  await expect(codeSelect).toHaveValue("geist-mono-nerd-font");
-  await expect(resetCodeFont).toBeHidden();
-  await expect
-    .poll(() =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SETTINGS_KEY),
-    )
-    .toMatchObject({ codeTypefacePreset: "geist-mono-nerd-font" });
-});
-
-test("loads the bundled face a typeface preset names", { tag: "@server-steady" }, async ({ page }) => {
-  await page.goto("/settings/appearance");
-
-  await page
-    .locator('select[data-typeface-setting="codeTypefacePreset"]')
-    .selectOption("jetbrains-mono");
-
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        document.fonts.check('400 13px "Caffold JetBrains Mono"'),
-      ),
-    )
-    .toBe(true);
-
-  await page
-    .locator('select[data-typeface-setting="uiTypefacePreset"]')
-    .selectOption("pretendard");
-
-  // `document.fonts.check` answers true for a semibold request even when only a
-  // 400 face exists, so compare the advance width the browser actually lays out.
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const context = document.createElement("canvas").getContext("2d");
-        const advance = (weight) => {
-          context.font = `${weight} 24px "Caffold Pretendard"`;
-          return context.measureText("Review 검토").width;
-        };
-        return advance(400) !== advance(600);
-      }),
-    )
-    .toBe(true);
-});
-
-test("draws Nerd Fonts Powerline symbols and icons inside the code cell", { tag: "@server-steady" }, async ({
-  page,
-}) => {
-  await page.goto("/settings/appearance");
-
-  for (const family of [
-    "D2KodingLigature Nerd Font",
-    "0xProto Nerd Font",
-    "GeistMono Nerd Font",
-    "BlexMono Nerd Font",
-    "JetBrainsMono Nerd Font",
-    "MonaspiceNe Nerd Font",
-  ]) {
-    const glyphs = await page.evaluate(async (family) => {
-      const font = `400 40px "Caffold ${family}"`;
-      await document.fonts.load(font, "M");
-      const context = document.createElement("canvas").getContext("2d");
-      context.font = font;
-      const letter = context.measureText("M");
-      const arrow = context.measureText("");
-      const folder = context.measureText("");
-      return {
-        cellWidth: letter.width,
-        lineAscent: letter.fontBoundingBoxAscent,
-        lineDescent: letter.fontBoundingBoxDescent,
-        arrowWidth: arrow.width,
-        arrowAscent: arrow.actualBoundingBoxAscent,
-        arrowDescent: arrow.actualBoundingBoxDescent,
-        folderWidth: folder.width,
-        folderLeft: -folder.actualBoundingBoxLeft,
-        folderRight: folder.actualBoundingBoxRight,
-      };
-    }, family);
-
-    // The Powerline arrow fills the line box so adjacent segments join, and
-    // the icon stays within one cell of the terminal grid. Chromium rounds the
-    // line box to whole pixels and on Linux may move a pixel from its ascent to
-    // its descent, so each edge is allowed one pixel.
-    expect(glyphs.arrowWidth, family).toBe(glyphs.cellWidth);
-    expect(glyphs.arrowAscent, family).toBeGreaterThanOrEqual(
-      glyphs.lineAscent - 1,
-    );
-    expect(glyphs.arrowDescent, family).toBeGreaterThanOrEqual(
-      glyphs.lineDescent - 1,
-    );
-    expect(glyphs.folderWidth, family).toBe(glyphs.cellWidth);
-    expect(glyphs.folderLeft, family).toBeGreaterThanOrEqual(-0.5);
-    expect(glyphs.folderRight, family).toBeLessThanOrEqual(glyphs.cellWidth + 0.5);
   }
 });
 

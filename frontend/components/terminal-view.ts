@@ -8,6 +8,7 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { CaffoldElement } from "../caffold-element.js";
+import { TYPEFACE_CHANGE_EVENT } from "../fonts.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 import {
   edgeScrollDirection,
@@ -145,6 +146,8 @@ export class CaffoldTerminalView extends CaffoldElement {
     super.connectedCallback();
     window.addEventListener("caffold:theme-change", this.appearanceChanged);
     window.addEventListener("caffold:settings-change", this.appearanceChanged);
+    // A Code font from the host arrives after the setting changed.
+    window.addEventListener(TYPEFACE_CHANGE_EVENT, this.appearanceChanged);
     this.resizeObserver.observe(this);
   }
 
@@ -155,6 +158,7 @@ export class CaffoldTerminalView extends CaffoldElement {
       "caffold:settings-change",
       this.appearanceChanged,
     );
+    window.removeEventListener(TYPEFACE_CHANGE_EVENT, this.appearanceChanged);
     this.resizeObserver.disconnect();
     if (this.fitFrame) {
       cancelAnimationFrame(this.fitFrame);

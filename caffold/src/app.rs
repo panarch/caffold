@@ -12,6 +12,7 @@ mod content_disposition;
 mod decision_model;
 mod error;
 mod etag;
+mod fonts;
 mod language_servers;
 mod live_updates;
 mod notes;
@@ -70,6 +71,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
     let language_servers = LanguageServers::open(&data_dir, fs.clone(), watch_hub.clone());
     let voice_router = voice::router(&data_dir);
+    let fonts_router = fonts::router(&data_dir);
     let (decision_model_router, permission_reviewer) = decision_model::open(&data_dir);
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let addr = listener.local_addr()?;
@@ -118,6 +120,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         workspace_router,
         tasks.router(),
         voice_router,
+        fonts_router,
         decision_model_router,
         tailscale_router,
         updates.router(),
@@ -187,6 +190,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         watch_hub.clone(),
     );
     let voice_router = voice::router(&fs.root().join(".caffold-test"));
+    let fonts_router = fonts::router(&fs.root().join(".caffold-test"));
     let (decision_model_router, permission_reviewer) =
         decision_model::open(&fs.root().join(".caffold-test"));
     let tailscale_router = tailscale::router(5_178);
@@ -228,6 +232,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         workspace_router,
         tasks.router(),
         voice_router,
+        fonts_router,
         decision_model_router,
         tailscale_router,
         update_router,
@@ -246,6 +251,7 @@ fn router_with_states(
     workspace_router: Router,
     tasks_router: Router,
     voice_router: Router,
+    fonts_router: Router,
     decision_model_router: Router,
     tailscale_router: Router,
     update_router: Router,
@@ -257,6 +263,7 @@ fn router_with_states(
         .merge(workspace_router)
         .merge(tasks_router)
         .merge(voice_router)
+        .merge(fonts_router)
         .merge(decision_model_router)
         .merge(tailscale_router)
         .merge(update_router)

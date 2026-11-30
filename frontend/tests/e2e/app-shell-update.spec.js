@@ -1018,7 +1018,7 @@ test("fills a replacement from the current build's cache after the browser dropp
       filled.filter(({ status }) => status === 304).every(({ ifNoneMatch }) => ifNoneMatch),
     ).toBe(true);
 
-    const font = "/assets/fonts/Pretendard-Variable.woff2";
+    const font = "/assets/fonts/GeistSans-Variable.woff2";
     const copiedBytes = await page.evaluate(async (path) => {
       const cache = await caches.open("caffold-shell-browser-build-b");
       return (await (await cache.match(path)).arrayBuffer()).byteLength;
