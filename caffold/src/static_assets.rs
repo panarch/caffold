@@ -2494,6 +2494,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/code-names.js"
         )))),
+        "components/file-viewer/preview-files.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/preview-files.js"
+        )))),
         "components/file-viewer/syntax-spans.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/syntax-spans.js"
@@ -3797,6 +3801,10 @@ mod tests {
                 b"caffold-segmented-control".as_slice(),
             ),
             (
+                "components/file-viewer/preview-files.js",
+                b"PreviewFiles".as_slice(),
+            ),
+            (
                 "components/file-viewer/components/visual-diff.js",
                 b"caffold-visual-diff".as_slice(),
             ),
@@ -3913,6 +3921,7 @@ mod tests {
             );
         }
         for path in [
+            "/assets/components/file-viewer/preview-files.js",
             "/assets/pages/(task-workspace)/live-updates.js",
             "/assets/pages/(task-workspace)/live-updates/lifecycle.js",
             "/assets/pages/(task-workspace)/tasks/stream.js",
