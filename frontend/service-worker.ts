@@ -533,6 +533,7 @@ const APP_SHELL_ASSETS = [
   "/assets/components/file-viewer/components/zoom-control.js",
   "/assets/components/file-viewer/syntax-spans.js",
   "/assets/components/file-viewer/code-names.js",
+  "/assets/components/file-viewer/preview-files.js",
   "/assets/components/dom.js",
   "/assets/components/page-anchor.js",
   "/assets/components/viewer-zoom.js",

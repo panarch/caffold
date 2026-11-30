@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 
+import { PreviewFiles } from "./file-viewer/preview-files.js";
+import { fileServer, PREVIEW_ORIGIN } from "../tests/support/preview-file-server.js";
 import {
   elementStandIn,
   installCustomElementUnitRegistry,
@@ -154,7 +156,7 @@ test("names where the leaf it shows was last read", () => {
 
 test("opens source or a diff where its owner kept it, and ignores another kind of place", () => {
   const owner = viewerWith({ status: "empty" });
-  owner.previewFiles = {};
+  owner.previewFiles = new PreviewFiles(() => {});
   owner.detailsPopover = { value: null };
   owner.zoomControl = { value: null };
   const file = { path: "a.js", content: "a" };
@@ -223,7 +225,8 @@ function retainingViewer(state) {
     renders: [],
     detailsPopover: { value: null },
     zoomControl: { value: null },
-    previewFiles: {},
+    previewFiles: new PreviewFiles(() => {}),
+    requestUpdate() {},
   };
   // Each state the viewer shows is one it draws.
   owner.show = () => {
@@ -237,8 +240,6 @@ function retainingViewer(state) {
     "deactivate",
     "closeDetailsPopover",
     "closeZoomPopover",
-    "releasePreviewFile",
-    "releasePreviewFiles",
     "setNotice",
     "setEmpty",
   ]) {
@@ -342,138 +343,59 @@ test("a deadline whose wait already ended changes nothing", () => {
   assert.equal(owner.renders.length, 1);
 });
 
-// A preview file is fetched by the viewer and moves between reading, shown,
-// rechecking, and failed; these walk every move with a server whose answers
-// can be held back, fail, or name another version.
-// Each test fetches files of its own names: the fetch schedule is one for the
-// whole page and shares a fetch of the same address.
-const ORIGIN = "http://caffold.test";
-
-function previewAddress(path) {
-  return `${ORIGIN}/api/document?${new URLSearchParams({ path })}`;
-}
-
-function fileServer(files) {
-  const requests = [];
-  const waiting = [];
-  const server = {
-    requests,
-    holding: false,
-    letThrough() {
-      server.holding = false;
-      for (const resume of waiting.splice(0)) {
-        resume();
-      }
-    },
-  };
-  const previous = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    // A blob is named by its id; any other file by its path.
-    const query = new URL(url).searchParams;
-    const path = query.get("oid") ?? query.get("path");
-    requests.push(path);
-    if (server.holding) {
-      await new Promise((resume) => waiting.push(resume));
-    }
-    const file = files[path];
-    if (!file || file.failing) {
-      return new Response(null, { status: 500 });
-    }
-    const bytes = new TextEncoder().encode(file.text);
-    return new Response(bytes, {
-      status: 206,
-      headers: {
-        "Content-Range": `bytes 0-${bytes.length - 1}/${bytes.length}`,
-        "Content-Type": file.type ?? "application/pdf",
-        ETag: `"${file.version}"`,
-      },
-    });
-  };
-  after(() => {
-    globalThis.fetch = previous;
-  });
-  return server;
-}
-
-function previewHost(status = "document") {
-  const handed = [];
-  const errors = [];
+function previewHost(t, status = "document") {
+  globalThis.window = { location: new URL(PREVIEW_ORIGIN) };
   const host = elementStandIn(fileViewer, {
     state: status === "image"
       ? { status, image: { path: "picture.png", name: "picture.png" } }
       : { status, document: { kind: "pdf", path: "document.pdf" } },
-    previewFiles: {},
-    imageSource: "",
+    previewFiles: new PreviewFiles((slot) => host.previewChanged(slot)),
     detailsPopover: { value: null },
     zoomControl: { value: null },
-    setError: (presentation, error) => errors.push(error.message),
+    requestUpdate() {},
   });
-  // The document viewer is handed what the template binds; it waits for the
-  // file, so a fetch let go of ends there.
-  Object.defineProperty(host, "documentFile", {
-    get: () => handed.at(-1) ?? null,
-    set: (documentFile) => {
-      if (documentFile) {
-        Promise.resolve(documentFile.file).catch(() => {});
-        handed.push(documentFile);
-      }
-    },
-  });
-  return { host, handed, errors };
+  t.after(() => host.deactivate());
+  return host;
 }
 
-async function until(condition) {
-  for (let turn = 0; turn < 100 && !condition(); turn += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  assert.ok(condition(), "the awaited state arrived");
-}
-
-async function blobText(file) {
-  return (await file).text();
-}
-
-test("fetches a preview once, hands a document viewer that fetch, and keeps the copy", async () => {
-  const server = fileServer({ "a1.pdf": { text: "first", version: "v1" } });
-  const { host, handed } = previewHost();
-
-  host.showPreviewFile("file", previewAddress("a1.pdf"));
-  assert.equal(host.previewFiles.file.phase, "reading");
-  assert.equal(handed.length, 1, "the viewer is handed the fetch itself");
-  await until(() => host.previewFiles.file.phase === "shown");
-
-  assert.equal(await blobText(handed[0].file), "first");
-  assert.equal(host.previewFiles.file.version, "v1");
-  host.showPreviewFile("file", previewAddress("a1.pdf"));
-  assert.deepEqual(server.requests, ["a1.pdf"], "showing the same file again fetches nothing");
-  assert.equal(handed.length, 1);
-});
-
-test("hands the document viewer where the next file opens, and none for a file kept nowhere", async () => {
-  fileServer({ "p1.pdf": { text: "first", version: "v1" } });
-  const { host } = previewHost();
-  globalThis.window = { location: new URL(ORIGIN) };
+test("hands the document viewer where the next file opens, and none for a file kept nowhere", async (t) => {
+  fileServer(t, { "p1.pdf": { text: "first", version: "v1" } });
+  const host = previewHost(t);
   const anchor = { page: 3, fraction: 0.2 };
 
   host.setDocument({ kind: "pdf", path: "p1.pdf" }, { position: anchor });
   assert.equal(host.documentPosition, anchor);
-  await until(() => host.previewFiles.file.phase === "shown");
+  await host.previewFiles.document.file;
 
   host.setDocument({ kind: "pdf", path: "p1.pdf" });
   assert.equal(host.documentPosition, null);
 });
 
-test("a preview keeps the zoom chosen while its file is read again, and another file opens fitted to the width", async () => {
-  fileServer({
+test("switching the document renderer at the same path hands it a fresh first read", async (t) => {
+  const server = fileServer(t, { "manual": { text: "contents", version: "v1" } });
+  const host = previewHost(t);
+  host.setDocument({ kind: "docx", path: "manual" });
+  const first = host.previewFiles.document;
+  await first.file;
+
+  host.setDocument({ kind: "pdf", path: "manual" }, { recheck: true });
+  const next = host.previewFiles.document;
+  assert.notEqual(next, first);
+  assert.equal(next.newerCopy, false);
+  assert.equal(await (await next.file).text(), "contents");
+  assert.deepEqual(server.requests, ["manual", "manual"]);
+});
+
+test("a preview keeps the zoom chosen while its file is read again, and another file opens fitted to the width", async (t) => {
+  fileServer(t, {
     "z1.pdf": { text: "first", version: "v1" },
     "z2.pdf": { text: "second", version: "v1" },
   });
-  const { host } = previewHost();
-  globalThis.window = { location: new URL(ORIGIN) };
+  const host = previewHost(t);
 
   host.setDocument({ kind: "pdf", path: "z1.pdf" });
   assert.deepEqual(host.zoom, { fit: "width" });
-  await until(() => host.previewFiles.file.phase === "shown");
+  await host.previewFiles.document.file;
   host.chooseZoom({ detail: { zoom: { percent: 150 }, dragging: true } });
   host.showZoomShown({ detail: { percent: 150 } });
   assert.deepEqual(host.zoom, { percent: 150 });
@@ -489,9 +411,9 @@ test("a preview keeps the zoom chosen while its file is read again, and another 
   assert.equal(host.shownPercent, null, "nothing is shown until the new file is drawn");
 });
 
-test("another picture opens fitted to the width and is measured anew", () => {
-  fileServer({});
-  const { host } = previewHost("image");
+test("another picture opens fitted to the width and is measured anew", (t) => {
+  fileServer(t, {});
+  const host = previewHost(t, "image");
   host.zoom = { percent: 200 };
   host.shownPercent = 200;
   host.imageNaturalWidth = 1170;
@@ -553,176 +475,57 @@ test("keeps the middle of a picture where it is when its zoom changes", () => {
   assert.equal(owner.imagePlace, null);
 });
 
-test("a recheck keeps a file the server answers with the same version", async () => {
-  const server = fileServer({ "a2.pdf": { text: "first", version: "v1" } });
-  const { host, handed } = previewHost();
-  host.showPreviewFile("file", previewAddress("a2.pdf"));
-  await until(() => host.previewFiles.file.phase === "shown");
+test("a failed first image read surfaces the viewer error and reopening can draw it", async (t) => {
+  const images = { "missing.png": { text: "png", version: "v1", failing: true } };
+  const server = fileServer(t, images);
+  const host = previewHost(t, "image");
+  const image = { name: "missing.png", path: "missing.png", imageType: "PNG" };
 
-  host.recheckPreviewFile("file");
-  assert.equal(host.previewFiles.file.phase, "rechecking");
-  await until(() => host.previewFiles.file.phase === "shown");
+  host.setImage(image);
+  await t.waitFor(() => assert.equal(host.state.status, "error"));
+  assert.equal(host.state.error.message, "Image preview failed to load.");
 
-  assert.deepEqual(server.requests, ["a2.pdf", "a2.pdf"]);
-  assert.equal(handed.length, 1, "nothing is drawn again");
+  images["missing.png"].failing = false;
+  host.setImage(image);
+  await t.waitFor(() => assert.match(host.imageSource, /^blob:/));
+  assert.deepEqual(server.requests, ["missing.png", "missing.png"]);
 });
 
-test("a recheck hands over a newer version as a newer copy", async () => {
-  const files = { "a3.pdf": { text: "first", version: "v1" } };
-  fileServer(files);
-  const { host, handed } = previewHost();
-  host.showPreviewFile("file", previewAddress("a3.pdf"));
-  await until(() => host.previewFiles.file.phase === "shown");
-
-  files["a3.pdf"] = { text: "second", version: "v2" };
-  host.recheckPreviewFile("file");
-  await until(() => host.previewFiles.file.phase === "shown" && handed.length === 2);
-
-  assert.equal(await blobText(handed[1].file), "second");
-  assert.equal(handed[1].newerCopy, true);
-  assert.equal(host.previewFiles.file.version, "v2");
-});
-
-test("a recheck asked for during a fetch asks once more after it", async () => {
-  const files = { "a4.pdf": { text: "first", version: "v1" } };
-  const server = fileServer(files);
-  const { host, handed } = previewHost();
+test("deactivation drops the document binding and aborts its first read", async (t) => {
+  const server = fileServer(t, {});
   server.holding = true;
-  host.showPreviewFile("file", previewAddress("a4.pdf"));
-  host.recheckPreviewFile("file");
-  host.recheckPreviewFile("file");
-  assert.equal(host.previewFiles.file.phase, "reading", "a fetch on its way is not doubled");
+  const host = previewHost(t);
+  host.setDocument({ kind: "pdf", path: "pending.pdf" });
+  const canceled = assert.rejects(host.previewFiles.document.file, { name: "AbortError" });
 
-  files["a4.pdf"] = { text: "second", version: "v2" };
-  server.letThrough();
-  await until(() => server.requests.length === 2 && host.previewFiles.file.phase === "shown");
-
-  assert.equal(host.previewFiles.file.version, "v2");
-  assert.equal(await blobText(handed.at(-1).file), "second");
-
-  server.holding = true;
-  host.recheckPreviewFile("file");
-  host.recheckPreviewFile("file");
-  assert.equal(host.previewFiles.file.phase, "rechecking");
-  server.letThrough();
-  await until(() => server.requests.length === 4 && host.previewFiles.file.phase === "shown");
-  assert.equal(server.requests.length, 4, "one recheck while rechecking asks once more");
-});
-
-test("a failed first fetch shows its failure and the next showing fetches again", async () => {
-  const files = { "a5.png": { text: "png", version: "v1", type: "image/png", failing: true } };
-  const server = fileServer(files);
-  const { host, errors } = previewHost("image");
-
-  host.showPreviewFile("file", previewAddress("a5.png"));
-  await until(() => host.previewFiles.file.phase === "failed");
-  assert.deepEqual(errors, ["Image preview failed to load."]);
-
-  host.recheckPreviewFile("file");
-  assert.equal(host.previewFiles.file.phase, "failed", "a recheck of a failed file does nothing");
-  files["a5.png"].failing = false;
-  host.showPreviewFile("file", previewAddress("a5.png"));
-  await until(() => host.previewFiles.file.phase === "shown");
-  assert.deepEqual(server.requests, ["a5.png", "a5.png"]);
-});
-
-test("a failed recheck keeps the copy already drawn", async () => {
-  const files = { "a6.pdf": { text: "first", version: "v1" } };
-  fileServer(files);
-  const { host, handed } = previewHost();
-  host.showPreviewFile("file", previewAddress("a6.pdf"));
-  await until(() => host.previewFiles.file.phase === "shown");
-
-  files["a6.pdf"].failing = true;
-  host.recheckPreviewFile("file");
-  await until(() => host.previewFiles.file.phase === "shown" && host.previewFiles.file.fetching === null);
-
-  assert.equal(host.previewFiles.file.version, "v1");
-  assert.equal(handed.length, 1);
-});
-
-test("an image is drawn from its copy, again only for a newer version", async () => {
-  const files = { "a7.png": { text: "png", version: "v1", type: "image/png" } };
-  fileServer(files);
-  const { host } = previewHost("image");
-  host.showPreviewFile("file", previewAddress("a7.png"));
-  await until(() => host.imageSource !== "");
-  const first = host.imageSource;
-  assert.match(first, /^blob:/);
-
-  host.imageSource = "";
-  host.drawPreviewImage();
-  assert.equal(host.imageSource, first, "a picture shown anew takes the same copy");
-
-  host.recheckPreviewFile("file");
-  await until(() => host.previewFiles.file.phase === "shown");
-  assert.equal(host.imageSource, first, "the same version is not drawn again");
-
-  files["a7.png"] = { text: "png2", version: "v2", type: "image/png" };
-  host.recheckPreviewFile("file");
-  await until(() => host.previewFiles.file.version === "v2");
-  assert.notEqual(host.imageSource, first);
-  assert.match(host.imageSource, /^blob:/);
-});
-
-test("deactivation lets go of the preview file and its fetch", () => {
-  const server = fileServer({});
-  const { host } = previewHost();
-  host.cancelRetainedContent = () => {};
-  host.closeDetailsPopover = () => {};
-  server.holding = true;
-
-  host.showPreviewFile("file", previewAddress("a8.pdf"));
-  const fetching = host.previewFiles.file.fetching;
   host.deactivate();
-
-  assert.equal(fetching.signal.aborted, true);
-  assert.equal(host.previewFiles.file, undefined);
+  assert.equal(host.previewFiles.document, null);
   server.letThrough();
+  await canceled;
 });
 
-test("another file, or letting go, ends the fetch of the one before", () => {
-  const server = fileServer({});
-  const { host } = previewHost();
-  server.holding = true;
-
-  host.showPreviewFile("file", previewAddress("a9.pdf"));
-  const first = host.previewFiles.file.fetching;
-  host.showPreviewFile("file", previewAddress("b9.pdf"));
-  assert.equal(first.signal.aborted, true);
-  assert.equal(host.previewFiles.file.url, previewAddress("b9.pdf"));
-
-  const second = host.previewFiles.file.fetching;
-  host.releasePreviewFile("file");
-  assert.equal(second.signal.aborted, true);
-  assert.equal(host.previewFiles.file, undefined);
-  server.letThrough();
-});
-
-test("a recheck applies only to a preview held before the new state", async () => {
-  const server = fileServer({ "a10.pdf": { text: "first", version: "v1" } });
-  const { host } = previewHost();
-  globalThis.window = { location: new URL(ORIGIN) };
+test("a recheck applies only to a preview held before the new state", async (t) => {
+  const server = fileServer(t, { "a10.pdf": { text: "first", version: "v1" } });
+  const host = previewHost(t);
 
   host.setDocument({ kind: "pdf", path: "a10.pdf" }, { recheck: true });
-  await until(() => host.previewFiles.file.phase === "shown");
+  await host.previewFiles.document.file;
   assert.deepEqual(server.requests, ["a10.pdf"], "a file shown for the first time is fetched once");
 
   host.setDocument({ kind: "pdf", path: "a10.pdf" }, { recheck: true });
-  await until(() => server.requests.length === 2 && host.previewFiles.file.phase === "shown");
+  await t.waitFor(() => assert.equal(server.requests.length, 2));
   host.setDocument({ kind: "pdf", path: "a10.pdf" });
   assert.equal(server.requests.length, 2, "a load without recheck shows the file held");
 });
 
-test("Visual fetches each side once and asks again only for the working tree side", async () => {
+test("Visual fetches each side once and asks again only for the working tree side", async (t) => {
   const kept = "b".repeat(40);
   const gone = "c".repeat(40);
-  const server = fileServer({
+  const server = fileServer(t, {
     [kept]: { text: "before", version: kept, type: "image/png" },
     "repo/v1.png": { text: "after", version: "v1", type: "image/png" },
   });
-  const { host, errors } = previewHost("image");
-  globalThis.window = { location: new URL(ORIGIN) };
+  const host = previewHost(t, "image");
   const handed = [];
   Object.defineProperty(host, "visualDiffElement", {
     get: () => ({ setComparison: ({ sides }) => handed.push(sides) }),
@@ -743,28 +546,26 @@ test("Visual fetches each side once and asks again only for the working tree sid
     before: { status: "loading" },
     after: { status: "loading" },
   });
-  await until(fetched);
+  await t.waitFor(() => assert.ok(fetched()));
   assert.deepEqual([...server.requests].sort(), [kept, "repo/v1.png"]);
   assert.equal(handed.at(-1).before.bytes, 6);
 
   host.setVisual(versions, { recheck: true, presentation });
-  await until(() => server.requests.length === 3 && host.previewFiles.after.phase === "shown");
+  await t.waitFor(() => assert.equal(server.requests.length, 3));
   assert.equal(server.requests.at(-1), "repo/v1.png", "a blob is never asked again");
 
   host.setVisual({ ...versions, before: { source: "blob", oid: gone } }, { presentation });
-  await until(() => handed.at(-1)?.before?.status === "failed");
+  await t.waitFor(() => assert.equal(handed.at(-1)?.before?.status, "failed"));
   assert.equal(handed.at(-1).after.status, "fetched", "the other side stays");
-  assert.deepEqual(errors, [], "one side failing is not the viewer's error");
+  assert.equal(host.state.status, "visual");
 
   host.setVisual({ ...versions, before: null }, { presentation });
   assert.equal(handed.at(-1).before, null);
-  assert.equal(host.previewFiles.before, undefined, "a side the change lacks is let go");
 });
 
-test("Visual opens a change where its owner says it was read, and a later load keeps the place", async () => {
-  fileServer({ "repo/v2.png": { text: "after", version: "v1", type: "image/png" } });
-  const { host } = previewHost("image");
-  globalThis.window = { location: new URL(ORIGIN) };
+test("Visual opens a change where its owner says it was read, and a later load keeps the place", async (t) => {
+  fileServer(t, { "repo/v2.png": { text: "after", version: "v1", type: "image/png" } });
+  const host = previewHost(t, "image");
   const handed = [];
   Object.defineProperty(host, "visualDiffElement", {
     get: () => ({ setComparison: (comparison) => handed.push(comparison) }),
@@ -775,7 +576,7 @@ test("Visual opens a change where its owner says it was read, and a later load k
 
   host.setVisual(versions, { presentation, position: anchor });
   assert.equal(handed.at(-1).position, anchor);
-  await until(() => host.previewFiles.after.phase === "shown");
+  await t.waitFor(() => assert.equal(handed.at(-1)?.sides.after?.status, "fetched"));
   assert.equal(handed.at(-1).position, undefined, "a side that arrives keeps the place");
 
   host.setVisual(versions, { presentation, recheck: true });
@@ -855,7 +656,7 @@ test("keeps the way Visual compares while files change", () => {
     status: "visual",
     versions: { before: null, after: null },
   });
-  owner.previewFiles = {};
+  owner.previewFiles = new PreviewFiles(() => {});
   Object.defineProperty(owner, "visualDiffElement", {
     get: () => ({ setComparison: (comparison) => handed.push(comparison) }),
   });

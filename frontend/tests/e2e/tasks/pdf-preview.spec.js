@@ -88,15 +88,6 @@ function heldResponse() {
   return { held, letThrough };
 }
 
-// A check whose answer leaves the drawn document alone ends with nothing on
-// screen to wait for, so its end is read from the viewer's preview phase.
-async function expectPreviewSettled(taskReview) {
-  await expect.poll(() =>
-    taskReview.locator("caffold-review-file-viewer").evaluate((viewer) =>
-      viewer.previewFiles?.file?.phase === "shown" && viewer.previewFiles.file.fetching === null))
-    .toBe(true);
-}
-
 // A document of blank US Letter pages, long enough to read well past its
 // first page at any width.
 function blankPages(count, comment = "") {
@@ -297,7 +288,7 @@ test("reads a document once when the file list arrives after it", { tag: "@serve
   expect(requests).toHaveLength(1);
 });
 
-test("keeps the drawn document when a check finds the file unchanged", { tag: "@server-steady" }, async ({
+test("keeps the drawn document when a check finds the file unchanged", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
   const { pattern, requests } = documentRequests(page, testInfo);
@@ -310,12 +301,22 @@ test("keeps the drawn document when a check finds the file unchanged", { tag: "@
   ).toHaveAttribute("aria-current", "true");
   const drawnBefore = await markDrawnPage(viewer);
 
-  const asked = page.waitForResponse(pattern);
+  // The next check can start only after the unchanged answer is accepted.
+  // Use that request to observe completion without reading the viewer's state.
+  const unchangedAnswer = heldResponse();
+  await page.route(pattern, async (route) => {
+    await unchangedAnswer.held;
+    await route.continue();
+  }, { times: 1 });
+  const checking = page.waitForRequest(pattern);
   await navigator.evaluate((element) => element.requestRefresh({ selected: true }));
-  await asked;
-  await expectPreviewSettled(taskReview);
+  await checking;
+  const nextCheck = page.waitForRequest(pattern);
+  await navigator.evaluate((element) => element.requestRefresh({ selected: true }));
+  unchangedAnswer.letThrough();
+  await nextCheck;
 
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
   await expect(drawnBefore).toHaveCount(1);
   await expect(viewer).toHaveAttribute("data-render-state", "pdf");
 });

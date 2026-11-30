@@ -15,7 +15,6 @@ import {
   gitBlobUrl,
   imageUrl,
 } from "../api.js";
-import { type FetchedFile, fetchInChunks } from "../chunked-fetch.js";
 import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
@@ -58,14 +57,17 @@ import type {
   CaffoldVisualDiff,
   VisualMode,
   VisualModeIntentDetail,
-  VisualSide,
-  VisualSides,
 } from "./file-viewer/components/visual-diff.js";
 import "./file-viewer/components/zoom-control.js";
 import type {
   CaffoldZoomControl,
   ZoomControlIntentDetail,
 } from "./file-viewer/components/zoom-control.js";
+import {
+  PreviewFiles,
+  type PreviewSlot,
+  VISUAL_SLOTS,
+} from "./file-viewer/preview-files.js";
 import {
   diffViewerPresentation,
   sourceViewerPresentation,
@@ -186,80 +188,6 @@ const DOCUMENT_VIEWERS: Record<
 // Each image or document opens fitted to the width.
 const FIT_WIDTH: ViewerZoom = Object.freeze({ fit: "width" });
 
-// An image or document preview is fetched here, once for its file, and drawn
-// from that copy. Review asks for it again only when the file may have
-// changed, and it is drawn again only when the server answers with another
-// version. Each preview file moves through these phases on its own: a preview
-// holds one, Visual one for each side of a change; with none, nothing is
-// fetched or drawn.
-const PREVIEW_PHASE = Object.freeze({
-  // Fetched for the first time; nothing of it is drawn yet.
-  READING: "reading",
-  // Drawn from a fetched copy.
-  SHOWN: "shown",
-  // Drawn, and asked for again.
-  RECHECKING: "rechecking",
-  // Its first fetch failed; showing it again fetches it again.
-  FAILED: "failed",
-});
-
-const PREVIEW_EVENT = Object.freeze({
-  // Review says the file may have changed.
-  RECHECK: "recheck",
-  // The fetch answered with the file and the version the server named.
-  READ: "read",
-  FAILED: "failed",
-});
-
-type PreviewPhase = (typeof PREVIEW_PHASE)[keyof typeof PREVIEW_PHASE];
-type PreviewEvent = (typeof PREVIEW_EVENT)[keyof typeof PREVIEW_EVENT];
-
-type PreviewMove =
-  | { event: typeof PREVIEW_EVENT.RECHECK }
-  | { event: typeof PREVIEW_EVENT.READ; answer: FetchedFile }
-  | { event: typeof PREVIEW_EVENT.FAILED };
-
-// The complete set of allowed moves; any other event leaves the phase alone.
-// Showing another file, another kind of content, or deactivating lets the
-// preview file go, and showing it again starts over.
-const PREVIEW_EDGES: Readonly<
-  Record<PreviewPhase, Readonly<Partial<Record<PreviewEvent, PreviewPhase>>>>
-> = Object.freeze({
-  [PREVIEW_PHASE.READING]: Object.freeze({
-    [PREVIEW_EVENT.RECHECK]: PREVIEW_PHASE.READING,
-    [PREVIEW_EVENT.READ]: PREVIEW_PHASE.SHOWN,
-    [PREVIEW_EVENT.FAILED]: PREVIEW_PHASE.FAILED,
-  }),
-  [PREVIEW_PHASE.SHOWN]: Object.freeze({
-    [PREVIEW_EVENT.RECHECK]: PREVIEW_PHASE.RECHECKING,
-  }),
-  [PREVIEW_PHASE.RECHECKING]: Object.freeze({
-    [PREVIEW_EVENT.RECHECK]: PREVIEW_PHASE.RECHECKING,
-    [PREVIEW_EVENT.READ]: PREVIEW_PHASE.SHOWN,
-    // The copy already drawn stays; the next recheck asks again.
-    [PREVIEW_EVENT.FAILED]: PREVIEW_PHASE.SHOWN,
-  }),
-  [PREVIEW_PHASE.FAILED]: Object.freeze({}),
-});
-
-// Where a preview file is drawn: the previewed file, or one side of a change.
-type PreviewSlot = "file" | keyof VisualSides;
-
-const VISUAL_SLOTS: ReadonlyArray<keyof VisualSides> = ["before", "after"];
-const PREVIEW_SLOTS: readonly PreviewSlot[] = ["file", ...VISUAL_SLOTS];
-
-interface PreviewFile {
-  slot: PreviewSlot;
-  url: string;
-  phase: PreviewPhase;
-  fetching: AbortController | null;
-  file: Blob | null;
-  version: string | null;
-  objectUrl: string;
-  // A recheck asked for while the file is on its way runs after it arrives.
-  recheckAfter: boolean;
-}
-
 interface PreviewImage {
   path: string;
   name: string;
@@ -350,11 +278,7 @@ type ViewerState =
       diff: FileDiff;
       position: ViewerPosition;
     }
-  | {
-      status: "visual";
-      presentation: ViewerPresentation;
-      versions: GitDiffVersions;
-    };
+  | { status: "visual"; presentation: ViewerPresentation };
 
 // The change representations an owner without its own control offers in the
 // viewer's header, as Commit and Compare do for a file with both.
@@ -389,11 +313,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   // The drawn picture's own width, which a zoom percent takes a share of.
   @state()
   private accessor imageNaturalWidth = 0;
-  // The fetched copy of the previewed file the image or document draws from.
-  @state()
-  private accessor imageSource = "";
-  @state()
-  private accessor documentFile: DocumentPreviewFile | null = null;
   // Where the next document file handed to its viewer opens.
   @state()
   private accessor documentPosition: ReadingPosition | null = null;
@@ -440,7 +359,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   private readonly detailsPopoverId: string;
   private readonly zoomPopoverId: string;
-  private previewFiles: Partial<Record<PreviewSlot, PreviewFile>> = {};
+  private readonly previewFiles = new PreviewFiles((slot) =>
+    this.previewChanged(slot),
+  );
   private retainedContent: RetainedContent | null = null;
   // Where the image stage was read before the person changed its zoom, to
   // return to once the picture has its new size.
@@ -887,7 +808,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           <section class="viewer-panel file-panel document-panel">
             ${header}
             ${DOCUMENT_VIEWERS[state.document.kind]({
-              file: this.documentFile,
+              file: this.previewFiles.document,
               position: this.documentPosition,
               viewer: this.documentViewer,
               zoom: this.zoom,
@@ -945,7 +866,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.cancelRetainedContent();
     this.closeDetailsPopover();
     this.closeZoomPopover();
-    this.releasePreviewFiles([]);
+    this.previewFiles.retain([]);
+    this.requestUpdate();
   }
 
   setEmpty() {
@@ -1023,7 +945,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     { recheck = false }: { recheck?: boolean } = {},
   ) {
     this.cancelRetainedContent();
-    const held = this.previewFiles.file;
     if (this.state.status !== "image" || this.state.image.path !== image.path) {
       this.imageDrawn = false;
       this.imageNaturalWidth = 0;
@@ -1049,11 +970,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       presentation: { title: image.name, metadata, downloadPath: image.path },
     };
     this.show();
-    this.showPreviewFile("file", imageUrl(image.path));
-    this.drawPreviewImage();
-    if (recheck && held && this.previewFiles.file === held) {
-      this.recheckPreviewFile("file");
-    }
+    this.previewFiles.showImage("file", imageUrl(image.path), recheck);
   }
 
   // `recheck` says the file may have changed since it was fetched.
@@ -1067,7 +984,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     }: { recheck?: boolean; position?: ReadingPosition | null } = {},
   ) {
     this.cancelRetainedContent();
-    const held = this.previewFiles.file;
     const previous = this.state;
     if (
       previous.status !== "document" ||
@@ -1087,12 +1003,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       previous.document.kind !== previewDocument.kind
     ) {
       // A new viewer holds nothing yet, so the file is fetched for it.
-      this.releasePreviewFile("file");
+      this.previewFiles.release("file");
     }
-    this.showPreviewFile("file", documentUrl(previewDocument.path));
-    if (recheck && held && this.previewFiles.file === held) {
-      this.recheckPreviewFile("file");
-    }
+    this.previewFiles.showDocument(documentUrl(previewDocument.path), recheck);
   }
 
   // Shows the two sides of a change as pictures. A side git keeps is fetched
@@ -1112,24 +1025,19 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     },
   ) {
     this.cancelRetainedContent();
-    this.state = { status: "visual", presentation, versions };
+    this.state = { status: "visual", presentation };
     this.show();
     for (const slot of VISUAL_SLOTS) {
       const version = versions[slot];
       if (!version) {
-        this.releasePreviewFile(slot);
+        this.previewFiles.release(slot);
         continue;
       }
-      const held = this.previewFiles[slot];
-      this.showPreviewFile(slot, visualVersionUrl(versions, version));
-      if (
-        recheck &&
-        version.source === "workingTree" &&
-        held &&
-        this.previewFiles[slot] === held
-      ) {
-        this.recheckPreviewFile(slot);
-      }
+      this.previewFiles.showImage(
+        slot,
+        visualVersionUrl(versions, version),
+        recheck && version.source === "workingTree",
+      );
     }
     this.drawVisualSides(
       position === undefined ? {} : { position: pageAnchorIn(position) },
@@ -1341,7 +1249,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   private show() {
     this.closeDetailsPopover();
     const status = this.state.status;
-    this.releasePreviewFiles(
+    this.previewFiles.retain(
       status === "image" || status === "document"
         ? ["file"]
         : status === "visual"
@@ -1583,7 +1491,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   // it is drawn as well as when its place changes.
   private showDrawnImage(event: Event) {
     const image = event.currentTarget as HTMLImageElement;
-    if (image.src === this.previewFiles.file?.objectUrl) {
+    if (image.src && image.src === this.imageSource) {
       this.imageDrawn = true;
       this.imageNaturalWidth = image.naturalWidth;
       void this.updateComplete.then(() => this.measureImage());
@@ -1600,200 +1508,30 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     );
   }
 
-  // Fetches the slot's file unless it is the one already drawn or arriving;
-  // a file whose first fetch failed is fetched again.
-  private showPreviewFile(slot: PreviewSlot, url: string) {
-    const shown = this.previewFiles[slot];
-    if (shown?.url === url && shown.phase !== PREVIEW_PHASE.FAILED) {
-      return;
-    }
-    this.releasePreviewFile(slot);
-    const preview: PreviewFile = {
-      slot,
-      url,
-      phase: PREVIEW_PHASE.READING,
-      fetching: null,
-      file: null,
-      version: null,
-      objectUrl: "",
-      recheckAfter: false,
-    };
-    this.previewFiles[slot] = preview;
-    this.fetchPreviewFile(preview);
+  private get imageSource() {
+    const picture = this.previewFiles.picture("file");
+    return picture?.status === "fetched" ? picture.url : "";
   }
 
-  private recheckPreviewFile(slot: PreviewSlot) {
-    const preview = this.previewFiles[slot];
-    if (preview) {
-      this.movePreviewFile(preview, { event: PREVIEW_EVENT.RECHECK });
-    }
-  }
-
-  private releasePreviewFiles(kept: readonly PreviewSlot[]) {
-    for (const slot of PREVIEW_SLOTS) {
-      if (!kept.includes(slot)) {
-        this.releasePreviewFile(slot);
-      }
-    }
-  }
-
-  private releasePreviewFile(slot: PreviewSlot) {
-    const preview = this.previewFiles[slot];
-    if (!preview) {
-      return;
-    }
-    delete this.previewFiles[slot];
-    if (slot === "file") {
-      this.imageSource = "";
-      this.documentFile = null;
-    }
-    preview.fetching?.abort();
-    if (preview.objectUrl) {
-      URL.revokeObjectURL(preview.objectUrl);
-    }
-  }
-
-  // The one place a preview file changes phase.
-  private movePreviewFile(preview: PreviewFile, move: PreviewMove) {
-    const previous = preview.phase;
-    const next = PREVIEW_EDGES[previous][move.event];
-    if (!next) {
-      return;
-    }
-    preview.phase = next;
-    switch (move.event) {
-      case PREVIEW_EVENT.RECHECK:
-        if (previous === PREVIEW_PHASE.SHOWN) {
-          this.fetchPreviewFile(preview);
-        } else {
-          preview.recheckAfter = true;
-        }
-        return;
-      case PREVIEW_EVENT.READ:
-        preview.fetching = null;
-        if (
-          previous === PREVIEW_PHASE.READING ||
-          move.answer.version === null ||
-          move.answer.version !== preview.version
-        ) {
-          this.keepPreviewCopy(preview, move.answer, {
-            newerCopy: previous === PREVIEW_PHASE.RECHECKING,
-          });
-        }
-        if (preview.recheckAfter) {
-          preview.recheckAfter = false;
-          this.movePreviewFile(preview, { event: PREVIEW_EVENT.RECHECK });
-        }
-        return;
-      case PREVIEW_EVENT.FAILED:
-        preview.fetching = null;
-        preview.recheckAfter = false;
-        if (previous !== PREVIEW_PHASE.READING) {
-          return;
-        }
-        // Visual shows the side it could not fetch as missing and keeps the
-        // other; a preview of one file has nothing else to show.
-        if (preview.slot === "file") {
-          this.showImageFailure();
-        } else {
-          this.drawVisualSides();
-        }
-        return;
-    }
-  }
-
-  // A document viewer is handed the first fetch itself, so it says the file
-  // is loading until it arrives and reports a failed fetch the way it reports
-  // a document it cannot open.
-  private fetchPreviewFile(preview: PreviewFile) {
-    const fetching = new AbortController();
-    preview.fetching = fetching;
-    const reading = fetchInChunks(preview.url, { signal: fetching.signal });
-    if (
-      preview.slot === "file" &&
-      preview.phase === PREVIEW_PHASE.READING &&
-      this.state.status === "document"
-    ) {
-      this.documentFile = {
-        file: reading.then(({ file }) => file),
-        newerCopy: false,
-      };
-    }
-    const current = () =>
-      this.previewFiles[preview.slot] === preview &&
-      preview.fetching === fetching;
-    reading.then(
-      (answer) => {
-        if (current()) {
-          this.movePreviewFile(preview, { event: PREVIEW_EVENT.READ, answer });
-        }
-      },
-      (error) => {
-        if (current() && error?.name !== "AbortError") {
-          this.movePreviewFile(preview, { event: PREVIEW_EVENT.FAILED });
-        }
-      },
-    );
-  }
-
-  private keepPreviewCopy(
-    preview: PreviewFile,
-    { file, version }: FetchedFile,
-    { newerCopy }: { newerCopy: boolean },
-  ) {
-    preview.file = file;
-    preview.version = version;
-    if (preview.objectUrl) {
-      URL.revokeObjectURL(preview.objectUrl);
-      preview.objectUrl = "";
-    }
-    if (preview.slot !== "file") {
+  private previewChanged(slot: PreviewSlot) {
+    if (slot !== "file") {
       this.drawVisualSides();
-    } else if (this.state.status === "image") {
-      this.drawPreviewImage();
-    } else if (newerCopy && this.state.status === "document") {
-      this.documentFile = { file, newerCopy: true };
+    } else if (this.previewFiles.picture("file")?.status === "failed") {
+      this.showImageFailure();
+    } else {
+      this.requestUpdate();
     }
   }
 
-  // A picture shown anew takes the copy already fetched.
-  private drawPreviewImage() {
-    const preview = this.previewFiles.file;
-    if (!preview?.file) {
-      return;
-    }
-    preview.objectUrl ||= URL.createObjectURL(preview.file);
-    this.imageSource = preview.objectUrl;
-  }
-
-  // Hands each side of the shown change to Visual as its file stands: on its
-  // way, fetched, or failed, with the way they are compared. A side the
-  // change does not have is absent.
   private drawVisualSides({ position }: { position?: PageAnchor | null } = {}) {
-    const state = this.state;
-    if (state.status !== "visual") {
+    if (this.state.status !== "visual") {
       return;
     }
-    const side = (slot: keyof VisualSides): VisualSide | null => {
-      if (!state.versions[slot]) {
-        return null;
-      }
-      const preview = this.previewFiles[slot];
-      if (preview?.phase === PREVIEW_PHASE.FAILED) {
-        return { status: "failed" };
-      }
-      if (!preview?.file) {
-        return { status: "loading" };
-      }
-      preview.objectUrl ||= URL.createObjectURL(preview.file);
-      return {
-        status: "fetched",
-        url: preview.objectUrl,
-        bytes: preview.file.size,
-      };
-    };
     this.visualDiffElement?.setComparison({
-      sides: { before: side("before"), after: side("after") },
+      sides: {
+        before: this.previewFiles.picture("before"),
+        after: this.previewFiles.picture("after"),
+      },
       mode: this.visualMode,
       position,
     });

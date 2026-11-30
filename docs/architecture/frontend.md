@@ -1907,14 +1907,15 @@ modification time, and answer a browser that already holds that version with
 `no-store`. A file read against a base adds the base commit and whether git
 tracks the file to its `ETag`, so a commit that leaves the file as it was
 still answers with the file's new line changes.
-Review's file viewer fetches the image or document it previews
-itself, once for the selected file, and draws it from that copy. It asks the
-server again only when Review reloads the preview because the file may have
-changed: the watch reports a change to it or recovers, or Review reads the
-scope's Git data again while the preview is on screen. An answer that names the
-same version, the `ETag`, leaves the drawn copy in place; another version is
-drawn instead. Visual asks again in the same way for its working tree side; a
-blob's version is its id, so a side read from git is never asked for again.
+The file viewer draws the selected image or document from the copy read by
+its private `file-viewer/preview-files.ts` module. The module holds one slot
+for a single preview or one for each side of an image comparison. Releasing a
+slot cancels its outstanding read and revokes any Blob URL it created.
+Review rechecks a preview when its watch reports a change to the file or
+recovers, or when Review reads the scope's Git data again while showing the
+preview. A successful read with the same `ETag` keeps the drawn copy. A
+changed or absent `ETag` replaces it. Visual rechecks its working tree side.
+A side read from git keeps the copy identified by its blob ID.
 
 Images and documents also answer one `Range: bytes=` range with 206 and
 `Content-Range`, reading only that part of the file, and a range that starts
@@ -2856,6 +2857,7 @@ frontend/
     |-- file-tree.ts
     |-- file-navigator.ts
     |-- file-viewer.ts
+    |-- file-viewer/preview-files.ts
     |-- git-compare-browser.ts
     |-- git-compare-tree.ts
     |-- markdown-preview.ts
