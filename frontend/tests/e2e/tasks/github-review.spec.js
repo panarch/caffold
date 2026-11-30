@@ -1437,13 +1437,19 @@ test("keeps Pull Request headers, actions, and Markdown inside the foldable Task
 test("retains the same Task GitHub DOM and refreshes lists when reactivated", { tag: "@server-steady" }, async ({ page }) => {
   const fixture = await installLinkedWorktreeGithubFixture(page);
 
-  await openLinkedWorktreePullRequests(page);
+  await page.goto(`/tasks/${THREAD_ID}`);
+  await expect(page.getByRole("button", { name: "Open Git and GitHub" })).toBeEnabled();
   const githubLayout = page.locator("caffold-task-github-layout");
+  await expect(githubLayout).toHaveCount(0);
+  await chooseLinkedWorktreeGithubList(page, "Pull Requests");
+  await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
   const pullsPage = page.locator("caffold-github-pulls-list-page");
   await expect(pullsPage).toContainText(
     "Reject unsupported table function arguments",
   );
   expect(fixture.counts.pulls).toBe(1);
+  await expect(page.locator("caffold-task-git-layout")).toHaveCount(0);
+  await expect(githubLayout).toHaveJSProperty("active", true);
   await githubLayout.evaluate((layout) => {
     layout.dataset.testIdentity = "retained";
   });
@@ -1452,7 +1458,7 @@ test("retains the same Task GitHub DOM and refreshes lists when reactivated", { 
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
   await expect(githubLayout).toBeHidden();
   await expect(githubLayout).toHaveAttribute("data-test-identity", "retained");
-  await page.waitForTimeout(150);
+  await expect(githubLayout).toHaveJSProperty("active", false);
   expect(fixture.counts.pulls).toBe(1);
 
   await chooseLinkedWorktreeGithubList(page, "Pull Requests");
@@ -2462,6 +2468,13 @@ test("folds the PR file tree into the drawer strip while a diff is open", { tag:
   await page.keyboard.press("Escape");
   await expect(tree).toBeHidden();
   await expect(strip).toBeFocused();
+
+  await strip.click();
+  await expect(tree).toBeVisible();
+  await tree.locator(`button[data-file-tree-path="${PULL_FILE_PATH}"]`).click();
+  await expect(tree).toBeHidden();
+  await expect(files.locator("caffold-diff-viewer")).toContainText("new Task-owned review");
+  await expect(strip).toBeFocused();
 });
 
 test("collapses the PR file tree from the corner toggle only while a diff is open", { tag: "@desktop" }, async ({
@@ -2665,6 +2678,54 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await expect(backToPulls).toBeInViewport();
   await activateActionHint(page, /Back to pull requests$/);
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
+});
+
+test("opens and reloads a Section PR file relative to its repository", { tag: "@server-changes" }, async ({ page }) => {
+  await installLinkedWorktreeGithubFixture(page);
+  const pulls = "/?section=fixture-section-1&surface=github&tool=pulls";
+  await page.goto(`${pulls}&number=1983&files=true`);
+  const files = page.locator("caffold-github-pull-files-page");
+  const file = files.getByRole("button", { name: "Show pull request diff for src/review.rs" });
+  await file.click();
+  await expect(page).toHaveURL(`${pulls}&file=src%2Freview.rs&number=1983&files=true`);
+  const diff = files.locator("caffold-diff-viewer");
+  await expect(diff).toContainText("new Task-owned review");
+
+  await page.reload();
+  await expect(diff).toContainText("new Task-owned review");
+
+  await page.goBack();
+  await expect(page).toHaveURL(`${pulls}&number=1983&files=true`);
+  await expect(file).toBeVisible();
+  await expect(diff).toBeHidden();
+});
+
+test("reopens Task GitHub Issues while its previous visit is still loading", { tag: "@server-changes" }, async ({ page }) => {
+  await installLinkedWorktreeGithubFixture(page);
+  const reads = [];
+  await page.route(/\/api\/github\/issues(?:\?|$)/, (route) => {
+    reads.push(route);
+  });
+  const issuesUrl = `/tasks/${THREAD_ID}/github/issues`;
+  await page.goto(issuesUrl);
+  await expect.poll(() => reads.length).toBe(1);
+
+  await page.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await expect(page.locator("caffold-task-review")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(issuesUrl);
+  await expect.poll(() => reads.length).toBe(2);
+  await reads[1].fulfill({ json: githubIssuesResponse("Issue from the return visit") });
+  const issues = page.locator("caffold-github-issues-list-page");
+  await expect(issues).toBeVisible();
+  await expect(issues).toContainText("Issue from the return visit");
+
+  await Promise.all([
+    page.waitForEvent("requestfinished", (request) => request === reads[0].request()),
+    reads[0].fulfill({ json: githubIssuesResponse("Issue from the previous visit") }),
+  ]);
+  await expect(issues).toContainText("Issue from the return visit");
+  await expect(issues).not.toContainText("Issue from the previous visit");
 });
 
 test("rejects an inactive GitHub list response before the cached child is reactivated", { tag: "@server-changes" }, async ({ page }) => {

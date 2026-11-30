@@ -547,6 +547,24 @@ test("keeps one compact file-navigation header on phone", { tag: "@phone" }, asy
   ).toBeLessThan(0.1);
 
   await captureReviewScreenshot(page, testInfo, "tasks-review-phone-file");
+
+  // Between the two breakpoints the file still has Back, while the Detail
+  // header already uses its wider leading inset.
+  await page.setViewportSize({ width: 540, height: 844 });
+  const insets = await backButtons.evaluate((button, header) => {
+    const viewerLeft = button.closest("header").getBoundingClientRect().left;
+    const drawnLeft = button.getBoundingClientRect().left +
+      Number.parseFloat(getComputedStyle(button, "::before").left);
+    const headerInsetRem = Number.parseFloat(
+      getComputedStyle(header).getPropertyValue("--task-detail-header-padding-inline"),
+    );
+    return {
+      back: drawnLeft - viewerLeft,
+      header: headerInsetRem * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+    };
+  }, await page.locator(".detail-layout-summary").elementHandle());
+  expect(insets.back).toBeCloseTo(insets.header, 1);
+
   await backButtons.click();
   await expect(taskReview).not.toHaveAttribute("data-file-selected", "");
 });

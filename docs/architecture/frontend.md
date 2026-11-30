@@ -156,6 +156,7 @@ caffold-app-shell
 |   |   |-- Global New Task
 |   |   |   `-- Directory field
 |   |   `-- Detail Layout
+|   |       |-- Shared header
 |   |       |-- Task subject
 |   |       |   |-- Conversation
 |   |       |   |-- Current plan
@@ -1115,14 +1116,21 @@ changing those parent-owned display choices.
 `caffold-detail-layout` owns:
 
 - the active Task or Section subject identity;
-- shared Summary actions and the subject-aware view switch;
-- the header terminal button and the terminal toggle, including the surface
-  each subject returns to;
+- the terminal toggle and the surface each subject returns to;
 - shared Integrated Review, Git, GitHub, and terminal child activation;
 - where the Task's conversation shows, as the Conversation screen or floating
   over a Task screen that shows a file, and the room it takes there;
 - translation between shared child intents and Task or Section routes;
 - a bounded Integrated Review cache keyed by subject identity.
+
+Detail passes the current subject, presented surface, and available tools to
+`caffold-detail-header`. The header places the Task or Section summary, selects
+the view switch's choices, and presents the repository menu and terminal
+button. It combines their keyboard actions. Detail handles the controls'
+intents against the active subject and its saved Review or terminal route.
+Detail's private `layout/routes.ts` converts Review, Git, and GitHub selections
+to the subject's address. When that address opens again, it restores the child
+route and resolves Git and GitHub file paths against the selected repository.
 
 For a selected Task, the Tasks page also passes the matching local
 Active-list row to this layout, with whether the Section listing it is a Git
@@ -1191,9 +1199,9 @@ the source ID and failure through the summary to the Task session.
 For keyboard navigation, each of these layout owners merges only the public
 scope of the child it currently presents. `caffold-tasks-page` composes Task
 Navigator with the visible New, Recovery, Task-store recovery, or Detail owner.
-The common Detail layout delegates Action and Scroll scopes to
-Conversation, Section New, Integrated Review, Git, GitHub, or the terminal
-without rebuilding child descriptors.
+The common Detail layout uses the same body selection for Action Hints,
+keyboard navigation contexts, and Scroll. Each mode combines the scopes it
+needs from the header, the presented body, and the floating conversation.
 
 One pending prompt per Task belongs to Detail, whether it originated in the
 Task Composer or was transferred from a New Task or GitHub creation surface.
@@ -1397,6 +1405,14 @@ resolves the current Section project root and returns the child placement. The
 browser accepts only a distinct child ID placed in that Section, then hands the
 created-Task answer to the existing `caffold:task-created` owner. It does not
 infer source ownership, status, cwd, or conversation lineage.
+
+Common Detail's private `layout/subject.ts` owns the selection. It distinguishes
+no selection, a pending Task, a Task with canonical detail, an absent Task,
+and a Section. Every Task snapshot carries the selected thread ID, including
+an empty or absent snapshot. A matching list entry can supply a pending
+Task's header. Only its own session can supply detail or confirm absence.
+Creation binds the new ID before handing its detail and first prompt to the
+Task screen, so opening its URL keeps the same selection.
 
 A Task deep route is prepared before canonical Task loading. Shared repository
 surfaces and the terminal are active only while the canonical Task snapshot is
@@ -2173,10 +2189,12 @@ as bottom padding, which puts the prompt and the special key row above the
 keyboard. The measurement counts nothing while the page is pinch-zoomed. Other
 screens keep the browser's default of panning to the focused input.
 
-The header button `caffold-task-detail-terminal` belongs to Detail, beside the
-shared Git and GitHub menu. It only reports a press; Detail decides whether that
-enters or leaves the terminal. On a Task it is unavailable until the canonical
-Task supplies its working directory.
+The header's `caffold-task-detail-terminal` button emits
+`caffold:task-detail-terminal-intent`. Detail's private
+`layout/terminal-navigation.ts` remembers each subject's return route and
+decides whether the next activation takes or resumes its shell. On a Task the
+button becomes available when the canonical Task supplies a writable working
+directory.
 
 The terminal declares no Scroll surface; its history scrolls inside xterm.js
 with Shift+PageUp and Shift+PageDown. Its Action Hint scope offers the
@@ -2194,9 +2212,11 @@ Connection and activation are separate concepts for shared Detail domain childre
   safe DOM-local state.
 - disconnection/destroy performs deactivation plus instance cleanup.
 
-Git and GitHub instances stay mounted in hidden shared sibling slots while the
-Detail layout is connected. A subject or repository-context change is a hard
-data-rebind boundary even though the outer surface may stay selected.
+Detail's private `layout/repository-surfaces.ts` mounts Git and GitHub in
+separate slots on first use. A screen can reuse its read while it stays active
+at the same address. Leaving the screen keeps its DOM until Detail disconnects,
+and returning starts a fresh read. Changing the subject, repository directory,
+or repository availability resets both mounted screens.
 
 Every async writer checks an owner generation, route identity, context identity,
 or nested request token. A late response cannot reactivate an inactive child,
@@ -2770,6 +2790,7 @@ frontend/
 |           `-- (detail)/
 |               |-- layout.ts
 |               |-- components/
+|               |   |-- header.ts
 |               |   |-- git-menu.ts
 |               |   `-- terminal-button.ts
 |               |-- terminal/

@@ -595,7 +595,8 @@ test("switching Tasks never publishes the previous Task's provider or access wit
     const published = [];
     host.addEventListener("caffold:task-subject-snapshot", ({ detail }) => {
       published.push({
-        threadId: detail.task?.threadId,
+        threadId: detail.threadId,
+        taskId: detail.task?.threadId,
         provider: detail.provider,
         access: detail.workspaceAccess?.mode,
       });
@@ -606,8 +607,9 @@ test("switching Tasks never publishes the previous Task's provider or access wit
   await emitTaskDetailBootstrap(page, second);
   await expect(page.getByRole("heading", { name: "Next Task" })).toBeVisible();
   const published = await snapshots.jsonValue();
-  expect(published.at(-1)).toEqual({ threadId: "other", provider: "claude", access: "readWrite" });
-  const waiting = published.filter(({ threadId }) => !threadId);
+  expect(published.at(-1)).toEqual({ threadId: "other", taskId: "other", provider: "claude", access: "readWrite" });
+  const waiting = published.filter(({ taskId }) => !taskId);
+  expect(new Set(waiting.map(({ threadId }) => threadId))).toEqual(new Set(["other"]));
   expect(waiting).not.toContainEqual(expect.objectContaining({ provider: "codex" }));
   expect(waiting).not.toContainEqual(expect.objectContaining({ access: "readOnly" }));
 });
@@ -1558,10 +1560,7 @@ test("preserves stable detail children through another task load failure", { tag
   await tasksPage.getByRole("button", { name: "Review", exact: true }).click();
   const review = tasksPage.locator("caffold-task-review");
   await expect(review).toBeVisible();
-  await review.evaluate((element) => {
-    element.dataset.stableChild = "review";
-    window.__stableTaskReview = element;
-  });
+  const retainedReview = await review.elementHandle();
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
   await tasksPage.locator("caffold-task-conversation").evaluate((element) => {
     element.dataset.stableChild = "conversation";
@@ -1594,17 +1593,7 @@ test("preserves stable detail children through another task load failure", { tag
   );
   await expect(conversation).toHaveCount(1);
   await expect.poll(() => retainedComposer.evaluate((element) => element.isConnected)).toBe(false);
-  await expect
-    .poll(() =>
-      tasksPage.locator("caffold-detail-layout").evaluate((detail) => {
-        return (
-          detail.reviewComponents?.get("task:thread-stable-a") ===
-            window.__stableTaskReview &&
-          !window.__stableTaskReview.isConnected
-        );
-      }),
-    )
-    .toBe(true);
+  await expect.poll(() => retainedReview.evaluate((element) => element.isConnected)).toBe(false);
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -1631,6 +1620,9 @@ test("preserves stable detail children through another task load failure", { tag
   await expect(
     tasksPage.locator('[data-stable-child="composer"]'),
   ).toHaveCount(1);
+  await tasksPage.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(review).toBeVisible();
+  expect(await review.evaluate((element, retained) => element === retained, retainedReview)).toBe(true);
 });
 test("keeps prompt, interrupt, and approval request errors with their owning controls", { tag: "@server-steady" }, async ({
   page,

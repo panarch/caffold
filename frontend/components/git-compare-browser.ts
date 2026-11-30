@@ -95,6 +95,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
         <caffold-git-compare-tree
           ${drawn(this.tree)}
           slot="list"
+          @caffold:open-compare-diff=${() => this.split.closeDrawer()}
         ></caffold-git-compare-tree>
         <caffold-review-file-viewer
           ${drawn(this.fileViewer)}

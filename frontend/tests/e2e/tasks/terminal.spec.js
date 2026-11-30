@@ -11,10 +11,12 @@ import {
   taskDetailFixture,
 } from "../support/task-api-fixture.js";
 import {
+  activeListTask,
   activeTaskProjection,
   captureReviewScreenshot,
   emitTaskDetailBootstrap,
 } from "../support/task-fixtures.js";
+import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
 
 // These tests use the backend's real terminals: a shell on a PTY and its
@@ -337,6 +339,36 @@ test("a Section's terminal starts in the Section's directory", { tag: "@server-s
   await page.keyboard.press("Enter");
 
   await expect(terminalRows(page)).toContainText("in-src-planner");
+});
+
+test("a Section's shell exits back to the same file and viewer in Review", { tag: "@server-steady" }, async ({ page }) => {
+  const sectionId = terminalTaskId("section-review");
+  const section = {
+    id: sectionId,
+    name: "src",
+    repository: true,
+    tasks: [activeListTask(terminalDetail(sectionId).task)],
+  };
+  await installTaskApiFixture(page);
+  await installTaskReviewFixture(page);
+  await page.route("**/api/tasks", (route) =>
+    route.fulfill({ json: { sections: [section], unsectioned: [] } })
+  );
+  test.info().annotations.push({ type: "terminal", description: `section=${sectionId}` });
+  const fileUrl = `/?section=${sectionId}&surface=review&nav=files&view=source&file=alpha.rs`;
+  await page.goto(fileUrl);
+  const source = page.locator("caffold-task-review caffold-code-viewer");
+  await expect(source).toContainText("pub const ALPHA");
+
+  await terminalButton(page).click();
+  await expect(page).toHaveURL(`/?section=${sectionId}&surface=terminal`);
+  await expectPrompt(page);
+  await page.keyboard.type("exit");
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(fileUrl);
+  await expect(source).toBeVisible();
+  await expect(source).toContainText("pub const ALPHA");
 });
 
 test("a lost terminal connection shows the recovery notice, and Retry reattaches", { tag: "@server-changes" }, async ({
@@ -734,9 +766,11 @@ test("from Working Tree the terminal keeps the header in place and brings no Tas
     socket.onMessage(() => {});
     socket.send(JSON.stringify({ type: "attached" }));
   });
-  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+  const fileUrl = `/tasks/${taskScenario.threadId}/review?file=planner.rs`;
+  await expect(page).toHaveURL(fileUrl);
   const navigator = page.locator(".task-workspace-master-pane");
   const toggle = page.locator(".task-workspace-side-pane-toggle");
   const heading = page.locator(".task-detail-heading").filter({ visible: true });
@@ -755,8 +789,9 @@ test("from Working Tree the terminal keeps the header in place and brings no Tas
   await captureReviewScreenshot(page, testInfo, "terminal-from-working-tree");
 
   await terminalButton(page).click();
+  await expect(page).toHaveURL(fileUrl);
   await expect(page.locator("caffold-terminal-page")).toBeHidden();
-  await expect(taskReview).toBeVisible();
+  await expect(taskReview.locator("caffold-diff-viewer")).toContainText("new planner behavior");
   await expect(toggle).toBeEnabled();
 });
 

@@ -72,6 +72,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
         <caffold-github-pull-files-tree
           ${drawn(this.filesList)}
           slot="list"
+          @caffold:open-github-pull-file=${() => this.split.closeDrawer()}
         ></caffold-github-pull-files-tree>
         <caffold-review-file-viewer
           ${drawn(this.viewer)}

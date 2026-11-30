@@ -1081,6 +1081,36 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/tasks/(detail)/layout.js"
         )))),
+        "pages/(task-workspace)/tasks/(detail)/layout/repository-surfaces.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/repository-surfaces.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/layout/review-cache.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/review-cache.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/layout/routes.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/routes.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/layout/subject.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/subject.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/layout/terminal-navigation.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/terminal-navigation.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/task-detail-intent-event.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -1497,6 +1527,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/tasks/(detail)/components/git-menu.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/header.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/header.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/header.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/header.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/components/terminal-button.css.js" => {
@@ -3006,6 +3048,7 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",
             "pages/(task-workspace)/tasks/(detail)/components/git-menu.css",
+            "pages/(task-workspace)/tasks/(detail)/components/header.css",
             "pages/(task-workspace)/layout.css",
             "pages/(task-workspace)/notes/components/document.css",
             "pages/(task-workspace)/notes/components/info.css",
@@ -3847,6 +3890,30 @@ mod tests {
                 b"caffold-detail-layout".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/(detail)/layout/repository-surfaces.js",
+                b"RepositorySurfaces".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/layout/review-cache.js",
+                b"ReviewCache".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/layout/routes.js",
+                b"routeFromRepository".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/layout/subject.js",
+                b"DetailSubject".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/layout/terminal-navigation.js",
+                b"TerminalNavigation".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/components/header.js",
+                b"caffold-detail-header".as_slice(),
+            ),
+            (
                 "components/segmented-control.js",
                 b"caffold-segmented-control".as_slice(),
             ),
@@ -3989,6 +4056,12 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/task-store-recovery.js",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.css",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/layout/repository-surfaces.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/layout/routes.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/layout/subject.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/layout/terminal-navigation.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/components/header.css.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/components/header.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js",

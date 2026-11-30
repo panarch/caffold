@@ -302,38 +302,46 @@ test("passes only the selected managed Task to Detail and clears it off-route", 
   ]);
 });
 
-test("restores managed identity before reopening Detail after a store takeover", () => {
+test("reopens the selected route after a store takeover through ordinary route preparation", () => {
   const calls = [];
-  let takeoverChecks = 0;
-  const detail = {
-    setTaskStoreStatusSnapshot() {},
-    open() {
-      calls.push("open");
-    },
-  };
+  const route = { kind: "tasks", threadId: "thread-a" };
   const owner = {
-    taskStoreStatusSnapshot: {},
     view: "detail",
-    selectedThreadId: "thread-a",
-    currentRoute: { kind: "tasks", threadId: "thread-a" },
+    currentRoute: route,
+    taskStoreStatusSnapshot: { blocked: true },
     performUpdate() {},
-    taskStoreRecoveryVisible() {
-      takeoverChecks += 1;
-      return takeoverChecks === 1;
-    },
-    taskNew: { value: undefined },
-    taskDetail: () => detail,
+    taskStoreRecoveryVisible() { return this.taskStoreStatusSnapshot.blocked; },
+    taskNew: { value: null },
+    taskDetail: () => null,
     taskNavigator: () => null,
-    taskStoreRecovery: { value: undefined },
-    syncSelectedManagedTask() {
-      calls.push("managed");
-    },
+    taskStoreRecovery: { value: null },
+    openRoute(route, options) { calls.push([route, options]); },
     draw() {},
   };
 
-  tasksPage.setTaskStoreStatusSnapshot.call(owner, {});
+  tasksPage.setTaskStoreStatusSnapshot.call(owner, { blocked: false });
+  assert.deepEqual(calls, [[route, { preserveLoadedTask: true }]]);
+});
 
-  assert.deepEqual(calls, ["managed", "open"]);
+test("a late navigator read for a Section cannot bind over the next route", async () => {
+  const navigatorReady = Promise.withResolvers();
+  const calls = [];
+  const owner = {
+    prepareRoute(route) { this.currentRoute = { ...route }; return {}; },
+    taskNew: { value: null },
+    taskNavigator: () => ({
+      activate: () => navigatorReady.promise,
+      sectionFor() { calls.push("read old Section"); },
+    }),
+    taskDetail: () => ({ openSection() { calls.push("open old Section"); } }),
+    requestRoute() { calls.push("correct route"); },
+    taskStoreRecoveryVisible: () => false,
+  };
+  const opening = tasksPage.openRoute.call(owner, { kind: "tasks", sectionId: "old" });
+  owner.prepareRoute({ kind: "tasks", threadId: "next" });
+  navigatorReady.resolve();
+  assert.equal(await opening, null);
+  assert.deepEqual(calls, []);
 });
 
 test("the terminal toggle and its input belong to an open Task or Section", () => {

@@ -95,6 +95,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         <caffold-commit-changes-tree
           ${drawn(this.filesList)}
           slot="list"
+          @caffold:open-commit-diff=${() => this.split.closeDrawer()}
         ></caffold-commit-changes-tree>
         <caffold-review-file-viewer
           ${drawn(this.viewer)}

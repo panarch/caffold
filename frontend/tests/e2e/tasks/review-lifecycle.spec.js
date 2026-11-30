@@ -1,11 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
+import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
+import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import {
   openCompletedTaskForReview,
   selectTaskReviewScope,
 } from "../support/task-review-test.js";
 import {
+  activeTaskProjection,
   activeWatchSubscriptionId,
+  emitTaskDetailBootstrap,
   isWatchSubscriptionClosed,
   scrollTop,
 } from "../support/task-fixtures.js";
@@ -67,6 +72,97 @@ test("preserves conversation and thread-local Review state while lifecycles deac
 
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await expect(review).toHaveAttribute("data-persist-probe", "kept");
+});
+
+test("restores separate file selections for a Task and Section with the same ID and directory", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskReviewFixture(page);
+  const id = "fixture-section-1";
+  const task = await installTaskLoopFixture(page, { threadId: id });
+  await task.seedCompletedTask();
+  await page.goto(`/tasks/${id}`);
+  const detail = page.locator("caffold-detail-layout");
+  const review = detail.locator("caffold-task-review");
+  const working = detail.getByRole("button", { name: "Working Tree", exact: true });
+  const section = page.locator(`.section-open[data-section-id="${id}"]`);
+
+  await working.click();
+  await review.getByRole("button", { name: "Modified. Show diff for planner.rs", exact: true }).click();
+  await expect(review.locator("caffold-diff-viewer")).toContainText("new planner behavior");
+
+  await detail.getByRole("button", { name: "Conversation", exact: true }).click();
+  await section.click();
+  await expect(page).toHaveURL(`/?section=${id}`);
+  await working.click();
+  await expect(page).toHaveURL(`/?section=${id}&surface=review`);
+  await review.getByRole("button", { name: "Files", exact: true }).click();
+  const alpha = review.locator('caffold-file-navigator button[data-file-tree-path="src/alpha.rs"]');
+  await alpha.click();
+  await review.getByRole("button", { name: "Source", exact: true }).click();
+  const sectionFileUrl = `/?section=${id}&surface=review&nav=files&view=source&file=alpha.rs`;
+  const source = review.locator("caffold-code-viewer");
+  await expect(page).toHaveURL(sectionFileUrl);
+  await expect(alpha).toHaveAttribute("aria-current", "true");
+  await expect(source).toContainText("pub const ALPHA");
+
+  await detail.getByRole("group", { name: "Section view" }).getByRole("button", { name: "New Task" }).click();
+  await page.locator(`.task-row[data-thread-id="${id}"]`).click();
+  await expect(page).toHaveURL(`/tasks/${id}`);
+  await working.click();
+  await expect(page).toHaveURL(`/tasks/${id}/review?file=planner.rs`);
+  await expect(review.locator("caffold-diff-viewer")).toContainText("new planner behavior");
+
+  await detail.getByRole("button", { name: "Conversation", exact: true }).click();
+  await section.click();
+  await expect(page).toHaveURL(`/?section=${id}`);
+  await working.click();
+  await expect(page).toHaveURL(sectionFileUrl);
+  await expect(alpha).toHaveAttribute("aria-current", "true");
+  await expect(source).toContainText("pub const ALPHA");
+});
+
+test("reopening a Review keeps it when the seventh subject displaces the least recently visited one", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  const details = Array.from({ length: 7 }, (_, index) => {
+    const detail = taskDetailFixture();
+    const id = `review-cache-${index + 1}`;
+    detail.threadId = id;
+    detail.task = { ...detail.task, id, threadId: id, title: id };
+    return detail;
+  });
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection(details.map((detail) => detail.task)) }),
+  );
+  await page.route(/\/api\/tasks\/review-cache-\d+$/, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    return route.fulfill({ json: details.find((detail) => detail.threadId === id) });
+  });
+  await page.goto(`/tasks/${details[0].threadId}`);
+  await emitTaskDetailBootstrap(page, details[0]);
+  const detail = page.locator("caffold-detail-layout");
+  const reviewButton = detail.getByRole("button", { name: "Review", exact: true });
+  const review = detail.locator("caffold-task-review");
+  await reviewButton.click();
+  const first = await review.elementHandle();
+
+  async function openReview(taskDetail) {
+    await detail.getByRole("button", { name: "Conversation", exact: true }).click();
+    await page.locator(`.task-row[data-thread-id="${taskDetail.threadId}"]`).click();
+    await emitTaskDetailBootstrap(page, taskDetail);
+    await reviewButton.click();
+  }
+  await openReview(details[1]);
+  const second = await review.elementHandle();
+  for (const taskDetail of details.slice(2, 6)) {
+    await openReview(taskDetail);
+  }
+
+  await openReview(details[0]);
+  expect(await review.evaluate((current, previous) => current === previous, first)).toBe(true);
+  await openReview(details[6]);
+  await openReview(details[0]);
+  expect(await review.evaluate((current, previous) => current === previous, first)).toBe(true);
+  await openReview(details[1]);
+  expect(await review.evaluate((current, previous) => current === previous, second)).toBe(false);
 });
 
 test("reopens the selected Review scope at its last semantic route", { tag: "@all-viewports" }, async ({
@@ -376,7 +472,7 @@ test("keeps both Review navigator scroll positions during unrelated live updates
 test("rejects a late file navigator response while Review is inactive", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const { taskScenario, tasksPage } = await openCompletedTaskForReview(page);
+  const { taskReview, tasksPage } = await openCompletedTaskForReview(page);
   let releaseDirectory;
   let directoryRequested;
   const requested = new Promise((resolve) => {
@@ -385,36 +481,34 @@ test("rejects a late file navigator response while Review is inactive", { tag: "
   const release = new Promise((resolve) => {
     releaseDirectory = resolve;
   });
-  const firstResponse = Promise.withResolvers();
   let directoryRequests = 0;
   await page.route(/\/api\/list(?:\?|$)/, async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("path") !== "src") {
       return route.continue();
     }
-    const requestNumber = ++directoryRequests;
+    directoryRequests += 1;
     directoryRequested();
     await release;
     const response = await route.fetch();
     await route.fulfill({ response });
-    if (requestNumber === 1) firstResponse.resolve();
   });
 
   try {
     await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
     await requested;
+    const navigator = await taskReview.locator("caffold-file-navigator").elementHandle();
     await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
+    await expect(taskReview).toHaveCount(0);
+    const lateResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/list" && url.searchParams.get("path") === "src";
+    });
     releaseDirectory();
-    await firstResponse.promise;
-
-    await expect
-      .poll(() =>
-        tasksPage.locator("caffold-detail-layout").evaluate((detail, threadId) => {
-          const review = detail.reviewComponents.get(`task:${threadId}`);
-          return review.fileNavigator.loadedDirectoryPath;
-        }, taskScenario.threadId),
-      )
-      .toBe(null);
+    const response = await lateResponse;
+    expect(response.ok()).toBe(true);
+    expect((await response.json()).path).toBe("src");
+    expect(await navigator.evaluate((element) => element.hasLoadedDirectory("src"))).toBe(false);
 
     await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
     await expect

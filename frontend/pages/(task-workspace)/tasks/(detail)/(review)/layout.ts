@@ -96,8 +96,6 @@ import {
 
 import styles from "./layout.css.js";
 
-export { isReviewViewer } from "./representations.js";
-
 export interface TaskReviewRouteIntentDetail {
   route: ParsedRoute;
 }
