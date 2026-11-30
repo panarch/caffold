@@ -211,8 +211,6 @@ test("deactivation closes the shared header and active surfaces", () => {
     reviews: { deactivate: () => calls.push("review") },
     gitLayout: () => ({ deactivate: () => calls.push("git") }),
     githubLayout: () => ({ deactivate: () => calls.push("github") }),
-    sectionActivationKey: "section",
-    domainActivationPromise: Promise.resolve(),
   };
 
   detailLayout.deactivateSharedChildren.call(owner);
@@ -224,8 +222,6 @@ test("deactivation closes the shared header and active surfaces", () => {
     "git",
     "github",
   ]);
-  assert.equal(owner.sectionActivationKey, "");
-  assert.equal(owner.domainActivationPromise, null);
 });
 
 test("delegates Scroll to the presented layout across Task and Section routes", () => {

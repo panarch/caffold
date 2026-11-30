@@ -2674,6 +2674,34 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
 });
 
+test("reopens Task GitHub Issues while its previous visit is still loading", { tag: "@server-changes" }, async ({ page }) => {
+  await installLinkedWorktreeGithubFixture(page);
+  const reads = [];
+  await page.route(/\/api\/github\/issues(?:\?|$)/, (route) => {
+    reads.push(route);
+  });
+  const issuesUrl = `/tasks/${THREAD_ID}/github/issues`;
+  await page.goto(issuesUrl);
+  await expect.poll(() => reads.length).toBe(1);
+
+  await page.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await expect(page.locator("caffold-task-review")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(issuesUrl);
+  await expect.poll(() => reads.length).toBe(2);
+  await reads[1].fulfill({ json: githubIssuesResponse("Issue from the return visit") });
+  const issues = page.locator("caffold-github-issues-list-page");
+  await expect(issues).toBeVisible();
+  await expect(issues).toContainText("Issue from the return visit");
+
+  await Promise.all([
+    page.waitForEvent("requestfinished", (request) => request === reads[0].request()),
+    reads[0].fulfill({ json: githubIssuesResponse("Issue from the previous visit") }),
+  ]);
+  await expect(issues).toContainText("Issue from the return visit");
+  await expect(issues).not.toContainText("Issue from the previous visit");
+});
+
 test("rejects an inactive GitHub list response before the cached child is reactivated", { tag: "@server-changes" }, async ({ page }) => {
   await installLinkedWorktreeGithubFixture(page);
   await page.unroute(/\/api\/github\/pulls(?:\?|$)/);

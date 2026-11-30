@@ -1168,16 +1168,70 @@ test("reloads Section-scoped Log from the Section repository context", { tag: "@
   expect(counts.log).toBe(1);
 });
 
-test("keeps the loaded Git route stable across unrelated Task stream updates", { tag: "@server-changes" }, async ({
+test("reopens the Section Git log while its previous visit is still loading", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskGitFixture(page);
+  const reads = [];
+  await page.route(/\/api\/git\/log(?:\?|$)/, (route) => {
+    reads.push(route);
+  });
+  const logUrl = "/?section=fixture-section-1&surface=git&tool=log";
+  await page.goto(logUrl);
+  await expect.poll(() => reads.length).toBe(1);
+
+  await page.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await expect(page).toHaveURL("/?section=fixture-section-1&surface=review");
+  await page.goBack();
+  await expect(page).toHaveURL(logUrl);
+  await expect.poll(() => reads.length).toBe(2);
+  await reads[1].fallback();
+  const log = page.locator("caffold-git-log-list-page");
+  await expect(log).toBeVisible();
+  await expect(log).toContainText(COMMIT.subject);
+
+  await Promise.all([
+    page.waitForEvent("requestfinished", (request) => request === reads[0].request()),
+    reads[0].fulfill({
+      json: singleCommitLog(ROOT_PATH, "Commit from the previous visit"),
+    }),
+  ]);
+  await expect(log).toContainText(COMMIT.subject);
+  await expect(log).not.toContainText("Commit from the previous visit");
+});
+
+test("reads the new Section repository when the Git log address stays the same", { tag: "@server-changes" }, async ({ page }) => {
+  const tasks = [taskRecord()];
+  await installTaskGitFixture(page, tasks);
+  const logUrl = "/?section=fixture-section-1&surface=git&tool=log";
+  await page.goto(logUrl);
+  const log = page.locator("caffold-git-log-list-page");
+  await expect(log).toContainText(COMMIT.subject);
+
+  tasks[0] = taskRecord(THREAD_ID, { rootPath: "other" });
+  await page.route(/\/api\/git\/log(?:\?|$)/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    return route.fulfill({ json: singleCommitLog(path, `Latest commit in ${path}`) });
+  });
+  await page.locator("caffold-active-task-list").evaluate((list) => list.loadTasks({ force: true }));
+  await expect(page).toHaveURL(logUrl);
+  await expect(log).toContainText("Latest commit in other");
+  await expect(log).not.toContainText(COMMIT.subject);
+});
+
+test("reuses the Git log across Task stream updates during and after loading", { tag: "@server-changes" }, async ({
   page,
 }) => {
   const counts = await installTaskGitFixture(page);
+  const firstLog = Promise.withResolvers();
+  await page.route(/\/api\/git\/log(?:\?|$)/, (route) => firstLog.resolve(route), { times: 1 });
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
+  const pending = await firstLog.promise;
+  await emitGitTaskEvent(page, 2);
+  await pending.fallback();
   const logPage = page.locator("caffold-git-log-list-page");
   await expect(logPage).toContainText(COMMIT.subject);
   expect(counts.log).toBe(1);
 
-  await emitGitTaskEvent(page, 2);
+  await emitGitTaskEvent(page, 3);
 
   await expect(logPage).toContainText(COMMIT.subject);
   await expect(logPage).not.toContainText("Loading log...");
@@ -1938,6 +1992,19 @@ test("stops an older Compare activation before it opens a file after a Log route
     "log",
   );
 });
+
+function singleCommitLog(rootPath, subject) {
+  return {
+    repository: { rootPath, branch: "feature/review", dirty: false },
+    commits: [{ ...COMMIT, subject }],
+    page: 1,
+    perPage: 50,
+    totalCommits: 1,
+    totalPages: 1,
+    hasPrevious: false,
+    hasNext: false,
+  };
+}
 
 async function emitGitTaskEvent(page, revision) {
   await page.evaluate(({ threadId, revision }) => {

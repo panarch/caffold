@@ -11,6 +11,7 @@ import {
   type ParsedRoute,
   routeDomain,
   routeMode,
+  routeUrl,
   type SectionDetailRoute,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
@@ -148,9 +149,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private managedTaskRepository = false;
   private managedTaskPinned = false;
   private serverPaths: ServerPaths = {};
-  private sectionActivationKey = "";
   private sharedDomainContextKey = "";
-  private domainActivationPromise: Promise<unknown> | null = null;
+  private lastRepositoryRouteUrl = "";
   private transportAvailable = true;
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
   private liveUpdates: WorkspaceLiveUpdates | null = null;
@@ -872,7 +872,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
   }
 
-  private async activateSharedSurface() {
+  private activateSharedSurface() {
     const surface = this.presentedSurface();
     if (surface !== "review") {
       this.reviews.deactivate();
@@ -909,38 +909,33 @@ export class CaffoldDetailLayout extends CaffoldElement {
       });
       return review;
     }
-    if (surface !== "git" && surface !== "github") {
-      this.sectionActivationKey = "";
-      this.domainActivationPromise = null;
-      return null;
+    if (surface === "git" || surface === "github") {
+      return this.activateRepositorySurface(surface);
     }
+    return null;
+  }
+
+  private activateRepositorySurface(surface: "git" | "github") {
     const child =
       surface === "git" ? this.ensureGitLayout() : this.ensureGithubLayout();
     const route = this.domainContextRoute();
-    const identity = this.subjectIdentity();
     const rootPath = this.repositoryRootPath();
-    if (!identity.id || !this.hasRepository() || !rootPath) {
+    if (!this.subjectIdentity().id || !this.hasRepository() || !rootPath) {
       child.deactivate();
       child.reset();
       child.prepareRoute(route);
       return child;
     }
-    const key = JSON.stringify([
-      identity.kind,
-      identity.id,
-      surface,
-      route,
-      rootPath,
-    ]);
-    if (key === this.sectionActivationKey && child.active) {
+    const url = routeUrl(
+      this.subjectKind === "section" ? this.sectionRoute : route,
+    );
+    // Leaving the screen or changing repository context deactivates the child.
+    // Only a child still on screen can reuse its read for the same address.
+    if (child.active && this.lastRepositoryRouteUrl === url) {
       return child;
     }
-    if (key === this.sectionActivationKey && this.domainActivationPromise) {
-      return await this.domainActivationPromise;
-    }
-    this.sectionActivationKey = key;
-    child.prepareRoute(route);
-    const activation = child.activate(route, {
+    this.lastRepositoryRouteUrl = url;
+    return child.activate(route, {
       context: {
         path: rootPath,
         repository: this.repositorySnapshot(),
@@ -953,14 +948,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
         resolvePath: (path: string) => joinLogicalPath(rootPath, path),
       },
     });
-    this.domainActivationPromise = activation;
-    try {
-      return await activation;
-    } finally {
-      if (this.domainActivationPromise === activation) {
-        this.domainActivationPromise = null;
-      }
-    }
   }
 
   // The terminal screen may give the header's height to the terminal. Tasks
@@ -1046,8 +1033,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.githubLayout()?.reset();
     this.header.value?.closeRepositoryMenu();
     this.sharedDomainContextKey = key;
-    this.sectionActivationKey = "";
-    this.domainActivationPromise = null;
     return true;
   }
 
@@ -1120,8 +1105,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.reviews.deactivate();
     this.gitLayout()?.deactivate();
     this.githubLayout()?.deactivate();
-    this.sectionActivationKey = "";
-    this.domainActivationPromise = null;
   }
 
   private taskTransportChange(
