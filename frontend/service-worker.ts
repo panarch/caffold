@@ -272,6 +272,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout/review-cache.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/layout/terminal-navigation.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/task-detail-intent-event.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/task-detail-transport-change-event.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(section)/layout.css.js",

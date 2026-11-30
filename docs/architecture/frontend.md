@@ -2176,9 +2176,11 @@ keyboard. The measurement counts nothing while the page is pinch-zoomed. Other
 screens keep the browser's default of panning to the focused input.
 
 The header's `caffold-task-detail-terminal` button emits
-`caffold:task-detail-terminal-intent`. Detail handles the press to enter or
-leave the terminal. On a Task the button becomes available when the canonical
-Task supplies a writable working directory.
+`caffold:task-detail-terminal-intent`. Detail's private
+`layout/terminal-navigation.ts` remembers each subject's return route and
+decides whether the next activation takes or resumes its shell. On a Task the
+button becomes available when the canonical Task supplies a writable working
+directory.
 
 The terminal declares no Scroll surface; its history scrolls inside xterm.js
 with Shift+PageUp and Shift+PageDown. Its Action Hint scope offers the

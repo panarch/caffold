@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { TerminalNavigation } from "./layout/terminal-navigation.js";
 
 import {
   installCustomElementUnitRegistry,
@@ -341,6 +342,7 @@ function taskOwner(state) {
   return Object.create(detailLayout, Object.getOwnPropertyDescriptors({
     subjectKind: "task",
     streamState: "ready",
+    terminalNavigation: new TerminalNavigation(),
     selectedTaskContextPath: () => "",
     ...state,
   }));
@@ -520,112 +522,76 @@ test("tells the floating conversation whether Task Detail's record has the Task 
   );
 });
 
-test("the terminal toggle enters from any screen and returns to where it was", () => {
+test("the header toggle requests the Task terminal and the page returns Detail to its Review", () => {
   const requested = [];
   const activations = [];
-  let surface = "review";
-  const reviewRoute = {
-    kind: "tasks",
-    threadId: "thread-a",
-    review: true,
-    reviewScope: "branch",
-  };
-  const owner = terminalOwner({
-    subjectKind: "task",
+  const reviewRoute = { kind: "tasks", threadId: "thread-a", review: true, path: "planner.rs" };
+  const page = { activate: (options) => activations.push(options) };
+  const owner = taskOwner({
+    hidden: false,
+    performUpdate() {},
     taskRoute: reviewRoute,
     taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
-    activeSurface: () => surface,
-    terminalPage: { value: { activate: (options) => activations.push(options) } },
-    requestSubjectRoute: (route) => requested.push(route),
+    floatingConversation: { value: null },
+    taskDetail: { value: null },
+    terminalPage: { value: page },
+    dispatchEvent: (event) => requested.push(event.detail.route),
   });
 
-  assert.equal(detailLayout.toggleTerminal.call(owner), true);
-  assert.deepEqual(requested.at(-1), {
-    kind: "tasks",
-    threadId: "thread-a",
-    terminal: true,
-  });
-  assert.equal(owner.pendingTerminalTake, "task:thread-a");
+  assert.equal(owner.toggleTerminal(), true);
+  assert.deepEqual(requested, [{ kind: "tasks", threadId: "thread-a", terminal: true }]);
+  owner.prepare("thread-a", { route: requested[0] });
+  owner.activateTerminal();
+  assert.deepEqual(activations, [{
+    subject: { kind: "task", id: "thread-a" }, cwd: "projects/app", mode: "take",
+  }]);
 
-  // The terminal screen returns without asking for the terminal, whatever its
-  // connection shows.
-  surface = "terminal";
-  assert.equal(detailLayout.toggleTerminal.call(owner), true);
+  owner.terminalLeave({ target: page, stopPropagation() {} });
   assert.deepEqual(requested.at(-1), reviewRoute);
-  assert.deepEqual(activations, []);
-
-  // Entered directly by a link, it returns to the Task's conversation.
-  assert.equal(detailLayout.toggleTerminal.call(owner), true);
-  assert.deepEqual(requested.at(-1), { kind: "tasks", threadId: "thread-a" });
-
-  owner.taskSnapshot = { task: { threadId: "thread-a", cwdPath: "" } };
-  assert.equal(detailLayout.toggleTerminal.call(owner), false);
+  owner.prepare("thread-a", { route: reviewRoute });
+  owner.terminalLeave({ target: page, stopPropagation() {} });
+  assert.equal(requested.length, 2);
 });
 
-test("a terminal that ended takes Detail back to where it was, only from its screen", () => {
+test("leaving Detail before the terminal opens lets a later visit resume it", () => {
   const requested = [];
-  let surface = "terminal";
-  const owner = terminalOwner({
-    subjectKind: "task",
-    taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
-    activeSurface: () => surface,
-    requestSubjectRoute: (route) => requested.push(route),
-  });
-  const reviewRoute = { kind: "tasks", threadId: "thread-a", review: true };
-  owner.terminalReturnRoutes.set("task:thread-a", reviewRoute);
-
-  detailLayout.leaveTerminal.call(owner);
-  detailLayout.leaveTerminal.call(owner);
-  surface = "review";
-  detailLayout.leaveTerminal.call(owner);
-
-  assert.deepEqual(requested, [
-    reviewRoute,
-    { kind: "tasks", threadId: "thread-a" },
-  ]);
-});
-
-test("a Section's terminal toggle returns to its New Task screen", () => {
-  const requested = [];
-  let surface = "new";
-  const owner = terminalOwner({
-    subjectKind: "section",
-    section: { id: "section-1", name: "notes" },
-    sectionRoute: { sectionId: "section-1", sectionSurface: "new" },
-    activeSurface: () => surface,
-    requestSubjectRoute: (route) => requested.push(route),
-  });
-
-  detailLayout.toggleTerminal.call(owner);
-  surface = "terminal";
-  owner.terminalReturnRoutes.clear();
-  detailLayout.toggleTerminal.call(owner);
-
-  assert.deepEqual(requested, [
-    { sectionId: "section-1", sectionSurface: "terminal" },
-    { sectionId: "section-1" },
-  ]);
-});
-
-test("the terminal opens with take only right after the toggle asked for it", () => {
   const activations = [];
-  const owner = terminalOwner({
-    subjectKind: "task",
+  const owner = taskOwner({
+    hidden: false,
+    hasUpdated: true,
+    performUpdate() {},
+    taskRoute: { kind: "tasks", threadId: "thread-a" },
     taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
-    terminalPage: { value: { activate: (options) => activations.push(options.mode) } },
+    taskDetail: { value: null },
+    floatingConversation: { value: null },
+    terminalPage: { value: { activate: ({ mode }) => activations.push(mode), deactivate() {} } },
+    deactivateSharedChildren() {},
+    dispatchEvent: (event) => requested.push(event.detail.route),
   });
 
-  owner.pendingTerminalTake = "task:thread-a";
-  detailLayout.activateTerminal.call(owner);
-  detailLayout.activateTerminal.call(owner);
-  owner.pendingTerminalTake = "task:thread-a";
-  detailLayout.keepTerminalTakeFor.call(owner, "task:thread-a");
-  detailLayout.activateTerminal.call(owner);
-  owner.pendingTerminalTake = "task:thread-a";
-  detailLayout.keepTerminalTakeFor.call(owner, "");
-  detailLayout.activateTerminal.call(owner);
+  owner.toggleTerminal();
+  owner.deactivate();
+  owner.prepare("thread-a", { route: requested[0] });
+  owner.activateTerminal();
+  assert.deepEqual(activations, ["resume"]);
+});
 
-  assert.deepEqual(activations, ["take", "resume", "take", "resume"]);
+test("a hidden Detail or a Task without a writable directory cannot open its terminal", () => {
+  const requested = [];
+  const owner = taskOwner({
+    hidden: true,
+    performUpdate() {},
+    taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
+    dispatchEvent: (event) => requested.push(event.detail.route),
+  });
+
+  assert.equal(owner.toggleTerminal(), false);
+  owner.hidden = false;
+  owner.taskSnapshot.workspaceAccess = { mode: "readOnly" };
+  assert.equal(owner.toggleTerminal(), false);
+  owner.taskSnapshot = { task: { threadId: "thread-a", cwdPath: "" } };
+  assert.equal(owner.toggleTerminal(), false);
+  assert.deepEqual(requested, []);
 });
 
 test("a lost terminal socket reports the Detail transport as unavailable", () => {
@@ -653,18 +619,3 @@ test("a lost terminal socket reports the Detail transport as unavailable", () =>
   surface = "new";
   assert.equal(streamState(), "inactive");
 });
-
-function terminalOwner(fields) {
-  const owner = {
-    hidden: false,
-    terminalReturnRoutes: new Map(),
-    pendingTerminalTake: "",
-    performUpdate() {},
-    subjectIdentity: detailLayout.subjectIdentity,
-    terminalDirectory: detailLayout.terminalDirectory,
-    subjectHomeRoute: detailLayout.subjectHomeRoute,
-    leaveTerminal: detailLayout.leaveTerminal,
-    ...fields,
-  };
-  return owner;
-}

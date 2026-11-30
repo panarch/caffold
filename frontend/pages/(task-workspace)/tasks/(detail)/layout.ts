@@ -8,6 +8,7 @@ import {
 import type { TaskDetail } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
+  type ParsedRoute,
   routeDomain,
   routeMode,
   type SectionDetailRoute,
@@ -66,6 +67,7 @@ import {
 } from "./(review)/layout.js";
 import type { GitHubShortcutIntent } from "./(section)/components/github-shortcuts.js";
 import { ReviewCache } from "./layout/review-cache.js";
+import { TerminalNavigation } from "./layout/terminal-navigation.js";
 import type { TaskDetailIntent } from "./task-detail-intent-event.js";
 import { TASK_DETAIL_INTENT_EVENT } from "./task-detail-intent-event.js";
 import type { TaskDetailTransportChangeDetail } from "./task-detail-transport-change-event.js";
@@ -152,13 +154,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private transportAvailable = true;
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
   private liveUpdates: WorkspaceLiveUpdates | null = null;
-  // Where the terminal toggle returns to, per subject, and the subject whose
-  // terminal screen the person asked for and is about to open.
-  private readonly terminalReturnRoutes = new Map<
-    string,
-    TaskRoute | SectionRouteRequest
-  >();
-  private pendingTerminalTake = "";
+  private readonly terminalNavigation = new TerminalNavigation();
   private readonly header = new DrawnRef<CaffoldDetailHeader>(this);
   private readonly taskDetail = new DrawnRef<CaffoldTaskDetail>(this);
   private readonly floatingConversation =
@@ -199,9 +195,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
       this.managedTaskPinned = false;
     }
     this.applyTaskRoute(threadId, options);
-    this.keepTerminalTakeFor(
-      this.taskRoute?.terminal ? `task:${threadId}` : "",
-    );
     this.selectSubject("task");
     this.taskDetail.value?.prepare(threadId, options);
   }
@@ -250,11 +243,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         ? { sectionSurface: "new" }
         : {}),
     });
-    this.keepTerminalTakeFor(
-      this.sectionRoute?.sectionSurface === "terminal"
-        ? `section:${section.id}`
-        : "",
-    );
+    this.terminalNavigation.followRoute(this.sectionRoute);
     this.selectSubject("section");
     this.sectionDetail.value?.setSection(this.section);
     this.sectionDetail.value?.setTransportAvailable(this.transportAvailable);
@@ -341,6 +330,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!this.hasUpdated) {
       return;
     }
+    this.terminalNavigation.followRoute(null);
     this.terminalPage.value?.deactivate();
     if (this.subjectKind === "task") {
       this.floatingConversation.value?.fold();
@@ -651,7 +641,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
   // conversation, folds the sheet to show where the route went.
   private applyTaskRoute(threadId: string, options: TaskOpenOptions) {
     const previous = JSON.stringify(this.taskRoute);
-    this.taskRoute = { ...(options.route ?? { kind: "tasks", threadId }) };
+    this.taskRoute = { kind: "tasks", threadId, ...options.route };
+    this.terminalNavigation.followRoute(this.taskRoute);
     this.presentation = options.presentation ?? this.presentation;
     const floating = this.floatingConversation.value;
     if (floating?.sheet && previous !== JSON.stringify(this.taskRoute)) {
@@ -667,26 +658,20 @@ export class CaffoldDetailLayout extends CaffoldElement {
   toggleTerminal() {
     this.performUpdate();
     const identity = this.subjectIdentity();
-    const key = detailIdentityKey(identity);
-    if (!key || this.hidden || !this.terminalDirectory()) {
+    if (
+      !detailIdentityKey(identity) ||
+      this.hidden ||
+      !this.terminalDirectory()
+    ) {
       return false;
     }
     if (this.activeSurface() === "terminal") {
       this.leaveTerminal();
       return true;
     }
-    this.terminalReturnRoutes.set(
-      key,
-      this.subjectKind === "section"
-        ? { ...this.sectionRoute }
-        : { ...(this.taskRoute ?? { kind: "tasks" }) },
-    );
-    this.pendingTerminalTake = key;
-    this.requestSubjectRoute(
-      this.subjectKind === "section"
-        ? { sectionId: identity.id, sectionSurface: "terminal" }
-        : { kind: "tasks", threadId: identity.id, terminal: true },
-    );
+    const from =
+      identity.kind === "section" ? this.sectionRoute : this.taskRoute;
+    this.requestSubjectRoute(this.terminalNavigation.enter(identity, from));
     return true;
   }
 
@@ -1371,34 +1356,22 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   /** Returns from the terminal to the surface the subject showed before it. */
   private leaveTerminal() {
-    const key = detailIdentityKey(this.subjectIdentity());
-    if (!key || this.activeSurface() !== "terminal") {
+    const identity = this.subjectIdentity();
+    if (!detailIdentityKey(identity) || this.activeSurface() !== "terminal") {
       return;
     }
-    this.requestSubjectRoute(
-      this.terminalReturnRoutes.get(key) ?? this.subjectHomeRoute(),
-    );
-    this.terminalReturnRoutes.delete(key);
+    this.requestSubjectRoute(this.terminalNavigation.leave(identity));
   }
 
   private activateTerminal() {
-    const identity = this.subjectIdentity();
-    const mode =
-      this.pendingTerminalTake === detailIdentityKey(identity)
-        ? "take"
-        : "resume";
-    this.pendingTerminalTake = "";
+    const subject = this.subjectIdentity();
     const page = this.terminalPage.value;
-    page?.activate({ subject: identity, cwd: this.terminalDirectory(), mode });
+    page?.activate({
+      subject,
+      cwd: this.terminalDirectory(),
+      mode: this.terminalNavigation.consumeActivationMode(subject),
+    });
     return page;
-  }
-
-  // A take asked for by the toggle lasts only until a route other than that
-  // subject's terminal is shown.
-  private keepTerminalTakeFor(key: string) {
-    if (this.pendingTerminalTake !== key) {
-      this.pendingTerminalTake = "";
-    }
   }
 
   private terminalDirectory() {
@@ -1416,18 +1389,11 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return `${this.taskSnapshot?.task?.cwdPath ?? ""}`;
   }
 
-  private subjectHomeRoute(): TaskRoute | SectionRouteRequest {
-    const { id } = this.subjectIdentity();
-    return this.subjectKind === "section"
-      ? { sectionId: id }
-      : { kind: "tasks", threadId: id };
-  }
-
-  private requestSubjectRoute(route: TaskRoute | SectionRouteRequest) {
+  private requestSubjectRoute(route: ParsedRoute) {
     if (this.subjectKind === "section") {
-      this.requestSectionRoute(route as SectionRouteRequest);
+      this.requestSectionRoute(route);
     } else {
-      this.requestTaskRoute(route as TaskRoute);
+      this.requestTaskRoute(route);
     }
   }
 
