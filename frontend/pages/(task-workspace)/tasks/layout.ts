@@ -445,9 +445,7 @@ export class CaffoldTasksPage extends CaffoldElement {
         });
       } else {
         const section = this.taskNavigator()?.sectionFor(nextSectionId);
-        if (section) {
-          this.taskDetail()?.prepareSection(section, route);
-        }
+        this.taskDetail()?.prepareSection(section, route);
       }
     } else if (nextView === "recovery") {
       this.taskNew.value?.deactivate();
@@ -492,7 +490,14 @@ export class CaffoldTasksPage extends CaffoldElement {
     }
     if (route?.sectionId) {
       this.taskNew.value?.deactivate();
+      const opening = this.currentRoute;
       await navigatorRequest;
+      if (
+        this.currentRoute !== opening ||
+        this.hidden ||
+        this.taskStoreRecoveryVisible()
+      )
+        return null;
       const section = this.taskNavigator()?.sectionFor(route.sectionId);
       if (!section) {
         this.requestRoute({ kind: "tasks" }, { correction: true });
@@ -571,19 +576,9 @@ export class CaffoldTasksPage extends CaffoldElement {
     this.taskStoreRecovery.value?.setSnapshot(this.taskStoreStatusSnapshot);
     if (this.taskStoreRecoveryVisible()) {
       this.taskDetail()?.deactivate();
-    } else if (
-      wasTakenOver &&
-      this.view === "detail" &&
-      this.selectedThreadId
-    ) {
-      // The takeover deactivated the open Task; its clearing has to bring
-      // the Task back, or the pane it uncovers is blank.
-      this.syncSelectedManagedTask();
-      void this.taskDetail()?.open(this.selectedThreadId, {
-        preserveLoadedTask: true,
-        route: this.currentRoute,
-        presentation: this.detailPresentation,
-      });
+    } else if (wasTakenOver && this.view === "detail" && !this.hidden) {
+      // Rebind the route before applying its list entry or accepting detail.
+      void this.openRoute(this.currentRoute, { preserveLoadedTask: true });
     }
     this.draw();
   }

@@ -131,6 +131,7 @@ interface ActionState {
 // read, its live connection, whether it is absent, where it works, and its
 // Archive and pin requests.
 export interface TaskSubjectSnapshot {
+  threadId: string;
   workspaceAccess?: TaskDetail["workspaceAccess"];
   task: Task | null;
   transportState: TaskTransportState;
@@ -392,6 +393,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   detailSnapshot(): TaskSubjectSnapshot {
     const task = this.metadata.current?.task ?? null;
     return {
+      threadId: this.selectedThreadId,
       task: task && taskThreadId(task) === this.selectedThreadId ? task : null,
       transportState: this.detailSession.state,
       absent: Boolean(this.detailSession.absence),

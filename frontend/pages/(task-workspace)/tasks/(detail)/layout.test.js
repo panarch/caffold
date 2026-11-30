@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { DetailSubject } from "./layout/subject.js";
 import { TerminalNavigation } from "./layout/terminal-navigation.js";
 
 import {
@@ -53,11 +54,9 @@ test("merges the header with only the active direct-child surface", () => {
     subjectKind: "task",
     hidden: false,
     performUpdate() {},
-    subjectIdentity() {
-      return { kind: this.subjectKind, id: "subject-a" };
-    },
-    presentedSurface() {
-      return surface;
+    subject: {
+      get identityKey() { return owner.subjectKind + ":subject-a"; },
+      get presentedSurface() { return surface; },
     },
     header: { value: {
       actionHintScope(options) {
@@ -162,8 +161,7 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     subjectKind: "task",
     hidden: false,
     performUpdate() {},
-    subjectIdentity: () => ({ kind: "task", id: "thread-a" }),
-    presentedSurface: () => surface,
+    subject: { identityKey: "task:thread-a", get presentedSurface() { return surface; } },
     taskDetail: { value: task },
     header: { value: null },
     reviews: { active: null },
@@ -186,9 +184,7 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
 test("keeps the open conversation scrollable while Review attaches and excludes it in the terminal", () => {
   const conversationScroll = { id: "conversation" };
   const owner = elementStandIn(detailLayout, {
-    subjectKind: "task",
-    taskRoute: { kind: "tasks", threadId: "thread-a", review: true },
-    taskSnapshot: { task: { threadId: "thread-a" } },
+    subject: new DetailSubject(),
     reviews: { active: null },
     taskDetail: { value: {
       loading: false,
@@ -197,9 +193,11 @@ test("keeps the open conversation scrollable while Review attaches and excludes 
     floatingConversation: { value: { open: true } },
   });
 
+  owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
+  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a" } });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [conversationScroll]);
 
-  owner.taskRoute = { kind: "tasks", threadId: "thread-a", terminal: true };
+  owner.subject.selectTask("thread-a", { kind: "tasks", terminal: true });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 });
 
@@ -226,9 +224,8 @@ test("deactivation closes the shared header and active surfaces", () => {
 
 test("delegates Scroll to the presented layout across Task and Section routes", () => {
   const owner = elementStandIn(detailLayout, {
-    subjectKind: "task",
+    subject: new DetailSubject(),
     hidden: false,
-    taskRoute: { kind: "tasks", threadId: "thread-a", review: true },
     taskDetail: { value: { loading: true } },
     reviews: { active: {
       scrollSurfaceScope: () => ({ surfaces: [{ id: "review-tree" }] }),
@@ -241,18 +238,17 @@ test("delegates Scroll to the presented layout across Task and Section routes", 
     }),
     floatingConversation: { value: null },
   });
+  owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 
-  owner.taskSnapshot = { task: { threadId: "thread-a" } };
+  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a" } });
   owner.taskDetail.value.loading = false;
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "review-tree" }]);
 
-  owner.taskRoute = { kind: "compare", threadId: "thread-a" };
+  owner.subject.selectTask("thread-a", { kind: "compare" });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "compare-tree" }]);
 
-  owner.subjectKind = "section";
-  owner.section = { id: "section-a" };
-  owner.sectionRoute = { sectionSurface: "github", sectionTool: "pulls" };
+  owner.subject.selectSection({ id: "section-a" }, { sectionSurface: "github", sectionTool: "pulls" });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "pull-list" }]);
 
   owner.hidden = true;
@@ -263,26 +259,23 @@ test("shows the conversation floating only over a Task's screens that show a fil
   const owner = {
     subjectKind: "task",
     presentation: "code",
-    surface: "review",
-    presentedSurface() {
-      return this.surface;
-    },
+    subject: { presentedSurface: "review" },
   };
   const presentation = () => detailLayout.conversationPresentation.call(owner);
 
   for (const surface of ["review", "git", "github"]) {
-    owner.surface = surface;
+    owner.subject.presentedSurface = surface;
     assert.equal(presentation(), "floating");
   }
-  owner.surface = "terminal";
+  owner.subject.presentedSurface = "terminal";
   assert.equal(presentation(), "hidden");
-  owner.surface = "git";
+  owner.subject.presentedSurface = "git";
   owner.presentation = "reading";
   assert.equal(presentation(), "hidden");
-  owner.surface = "conversation";
+  owner.subject.presentedSurface = "conversation";
   assert.equal(presentation(), "docked");
   owner.subjectKind = "section";
-  owner.surface = "review";
+  owner.subject.presentedSurface = "review";
   owner.presentation = "code";
   assert.equal(presentation(), "hidden");
 });
@@ -314,8 +307,7 @@ test("merges the floating conversation beside a file, and its conversation only 
     subjectKind: "task",
     hidden: false,
     performUpdate() {},
-    subjectIdentity: () => ({ kind: "task", id: "thread-a" }),
-    presentedSurface: () => "review",
+    subject: { identityKey: "task:thread-a", presentedSurface: "review" },
     header: { value: {
       actionHintScope: () => ({ targets: [viewTarget] }),
       keyboardNavigationContexts: () => [],
@@ -361,7 +353,7 @@ test("merges the floating conversation beside a file, and its conversation only 
 
 function taskOwner(state) {
   return Object.create(detailLayout, Object.getOwnPropertyDescriptors({
-    subjectKind: "task",
+    subject: new DetailSubject(),
     streamState: "ready",
     terminalNavigation: new TerminalNavigation(),
     selectedTaskContextPath: () => "",
@@ -372,13 +364,12 @@ function taskOwner(state) {
 test("opening a Task presents its published snapshot once before activating Review", async () => {
   const calls = [];
   const detail = { task: { threadId: "thread-a", title: "Loaded A", cwdPath: "src" } };
-  const snapshot = { task: detail.task };
+  const snapshot = { threadId: "thread-a", task: detail.task };
   const child = {
     async open() {
       owner.taskSubjectSnapshot({ target: this, detail: snapshot, stopPropagation() {} });
       return detail;
     },
-    detailSnapshot: () => snapshot,
     reconcileVisibleSurface: () => calls.push("viewport"),
   };
   const owner = taskOwner({
@@ -393,7 +384,7 @@ test("opening a Task presents its published snapshot once before activating Revi
       setDetailContext: ({ identity, path }) => calls.push([identity.id, path]),
     }) },
     draw() {
-      calls.push(this.headerSnapshot(this.presentedSurface()).summary.task.title);
+      calls.push(this.headerSnapshot(this.subject.presentedSurface).summary.task.title);
     },
     syncHeaderVisibility() {},
   });
@@ -416,10 +407,9 @@ test("a Section activates with its own data and stays active when the previous T
     taskDetail: { value: {
       open: () => pendingTask.promise,
       deactivate() {
-        owner.taskSubjectSnapshot({ target: this, detail: { task: null }, stopPropagation() {} });
+        owner.taskSubjectSnapshot({ target: this, detail: { threadId: "thread-a", task: null }, stopPropagation() {} });
       },
       reconcileVisibleSurface: () => calls.push("departing Task"),
-      detailSnapshot: () => null,
     } },
     sectionDetail: { value: {
       setSection(section) { boundSection = section; },
@@ -448,6 +438,63 @@ test("a Section activates with its own data and stays active when the previous T
   assert.deepEqual(calls, ["section-b"]);
 });
 
+test("binds the created Task before handing off its first prompt and keeps it when the URL opens", () => {
+  const created = { threadId: "new", task: { threadId: "new", title: "Created" } };
+  const submission = { submissionId: "first", prompt: "Start here" };
+  const calls = [];
+  const child = {
+    adoptCreatedDetail(detail, input) {
+      assert.deepEqual(owner.subject.identity, { kind: "task", id: "new" });
+      assert.equal(detail, created);
+      assert.equal(input, submission);
+      owner.taskSubjectSnapshot({ target: this, detail, stopPropagation() {} });
+      return true;
+    },
+    prepare() { calls.push("prepare"); },
+  };
+  const owner = taskOwner({
+    performUpdate() {},
+    taskDetail: { value: child },
+    floatingConversation: { value: null },
+    syncTaskPresentation() { calls.push(this.subject.canonicalTask.title); },
+    activateSharedSurface() { calls.push(this.subject.presentedSurface); },
+  });
+  owner.subject.selectTask("previous", { kind: "tasks", review: true });
+  assert.equal(owner.adoptCreatedDetail({ threadId: "other", task: created.task }, submission), false);
+  assert.equal(owner.subject.identityKey, "task:previous");
+  assert.equal(owner.adoptCreatedDetail(created, submission), true);
+  assert.deepEqual(calls, ["Created", "conversation"]);
+  owner.prepare("new", { route: { kind: "tasks", threadId: "new", review: true } });
+  assert.equal(owner.subject.canonicalTask, created.task);
+  assert.equal(owner.subject.presentedSurface, "review");
+  assert.deepEqual(calls, ["Created", "conversation", "prepare"]);
+});
+
+test("releasing a Task rejects the snapshot its child publishes during deactivation", () => {
+  const calls = [];
+  const child = {
+    deactivate(options) {
+      assert.equal(options.retainComposerDom, true);
+      owner.taskSubjectSnapshot({ target: this, detail: { threadId: "a", task: null }, stopPropagation() {} });
+    },
+  };
+  const owner = taskOwner({
+    hasUpdated: true,
+    requestUpdate() {},
+    taskDetail: { value: child },
+    floatingConversation: { value: null },
+    deactivateSharedChildren() { calls.push("deactivate"); },
+    syncTaskPresentation() { calls.push("draw"); },
+    activateSharedSurface() { calls.push("activate"); },
+  });
+  owner.subject.selectTask("a", { kind: "compare" });
+  owner.subject.observeTask({ threadId: "a", task: { threadId: "a" } });
+  owner.deactivate({ retainComposerDom: true });
+  assert.deepEqual(calls, ["deactivate"]);
+  assert.equal(owner.subject.identity, null);
+  assert.equal(owner.hasSelectedDetail(), false);
+});
+
 test("uses managed identity only as a header fallback and prefers canonical Detail", () => {
   const managed = {
     threadId: "thread-a",
@@ -461,14 +508,11 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
     cwdPath: "canonical-worktree",
     worktree: { rootPath: "canonical-worktree" },
   };
-  const owner = taskOwner({
-    taskRoute: { threadId: "thread-a", review: true },
-    taskSnapshot: { task: null, transportState: "unavailable" },
-    managedTask: managed,
-    managedTaskRepository: true,
-    managedTaskPinned: true,
-  });
-  const listedHeader = owner.headerSnapshot(owner.presentedSurface());
+  const owner = taskOwner();
+  owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
+  owner.subject.observeTask({ threadId: "thread-a", task: null, transportState: "unavailable" });
+  owner.subject.setListedTask({ task: managed, repository: true, pinned: true });
+  const listedHeader = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(listedHeader.surface, "conversation");
   assert.equal(listedHeader.summary.task, managed);
   assert.equal(listedHeader.summary.canonicalTaskAvailable, false);
@@ -478,8 +522,8 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
   assert.equal(listedHeader.repositoryAvailable, false);
   assert.equal(listedHeader.terminalAvailable, false);
 
-  owner.taskSnapshot = { ...owner.taskSnapshot, task: canonical };
-  const loadedHeader = owner.headerSnapshot(owner.presentedSurface());
+  owner.subject.observeTask({ threadId: "thread-a", task: canonical });
+  const loadedHeader = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(loadedHeader.surface, "review");
   assert.equal(loadedHeader.summary.task, canonical);
   assert.equal(loadedHeader.summary.canonicalTaskAvailable, true);
@@ -490,26 +534,23 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
 
 test("only uses a listed Task while the route still identifies it and the Task is present", () => {
   const managed = { threadId: "thread-a", title: "Notes" };
-  const owner = taskOwner({
-    taskRoute: { threadId: "thread-a" },
-    taskSnapshot: { task: null },
-    managedTask: managed,
-    managedTaskRepository: false,
-  });
-  const listed = owner.headerSnapshot(owner.presentedSurface());
+  const owner = taskOwner();
+  owner.subject.selectTask("thread-a");
+  owner.subject.setListedTask({ task: managed, repository: false, pinned: false });
+  const listed = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(listed.summary.task, managed);
   assert.equal(listed.listedRepository, false);
 
-  owner.taskSnapshot = { absent: true, task: null };
-  assert.equal(owner.headerSnapshot(owner.presentedSurface()), null);
+  owner.subject.observeTask({ threadId: "thread-a", absent: true, task: null });
+  assert.equal(owner.headerSnapshot(owner.subject.presentedSurface), null);
 
-  owner.taskSnapshot = { task: { ...managed, cwdPath: "Documents/notes", worktree: null } };
-  const loaded = owner.headerSnapshot(owner.presentedSurface());
+  owner.subject.observeTask({ threadId: "thread-a", absent: false, task: { ...managed, cwdPath: "Documents/notes", worktree: null } });
+  const loaded = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(loaded.repositoryAvailable, false);
   assert.equal(loaded.terminalAvailable, true);
 
-  owner.taskRoute = { threadId: "thread-b" };
-  assert.equal(owner.headerSnapshot(owner.presentedSurface()), null);
+  owner.subject.selectTask("thread-b");
+  assert.equal(owner.headerSnapshot(owner.subject.presentedSurface), null);
 });
 
 test("tells the floating conversation whether Task Detail's record has the Task unseen", () => {
@@ -519,22 +560,21 @@ test("tells the floating conversation whether Task Detail's record has the Task 
     draw() {},
     syncHeaderVisibility() {},
     taskDetail: { value: { reconcileVisibleSurface() {} } },
-    taskRoute: { threadId: "thread-a", review: true },
-    taskSnapshot: { task: { threadId: "thread-a", unseen: true } },
-    managedTask: { threadId: "thread-a", title: "Listed", unseen: false },
-    activeSurface: () => "review",
     presentation: "code",
     floatingConversation: { value: { setSnapshot: (snapshot) => snapshots.push(snapshot) } },
   });
 
   // Task Detail's record decides, as it does for the header; the list's row
   // does not.
+  owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
+  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a", unseen: true } });
+  owner.subject.setListedTask({ task: { threadId: "thread-a", unseen: false }, repository: false, pinned: false });
   detailLayout.syncTaskPresentation.call(owner);
-  owner.taskSnapshot = { task: { threadId: "thread-a", unseen: false } };
-  owner.managedTask = { ...owner.managedTask, unseen: true };
+  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a", unseen: false } });
+  owner.subject.setListedTask({ task: { threadId: "thread-a", unseen: true }, repository: false, pinned: false });
   detailLayout.syncTaskPresentation.call(owner);
   // Another Task's record says nothing about the Task now open.
-  owner.taskSnapshot = { task: { threadId: "thread-b", unseen: true } };
+  owner.subject.observeTask({ threadId: "thread-b", task: { threadId: "thread-b", unseen: true } });
   detailLayout.syncTaskPresentation.call(owner);
 
   assert.deepEqual(
@@ -546,14 +586,14 @@ test("tells the floating conversation whether Task Detail's record has the Task 
 test("a Section file route removes the repository prefix once and rejects parent segments", () => {
   let requestedRoute;
   const owner = elementStandIn(detailLayout, {
-    subjectKind: "section",
-    section: { id: "section-a", name: "src" },
+    subject: new DetailSubject(),
     dispatchEvent(event) {
       requestedRoute = event.detail.route;
       return true;
     },
   });
 
+  owner.subject.selectSection({ id: "section-a", name: "src" });
   owner.requestRepositoryRoute("git", { kind: "compare", path: "src/src/example.rs" });
   assert.equal(requestedRoute.path, "src/example.rs");
 
@@ -569,14 +609,14 @@ test("the header toggle requests the Task terminal and the page returns Detail t
   const owner = taskOwner({
     hidden: false,
     performUpdate() {},
-    taskRoute: reviewRoute,
-    taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
     floatingConversation: { value: null },
     taskDetail: { value: null },
     terminalPage: { value: page },
     dispatchEvent: (event) => requested.push(event.detail.route),
   });
 
+  owner.subject.selectTask("thread-a", reviewRoute);
+  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a", cwdPath: "projects/app" } });
   assert.equal(owner.toggleTerminal(), true);
   assert.deepEqual(requested, [{ kind: "tasks", threadId: "thread-a", terminal: true }]);
   owner.prepare("thread-a", { route: requested[0] });
@@ -599,8 +639,7 @@ test("leaving Detail before the terminal opens lets a later visit resume it", ()
     hidden: false,
     hasUpdated: true,
     performUpdate() {},
-    taskRoute: { kind: "tasks", threadId: "thread-a" },
-    taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
+    requestUpdate() {},
     taskDetail: { value: null },
     floatingConversation: { value: null },
     terminalPage: { value: { activate: ({ mode }) => activations.push(mode), deactivate() {} } },
@@ -608,9 +647,13 @@ test("leaving Detail before the terminal opens lets a later visit resume it", ()
     dispatchEvent: (event) => requested.push(event.detail.route),
   });
 
+  owner.subject.selectTask("thread-a");
+  const snapshot = { threadId: "thread-a", task: { threadId: "thread-a", cwdPath: "projects/app" } };
+  owner.subject.observeTask(snapshot);
   owner.toggleTerminal();
   owner.deactivate();
   owner.prepare("thread-a", { route: requested[0] });
+  owner.subject.observeTask(snapshot);
   owner.activateTerminal();
   assert.deepEqual(activations, ["resume"]);
 });
@@ -620,15 +663,17 @@ test("a hidden Detail or a Task without a writable directory cannot open its ter
   const owner = taskOwner({
     hidden: true,
     performUpdate() {},
-    taskSnapshot: { task: { threadId: "thread-a", cwdPath: "projects/app" } },
     dispatchEvent: (event) => requested.push(event.detail.route),
   });
 
+  owner.subject.selectTask("thread-a");
+  const task = { threadId: "thread-a", cwdPath: "projects/app" };
+  owner.subject.observeTask({ threadId: "thread-a", task });
   assert.equal(owner.toggleTerminal(), false);
   owner.hidden = false;
-  owner.taskSnapshot.workspaceAccess = { mode: "readOnly" };
+  owner.subject.observeTask({ threadId: "thread-a", task, workspaceAccess: { mode: "readOnly" } });
   assert.equal(owner.toggleTerminal(), false);
-  owner.taskSnapshot = { task: { threadId: "thread-a", cwdPath: "" } };
+  owner.subject.observeTask({ threadId: "thread-a", task: { ...task, cwdPath: "" } });
   assert.equal(owner.toggleTerminal(), false);
   assert.deepEqual(requested, []);
 });
@@ -638,7 +683,7 @@ test("a lost terminal socket reports the Detail transport as unavailable", () =>
   let terminal = "ready";
   const owner = {
     subjectKind: "task",
-    presentedSurface: () => surface,
+    subject: { get presentedSurface() { return surface; } },
     terminalPage: {
       get value() {
         return { transportState: terminal };

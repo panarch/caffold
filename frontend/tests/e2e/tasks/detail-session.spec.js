@@ -595,7 +595,8 @@ test("switching Tasks never publishes the previous Task's provider or access wit
     const published = [];
     host.addEventListener("caffold:task-subject-snapshot", ({ detail }) => {
       published.push({
-        threadId: detail.task?.threadId,
+        threadId: detail.threadId,
+        taskId: detail.task?.threadId,
         provider: detail.provider,
         access: detail.workspaceAccess?.mode,
       });
@@ -606,8 +607,9 @@ test("switching Tasks never publishes the previous Task's provider or access wit
   await emitTaskDetailBootstrap(page, second);
   await expect(page.getByRole("heading", { name: "Next Task" })).toBeVisible();
   const published = await snapshots.jsonValue();
-  expect(published.at(-1)).toEqual({ threadId: "other", provider: "claude", access: "readWrite" });
-  const waiting = published.filter(({ threadId }) => !threadId);
+  expect(published.at(-1)).toEqual({ threadId: "other", taskId: "other", provider: "claude", access: "readWrite" });
+  const waiting = published.filter(({ taskId }) => !taskId);
+  expect(new Set(waiting.map(({ threadId }) => threadId))).toEqual(new Set(["other"]));
   expect(waiting).not.toContainEqual(expect.objectContaining({ provider: "codex" }));
   expect(waiting).not.toContainEqual(expect.objectContaining({ access: "readOnly" }));
 });

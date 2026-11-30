@@ -1403,6 +1403,14 @@ browser accepts only a distinct child ID placed in that Section, then hands the
 created-Task answer to the existing `caffold:task-created` owner. It does not
 infer source ownership, status, cwd, or conversation lineage.
 
+Common Detail's private `layout/subject.ts` owns the selection. It distinguishes
+no selection, a pending Task, a Task with canonical detail, an absent Task,
+and a Section. Every Task snapshot carries the selected thread ID, including
+an empty or absent snapshot. A matching list entry can supply a pending
+Task's header. Only its own session can supply detail or confirm absence.
+Creation binds the new ID before handing its detail and first prompt to the
+Task screen, so opening its URL keeps the same selection.
+
 A Task deep route is prepared before canonical Task loading. Shared repository
 surfaces and the terminal are active only while the canonical Task snapshot is
 available; until then, and while the Task is archived or missing, the

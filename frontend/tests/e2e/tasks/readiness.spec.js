@@ -480,6 +480,33 @@ test("a Task-store takeover hands the open Task back when it clears", { tag: "@s
   await expect(composer).toBeEnabled();
 });
 
+test("a Section deep link opens its own composer when the Task store becomes ready", { tag: "@server-changes" }, async ({ page }) => {
+  const task = { ...cachedTask(), cwd: "src", cwdPath: "src" };
+  const list = activeTaskProjection([task]);
+  const section = list.sections[0];
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({ json: list }));
+  let ready = false;
+  await page.route("**/api/task-store/status", (route) => route.fulfill({
+    json: ready ? mockTaskStoreStatus() : mockTaskStoreStatus({ state: "failed", blocksTaskOperations: true }),
+  }));
+  await page.route("**/api/task-store/migration/retry", (route) => {
+    ready = true;
+    return route.fulfill({ status: 202, json: { accepted: true } });
+  });
+
+  await page.goto(`/?section=${section.id}`);
+  const recovery = page.locator("caffold-task-store-recovery");
+  await expect(recovery).toBeVisible();
+  await recovery.getByRole("button", { name: "Retry Task setup" }).click();
+
+  await expect(recovery).toBeHidden();
+  await expect(page).toHaveURL((url) => url.searchParams.get("section") === section.id);
+  await expect(page.locator("caffold-section-detail-summary").getByRole("heading", { name: "src" })).toBeVisible();
+  const prompt = page.locator("caffold-section-detail textarea[name=prompt]");
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toBeEnabled();
+});
+
 test("a Codex-run submit surfaces the server's refusal and keeps the draft", { tag: "@server-steady" }, async ({
   page,
 }) => {

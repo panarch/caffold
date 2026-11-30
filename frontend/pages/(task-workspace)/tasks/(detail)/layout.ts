@@ -12,7 +12,6 @@ import {
   routeDomain,
   routeMode,
   routeUrl,
-  type SectionDetailRoute,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -29,7 +28,11 @@ import {
   taskThreadStatusType,
 } from "../runtime-state.js";
 import { cleanLogicalPath } from "../task-format.js";
-import { type ListedTask, taskThreadId } from "../task-list-model.js";
+import {
+  type ListedTask,
+  taskDetailThreadId,
+  taskThreadId,
+} from "../task-list-model.js";
 import "./(git)/layout.js";
 import type { CaffoldTaskGitLayout } from "./(git)/layout.js";
 import "./(github)/layout.js";
@@ -68,6 +71,7 @@ import {
 } from "./(review)/layout.js";
 import type { GitHubShortcutIntent } from "./(section)/components/github-shortcuts.js";
 import { ReviewCache } from "./layout/review-cache.js";
+import { DetailSubject } from "./layout/subject.js";
 import { TerminalNavigation } from "./layout/terminal-navigation.js";
 import type { TaskDetailIntent } from "./task-detail-intent-event.js";
 import { TASK_DETAIL_INTENT_EVENT } from "./task-detail-intent-event.js";
@@ -86,44 +90,20 @@ export type DetailPresentation = "code" | "reading";
 // What Tasks hands a Task's Detail with its route.
 interface TaskOpenOptions {
   preserveLoadedTask?: boolean;
-  route?: TaskRoute | null;
+  route?: ParsedRoute | null;
   presentation?: DetailPresentation;
 }
 
-// A route a Task's Detail shows, with the fields its surfaces read.
-type TaskRoute = {
-  kind: string;
-  threadId?: string;
-  review?: boolean;
-  terminal?: boolean;
-  reviewScope?: string;
-  reviewNavigator?: string;
-  reviewViewer?: string;
-  reviewFind?: string;
-  reviewFindAt?: string;
-  path?: string;
-  line?: number | null;
-  baseRef?: string;
-  headRef?: string;
-  page?: number;
-  sha?: string;
-  number?: number | null;
-  files?: boolean;
-};
+type RepositoryRoute = Pick<
+  ParsedRoute,
+  "kind" | "baseRef" | "headRef" | "page" | "sha" | "number" | "files" | "path"
+>;
 
 // The fields a Section route request names; the Section route builder reads
 // each and fills in the rest.
 type SectionRouteRequest = Record<string, unknown> & {
   sectionId?: string | null;
 };
-
-// The subject Detail shows: a Task by its thread, or a Section by its id.
-interface SubjectIdentity {
-  kind: "task" | "section";
-  id: string;
-}
-
-type SubjectKind = "" | "task" | "section";
 
 /**
  * The detail half of Tasks: one subject, a Task or a Section, with its header
@@ -139,15 +119,8 @@ type SubjectKind = "" | "task" | "section";
 export class CaffoldDetailLayout extends CaffoldElement {
   static override styles = styles;
 
-  subjectKind: SubjectKind = "";
-  private section: DetailSection | null = null;
-  private sectionRoute: SectionDetailRoute | null = null;
-  private taskRoute: TaskRoute | null = null;
-  private taskSnapshot: TaskSubjectSnapshot | null = null;
+  private readonly subject = new DetailSubject();
   private presentation: DetailPresentation = "reading";
-  private managedTask: ListedTask | null = null;
-  private managedTaskRepository = false;
-  private managedTaskPinned = false;
   private serverPaths: ServerPaths = {};
   private sharedDomainContextKey = "";
   private lastRepositoryRouteUrl = "";
@@ -189,20 +162,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   prepare(threadId: string, options: TaskOpenOptions = {}) {
     this.performUpdate();
-    if (taskThreadId(this.managedTask) !== `${threadId ?? ""}`) {
-      this.managedTask = null;
-      this.managedTaskRepository = false;
-      this.managedTaskPinned = false;
-    }
-    this.applyTaskRoute(threadId, options);
-    this.selectSubject("task");
+    if (!this.bindTask(threadId, options)) return;
     this.taskDetail.value?.prepare(threadId, options);
   }
 
   async open(threadId: string, options: TaskOpenOptions = {}) {
     this.performUpdate();
-    this.applyTaskRoute(threadId, options);
-    this.selectSubject("task");
+    if (!this.bindTask(threadId, options)) return null;
     return this.taskDetail.value?.open(threadId, options);
   }
 
@@ -211,10 +177,17 @@ export class CaffoldDetailLayout extends CaffoldElement {
     submission?: Partial<ComposerSubmission> | null,
   ) {
     this.performUpdate();
-    this.selectSubject("task");
-    return (
-      this.taskDetail.value?.adoptCreatedDetail(detail, submission) ?? false
-    );
+    const threadId = taskDetailThreadId(detail);
+    const child = this.taskDetail.value;
+    if (
+      !child ||
+      !detail?.task ||
+      !threadId.trim() ||
+      taskThreadId(detail.task) !== threadId
+    )
+      return false;
+    this.bindTask(threadId);
+    return child.adoptCreatedDetail(detail, submission);
   }
 
   prepareSection(
@@ -222,30 +195,17 @@ export class CaffoldDetailLayout extends CaffoldElement {
     route: SectionRouteRequest | null | undefined,
   ) {
     this.performUpdate();
-    if (!section?.id) {
+    const previous = this.subjectKind;
+    const rebind =
+      previous === "section" && !this.subject.matchesSection(section);
+    if (!section || !this.subject.selectSection(section, route)) {
       this.deactivate();
       return false;
     }
-    this.managedTask = null;
-    this.managedTaskRepository = false;
-    this.managedTaskPinned = false;
-    if (
-      this.subjectKind === "section" &&
-      !this.sectionContextMatches(section)
-    ) {
-      this.deactivateSectionSurfaces();
-    }
-    this.section = { ...section };
-    this.sectionRoute = sectionDetailRoute({
-      ...route,
-      sectionId: section.id,
-      ...(section.directory && section.directory.status !== "available"
-        ? { sectionSurface: "new" }
-        : {}),
-    });
-    this.terminalNavigation.followRoute(this.sectionRoute);
-    this.selectSubject("section");
-    this.sectionDetail.value?.setSection(this.section);
+    this.leavePreviousSubject(previous);
+    if (rebind) this.deactivateSectionSurfaces();
+    this.terminalNavigation.followRoute(this.subject.route);
+    this.sectionDetail.value?.setSection(this.subject.section);
     this.sectionDetail.value?.setTransportAvailable(this.transportAvailable);
     this.sectionDetail.value?.setTaskStoreStatusSnapshot(
       this.taskStoreStatusSnapshot,
@@ -258,44 +218,34 @@ export class CaffoldDetailLayout extends CaffoldElement {
     section: DetailSection | null | undefined,
     route: SectionRouteRequest | null | undefined,
   ) {
-    if (!this.prepareSection(section, route) || !this.section) {
+    if (!this.prepareSection(section, route) || !this.subject.section) {
       return null;
     }
-    const surface = this.sectionRoute?.sectionSurface;
+    const surface = this.subject.route?.sectionSurface;
     if (
-      !this.section.repository &&
+      !this.subject.section.repository &&
       surface !== "new" &&
       surface !== "terminal"
     ) {
       this.requestSectionRoute(
-        { sectionId: this.section.id },
+        { sectionId: this.subject.section.id },
         { correction: true },
       );
-      return this.section;
+      return this.subject.section;
     }
     await this.activateSharedSurface();
     return section;
   }
 
   sectionContextMatches(section: DetailSection | null | undefined) {
-    return sectionContextKey(this.section) === sectionContextKey(section);
+    return this.subject.matchesSection(section);
   }
 
   updateSection(section: DetailSection) {
-    if (!this.sectionContextMatches(section)) {
-      return false;
-    }
-    const previousSettings = JSON.stringify(
-      this.section?.composerSettings ?? null,
-    );
-    const nextSettings = JSON.stringify(section?.composerSettings ?? null);
-    this.section = { ...section };
-    if (previousSettings === nextSettings) {
-      return false;
-    }
-    this.sectionDetail.value?.setSection(this.section);
+    if (!this.subject.updateSection(section)) return false;
+    this.sectionDetail.value?.setSection(section);
     this.githubLayout()?.setContext({
-      composerSettings: this.section.composerSettings ?? null,
+      composerSettings: section.composerSettings ?? null,
     });
     return true;
   }
@@ -306,25 +256,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
   ) {
     this.performUpdate();
     this.taskDetail.value?.setMissingSection(missingSectionId);
-    const selectedThreadId = `${this.taskRoute?.threadId ?? ""}`;
-    const nextTask =
-      selectedThreadId && taskThreadId(task) === selectedThreadId
-        ? (task ?? null)
-        : null;
-    const nextRepository = Boolean(nextTask) && Boolean(repository);
-    const nextPinned = Boolean(nextTask) && Boolean(pinned);
-    if (
-      this.managedTask === nextTask &&
-      this.managedTaskRepository === nextRepository &&
-      this.managedTaskPinned === nextPinned
-    ) {
-      return;
-    }
-    this.managedTask = nextTask;
-    this.managedTaskRepository = nextRepository;
-    this.managedTaskPinned = nextPinned;
-    this.taskDetail.value?.setManagedTask(nextTask);
-    if (this.subjectKind === "task") {
+    const listed = task ? { task, repository, pinned } : null;
+    if (this.subject.setListedTask(listed)) {
+      this.taskDetail.value?.setManagedTask(task ?? null);
       this.syncTaskPresentation();
     }
   }
@@ -333,20 +267,14 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!this.hasUpdated) {
       return;
     }
+    const previous = this.subjectKind;
+    this.subject.release();
     this.terminalNavigation.followRoute(null);
-    this.terminalPage.value?.deactivate();
-    if (this.subjectKind === "task") {
+    if (previous === "task") {
       this.floatingConversation.value?.fold();
-      this.taskDetail.value?.deactivate(options);
-      this.deactivateSharedChildren();
-    } else {
-      this.deactivateSectionSurfaces();
-      this.sectionDetail.value?.clear();
-      this.section = null;
     }
-    this.managedTask = null;
-    this.managedTaskRepository = false;
-    this.managedTaskPinned = false;
+    this.leavePreviousSubject(previous, options);
+    this.requestUpdate();
   }
 
   suspendForeground() {
@@ -360,7 +288,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   recoverForeground() {
-    if (this.subjectKind === "section" && this.presentedSurface() === "new") {
+    if (
+      this.subjectKind === "section" &&
+      this.subject.presentedSurface === "new"
+    ) {
       this.sectionDetail.value?.activate();
     }
     const task =
@@ -368,7 +299,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         ? this.taskDetail.value?.recoverForeground()
         : null;
     const terminal =
-      this.presentedSurface() === "terminal"
+      this.subject.presentedSurface === "terminal"
         ? this.terminalPage.value?.recoverForeground()
         : null;
     if (!terminal) {
@@ -384,16 +315,15 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   hasSelectedTaskDetail() {
-    return (
-      this.subjectKind === "task" &&
-      Boolean(this.taskDetail.value?.hasSelectedTaskDetail())
-    );
+    return Boolean(this.subject.canonicalTask);
   }
 
   hasSelectedDetail() {
-    return this.subjectKind === "section"
-      ? Boolean(this.section?.id)
-      : this.hasSelectedTaskDetail();
+    return Boolean(this.subject.section) || this.hasSelectedTaskDetail();
+  }
+
+  get subjectKind() {
+    return this.subject.kind;
   }
 
   newTaskContextPath() {
@@ -405,12 +335,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
   get taskDetailView() {
     return this.subjectKind === "task"
       ? (this.taskDetail.value?.taskDetailView ?? "conversation")
-      : (this.sectionRoute?.sectionSurface ?? "new");
+      : (this.subject.route?.sectionSurface ?? "new");
   }
 
   get streamState(): TaskTransportState | "inactive" | undefined {
     const terminal =
-      this.presentedSurface() === "terminal"
+      this.subject.presentedSurface === "terminal"
         ? this.terminalPage.value?.transportState
         : null;
     if (terminal === "unavailable" || this.subjectKind !== "task") {
@@ -441,10 +371,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
   // corner toggle keeps its place there but cannot open anything.
   sidePane() {
     this.performUpdate();
-    if (!detailIdentityKey(this.subjectIdentity()) || this.hidden) {
+    if (!this.subject.identityKey || this.hidden) {
       return null;
     }
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     if (surface === "terminal") {
       return {
         label: "side panel",
@@ -467,11 +397,11 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   actionHintScope(): ActionHintScope {
-    const identityKey = detailIdentityKey(this.subjectIdentity());
+    const identityKey = this.subject.identityKey;
     if (!identityKey || this.hidden) {
       return emptyActionHintScope();
     }
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     let activeChildScope: ActionHintScope | null | undefined = null;
     let blocked = false;
     if (this.subjectKind === "task" && surface === "conversation") {
@@ -505,12 +435,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const identityKey = detailIdentityKey(this.subjectIdentity());
+    const identityKey = this.subject.identityKey;
     if (!identityKey || this.hidden) {
       return [];
     }
     const scopeId = `detail:${identityKey}`;
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     let activeChild: ReturnType<typeof mergeKeyboardNavigationContexts> = [];
     if (this.subjectKind === "task" && surface === "conversation") {
       const taskDetail = this.taskDetail.value;
@@ -536,10 +466,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   scrollSurfaceScope() {
-    if (!detailIdentityKey(this.subjectIdentity()) || this.hidden) {
+    if (!this.subject.identityKey || this.hidden) {
       return emptyScrollSurfaceScope();
     }
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     if (this.subjectKind === "task" && surface === "conversation") {
       const taskDetail = this.taskDetail.value;
       return taskDetail && !taskDetail.hidden && !taskDetail.loading
@@ -606,7 +536,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (this.subjectKind !== "task") {
       return "hidden";
     }
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     if (surface === "conversation") {
       return "docked";
     }
@@ -623,18 +553,27 @@ export class CaffoldDetailLayout extends CaffoldElement {
     );
   };
 
-  // Takes the route Tasks opens the Task at. An open phone sheet covers the
-  // whole screen, so a route that moves under it, such as a file link in the
-  // conversation, folds the sheet to show where the route went.
-  private applyTaskRoute(threadId: string, options: TaskOpenOptions) {
-    const previous = JSON.stringify(this.taskRoute);
-    this.taskRoute = { kind: "tasks", threadId, ...options.route };
-    this.terminalNavigation.followRoute(this.taskRoute);
-    this.presentation = options.presentation ?? this.presentation;
+  // A creation handoff may precede or follow the URL for the same Task.
+  // Only route entry supplies a new route and presentation.
+  private bindTask(threadId: string, options?: TaskOpenOptions) {
+    const previous = this.subjectKind;
+    const previousRoute = this.subject.route;
+    const route = options && (options.route ?? { kind: "tasks" });
+    if (!this.subject.selectTask(threadId, route)) {
+      this.deactivate();
+      return false;
+    }
+    this.leavePreviousSubject(previous);
+    this.terminalNavigation.followRoute(this.subject.route);
+    this.presentation = options?.presentation ?? this.presentation;
     const floating = this.floatingConversation.value;
-    if (floating?.sheet && previous !== JSON.stringify(this.taskRoute)) {
+    if (
+      floating?.sheet &&
+      JSON.stringify(previousRoute) !== JSON.stringify(this.subject.route)
+    ) {
       floating.fold();
     }
+    return true;
   }
 
   /**
@@ -644,20 +583,15 @@ export class CaffoldDetailLayout extends CaffoldElement {
    */
   toggleTerminal() {
     this.performUpdate();
-    const identity = this.subjectIdentity();
-    if (
-      !detailIdentityKey(identity) ||
-      this.hidden ||
-      !this.terminalDirectory()
-    ) {
+    const identity = this.subject.identity;
+    if (!identity || this.hidden || !this.subject.terminalDirectory) {
       return false;
     }
-    if (this.activeSurface() === "terminal") {
+    if (this.subject.requestedSurface === "terminal") {
       this.leaveTerminal();
       return true;
     }
-    const from =
-      identity.kind === "section" ? this.sectionRoute : this.taskRoute;
+    const from = this.subject.route;
     this.requestSubjectRoute(this.terminalNavigation.enter(identity, from));
     return true;
   }
@@ -665,7 +599,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   /** Whether `element` takes keystrokes for the terminal on screen. */
   ownsTerminalInput(element: Element | null | undefined) {
     return (
-      this.activeSurface() === "terminal" &&
+      this.subject.presentedSurface === "terminal" &&
       Boolean(this.terminalPage.value?.ownsInput(element))
     );
   }
@@ -687,7 +621,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   override render() {
     const kind = this.subjectKind;
-    const surface = kind ? this.presentedSurface() : "";
+    const surface = this.subject.presentedSurface;
     const header = this.headerSnapshot(surface);
     const subjectSurface = kind === "task" ? "conversation" : "new";
     const floating = this.conversationPresentation() === "floating";
@@ -758,18 +692,19 @@ export class CaffoldDetailLayout extends CaffoldElement {
     `;
   }
 
-  private selectSubject(kind: "task" | "section") {
-    const previous = this.subjectKind;
-    if (previous === kind) return;
-    // Leaving a Task can publish a final snapshot while its requests close.
-    this.subjectKind = kind;
+  // Selection changes first: a departing Task can publish synchronously as
+  // its requests close. Its final snapshot belongs to the old selection.
+  private leavePreviousSubject(
+    previous: DetailSubject["kind"],
+    options?: { retainComposerDom?: boolean },
+  ) {
+    if (previous === this.subjectKind) return;
     if (previous === "task") {
-      this.taskDetail.value?.deactivate();
+      this.taskDetail.value?.deactivate(options);
       this.deactivateSharedChildren();
     } else if (previous === "section") {
       this.deactivateSectionSurfaces();
       this.sectionDetail.value?.clear();
-      this.section = null;
     }
   }
 
@@ -780,34 +715,33 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private headerSnapshot(surface: string): DetailHeaderSnapshot | null {
-    const route =
-      this.subjectKind === "section" ? this.sectionRoute : this.taskRoute;
+    const route = this.subject.route;
     const context = {
       surface,
       reviewScope: route?.reviewScope,
       baseRef: route?.baseRef,
-      terminalAvailable: Boolean(this.terminalDirectory()),
+      terminalAvailable: Boolean(this.subject.terminalDirectory),
     };
-    if (this.subjectKind === "section" && this.section) {
+    if (this.subject.section) {
       return {
         ...context,
         kind: "section",
-        section: this.section,
-        repositoryAvailable: this.hasRepository(),
+        section: this.subject.section,
+        repositoryAvailable: this.subject.hasRepository,
       };
     }
-    const canonicalTask = this.canonicalTask();
-    const listedTask = this.listedTask();
-    const task = canonicalTask ?? listedTask;
-    if (this.subjectKind !== "task" || !task) {
+    const canonicalTask = this.subject.canonicalTask;
+    const listed = this.subject.listed;
+    const task = canonicalTask ?? listed?.task;
+    if (!task) {
       return null;
     }
-    const snapshot = this.taskSnapshot;
+    const snapshot = this.subject.snapshot;
     return {
       ...context,
       kind: "task",
-      listedRepository: this.managedTaskRepository,
-      repositoryAvailable: Boolean(canonicalTask?.worktree?.rootPath),
+      listedRepository: listed?.repository ?? false,
+      repositoryAvailable: this.subject.hasRepository,
       summary: {
         task,
         canonicalTaskAvailable: Boolean(canonicalTask),
@@ -819,9 +753,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
         contextPath: snapshot?.contextPath ?? this.selectedTaskContextPath(),
         provider: snapshot?.provider,
         archiveState: snapshot?.archiveState,
-        pinned: listedTask ? this.managedTaskPinned : null,
+        pinned: listed?.pinned ?? null,
         pinState: snapshot?.pinState,
-        worktreePrepared: Boolean(listedTask?.worktree),
+        worktreePrepared: Boolean(listed?.task.worktree),
         serverPaths: this.serverPaths,
       },
     };
@@ -832,32 +766,30 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    if (this.subjectKind !== "task") return;
-    // Task Detail publishes during preparation and whenever its data changes.
-    this.taskSnapshot = event.detail ?? null;
+    if (!this.subject.observeTask(event.detail)) return;
     this.syncTaskPresentation();
     void this.activateSharedSurface();
   }
 
   private syncTaskPresentation() {
     this.rebindSharedDomainContext();
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     this.draw();
     this.syncHeaderVisibility(surface);
     this.floatingConversation.value?.setSnapshot({
       presentation: this.conversationPresentation(),
-      subjectKey: detailIdentityKey(this.subjectIdentity()),
-      unseen: Boolean(this.canonicalTask()?.unseen),
+      subjectKey: this.subject.identityKey,
+      unseen: Boolean(this.subject.canonicalTask?.unseen),
     });
     this.taskDetail.value?.reconcileVisibleSurface();
   }
 
   private syncSectionPresentation() {
-    if (this.subjectKind !== "section" || !this.section) {
+    if (!this.subject.section) {
       return;
     }
     this.rebindSharedDomainContext();
-    const surface = this.sectionRoute?.sectionSurface ?? "new";
+    const surface = this.subject.presentedSurface;
     this.draw();
     this.floatingConversation.value?.setSnapshot({
       presentation: "hidden",
@@ -873,7 +805,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private activateSharedSurface() {
-    const surface = this.presentedSurface();
+    const surface = this.subject.presentedSurface;
     if (surface !== "review") {
       this.reviews.deactivate();
     }
@@ -886,16 +818,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (surface !== "terminal") {
       this.terminalPage.value?.deactivate();
     }
-    if (this.subjectKind === "task" && !this.taskSnapshot?.task) {
-      return null;
-    }
     if (surface === "terminal") {
       return this.activateTerminal();
     }
-    if (surface === "review") {
-      const identity = this.subjectIdentity();
+    if (surface === "review" && this.subject.identity) {
+      const identity = this.subject.identity;
       const review = this.reviews.show(
-        detailIdentityKey(identity),
+        this.subject.identityKey,
         this.liveUpdates,
       );
       if (!review) {
@@ -903,8 +832,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
       }
       review.setDetailContext({
         identity,
-        path: this.reviewRootPath(),
-        repository: this.hasRepository() ? this.repositorySnapshot() : null,
+        path: this.subject.reviewRoot,
+        repository: this.subject.repository,
         route: this.reviewContextRoute(),
       });
       return review;
@@ -919,16 +848,15 @@ export class CaffoldDetailLayout extends CaffoldElement {
     const child =
       surface === "git" ? this.ensureGitLayout() : this.ensureGithubLayout();
     const route = this.domainContextRoute();
-    const rootPath = this.repositoryRootPath();
-    if (!this.subjectIdentity().id || !this.hasRepository() || !rootPath) {
+    const repository = this.subject.repository;
+    if (!repository?.rootPath) {
       child.deactivate();
       child.reset();
       child.prepareRoute(route);
       return child;
     }
-    const url = routeUrl(
-      this.subjectKind === "section" ? this.sectionRoute : route,
-    );
+    const { rootPath } = repository;
+    const url = routeUrl(this.subject.route);
     // Leaving the screen or changing repository context deactivates the child.
     // Only a child still on screen can reuse its read for the same address.
     if (child.active && this.lastRepositoryRouteUrl === url) {
@@ -938,11 +866,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return child.activate(route, {
       context: {
         path: rootPath,
-        repository: this.repositorySnapshot(),
-        composerSettings:
-          this.subjectKind === "section"
-            ? (this.section?.composerSettings ?? null)
-            : null,
+        repository,
+        composerSettings: this.subject.section?.composerSettings ?? null,
       },
       routeOptions: {
         resolvePath: (path: string) => joinLogicalPath(rootPath, path),
@@ -964,65 +889,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
     );
   }
 
-  // The surface on screen. A Task's own surfaces wait for its canonical Task,
-  // and until it is read, or while it is archived or missing, the conversation
-  // slot holds what stands in for it. A surface not on screen has no active
-  // lifetime.
-  private presentedSurface() {
-    return this.subjectKind === "task" && !this.canonicalTask()
-      ? "conversation"
-      : this.activeSurface();
-  }
-
-  private canonicalTask() {
-    const selectedThreadId = `${this.taskRoute?.threadId ?? ""}`;
-    const task = this.taskSnapshot?.task ?? null;
-    return selectedThreadId && taskThreadId(task) === selectedThreadId
-      ? task
-      : null;
-  }
-
-  // The Task the Active list holds for the route, which stands in for the
-  // Task's own details until they are read.
-  private listedTask() {
-    const selectedThreadId = `${this.taskRoute?.threadId ?? ""}`;
-    return !this.taskSnapshot?.absent &&
-      selectedThreadId &&
-      taskThreadId(this.managedTask) === selectedThreadId
-      ? this.managedTask
-      : null;
-  }
-
-  // The surface the route asks for.
-  private activeSurface() {
-    if (this.subjectKind === "section") {
-      return this.sectionRoute?.sectionSurface ?? "new";
-    }
-    if (this.taskRoute?.terminal) {
-      return "terminal";
-    }
-    const domain = routeDomain(this.taskRoute);
-    return domain || (this.taskRoute?.review ? "review" : "conversation");
-  }
-
-  private subjectIdentity(): SubjectIdentity {
-    return this.subjectKind === "section"
-      ? { kind: "section", id: `${this.section?.id ?? ""}` }
-      : {
-          kind: "task",
-          id:
-            taskThreadId(this.taskSnapshot?.task) ||
-            `${this.taskRoute?.threadId ?? ""}`,
-        };
-  }
-
   private rebindSharedDomainContext() {
-    const identity = this.subjectIdentity();
+    const identity = this.subject.identity;
     const key = JSON.stringify([
-      identity.kind,
-      identity.id,
-      this.repositoryRootPath(),
-      this.hasRepository(),
+      identity?.kind,
+      identity?.id,
+      this.subject.repositoryRoot,
+      this.subject.hasRepository,
     ]);
     if (key === this.sharedDomainContextKey) {
       return false;
@@ -1036,62 +909,27 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return true;
   }
 
-  private repositoryRootPath() {
-    return cleanLogicalPath(
-      this.subjectKind === "section"
-        ? (this.section?.name ?? "")
-        : (this.taskSnapshot?.task?.worktree?.rootPath ?? ""),
-    );
-  }
-
-  private repositorySnapshot() {
-    const rootPath = this.repositoryRootPath();
-    return this.subjectKind === "section"
-      ? { rootPath }
-      : { ...(this.taskSnapshot?.task?.worktree ?? {}), rootPath };
-  }
-
-  private hasRepository() {
-    if (this.subjectKind === "section") {
-      return (
-        Boolean(this.section?.repository) &&
-        (!this.section?.directory ||
-          this.section.directory.status === "available")
-      );
-    }
-    return Boolean(this.taskSnapshot?.task?.worktree?.rootPath);
-  }
-
-  private reviewRootPath() {
-    return cleanLogicalPath(
-      this.subjectKind === "section"
-        ? (this.section?.name ?? "")
-        : (this.taskSnapshot?.contextPath ??
-            this.taskSnapshot?.task?.worktree?.rootPath ??
-            this.taskSnapshot?.task?.cwdPath ??
-            ""),
-    );
-  }
-
-  private reviewContextRoute(): TaskRoute | null {
-    return this.subjectKind === "section"
+  private reviewContextRoute(): ParsedRoute | null {
+    const section = this.subject.section;
+    return section
       ? {
           kind: "tasks",
-          threadId: `section:${this.section?.id ?? ""}`,
+          threadId: `section:${section.id}`,
           review: true,
-          ...reviewFields(this.sectionRoute),
+          ...reviewFields(this.subject.route),
         }
-      : this.taskRoute;
+      : this.subject.route;
   }
 
-  private domainContextRoute(): TaskRoute {
-    return this.subjectKind === "section"
+  private domainContextRoute(): ParsedRoute {
+    const section = this.subject.section;
+    return section
       ? {
-          kind: `${routeMode(this.sectionRoute)}`,
-          threadId: `section:${this.section?.id ?? ""}`,
-          ...domainFields(this.sectionRoute),
+          kind: routeMode(this.subject.route) ?? "tasks",
+          threadId: `section:${section.id}`,
+          ...domainFields(this.subject.route),
         }
-      : (this.taskRoute ?? { kind: "tasks" });
+      : (this.subject.route ?? { kind: "tasks" });
   }
 
   private deactivateSectionSurfaces() {
@@ -1152,24 +990,24 @@ export class CaffoldDetailLayout extends CaffoldElement {
     event.stopPropagation();
     const view = event.detail?.value;
     const preservedReviewRoute = this.reviews
-      .forSubject(detailIdentityKey(this.subjectIdentity()))
+      .forSubject(this.subject.identityKey)
       ?.currentTaskRoute();
     if (this.subjectKind === "section") {
-      const sectionId = `${this.section?.id ?? ""}`;
+      const sectionId = `${this.subject.section?.id ?? ""}`;
       this.requestSectionRoute(
         view === "new"
           ? { sectionId }
           : {
               sectionId,
               sectionSurface: "review",
-              ...reviewFields(preservedReviewRoute ?? this.sectionRoute),
+              ...reviewFields(preservedReviewRoute ?? this.subject.route),
               reviewScope: view === "branch" ? "branch" : "working",
             },
       );
       return;
     }
-    const threadId = this.subjectIdentity().id;
-    const worktree = this.taskSnapshot?.task?.worktree;
+    const threadId = this.subject.identity?.id;
+    const worktree = this.subject.canonicalTask?.worktree;
     this.requestTaskRoute(
       view === "conversation"
         ? { kind: "tasks", threadId }
@@ -1199,14 +1037,14 @@ export class CaffoldDetailLayout extends CaffoldElement {
     const { surface, kind } = event.detail;
     if (this.subjectKind === "section") {
       this.requestSectionRoute({
-        sectionId: `${this.section?.id ?? ""}`,
+        sectionId: `${this.subject.section?.id ?? ""}`,
         sectionSurface: surface,
         sectionTool: kind,
       });
       return;
     }
 
-    this.requestTaskRoute({ kind, threadId: this.subjectIdentity().id });
+    this.requestTaskRoute({ kind, threadId: this.subject.identity?.id });
   }
 
   private handleReviewRouteIntent(
@@ -1218,7 +1056,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     event.stopPropagation();
     if (this.subjectKind === "section") {
       this.requestSectionRoute({
-        sectionId: `${this.section?.id ?? ""}`,
+        sectionId: `${this.subject.section?.id ?? ""}`,
         sectionSurface: "review",
         ...reviewFields(event.detail?.route),
       });
@@ -1260,7 +1098,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
     event.stopPropagation();
     this.requestSectionRoute({
-      sectionId: this.section?.id,
+      sectionId: this.subject.section?.id,
       sectionSurface: "github",
       sectionTool: kind,
     });
@@ -1287,7 +1125,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    this.syncHeaderVisibility(this.presentedSurface());
+    this.syncHeaderVisibility(this.subject.presentedSurface);
   }
 
   private terminalStateChange(event: CustomEvent<TerminalPageStateDetail>) {
@@ -1310,37 +1148,23 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   /** Returns from the terminal to the surface the subject showed before it. */
   private leaveTerminal() {
-    const identity = this.subjectIdentity();
-    if (!detailIdentityKey(identity) || this.activeSurface() !== "terminal") {
+    const identity = this.subject.identity;
+    if (!identity || this.subject.requestedSurface !== "terminal") {
       return;
     }
     this.requestSubjectRoute(this.terminalNavigation.leave(identity));
   }
 
   private activateTerminal() {
-    const subject = this.subjectIdentity();
+    const subject = this.subject.identity;
+    if (!subject) return null;
     const page = this.terminalPage.value;
     page?.activate({
       subject,
-      cwd: this.terminalDirectory(),
+      cwd: this.subject.terminalDirectory,
       mode: this.terminalNavigation.consumeActivationMode(subject),
     });
     return page;
-  }
-
-  private terminalDirectory() {
-    if (this.subjectKind === "section") {
-      const directory = this.section?.directory;
-      return directory && directory.status !== "available"
-        ? ""
-        : `${this.section?.name ?? ""}`;
-    }
-    if (
-      this.taskSnapshot?.workspaceAccess &&
-      this.taskSnapshot.workspaceAccess.mode !== "readWrite"
-    )
-      return "";
-    return `${this.taskSnapshot?.task?.cwdPath ?? ""}`;
   }
 
   private requestSubjectRoute(route: ParsedRoute) {
@@ -1353,24 +1177,25 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   private requestRepositoryRoute(
     surface: "git" | "github",
-    route: TaskRoute | undefined,
+    route: RepositoryRoute | undefined,
     updateCurrentRoute = false,
   ) {
     if (!route) {
       return;
     }
-    const subject = this.subjectIdentity();
+    const subject = this.subject.identity;
+    if (!subject) return;
     // Child file paths start at Caffold's root. URL paths start at the repository.
     const relativeRoute = route.path
       ? {
           ...route,
-          path: repositoryRelativePath(this.repositoryRootPath(), route.path),
+          path: repositoryRelativePath(this.subject.repositoryRoot, route.path),
         }
       : route;
     if (subject.kind === "section") {
       this.requestSectionRoute({
         // Changing Compare refs keeps the Section's Review choices.
-        ...(updateCurrentRoute ? this.sectionRoute : {}),
+        ...(updateCurrentRoute ? this.subject.route : {}),
         sectionId: subject.id,
         sectionSurface: surface,
         sectionTool: route.kind,
@@ -1381,8 +1206,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
   }
 
-  private requestTaskRoute(route: TaskRoute | null | undefined) {
-    if (!route || !this.subjectIdentity().id) {
+  private requestTaskRoute(route: ParsedRoute | null | undefined) {
+    if (!route || !this.subject.identity?.id) {
       return;
     }
     this.dispatchEvent(
@@ -1455,7 +1280,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 }
 
-function reviewFields(route: Partial<TaskRoute> | null | undefined) {
+function reviewFields(route: Partial<ParsedRoute> | null | undefined) {
   const viewer = route?.reviewViewer;
   return {
     reviewScope: route?.reviewScope === "branch" ? "branch" : "working",
@@ -1469,25 +1294,7 @@ function reviewFields(route: Partial<TaskRoute> | null | undefined) {
   };
 }
 
-function detailIdentityKey(identity: Partial<SubjectIdentity> = {}) {
-  const kind = `${identity.kind ?? ""}`.trim();
-  const id = `${identity.id ?? ""}`.trim();
-  return kind && id ? `${kind}:${id}` : "";
-}
-
-function sectionContextKey(section: DetailSection | null | undefined) {
-  const id = `${section?.id ?? ""}`;
-  if (!id) {
-    return "";
-  }
-  return JSON.stringify([
-    id,
-    cleanLogicalPath(section?.name ?? ""),
-    Boolean(section?.repository),
-  ]);
-}
-
-function domainFields(route: Partial<TaskRoute> | null | undefined) {
+function domainFields(route: Partial<RepositoryRoute> | null | undefined) {
   return {
     baseRef: `${route?.baseRef ?? ""}`,
     headRef: `${route?.headRef ?? ""}`,
