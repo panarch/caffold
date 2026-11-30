@@ -1,0 +1,439 @@
+import { requestJson } from "./request.js";
+
+export async function getAgentModels() {
+  return requestJson<AgentModels>("/api/agent/models");
+}
+
+// The models the agents offer, and the agents that could not be asked.
+export interface AgentModels {
+  models: AgentModel[];
+  unavailable: Array<{ provider: string; message: string }>;
+}
+
+export interface AgentModel {
+  provider: string;
+  model: string;
+  displayName: string;
+  isDefault: boolean;
+  defaultEffort: string | null;
+  efforts: string[];
+  // The speeds the model offers beyond `default`, in the agent's own words.
+  speeds: AgentSpeed[];
+}
+
+export interface AgentSpeed {
+  id: string;
+  name: string;
+  description: string | null;
+}
+
+export async function getAgentPermissions(cwd = "", provider = "", model = "") {
+  const query: Record<string, string> = {};
+  if (cwd) {
+    query.cwd = cwd;
+  }
+  if (provider) {
+    query.provider = provider;
+  }
+  if (model) {
+    query.model = model;
+  }
+  return requestJson<AgentPermissionModes>("/api/agent/permissions", query);
+}
+
+// The ways an agent lets a model work in a directory, as the agent offers
+// them.
+export interface AgentPermissionModes {
+  defaultMode: string;
+  options: AgentPermissionMode[];
+  fixedWhenConversationStarts: boolean;
+}
+
+export interface AgentPermissionMode {
+  mode: string;
+  label: string;
+  description: string;
+  allowed: boolean;
+  unavailableReason?: string;
+  dangerous: boolean;
+}
+
+export interface RunnerStatus {
+  restarting: boolean;
+  running: boolean | null;
+  pid: number | null;
+  version: string | null;
+  sessions: number | null;
+  idleTimeoutSecs: number | null;
+  error: string | null;
+}
+
+export async function getCodexStatus() {
+  return requestJson<CodexStatus>("/api/codex/status");
+}
+
+/** What the server last found about Codex, without a check of its own. */
+export async function getCodexReadiness() {
+  return requestJson<{ readiness?: CodexReadiness | null }>(
+    "/api/codex/readiness",
+  );
+}
+
+export async function consumeCodexResetCredit({
+  creditId = null,
+  idempotencyKey,
+}: {
+  creditId?: string | null;
+  idempotencyKey: string;
+}) {
+  return requestJson<{ outcome: CodexResetCreditOutcome }>(
+    "/api/codex/reset-credits/consume",
+    {},
+    {
+      method: "POST",
+      body: { creditId, idempotencyKey },
+    },
+  );
+}
+
+export async function getCodexMcpDiagnostics() {
+  return requestJson<CodexMcpDiagnostics>(
+    "/api/codex/mcp-diagnostics",
+    {},
+    { timeoutMs: 10_000 },
+  );
+}
+
+export async function restartCodexRuntime() {
+  return requestJson("/api/codex/restart", {}, { method: "POST" });
+}
+
+export async function getCodexUpdates() {
+  return requestJson<CodexUpdates>(
+    "/api/codex/updates",
+    {},
+    { timeoutMs: 20_000 },
+  );
+}
+
+/** The backend bounds this at ten minutes: download, drain, and restart. */
+export async function updateCodexRuntime() {
+  return requestJson<CodexUpdateOutcome>(
+    "/api/codex/update",
+    {},
+    { method: "POST" },
+  );
+}
+
+export interface CodexStatus {
+  readiness?: CodexReadiness | null;
+  account?: {
+    accountType?: string;
+    email?: string | null;
+    planType?: string | null;
+  } | null;
+  rateLimits?: CodexRateLimits | null;
+  daemon?: {
+    status?: string;
+    managedCodexVersion?: string | null;
+    cliVersion?: string | null;
+    appServerVersion?: string | null;
+  } | null;
+  diagnostics?: { processConnected?: boolean } | null;
+}
+
+export interface CodexReadiness {
+  state: string;
+  blocksTaskOperations?: boolean;
+  reasonCode?: string | null;
+  diagnosticMessage?: string | null;
+  minimumSupportedVersion?: string | null;
+  detectedExecutable?: CodexExecutable | null;
+  managedExecutable?: CodexExecutable | null;
+  runningAppServerVersion?: string | null;
+}
+
+export interface CodexExecutable {
+  path?: string | null;
+  version?: string | null;
+}
+
+// Codex's own report, passed through: the single-bucket view, every limit by
+// its id, and the reset credits.
+export interface CodexRateLimits {
+  rateLimits?: CodexRateLimit | null;
+  rateLimitsByLimitId?: Record<string, CodexRateLimit> | null;
+  rateLimitResetCredits?: {
+    availableCount?: number;
+    credits?: CodexResetCredit[] | null;
+  } | null;
+}
+
+// One limit Codex meters, with up to two windows.
+export interface CodexRateLimit {
+  limitId?: string;
+  limitName?: string;
+  primary?: CodexRateWindow | null;
+  secondary?: CodexRateWindow | null;
+}
+
+export interface CodexRateWindow {
+  usedPercent?: number;
+  windowDurationMins?: number;
+  resetsAt?: number;
+}
+
+export interface CodexResetCredit {
+  id?: string | null;
+  resetType?: string | null;
+  title?: string | null;
+  grantedAt?: number | null;
+  expiresAt?: number | null;
+  status?: string;
+}
+
+export type CodexResetCreditOutcome =
+  | "reset"
+  | "alreadyRedeemed"
+  | "nothingToReset"
+  | "noCredit";
+
+export interface CodexMcpDiagnostics {
+  available: boolean;
+  processGeneration: number | null;
+  appServerVersion: string | null;
+  threads: Array<{
+    threadId: string;
+    available: boolean;
+    servers?: Array<{
+      name?: string;
+      runtimeStatus?: string;
+      authStatus?: string;
+    }>;
+    error?: string | null;
+  }>;
+  error: string | null;
+}
+
+export interface CodexUpdates {
+  update: "available" | "upToDate" | "unknown";
+  // The daemon package, independently installed from the CLI.
+  installedVersion?: string | null;
+  runningVersion?: string | null;
+  latestVersion?: string | null;
+  automaticUpdates?: string | null;
+  problems?: {
+    latestVersion?: string;
+    installation?: string;
+    runtime?: string;
+  } | null;
+}
+
+export interface CodexUpdateOutcome {
+  status: "updated" | "noUpdate" | "unsupported";
+  installedVersion?: string;
+  runningVersion?: string;
+  message: string;
+}
+
+export async function getClaudeStatus() {
+  return requestJson<ClaudeStatus>("/api/claude/status");
+}
+
+export async function getClaudeSettings() {
+  return requestJson<unknown>("/api/claude/settings");
+}
+
+/** An empty `configDir` returns new Tasks to Claude's default. */
+export async function updateClaudeSettings(configDir: string) {
+  return requestJson<unknown>(
+    "/api/claude/settings",
+    {},
+    { method: "PATCH", body: { configDir } },
+  );
+}
+
+// Restarts the Claude runner; its conversations resume as their Tasks open.
+export async function restartClaudeRuntime() {
+  return requestJson("/api/claude/restart", {}, { method: "POST" });
+}
+
+// Each source answers for itself; one that could not answer names its problem
+// under `problems` instead.
+export interface ClaudeStatus {
+  executable?: { path?: string; version: string };
+  auth?: {
+    loggedIn: boolean;
+    method?: string;
+    email?: string;
+    subscription?: string;
+  };
+  usage?: {
+    subscriptionType?: string;
+    windows: Array<{
+      kind: string;
+      percent: number;
+      resetsAt?: string;
+      model?: string;
+    }>;
+  };
+  runner?: {
+    running: boolean;
+    pid?: number;
+    version?: string;
+    sessions?: number;
+    idleTimeoutSecs?: number;
+  };
+  problems?: Partial<
+    Record<"executable" | "auth" | "usage" | "runner", string>
+  >;
+}
+
+export async function getGrokStatus() {
+  return requestJson<GrokStatus>("/api/grok/status");
+}
+
+export interface GrokStatus {
+  executable?: { path: string; version: string };
+  leader?: {
+    socketPath: string;
+    running: boolean;
+    socketStale: boolean;
+    pid?: number;
+    version?: string;
+  };
+  connection: {
+    state: string;
+    agentVersion?: string;
+    authMethods: string[];
+    defaultAuthMethod?: string;
+  };
+  auth: {
+    cachedSignIn: boolean;
+    verified?: {
+      authenticated: boolean;
+      mode?: string;
+      subscriptionTier?: string;
+      email?: string;
+    };
+  };
+  usage?: {
+    percent?: number;
+    period?: { type?: string; start?: string; end?: string };
+    onDemand?: { used?: number; cap?: number };
+    prepaid?: { balance: number };
+  };
+  problems?: Partial<
+    Record<"executable" | "auth" | "usage" | "leader" | "connection", string>
+  >;
+}
+
+export function getCopilotStatus(signal?: AbortSignal) {
+  return requestJson<CopilotStatus>(
+    "/api/copilot/status",
+    {},
+    { signal, timeoutMs: 120_000 },
+  );
+}
+
+export function getCopilotRuntime(signal: AbortSignal) {
+  return requestJson<RunnerStatus>("/api/copilot/runtime", {}, { signal });
+}
+
+export function restartCopilotRuntime() {
+  return requestJson<CopilotStatus>(
+    "/api/copilot/restart",
+    {},
+    { method: "POST", timeoutMs: 180_000 },
+  );
+}
+
+export interface CopilotStatus {
+  runtime: RunnerStatus;
+  installation: {
+    state: "ready" | "unavailable" | "notInstalled";
+    version?: string;
+  };
+  cliPath: string | null;
+  protocolVersion: number | null;
+  authenticated: boolean | null;
+  login: string | null;
+  usage: {
+    plan: string | null;
+    quotas: CopilotQuota[];
+    errors: string[];
+  } | null;
+  models: Array<{ model: string; displayName: string }>;
+  modelsError: string | null;
+  error: string | null;
+}
+
+export interface CopilotQuota {
+  key: string;
+  unit: "aiCredits" | "requests" | "tokens" | null;
+  unlimited: boolean;
+  used: number;
+  entitlement: number;
+  remainingPercentage: number;
+  resetsAt: string | null;
+  resetEstimated: boolean;
+}
+
+export function getAntigravityStatus({
+  signal,
+}: {
+  signal?: AbortSignal;
+} = {}) {
+  return requestJson<AntigravityStatus>(
+    "/api/antigravity/status",
+    {},
+    { signal },
+  );
+}
+
+export function refreshAntigravity() {
+  return requestJson<AntigravityStatus>(
+    "/api/antigravity/refresh",
+    {},
+    { method: "POST", timeoutMs: 180_000 },
+  );
+}
+
+export function restartAntigravityRuntime() {
+  return requestJson<AntigravityStatus>(
+    "/api/antigravity/restart",
+    {},
+    { method: "POST", timeoutMs: 180_000 },
+  );
+}
+
+export interface AntigravityStatus {
+  runtime: RunnerStatus;
+  installation: {
+    ready: boolean;
+    version: string | null;
+    minimumVersion: string;
+    installed: boolean | null;
+    executable: string | null;
+    error: string | null;
+  };
+  auth: {
+    verified: {
+      authenticated: boolean;
+      tier: { id: string; name: string } | null;
+      verifiedAtMs: number;
+    } | null;
+  };
+  usage: {
+    windows: Array<{
+      group: string;
+      period: "fiveHours" | "weekly";
+      percent: number;
+      resetsAt: string;
+    }>;
+    error: string | null;
+  };
+  refreshing: boolean;
+  modelsAvailable: boolean;
+  modelsError: string | null;
+}

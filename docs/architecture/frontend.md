@@ -35,6 +35,10 @@ explicit public API from `name.js`. A mounting owner imports the component path
 directly so custom-element registration remains visible. Unlike page ownership
 directories, an expanded module directory contains no `page.ts` or `layout.ts`.
 
+`frontend/api.ts` is the public entry point for browser API requests and
+response types. Each feature under `frontend/api/` owns its requests and
+their types. The features share the JSON transport in `request.ts`.
+
 ## Native module imports
 
 Modules run in the browser without a bundler, one file per module. Each is
@@ -311,8 +315,8 @@ A stream is gone when the gateway refuses its channel because the Task is
 archived or missing, or when its owner learns that from another request about
 the Task: it releases its subscription and retries nothing, foreground recovery
 and hiding leave it alone, and it presents as idle until the owner opens a
-context again. The `api.ts` boundary alone turns a refusal code into that
-absence. Owners read only the derived transport state: idle, connecting,
+context again. The API's `taskAbsence` function maps the refusal code to
+that absence. Owners read only the derived transport state: idle, connecting,
 validating, reconnecting, ready, or unavailable. A Task list reconcile is
 answered by a read that began after it, never by one already in flight; callers
 waiting on the list share that canonical answer and each decide for itself

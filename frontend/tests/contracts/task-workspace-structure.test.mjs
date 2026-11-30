@@ -866,7 +866,7 @@ test("active and archived Task lists own distinct state and lifecycle boundaries
 });
 
 test("Task and Section reordering keep navigation, ordering, and row presentation owners bounded", () => {
-  const api = readFrontend("api.ts");
+  const api = readFrontend("api/tasks.ts");
   const tasksPage = readFrontend("pages/(task-workspace)/tasks/layout.ts");
   const navigator = readFrontend(
     "pages/(task-workspace)/tasks/components/navigator.ts",
