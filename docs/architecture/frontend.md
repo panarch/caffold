@@ -1199,9 +1199,9 @@ the source ID and failure through the summary to the Task session.
 For keyboard navigation, each of these layout owners merges only the public
 scope of the child it currently presents. `caffold-tasks-page` composes Task
 Navigator with the visible New, Recovery, Task-store recovery, or Detail owner.
-The common Detail layout delegates Action and Scroll scopes to
-Conversation, Section New, Integrated Review, Git, GitHub, or the terminal
-without rebuilding child descriptors.
+The common Detail layout uses the same body selection for Action Hints,
+keyboard navigation contexts, and Scroll. Each mode combines the scopes it
+needs from the header, the presented body, and the floating conversation.
 
 One pending prompt per Task belongs to Detail, whether it originated in the
 Task Composer or was transferred from a New Task or GitHub creation surface.

@@ -393,34 +393,15 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!identityKey || this.hidden) {
       return emptyActionHintScope();
     }
-    const surface = this.subject.presentedSurface;
-    let activeChildScope: ActionHintScope | null | undefined = null;
-    let blocked = false;
-    if (this.subjectKind === "task" && surface === "conversation") {
-      const taskDetail = this.taskDetail.value;
-      if (taskDetail && !taskDetail.hidden) {
-        blocked = Boolean(taskDetail.loading);
-        activeChildScope = taskDetail.actionHintScope();
-      }
-    } else if (this.subjectKind === "section" && surface === "new") {
-      const sectionDetail = this.sectionDetail.value;
-      if (sectionDetail && !sectionDetail.hidden) {
-        activeChildScope = sectionDetail.actionHintScope();
-      }
-    } else if (surface === "terminal") {
-      activeChildScope = this.terminalPage.value?.actionHintScope({
-        scopeId: `detail:${identityKey}`,
-        clipRoots: [this],
-      });
-    } else {
-      activeChildScope = this.fileSurfaceLayout(surface)?.actionHintScope();
-    }
+    const body = this.inputBody();
+    const pull = { scopeId: `detail:${identityKey}`, clipRoots: [this] };
+    const activeChildScope =
+      body.kind === "terminal"
+        ? body.owner?.actionHintScope(pull)
+        : body.owner?.actionHintScope();
     return mergeActionHintScopes(
-      { blocked, targets: [], mutationRoots: [], scrollRoots: [] },
-      this.header.value?.actionHintScope({
-        scopeId: `detail:${identityKey}`,
-        clipRoots: [this],
-      }),
+      { blocked: body.kind === "loadingTask" },
+      this.header.value?.actionHintScope(pull),
       activeChildScope,
       this.floatingConversationActionHints(identityKey),
     );
@@ -432,24 +413,11 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return [];
     }
     const scopeId = `detail:${identityKey}`;
-    const surface = this.subject.presentedSurface;
-    let activeChild: ReturnType<typeof mergeKeyboardNavigationContexts> = [];
-    if (this.subjectKind === "task" && surface === "conversation") {
-      const taskDetail = this.taskDetail.value;
-      activeChild =
-        taskDetail && !taskDetail.hidden && !taskDetail.loading
-          ? taskDetail.keyboardNavigationContexts()
-          : [];
-    } else if (this.subjectKind === "section" && surface === "new") {
-      const sectionDetail = this.sectionDetail.value;
-      activeChild =
-        sectionDetail && !sectionDetail.hidden
-          ? sectionDetail.keyboardNavigationContexts()
-          : [];
-    } else {
-      activeChild =
-        this.fileSurfaceLayout(surface)?.keyboardNavigationContexts() ?? [];
-    }
+    const body = this.inputBody();
+    const activeChild =
+      body.kind === "loadingTask" || body.kind === "terminal"
+        ? []
+        : (body.owner?.keyboardNavigationContexts() ?? []);
     return mergeKeyboardNavigationContexts(
       this.header.value?.keyboardNavigationContexts({ scopeId }) ?? [],
       activeChild,
@@ -461,26 +429,47 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!this.subject.identityKey || this.hidden) {
       return emptyScrollSurfaceScope();
     }
-    const surface = this.subject.presentedSurface;
-    if (this.subjectKind === "task" && surface === "conversation") {
-      const taskDetail = this.taskDetail.value;
-      return taskDetail && !taskDetail.hidden && !taskDetail.loading
-        ? taskDetail.scrollSurfaceScope()
-        : emptyScrollSurfaceScope();
-    }
-    if (this.subjectKind === "section" && surface === "new") {
-      const sectionDetail = this.sectionDetail.value;
-      return sectionDetail && !sectionDetail.hidden
-        ? sectionDetail.scrollSurfaceScope()
-        : emptyScrollSurfaceScope();
-    }
-    if (surface === "terminal") {
+    const body = this.inputBody();
+    if (body.kind === "loadingTask" || body.kind === "terminal") {
       return emptyScrollSurfaceScope();
     }
-    return mergeScrollSurfaceScopes(
-      this.fileSurfaceLayout(surface)?.scrollSurfaceScope(),
-      this.openFloatingConversation()?.scrollSurfaceScope(),
-    );
+    const scope = body.owner?.scrollSurfaceScope();
+    return body.kind === "file"
+      ? mergeScrollSurfaceScopes(
+          scope,
+          this.openFloatingConversation()?.scrollSurfaceScope(),
+        )
+      : (scope ?? emptyScrollSurfaceScope());
+  }
+
+  // Input scopes follow the presented body even while its routed file screen
+  // is still attaching or a Task is waiting for its detail.
+  private inputBody() {
+    const surface = this.subject.presentedSurface;
+    switch (surface) {
+      case "conversation": {
+        const task = this.taskDetail.value;
+        const owner = task?.hidden ? null : task;
+        return {
+          kind: owner?.loading ? "loadingTask" : "subject",
+          owner,
+        } as const;
+      }
+      case "new": {
+        const section = this.sectionDetail.value;
+        return {
+          kind: "subject",
+          owner: section?.hidden ? null : section,
+        } as const;
+      }
+      case "terminal":
+        return { kind: "terminal", owner: this.terminalPage.value } as const;
+      default:
+        return {
+          kind: "file",
+          owner: this.fileSurfaceLayout(surface),
+        } as const;
+    }
   }
 
   private fileSurfaceLayout(surface: string) {

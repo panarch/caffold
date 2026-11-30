@@ -100,6 +100,12 @@ test("merges the header with only the active direct-child surface", () => {
   });
   assert.equal(taskScopeCalls, 2);
 
+  task.hidden = true;
+  const hiddenTaskHints = owner.actionHintScope();
+  assert.equal(hiddenTaskHints.blocked, false);
+  assert.deepEqual(hiddenTaskHints.targets, [viewTarget]);
+  assert.equal(taskScopeCalls, 2);
+
   surface = "review";
   assert.deepEqual(owner.actionHintScope(), {
     blocked: false,
@@ -178,6 +184,33 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
   assert.deepEqual(owner.keyboardNavigationContexts(), []);
 });
 
+test("Section New supplies its own keyboard and Scroll scopes while a retained Task is loading", () => {
+  const subject = new DetailSubject();
+  subject.selectSection({ id: "src", name: "src" });
+  const headerContext = { id: "detail-header" };
+  const sectionContext = { id: "section-composer" };
+  const sectionScroll = { surfaces: [{ id: "section-form" }] };
+  const section = {
+    hidden: false,
+    scrollSurfaceScope: () => sectionScroll,
+    keyboardNavigationContexts: () => [sectionContext],
+  };
+  const owner = elementStandIn(detailLayout, {
+    subject,
+    header: { value: { keyboardNavigationContexts: () => [headerContext] } },
+    taskDetail: { value: { loading: true } },
+    sectionDetail: { value: section },
+    floatingConversation: { value: null },
+  });
+
+  assert.deepEqual(owner.keyboardNavigationContexts(), [headerContext, sectionContext]);
+  assert.equal(owner.scrollSurfaceScope(), sectionScroll);
+
+  section.hidden = true;
+  assert.deepEqual(owner.keyboardNavigationContexts(), [headerContext]);
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
+});
+
 test("keeps the open conversation scrollable while Review attaches and excludes it in the terminal", () => {
   const conversationScroll = { id: "conversation" };
   const owner = elementStandIn(detailLayout, {
@@ -187,6 +220,7 @@ test("keeps the open conversation scrollable while Review attaches and excludes 
       loading: false,
       scrollSurfaceScope: () => ({ surfaces: [conversationScroll] }),
     } },
+    terminalPage: { value: {} },
     floatingConversation: { value: { open: true } },
   });
 
@@ -280,6 +314,8 @@ test("merges the floating conversation beside a file, and its conversation only 
   const conversationTarget = { id: "conversation" };
   const reviewScroll = { id: "review-scroll" };
   const conversationScroll = { id: "conversation-scroll" };
+  const headerContext = { id: "detail-header" };
+  const reviewContext = { id: "review-context" };
   const modalContext = { id: "conversation-context" };
   const floating = {
     floating: true,
@@ -303,13 +339,13 @@ test("merges the floating conversation beside a file, and its conversation only 
     subject: { identityKey: "task:thread-a", presentedSurface: "review" },
     header: { value: {
       actionHintScope: () => ({ targets: [viewTarget] }),
-      keyboardNavigationContexts: () => [],
+      keyboardNavigationContexts: () => [headerContext],
     } },
     taskDetail: { value: task },
     reviews: { active: {
       actionHintScope: () => ({ targets: [reviewTarget] }),
       scrollSurfaceScope: () => ({ surfaces: [reviewScroll] }),
-      keyboardNavigationContexts: () => [],
+      keyboardNavigationContexts: () => [reviewContext],
     } },
     floatingConversation: { value: floating },
   });
@@ -320,7 +356,7 @@ test("merges the floating conversation beside a file, and its conversation only 
     buttonTarget,
   ]);
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [reviewScroll]);
-  assert.deepEqual(owner.keyboardNavigationContexts(), []);
+  assert.deepEqual(owner.keyboardNavigationContexts(), [headerContext, reviewContext]);
 
   floating.open = true;
   assert.deepEqual(owner.actionHintScope().targets, [
@@ -333,7 +369,7 @@ test("merges the floating conversation beside a file, and its conversation only 
     reviewScroll,
     conversationScroll,
   ]);
-  assert.deepEqual(owner.keyboardNavigationContexts(), [modalContext]);
+  assert.deepEqual(owner.keyboardNavigationContexts(), [headerContext, reviewContext, modalContext]);
 
   // A conversation still loading in the card offers nothing yet.
   task.loading = true;
@@ -342,6 +378,8 @@ test("merges the floating conversation beside a file, and its conversation only 
     reviewTarget,
     buttonTarget,
   ]);
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [reviewScroll]);
+  assert.deepEqual(owner.keyboardNavigationContexts(), [headerContext, reviewContext]);
 });
 
 function taskOwner(state) {
