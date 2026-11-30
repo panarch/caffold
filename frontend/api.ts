@@ -297,8 +297,8 @@ export async function getAgentPermissions(cwd = "", provider = "", model = "") {
   return requestJson<AgentPermissionModes>("/api/agent/permissions", query);
 }
 
-export async function getVoiceStatus() {
-  return requestJson<VoiceStatus>("/api/voice/status");
+export async function getVoiceStatus(signal?: AbortSignal) {
+  return requestJson<VoiceStatus>("/api/voice/status", {}, { signal });
 }
 
 // The Tailscale, Voice, and decision model answers are checked by the

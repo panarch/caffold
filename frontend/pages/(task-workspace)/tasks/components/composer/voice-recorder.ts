@@ -149,7 +149,7 @@ export class VoiceRecorder {
     if (!support.supported) {
       throw new Error(support.message);
     }
-    if (this.active) {
+    if (this.context) {
       throw new Error("Voice recording is already active.");
     }
     this.chunks = [];
@@ -162,7 +162,8 @@ export class VoiceRecorder {
     this.context = context;
     try {
       await context.resume();
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      if (this.context !== context) return;
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           echoCancellation: true,
@@ -171,14 +172,22 @@ export class VoiceRecorder {
         },
         video: false,
       });
+      // The browser can grant permission after this recording was cancelled.
+      if (this.context !== context) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      this.stream = stream;
       if (!context.audioWorklet) {
         throw new Error("This browser does not support AudioWorklet capture.");
       }
       await context.audioWorklet.addModule(
         new URL("./voice-worklet.js", import.meta.url),
       );
+      if (this.context !== context) return;
       await context.resume();
-      this.source = context.createMediaStreamSource(this.stream);
+      if (this.context !== context) return;
+      this.source = context.createMediaStreamSource(stream);
       this.capture = new AudioWorkletNode(context, "caffold-voice-capture", {
         numberOfInputs: 1,
         numberOfOutputs: 1,
@@ -199,7 +208,7 @@ export class VoiceRecorder {
         this.maxSeconds * 1_000,
       );
     } catch (error) {
-      await this.release();
+      if (this.context === context) await this.release();
       throw error;
     }
   }
@@ -273,6 +282,8 @@ export class VoiceRecorder {
   }
 
   async release() {
+    const context = this.context;
+    this.context = null;
     this.active = false;
     this.levelTracker.reset();
     if (this.limitTimer) {
@@ -286,14 +297,13 @@ export class VoiceRecorder {
     for (const track of this.stream?.getTracks() ?? []) {
       track.stop();
     }
-    if (this.context && this.context.state !== "closed") {
-      await this.context.close().catch(() => {});
-    }
     this.capture = null;
     this.source = null;
     this.silence = null;
     this.stream = null;
-    this.context = null;
+    if (context && context.state !== "closed") {
+      await context.close().catch(() => {});
+    }
   }
 }
 

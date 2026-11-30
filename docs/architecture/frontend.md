@@ -1463,6 +1463,12 @@ a message with an unknown delivery outcome. The dock also keeps the six most
 recently used clean inactive Composers. Moving from Tasks to Settings ends
 editing and transport work with the mounted Composer and its draft in place.
 
+New Task and follow-up Composers each own a `composer/voice-input.ts` instance.
+It manages one recording from the microphone request through transcription and
+releases it on cancellation or disconnection. The recorder owns the microphone
+tracks and Web Audio resources. The Composer captures the draft selection,
+inserts the transcript there, and submits through its form if Send was chosen.
+
 What gets narrow reads the room it has, not the window, so the Conversation
 screen beside the Task list and the floating card read the same rules. The
 pane sets the shared edge for the transcript, Current Plan strip, and follow-up
@@ -2797,6 +2803,8 @@ frontend/
 |           |   |-- directory-field.ts
 |           |   |-- task-turn-options.ts
 |           |   |-- composer.ts
+|           |   |-- composer/voice-input.ts
+|           |   |-- composer/voice-recorder.ts
 |           |   |-- composer/components/attachments.ts
 |           |   `-- composer/components/context-usage.ts
 |           `-- (detail)/

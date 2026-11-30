@@ -296,6 +296,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/components/image-preview-dialog.js",
   "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css.js",
   "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.js",
+  "/assets/pages/(task-workspace)/tasks/components/composer/voice-input.js",
   "/assets/pages/(task-workspace)/tasks/components/composer/voice-recorder.js",
   "/assets/pages/(task-workspace)/tasks/components/composer/voice-worklet.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout.css.js",

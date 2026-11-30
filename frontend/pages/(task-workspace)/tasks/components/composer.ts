@@ -6,7 +6,6 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { getVoiceStatus, transcribeVoice, type VoiceStatus } from "#app/api.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { cleanLogicalPath } from "../task-format.js";
@@ -22,11 +21,8 @@ import "./composer/components/voice-level-meter.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import type { CaffoldVoiceLevelMeter } from "./composer/components/voice-level-meter.js";
-import {
-  formatRecordingDuration,
-  VoiceRecorder,
-  voiceCaptureSupport,
-} from "./composer/voice-recorder.js";
+import { VoiceInput, type VoiceInputSnapshot } from "./composer/voice-input.js";
+import { formatRecordingDuration } from "./composer/voice-recorder.js";
 import type {
   CaffoldTaskTurnOptions,
   TurnOptionsContext,
@@ -104,23 +100,12 @@ export interface SubmissionResult {
   resetOptions?: boolean;
 }
 
-type VoicePhase =
-  | "checking"
-  | "unavailable"
-  | "notReady"
-  | "idle"
-  | "error"
-  | "requesting"
-  | "recording"
-  | "transcribing";
+type VoicePhase = VoiceInputSnapshot["phase"];
 
-interface VoiceState {
-  phase: VoicePhase;
-  error: string;
-  ready: boolean;
-  maxRecordingSeconds: number;
-  elapsedSeconds: number;
-  recordingLimitReached: boolean;
+interface VoiceInsertion {
+  prompt: string;
+  start: number;
+  end: number;
 }
 
 // The draft: what is written, where its caret was, what goes with it, and
@@ -146,23 +131,6 @@ const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 * 1024;
 const MAX_IMAGE_INPUT_BYTES = 10 * 1024 * 1024;
 const TOO_MANY_ATTACHMENTS = `Attach up to ${MAX_ATTACHMENTS} files.`;
-const DEFAULT_MAX_RECORDING_SECONDS = 5 * 60;
-const VOICE_PHASE_EDGES = new Map<VoicePhase, ReadonlySet<VoicePhase>>([
-  ["checking", new Set(["unavailable", "notReady", "idle", "error"])],
-  ["unavailable", new Set()],
-  ["notReady", new Set(["checking"])],
-  ["idle", new Set(["requesting", "checking"])],
-  ["error", new Set(["requesting", "checking"])],
-  ["requesting", new Set(["recording", "error", "idle"])],
-  ["recording", new Set(["transcribing", "idle"])],
-  ["transcribing", new Set(["idle", "notReady", "error"])],
-]);
-const VOICE_STATUS_REFRESH_PHASES = new Set<VoicePhase>([
-  "checking",
-  "notReady",
-  "idle",
-  "error",
-]);
 const VOICE_BUSY_PHASES = new Set<VoicePhase>([
   "requesting",
   "recording",
@@ -229,29 +197,18 @@ export class CaffoldTaskComposer extends CaffoldElement {
     interruptError: "",
     speed: NORMAL_SPEED,
   };
-  voice: VoiceState = {
-    phase: "checking",
-    error: "",
-    ready: false,
-    maxRecordingSeconds: DEFAULT_MAX_RECORDING_SECONDS,
-    elapsedSeconds: 0,
-    recordingLimitReached: false,
-  };
+  private readonly voiceInput = new VoiceInput({
+    changed: () => this.draw(),
+    elapsedChanged: () => this.requestUpdate(),
+    levelChanged: (level) => this.levelMeter.value?.setLevel(level),
+  });
+
   private state: Draft = createDraft();
   private boundThreadId = "";
   private readonly activeSubmissions = new Map<string, Submission>();
   private submissionSequence = 0;
-  private voiceStatusRequestId = 0;
-  private voiceOperationId = 0;
-  private voiceRecorder: VoiceRecorder | null = null;
-  private voiceRequest: AbortController | null = null;
-  // Where a transcript goes: the draft and its caret as they were when the
-  // microphone was pressed.
-  private voiceInsertion: {
-    prompt: string;
-    start: number;
-    end: number;
-  } | null = null;
+  // Saved on pointerdown, before the microphone button takes focus.
+  private pressedVoiceInsertion: VoiceInsertion | null = null;
   private compositionActive = false;
   // Whether the Composer drew while an input method was composing, which
   // leaves the prompt field to be read again once it ends.
@@ -267,11 +224,6 @@ export class CaffoldTaskComposer extends CaffoldElement {
   private readonly usagePie = new DrawnRef<CaffoldTaskContextUsage>(this);
   private readonly levelMeter = new DrawnRef<CaffoldVoiceLevelMeter>(this);
   private readonly primaryButton = new DrawnRef<HTMLButtonElement>(this);
-  private readonly voiceSettingsChanged = () => {
-    if (VOICE_STATUS_REFRESH_PHASES.has(this.voice.phase)) {
-      void this.loadVoiceStatus();
-    }
-  };
   private readonly dragOver = (event: DragEvent) => this.handleDragover(event);
   private readonly dragLeave = (event: DragEvent) =>
     this.handleDragleave(event);
@@ -286,13 +238,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.addEventListener("dragleave", this.dragLeave);
     this.addEventListener("drop", this.drop);
     window.addEventListener("caffold:icons-ready", this.iconsReady);
-    window.addEventListener(
-      "caffold:voice-settings-changed",
-      this.voiceSettingsChanged,
-    );
     void warmIcons();
     this.draw();
-    void this.loadVoiceStatus();
+    void this.voiceInput.connect();
   }
 
   override disconnectedCallback() {
@@ -302,19 +250,8 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.removeEventListener("dragleave", this.dragLeave);
     this.removeEventListener("drop", this.drop);
     window.removeEventListener("caffold:icons-ready", this.iconsReady);
-    window.removeEventListener(
-      "caffold:voice-settings-changed",
-      this.voiceSettingsChanged,
-    );
-    this.voiceStatusRequestId += 1;
-    this.voiceOperationId += 1;
-    this.voiceRequest?.abort();
-    this.voiceRequest = null;
-    void this.voiceRecorder?.cancel();
-    this.voiceRecorder = null;
-    if (VOICE_BUSY_PHASES.has(this.voice.phase)) {
-      this.setVoicePhase("idle");
-    }
+    this.pressedVoiceInsertion = null;
+    this.voiceInput.disconnect();
     this.compositionActive = false;
     this.drewWhileComposing = false;
     window.clearTimeout(this.compositionTimer ?? undefined);
@@ -669,9 +606,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
         ? "LoaderCircle"
         : "Mic";
     const duration = formatRecordingDuration(voice.elapsedSeconds);
+    const limitReached = voice.elapsedSeconds >= voice.maxRecordingSeconds;
     const durationShown =
-      recording ||
-      (voice.phase === "transcribing" && voice.recordingLimitReached);
+      recording || (voice.phase === "transcribing" && limitReached);
     const options = this.turnOptions()?.snapshot();
     const action = this.primaryActionView();
     const busy = submitting || voiceBusy || context.interrupting;
@@ -850,7 +787,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
                 ></caffold-voice-level-meter>
                 <span
                   class=${
-                    voice.recordingLimitReached
+                    limitReached
                       ? "task-voice-elapsed is-limit"
                       : "task-voice-elapsed"
                   }
@@ -1073,54 +1010,8 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.state.selectionEnd = textarea.selectionEnd;
   }
 
-  private async loadVoiceStatus() {
-    const support = voiceCaptureSupport();
-    if (!support.supported) {
-      this.setVoicePhase("unavailable");
-      this.voice.error = support.message;
-      this.draw();
-      return;
-    }
-    const requestId = ++this.voiceStatusRequestId;
-    this.setVoicePhase("checking");
-    this.voice.error = "";
-    this.draw();
-    try {
-      const response = await getVoiceStatus();
-      if (requestId !== this.voiceStatusRequestId) {
-        return;
-      }
-      this.applyVoiceStatus(response);
-      this.setVoicePhase(this.voice.ready ? "idle" : "notReady");
-    } catch (error) {
-      if (requestId !== this.voiceStatusRequestId) {
-        return;
-      }
-      this.setVoicePhase("error");
-      this.voice.error =
-        error instanceof Error ? error.message : "Voice input is unavailable.";
-    }
-    this.draw();
-  }
-
-  private setVoicePhase(next: VoicePhase) {
-    const current = this.voice.phase;
-    if (next === current) {
-      return;
-    }
-    if (!VOICE_PHASE_EDGES.get(current)?.has(next)) {
-      throw new Error(`Invalid voice input transition: ${current} -> ${next}`);
-    }
-    this.voice.phase = next;
-  }
-
-  private applyVoiceStatus(response: VoiceStatus) {
-    this.voice.ready = response.ready === true;
-    this.voice.maxRecordingSeconds =
-      Number.isFinite(response.maxRecordingSeconds) &&
-      response.maxRecordingSeconds > 0
-        ? response.maxRecordingSeconds
-        : DEFAULT_MAX_RECORDING_SECONDS;
+  private get voice() {
+    return this.voiceInput.snapshot;
   }
 
   private voiceDisabled() {
@@ -1199,9 +1090,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
     event.preventDefault();
     event.stopPropagation();
     if (type === "voice") {
-      void this.handleVoiceAction();
+      this.handleVoiceAction();
     } else if (type === "cancel-voice") {
-      void this.cancelVoiceInput();
+      this.voiceInput.cancel();
     } else if (type === "cancel" || type === "interrupt") {
       this.dispatchEvent(
         new CustomEvent<ComposerIntentDetail>("caffold:task-composer-intent", {
@@ -1242,17 +1133,17 @@ export class CaffoldTaskComposer extends CaffoldElement {
       this.state.selectionStart = textarea.selectionStart;
       this.state.selectionEnd = textarea.selectionEnd;
     }
-    this.voiceInsertion = {
+    this.pressedVoiceInsertion = {
       prompt: this.state.prompt,
       start: this.state.selectionStart,
       end: this.state.selectionEnd,
     };
   }
 
-  private async handleVoiceAction() {
+  private handleVoiceAction() {
     const phase = this.voice.phase;
     if (phase === "recording") {
-      await this.stopVoiceRecording();
+      void this.voiceInput.finish();
       return;
     }
     if (phase === "notReady" || (phase === "error" && !this.voice.ready)) {
@@ -1266,150 +1157,21 @@ export class CaffoldTaskComposer extends CaffoldElement {
       return;
     }
     if (phase === "idle" || phase === "error") {
-      await this.startVoiceRecording();
+      const insertion = this.pressedVoiceInsertion ?? {
+        prompt: this.state.prompt,
+        start: this.state.selectionStart,
+        end: this.state.selectionEnd,
+      };
+      this.pressedVoiceInsertion = null;
+      this.levelMeter.value?.reset();
+      void this.voiceInput.start((text) =>
+        this.insertVoiceTranscript(text, insertion),
+      );
     }
   }
 
-  private async startVoiceRecording() {
-    this.voiceInsertion ??= {
-      prompt: this.state.prompt,
-      start: this.state.selectionStart,
-      end: this.state.selectionEnd,
-    };
-    const operationId = ++this.voiceOperationId;
-    this.voice.elapsedSeconds = 0;
-    this.voice.recordingLimitReached = false;
-    const recorder = new VoiceRecorder({
-      maxSeconds: this.voice.maxRecordingSeconds,
-      onElapsed: (elapsedSeconds) => {
-        if (operationId === this.voiceOperationId) {
-          this.voice.elapsedSeconds = elapsedSeconds;
-          this.voice.recordingLimitReached =
-            elapsedSeconds >= this.voice.maxRecordingSeconds;
-          this.requestUpdate();
-        }
-      },
-      onLevel: (level) => {
-        if (operationId === this.voiceOperationId) {
-          this.levelMeter.value?.setLevel(level);
-        }
-      },
-      onLimit: () => {
-        if (operationId === this.voiceOperationId) {
-          void this.stopVoiceRecording();
-        }
-      },
-    });
-    this.voiceRecorder = recorder;
-    this.levelMeter.value?.reset();
-    this.setVoicePhase("requesting");
-    this.voice.error = "";
-    this.draw();
-    try {
-      await recorder.start();
-      if (operationId !== this.voiceOperationId) {
-        await recorder.cancel();
-        return;
-      }
-      this.setVoicePhase("recording");
-      this.draw();
-    } catch (error) {
-      if (operationId !== this.voiceOperationId) {
-        return;
-      }
-      this.voiceRecorder = null;
-      this.setVoicePhase("error");
-      this.voice.error = voiceCaptureError(error);
-      this.draw();
-    }
-  }
-
-  private async stopVoiceRecording({ submitAfterTranscription = false } = {}) {
-    if (this.voice.phase !== "recording" || !this.voiceRecorder) {
-      return;
-    }
-    const operationId = this.voiceOperationId;
-    const recorder = this.voiceRecorder;
-    this.voiceRecorder = null;
-    this.setVoicePhase("transcribing");
-    this.draw();
-    let shouldSubmit = false;
-    try {
-      const recording = await recorder.stop();
-      if (operationId !== this.voiceOperationId) {
-        return;
-      }
-      const request = new AbortController();
-      this.voiceRequest = request;
-      const response = await transcribeVoice(recording, request.signal);
-      if (operationId !== this.voiceOperationId) {
-        return;
-      }
-      this.voiceRequest = null;
-      const transcript = response.text.trim();
-      if (!transcript) {
-        throw new Error("No speech was detected in the recording.");
-      }
-      this.insertVoiceTranscript(transcript);
-      this.setVoicePhase("idle");
-      this.voice.error = "";
-      this.voice.elapsedSeconds = 0;
-      this.voice.recordingLimitReached = false;
-      this.voiceInsertion = null;
-      shouldSubmit = submitAfterTranscription;
-    } catch (error) {
-      if (operationId !== this.voiceOperationId) {
-        return;
-      }
-      this.voiceRequest = null;
-      if (
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "voice_provider_not_ready"
-      ) {
-        this.voice.ready = false;
-        this.setVoicePhase("notReady");
-      } else {
-        this.setVoicePhase("error");
-      }
-      this.voice.error =
-        error instanceof Error
-          ? error.message
-          : "Could not transcribe the recording.";
-      this.voice.elapsedSeconds = 0;
-      this.voice.recordingLimitReached = false;
-    }
-    this.draw();
-    if (shouldSubmit) {
-      const send = this.primaryButton.value;
-      send?.form?.requestSubmit(send);
-    }
-  }
-
-  private async cancelVoiceInput() {
-    this.voiceOperationId += 1;
-    this.voiceRequest?.abort();
-    this.voiceRequest = null;
-    const recorder = this.voiceRecorder;
-    this.voiceRecorder = null;
-    await recorder?.cancel();
-    if (VOICE_BUSY_PHASES.has(this.voice.phase)) {
-      this.setVoicePhase("idle");
-    }
-    this.voice.error = "";
-    this.voice.elapsedSeconds = 0;
-    this.voice.recordingLimitReached = false;
-    this.voiceInsertion = null;
-    this.draw();
-  }
-
-  private insertVoiceTranscript(transcript: string) {
+  private insertVoiceTranscript(transcript: string, insertion: VoiceInsertion) {
     const state = this.state;
-    const insertion = this.voiceInsertion ?? {
-      prompt: state.prompt,
-      start: state.prompt.length,
-      end: state.prompt.length,
-    };
     const prompt = insertion.prompt;
     const start = Math.max(0, Math.min(insertion.start, prompt.length));
     const end = Math.max(start, Math.min(insertion.end, prompt.length));
@@ -1557,7 +1319,10 @@ export class CaffoldTaskComposer extends CaffoldElement {
         !this.requestsHeld() &&
         submitter?.classList.contains("task-primary-action-button")
       ) {
-        void this.stopVoiceRecording({ submitAfterTranscription: true });
+        void this.voiceInput.finish(() => {
+          const send = this.primaryButton.value;
+          send?.form?.requestSubmit(send);
+        });
       }
       return;
     }
@@ -1681,7 +1446,7 @@ function voiceActionLabel(phase: VoicePhase, ready: boolean) {
   return ready ? "Start voice input" : "Set up voice input";
 }
 
-function voiceStatusMessage(voice: VoiceState) {
+function voiceStatusMessage(voice: VoiceInputSnapshot) {
   if (voice.phase === "error" || voice.phase === "unavailable") {
     return voice.error || "Voice input is unavailable.";
   }
@@ -1689,21 +1454,6 @@ function voiceStatusMessage(voice: VoiceState) {
     return voice.error;
   }
   return "";
-}
-
-function voiceCaptureError(error: unknown) {
-  const known = error instanceof Error || error instanceof DOMException;
-  const name = known ? error.name : "";
-  if (name === "NotAllowedError") {
-    return "Microphone access was denied. Allow it in the browser settings and try again.";
-  }
-  if (name === "NotFoundError") {
-    return "No microphone was found on this device.";
-  }
-  if (name === "NotReadableError") {
-    return "The microphone is busy or unavailable.";
-  }
-  return known ? error.message : "Could not start microphone capture.";
 }
 
 function readFileAsDataUrl(file: File) {

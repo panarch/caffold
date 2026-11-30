@@ -29,9 +29,12 @@ test.beforeEach(async ({ page }) => {
 test("records without focusing the prompt and inserts a host transcript at the saved selection", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
+  await installMicrophoneTone(page);
   const scenario = await installTaskLoopFixture(page);
   await mockVoiceStatus(page, true);
   let transcriptionRequests = 0;
+  const firstTranscript = Promise.withResolvers();
+  const secondTranscript = Promise.withResolvers();
   await page.route("**/api/voice/transcribe", async (route) => {
     transcriptionRequests += 1;
     const request = route.request();
@@ -42,7 +45,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
     expect(wav?.readUInt16LE(22)).toBe(1);
     expect(wav?.readUInt32LE(24)).toBe(16_000);
     expect(wav?.readUInt16LE(34)).toBe(16);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await (transcriptionRequests === 1 ? firstTranscript : secondTranscript).promise;
     await route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
@@ -93,41 +96,22 @@ test("records without focusing the prompt and inserts a host transcript at the s
   await expect(meter).toHaveAttribute("aria-hidden", "true");
   await expect(meter.locator(":scope > .task-voice-level-segment")).toHaveCount(16);
   await expect(prompt).not.toBeFocused();
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
   expect(await page.evaluate(() => window.innerHeight)).toBe(
     initialViewportHeight,
   );
+  await expect(meter).toHaveAttribute("data-level", "0.000");
+  const quietTransforms = await meter.locator(".task-voice-level-segment")
+    .evaluateAll((segments) => segments.map((segment) => segment.style.transform));
+  await page.evaluate(() => window.__setMicrophoneAmplitude(0.5));
+  await expect.poll(async () => Number(await meter.getAttribute("data-level"))).toBeGreaterThan(0.6);
   const levelPresentation = await composer.evaluate((form) => {
-    const host = form.getRootNode().host;
-    const recorder = host.voiceRecorder;
     const levelMeter = form.querySelector("caffold-voice-level-meter");
     const textarea = form.querySelector("textarea[name='prompt']");
     const meterWidth = levelMeter.getBoundingClientRect().width;
-    const start = performance.now();
-    const silent = new Float32Array(512);
-    recorder.levelTracker.reset();
-    recorder.captureChunk(silent, start);
-    recorder.captureChunk(silent, start + 100);
-    const silentLevel = Number(levelMeter.dataset.level);
-    const quietTransforms = Array.from(levelMeter.shadowRoot.children, (segment) =>
-      segment.style.transform,
-    );
-
-    const speech = new Float32Array(512).fill(0.5);
-    recorder.levelTracker.reset();
-    recorder.captureChunk(speech, start + 200);
-    recorder.captureChunk(speech, start + 300);
-    const speechLevel = Number(levelMeter.dataset.level);
     const speechTransforms = Array.from(levelMeter.shadowRoot.children, (segment) =>
       segment.style.transform,
     );
+    levelMeter.reset();
     levelMeter.setLevel(0.25);
     levelMeter.setLevel(0.75);
     const historyScales = Array.from(levelMeter.shadowRoot.children, (segment) =>
@@ -142,9 +126,6 @@ test("records without focusing the prompt and inserts a host transcript at the s
       meterWidth,
       stableMeter: levelMeter === form.querySelector("caffold-voice-level-meter"),
       stablePrompt: textarea === form.querySelector("textarea[name='prompt']"),
-      silentLevel,
-      speechLevel,
-      quietTransforms,
       speechTransforms,
       historyScales,
       segmentHeight,
@@ -157,16 +138,12 @@ test("records without focusing the prompt and inserts a host transcript at the s
     expect.objectContaining({
       stableMeter: true,
       stablePrompt: true,
-      silentLevel: 0,
       transitionDuration: "0.09s, 0.09s",
       transitionProperty: "transform, opacity",
     }),
   );
   expect(levelPresentation.meterWidth).toBeGreaterThan(0);
-  expect(levelPresentation.speechLevel).toBeGreaterThan(0.6);
-  expect(levelPresentation.speechTransforms).not.toEqual(
-    levelPresentation.quietTransforms,
-  );
+  expect(levelPresentation.speechTransforms).not.toEqual(quietTransforms);
   expect(levelPresentation.historyScales).toHaveLength(16);
   expect(levelPresentation.historyScales.at(-1)).toBeGreaterThan(
     levelPresentation.historyScales.at(-2),
@@ -254,6 +231,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
   await expect(composer).toHaveAttribute("data-voice-state", "transcribing");
   await expect(composer.locator("caffold-voice-level-meter")).toBeHidden();
   await expect(composer.locator(".task-composer-voice-status")).toHaveCount(0);
+  firstTranscript.resolve();
   await expect(composer).toHaveAttribute("data-voice-state", "idle");
   await expect(composer.locator("caffold-voice-level-meter")).toBeHidden();
   await expect(prompt).toHaveValue("앞쪽 로컬 음성 입력");
@@ -266,19 +244,13 @@ test("records without focusing the prompt and inserts a host transcript at the s
   await expect(composer.locator("caffold-voice-level-meter")).toBeVisible();
   await expect(composer.locator(".task-composer-voice-status")).toHaveCount(0);
   await expect(prompt).not.toBeFocused();
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
   await composer.getByRole("button", { name: "Stop recording" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "transcribing");
   await expect(composer.locator("caffold-voice-level-meter")).toBeHidden();
   await expect(composer.locator(".task-composer-voice-status")).toHaveCount(0);
 
+  secondTranscript.resolve();
   await expect(composer).toHaveAttribute("data-voice-state", "idle");
   await expect(prompt).toHaveValue("앞쪽 로컬 음성 입력 두 번째 입력");
   await expect(prompt).not.toBeFocused();
@@ -289,6 +261,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
 test("keeps live input feedback visible without transitions in reduced motion", { tag: "@server-steady" }, async ({
   page,
 }, testInfo) => {
+  await installMicrophoneTone(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installTaskLoopFixture(page);
   await mockVoiceStatus(page, true);
@@ -300,24 +273,9 @@ test("keeps live input feedback visible without transitions in reduced motion", 
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
   const meter = composer.locator("caffold-voice-level-meter");
-  const reduced = await composer.evaluate((form) => {
-    const host = form.getRootNode().host;
-    const recorder = host.voiceRecorder;
-    const levelMeter = form.querySelector("caffold-voice-level-meter");
-    const start = performance.now();
-    const speech = new Float32Array(512).fill(0.5);
-    recorder.levelTracker.reset();
-    recorder.captureChunk(speech, start);
-    recorder.captureChunk(speech, start + 100);
-    return {
-      level: Number(levelMeter.dataset.level),
-      transitionDuration: getComputedStyle(
-        levelMeter.shadowRoot.firstElementChild,
-      ).transitionDuration,
-    };
-  });
-  expect(reduced.level).toBeGreaterThan(0.6);
-  expect(reduced.transitionDuration).toBe("0s");
+  await page.evaluate(() => window.__setMicrophoneAmplitude(0.5));
+  await expect.poll(async () => Number(await meter.getAttribute("data-level"))).toBeGreaterThan(0.6);
+  await expect(meter.locator(".task-voice-level-segment").first()).toHaveCSS("transition-duration", "0s");
   await expect(meter).toBeVisible();
 
   await composer.getByRole("button", { name: "Cancel voice input" }).click();
@@ -482,14 +440,7 @@ test("returns to Voice Input settings when the provider rejects its setup during
   await prompt.fill("보존할 초안");
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
   await composer.getByRole("button", { name: "Stop recording" }).click();
 
   await expect(composer).toHaveAttribute("data-voice-state", "notReady");
@@ -610,14 +561,7 @@ test("finishes transcription before sending when Send is tapped during recording
   await prompt.fill("기존 초안");
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
 
   const send = composer.getByRole("button", {
     name: "Finish voice input and send",
@@ -677,14 +621,7 @@ test("keeps recording Stop separate while voice steers an active turn", { tag: "
   await expect(primaryAction).toHaveAttribute("data-primary-action", "stop");
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
 
   await expect(
     composer.getByRole("button", { name: "Stop recording" }),
@@ -743,14 +680,7 @@ test("keeps the draft unsent when send-triggered transcription fails", { tag: "@
   await prompt.fill("보존할 초안");
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
   await composer
     .getByRole("button", { name: "Finish voice input and send" })
     .click();
@@ -762,6 +692,31 @@ test("keeps the draft unsent when send-triggered transcription fails", { tag: "@
     await page.evaluate(() => window.__caffoldVoiceSubmissions),
   ).toHaveLength(0);
   expect(scenario.createTaskRequests).toBe(0);
+});
+
+test("a keyboard retry after a failed transcription inserts into the edited draft", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskLoopFixture(page);
+  await mockVoiceStatus(page, true);
+  await page.route("**/api/voice/transcribe", (route) => route.fulfill({ json: { text: "second recording" } }));
+  await page.route("**/api/voice/transcribe", (route) => route.fulfill({ json: { text: "" } }), { times: 1 });
+  await page.goto("/tasks/new?cwd=src");
+  const composer = page.locator('caffold-task-new form[data-task-form="create"]');
+  const prompt = composer.getByRole("textbox");
+  const start = composer.getByRole("button", { name: "Start voice input" });
+  const stop = composer.getByRole("button", { name: "Stop recording" });
+  const meter = composer.locator("caffold-voice-level-meter");
+  await prompt.fill("Original draft");
+  await start.click();
+  await expect(meter).toHaveAttribute("data-level", /.+/);
+  await stop.click();
+  await expect(composer.getByRole("alert")).toHaveText("No speech was detected in the recording.");
+  await expect(prompt).toHaveValue("Original draft");
+
+  await prompt.fill("Edited draft");
+  await start.press("Enter");
+  await expect(meter).toHaveAttribute("data-level", /.+/);
+  await stop.click();
+  await expect(prompt).toHaveValue("Edited draft second recording");
 });
 
 test("keeps attached pictures and the Composer's buttons in place through voice input", { tag: "@server-changes" }, async ({
@@ -807,14 +762,7 @@ test("keeps attached pictures and the Composer's buttons in place through voice 
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
   await expect(marked).toHaveCount(4);
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
   await composer.getByRole("button", { name: "Stop recording" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "transcribing");
   await expect(marked).toHaveCount(4);
@@ -828,6 +776,7 @@ test("keeps attached pictures and the Composer's buttons in place through voice 
 test("keeps the level meter through a Task update while recording and starts the next recording silent", { tag: "@server-changes" }, async ({
   page,
 }) => {
+  await installMicrophoneTone(page);
   // The second recording waits for the test before the microphone opens.
   await page.addInitScript(() => {
     const originalGetUserMedia =
@@ -865,22 +814,15 @@ test("keeps the level meter through a Task update while recording and starts the
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
   await expect(meter).toBeVisible();
-  // Speech lifts every bar, and the meter is marked; a meter drawn again
-  // would lose both. The readings are dated far ahead, so the microphone's
-  // own chunks deliver no reading over them.
-  await composer.evaluate((form) => {
-    const recorder = form.getRootNode().host.voiceRecorder;
-    const start = performance.now() + 1e9;
-    const speech = new Float32Array(512).fill(0.5);
-    recorder.levelTracker.reset();
-    for (let index = 0; index <= 16; index += 1) {
-      recorder.captureChunk(speech, start + index * 100);
-    }
-    form.querySelector("caffold-voice-level-meter").dataset.testShownBefore = "";
-  });
-  const liftedBars = () =>
-    meter.evaluate((element) => element.levels.filter((level) => level > 0).length);
-  expect(await liftedBars()).toBe(16);
+  const flatBar = await meter.locator(".task-voice-level-segment").first()
+    .evaluate((segment) => segment.style.transform);
+  await page.evaluate(() => window.__setMicrophoneAmplitude(0.5));
+  const liftedBars = () => meter.locator(".task-voice-level-segment").evaluateAll(
+    (segments, flat) => segments.filter((segment) => segment.style.transform !== flat).length,
+    flatBar,
+  );
+  await expect.poll(liftedBars).toBe(16);
+  await meter.evaluate((element) => { element.dataset.testShownBefore = ""; });
 
   // The turn ends while recording, and the Composer takes the new Task state.
   await page.evaluate((finished) => {
@@ -939,14 +881,7 @@ test("leaves a voice error on screen as it is while the Composer is drawn again"
   );
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
-  await expect
-    .poll(() =>
-      composer.evaluate(
-        (form) =>
-          form.getRootNode().host?.voiceRecorder?.sampleCount ?? 0,
-      ),
-    )
-    .toBeGreaterThan(0);
+  await expect(composer.locator("caffold-voice-level-meter")).toHaveAttribute("data-level", /.+/);
   await composer.getByRole("button", { name: "Stop recording" }).click();
   const alert = composer.getByRole("alert");
   await expect(alert).toHaveText("Caffold couldn't transcribe this recording.");
@@ -1061,9 +996,8 @@ test("reads voice status again when Voice Input settings change, but not while r
   status = { ready: false };
   expect(
     await composer.evaluate((form) => {
-      const host = form.getRootNode().host;
       window.dispatchEvent(new CustomEvent("caffold:voice-settings-changed"));
-      return host.voice.phase;
+      return form.dataset.voiceState;
     }),
   ).toBe("recording");
   await composer.getByRole("button", { name: "Cancel voice input" }).click();
@@ -1201,6 +1135,24 @@ test("reports microphone permission denial without changing the draft and record
   await expect(composer).toHaveAttribute("data-voice-state", "idle");
   await expect(prompt).toHaveValue("보존할 초안");
 });
+
+// Feed a controllable tone into the recording's own Web Audio graph. The
+// recorder still acquires its stream, runs its worklet and closes the context.
+async function installMicrophoneTone(page) {
+  await page.addInitScript(() => {
+    const createSource = AudioContext.prototype.createMediaStreamSource;
+    AudioContext.prototype.createMediaStreamSource = function () {
+      const destination = this.createMediaStreamDestination();
+      const amplitude = this.createGain();
+      amplitude.gain.value = 0;
+      const tone = this.createOscillator();
+      tone.connect(amplitude).connect(destination);
+      tone.start();
+      window.__setMicrophoneAmplitude = (value) => { amplitude.gain.value = value; };
+      return createSource.call(this, destination.stream);
+    };
+  });
+}
 
 async function mockVoiceStatus(page, ready, maxRecordingSeconds = 300) {
   await page.route("**/api/voice/status", (route) =>
