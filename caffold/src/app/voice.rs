@@ -1,14 +1,4 @@
-use std::{
-    io::{self, Cursor},
-    mem,
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::{
-        Arc, PoisonError, RwLock,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+use std::{io::Cursor, path::Path, str::FromStr, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -18,35 +8,22 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
 };
-use futures_util::StreamExt;
 use hound::{SampleFormat, WavReader};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use tokio::{
-    io::AsyncWriteExt,
-    sync::{Mutex, Semaphore},
-    task::JoinHandle,
-};
 use tracing::{error, warn};
-use whisper_rs::{
-    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, install_logging_hooks,
-};
 
 use keys::{ApiKeyStore, KeyStoreError};
 use settings::VoiceSettingsStore;
+use whisper::Whisper;
 
 mod gemini;
 mod grok;
 mod keys;
 mod openai;
 mod settings;
+mod whisper;
 
-const MODEL_ID: &str = "large-v3-turbo";
-const MODEL_FILENAME: &str = "ggml-large-v3-turbo.bin";
-const MODEL_REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
-const MODEL_SHA256: &str = "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69";
-const MODEL_BYTES: u64 = 1_624_555_275;
 const MAX_AUDIO_BYTES: usize = 10 * 1024 * 1024;
 const AUDIO_SAMPLE_RATE: u32 = 16_000;
 const MAX_AUDIO_SECONDS: usize = 5 * 60;
@@ -110,90 +87,6 @@ impl ProviderEndpoints {
 }
 
 #[derive(Clone)]
-struct ModelSpec {
-    id: String,
-    revision: String,
-    filename: String,
-    url: String,
-    sha256: String,
-    bytes: u64,
-}
-
-impl ModelSpec {
-    fn large_v3_turbo() -> Self {
-        Self {
-            id: MODEL_ID.to_string(),
-            revision: MODEL_REVISION.to_string(),
-            filename: MODEL_FILENAME.to_string(),
-            url: format!(
-                "https://huggingface.co/ggerganov/whisper.cpp/resolve/{MODEL_REVISION}/{MODEL_FILENAME}"
-            ),
-            sha256: MODEL_SHA256.to_string(),
-            bytes: MODEL_BYTES,
-        }
-    }
-}
-
-trait VoiceEngine: Send + Sync {
-    fn load(&self, path: &Path) -> Result<Arc<dyn LoadedVoiceModel>, String>;
-}
-
-trait LoadedVoiceModel: Send + Sync {
-    fn transcribe(&self, audio: &[f32], cancelled: Arc<AtomicBool>) -> Result<String, String>;
-}
-
-struct WhisperVoiceEngine;
-
-impl VoiceEngine for WhisperVoiceEngine {
-    fn load(&self, path: &Path) -> Result<Arc<dyn LoadedVoiceModel>, String> {
-        install_logging_hooks();
-        let mut params = WhisperContextParameters::default();
-        params.use_gpu(true);
-        let context = WhisperContext::new_with_params(path, params)
-            .map_err(|error| format!("could not load Whisper model: {error}"))?;
-        Ok(Arc::new(WhisperVoiceModel { context }))
-    }
-}
-
-struct WhisperVoiceModel {
-    context: WhisperContext,
-}
-
-impl LoadedVoiceModel for WhisperVoiceModel {
-    fn transcribe(&self, audio: &[f32], cancelled: Arc<AtomicBool>) -> Result<String, String> {
-        let mut state = self
-            .context
-            .create_state()
-            .map_err(|error| format!("could not create Whisper state: {error}"))?;
-        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_language(None);
-        params.set_translate(false);
-        params.set_no_context(true);
-        params.set_print_special(false);
-        params.set_print_progress(false);
-        params.set_print_realtime(false);
-        params.set_print_timestamps(false);
-        params.set_n_threads(
-            std::thread::available_parallelism()
-                .map(|threads| threads.get().min(8) as i32)
-                .unwrap_or(4),
-        );
-        let abort: Box<dyn FnMut() -> bool> = Box::new(move || cancelled.load(Ordering::Relaxed));
-        params.set_abort_callback_safe::<_, Box<dyn FnMut() -> bool>>(Some(abort));
-        state
-            .full(params, audio)
-            .map_err(|error| format!("Whisper transcription failed: {error}"))?;
-
-        Ok(state
-            .as_iter()
-            .map(|segment| segment.to_string())
-            .collect::<String>()
-            .trim()
-            .to_string())
-    }
-}
-
-#[derive(Clone)]
 struct VoiceService {
     inner: Arc<VoiceServiceInner>,
 }
@@ -201,71 +94,22 @@ struct VoiceService {
 struct VoiceServiceInner {
     client: reqwest::Client,
     endpoints: ProviderEndpoints,
-    engine: Arc<dyn VoiceEngine>,
-    inference: Semaphore,
     keys: ApiKeyStore,
-    /// Serializes Whisper model transitions. Loading holds it, so requests
-    /// that arrive during a load are handled after the load.
-    lifecycle: Mutex<ModelLifecycle>,
-    model_dir: PathBuf,
     settings: VoiceSettingsStore,
-    /// Published by every lifecycle transition for reads that must not wait
-    /// for a load or download step to finish.
-    snapshot: RwLock<ModelSnapshot>,
-    spec: ModelSpec,
-}
-
-struct ModelLifecycle {
-    node: ModelNode,
-    generation: u64,
-    download_error: Option<String>,
-}
-
-enum ModelNode {
-    Idle,
-    Downloading {
-        generation: u64,
-        task: JoinHandle<()>,
-    },
-    Loaded(Arc<dyn LoadedVoiceModel>),
-}
-
-#[derive(Clone, Default)]
-struct ModelSnapshot {
-    downloading: bool,
-    loaded: bool,
-    download_error: Option<String>,
-}
-
-struct PartialModelPaths {
-    model: PathBuf,
-    checksum: PathBuf,
-}
-
-struct TranscriptionGuard(Arc<AtomicBool>);
-
-impl Drop for TranscriptionGuard {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
+    whisper: Arc<Whisper>,
 }
 
 impl VoiceService {
     fn new(data_dir: &Path) -> Self {
-        Self::with_dependencies(
-            data_dir,
-            ModelSpec::large_v3_turbo(),
-            reqwest::Client::new(),
-            Arc::new(WhisperVoiceEngine),
-            ProviderEndpoints::public(),
-        )
+        let client = reqwest::Client::new();
+        let whisper = Whisper::new(data_dir, client.clone());
+        Self::with_providers(data_dir, client, whisper, ProviderEndpoints::public())
     }
 
-    fn with_dependencies(
+    fn with_providers(
         data_dir: &Path,
-        spec: ModelSpec,
         client: reqwest::Client,
-        engine: Arc<dyn VoiceEngine>,
+        whisper: Whisper,
         endpoints: ProviderEndpoints,
     ) -> Self {
         let voice_dir = data_dir.join("voice");
@@ -273,18 +117,9 @@ impl VoiceService {
             inner: Arc::new(VoiceServiceInner {
                 client,
                 endpoints,
-                engine,
-                inference: Semaphore::new(1),
                 keys: ApiKeyStore::open(voice_dir.clone()),
-                lifecycle: Mutex::new(ModelLifecycle {
-                    node: ModelNode::Idle,
-                    generation: 0,
-                    download_error: None,
-                }),
-                model_dir: data_dir.join("models/whisper"),
                 settings: VoiceSettingsStore::open(voice_dir),
-                snapshot: RwLock::new(ModelSnapshot::default()),
-                spec,
+                whisper: Arc::new(whisper),
             }),
         }
     }
@@ -292,7 +127,7 @@ impl VoiceService {
     async fn status(&self) -> Result<VoiceStatusResponse, VoiceApiError> {
         let provider = self.provider()?;
         let ready = match provider {
-            VoiceProvider::Whisper => self.is_installed().await,
+            VoiceProvider::Whisper => self.inner.whisper.is_installed().await,
             VoiceProvider::Openai => self.key_configured(CloudProvider::Openai)?,
             VoiceProvider::Gemini => self.key_configured(CloudProvider::Gemini)?,
             VoiceProvider::Grok => self.key_configured(CloudProvider::Grok)?,
@@ -318,23 +153,9 @@ impl VoiceService {
             model: grok::MODEL,
             key_configured: self.key_configured(CloudProvider::Grok)?,
         };
-        let snapshot = self
-            .inner
-            .snapshot
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
         Ok(VoiceSettingsResponse {
             selected,
-            whisper: WhisperSettings {
-                model: self.inner.spec.id.clone(),
-                revision: self.inner.spec.revision.clone(),
-                bytes: self.inner.spec.bytes,
-                installed: self.is_installed().await,
-                loaded: snapshot.loaded,
-                downloading: snapshot.downloading,
-                download_error: snapshot.download_error,
-            },
+            whisper: self.inner.whisper.settings().await,
             openai,
             gemini,
             grok,
@@ -350,7 +171,7 @@ impl VoiceService {
             .select(provider)
             .map_err(|error| VoiceApiError::internal("voice_settings_write_failed", error))?;
         if provider != VoiceProvider::Whisper {
-            self.release_model().await;
+            self.inner.whisper.release_model().await;
         }
         self.settings().await
     }
@@ -379,38 +200,22 @@ impl VoiceService {
     }
 
     async fn transcribe(&self, wav: Bytes) -> Result<VoiceTranscriptResponse, VoiceApiError> {
-        let audio = decode_wav(&wav)?;
+        let samples = decode_wav(&wav)?;
         let provider = self.provider()?;
         let text = match provider {
-            VoiceProvider::Whisper => self.transcribe_locally(audio).await?,
+            VoiceProvider::Whisper => {
+                self.inner
+                    .whisper
+                    .transcribe(samples, || {
+                        self.inner.settings.provider() == Ok(VoiceProvider::Whisper)
+                    })
+                    .await?
+            }
             VoiceProvider::Openai => self.transcribe_remotely(CloudProvider::Openai, wav).await?,
             VoiceProvider::Gemini => self.transcribe_remotely(CloudProvider::Gemini, wav).await?,
             VoiceProvider::Grok => self.transcribe_remotely(CloudProvider::Grok, wav).await?,
         };
         Ok(VoiceTranscriptResponse { text, provider })
-    }
-
-    async fn transcribe_locally(&self, audio: Vec<f32>) -> Result<String, VoiceApiError> {
-        let model = self.loaded_model().await?;
-        let _inference = self
-            .inner
-            .inference
-            .acquire()
-            .await
-            .map_err(|error| VoiceApiError::internal("voice_unavailable", error))?;
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let _transcription = TranscriptionGuard(cancelled.clone());
-        tokio::task::spawn_blocking(move || model.transcribe(&audio, cancelled))
-            .await
-            .map_err(|error| VoiceApiError::internal("voice_transcription_failed", error))?
-            .map_err(|message| {
-                warn!(%message, "voice transcription failed");
-                VoiceApiError::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "voice_transcription_failed",
-                    "Caffold could not transcribe this recording.",
-                )
-            })
     }
 
     async fn transcribe_remotely(
@@ -446,200 +251,13 @@ impl VoiceService {
     }
 
     async fn start_model_download(&self) -> Result<VoiceSettingsResponse, VoiceApiError> {
-        {
-            let mut lifecycle = self.inner.lifecycle.lock().await;
-            if matches!(lifecycle.node, ModelNode::Idle) && !self.is_installed().await {
-                self.remove_partial_downloads().await.map_err(|error| {
-                    VoiceApiError::internal("voice_model_install_failed", error)
-                })?;
-                lifecycle.generation += 1;
-                let generation = lifecycle.generation;
-                let service = self.clone();
-                let task = tokio::spawn(async move { service.download_model(generation).await });
-                lifecycle.download_error = None;
-                self.transition(&mut lifecycle, ModelNode::Downloading { generation, task });
-            }
-        }
+        self.inner.whisper.start_download().await?;
         self.settings().await
-    }
-
-    /// Runs as the `Downloading(generation)` task. Removing the model aborts
-    /// this task and waits for it while holding the lifecycle lock, so the
-    /// task reaches the lock only while its own node is still current.
-    async fn download_model(&self, generation: u64) {
-        let partial = self.partial_paths(generation);
-        let fetched = self.fetch_verified_model(&partial.model).await;
-        let mut lifecycle = self.inner.lifecycle.lock().await;
-        debug_assert!(matches!(
-            lifecycle.node,
-            ModelNode::Downloading { generation: running, .. } if running == generation
-        ));
-        let outcome = match fetched {
-            Ok(checksum) => self.publish_model(&partial, &checksum).await,
-            Err(message) => Err(message),
-        };
-        discard_partial(&partial.model).await;
-        discard_partial(&partial.checksum).await;
-        if let Err(message) = outcome {
-            warn!(%message, "voice model download failed");
-            lifecycle.download_error = Some(message);
-        }
-        self.transition(&mut lifecycle, ModelNode::Idle);
-    }
-
-    async fn fetch_verified_model(&self, part_path: &Path) -> Result<String, String> {
-        tokio::fs::create_dir_all(&self.inner.model_dir)
-            .await
-            .map_err(model_write_error)?;
-        let response = self
-            .inner
-            .client
-            .get(&self.inner.spec.url)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|error| format!("The model download failed: {error}"))?;
-        if response
-            .content_length()
-            .is_some_and(|length| length != self.inner.spec.bytes)
-        {
-            return Err("The model download size did not match the pinned model.".to_string());
-        }
-
-        let mut file = tokio::fs::File::create(part_path)
-            .await
-            .map_err(model_write_error)?;
-        let mut stream = response.bytes_stream();
-        let mut hasher = Sha256::new();
-        let mut bytes = 0_u64;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| format!("The model download failed: {error}"))?;
-            bytes = bytes.saturating_add(chunk.len() as u64);
-            if bytes > self.inner.spec.bytes {
-                return Err("The model download exceeded the pinned size.".to_string());
-            }
-            hasher.update(&chunk);
-            file.write_all(&chunk).await.map_err(model_write_error)?;
-        }
-        file.flush().await.map_err(model_write_error)?;
-        file.sync_all().await.map_err(model_write_error)?;
-
-        if bytes != self.inner.spec.bytes {
-            return Err(format!(
-                "The model download was incomplete ({bytes} of {} bytes).",
-                self.inner.spec.bytes
-            ));
-        }
-        let checksum = format!("{:x}", hasher.finalize());
-        if checksum != self.inner.spec.sha256 {
-            return Err("The model download failed checksum verification.".to_string());
-        }
-        Ok(checksum)
-    }
-
-    async fn publish_model(
-        &self,
-        partial: &PartialModelPaths,
-        checksum: &str,
-    ) -> Result<(), String> {
-        tokio::fs::write(&partial.checksum, format!("{checksum}\n"))
-            .await
-            .map_err(model_write_error)?;
-        tokio::fs::rename(&partial.model, self.model_path())
-            .await
-            .map_err(model_write_error)?;
-        tokio::fs::rename(&partial.checksum, self.checksum_path())
-            .await
-            .map_err(model_write_error)
     }
 
     async fn remove_model(&self) -> Result<VoiceSettingsResponse, VoiceApiError> {
-        {
-            let mut lifecycle = self.inner.lifecycle.lock().await;
-            if !matches!(lifecycle.node, ModelNode::Idle) {
-                let previous = self.transition(&mut lifecycle, ModelNode::Idle);
-                if let ModelNode::Downloading { task, .. } = previous {
-                    task.abort();
-                    let _ = task.await;
-                }
-            }
-            for path in [self.model_path(), self.checksum_path()] {
-                remove_file_if_present(&path)
-                    .await
-                    .map_err(|error| VoiceApiError::internal("voice_model_remove_failed", error))?;
-            }
-            self.remove_partial_downloads()
-                .await
-                .map_err(|error| VoiceApiError::internal("voice_model_remove_failed", error))?;
-        }
+        self.inner.whisper.remove_model().await?;
         self.settings().await
-    }
-
-    async fn release_model(&self) {
-        let mut lifecycle = self.inner.lifecycle.lock().await;
-        if matches!(lifecycle.node, ModelNode::Loaded(_)) {
-            self.transition(&mut lifecycle, ModelNode::Idle);
-        }
-    }
-
-    async fn loaded_model(&self) -> Result<Arc<dyn LoadedVoiceModel>, VoiceApiError> {
-        let mut lifecycle = self.inner.lifecycle.lock().await;
-        match &lifecycle.node {
-            ModelNode::Loaded(model) => return Ok(model.clone()),
-            ModelNode::Downloading { .. } => return Err(VoiceApiError::whisper_not_ready()),
-            ModelNode::Idle => {}
-        }
-        if !self.is_installed().await {
-            return Err(VoiceApiError::whisper_not_ready());
-        }
-        let engine = self.inner.engine.clone();
-        let model_path = self.model_path();
-        let model = tokio::task::spawn_blocking(move || engine.load(&model_path))
-            .await
-            .map_err(|error| VoiceApiError::internal("voice_model_load_failed", error))?
-            .map_err(|message| {
-                error!(%message, "failed to load voice model");
-                VoiceApiError::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "voice_model_load_failed",
-                    "Caffold could not load the Whisper model.",
-                )
-            })?;
-        if self.inner.settings.provider() == Ok(VoiceProvider::Whisper) {
-            self.transition(&mut lifecycle, ModelNode::Loaded(model.clone()));
-        }
-        Ok(model)
-    }
-
-    /// The single transition authority for the Whisper model. Callers hold the
-    /// lifecycle lock; the allowed edges are `Idle` to `Downloading` or
-    /// `Loaded`, and either of those back to `Idle`. Every change is published
-    /// for status reads.
-    fn transition(&self, lifecycle: &mut ModelLifecycle, next: ModelNode) -> ModelNode {
-        debug_assert!(
-            matches!(
-                (&lifecycle.node, &next),
-                (
-                    ModelNode::Idle,
-                    ModelNode::Downloading { .. } | ModelNode::Loaded(_)
-                ) | (
-                    ModelNode::Downloading { .. } | ModelNode::Loaded(_),
-                    ModelNode::Idle
-                )
-            ),
-            "invalid Whisper model transition"
-        );
-        let previous = mem::replace(&mut lifecycle.node, next);
-        *self
-            .inner
-            .snapshot
-            .write()
-            .unwrap_or_else(PoisonError::into_inner) = ModelSnapshot {
-            downloading: matches!(lifecycle.node, ModelNode::Downloading { .. }),
-            loaded: matches!(lifecycle.node, ModelNode::Loaded(_)),
-            download_error: lifecycle.download_error.clone(),
-        };
-        previous
     }
 
     fn provider(&self) -> Result<VoiceProvider, VoiceApiError> {
@@ -655,78 +273,9 @@ impl VoiceService {
             .is_configured(provider)
             .map_err(VoiceApiError::keys)
     }
-
-    fn model_path(&self) -> PathBuf {
-        self.inner.model_dir.join(&self.inner.spec.filename)
-    }
-
-    fn checksum_path(&self) -> PathBuf {
-        self.inner
-            .model_dir
-            .join(format!("{}.sha256", self.inner.spec.filename))
-    }
-
-    fn partial_paths(&self, generation: u64) -> PartialModelPaths {
-        let filename = &self.inner.spec.filename;
-        PartialModelPaths {
-            model: self
-                .inner
-                .model_dir
-                .join(format!("{filename}.{generation}.part")),
-            checksum: self
-                .inner
-                .model_dir
-                .join(format!("{filename}.sha256.{generation}.part")),
-        }
-    }
-
-    async fn is_installed(&self) -> bool {
-        let Ok(metadata) = tokio::fs::metadata(self.model_path()).await else {
-            return false;
-        };
-        if metadata.len() != self.inner.spec.bytes {
-            return false;
-        }
-        tokio::fs::read_to_string(self.checksum_path())
-            .await
-            .is_ok_and(|checksum| checksum.trim() == self.inner.spec.sha256)
-    }
-
-    async fn remove_partial_downloads(&self) -> io::Result<()> {
-        let mut entries = match tokio::fs::read_dir(&self.inner.model_dir).await {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
-        };
-        while let Some(entry) = entries.next_entry().await? {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with(&self.inner.spec.filename) && name.ends_with(".part") {
-                remove_file_if_present(&entry.path()).await?;
-            }
-        }
-        Ok(())
-    }
 }
 
-async fn remove_file_if_present(path: &Path) -> io::Result<()> {
-    match tokio::fs::remove_file(path).await {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-async fn discard_partial(path: &Path) {
-    if let Err(error) = remove_file_if_present(path).await {
-        warn!(%error, path = %path.display(), "could not remove a partial voice model download");
-    }
-}
-
-fn model_write_error(error: io::Error) -> String {
-    format!("Caffold could not save the model: {error}")
-}
-
-fn decode_wav(bytes: &[u8]) -> Result<Vec<f32>, VoiceApiError> {
+fn decode_wav(bytes: &[u8]) -> Result<Vec<i16>, VoiceApiError> {
     let reader = WavReader::new(Cursor::new(bytes)).map_err(|error| {
         VoiceApiError::bad_audio(format!("The recording is not a valid WAV file: {error}"))
     })?;
@@ -756,10 +305,7 @@ fn decode_wav(bytes: &[u8]) -> Result<Vec<f32>, VoiceApiError> {
             "The recording did not contain any audio samples.".to_string(),
         ));
     }
-    let mut audio = vec![0.0; samples.len()];
-    whisper_rs::convert_integer_to_float_audio(&samples, &mut audio)
-        .map_err(|error| VoiceApiError::bad_audio(error.to_string()))?;
-    Ok(audio)
+    Ok(samples)
 }
 
 /// What the Composer and the macOS menu need to offer voice input.
@@ -840,10 +386,6 @@ impl VoiceApiError {
     /// The selected provider cannot transcribe until Settings → Voice Input fixes it.
     fn not_ready(message: impl Into<String>) -> Self {
         Self::new(StatusCode::CONFLICT, "voice_provider_not_ready", message)
-    }
-
-    fn whisper_not_ready() -> Self {
-        Self::not_ready("Download the Whisper model in Settings → Voice Input.")
     }
 
     fn provider(provider: CloudProvider, failure: ProviderFailure) -> Self {
@@ -1078,8 +620,6 @@ fn same_origin_host(origin: &str, request_host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{atomic::AtomicUsize, mpsc};
-
     use axum::{body::Body, http::Request};
     use tempfile::TempDir;
     use tower::ServiceExt;
@@ -1088,7 +628,6 @@ mod tests {
 
     const SAME_ORIGIN: &str = "http://127.0.0.1:5177";
     const SAME_HOST: &str = "127.0.0.1:5177";
-    const TEST_MODEL: &[u8] = b"verified model";
 
     fn wav_bytes(samples: &[i16], sample_rate: u32, channels: u16) -> Vec<u8> {
         let mut cursor = Cursor::new(Vec::new());
@@ -1111,17 +650,14 @@ mod tests {
         cursor.into_inner()
     }
 
-    fn short_recording() -> Bytes {
+    pub(super) fn short_recording() -> Bytes {
         Bytes::from(wav_bytes(&[0; 1_600], 16_000, 1))
     }
 
     #[test]
     fn decodes_exact_browser_wav_contract() {
-        let audio = decode_wav(&wav_bytes(&[i16::MIN, 0, i16::MAX], 16_000, 1)).unwrap();
-        assert_eq!(audio.len(), 3);
-        assert_eq!(audio[0], -1.0);
-        assert_eq!(audio[1], 0.0);
-        assert!(audio[2] > 0.999);
+        let samples = decode_wav(&wav_bytes(&[i16::MIN, 0, i16::MAX], 16_000, 1)).unwrap();
+        assert_eq!(samples, [i16::MIN, 0, i16::MAX]);
     }
 
     #[test]
@@ -1137,81 +673,16 @@ mod tests {
 
         let error = decode_wav(&wav_bytes(&vec![0; MAX_AUDIO_SAMPLES + 1], 16_000, 1)).unwrap_err();
         assert_eq!(error.code, "voice_recording_too_long");
+
+        let error = decode_wav(&wav_bytes(&[], 16_000, 1)).unwrap_err();
+        assert_eq!(error.code, "invalid_voice_audio");
+        assert_eq!(
+            error.message,
+            "The recording did not contain any audio samples."
+        );
     }
 
-    #[derive(Default)]
-    struct FakeEngine {
-        loads: AtomicUsize,
-        failing_loads: AtomicUsize,
-        gate: Option<LoadGate>,
-    }
-
-    struct LoadGate {
-        started: std::sync::Mutex<mpsc::Sender<()>>,
-        release: std::sync::Mutex<mpsc::Receiver<()>>,
-    }
-
-    impl FakeEngine {
-        /// An engine whose load reports that it started and then waits to be released.
-        fn gated() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
-            let (started, load_started) = mpsc::channel();
-            let (release_load, release) = mpsc::channel();
-            let engine = Self {
-                loads: AtomicUsize::new(0),
-                failing_loads: AtomicUsize::new(0),
-                gate: Some(LoadGate {
-                    started: std::sync::Mutex::new(started),
-                    release: std::sync::Mutex::new(release),
-                }),
-            };
-            (Arc::new(engine), load_started, release_load)
-        }
-    }
-
-    impl VoiceEngine for FakeEngine {
-        fn load(&self, _path: &Path) -> Result<Arc<dyn LoadedVoiceModel>, String> {
-            self.loads.fetch_add(1, Ordering::SeqCst);
-            if let Some(gate) = &self.gate {
-                gate.started.lock().unwrap().send(()).unwrap();
-                gate.release.lock().unwrap().recv().unwrap();
-            }
-            if self
-                .failing_loads
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
-                    remaining.checked_sub(1)
-                })
-                .is_ok()
-            {
-                return Err("the model file is damaged".to_string());
-            }
-            Ok(Arc::new(FakeModel))
-        }
-    }
-
-    struct FakeModel;
-
-    impl LoadedVoiceModel for FakeModel {
-        fn transcribe(
-            &self,
-            _audio: &[f32],
-            _cancelled: Arc<AtomicBool>,
-        ) -> Result<String, String> {
-            Ok("테스트 transcript".to_string())
-        }
-    }
-
-    fn spec_for(url: String, body: &[u8]) -> ModelSpec {
-        ModelSpec {
-            id: "test-small".to_string(),
-            revision: "test-revision".to_string(),
-            filename: "model.bin".to_string(),
-            url,
-            sha256: format!("{:x}", Sha256::digest(body)),
-            bytes: body.len() as u64,
-        }
-    }
-
-    fn unreachable_endpoints() -> ProviderEndpoints {
+    pub(super) fn unreachable_endpoints() -> ProviderEndpoints {
         ProviderEndpoints {
             openai: "http://127.0.0.1:9".to_string(),
             gemini: "http://127.0.0.1:9".to_string(),
@@ -1219,339 +690,29 @@ mod tests {
         }
     }
 
-    fn service_with(
+    pub(super) fn service_with(
         temp: &TempDir,
-        spec: ModelSpec,
-        engine: Arc<FakeEngine>,
+        whisper: Whisper,
         endpoints: ProviderEndpoints,
     ) -> VoiceService {
-        VoiceService::with_dependencies(
-            temp.path(),
-            spec,
-            reqwest::Client::new(),
-            engine,
-            endpoints,
-        )
+        VoiceService::with_providers(temp.path(), reqwest::Client::new(), whisper, endpoints)
     }
 
     fn uninstalled_service(temp: &TempDir) -> VoiceService {
         service_with(
             temp,
-            spec_for("http://127.0.0.1:9/unused".to_string(), TEST_MODEL),
-            Arc::new(FakeEngine::default()),
+            Whisper::test_model(temp.path()),
             unreachable_endpoints(),
         )
     }
 
-    fn installed_service(temp: &TempDir, engine: Arc<FakeEngine>) -> VoiceService {
-        let spec = spec_for("http://127.0.0.1:9/unused".to_string(), TEST_MODEL);
-        let model_dir = temp.path().join("models/whisper");
-        std::fs::create_dir_all(&model_dir).unwrap();
-        std::fs::write(model_dir.join("model.bin"), TEST_MODEL).unwrap();
-        std::fs::write(model_dir.join("model.bin.sha256"), &spec.sha256).unwrap();
-        service_with(temp, spec, engine, unreachable_endpoints())
-    }
-
-    fn model_dir_entries(temp: &TempDir) -> Vec<String> {
-        let mut names = std::fs::read_dir(temp.path().join("models/whisper"))
-            .map(|entries| {
-                entries
-                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        names.sort();
-        names
-    }
-
-    async fn serve(app: Router) -> String {
+    pub(super) async fn serve(app: Router) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
         format!("http://{address}")
-    }
-
-    async fn model_server(body: Vec<u8>, requests: Arc<AtomicUsize>) -> String {
-        let base = serve(Router::new().route(
-            "/model.bin",
-            get(move || {
-                let body = body.clone();
-                let requests = requests.clone();
-                async move {
-                    requests.fetch_add(1, Ordering::SeqCst);
-                    body
-                }
-            }),
-        ))
-        .await;
-        format!("{base}/model.bin")
-    }
-
-    /// Sends one chunk of the model and then never finishes the response.
-    async fn stalled_model_server(first_chunk: &'static [u8]) -> String {
-        let base = serve(Router::new().route(
-            "/model.bin",
-            get(move || async move {
-                let chunks = futures_util::stream::iter([Ok::<_, io::Error>(Bytes::from_static(
-                    first_chunk,
-                ))])
-                .chain(futures_util::stream::pending());
-                Body::from_stream(chunks)
-            }),
-        ))
-        .await;
-        format!("{base}/model.bin")
-    }
-
-    async fn wait_until(mut condition: impl FnMut() -> bool) {
-        tokio::time::timeout(Duration::from_secs(10), async {
-            while !condition() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .expect("the condition must hold before the deadline");
-    }
-
-    async fn settled_settings(service: &VoiceService) -> VoiceSettingsResponse {
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                let settings = service.settings().await.unwrap();
-                if !settings.whisper.downloading {
-                    return settings;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .expect("the model download must settle before the deadline")
-    }
-
-    async fn wait_for_load(load_started: mpsc::Receiver<()>) {
-        tokio::task::spawn_blocking(move || load_started.recv_timeout(Duration::from_secs(10)))
-            .await
-            .unwrap()
-            .expect("the model load must start before the deadline");
-    }
-
-    #[tokio::test]
-    async fn lazy_loads_the_model_once_and_keeps_it_available() {
-        let temp = TempDir::new().unwrap();
-        let engine = Arc::new(FakeEngine::default());
-        let service = installed_service(&temp, engine.clone());
-
-        assert!(!service.settings().await.unwrap().whisper.loaded);
-        assert_eq!(
-            service.transcribe(short_recording()).await.unwrap().text,
-            "테스트 transcript"
-        );
-        assert_eq!(
-            service.transcribe(short_recording()).await.unwrap().text,
-            "테스트 transcript"
-        );
-        assert_eq!(engine.loads.load(Ordering::SeqCst), 1);
-        assert!(service.settings().await.unwrap().whisper.loaded);
-        assert_eq!(model_dir_entries(&temp), ["model.bin", "model.bin.sha256"]);
-    }
-
-    #[tokio::test]
-    async fn requires_the_pinned_install_marker_before_loading() {
-        let temp = TempDir::new().unwrap();
-        let engine = Arc::new(FakeEngine::default());
-        let service = installed_service(&temp, engine.clone());
-        std::fs::remove_file(temp.path().join("models/whisper/model.bin.sha256")).unwrap();
-
-        let error = service.transcribe(short_recording()).await.unwrap_err();
-
-        assert_eq!(error.code, "voice_provider_not_ready");
-        assert_eq!(
-            error.message,
-            "Download the Whisper model in Settings → Voice Input."
-        );
-        assert_eq!(engine.loads.load(Ordering::SeqCst), 0);
-        assert!(!service.status().await.unwrap().ready);
-    }
-
-    #[tokio::test]
-    async fn a_failed_load_stays_unloaded_and_the_next_transcription_loads_again() {
-        let temp = TempDir::new().unwrap();
-        let engine = Arc::new(FakeEngine::default());
-        engine.failing_loads.store(1, Ordering::SeqCst);
-        let service = installed_service(&temp, engine.clone());
-
-        let error = service.transcribe(short_recording()).await.unwrap_err();
-
-        assert_eq!(error.code, "voice_model_load_failed");
-        assert!(!error.message.contains("damaged"));
-        assert!(!service.settings().await.unwrap().whisper.loaded);
-        assert_eq!(
-            service.transcribe(short_recording()).await.unwrap().text,
-            "테스트 transcript"
-        );
-        assert_eq!(engine.loads.load(Ordering::SeqCst), 2);
-        assert!(service.settings().await.unwrap().whisper.loaded);
-    }
-
-    #[tokio::test]
-    async fn downloads_once_in_the_background_and_publishes_only_a_verified_model() {
-        let temp = TempDir::new().unwrap();
-        let requests = Arc::new(AtomicUsize::new(0));
-        let url = model_server(TEST_MODEL.to_vec(), requests.clone()).await;
-        let service = service_with(
-            &temp,
-            spec_for(url, TEST_MODEL),
-            Arc::new(FakeEngine::default()),
-            unreachable_endpoints(),
-        );
-
-        let (first, second) = tokio::join!(
-            service.start_model_download(),
-            service.start_model_download()
-        );
-        assert!(first.unwrap().whisper.downloading);
-        second.unwrap();
-        let settled = settled_settings(&service).await;
-
-        assert!(settled.whisper.installed);
-        assert_eq!(settled.whisper.download_error, None);
-        assert_eq!(requests.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            std::fs::read(temp.path().join("models/whisper/model.bin")).unwrap(),
-            TEST_MODEL
-        );
-        assert_eq!(model_dir_entries(&temp), ["model.bin", "model.bin.sha256"]);
-        assert!(service.status().await.unwrap().ready);
-    }
-
-    #[tokio::test]
-    async fn a_failed_download_keeps_its_reason_until_the_next_download_starts() {
-        let temp = TempDir::new().unwrap();
-        let url = model_server(b"wrong model".to_vec(), Arc::new(AtomicUsize::new(0))).await;
-        let service = service_with(
-            &temp,
-            spec_for(url, b"right model"),
-            Arc::new(FakeEngine::default()),
-            unreachable_endpoints(),
-        );
-
-        service.start_model_download().await.unwrap();
-        let failed = settled_settings(&service).await;
-
-        assert!(!failed.whisper.installed);
-        assert!(
-            failed
-                .whisper
-                .download_error
-                .as_deref()
-                .is_some_and(|reason| reason.contains("checksum"))
-        );
-        assert!(model_dir_entries(&temp).is_empty());
-
-        let restarted = service.start_model_download().await.unwrap();
-
-        assert!(restarted.whisper.downloading);
-        assert_eq!(restarted.whisper.download_error, None);
-        settled_settings(&service).await;
-    }
-
-    #[tokio::test]
-    async fn removing_the_model_cancels_a_running_download_without_recording_a_failure() {
-        let temp = TempDir::new().unwrap();
-        let url = stalled_model_server(b"partial").await;
-        let service = service_with(
-            &temp,
-            spec_for(url, TEST_MODEL),
-            Arc::new(FakeEngine::default()),
-            unreachable_endpoints(),
-        );
-
-        service.start_model_download().await.unwrap();
-        let partial = temp.path().join("models/whisper/model.bin.1.part");
-        wait_until(|| std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() == 7)).await;
-
-        let removed = service.remove_model().await.unwrap();
-
-        assert!(!removed.whisper.downloading);
-        assert!(!removed.whisper.installed);
-        assert_eq!(removed.whisper.download_error, None);
-        assert!(model_dir_entries(&temp).is_empty());
-    }
-
-    #[tokio::test]
-    async fn removing_the_model_during_a_load_unloads_it_after_the_load() {
-        let temp = TempDir::new().unwrap();
-        let (engine, load_started, release_load) = FakeEngine::gated();
-        let service = installed_service(&temp, engine);
-        let transcription = tokio::spawn({
-            let service = service.clone();
-            async move { service.transcribe(short_recording()).await }
-        });
-        wait_for_load(load_started).await;
-
-        let removal = tokio::spawn({
-            let service = service.clone();
-            async move { service.remove_model().await }
-        });
-        release_load.send(()).unwrap();
-
-        assert_eq!(
-            transcription.await.unwrap().unwrap().text,
-            "테스트 transcript"
-        );
-        let removed = removal.await.unwrap().unwrap();
-        assert!(!removed.whisper.loaded);
-        assert!(!removed.whisper.installed);
-        assert!(model_dir_entries(&temp).is_empty());
-    }
-
-    #[tokio::test]
-    async fn choosing_another_provider_releases_the_loaded_model() {
-        let temp = TempDir::new().unwrap();
-        let engine = Arc::new(FakeEngine::default());
-        let service = installed_service(&temp, engine.clone());
-        service.transcribe(short_recording()).await.unwrap();
-
-        let switched = service
-            .select_provider(VoiceProvider::Openai)
-            .await
-            .unwrap();
-
-        assert!(!switched.whisper.loaded);
-        assert!(switched.whisper.installed);
-        service
-            .select_provider(VoiceProvider::Whisper)
-            .await
-            .unwrap();
-        service.transcribe(short_recording()).await.unwrap();
-        assert_eq!(engine.loads.load(Ordering::SeqCst), 2);
-    }
-
-    #[tokio::test]
-    async fn a_load_that_ends_after_switching_providers_is_not_kept() {
-        let temp = TempDir::new().unwrap();
-        let (engine, load_started, release_load) = FakeEngine::gated();
-        let service = installed_service(&temp, engine);
-        let transcription = tokio::spawn({
-            let service = service.clone();
-            async move { service.transcribe(short_recording()).await }
-        });
-        wait_for_load(load_started).await;
-
-        let switch = tokio::spawn({
-            let service = service.clone();
-            async move { service.select_provider(VoiceProvider::Openai).await }
-        });
-        wait_until(|| service.inner.settings.provider() == Ok(VoiceProvider::Openai)).await;
-        release_load.send(()).unwrap();
-
-        assert_eq!(
-            transcription.await.unwrap().unwrap().provider,
-            VoiceProvider::Whisper
-        );
-        assert!(!switch.await.unwrap().unwrap().whisper.loaded);
-        assert!(!service.settings().await.unwrap().whisper.loaded);
     }
 
     #[tokio::test]
@@ -1619,86 +780,6 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_running_download_is_not_ready_and_survives_other_requests() {
-        let temp = TempDir::new().unwrap();
-        let url = stalled_model_server(b"partial").await;
-        let service = service_with(
-            &temp,
-            spec_for(url, TEST_MODEL),
-            Arc::new(FakeEngine::default()),
-            unreachable_endpoints(),
-        );
-        service.start_model_download().await.unwrap();
-        let partial = temp.path().join("models/whisper/model.bin.1.part");
-        wait_until(|| std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() == 7)).await;
-
-        let restarted = service.start_model_download().await.unwrap();
-        let error = service.transcribe(short_recording()).await.unwrap_err();
-        let switched = service
-            .select_provider(VoiceProvider::Openai)
-            .await
-            .unwrap();
-
-        assert!(restarted.whisper.downloading);
-        assert_eq!(error.code, "voice_provider_not_ready");
-        assert!(switched.whisper.downloading);
-        assert_eq!(model_dir_entries(&temp), ["model.bin.1.part"]);
-        service.remove_model().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn starting_a_download_does_nothing_once_the_model_is_installed_or_loaded() {
-        let temp = TempDir::new().unwrap();
-        let requests = Arc::new(AtomicUsize::new(0));
-        let spec = spec_for(
-            model_server(TEST_MODEL.to_vec(), requests.clone()).await,
-            TEST_MODEL,
-        );
-        let model_dir = temp.path().join("models/whisper");
-        std::fs::create_dir_all(&model_dir).unwrap();
-        std::fs::write(model_dir.join("model.bin"), TEST_MODEL).unwrap();
-        std::fs::write(model_dir.join("model.bin.sha256"), &spec.sha256).unwrap();
-        let service = service_with(
-            &temp,
-            spec,
-            Arc::new(FakeEngine::default()),
-            unreachable_endpoints(),
-        );
-
-        let installed = service.start_model_download().await.unwrap();
-        service.transcribe(short_recording()).await.unwrap();
-        let loaded = service.start_model_download().await.unwrap();
-
-        assert!(!installed.whisper.downloading);
-        assert!(!loaded.whisper.downloading);
-        assert!(loaded.whisper.loaded);
-        assert_eq!(requests.load(Ordering::SeqCst), 0);
-    }
-
-    #[tokio::test]
-    async fn removing_an_installed_model_deletes_its_files() {
-        let temp = TempDir::new().unwrap();
-        let service = installed_service(&temp, Arc::new(FakeEngine::default()));
-
-        let removed = service.remove_model().await.unwrap();
-
-        assert!(!removed.whisper.installed);
-        assert!(model_dir_entries(&temp).is_empty());
-        assert!(!service.status().await.unwrap().ready);
-    }
-
-    #[cfg(debug_assertions)]
-    #[tokio::test]
-    #[should_panic(expected = "invalid Whisper model transition")]
-    async fn rejects_a_model_transition_outside_the_declared_graph() {
-        let temp = TempDir::new().unwrap();
-        let service = uninstalled_service(&temp);
-        let mut lifecycle = service.inner.lifecycle.lock().await;
-
-        service.transition(&mut lifecycle, ModelNode::Idle);
-    }
-
     async fn cloud_service(
         temp: &TempDir,
         openai_status: StatusCode,
@@ -1711,8 +792,7 @@ mod tests {
         .await;
         let service = service_with(
             temp,
-            spec_for("http://127.0.0.1:9/unused".to_string(), TEST_MODEL),
-            Arc::new(FakeEngine::default()),
+            Whisper::test_model(temp.path()),
             ProviderEndpoints {
                 openai,
                 gemini: "http://127.0.0.1:9".to_string(),
@@ -1809,8 +889,7 @@ mod tests {
         .await;
         let service = service_with(
             &temp,
-            spec_for("http://127.0.0.1:9/unused".to_string(), TEST_MODEL),
-            Arc::new(FakeEngine::default()),
+            Whisper::test_model(temp.path()),
             ProviderEndpoints {
                 openai: "http://127.0.0.1:9".to_string(),
                 gemini,
@@ -1844,8 +923,7 @@ mod tests {
         .await;
         service_with(
             temp,
-            spec_for("http://127.0.0.1:9/unused".to_string(), TEST_MODEL),
-            Arc::new(FakeEngine::default()),
+            Whisper::test_model(temp.path()),
             ProviderEndpoints {
                 grok,
                 ..unreachable_endpoints()
@@ -2083,7 +1161,11 @@ mod tests {
     #[tokio::test]
     async fn voice_routes_enforce_content_type_and_body_limit() {
         let temp = TempDir::new().unwrap();
-        let app = router_with_service(installed_service(&temp, Arc::new(FakeEngine::default())));
+        let app = router_with_service(service_with(
+            &temp,
+            Whisper::installed_test_model(temp.path()),
+            unreachable_endpoints(),
+        ));
 
         let (status, voice) = send(
             &app,
@@ -2132,22 +1214,5 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-    }
-
-    #[test]
-    #[ignore = "requires CAFFOLD_WHISPER_MODEL and CAFFOLD_WHISPER_WAV"]
-    fn live_pinned_model_transcribes_a_real_wav() {
-        let model_path = std::env::var("CAFFOLD_WHISPER_MODEL")
-            .expect("set CAFFOLD_WHISPER_MODEL to a pinned Whisper GGML model");
-        let wav_path =
-            std::env::var("CAFFOLD_WHISPER_WAV").expect("set CAFFOLD_WHISPER_WAV to a WAV file");
-        let wav = std::fs::read(wav_path).unwrap();
-        let audio = decode_wav(&wav).unwrap();
-        let model = WhisperVoiceEngine.load(Path::new(&model_path)).unwrap();
-        let transcript = model
-            .transcribe(&audio, Arc::new(AtomicBool::new(false)))
-            .unwrap();
-        assert!(!transcript.trim().is_empty());
-        println!("{transcript}");
     }
 }

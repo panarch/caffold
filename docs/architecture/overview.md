@@ -233,7 +233,8 @@ caffold/src/agent/codex/client.rs      Codex connection, generation, readiness a
 caffold/src/agent/claude.rs            Claude CLI boundary
 caffold/src/agent/grok.rs              Grok leader boundary
 caffold/src/agent/antigravity.rs       Official ACP and native trajectory boundary
-caffold/src/app/voice.rs               voice settings, Whisper lifecycle, WAV validation, provider routing
+caffold/src/app/voice.rs               voice settings, WAV validation, and transcription provider routing
+caffold/src/app/voice/whisper.rs       local Whisper model installation, memory lifetime, and transcription
 caffold/src/app/fonts.rs               preset downloads, uploaded fonts, and font files for browsers
 caffold/src/app/tailscale.rs           status and constrained Serve orchestration
 caffold/src/app/terminal.rs            terminal HTTP/WebSocket routes and the Task close capability
