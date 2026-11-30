@@ -35,8 +35,6 @@ import "./(git)/layout.js";
 import type { CaffoldTaskGitLayout } from "./(git)/layout.js";
 import "./(github)/layout.js";
 import type { CaffoldTaskGithubLayout } from "./(github)/layout.js";
-import "./(review)/layout.js";
-import type { CaffoldTaskReview } from "./(review)/layout.js";
 import "./(section)/components/summary.js";
 import type { CaffoldSectionDetailSummary } from "./(section)/components/summary.js";
 import "./(section)/layout.js";
@@ -78,6 +76,7 @@ import {
 } from "./(review)/layout.js";
 import type { GitHubShortcutIntent } from "./(section)/components/github-shortcuts.js";
 import type { TaskDetailTerminalIntentDetail } from "./components/terminal-button.js";
+import { ReviewCache } from "./layout/review-cache.js";
 import type { TaskDetailIntent } from "./task-detail-intent-event.js";
 import { TASK_DETAIL_INTENT_EVENT } from "./task-detail-intent-event.js";
 import type { TaskDetailTransportChangeDetail } from "./task-detail-transport-change-event.js";
@@ -88,8 +87,6 @@ import type {
 } from "./terminal/page.js";
 
 import styles from "./layout.css.js";
-
-const CLEAN_REVIEW_CACHE_LIMIT = 6;
 
 // How Tasks presents the route: a screen that shows a file, or one to read.
 export type DetailPresentation = "code" | "reading";
@@ -163,10 +160,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private sectionActivationKey = "";
   private sharedDomainContextKey = "";
   private domainActivationPromise: Promise<unknown> | null = null;
-  private readonly reviewComponents = new Map<string, CaffoldTaskReview>();
-  private readonly reviewLastUsed = new Map<string, number>();
-  private reviewUseSequence = 0;
-  private activeReviewKey = "";
   private transportAvailable = true;
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
   private liveUpdates: WorkspaceLiveUpdates | null = null;
@@ -192,6 +185,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     new DrawnRef<CaffoldTaskDetailFloatingConversation>(this);
   private readonly sectionDetail = new DrawnRef<CaffoldSectionDetail>(this);
   private readonly reviewSlot = new DrawnRef<HTMLDivElement>(this);
+  private readonly reviews = new ReviewCache(this.reviewSlot);
   private readonly gitSlot = new DrawnRef<HTMLDivElement>(this);
   private readonly githubSlot = new DrawnRef<HTMLDivElement>(this);
   private readonly terminalPage = new DrawnRef<CaffoldTerminalPage>(this);
@@ -204,7 +198,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.deactivate();
-    this.disposeReviews();
+    this.reviews.clear();
     this.gitLayout()?.remove();
     this.githubLayout()?.remove();
   }
@@ -214,9 +208,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.liveUpdates = liveUpdates ?? null;
     this.taskDetail.value?.setLiveUpdates(this.liveUpdates);
     this.gitLayout()?.setLiveUpdates(this.liveUpdates);
-    for (const review of this.reviewComponents.values()) {
-      review.setLiveUpdates(this.liveUpdates);
-    }
+    this.reviews.setLiveUpdates(this.liveUpdates);
   }
 
   prepare(threadId: string, options: TaskOpenOptions = {}) {
@@ -503,7 +495,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       };
     }
     if (surface === "review") {
-      return this.review()?.sidePane() ?? null;
+      return this.reviews.active?.sidePane() ?? null;
     }
     if (surface === "git") {
       return this.gitLayout()?.sidePane() ?? null;
@@ -550,7 +542,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         activeChildScope = sectionDetail.actionHintScope();
       }
     } else if (surface === "review") {
-      activeChildScope = this.review()?.actionHintScope();
+      activeChildScope = this.reviews.active?.actionHintScope();
     } else if (surface === "git") {
       activeChildScope = this.gitLayout()?.actionHintScope();
     } else if (surface === "github") {
@@ -599,7 +591,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
           ? sectionDetail.keyboardNavigationContexts()
           : [];
     } else if (surface === "review") {
-      activeChild = this.review()?.keyboardNavigationContexts() ?? [];
+      activeChild = this.reviews.active?.keyboardNavigationContexts() ?? [];
     } else if (surface === "git") {
       activeChild = this.gitLayout()?.keyboardNavigationContexts() ?? [];
     } else if (surface === "github") {
@@ -636,7 +628,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     const conversation = this.openFloatingConversation()?.scrollSurfaceScope();
     if (surface === "review") {
       return mergeScrollSurfaceScopes(
-        this.review()?.scrollSurfaceScope(),
+        this.reviews.active?.scrollSurfaceScope(),
         conversation,
       );
     }
@@ -1054,7 +1046,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.syncActivePresentation();
     const surface = this.presentedSurface();
     if (surface !== "review") {
-      this.deactivateReview();
+      this.reviews.deactivate();
     }
     if (surface !== "git") {
       this.gitLayout()?.deactivate();
@@ -1072,12 +1064,16 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return this.activateTerminal();
     }
     if (surface === "review") {
-      const review = this.ensureReview();
+      const identity = this.subjectIdentity();
+      const review = this.reviews.show(
+        detailIdentityKey(identity),
+        this.liveUpdates,
+      );
       if (!review) {
         return null;
       }
       review.setDetailContext({
-        identity: this.subjectIdentity(),
+        identity,
         path: this.reviewRootPath(),
         repository: this.hasRepository() ? this.repositorySnapshot() : null,
         route: this.reviewContextRoute(),
@@ -1287,7 +1283,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private deactivateSectionSurfaces() {
     this.sectionDetail.value?.deactivate();
     this.terminalPage.value?.deactivate();
-    this.deactivateReview();
+    this.reviews.deactivate();
     this.gitLayout()?.deactivate();
     this.githubLayout()?.deactivate();
     this.gitMenu.value?.deactivate();
@@ -1298,7 +1294,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private deactivateSharedChildren() {
     this.taskSummary.value?.deactivate();
     this.terminalPage.value?.deactivate();
-    this.deactivateReview();
+    this.reviews.deactivate();
     this.gitLayout()?.deactivate();
     this.githubLayout()?.deactivate();
     this.gitMenu.value?.deactivate();
@@ -1362,8 +1358,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
     event.stopPropagation();
     const view = event.detail?.value;
-    const preservedReviewRoute: TaskRoute | null =
-      this.reviewForSubject()?.currentTaskRoute() ?? null;
+    const preservedReviewRoute = this.reviews
+      .forSubject(detailIdentityKey(this.subjectIdentity()))
+      ?.currentTaskRoute();
     if (this.subjectKind === "section") {
       const sectionId = `${this.section?.id ?? ""}`;
       this.requestSectionRoute(
@@ -1422,7 +1419,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private handleReviewRouteIntent(
     event: CustomEvent<TaskReviewRouteIntentDetail>,
   ) {
-    if (event.target !== this.review()) {
+    if (event.target !== this.reviews.active) {
       return;
     }
     event.stopPropagation();
@@ -1643,81 +1640,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     );
   }
 
-  private ensureReview() {
-    const identity = this.subjectIdentity();
-    const key = detailIdentityKey(identity);
-    const slot = this.reviewSlot.value;
-    if (!key || !slot) {
-      return null;
-    }
-    if (this.activeReviewKey && this.activeReviewKey !== key) {
-      this.deactivateReview({ prune: false });
-    }
-    let review = this.reviewComponents.get(key);
-    if (!review) {
-      review = document.createElement("caffold-task-review");
-      review.setLiveUpdates(this.liveUpdates);
-      this.reviewComponents.set(key, review);
-    }
-    this.activeReviewKey = key;
-    this.reviewLastUsed.set(key, ++this.reviewUseSequence);
-    if (review.parentElement !== slot) {
-      slot.replaceChildren(review);
-    }
-    this.pruneReviewCache();
-    return review;
-  }
-
-  private reviewForSubject() {
-    return (
-      this.reviewComponents.get(detailIdentityKey(this.subjectIdentity())) ??
-      null
-    );
-  }
-
-  private deactivateReview({ prune = true } = {}) {
-    const key = this.activeReviewKey;
-    if (!key) {
-      return;
-    }
-    this.reviewComponents.get(key)?.remove();
-    this.reviewLastUsed.set(key, ++this.reviewUseSequence);
-    this.activeReviewKey = "";
-    if (prune) {
-      this.pruneReviewCache();
-    }
-  }
-
-  private pruneReviewCache() {
-    const inactive = [...this.reviewComponents.keys()]
-      .filter((key) => key !== this.activeReviewKey)
-      .sort(
-        (left, right) =>
-          (this.reviewLastUsed.get(left) ?? 0) -
-          (this.reviewLastUsed.get(right) ?? 0),
-      );
-    const excess = Math.max(
-      0,
-      this.reviewComponents.size - CLEAN_REVIEW_CACHE_LIMIT,
-    );
-    for (let index = 0; index < excess; index += 1) {
-      const key = inactive[index];
-      this.reviewComponents.get(key)?.remove();
-      this.reviewComponents.delete(key);
-      this.reviewLastUsed.delete(key);
-    }
-  }
-
-  private disposeReviews() {
-    for (const review of this.reviewComponents.values()) {
-      review.remove();
-    }
-    this.reviewComponents.clear();
-    this.reviewLastUsed.clear();
-    this.reviewUseSequence = 0;
-    this.activeReviewKey = "";
-  }
-
   private ensureGitLayout() {
     let layout = this.gitLayout();
     if (!layout) {
@@ -1740,12 +1662,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private draw() {
     this.requestUpdate();
     this.performUpdate();
-  }
-
-  private review() {
-    return this.activeReviewKey
-      ? (this.reviewComponents.get(this.activeReviewKey) ?? null)
-      : null;
   }
 
   private gitLayout() {

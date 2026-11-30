@@ -181,9 +181,10 @@ const shadowRootStyles = new Map([
   ["pages/components/update-result-dialog.css", "caffold-update-result-dialog"],
   ["pages/layout.css", "caffold-app-shell"],
 ]);
-// Child hosts another owner draws that an owner places in its shadow root.
+// Child hosts drawn outside the component entry point and placed in its shadow root.
 const placedChildren = new Map([
   ["caffold-code-viewer", ["caffold-code-name-menu"]],
+  ["caffold-detail-layout", ["caffold-task-review"]],
   ["caffold-diff-viewer", ["caffold-code-name-menu"]],
   ["caffold-notes-workspace", ["caffold-notes-navigator"]],
 ]);

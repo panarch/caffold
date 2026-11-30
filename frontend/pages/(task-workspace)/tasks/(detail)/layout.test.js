@@ -73,9 +73,7 @@ test("merges the view switch with only the active direct-child surface", () => {
       } },
     taskDetail: { value: task },
     sectionDetail: { value: section },
-    review() {
-      return { actionHintScope: () => ({ targets: [reviewTarget] }) };
-    },
+    reviews: { active: { actionHintScope: () => ({ targets: [reviewTarget] }) } },
     gitLayout() {
       return { actionHintScope: () => ({ targets: [gitTarget] }) };
     },
@@ -177,7 +175,7 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     taskDetail: { value: task },
     gitMenu: { value: null },
     taskSummary: { value: null },
-    review: () => null,
+    reviews: { active: null },
     gitLayout: () => null,
     githubLayout: () => null,
     floatingConversation: { value: null },
@@ -200,7 +198,7 @@ test("deactivation closes the persistent Task summary interaction owner", () => 
   const owner = {
     taskSummary: { value: { deactivate: () => calls.push("summary") } },
     terminalPage: { value: { deactivate: () => calls.push("terminal") } },
-    deactivateReview: () => calls.push("review"),
+    reviews: { deactivate: () => calls.push("review") },
     gitLayout: () => ({ deactivate: () => calls.push("git") }),
     githubLayout: () => ({ deactivate: () => calls.push("github") }),
     gitMenu: { value: { deactivate: () => calls.push("git-menu") } },
@@ -234,7 +232,7 @@ test("delegates Scroll to each exact active Detail domain", () => {
     presentedSurface: () => surface,
     performUpdate() {},
     taskDetail: { value: null },
-    review: () => ({ scrollSurfaceScope: () => ({ surfaces: [surfaces.review] }) }),
+    reviews: { active: { scrollSurfaceScope: () => ({ surfaces: [surfaces.review] }) } },
     gitLayout: () => ({ scrollSurfaceScope: () => ({ surfaces: [surfaces.git] }) }),
     githubLayout: () => ({ scrollSurfaceScope: () => ({ surfaces: [surfaces.github] }) }),
     floatingConversation: { value: null },
@@ -311,11 +309,11 @@ test("merges the floating conversation beside a file, and its conversation only 
     terminalButton: { value: null },
     taskSummary: { value: null },
     taskDetail: { value: task },
-    review: () => ({
+    reviews: { active: {
       actionHintScope: () => ({ targets: [reviewTarget] }),
       scrollSurfaceScope: () => ({ surfaces: [reviewScroll] }),
       keyboardNavigationContexts: () => [],
-    }),
+    } },
     floatingConversation: { value: floating },
     floatingConversationActionHints: detailLayout.floatingConversationActionHints,
     openFloatingConversation: detailLayout.openFloatingConversation,

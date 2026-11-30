@@ -396,6 +396,9 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   const detailLayout = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/layout.ts",
   );
+  const reviewCache = readFrontend(
+    "pages/(task-workspace)/tasks/(detail)/layout/review-cache.ts",
+  );
   const taskLayout = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/(task)/layout.ts",
   );
@@ -424,9 +427,12 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
     "pages/(task-workspace)/tasks/components/active-task-list.ts",
   );
 
-  for (const child of ["(review)", "(git)", "(github)"]) {
+  for (const child of ["(git)", "(github)"]) {
     assert.ok(detailLayout.includes(`import "./${child}/layout.js"`));
   }
+  assert.ok(detailLayout.includes('from "./layout/review-cache.js"'));
+  assert.ok(reviewCache.includes('import "../(review)/layout.js"'));
+  assert.ok(reviewCache.includes('document.createElement("caffold-task-review")'));
   assert.match(
     detailLayout,
     /<caffold-task-detail\s+\$\{drawn\(this\.taskDetail\)\}/,
@@ -439,7 +445,6 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(detailLayout, /class="detail-git-slot"/);
   assert.match(detailLayout, /class="detail-github-slot"/);
   assert.match(detailLayout, /detailIdentityKey/);
-  assert.match(detailLayout, /CLEAN_REVIEW_CACHE_LIMIT/);
   assert.match(detailLayout, /sectionContextKey/);
   assert.match(detailLayout, /rebindSharedDomainContext/);
   assert.match(tasksLayout, /reconcileSelectedSection/);

@@ -1081,6 +1081,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/tasks/(detail)/layout.js"
         )))),
+        "pages/(task-workspace)/tasks/(detail)/layout/review-cache.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout/review-cache.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/task-detail-intent-event.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3845,6 +3851,10 @@ mod tests {
             (
                 "pages/(task-workspace)/tasks/(detail)/layout.js",
                 b"caffold-detail-layout".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/(detail)/layout/review-cache.js",
+                b"ReviewCache".as_slice(),
             ),
             (
                 "components/segmented-control.js",
