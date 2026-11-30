@@ -1626,6 +1626,13 @@ test("preserves Issue Start Task setup, focus return, and created Task selection
   await expect(openerHint).toBeHidden();
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("select[name='baseRef']")).toHaveValue("origin/main");
+  // Base branch draws as a form field with its chevron over its end.
+  expect(await dialog.locator("select[name='baseRef']").evaluate((select) => ({
+    host: select.parentElement.localName,
+    appearance: getComputedStyle(select).appearance,
+    height: Math.round(select.getBoundingClientRect().height),
+    chevron: select.parentElement.shadowRoot.querySelector(".select-chevron").getClientRects().length,
+  }))).toEqual({ host: "caffold-select", appearance: "none", height: 32, chevron: 1 });
   await expect(dialog.getByRole("button", { name: "Start Task" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).focus();
   await page.keyboard.press("f");

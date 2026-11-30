@@ -192,48 +192,9 @@ ul {
   min-width: 0;
 }
 
-/* The browser's own list opens; only its arrow is drawn here. */
-.settings-fonts-select {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
-
-.settings-fonts-select select {
-  box-sizing: border-box;
-  width: 100%;
-  height: var(--interface-control-size);
-  min-width: 0;
-  min-height: var(--interface-control-size);
-  border: 1px solid var(--border);
-  border-radius: 0.3125rem;
-  background: var(--surface);
-  color: var(--text);
-  padding: 0
-    calc(var(--interface-space-5) + 0.875rem + var(--interface-space-4)) 0
-    var(--interface-space-5);
-  font: inherit;
-  cursor: pointer;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.settings-fonts-select select:focus-visible {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.settings-fonts-select-icon {
-  position: absolute;
-  top: 50%;
-  right: var(--interface-space-5);
-  display: block;
-  width: 0.875rem;
-  height: 0.875rem;
-  color: var(--muted);
-  pointer-events: none;
-  transform: translateY(-50%);
+/* The field reads at Settings' text size. */
+.settings-fonts-select > select {
+  font-size: inherit;
 }
 
 .settings-fonts-reset-slot {

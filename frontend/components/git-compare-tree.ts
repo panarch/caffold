@@ -21,6 +21,7 @@ import {
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
+import { inlineIcon, warmIcons } from "./icons.js";
 
 import styles from "./git-compare-tree.css.js";
 
@@ -77,6 +78,18 @@ export class CaffoldGitCompareTree extends CaffoldElement {
   private readonly compareBase = new DrawnRef<HTMLSpanElement>(this);
   private readonly baseRefSelect = new DrawnRef<HTMLSelectElement>(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
+  private readonly iconsReady = () => this.requestUpdate();
+
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
+  }
 
   override render() {
     const state = this.state;
@@ -100,7 +113,6 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     const baseRef = selection.enabled
       ? selection.value
       : `${shownBaseRef ?? ""}`;
-    const baseLabel = baseRef ? `vs ${compareRefLabel(baseRef)}` : "";
     const baseOptions = refGroups(selection.refs).map(
       (group) => html`<optgroup label=${refKindLabel(group.kind)}>
         ${group.refs.map(
@@ -124,12 +136,14 @@ export class CaffoldGitCompareTree extends CaffoldElement {
               class="compare-base"
               title=${baseRef ? `Compare with ${baseRef}` : nothing}
             >
-              <span class="compare-base-label">${baseLabel}</span>
-              <span
-                class="compare-base-chevron"
-                aria-hidden="true"
-                ?hidden=${!selection.enabled}
-              ></span>
+              <span class="compare-base-label" ?hidden=${!baseRef}
+                ><span>vs</span> <span class="compare-base-ref">${baseRef}</span></span
+              >
+              ${
+                selection.enabled
+                  ? inlineIcon("ChevronDown", "", "compare-base-icon")
+                  : nothing
+              }
               <select
                 ${drawn(this.baseRefSelect)}
                 ${this.hints.select({
@@ -359,12 +373,6 @@ export class CaffoldGitCompareTree extends CaffoldElement {
 
 function comparedFile(node: FileTreeNode) {
   return node.source as GitCompareFile | undefined;
-}
-
-// A ref as the list names it: a remote branch without its remote, so
-// `origin/main` reads as `main`.
-export function compareRefLabel(ref: string) {
-  return ref.replace(/^origin\//, "");
 }
 
 function normalizeRefs(

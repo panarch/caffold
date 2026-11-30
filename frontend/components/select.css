@@ -1,0 +1,132 @@
+/* A bordered form field by default; with `text`, a label, the value as text,
+   and a chevron, without a box. The owner sizes the host. */
+:host {
+  display: grid;
+  min-width: 0;
+}
+
+/* The value's own inline padding completes the label's gap, so its hover
+   fill does not touch the value. */
+:host([text]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-1);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.select-field {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+::slotted(select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--interface-control-size);
+  margin: 0;
+  padding: 0
+    calc(
+      var(--interface-space-5) +
+      var(--interface-icon-small-size) +
+      var(--interface-space-4)
+    )
+    0 var(--interface-space-5);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--interface-meta-font-size);
+  font-weight: 400;
+  line-height: normal;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+::slotted(select:focus-visible) {
+  border-color: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  ::slotted(select:hover:not(:disabled)) {
+    border-color: var(--border-strong);
+  }
+}
+
+::slotted(select:disabled) {
+  color: var(--disabled-text);
+  cursor: default;
+}
+
+/* The value takes its own width and shortens with an ellipsis; the press area
+   keeps the compact control height. Keyboard focus shows the hover fill. */
+:host([text]) ::slotted(select) {
+  field-sizing: content;
+  width: auto;
+  height: var(--interface-compact-hit-size);
+  padding: 0
+    calc(
+      var(--interface-space-2) +
+      var(--interface-icon-small-size) +
+      var(--interface-space-3)
+    )
+    0 var(--interface-space-2);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-overflow: ellipsis;
+}
+
+:host([text]) ::slotted(select:focus-visible) {
+  outline: none;
+  background: var(--control-hover-bg);
+}
+
+@media (hover: hover) {
+  :host([text]) ::slotted(select:hover) {
+    background: var(--control-hover-bg);
+  }
+}
+
+:host([text]) ::slotted([slot="label"]) {
+  flex: none;
+}
+
+.select-chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--interface-space-5);
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+  color: var(--muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+:host([text]) .select-chevron {
+  right: var(--interface-space-2);
+}
+
+:host([text]:focus-within),
+:host([text]:focus-within) .select-chevron {
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  :host([text]:hover),
+  :host([text]:hover) .select-chevron {
+    color: var(--text);
+  }
+}
+
+:host([hidden]) {
+  display: none;
+}

@@ -15,6 +15,7 @@ import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#components/loading-text.js";
+import "#components/select.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
 import { formatDate } from "#tasks/task-format.js";
@@ -274,13 +275,15 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
             </dl>
             <div class="conversation-fork-source-control">
               <label for="conversation-fork-provider">Agent</label>
-              <select
-                ${this.hints.select({ id: "provider", label: "Choose source agent", action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN, clipRoots: () => [this.body.value] })}
-                id="conversation-fork-provider"
-                .value=${live(this.provider)}
-                ?disabled=${this.forkPending || Boolean(this.created || this.createdTaskId)}
-                @change=${this.providerChanged}
-              >${Object.entries(PROVIDERS).map(([id, label]) => html`<option value=${id}>${label}</option>`)}</select>
+              <caffold-select>
+                <select
+                  ${this.hints.select({ id: "provider", label: "Choose source agent", action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN, clipRoots: () => [this.body.value] })}
+                  id="conversation-fork-provider"
+                  .value=${live(this.provider)}
+                  ?disabled=${this.forkPending || Boolean(this.created || this.createdTaskId)}
+                  @change=${this.providerChanged}
+                >${Object.entries(PROVIDERS).map(([id, label]) => html`<option value=${id}>${label}</option>`)}</select>
+              </caffold-select>
             </div>
             <div class="conversation-fork-source-control">
               <label for="conversation-fork-thread-id">${this.idLabel}</label>

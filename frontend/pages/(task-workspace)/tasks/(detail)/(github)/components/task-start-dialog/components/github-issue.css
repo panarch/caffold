@@ -22,25 +22,6 @@ p {
   font-weight: 600;
 }
 
-.github-issue-task-source-base select {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--interface-control-size);
-  padding: 0 var(--interface-space-5);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.github-issue-task-source-base select:focus-visible {
-  border-color: var(--control-emphasis-border);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .github-issue-task-source-help,
 .github-issue-task-source-status {
   color: var(--muted);

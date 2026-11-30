@@ -10,6 +10,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import "#components/select.js";
 import type { FetchState } from "../(log)/layout.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
@@ -109,38 +110,42 @@ export class CaffoldGitReviewControls extends CaffoldElement {
           aria-label="Compare refs"
           ?hidden=${snapshot.mode !== "compare" || snapshot.refs.length === 0}
         >
-          <label for="caffold-compare-base-ref">Base</label>
-          <select
-            ${drawn(this.baseRefSelect)}
-            ${this.hints.select({
-              id: "compare-ref:base",
-              label: refLabel("Base", snapshot.baseRef),
-              action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
-            })}
-            id="caffold-compare-base-ref"
-            data-compare-ref="base"
-            aria-label="Base ref"
-            title=${snapshot.baseRef}
-            @change=${this.changeRefs}
-          >${options}</select>
+          <caffold-select text>
+            <label slot="label" for="caffold-compare-base-ref">Base</label>
+            <select
+              ${drawn(this.baseRefSelect)}
+              ${this.hints.select({
+                id: "compare-ref:base",
+                label: refLabel("Base", snapshot.baseRef),
+                action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
+              })}
+              id="caffold-compare-base-ref"
+              data-compare-ref="base"
+              aria-label="Base ref"
+              title=${snapshot.baseRef}
+              @change=${this.changeRefs}
+            >${options}</select>
+          </caffold-select>
           <span
             class="review-compare-ref-separator"
             aria-hidden="true"
           >...</span>
-          <label for="caffold-compare-head-ref">Head</label>
-          <select
-            ${drawn(this.headRefSelect)}
-            ${this.hints.select({
-              id: "compare-ref:head",
-              label: refLabel("Head", snapshot.headRef),
-              action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
-            })}
-            id="caffold-compare-head-ref"
-            data-compare-ref="head"
-            aria-label="Head ref"
-            title=${snapshot.headRef}
-            @change=${this.changeRefs}
-          >${options}</select>
+          <caffold-select text>
+            <label slot="label" for="caffold-compare-head-ref">Head</label>
+            <select
+              ${drawn(this.headRefSelect)}
+              ${this.hints.select({
+                id: "compare-ref:head",
+                label: refLabel("Head", snapshot.headRef),
+                action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
+              })}
+              id="caffold-compare-head-ref"
+              data-compare-ref="head"
+              aria-label="Head ref"
+              title=${snapshot.headRef}
+              @change=${this.changeRefs}
+            >${options}</select>
+          </caffold-select>
         </div>
         <button
           ${this.hints.button({

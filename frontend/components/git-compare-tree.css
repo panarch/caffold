@@ -59,12 +59,12 @@ h2 {
 .compare-base {
   display: inline-grid;
   grid-template-columns: minmax(0, max-content) auto;
-  gap: 0.25rem;
+  gap: var(--interface-space-2);
   align-items: center;
   justify-content: start;
   min-width: 0;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: var(--interface-meta-font-size);
   line-height: 1.1;
   white-space: nowrap;
 }
@@ -76,14 +76,14 @@ h2 {
   white-space: nowrap;
 }
 
-.compare-base-chevron {
-  box-sizing: border-box;
-  width: 0.38rem;
-  height: 0.38rem;
-  margin-top: -0.15rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
+.compare-base-ref {
+  color: var(--text);
+}
+
+.compare-base-icon {
+  display: block;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
 }
 
 .compare-base select {

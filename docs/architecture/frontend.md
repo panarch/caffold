@@ -3177,6 +3177,19 @@ labels. The Excel viewer's sheet
 tabs are their own component, `caffold-xlsx-sheet-tabs`, since their buttons
 are the workbook's sheet names.
 
+`caffold-select` draws the native select its owner places in it, with a Lucide
+chevron over the end in place of the browser's arrow. By default the select is
+a bordered form field at the regular control height; with `text` it reads as
+its value without a box, after the label in the `label` slot, and its press
+area keeps the compact control height. Keyboard focus on a text select shows
+its hover fill. The select stays in the owner's root, so its options, value,
+`<label for>`, Action Hint, and change handling stay with the owner, and the
+owner's rules on it, such as Fonts' Settings text size, override the
+component's. GitHub Task Start's Base branch, the conversation fork's Agent, and
+the Fonts choices are fields; Git Compare's Base and Head are text. The Branch
+Compare Tree's comparison base keeps its own transparent select over the whole
+heading, drawn with the same chevron.
+
 `caffold-pane-resizer` is the shared split separator and the only owner of the
 start pane width and of the person's choice to collapse the start pane. It
 keeps the width last chosen by pointer or keyboard apart from the applied

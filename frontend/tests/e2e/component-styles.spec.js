@@ -311,6 +311,52 @@ test("pagination offers its enabled page buttons as Action Hints from the page i
   });
 });
 
+test("a select draws the native select its owner places in it as a field or as text, and the owner's rules still win", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("caffold-task-workspace")).toBeVisible();
+  const result = await page.evaluate(async () => {
+    await import("/assets/components/select.js");
+    await customElements.whenDefined("caffold-select");
+    const owner = new CSSStyleSheet();
+    owner.replaceSync("caffold-select.owned > select { font-size: 14px; }");
+    document.adoptedStyleSheets = [owner];
+    const place = (text) => {
+      const host = document.createElement("caffold-select");
+      host.toggleAttribute("text", text);
+      host.classList.toggle("owned", !text);
+      host.innerHTML = `${text ? '<span slot="label">Base</span>' : ""}<select><option>main</option><option selected>origin/release/2.4</option></select>`;
+      document.body.append(host);
+      return host;
+    };
+    const hosts = { field: place(false), text: place(true) };
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const read = (host) => {
+      const select = host.querySelector("select");
+      const style = getComputedStyle(select);
+      const box = select.getBoundingClientRect();
+      const chevron = host.shadowRoot.querySelector(".select-chevron").getBoundingClientRect();
+      return {
+        appearance: style.appearance,
+        fontSize: style.fontSize,
+        border: style.borderTopWidth,
+        radius: style.borderTopLeftRadius,
+        height: Math.round(box.height),
+        chevronFromEnd: Math.round(box.right - chevron.right),
+        chevronSize: Math.round(chevron.width),
+        chevronCentered: Math.abs(box.top + box.height / 2 - (chevron.top + chevron.height / 2)) <= 1,
+      };
+    };
+    const looks = { field: read(hosts.field), text: read(hosts.text) };
+    for (const host of Object.values(hosts)) host.remove();
+    document.adoptedStyleSheets = [];
+    return looks;
+  });
+  expect(result).toEqual({
+    field: { appearance: "none", fontSize: "14px", border: "1px", radius: "5px", height: 32, chevronFromEnd: 10, chevronSize: 14, chevronCentered: true },
+    text: { appearance: "none", fontSize: "12px", border: "0px", radius: "4px", height: 30, chevronFromEnd: 4, chevronSize: 14, chevronCentered: true },
+  });
+});
+
 test("segmented control offers the choices other than the current one as Action Hints", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace")).toBeVisible();

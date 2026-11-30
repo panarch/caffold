@@ -530,6 +530,49 @@ test("opens and reloads a Section compare file relative to its repository", { ta
   }
 });
 
+test("shortens a long ref in the Compare header before the row leaves its line", { tag: "@phone" }, async ({ page }) => {
+  await installTaskGitFixture(page);
+  const longRef = "origin/release/2026-11-quarterly-maintenance-and-header-checks";
+  await page.route(/\/api\/git\/refs(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        repository: { rootPath: ROOT_PATH, branch: "feature/review", dirty: false },
+        refs: [
+          { name: "main", kind: "local" },
+          { name: "feature/review", kind: "local" },
+          { name: "origin/main", kind: "remote" },
+          { name: longRef, kind: "remote" },
+        ],
+        currentRef: "feature/review",
+        defaultBaseRef: "origin/main",
+        defaultHeadRef: "feature/review",
+      },
+    }),
+  );
+  await page.goto(
+    `/tasks/${THREAD_ID}/git/compare?base=${encodeURIComponent(longRef)}&head=feature%2Freview`,
+  );
+
+  const base = page.locator("caffold-task-git-layout").getByRole("combobox", { name: "Base ref" });
+  await expect(base).toHaveValue(longRef);
+  const row = await base.evaluate((select) => {
+    const style = getComputedStyle(select);
+    const box = select.getBoundingClientRect();
+    const refresh = select.getRootNode().querySelector(".git-review-refresh").getBoundingClientRect();
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = style.font;
+    const content =
+      select.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    return {
+      shortened: content < context.measureText(select.selectedOptions[0].text).width,
+      ellipsis: style.textOverflow,
+      refreshInside: refresh.right <= window.innerWidth,
+      sameRow: Math.abs(refresh.top + refresh.height / 2 - (box.top + box.height / 2)) <= 1,
+    };
+  });
+  expect(row).toEqual({ shortened: true, ellipsis: "ellipsis", refreshInside: true, sameRow: true });
+});
+
 test("hands Compare ref and separator Hints to their native controls", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -550,6 +593,36 @@ test("hands Compare ref and separator Hints to their native controls", { tag: "@
   await page.mouse.move(0, 0);
   await base.evaluate((element) => element.blur());
   const resting = await focusLook(base);
+  // Base and Head read as their refs in full, without a box, on the row of
+  // the refresh button, with a press area of the compact control height.
+  const look = await base.evaluate((select) => {
+    const style = getComputedStyle(select);
+    const box = select.getBoundingClientRect();
+    const label = select.parentElement.querySelector('[slot="label"]');
+    const refresh = select.getRootNode().querySelector(".git-review-refresh").getBoundingClientRect();
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = style.font;
+    const content =
+      select.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    return {
+      text: select.parentElement.hasAttribute("text"),
+      border: style.borderTopWidth,
+      background: style.backgroundColor,
+      fullValue: content >= context.measureText(select.selectedOptions[0].text).width - 0.5,
+      labelMuted: getComputedStyle(label).color !== style.color,
+      sameRow: Math.abs(refresh.top + refresh.height / 2 - (box.top + box.height / 2)) <= 1,
+      pressHeight: Math.round(box.height),
+    };
+  });
+  expect(look).toEqual({
+    text: true,
+    border: "0px",
+    background: "rgba(0, 0, 0, 0)",
+    fullValue: true,
+    labelMuted: true,
+    sameRow: true,
+    pressHeight: testInfo.project.name === "desktop" ? 30 : 40,
+  });
   await base.hover();
   const hovered = await focusLook(base);
   await page.mouse.move(0, 0);
