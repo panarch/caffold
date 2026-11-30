@@ -1172,6 +1172,66 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/task-turn-options.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/loading-ring.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/loading-ring.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/option-check.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/option-check.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-option.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-option.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-popover.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-popover.css.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/components/directory-field.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3015,6 +3075,13 @@ mod tests {
             "pages/(task-workspace)/tasks/components/task-store-recovery.css",
             "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
             "pages/(task-workspace)/tasks/components/task-turn-options.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/loading-ring.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/option-check.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-option.css",
+            "pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-popover.css",
             "pages/(task-workspace)/tasks/layout.css",
             "pages/(task-workspace)/tasks/new/page.css",
             "pages/(task-workspace)/tasks/recovery/page.css",
@@ -3619,6 +3686,10 @@ mod tests {
                 "pages/(task-workspace)/tasks/stream/machine.js",
                 b"TASK_STREAM_NODE".as_slice(),
             ),
+            (
+                "pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.js",
+                b"constrainPickerPopover".as_slice(),
+            ),
         ] {
             let asset = get(path).expect("shared task stream js");
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");
@@ -3637,6 +3708,14 @@ mod tests {
             (
                 "pages/(task-workspace)/tasks/components/task-turn-options.js",
                 b"caffold-task-turn-options".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.js",
+                b"caffold-task-model-picker".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.js",
+                b"caffold-task-permission-picker".as_slice(),
             ),
             (
                 "pages/(task-workspace)/tasks/components/directory-field.js",
@@ -3971,6 +4050,16 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/voice-input.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.css.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.css.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/loading-ring.css.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/option-check.css.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-option.css.js",
+            "/assets/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-popover.css.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.css",

@@ -8,6 +8,7 @@ import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
+  AGENT_MODELS_FIXTURE,
   activeTaskProjection,
   canonicalTaskState,
   captureReviewScreenshot,
@@ -674,16 +675,18 @@ test("hands create M to the native model popover and P to prompt editing", { tag
   await expect(modelPopover).toBeHidden();
   await expect(modelButton).toContainText("high");
 
-  const turnOptions = page.locator(
-    "caffold-task-new caffold-task-turn-options",
-  );
+  const refresh = Promise.withResolvers();
+  await page.route(/\/api\/agent\/models(?:\?|$)/, async (route) => {
+    await refresh.promise;
+    await route.fulfill({ json: {
+      ...AGENT_MODELS_FIXTURE,
+      models: AGENT_MODELS_FIXTURE.models.map((option, index) => index === 0
+        ? { ...option, displayName: `${option.displayName} Refreshed` }
+        : option),
+    } });
+  });
   await modelButton.click();
   await expect(modelPopover).toBeVisible();
-  // Opening the menu asks for the models again, and the answer replaces the
-  // list, so the rename below waits for it.
-  await expect
-    .poll(() => turnOptions.evaluate((options) => options.modelLoading))
-    .toBe(false);
   await expect(popoverHint).toBeHidden();
   await expect(selectedModel).toBeFocused();
   await page.keyboard.press("f");
@@ -692,32 +695,18 @@ test("hands create M to the native model popover and P to prompt editing", { tag
     .getByRole("button", { name: / — GPT-5\.6-Sol.*Selected$/ })
     .getAttribute("data-action-hint-code");
   expect(selectedCode).toBeTruthy();
-  const retained = await turnOptions.evaluate(async (options) => {
-    const root = options.shadowRoot.querySelector(".task-model-popover");
-    const presentation = root.querySelector(
-      ":scope > caffold-keyboard-navigation-presentation",
-    );
-    options.modelOptions = options.modelOptions.map((option, index) =>
-      index === 0
-        ? { ...option, displayName: `${option.displayName} Refreshed` }
-        : option
-    );
-    options.requestUpdate();
-    await options.updateComplete;
-    return {
-      presentation: root.querySelector(
-        ":scope > caffold-keyboard-navigation-presentation",
-      ) === presentation,
-      root: options.shadowRoot.querySelector(".task-model-popover") === root,
-    };
-  });
-  expect(retained).toEqual({ presentation: true, root: true });
+  const rootBeforeRefresh = await modelPopover.elementHandle();
+  const presentation = modelPopover.locator(":scope > caffold-keyboard-navigation-presentation");
+  const presentationBeforeRefresh = await presentation.elementHandle();
+  refresh.resolve();
   // The option buttons stay, so the open hints keep their codes and show the
   // new name.
   const refreshed = popoverHint.getByRole("button", {
     name: / — GPT-5\.6-Sol Refreshed.*Selected$/,
   });
   await expect(refreshed).toBeVisible();
+  expect(await modelPopover.evaluate((node, previous) => node === previous, rootBeforeRefresh)).toBe(true);
+  expect(await presentation.evaluate((node, previous) => node === previous, presentationBeforeRefresh)).toBe(true);
   expect(await refreshed.getAttribute("data-action-hint-code")).toBe(
     selectedCode,
   );

@@ -1,0 +1,243 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.task-model-button {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  width: fit-content;
+  max-width: min(100%, 384px);
+  text-align: left;
+}
+
+/* A track is declared only when something occupies it. A model that works at
+   one depth shows no depth, and a column held open for it would read as
+   padding nobody asked for. */
+.task-model-button.has-effort,
+.task-model-button.has-speed {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.task-model-button.has-effort.has-speed {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.task-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-model-effort {
+  white-space: nowrap;
+}
+
+.task-model-speed {
+  display: grid;
+  place-items: center;
+  color: var(--control-selected-fg);
+}
+
+.task-model-speed-icon {
+  display: block;
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: currentColor;
+  stroke-width: 2;
+}
+
+/* The slot holds its place unseen until the list has been pending long
+   enough, so showing the ring changes nothing around it. */
+.is-deferred > .task-picker-spinner {
+  visibility: hidden;
+  animation-play-state: paused;
+}
+
+.task-model-button.is-unavailable {
+  color: var(--danger);
+}
+
+.task-model-popover {
+  /* The model and provider columns keep their width on both desktop and mobile. */
+  --picker-width: min(496px, calc(100vw - 2rem));
+}
+
+/* Every box down to the model list is held to the popover's height, so a long
+   list scrolls in place and the settings under it stay in view. The popover
+   holds its content in a flex column, which can only shrink it: Safari lays an
+   anchored grid popover out against a definite height and grows its row to
+   fill that height. */
+.task-model-popover:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-model-popover-content {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.task-model-popover section {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.task-model-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--interface-space-4);
+}
+
+.task-provider-options {
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+
+/* The column scrolls only when the settings and the least the list keeps do
+   not fit together. It and the list are positioned so the hidden "Selected"
+   text of their options scrolls and clips with them. */
+.task-provider-models {
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  align-self: stretch;
+  overflow-y: auto;
+  padding-left: var(--interface-space-3);
+  border-left: 1px solid var(--border-subtle);
+}
+
+/* The heading and the list take rows of the column, so the least height the
+   list keeps holds against the settings. */
+.task-models {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+
+.task-model-handoff {
+  padding: var(--interface-space-2) var(--interface-space-3);
+  justify-items: start;
+}
+
+.task-model-popover .task-model-handoff {
+  gap: var(--interface-space-5);
+}
+
+.task-model-handoff h3 {
+  margin: 0;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  font-weight: 600;
+}
+
+.task-model-popover .task-model-handoff p {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-model-handoff-button {
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: var(--interface-compact-visual-size);
+  max-width: 100%;
+  font: inherit;
+  font-size: var(--interface-meta-font-size);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.task-model-handoff-button::before {
+  inset-block: calc(0px - var(--interface-compact-hit-outset));
+}
+
+.task-model-handoff-icon {
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
+.task-provider-list,
+.task-model-list,
+.task-model-settings {
+  display: grid;
+  gap: 0.125rem;
+}
+
+/* Rows keep their content's height when the list is shorter than them. A list
+   of one or two models never shrinks; a longer one keeps two rows' height. */
+.task-model-list {
+  position: relative;
+  grid-auto-rows: max-content;
+  min-height: max-content;
+  overflow-y: auto;
+}
+
+.task-model-list:has(> :nth-child(3)) {
+  min-height: calc(
+    2 *
+    max(2.125rem, calc(var(--interface-target-floor) - 2px)) +
+    0.125rem
+  );
+}
+
+.task-model-setting-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: 0.125rem;
+}
+
+.task-model-popover p {
+  margin: 0;
+  padding: 0.25rem 0.375rem;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+}
+
+.task-model-popover hr {
+  height: 1px;
+  margin: 0.375rem;
+  border: 0;
+  background: var(--border-subtle);
+}
+
+.task-model-option strong {
+  font-weight: 600;
+}
+
+.task-model-popover .task-model-option strong {
+  overflow-wrap: anywhere;
+}
+
+.task-model-option span {
+  display: grid;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+
+.task-provider-option {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* An Action Hint badge sits at the option's start, over the check. */
+.task-model-option.has-leading-check {
+  grid-template-columns: var(--interface-icon-size) minmax(0, 1fr);
+}
+
+.task-model-option.has-leading-check > span {
+  grid-area: 1 / 2;
+}
+
+.task-model-option.has-leading-check > .task-option-check {
+  grid-area: 1 / 1;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
+.task-model-note {
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}

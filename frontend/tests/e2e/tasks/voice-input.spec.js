@@ -159,6 +159,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
   const toolLayout = await composer.evaluate((form) => {
     const modelName = form
       .querySelector("caffold-task-turn-options")
+      .shadowRoot.querySelector("caffold-task-model-picker")
       .shadowRoot.querySelector(".task-model-name");
     const items = Array.from(
       form.querySelectorAll(".task-composer-tools > *"),

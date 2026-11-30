@@ -436,7 +436,8 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
     "pages/(task-workspace)/tasks/components/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
     "pages/(task-workspace)/tasks/components/composer .task-voice-button.is-busy > .task-voice-icon",
     "pages/(task-workspace)/tasks/components/task-status-chip .task-status-spinner",
-    "pages/(task-workspace)/tasks/components/task-turn-options .task-picker-spinner",
+    "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker .task-picker-spinner",
+    "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker .task-picker-spinner",
     "pages/layout .app-foreground-recovery > .app-foreground-recovery-spinner",
   ]);
 
@@ -1106,8 +1107,7 @@ test("visible controls separate responsive geometry from coarse-pointer hit area
     ],
     ["pages/(task-workspace)/tasks/components/composer.css", ".task-primary-action-button::before", "--interface-control-hit-outset"],
     ["pages/(task-workspace)/tasks/components/composer/components/attachments.css", ".task-composer-attachment-remove::before", "--interface-compact-hit-outset"],
-    ["pages/(task-workspace)/tasks/components/task-turn-options.css", ".task-model-button::before", "--interface-compact-hit-outset"],
-    ["pages/(task-workspace)/tasks/components/task-turn-options.css", ".task-permission-button::before", "--interface-compact-hit-outset"],
+    ["pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css", ":scope::before", "--interface-compact-hit-outset"],
     ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css", ".task-suggested-prompt::before", "--interface-compact-hit-outset"],
     ["pages/(task-workspace)/settings/appearance/page.css", ".settings-reset-all::before", "--interface-control-hit-outset"],
     ["pages/(task-workspace)/settings/appearance/page.css", ".settings-inline-reset::before", "--interface-compact-hit-outset"],
@@ -1376,51 +1376,62 @@ test("mixed surfaces keep content and controls on separate axes", () => {
   const composer = readFrontend(
     "pages/(task-workspace)/tasks/components/composer.css",
   );
-  const turnOptions = readFrontend(
-    "pages/(task-workspace)/tasks/components/task-turn-options.css",
-  );
+  const owner = "pages/(task-workspace)/tasks/components/task-turn-options";
+  const model = readFrontend(`${owner}/components/model-picker.css`);
+  const permission = readFrontend(`${owner}/components/permission-picker.css`);
+  const pickerButton = readFrontend(`${owner}/component-styles/picker-button.css`);
+  const pickerOption = readFrontend(`${owner}/component-styles/picker-option.css`);
+  const pickerPopover = readFrontend(`${owner}/component-styles/picker-popover.css`);
+  const modelComponent = readFrontend(`${owner}/components/model-picker.ts`);
+  assert.ok(modelComponent.includes('scopedStyle(pickerButton, ".task-model-button")'));
+  assert.ok(modelComponent.includes('scopedStyle(pickerOption, ".task-model-option")'));
+  assert.ok(modelComponent.includes('scopedStyle(pickerPopover, ".task-model-popover")'));
+  const permissionComponent = readFrontend(`${owner}/components/permission-picker.ts`);
+  assert.ok(permissionComponent.includes('scopedStyle(pickerButton, ".task-permission-button")'));
+  assert.ok(permissionComponent.includes('scopedStyle(pickerOption, ".task-permission-option")'));
+  assert.ok(permissionComponent.includes('scopedStyle(pickerPopover, ".task-permission-popover")'));
   assert.match(
     composer,
     /\.task-composer textarea[\s\S]*font-size: var\(--conversation-font-size\)/,
   );
   assert.match(
-    turnOptions,
-    /\.task-model-button[\s\S]*min-height: var\(--interface-compact-visual-size\)/,
+    pickerButton,
+    /:scope[\s\S]*min-height: var\(--interface-compact-visual-size\)/,
   );
   assert.match(
-    turnOptions,
+    model,
     /\.task-model-button \{[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto;/,
   );
   assert.match(
-    turnOptions,
+    model,
     /\.task-model-button\.has-speed \{[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto auto;/,
   );
-  assert.doesNotMatch(turnOptions, /\.task-(?:model-(?:icon|caret)|permission-caret)/);
+  assert.doesNotMatch(model + permission, /\.task-(?:model-(?:icon|caret)|permission-caret)/);
   // The permission shield never sits beside its label: it stands in for the
   // label where the row has little room and is hidden everywhere else.
-  assert.match(turnOptions, /\.task-permission-icon \{\s*display: none;/);
+  assert.match(permission, /\.task-permission-icon \{\s*display: none;/);
   assert.match(
-    turnOptions,
+    permission,
     /@container turn-options \(max-width: [^)]+\) \{[\s\S]*\.task-permission-icon \{\s*display: block;\s*\}\s*\.task-permission-label \{\s*display: none;/,
   );
   assert.match(
-    turnOptions,
-    /\.task-model-popover,[\s\S]*padding: 0\.5rem;/,
+    pickerPopover,
+    /:scope \{[\s\S]*padding: 0\.5rem;/,
   );
   assert.match(
-    turnOptions,
-    /\.task-model-option \{[\s\S]*gap: 0\.5rem;[\s\S]*padding: 0\.375rem;/,
+    pickerOption,
+    /:scope \{[\s\S]*gap: 0\.5rem;[\s\S]*padding: 0\.375rem;/,
   );
   assert.match(
-    turnOptions,
-    /\.task-model-option \{[\s\S]*min-height: max\(2\.125rem, calc\(var\(--interface-target-floor\) - 2px\)\)/,
+    pickerOption,
+    /:scope \{[\s\S]*min-height: max\(2\.125rem, calc\(var\(--interface-target-floor\) - 2px\)\)/,
   );
   assert.match(
-    turnOptions,
+    model,
     /\.task-model-option strong \{[\s\S]*font-weight: 600;/,
   );
   assert.match(
-    turnOptions,
+    model,
     /\.task-model-speed-icon \{[\s\S]*width: 0\.75rem;[\s\S]*height: 0\.75rem;[\s\S]*fill: currentColor;[\s\S]*stroke-width: 2;/,
   );
 

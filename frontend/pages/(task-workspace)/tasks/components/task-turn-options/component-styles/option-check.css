@@ -1,0 +1,7 @@
+:scope {
+  display: block;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+  color: var(--control-selected-fg);
+  stroke-width: 2.4;
+}
