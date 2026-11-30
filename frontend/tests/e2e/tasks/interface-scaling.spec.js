@@ -277,6 +277,8 @@ async function taskInterfaceMetrics(page) {
     // The Composer draws in its own root, and its turn options in theirs.
     const composer = activeComposer.shadowRoot;
     const turnOptions = composer.querySelector("caffold-task-turn-options").shadowRoot;
+    const modelPicker = turnOptions.querySelector("caffold-task-model-picker").shadowRoot;
+    const permissionPicker = turnOptions.querySelector("caffold-task-permission-picker").shadowRoot;
     const controls = {
       close,
       info,
@@ -284,8 +286,8 @@ async function taskInterfaceMetrics(page) {
       git,
       terminal,
       archive,
-      model: turnOptions.querySelector(".task-model-button"),
-      permission: turnOptions.querySelector(".task-permission-button"),
+      model: modelPicker.querySelector(".task-model-button"),
+      permission: permissionPicker.querySelector(".task-permission-button"),
       send: composer.querySelector(".task-primary-action-button"),
     };
     const boxHeight = (element) => element.getBoundingClientRect().height;

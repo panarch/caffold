@@ -432,16 +432,17 @@ test("creates a task with responsive composer controls and canonical approval st
   const modelPopover = newTaskComposer.locator(".task-model-popover");
   await expect(modelPopover).toBeVisible();
   const modelPopoverMetrics = await newTaskComposer.evaluate((form) => {
-    // The model control is the turn options', in the Composer, in New Task.
-    const turnOptions = form.querySelector("caffold-task-turn-options").shadowRoot;
+    // Both measurements come from the model picker's own root.
+    const picker = form.querySelector("caffold-task-turn-options").shadowRoot
+      .querySelector("caffold-task-model-picker").shadowRoot;
     let paneElement = form;
     while (!paneElement.matches?.(".tasks-detail-pane")) {
       paneElement = paneElement.parentNode ?? paneElement.host;
     }
-    const button = turnOptions.querySelector(".task-model-button").getBoundingClientRect();
+    const button = picker.querySelector(".task-model-button").getBoundingClientRect();
     const panel = form.querySelector(".task-composer-panel").getBoundingClientRect();
     const pane = paneElement.getBoundingClientRect();
-    const popover = turnOptions.querySelector(".task-model-popover").getBoundingClientRect();
+    const popover = picker.querySelector(".task-model-popover").getBoundingClientRect();
     return {
       buttonBottom: button.bottom,
       buttonLeft: button.left,
@@ -451,8 +452,8 @@ test("creates a task with responsive composer controls and canonical approval st
       paneLeft: pane.left,
       paneRight: pane.right,
       backdropVisible: Boolean(
-        turnOptions.querySelector(".task-model-backdrop") &&
-          window.getComputedStyle(turnOptions.querySelector(".task-model-backdrop")).display !==
+        picker.querySelector(".task-model-backdrop") &&
+          window.getComputedStyle(picker.querySelector(".task-model-backdrop")).display !==
             "none",
       ),
       popoverBottom: popover.bottom,

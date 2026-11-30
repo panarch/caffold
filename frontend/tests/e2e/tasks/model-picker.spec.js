@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
 import { captureReviewScreenshot, emitTaskDetailBootstrap, isScrolledToBottom } from "../support/task-fixtures.js";
 
-test("menus switch between their own anchors and mobile placement when resized", { tag: "@all-viewports" }, async ({ page }) => {
+test("menus switch between their own anchors and mobile placement when resized", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   await installCatalog(page);
   await page.goto("/tasks/new?cwd=src");
   const picker = page.locator(".task-new-form caffold-task-turn-options");
@@ -181,7 +181,7 @@ test("retains two readable columns and model-specific controls at each viewport"
   await captureReviewScreenshot(page, testInfo, "model-picker-short");
 });
 
-test("scrolls a long model list in place with readable names, stable selection, and its settings in view", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+test("scrolls a long model list in place with readable names, stable selection, and its settings in view", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
   const longName = "Model-with-an-unusually-long-unbroken-name-for-inspection";
   const models = Array.from({ length: 22 }, (_, index) => ({
     ...catalog()[0], model: `long-${index}`, displayName: `${longName}-${index}`, isDefault: index === 0,
@@ -193,14 +193,18 @@ test("scrolls a long model list in place with readable names, stable selection, 
   const menu = picker.locator(".task-model-popover");
   const trigger = picker.locator(".task-model-button");
   const list = menu.locator(".task-model-list");
-  await trigger.click();
+  const chosenModel = menu.locator('[data-model="long-21"]');
+  await trigger.focus();
+  await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
-  await menu.locator('[data-model="long-21"]').click();
-  await expect(menu.locator('[data-model="long-21"]')).toHaveAttribute("aria-pressed", "true");
+  await chosenModel.focus();
+  await page.keyboard.press("Enter");
+  await expect(chosenModel).toHaveAttribute("aria-pressed", "true");
   const before = await list.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
   const after = await picker.evaluate(async (element) => {
-    const popover = element.shadowRoot.querySelector(".task-model-popover");
+    const popover = element.shadowRoot.querySelector("caffold-task-model-picker").shadowRoot
+      .querySelector(".task-model-popover");
     const providers = popover.querySelector(".task-provider-options");
     const selected = popover.querySelector('[data-model][aria-pressed="true"]');
     element.requestUpdate();
@@ -235,10 +239,9 @@ test("scrolls a long model list in place with readable names, stable selection, 
   await list.evaluate((element) => { element.scrollTop = 0; });
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
-  await trigger.click();
-  await expect(menu.locator('[data-model="long-21"]')).toBeFocused();
-  await expect.poll(() => picker.evaluate((element) => {
-    const popover = element.shadowRoot.querySelector(".task-model-popover");
+  await page.keyboard.press("Enter");
+  await expect(chosenModel).toBeFocused();
+  await expect.poll(() => menu.evaluate((popover) => {
     const shown = popover.querySelector(".task-model-list").getBoundingClientRect();
     const chosen = popover.querySelector('[data-model="long-21"]').getBoundingClientRect();
     return chosen.top >= shown.top - 1 && chosen.bottom <= shown.bottom + 1;
@@ -319,9 +322,9 @@ test("opens both menus as a sheet along a portrait phone's bottom edge and as a 
       await emitTaskDetailBootstrap(page, detail);
     }
     const picker = page.locator(`${composer.form} caffold-task-turn-options`);
-    await expect(picker).toHaveAttribute("data-placement", composer.placement);
     for (const kind of ["model", "permission"]) {
       const menu = picker.locator(`.task-${kind}-popover`);
+      await expect(menu).toHaveAttribute("data-placement", composer.placement);
       await picker.locator(`.task-${kind}-button`).click();
       await expect(menu).toBeVisible();
       expect(await menu.evaluate(menuPlacement)).toMatchObject({

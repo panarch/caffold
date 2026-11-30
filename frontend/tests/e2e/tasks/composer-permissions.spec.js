@@ -458,7 +458,7 @@ test("new tasks start in Normal mode and submit an explicit Fast choice", { tag:
   });
   await expect(modelMenu.getByText("Speed", { exact: true })).toBeVisible();
   const normalOption = modelMenu.locator('[data-speed="default"]');
-  await expect(normalOption.locator(".task-model-check")).toBeVisible();
+  await expect(normalOption.locator(".task-option-check")).toBeVisible();
   const normalOptionMetrics = await normalOption.evaluate((option) => {
     const rootStyle = getComputedStyle(document.documentElement);
     const expectedHeight = Math.max(
@@ -1766,9 +1766,11 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
       const textarea = element.querySelector("textarea[name='prompt']");
       const sendButton = element.querySelector(".task-primary-action-button");
       const turnOptions = element.querySelector("caffold-task-turn-options").shadowRoot;
-      const modelButton = turnOptions.querySelector(".task-model-button");
-      const modelName = turnOptions.querySelector(".task-model-name");
-      const permissionButton = turnOptions.querySelector(".task-permission-button");
+      const modelPicker = turnOptions.querySelector("caffold-task-model-picker").shadowRoot;
+      const permissionPicker = turnOptions.querySelector("caffold-task-permission-picker").shadowRoot;
+      const modelButton = modelPicker.querySelector(".task-model-button");
+      const modelName = modelPicker.querySelector(".task-model-name");
+      const permissionButton = permissionPicker.querySelector(".task-permission-button");
       const permissionIcon = permissionButton.querySelector(".task-permission-icon");
       const permissionLabel = permissionButton.querySelector(".task-permission-label");
       const voiceButton = element.querySelector(".task-voice-button");

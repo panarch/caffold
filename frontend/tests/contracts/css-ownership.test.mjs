@@ -175,6 +175,8 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/tasks/components/task-store-recovery.css", "caffold-task-store-recovery"],
   ["pages/(task-workspace)/tasks/components/task-switcher-dialog.css", "caffold-task-switcher-dialog"],
   ["pages/(task-workspace)/tasks/components/task-turn-options.css", "caffold-task-turn-options"],
+  ["pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.css", "caffold-task-model-picker"],
+  ["pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.css", "caffold-task-permission-picker"],
   ["pages/(task-workspace)/tasks/layout.css", "caffold-tasks-page"],
   ["pages/(task-workspace)/tasks/new/page.css", "caffold-task-new"],
   ["pages/(task-workspace)/tasks/recovery/page.css", "caffold-task-recovery"],
@@ -318,7 +320,11 @@ test("shared styles target only their scope root and pseudo surface", () => {
     const selectors = effectiveSelectors(css);
     assert.ok(selectors.length > 0, path);
     for (const selector of selectors) {
-      assert.match(selector, /^:scope(?::(?:disabled|hover|focus-visible|checked))?(?:::before)?$/, path);
+      assert.match(
+        selector,
+        /^:scope(?::disabled:hover|:(?:disabled|hover|focus-visible|checked)|\[aria-pressed="true"\]|\[data-placement="above"\])?(?:::(?:before|backdrop))?$/,
+        path,
+      );
     }
     // A source may name the keyframes it defines, but never a consumer.
     const ownKeyframes = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map(([, name]) => name);

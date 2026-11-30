@@ -1469,6 +1469,14 @@ releases it on cancellation or disconnection. The recorder owns the microphone
 tracks and Web Audio resources. The Composer captures the draft selection,
 inserts the transcript there, and submits through its form if Send was chosen.
 
+The Composer and Task dialogs use `task-turn-options` to fetch the model
+and approval-mode lists, resolve the choices for a turn, and decide when
+they can submit. Its model picker owns agent browsing, model settings, and
+the handoff button. Its permission picker owns the approval-mode menu and
+returns focus to the option when a person cancels full access. Each picker
+declares its own keyboard targets and applies shared button, option, and
+popover styles from `task-turn-options/component-styles/`.
+
 What gets narrow reads the room it has, not the window, so the Conversation
 screen beside the Task list and the floating card read the same rules. The
 pane sets the shared edge for the transcript, Current Plan strip, and follow-up
@@ -2802,6 +2810,8 @@ frontend/
 |           |   |-- task-create.ts
 |           |   |-- directory-field.ts
 |           |   |-- task-turn-options.ts
+|           |   |-- task-turn-options/components/model-picker.ts
+|           |   |-- task-turn-options/components/permission-picker.ts
 |           |   |-- composer.ts
 |           |   |-- composer/voice-input.ts
 |           |   |-- composer/voice-recorder.ts

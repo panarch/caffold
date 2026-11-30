@@ -3354,6 +3354,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
     const textarea = composer.shadowRoot.querySelector("textarea");
     const modelButton = composer.shadowRoot
       .querySelector("caffold-task-turn-options")
+      .shadowRoot.querySelector("caffold-task-model-picker")
       .shadowRoot.querySelector(".task-model-button");
 
     const result = {
@@ -3934,11 +3935,13 @@ async function modelPickerMetrics(composer) {
     // The Composer draws in its root, and its turn options in theirs.
     const element = host.shadowRoot;
     const turnOptions = element.querySelector("caffold-task-turn-options").shadowRoot;
+    const modelPicker = turnOptions.querySelector("caffold-task-model-picker").shadowRoot;
+    const permissionPicker = turnOptions.querySelector("caffold-task-permission-picker").shadowRoot;
     const rootStyle = getComputedStyle(document.documentElement);
     const toolbar = element.querySelector(".task-composer-toolbar");
-    const modelButton = turnOptions.querySelector(".task-model-button");
-    const permissionButton = turnOptions.querySelector(".task-permission-button");
-    const popover = turnOptions.querySelector(".task-model-popover");
+    const modelButton = modelPicker.querySelector(".task-model-button");
+    const permissionButton = permissionPicker.querySelector(".task-permission-button");
+    const popover = modelPicker.querySelector(".task-model-popover");
     const option = popover.querySelector(".task-model-option");
     const title = option.querySelector("strong");
     const toolbarStyle = getComputedStyle(toolbar);
@@ -3946,7 +3949,7 @@ async function modelPickerMetrics(composer) {
     const optionStyle = getComputedStyle(option);
     const modelButtonStyle = getComputedStyle(modelButton);
     const permissionButtonStyle = getComputedStyle(permissionButton);
-    const modelPickerRect = modelButton.parentElement.getBoundingClientRect();
+    const modelPickerRect = modelPicker.host.getBoundingClientRect();
     const modelButtonRect = modelButton.getBoundingClientRect();
     const permissionButtonRect = permissionButton.getBoundingClientRect();
     const number = (value) => Number.parseFloat(value) || 0;

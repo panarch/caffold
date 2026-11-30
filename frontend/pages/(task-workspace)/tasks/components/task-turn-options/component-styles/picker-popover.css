@@ -1,0 +1,56 @@
+:scope {
+  position: fixed;
+  position-anchor: var(--task-menu-anchor);
+  position-area: var(--picker-position-area, block-end center);
+  justify-self: start;
+  inset: auto;
+  position-try-fallbacks: flip-block, flip-inline;
+  width: var(--picker-width, max-content);
+  max-width: min(var(--picker-max-width, 496px), calc(100vw - 2rem));
+  max-height: min(608px, calc(100dvh - 1.125rem));
+  margin: var(--interface-space-4) var(--interface-space-5);
+  padding: 0.5rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  box-shadow: 0 18px 56px rgb(var(--shadow-rgb) / 18%);
+  color: var(--text);
+}
+
+:scope[data-placement="above"] {
+  --picker-position-area: block-start center;
+}
+
+@media (max-width: 899px) {
+  :scope {
+    position-anchor: none;
+    position-area: none;
+    position-try-fallbacks: none;
+    inset: auto 0.625rem 0.625rem;
+    width: var(--picker-width, auto);
+    max-height: min(544px, calc(100dvh - 1.5rem));
+    margin: 0 auto;
+    border-radius: 1rem;
+    box-shadow: 0 -12px 48px rgb(var(--shadow-rgb) / 18%);
+  }
+
+  :scope::backdrop {
+    background: rgb(var(--overlay-rgb) / 10%);
+  }
+}
+
+/* A card's corners would meet a phone screen's rounded corners, so the menus
+   are a sheet along the bottom edge. Its padding takes in the card's gap, so
+   what it holds keeps its place. */
+@media (max-width: 520px) and (orientation: portrait) {
+  :scope {
+    inset: auto 0 0;
+    justify-self: stretch;
+    width: auto;
+    max-width: none;
+    padding: 0.5rem 1.125rem max(1.125rem, env(safe-area-inset-bottom));
+    border-bottom-width: 0;
+    border-radius: 1rem 1rem 0 0;
+  }
+}

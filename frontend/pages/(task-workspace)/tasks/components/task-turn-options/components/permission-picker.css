@@ -1,0 +1,82 @@
+:host {
+  display: block;
+}
+
+.task-permission-button {
+  max-width: min(100%, 220px);
+  white-space: nowrap;
+}
+
+.task-permission-icon {
+  display: none;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
+/* The slot holds its place unseen until the list has been pending long
+   enough, so showing the ring changes nothing around it. */
+.is-deferred > .task-picker-spinner {
+  visibility: hidden;
+  animation-play-state: paused;
+}
+
+.task-permission-button.is-dangerous,
+.task-permission-option.is-dangerous strong {
+  color: var(--danger);
+}
+
+.task-permission-button.is-unavailable {
+  color: var(--danger);
+}
+
+.task-permission-popover {
+  --picker-max-width: 410px;
+}
+
+.task-permission-heading {
+  margin: 0;
+  padding: 0.25rem 0.375rem 0.375rem;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+}
+
+.task-permission-option strong {
+  font-weight: 600;
+}
+
+.task-permission-option span {
+  display: grid;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+
+.task-permission-option small {
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+.task-permission-note {
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+/* Where the row has little room, as in a phone's Composer and dialogs or the
+   floating card, only the shield, in a circle the microphone's size, so the
+   model keeps the room its name needs. */
+@container turn-options (max-width: 20rem) {
+  .task-permission-button {
+    width: var(--interface-compact-visual-size);
+    padding-inline: 0;
+  }
+
+  .task-permission-icon {
+    display: block;
+  }
+
+  .task-permission-label {
+    display: none;
+  }
+}

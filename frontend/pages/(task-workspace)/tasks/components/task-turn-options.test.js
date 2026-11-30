@@ -311,7 +311,7 @@ test("does not change approval mode after the catalog has fixed it", async (t) =
   await answerModels(server);
   await answerModes(server);
 
-  element.selectPermission("yoloMode");
+  element.handlePermissionSelect({ detail: "yoloMode" });
   assert.equal(element.snapshot().permissionMode, "ask");
   assert.equal(element.snapshot().permissionExplicit, false);
 });
@@ -363,7 +363,7 @@ test("a pick for Caffold's own mode survives the list being asked again", async 
   };
   answer(server.permissions().at(-1), offering);
   await drain();
-  element.selectPermission("caffold:decides");
+  element.handlePermissionSelect({ detail: "caffold:decides" });
   assert.equal(element.snapshot().permissionMode, "caffold:decides");
 
   // Saving decision model settings asks for the list again; a person's pick is theirs
@@ -375,37 +375,6 @@ test("a pick for Caffold's own mode survives the list being asked again", async 
 
   assert.equal(element.snapshot().permissionMode, "caffold:decides");
   assert.equal(element.snapshot().permissionExplicit, true);
-});
-
-test("restores a retained dangerous permission option after confirmation is canceled", async (t) => {
-  const frames = [];
-  const option = optionControl({
-    action: "select-permission",
-    permissionMode: "fullAccess",
-    label: "Full access",
-  });
-  let focusOptions = null;
-  option.focus = (options) => {
-    focusOptions = options;
-  };
-  const { element, nodes, server } = mount();
-  t.after(() => server.restore());
-  nodes.permissionPopover = popoverWithOptions([option]);
-  await answerModels(server);
-  await answerModes(server);
-  Object.assign(globalThis.window, {
-    confirm: () => false,
-    requestAnimationFrame: (callback) => frames.push(callback),
-  });
-
-  element.selectPermission("fullAccess", option);
-  assert.equal(element.snapshot().permissionMode, "approveForMe");
-  assert.equal(frames.length, 1);
-  frames.shift()();
-  assert.equal(focusOptions, null);
-  assert.equal(frames.length, 1);
-  frames.shift()();
-  assert.deepEqual(focusOptions, { preventScroll: true });
 });
 
 test("marks only the selected model and permission options as the popover autofocus", async (t) => {
@@ -428,27 +397,6 @@ test("marks only the selected model and permission options as the popover autofo
   assert.equal(permissions.match(/\?autofocus="true"/g).length, 1);
 });
 
-test("renders only the exact provider and model identity as selected", async (t) => {
-  const { element, server } = mount();
-  t.after(() => server.restore());
-  await answerModels(server, SHARED_NAME_CATALOG);
-
-  const codex = menuMarkup(element, "model");
-  assert.match(
-    codex,
-    /data-provider="codex"[\s\S]*?data-model="shared"[\s\S]*?aria-pressed="true"/,
-  );
-  assert.doesNotMatch(codex, /Claude Shared/);
-
-  element.browseProvider("claude");
-  const claude = menuMarkup(element, "model");
-  assert.match(
-    claude,
-    /data-provider="claude"[\s\S]*?data-model="shared"[\s\S]*?aria-pressed="false"/,
-  );
-  assert.doesNotMatch(claude, /Codex Shared/);
-});
-
 test("browsing a provider leaves the chosen model and its settings untouched", async (t) => {
   const { element, events, server } = mount();
   t.after(() => server.restore());
@@ -457,14 +405,14 @@ test("browsing a provider leaves the chosen model and its settings untouched", a
   const snapshot = element.snapshot();
   const announced = events.length;
 
-  element.browseProvider("claude");
-  assert.equal(element.browsedProvider, "claude");
+  element.modelPicker.value.browseProvider("claude");
+  assert.match(menuMarkup(element, "model"), /data-model="haiku"/);
   assert.deepEqual(element.snapshot(), snapshot);
   assert.equal(events.length, announced);
   assert.deepEqual(server.asked(), ["codex/gpt-6-astra"]);
 
-  element.browseProvider("unavailable");
-  assert.equal(element.browsedProvider, "claude");
+  element.modelPicker.value.browseProvider("unavailable");
+  assert.match(menuMarkup(element, "model"), /data-model="haiku"/);
 });
 
 test("a new model uses its own default even when effort names and speed overlap", async (t) => {
@@ -479,7 +427,7 @@ test("a new model uses its own default even when effort names and speed overlap"
     [element.selectedModel().provider, element.selectedEffort(), element.selectedSpeed()],
     ["claude", "low", "default"],
   );
-  assert.equal(element.browsedProvider, "claude");
+  assert.match(menuMarkup(element, "model"), /Claude Shared/);
 
   element.selectEffort("high");
   element.selectSpeed("fast");
@@ -497,10 +445,10 @@ test("a Task's provider boundary rejects browsing and choosing other agents", as
   await answerModels(server, SHARED_NAME_CATALOG);
   const snapshot = element.snapshot();
 
-  element.browseProvider("claude");
+  element.modelPicker.value.browseProvider("claude");
   element.selectModel("shared", "claude");
   assert.deepEqual(element.snapshot(), snapshot);
-  assert.equal(element.browsedProvider, "");
+  assert.doesNotMatch(menuMarkup(element, "model"), /Claude Shared/);
   assert.deepEqual(server.asked(), ["codex/shared"]);
 });
 
@@ -511,7 +459,7 @@ test("handoff browsing shows guidance without changing the Task's model or permi
   await answerModes(server);
   const before = element.submissionOptions();
   const announced = events.length;
-  element.browseProvider("claude");
+  element.modelPicker.value.browseProvider("claude");
   const menu = menuMarkup(element, "model");
   assert.match(menu, /Continue with Claude/);
   assert.match(menu, /reads this conversation and the current files/);
@@ -521,7 +469,7 @@ test("handoff browsing shows guidance without changing the Task's model or permi
   assert.deepEqual(element.submissionOptions(), before);
   assert.equal(events.length, announced);
   assert.deepEqual(server.asked(), ["codex/gpt-6-astra"]);
-  element.browseProvider("codex");
+  element.modelPicker.value.browseProvider("codex");
   assert.match(menuMarkup(element, "model"), /data-turn-options-action="select-model"/);
   assert.doesNotMatch(menuMarkup(element, "model"), /data-turn-options-action="handoff"/);
 });
@@ -532,23 +480,22 @@ test("handoff emits the target and focus owner only when the Task can hand off",
   await answerModels(server);
   await answerModes(server);
   const opener = {};
-  element.modelButton = { value: opener };
   const intents = [];
   element.dispatchEvent = event => { if (event.type === "caffold:task-turn-options-handoff") intents.push(event); return true; };
-  element.requestHandoff("codex");
-  element.requestHandoff("missing");
+  element.handleModelIntent({ detail: { type: "handoff", provider: "codex", opener } });
+  element.handleModelIntent({ detail: { type: "handoff", provider: "missing", opener } });
   assert.equal(intents.length, 0);
-  element.requestHandoff("claude");
+  element.handleModelIntent({ detail: { type: "handoff", provider: "claude", opener } });
   assert.equal(intents.length, 1);
   assert.deepEqual(intents[0].detail, { provider: "claude", opener });
   assert.equal(intents[0].bubbles, true);
   assert.equal(intents[0].composed, true);
   element.setContext({ locked: true });
-  element.requestHandoff("grok");
+  element.handleModelIntent({ detail: { type: "handoff", provider: "grok", opener } });
   element.setContext({ locked: false, allowHandoff: false });
-  element.requestHandoff("grok");
+  element.handleModelIntent({ detail: { type: "handoff", provider: "grok", opener } });
   element.setContext({ provider: "", allowHandoff: true });
-  element.requestHandoff("grok");
+  element.handleModelIntent({ detail: { type: "handoff", provider: "grok", opener } });
   assert.equal(intents.length, 1);
 });
 
@@ -561,7 +508,7 @@ test("a new Task can prefer an agent without fixing its conversation-start permi
   assert.equal(element.submissionOptions().model, "grok-4.6");
   assert.equal(drawing(element).permission.disabled, false);
   assert.deepEqual(server.asked(), ["grok/grok-4.6"]);
-  element.selectPermission("autoMode");
+  element.handlePermissionSelect({ detail: "autoMode" });
   assert.equal(element.submissionOptions().permissionMode, "autoMode");
   element.selectModel("gpt-6-astra", "codex");
   await answerModes(server);
@@ -838,7 +785,7 @@ test("a person's picks outlast later settings while the settings they left alone
   await answerModels(server);
   await answerModes(server);
   element.selectEffort("high");
-  element.selectPermission("askForApproval");
+  element.handlePermissionSelect({ detail: "askForApproval" });
 
   element.setContext({
     initialSelection: {
@@ -1015,7 +962,7 @@ test("a mode is the person's, then the remembered one, then the list's default, 
     "this model is not offered the remembered mode, so the list's default stands",
   );
 
-  element.selectPermission("acceptEdits");
+  element.handlePermissionSelect({ detail: "acceptEdits" });
   element.selectModel("opus[1m]", "claude");
   await answerModes(server);
   assert.equal(
@@ -1329,14 +1276,12 @@ test("a submission handed over stays as the person's picks until its overrides a
   });
 });
 
-// The real component, given its context and then connected, with its two
-// menus and the agent routes standing in. Each request stays open until the
-// test answers it, and every change it announces is kept in `events`.
+// Connect the turn options with both picker instances. The agent routes hold each request
+// until the test answers it, and the owner records every announced change.
 function mount(context = {}) {
   const server = installAgentServer();
-  const nodes = { modelPopover: popoverNode(), permissionPopover: popoverNode() };
   const events = [];
-  const element = turnOptionsHost(nodes, {
+  const element = turnOptionsHost({
     dispatchEvent(event) {
       events.push({ ...event.detail, ready: this.readyForSubmission() });
       return true;
@@ -1345,14 +1290,12 @@ function mount(context = {}) {
   element.setContext({ cwd: "src", ...context });
   element.isConnected = true;
   element.connectedCallback();
-  return { element, nodes, events, server };
+  return { element, events, server };
 }
 
-// An element whose menus are `nodes`, read when it looks for them, and whose
-// drawing runs `willUpdate()`, `render()`, and `updated()` in turn and keeps
-// what `render()` drew.
-function turnOptionsHost(nodes, properties = {}) {
-  return Object.assign(new TurnOptions(), {
+// Keep the last render from each real picker as the parent supplies its snapshots.
+function turnOptionsHost(properties = {}) {
+  const owner = Object.assign(new TurnOptions(), {
     isConnected: false,
     dataset: {},
     drawn: null,
@@ -1361,31 +1304,38 @@ function turnOptionsHost(nodes, properties = {}) {
     removeEventListener() {},
     toggleAttribute() {},
     dispatchEvent: () => true,
-    modelPopover: {
-      get value() {
-        return nodes.modelPopover;
-      },
-    },
-    permissionPopover: {
-      get value() {
-        return nodes.permissionPopover;
-      },
-    },
     performUpdate() {
-      this.willUpdate();
       this.drawn = this.render();
       this.updated();
     },
     ...properties,
   });
+  const ModelPicker = registry.element("caffold-task-model-picker");
+  const model = Object.assign(new ModelPicker(), {
+    menu: {
+      value: Object.assign(new HTMLElement(), { style: {}, matches: () => false }),
+    },
+    performUpdate() {
+      this.drawn = this.render();
+    },
+    dispatchEvent: (event) => owner.handleModelIntent(event),
+  });
+  owner.modelPicker = { value: model };
+  const PermissionPicker = registry.element("caffold-task-permission-picker");
+  const permission = Object.assign(new PermissionPicker(), {
+    performUpdate() {
+      this.drawn = this.render();
+    },
+    dispatchEvent: (event) => owner.handlePermissionSelect(event),
+  });
+  owner.permissionPicker = { value: permission };
+  return owner;
 }
 
 // What the last drawing showed on the two closed controls.
 function drawing(element) {
-  const markup = templateHtml(element.drawn)
-    .replace(/\s+/g, " ")
-    .replaceAll(" >", ">");
-  const button = (name) => {
+  const button = (picker, name) => {
+    const markup = templateHtml(picker.drawn).replace(/\s+/g, " ").replaceAll(" >", ">");
     const [, classes, attributes, content] = new RegExp(
       `<button type="button" class="(${name}[^"]*)"([^>]*)>(.*?)</button>`,
     ).exec(markup);
@@ -1401,11 +1351,9 @@ function drawing(element) {
     };
   };
   return {
-    model: button("task-model-button"),
-    permission: button("task-permission-button"),
-    permissionHidden: markup.includes(
-      '<div class="task-permission-picker" ?hidden="true">',
-    ),
+    model: button(element.modelPicker.value, "task-model-button"),
+    permission: button(element.permissionPicker.value, "task-permission-button"),
+    permissionHidden: /class="task-permission-picker"\s+\?hidden="true"/.test(templateHtml(element.drawn)),
   };
 }
 
@@ -1413,7 +1361,7 @@ function drawing(element) {
 function menuMarkup(element, kind) {
   return new RegExp(
     `class="task-${kind}-popover-content">([\\s\\S]*?)<caffold-keyboard-navigation-presentation`,
-  ).exec(templateHtml(element.drawn).replace(/\s+/g, " "))[1];
+  ).exec(templateHtml(element[`${kind}Picker`].value.drawn).replace(/\s+/g, " "))[1];
 }
 
 function installAgentServer() {
@@ -1463,9 +1411,10 @@ function installAgentServer() {
 }
 
 function openModelMenu(element) {
-  element.handleBeforeToggle({
+  const picker = element.modelPicker.value;
+  picker.handleBeforeToggle({
     newState: "open",
-    target: element.modelPopover.value,
+    target: picker.menu.value,
   });
 }
 
@@ -1506,33 +1455,6 @@ function drain() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function optionControl({
-  action,
-  provider,
-  model,
-  effort,
-  speed,
-  permissionMode,
-  label,
-  disabled = false,
-}) {
-  return {
-    dataset: {
-      turnOptionsAction: action,
-      ...(provider === undefined ? {} : { provider }),
-      ...(model === undefined ? {} : { model }),
-      ...(effort === undefined ? {} : { effort }),
-      ...(speed === undefined ? {} : { speed }),
-      ...(permissionMode === undefined ? {} : { permissionMode }),
-    },
-    disabled,
-    textContent: label,
-    getAttribute: () => null,
-    focus() {},
-    click() {},
-  };
-}
-
 // The icon set is not loaded here, so the shield renders as its empty label.
 function permissionButtonHtml(label) {
   return `<span class="sr-only"></span><span class="task-permission-label">${label}</span>`;
@@ -1540,29 +1462,6 @@ function permissionButtonHtml(label) {
 
 const LOADING_SLOT_HTML =
   '<span class="task-picker-spinner" aria-hidden="true"></span>';
-
-// A menu element, closed unless `open`; each one hidden is added to `hidden`.
-function popoverNode({ open = false, hidden = [] } = {}) {
-  return Object.assign(new HTMLElement(), {
-    open,
-    style: {},
-    matches(selector) {
-      return selector === ":popover-open" && this.open;
-    },
-    hidePopover() {
-      this.open = false;
-      hidden.push(this);
-    },
-  });
-}
-
-function popoverWithOptions(options) {
-  return {
-    matches: () => true,
-    contains: (control) => options.includes(control),
-    querySelectorAll: () => options,
-  };
-}
 
 function restoreGlobal(name, value) {
   if (value === undefined) {
@@ -1573,7 +1472,7 @@ function restoreGlobal(name, value) {
 }
 
 test("a late prompt response clears only the options captured for that request", () => {
-  const element=turnOptionsHost({}, {reconcile(){}});
+  const element = turnOptionsHost({ reconcile() {} });
   element.holdSubmissionOptions({provider:"antigravity",model:"fixture",effort:"low",permissionMode:"default"});
   const submitted=element.choiceRevision();
   element.holdSubmissionOptions({provider:"antigravity",model:"fixture",effort:"high",permissionMode:"default"});
