@@ -7,7 +7,7 @@ import {
 } from "../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
-await import("./file-tree.js");
+const { buildFileTreeNodes } = await import("./file-tree.js");
 const fileTree = registry.element("caffold-file-tree").prototype;
 after(() => registry.restore());
 
@@ -65,4 +65,37 @@ test("lists every file in the order of its rows, closed directories included", (
     "src/z.rs",
     "a.rs",
   ]);
+});
+
+test("gives each built directory the letter of the changes it holds", () => {
+  const change = (path, status) => ({ key: path, kind: "file", path, status });
+  const nodes = buildFileTreeNodes([
+    change("app/voice/model.ts", "A"),
+    change("app/voice/recorder.ts", "added"),
+    change("app/main.ts", "M"),
+    change("docs/old/guide.md", "D"),
+    change("docs/old/faq.md", "D"),
+    change("src/merge/deep/conflict.rs", "U"),
+    change("src/merge/state.rs", "A"),
+  ]);
+  const statusByDirectory = {};
+  const visit = (items) => {
+    for (const node of items) {
+      if (node.kind === "directory") {
+        statusByDirectory[node.path] = node.status;
+        visit(node.children.nodes);
+      }
+    }
+  };
+  visit(nodes);
+
+  assert.deepEqual(statusByDirectory, {
+    app: "M",
+    "app/voice": "A",
+    docs: "D",
+    "docs/old": "D",
+    src: "U",
+    "src/merge": "U",
+    "src/merge/deep": "U",
+  });
 });

@@ -2,7 +2,7 @@ import { html, nothing, type PropertyValues } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { type ActionHintPull, ActionHints } from "../action-hints.js";
-import { fileStatusPresentation } from "../file-status.js";
+import { directoryFileStatus, fileStatusPresentation } from "../file-status.js";
 import {
   type ScrollSurfacePull,
   ScrollSurfaces,
@@ -218,7 +218,8 @@ export class CaffoldFileTree extends CaffoldElement {
             const expanded =
               node.kind === "directory" && this.expandedKeys.has(node.key);
             const selected = node.key === this.selectedKey;
-            const status = fileStatusPresentation(node.status);
+            // An open directory leaves the letters to the rows it shows.
+            const status = fileStatusPresentation(expanded ? "" : node.status);
             const ariaLabel =
               node.ariaLabel ?? defaultAriaLabel(node, expanded);
             const hint = {
@@ -634,9 +635,11 @@ export function buildFileTreeNodes(
         return node;
       }
       const { childMap, ...directory } = node;
+      const children = finalize(childMap);
       return {
         ...directory,
-        children: readyFileTreeChildren(finalize(childMap)),
+        status: directoryFileStatus(children.map((child) => child.status)),
+        children: readyFileTreeChildren(children),
       };
     });
   return finalize(root.childMap);

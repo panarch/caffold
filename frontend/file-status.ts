@@ -67,6 +67,24 @@ export function fileStatusPresentation(
   return PRESENTATIONS[code] ?? UNKNOWN_PRESENTATION;
 }
 
+// A directory's status letter for the changes it holds: theirs when they all
+// share one, Unmerged when one of them is, and Modified for any other mix.
+export function directoryFileStatus(
+  statuses: Iterable<string | null | undefined>,
+) {
+  const codes = new Set<string>();
+  for (const status of statuses) {
+    const { code } = fileStatusPresentation(status);
+    if (code) {
+      codes.add(code);
+    }
+  }
+  if (codes.size <= 1) {
+    return [...codes][0] ?? "";
+  }
+  return codes.has("U") ? "U" : "M";
+}
+
 function normalizeFileStatusCode(status: string | null | undefined) {
   if (status === null || status === undefined || status === "") {
     return "";

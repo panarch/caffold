@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileStatusPresentation } from "./file-status.js";
+import {
+  directoryFileStatus,
+  fileStatusPresentation,
+} from "./file-status.js";
 
 test("presents git's change letter as itself", () => {
   const cases = [
@@ -35,4 +38,23 @@ test("presents provider and unknown states as one character", () => {
     }, unknown);
   }
   assert.equal(fileStatusPresentation("").code, "");
+});
+
+test("gives a directory the letter its changes share", () => {
+  for (const code of ["A", "M", "D", "R", "U", "?"]) {
+    assert.equal(directoryFileStatus([code, code]), code, code);
+  }
+  assert.equal(directoryFileStatus(["removed", "D"]), "D");
+});
+
+test("gives a directory Modified for mixed changes unless one is Unmerged", () => {
+  assert.equal(directoryFileStatus(["A", "D"]), "M");
+  assert.equal(directoryFileStatus(["R", "A", "?"]), "M");
+  assert.equal(directoryFileStatus(["A", "U", "D"]), "U");
+});
+
+test("leaves changes without a letter out of a directory's letter", () => {
+  assert.equal(directoryFileStatus(["A", "", null, undefined]), "A");
+  assert.equal(directoryFileStatus(["", null]), "");
+  assert.equal(directoryFileStatus([]), "");
 });

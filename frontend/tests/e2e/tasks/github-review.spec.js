@@ -1570,7 +1570,7 @@ test("toggles retained Pull Files directories through the GitHub owner", { tag: 
   await expect(srcFile).toBeVisible();
   await activateActionHint(page, /Collapse src$/);
   await expect(actionHintDialog(page)).toBeHidden();
-  await expect(srcDirectory).toHaveAccessibleName("Expand src");
+  await expect(srcDirectory).toHaveAccessibleName("Modified. Expand src");
   await expect(srcFile).toHaveCount(0);
   await expect(srcDirectory).toBeFocused();
   await activateActionHint(page, /Expand src$/);
