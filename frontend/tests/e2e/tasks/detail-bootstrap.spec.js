@@ -547,12 +547,20 @@ test("rejects a late REST fallback after the session switches Tasks", { tag: "@s
   await page.goto(`/tasks/${taskA.threadId}?cwd=src`);
   await taskAStarted;
   const tasksPage = page.locator("caffold-tasks-page");
-  await tasksPage.locator("caffold-task-detail").evaluate(async (detail, threadId) => {
-    await detail.open(threadId);
-  }, taskB.threadId);
+  const heading = tasksPage.locator("caffold-task-detail-summary .task-detail-heading > h2");
+  await expect(heading).toHaveText(taskA.title);
+  await page.getByRole("button", { name: /Current fallback B/ }).click();
+  await expect(heading).toHaveText(taskB.title);
   await expect(tasksPage).toContainText("Current Task B fallback remains visible.");
 
+  const lateResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/tasks/${taskA.threadId}`,
+  );
   releaseTaskA();
+  const response = await lateResponse;
+  expect(await response.json()).toEqual(detailA);
+  await expect(page).toHaveURL((url) => url.pathname === `/tasks/${taskB.threadId}`);
+  await expect(heading).toHaveText(taskB.title);
   await expect(tasksPage).not.toContainText("Late Task A fallback must stay hidden.");
   await expect(tasksPage).toContainText("Current Task B fallback remains visible.");
   expect(detailReads.get(taskA.threadId)).toBe(1);

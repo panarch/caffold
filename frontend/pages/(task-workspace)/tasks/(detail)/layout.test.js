@@ -346,6 +346,85 @@ function taskOwner(state) {
   }));
 }
 
+test("opening a Task presents its published snapshot once before activating Review", async () => {
+  const calls = [];
+  const detail = { task: { threadId: "thread-a", title: "Loaded A", cwdPath: "src" } };
+  const snapshot = { task: detail.task };
+  const child = {
+    async open() {
+      owner.taskSubjectSnapshot({ target: this, detail: snapshot, stopPropagation() {} });
+      return detail;
+    },
+    detailSnapshot: () => snapshot,
+    reconcileVisibleSurface: () => calls.push("viewport"),
+  };
+  const owner = taskOwner({
+    performUpdate() {},
+    taskDetail: { value: child },
+    floatingConversation: { value: null },
+    header: { value: null },
+    terminalPage: { value: null },
+    gitLayout: () => null,
+    githubLayout: () => null,
+    reviews: { show: () => ({
+      setDetailContext: ({ identity, path }) => calls.push([identity.id, path]),
+    }) },
+    draw() {
+      calls.push(this.headerSnapshot(this.presentedSurface()).summary.task.title);
+    },
+    syncHeaderVisibility() {},
+  });
+
+  const result = await owner.open("thread-a", {
+    route: { kind: "tasks", threadId: "thread-a", review: true },
+  });
+  assert.equal(result, detail);
+  assert.deepEqual(calls, ["Loaded A", "viewport", ["thread-a", "src"]]);
+});
+
+test("a Section activates with its own data and stays active when the previous Task open settles", async () => {
+  const pendingTask = Promise.withResolvers();
+  const calls = [];
+  let boundSection = null;
+  const owner = taskOwner({
+    performUpdate() {},
+    draw() {},
+    syncHeaderVisibility() {},
+    taskDetail: { value: {
+      open: () => pendingTask.promise,
+      deactivate() {
+        owner.taskSubjectSnapshot({ target: this, detail: { task: null }, stopPropagation() {} });
+      },
+      reconcileVisibleSurface: () => calls.push("departing Task"),
+      detailSnapshot: () => null,
+    } },
+    sectionDetail: { value: {
+      setSection(section) { boundSection = section; },
+      setTransportAvailable() {},
+      setTaskStoreStatusSnapshot() {},
+      activate() { calls.push(boundSection?.id); },
+      deactivate() {
+        if (boundSection) calls.push("deactivated Section");
+      },
+    } },
+    floatingConversation: { value: null },
+    header: { value: null },
+    terminalPage: { value: null },
+    reviews: { deactivate() {} },
+    gitLayout: () => null,
+    githubLayout: () => null,
+  });
+
+  const openingTask = owner.open("thread-a");
+  const section = { id: "section-b", name: "notes" };
+  assert.equal(await owner.openSection(section, { sectionSurface: "new" }), section);
+  assert.deepEqual(calls, ["section-b"]);
+
+  pendingTask.resolve(null);
+  assert.equal(await openingTask, null);
+  assert.deepEqual(calls, ["section-b"]);
+});
+
 test("uses managed identity only as a header fallback and prefers canonical Detail", () => {
   const managed = {
     threadId: "thread-a",

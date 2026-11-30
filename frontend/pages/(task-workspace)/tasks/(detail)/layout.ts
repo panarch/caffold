@@ -202,22 +202,15 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.keepTerminalTakeFor(
       this.taskRoute?.terminal ? `task:${threadId}` : "",
     );
-    this.activateSubject("task");
-    const prepared = this.taskDetail.value?.prepare(threadId, options);
-    this.captureTaskSnapshot();
-    this.syncTaskPresentation();
-    return prepared;
+    this.selectSubject("task");
+    this.taskDetail.value?.prepare(threadId, options);
   }
 
   async open(threadId: string, options: TaskOpenOptions = {}) {
     this.performUpdate();
     this.applyTaskRoute(threadId, options);
-    this.activateSubject("task");
-    const result = await this.taskDetail.value?.open(threadId, options);
-    this.captureTaskSnapshot();
-    this.syncTaskPresentation();
-    await this.activateSharedSurface();
-    return result;
+    this.selectSubject("task");
+    return this.taskDetail.value?.open(threadId, options);
   }
 
   adoptCreatedDetail(
@@ -225,17 +218,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
     submission?: Partial<ComposerSubmission> | null,
   ) {
     this.performUpdate();
-    this.activateSubject("task");
-    const adopted = this.taskDetail.value?.adoptCreatedDetail(
-      detail,
-      submission,
+    this.selectSubject("task");
+    return (
+      this.taskDetail.value?.adoptCreatedDetail(detail, submission) ?? false
     );
-    if (!adopted) {
-      return false;
-    }
-    this.captureTaskSnapshot();
-    this.syncTaskPresentation();
-    return true;
   }
 
   prepareSection(
@@ -250,10 +236,11 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.managedTask = null;
     this.managedTaskRepository = false;
     this.managedTaskPinned = false;
-    const contextChanged = !this.sectionContextMatches(section);
-    if (contextChanged) {
+    if (
+      this.subjectKind === "section" &&
+      !this.sectionContextMatches(section)
+    ) {
       this.deactivateSectionSurfaces();
-      this.sectionActivationKey = "";
     }
     this.section = { ...section };
     this.sectionRoute = sectionDetailRoute({
@@ -268,7 +255,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         ? `section:${section.id}`
         : "",
     );
-    this.activateSubject("section");
+    this.selectSubject("section");
     this.sectionDetail.value?.setSection(this.section);
     this.sectionDetail.value?.setTransportAvailable(this.transportAvailable);
     this.sectionDetail.value?.setTaskStoreStatusSnapshot(
@@ -799,41 +786,25 @@ export class CaffoldDetailLayout extends CaffoldElement {
     `;
   }
 
-  private activateSubject(kind: "task" | "section") {
-    if (this.subjectKind === kind) {
-      return;
-    }
-    if (this.subjectKind === "task") {
+  private selectSubject(kind: "task" | "section") {
+    const previous = this.subjectKind;
+    if (previous === kind) return;
+    // Leaving a Task can publish a final snapshot while its requests close.
+    this.subjectKind = kind;
+    if (previous === "task") {
       this.taskDetail.value?.deactivate();
       this.deactivateSharedChildren();
-    } else if (this.subjectKind === "section") {
+    } else if (previous === "section") {
       this.deactivateSectionSurfaces();
       this.sectionDetail.value?.clear();
       this.section = null;
     }
-    this.subjectKind = kind;
-    this.draw();
-    this.syncActivePresentation();
   }
 
   private selectedTaskContextPath() {
     return this.subjectKind === "task"
       ? (this.taskDetail.value?.selectedTaskContextPath() ?? "")
       : (this.sectionDetail.value?.selectedContextPath() ?? "");
-  }
-
-  private captureTaskSnapshot() {
-    this.taskSnapshot =
-      this.taskDetail.value?.detailSnapshot() ?? this.taskSnapshot;
-  }
-
-  private syncActivePresentation() {
-    if (this.subjectKind === "task") {
-      this.captureTaskSnapshot();
-      this.syncTaskPresentation();
-    } else if (this.subjectKind === "section") {
-      this.syncSectionPresentation();
-    }
   }
 
   private headerSnapshot(surface: string): DetailHeaderSnapshot | null {
@@ -884,10 +855,19 @@ export class CaffoldDetailLayout extends CaffoldElement {
     };
   }
 
-  private syncTaskPresentation() {
-    if (this.subjectKind !== "task") {
+  private taskSubjectSnapshot(event: CustomEvent<TaskSubjectSnapshot>) {
+    if (event.target !== this.taskDetail.value) {
       return;
     }
+    event.stopPropagation();
+    if (this.subjectKind !== "task") return;
+    // Task Detail publishes during preparation and whenever its data changes.
+    this.taskSnapshot = event.detail ?? null;
+    this.syncTaskPresentation();
+    void this.activateSharedSurface();
+  }
+
+  private syncTaskPresentation() {
     this.rebindSharedDomainContext();
     const surface = this.presentedSurface();
     this.draw();
@@ -921,7 +901,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private async activateSharedSurface() {
-    this.syncActivePresentation();
     const surface = this.presentedSurface();
     if (surface !== "review") {
       this.reviews.deactivate();
@@ -1171,18 +1150,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.githubLayout()?.deactivate();
     this.sectionActivationKey = "";
     this.domainActivationPromise = null;
-  }
-
-  private taskSubjectSnapshot(event: CustomEvent<TaskSubjectSnapshot>) {
-    if (event.target !== this.taskDetail.value) {
-      return;
-    }
-    event.stopPropagation();
-    this.taskSnapshot = event.detail ?? null;
-    if (this.subjectKind === "task") {
-      this.syncTaskPresentation();
-      void this.activateSharedSurface();
-    }
   }
 
   private taskTransportChange(
