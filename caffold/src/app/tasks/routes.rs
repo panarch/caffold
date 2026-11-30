@@ -1,7 +1,6 @@
 #[cfg(test)]
 use super::detail::DetailLiveStream;
 use super::push;
-use super::runtime::CodexUsageDiagnostics;
 #[cfg(test)]
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskDetailResponse;
@@ -24,6 +23,7 @@ mod claude;
 mod codex;
 mod commands;
 mod conversation;
+mod copilot;
 mod fork;
 mod grok;
 mod handoff;
@@ -72,32 +72,12 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use tokio::sync::broadcast;
 
-use crate::{
-    agent::{ConversationItem, NORMAL_SPEED, TurnOptions, TurnState, codex::CodexStatusResponse},
-    app::tasks::sessions::SessionsDiagnostics,
-};
+use crate::agent::{ConversationItem, NORMAL_SPEED, TurnOptions, TurnState};
 
 const MAX_TASK_IMAGES: usize = 10;
 const MAX_TASK_REQUEST_BYTES: usize = 64 * 1024 * 1024;
 const TASK_LIST_PAGE_SIZE: usize = 30;
 const TASK_CANONICAL_READ_CONCURRENCY: usize = 8;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CodexStatusDiagnostics {
-    process_generation: u64,
-    process_connected: bool,
-    thread_sessions: SessionsDiagnostics,
-    usage: CodexUsageDiagnostics,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CodexStatusPayload {
-    #[serde(flatten)]
-    status: CodexStatusResponse,
-    diagnostics: CodexStatusDiagnostics,
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -311,9 +291,9 @@ pub(super) fn router(state: TaskState) -> Router {
             get(claude_settings).patch(update_claude_settings),
         )
         .route("/api/grok/status", get(grok_status))
-        .route("/api/copilot/status", get(agent::copilot_status))
-        .route("/api/copilot/runtime", get(agent::copilot_runtime))
-        .route("/api/copilot/restart", post(agent::copilot_restart))
+        .route("/api/copilot/status", get(copilot::status))
+        .route("/api/copilot/runtime", get(copilot::runtime))
+        .route("/api/copilot/restart", post(copilot::restart))
         .route("/api/antigravity/status", get(antigravity::status))
         .route("/api/antigravity/restart", post(antigravity::restart))
         .route("/api/antigravity/refresh", post(antigravity::refresh))
