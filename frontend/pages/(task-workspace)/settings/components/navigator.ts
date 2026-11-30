@@ -32,6 +32,7 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
     label: "Interface",
     entries: [
       { section: "appearance", label: "Appearance", icon: "Palette" },
+      { section: "fonts", label: "Fonts", icon: "Type" },
       { section: "keyboard", label: "Keyboard", icon: "Keyboard" },
       { section: "voice", label: "Voice Input", icon: "Mic" },
     ],

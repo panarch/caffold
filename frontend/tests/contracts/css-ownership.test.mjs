@@ -70,6 +70,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/settings/components/navigator/components/item.css", "caffold-settings-navigator-item"],
   ["pages/(task-workspace)/settings/components/refresh-button.css", "caffold-settings-refresh-button"],
   ["pages/(task-workspace)/settings/files/page.css", "caffold-settings-files-page"],
+  ["pages/(task-workspace)/settings/fonts/page.css", "caffold-settings-fonts-page"],
   ["pages/(task-workspace)/settings/grok/page.css", "caffold-settings-grok-page"],
   ["pages/(task-workspace)/settings/antigravity/page.css", "caffold-settings-antigravity-page"],
   ["pages/(task-workspace)/settings/copilot/page.css", "caffold-settings-copilot-page"],
@@ -357,6 +358,7 @@ test("Settings detail pages do not reserve space for the master-pane workspace n
   const paths = [
     "pages/(task-workspace)/settings/appearance/page.css",
     "pages/(task-workspace)/settings/files/page.css",
+    "pages/(task-workspace)/settings/fonts/page.css",
     "pages/(task-workspace)/settings/language-servers/page.css",
     "pages/(task-workspace)/settings/notifications/page.css",
     "pages/(task-workspace)/settings/name-and-icon/page.css",

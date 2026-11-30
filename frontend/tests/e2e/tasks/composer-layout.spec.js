@@ -201,7 +201,7 @@ async function installScrollableTask(page, { themeMode, trailingText = "" } = {}
       JSON.stringify({
         themeMode: mode,
         uiTypefacePreset: "geist-sans",
-        codeTypefacePreset: "geist-mono",
+        codeTypefacePreset: "geist-mono-nerd-font",
         interfaceScalePercent: 120,
         conversationTextPx: 20,
         codeTextPx: 13,

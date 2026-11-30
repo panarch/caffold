@@ -288,7 +288,7 @@ test("renders permission and network approvals without clipping at appearance ex
       JSON.stringify({
         themeMode: "system",
         uiTypefacePreset: "geist-sans",
-        codeTypefacePreset: "geist-mono",
+        codeTypefacePreset: "geist-mono-nerd-font",
         interfaceScalePercent: 120,
         conversationTextPx: 24,
         codeTextPx: 24,

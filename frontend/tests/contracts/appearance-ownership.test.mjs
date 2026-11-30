@@ -66,8 +66,11 @@ const typefaceOwners = new Set([
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css",
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css",
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
+  // Mermaid draws its labels with the interface font this browser applied.
+  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.ts",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css",
   "pages/(task-workspace)/settings/appearance/page.css",
+  "pages/(task-workspace)/settings/fonts/page.css",
   "styles.css",
 ]);
 
@@ -634,6 +637,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
       "settings-appearance",
     ],
     ["pages/(task-workspace)/settings/files/page.css", "settings-files"],
+    ["pages/(task-workspace)/settings/fonts/page.css", "settings-fonts"],
     [
       "pages/(task-workspace)/settings/language-servers/page.css",
       "settings-language-servers",
@@ -694,10 +698,13 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
   const appearancePage = readFrontend(
     "pages/(task-workspace)/settings/appearance/page.ts",
   );
-  assert.match(appearancePage, /settings-typeface-preview/);
   assert.match(appearancePage, /settings-text-preview/);
-  assert.match(appearancePage, /uiTypefacePreset:/);
-  assert.match(appearancePage, /codeTypefacePreset:/);
+  assert.doesNotMatch(appearancePage, /TypefacePreset/);
+  const fontsPage = readFrontend("pages/(task-workspace)/settings/fonts/page.ts");
+  assert.match(fontsPage, /settings-fonts-preview/);
+  assert.match(fontsPage, /setting: "uiTypefacePreset"/);
+  assert.match(fontsPage, /setting: "codeTypefacePreset"/);
+  assert.match(fontsPage, /inlineIcon\(\s*"RotateCcw"/);
   assert.match(appearancePage, /inlineIcon\("RotateCcw"/);
   assert.match(appearancePage, /data-reset-label=/);
   assert.doesNotMatch(appearancePage, /data-typeface-description/);

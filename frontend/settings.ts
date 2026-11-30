@@ -81,14 +81,18 @@ export const APPEARANCE_RANGE_SETTINGS: Readonly<
 
 export interface AppearanceSettings {
   themeMode: ThemeMode;
-  uiTypefacePreset: string;
-  codeTypefacePreset: string;
   interfaceScalePercent: number;
   conversationTextPx: number;
   codeTextPx: number;
 }
 
-export interface Settings extends AppearanceSettings {
+// The fonts this browser draws with, chosen in Settings → Fonts.
+export interface TypefaceSettings {
+  uiTypefacePreset: string;
+  codeTypefacePreset: string;
+}
+
+export interface Settings extends AppearanceSettings, TypefaceSettings {
   fileSortMode: FileSortMode;
   actionHintsEnabled: boolean;
 }
@@ -96,8 +100,6 @@ export interface Settings extends AppearanceSettings {
 export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> =
   Object.freeze({
     themeMode: DEFAULT_THEME_MODE,
-    uiTypefacePreset: DEFAULT_UI_TYPEFACE_PRESET,
-    codeTypefacePreset: DEFAULT_CODE_TYPEFACE_PRESET,
     interfaceScalePercent:
       APPEARANCE_RANGE_SETTINGS.interfaceScalePercent.defaultValue,
     conversationTextPx:
@@ -105,8 +107,15 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> =
     codeTextPx: APPEARANCE_RANGE_SETTINGS.codeTextPx.defaultValue,
   });
 
+export const DEFAULT_TYPEFACE_SETTINGS: Readonly<TypefaceSettings> =
+  Object.freeze({
+    uiTypefacePreset: DEFAULT_UI_TYPEFACE_PRESET,
+    codeTypefacePreset: DEFAULT_CODE_TYPEFACE_PRESET,
+  });
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   ...DEFAULT_APPEARANCE_SETTINGS,
+  ...DEFAULT_TYPEFACE_SETTINGS,
   fileSortMode: DEFAULT_FILE_SORT_MODE,
   actionHintsEnabled: true,
 });

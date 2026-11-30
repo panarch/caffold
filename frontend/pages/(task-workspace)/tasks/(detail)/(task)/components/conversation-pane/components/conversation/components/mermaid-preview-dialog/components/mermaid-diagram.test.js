@@ -41,10 +41,15 @@ globalThis.document.fonts = {
     return [];
   },
 };
+// The interface font the page draws with, which the diagram reads rather than
+// the setting, since a font from the host replaces it only once it has loaded.
+const APPLIED_UI_FONT = '"Caffold font inter", "Caffold Geist Sans", system-ui, sans-serif';
+globalThis.getComputedStyle = () => ({
+  getPropertyValue: (name) => (name === "--font-ui" ? ` ${APPLIED_UI_FONT}` : ""),
+});
 await import("./mermaid-diagram.js");
 const { applyThemeMode, getThemeState } = await import("#app/theme.js");
 const { getSettings } = await import("#app/settings.js");
-const { UI_TYPEFACE_PRESETS } = await import("#app/fonts.js");
 const prototype = registry.element("caffold-task-mermaid-diagram").prototype;
 after(() => registry.restore());
 
@@ -165,7 +170,7 @@ test("errors stay local, reject unchanged input, and retry or recover on new inp
 
 test("applies the theme and fonts just before each render, after the fonts load", async () => {
   const settings = getSettings();
-  const fontFamily = UI_TYPEFACE_PRESETS[settings.uiTypefacePreset].stack;
+  const fontFamily = APPLIED_UI_FONT;
   const fontSize = settings.conversationTextPx;
   applyThemeMode("light");
   library.configs.length = 0;

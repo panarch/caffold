@@ -607,6 +607,21 @@ are not exposed.
 - Downloading or deleting the model, selecting a provider, and saving or
   removing a key require a same-origin request.
 
+## Fonts
+
+- A preset font downloads only from an explicit Settings action. The backend
+  fetches each file from a pinned caffold.dev URL, checks its byte length and
+  SHA-256 against the pinned values, and publishes it only after every file of
+  the preset passed.
+- An uploaded font is at most 100 MB. The backend reads its format from the
+  file's first bytes, keeps only one TrueType or OpenType font, and parses it
+  for its name, weights, style, and widths before storing it under a directory
+  it names itself; the uploaded file name is never used as a path.
+- Font files are read by their SHA-256, and their responses carry no CORS
+  headers, so a page of another origin cannot draw with them.
+- Downloading, cancelling, and deleting presets, and uploading and deleting
+  fonts, require a same-origin request.
+
 ## Web Push
 
 - Subscription mutations require a same-origin request inside the existing

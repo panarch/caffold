@@ -96,6 +96,8 @@ The backend owns:
 - voice provider selection, saved speech-to-text API keys, the Whisper model's
   download, verification, and memory lifetime, and transcription through the
   selected provider;
+- fonts beyond the two the app ships: downloading pinned presets from
+  caffold.dev, keeping uploaded TrueType and OpenType files, and serving both;
 - canonical Tailscale status, constrained Serve operations, and private URL/QR
   derivation;
 - browser Push subscription persistence and delivery;
@@ -232,6 +234,7 @@ caffold/src/agent/claude.rs            Claude CLI boundary
 caffold/src/agent/grok.rs              Grok leader boundary
 caffold/src/agent/antigravity.rs       Official ACP and native trajectory boundary
 caffold/src/app/voice.rs               voice settings, Whisper lifecycle, WAV validation, provider routing
+caffold/src/app/fonts.rs               preset downloads, uploaded fonts, and font files for browsers
 caffold/src/app/tailscale.rs           status and constrained Serve orchestration
 caffold/src/app/terminal.rs            terminal HTTP/WebSocket routes and the Task close capability
 caffold/src/app/terminal/              terminal registry, shells on PTYs, screen snapshots
@@ -264,6 +267,8 @@ writers for provider state.
 | Files, diffs, branches, commits, and worktree contents | Git and the filesystem |
 | Tailscale connection, Serve mapping, and Tailnet address | Tailscale CLI and Serve configuration |
 | Voice provider selection, saved API keys, and the Whisper model | Files under the Caffold data directory |
+| Downloaded preset fonts and uploaded fonts | Files under the Caffold data directory |
+| Which fonts a browser draws with | Browser/PWA |
 | Which Tasks and Sections have a terminal, and each terminal's screen | Backend memory, until the backend exits |
 | Languages and repositories with language servers turned on | Files under the Caffold data directory |
 | Each running language server's state, progress, and process | Backend memory, until the backend exits |

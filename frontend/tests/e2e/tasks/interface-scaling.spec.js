@@ -23,7 +23,7 @@ test("scales visible Task controls without shrinking their touch targets", { tag
       "caffold:settings",
       JSON.stringify({
         uiTypefacePreset: "geist-sans",
-        codeTypefacePreset: "geist-mono",
+        codeTypefacePreset: "geist-mono-nerd-font",
         interfaceScalePercent: 90,
         conversationTextPx: 15,
         codeTextPx: 13,
