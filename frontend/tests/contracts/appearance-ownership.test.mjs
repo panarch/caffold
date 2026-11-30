@@ -611,6 +611,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
     "--settings-content-max-width",
     "--settings-content-padding-block",
     "--settings-content-padding-inline",
+    "--settings-section-gap",
     "--settings-text-size",
     "--settings-page-title-size",
     "--settings-page-description-size",

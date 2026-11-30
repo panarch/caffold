@@ -69,7 +69,7 @@ header > div {
 
 .settings-content-section > section {
   min-width: 0;
-  margin-top: var(--interface-space-10);
+  margin-top: var(--settings-section-gap);
 }
 
 h3 {

@@ -20,7 +20,7 @@
 
 .settings-files-section {
   display: grid;
-  gap: var(--interface-space-10);
+  gap: var(--settings-section-gap);
   width: min(100%, var(--settings-content-max-width));
   min-width: 0;
   margin: 0 auto;

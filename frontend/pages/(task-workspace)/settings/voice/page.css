@@ -100,7 +100,7 @@ button:disabled {
   display: grid;
   gap: var(--interface-space-5);
   min-width: 0;
-  margin: var(--interface-space-10) 0 0;
+  margin: var(--settings-section-gap) 0 0;
   border: 0;
   padding: 0;
 }
@@ -183,7 +183,7 @@ button:disabled {
 .settings-voice-provider {
   display: grid;
   gap: var(--interface-space-5);
-  margin-top: var(--interface-space-10);
+  margin-top: var(--settings-section-gap);
   padding-top: var(--interface-space-7);
   border-top: 1px solid var(--border);
 }

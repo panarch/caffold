@@ -442,6 +442,63 @@ test("draws no Settings page text larger than the page's description", { tag: ["
   }
 });
 
+test("stands every Settings page's first section and each next one 2rem apart", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}) => {
+  // Appearance's rows and Name & Icon's fields are one section's items, so only
+  // the first stands a section gap below the header; About's actions stay on
+  // the section above them.
+  const oneSection = new Set(["appearance", "name-and-icon"]);
+  // Remote Access draws its second section only once private access is ready.
+  await page.route(/\/api\/tailscale\/status(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        state: "ready",
+        reasonCode: "readyReason",
+        diagnosticMessage: "ready diagnostic from the Caffold server.",
+        tailnetUrl: "https://caffold-review-host.long-tailnet-name.ts.net/",
+        canManage: true,
+      },
+    })
+  );
+  await page.goto("/settings");
+  const sections = await page
+    .locator("caffold-settings-navigator-item button")
+    .evaluateAll((buttons) => buttons.map((button) => button.dataset.settingsSection));
+  expect(sections.length).toBeGreaterThan(0);
+
+  for (const section of sections) {
+    await page.goto(`/settings/${section}`);
+    const settingsPage = page.locator(`caffold-settings-${section}-page`);
+    await expect(settingsPage.locator("header p").first()).toBeVisible();
+    const blocks = await settingsPage.evaluate((host) => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const header = host.shadowRoot.querySelector("header");
+      const drawn = [];
+      let above = header.getBoundingClientRect().bottom;
+      for (let block = header.nextElementSibling; block; block = block.nextElementSibling) {
+        const box = block.getBoundingClientRect();
+        if (box.height === 0) continue;
+        drawn.push({
+          block: [block.localName, ...block.classList].join("."),
+          rem: Math.round(((box.top - above) / rem) * 100) / 100,
+        });
+        above = box.bottom;
+      }
+      return drawn;
+    });
+    expect(blocks.length).toBeGreaterThan(0);
+    const measured = oneSection.has(section) ? blocks.slice(0, 1) : blocks;
+    expect({ section, measured }).toEqual({
+      section,
+      measured: measured.map(({ block }) => ({
+        block,
+        rem: block === "footer.settings-about-actions" ? 0 : 2,
+      })),
+    });
+  }
+});
+
 test("collects MCP status only when About diagnostics are copied", { tag: "@server-steady" }, async ({
   context,
   page,

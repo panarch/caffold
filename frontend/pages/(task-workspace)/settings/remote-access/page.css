@@ -106,7 +106,7 @@ button:disabled {
 }
 
 .settings-remote-status {
-  margin-top: var(--interface-space-10);
+  margin-top: var(--settings-section-gap);
   padding: var(--interface-space-8);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -165,7 +165,7 @@ button:disabled {
 }
 
 .settings-remote-ready {
-  margin-top: var(--interface-space-12);
+  margin-top: var(--settings-section-gap);
   padding-top: var(--interface-space-7);
   border-top: 1px solid var(--border);
 }
