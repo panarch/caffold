@@ -1109,6 +1109,27 @@ test("keeps what was sent in place and turns Send until creation is answered", {
   expect(scenario.pageErrors).toEqual([]);
 });
 
+test("turns New Task into the Task it starts, so Back leaves both", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const scenario = await installTaskLoopFixture(page);
+  await page.goto(`/tasks/new?cwd=${encodeURIComponent(scenario.contextPath)}`);
+  const composer = page.locator("caffold-tasks-page .task-new-form");
+  // The fixture answers the create request with an xhigh effort and one image.
+  await composer.locator(".task-model-button").click();
+  await composer.locator('.task-model-popover [data-effort="xhigh"]').click();
+  const prompt = composer.locator('textarea[name="prompt"]');
+  await prompt.fill("Inspect the planner changes");
+  await pasteImage(prompt, "planner-layout.png");
+  await expect(composer.locator(".task-composer-attachment")).toHaveCount(1);
+  await prompt.press("Enter");
+  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  expect(scenario.pageErrors).toEqual([]);
+});
+
 test("keeps a held file's name inside its chip once its remove control is gone", { tag: "@server-steady" }, async ({
   page,
 }) => {

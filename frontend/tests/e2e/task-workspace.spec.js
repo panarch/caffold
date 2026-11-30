@@ -947,17 +947,13 @@ test("preserves Tasks and Settings DOM while hidden task updates arrive", { tag:
     "Updated while Settings is visible",
   );
 
-  // The Tasks tab reopened deep, so the Task list went in under it: Back walks
-  // up Tasks before it leaves for the Settings page.
-  await page.goBack();
-  await expect(page).toHaveURL("/");
+  // Choosing the Tasks tab was one move, so Back returns to the Settings page.
   await page.goBack();
   await expect(page).toHaveURL("/settings/appearance");
   await expect(appearancePage).toHaveAttribute(
     "data-identity-marker",
     "settings-stable",
   );
-  await page.goForward();
   await page.goForward();
   await expect(page).toHaveURL("/tasks/new?cwd=src");
   await expect(prompt).toHaveValue("조합 중인 입력과 화면 상태를 그대로 유지한다");

@@ -5,10 +5,14 @@ globalThis.window = {
   location: { origin: "http://caffold.test" },
 };
 
-const { parseRoute, routeUrl } = await import("../navigation-routes.js");
+const { parseRoute, routeEquals, routeSamePlace, routeUrl } = await import(
+  "../navigation-routes.js"
+);
 const { NAVIGATION_HISTORY_ACTION, NavigationHistory } = await import(
   "./navigation-history.js"
 );
+
+const { PUSH, REPLACE, TRAVERSE, NONE } = NAVIGATION_HISTORY_ACTION;
 
 // Walks a person's route requests through the history and reports what the
 // browser was asked to do at each step.
@@ -27,11 +31,9 @@ function walk(urls, { start = "/" } = {}) {
     steps.push({
       url,
       action: decision.action,
-      steps: decision.steps,
-      descentRun: decision.descentRun,
-      written: entries.map((entry) => routeUrl(entry.route)),
+      beneath: decision.beneath ? routeUrl(decision.beneath) : null,
     });
-    if (decision.action === NAVIGATION_HISTORY_ACTION.TRAVERSE) {
+    if (decision.action === TRAVERSE) {
       continue;
     }
     for (const entry of entries) {
@@ -43,111 +45,230 @@ function walk(urls, { start = "/" } = {}) {
   return { history, steps, current };
 }
 
-const { PUSH, REPLACE, TRAVERSE, NONE } = NAVIGATION_HISTORY_ACTION;
+// Plays route requests, links, tab choices, Back, and Forward against a list
+// standing in for the browser history, the way the App Shell drives it. Back
+// from the first entry answers null: it leaves the application.
+function browser(start = "/") {
+  const history = new NavigationHistory();
+  const entries = [{ url: start, record: null }];
+  let index = 0;
+  let current = parseRoute(start);
 
-test("adds an entry only for routes that reach under the current one", () => {
-  const { steps } = walk([
-    "/tasks/thread",
-    "/tasks/thread/github/issues",
-    "/tasks/thread/github/issues/42",
-  ]);
+  const write = (chain) => {
+    for (const entry of chain) {
+      history.commit(entry);
+      const written = { url: routeUrl(entry.route), record: history.record() };
+      if (entry.action === PUSH) {
+        entries.splice(index + 1);
+        entries.push(written);
+        index += 1;
+      } else {
+        entries[index] = written;
+      }
+    }
+  };
+  const arrive = () => {
+    const { url, record } = entries[index];
+    current = parseRoute(url);
+    history.restore(record, current);
+    return routeUrl(current);
+  };
 
-  assert.deepEqual(steps.map((step) => step.action), [PUSH, REPLACE, PUSH]);
-  assert.deepEqual(steps.map((step) => step.descentRun), [1, 1, 2]);
-});
+  write(history.resolveEntry(null, current, true));
 
-test("replaces the current entry when only the subject or field changes", () => {
-  const { steps } = walk([
-    "/tasks/thread/github/issues",
-    "/tasks/thread/github/issues?page=2",
-    "/tasks/thread/github/issues/42?page=2",
-    "/tasks/thread/github/issues/43?page=2",
-  ]);
+  return {
+    history,
+    get url() {
+      return routeUrl(current);
+    },
+    get length() {
+      return entries.length;
+    },
+    go(url) {
+      const route = parseRoute(url);
+      const chain = history.resolve(current, route);
+      if (chain[0].action === TRAVERSE) {
+        index -= 1;
+        arrive();
+        // The screen asked for opens even when the entry shows it another way.
+        if (!routeEquals(current, route) && routeSamePlace(current, route)) {
+          write(history.resolveCorrection(route));
+          current = route;
+        }
+        return;
+      }
+      if (chain[0].action !== NONE) {
+        write(chain);
+      }
+      current = route;
+    },
+    follow(url) {
+      const route = parseRoute(url);
+      entries.splice(index + 1);
+      entries.push({ url: routeUrl(route), record: null });
+      index += 1;
+      write(history.resolveFollowedLink(current, route));
+      current = route;
+    },
+    tab(name, fallback) {
+      this.go(routeUrl(history.routeForTab(name, parseRoute(fallback))));
+    },
+    back() {
+      if (index === 0) {
+        return null;
+      }
+      index -= 1;
+      return arrive();
+    },
+    forward() {
+      index += 1;
+      return arrive();
+    },
+  };
+}
 
-  assert.deepEqual(
-    steps.map((step) => step.action),
-    [PUSH, REPLACE, PUSH, REPLACE],
-  );
-  assert.deepEqual(steps.map((step) => step.descentRun), [1, 1, 2, 2]);
-});
-
-test("keeps Task Conversation, Review, Git, and GitHub at one entry", () => {
+test("adds an entry for every move to another screen", () => {
   const { steps } = walk([
     "/tasks/thread",
     "/tasks/thread/review",
     "/tasks/thread/git/log",
-    "/tasks/thread/github/pulls",
+    "/tasks/thread/git/log?sha=abc",
+    "/tasks/thread/github/issues/42",
+    "/tasks/thread/github/issues/43",
+    "/tasks/other",
+    "/?section=repo-1",
+    "/?section=repo-1&surface=terminal",
+    "/tasks/new",
   ]);
 
   assert.deepEqual(
     steps.map((step) => step.action),
-    [PUSH, REPLACE, REPLACE, REPLACE],
+    steps.map(() => PUSH),
   );
-  assert.deepEqual(steps.map((step) => step.descentRun), [1, 1, 1, 1]);
+  // Each entry records the screen it was reached from.
+  assert.deepEqual(
+    steps.map((step) => step.beneath),
+    ["/", ...steps.slice(0, -1).map((step) => step.url)],
+  );
 });
 
-test("rewinds the entries a descent created instead of adding another", () => {
-  const { history, current } = walk([
-    "/tasks/thread",
-    "/tasks/thread/review",
-    "/tasks/thread/review?file=src%2Flib.rs",
-  ]);
+test("adds an entry for another Review file, line, Note, or Settings page", () => {
+  const { steps } = walk(
+    [
+      "/tasks/thread/review?file=a.rs",
+      "/tasks/thread/review?file=b.rs",
+      "/tasks/thread/review?file=b.rs&line=40",
+      "/notes/note-1",
+      "/notes/note-2",
+      "/settings/appearance",
+      "/settings/keyboard",
+    ],
+    { start: "/tasks/thread/review" },
+  );
 
-  const [toReview] = history.resolve(current, parseRoute("/tasks/thread/review"));
-  assert.equal(toReview.action, TRAVERSE);
-  assert.equal(toReview.steps, 1);
-
-  const [toTasks] = history.resolve(current, parseRoute("/"));
-  assert.equal(toTasks.action, TRAVERSE);
-  assert.equal(toTasks.steps, 2);
+  assert.deepEqual(
+    steps.map((step) => step.action),
+    steps.map(() => PUSH),
+  );
 });
 
-test("replaces instead of rewinding past entries nothing wrote", () => {
-  const history = new NavigationHistory();
-  const deepLink = parseRoute("/tasks/thread/review?file=src%2Flib.rs");
-  // Only the route itself, as if the entries under it were never written.
-  history.commit({ route: deepLink, action: REPLACE, steps: 0, descentRun: 0 });
+test("replaces the entry when only how the same screen is shown changes", () => {
+  const cases = [
+    ["/tasks/thread/review", "/tasks/thread/review?view=source"],
+    ["/tasks/thread/review", "/tasks/thread/review?nav=files"],
+    ["/tasks/thread/review", "/tasks/thread/review?scope=branch&base=main"],
+    [
+      "/tasks/thread/review?file=a.rs",
+      "/tasks/thread/review?file=a.rs&find=references&at=a.rs%3A3%3A5",
+    ],
+    ["/tasks/thread/git/compare?base=a", "/tasks/thread/git/compare?base=b&head=c"],
+    ["/tasks/thread/git/log", "/tasks/thread/git/log?page=2"],
+    ["/tasks/thread/github/pulls", "/tasks/thread/github/pulls?page=3"],
+    ["/tasks/new", "/tasks/new?cwd=%2Frepo"],
+    ["/notes/note-1", "/notes/note-1?beside=note-2"],
+    ["/notes/note-1?beside=note-2", "/notes/note-1?beside=note-3"],
+    ["/?section=repo-1&surface=git&tool=log", "/?section=repo-1&surface=git&tool=log&page=2"],
+  ];
 
-  const [decision] = history.resolve(deepLink, parseRoute("/tasks/thread/review"));
-  assert.equal(decision.action, REPLACE);
-  assert.equal(decision.descentRun, 0);
-});
-
-test("forgets the entries below a replacement that sits somewhere else", () => {
-  const { history, current } = walk([
-    "/tasks/thread/github/issues",
-    "/tasks/thread/github/issues/42",
-  ]);
-  assert.equal(history.descentRun, 2);
-
-  const [decision] = history.resolve(current, parseRoute("/tasks/other"));
-  assert.equal(decision.action, REPLACE);
-  assert.equal(decision.descentRun, 0);
-});
-
-test("leaves a tab at the depth it was left and returns to it", () => {
-  const { history, current } = walk([
-    "/tasks/thread",
-    "/tasks/thread/review",
-    "/tasks/thread/review?file=src%2Flib.rs",
-  ]);
-
-  const notes = parseRoute("/notes/note-1");
-  const toNotes = history.resolve(current, notes);
-  assert.deepEqual(toNotes.map((entry) => routeUrl(entry.route)), [
-    "/notes",
-    "/notes/note-1",
-  ]);
-  assert.deepEqual(toNotes.map((entry) => entry.descentRun), [0, 1]);
-  for (const entry of toNotes) {
-    history.commit(entry);
+  for (const [from, to] of cases) {
+    const { steps } = walk([from, to]);
+    assert.equal(steps[1].action, REPLACE, `${from} -> ${to}`);
+    // The entry under it stays the one the screen was reached from.
+    assert.equal(steps[1].beneath, steps[0].beneath, `${from} -> ${to}`);
   }
+});
+
+test("rewinds going up when the entry under shows that screen", () => {
+  const { history, current } = walk([
+    "/tasks/thread/review",
+    "/tasks/thread/review?file=src%2Flib.rs",
+  ]);
+
+  const [up] = history.resolve(current, parseRoute("/tasks/thread/review"));
+  assert.equal(up.action, TRAVERSE);
+});
+
+test("rewinds going up to a screen the entry under shows in another way", () => {
+  const { history, current } = walk([
+    "/tasks/thread/review",
+    "/tasks/thread/review?file=src%2Flib.rs",
+    "/tasks/thread/review?view=source&file=src%2Flib.rs",
+  ]);
+
+  const [up] = history.resolve(
+    current,
+    parseRoute("/tasks/thread/review?view=source"),
+  );
+  assert.equal(up.action, TRAVERSE);
+});
+
+test("takes the entry's place going up when the entry under shows another screen", () => {
+  // Task Switcher moved from one Task to another, so the Task list is not
+  // under the Task being left, which drops out for the list.
+  const switched = walk(["/tasks/one", "/tasks/two"]);
+  const [toList] = switched.history.resolve(switched.current, parseRoute("/"));
+  assert.equal(toList.action, REPLACE);
+  assert.equal(routeUrl(toList.beneath), "/tasks/one");
+
+  // A screen above the one under it is two levels up, not the entry under.
+  const deeper = walk([
+    "/tasks/thread/git/log",
+    "/tasks/thread/git/log?sha=abc",
+    "/tasks/thread/git/log?sha=abc&file=a.rs",
+  ]);
+  const [toLog] = deeper.history.resolve(
+    deeper.current,
+    parseRoute("/tasks/thread/git/log"),
+  );
+  assert.equal(toLog.action, REPLACE);
+
+  // Nothing is under the only entry.
+  const history = new NavigationHistory();
+  const file = parseRoute("/tasks/thread/review?file=a.rs");
+  history.commit({ route: file, action: REPLACE, beneath: null });
+  const [toReview] = history.resolve(file, parseRoute("/tasks/thread/review"));
+  assert.equal(toReview.action, REPLACE);
+});
+
+test("opens another tab's last screen as one entry", () => {
+  const { history, current } = walk([
+    "/tasks/thread/review",
+    "/tasks/thread/review?file=src%2Flib.rs",
+    "/notes/note-1",
+    "/settings/voice",
+    "/tasks/thread/review?file=src%2Flib.rs",
+  ]);
 
   assert.equal(
     routeUrl(history.routeForTab("tasks")),
     "/tasks/thread/review?file=src%2Flib.rs",
   );
   assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-1");
+  const toSettings = history.resolve(current, history.routeForTab("settings"));
+  assert.deepEqual(toSettings.map((entry) => routeUrl(entry.route)), [
+    "/settings/voice",
+  ]);
+  assert.deepEqual(toSettings.map((entry) => entry.action), [PUSH]);
 });
 
 test("opens an unvisited tab at the route its owner supplies", () => {
@@ -163,62 +284,32 @@ test("repeats the current route without touching the history", () => {
 
   const [decision] = history.resolve(current, parseRoute("/tasks/thread"));
   assert.equal(decision.action, NONE);
-  assert.equal(decision.descentRun, history.descentRun);
 });
 
-test("never leaves an entry behind a correction", () => {
-  const { history, current } = walk(["/tasks/thread", "/tasks/thread/review"]);
+test("replaces the entry for a correction and keeps the one under it", () => {
+  const { history } = walk(["/tasks/thread", "/tasks/thread/review"]);
 
-  const [correction] = history.resolveCorrection(current, parseRoute("/"));
+  const [correction] = history.resolveCorrection(parseRoute("/"));
   assert.equal(correction.action, REPLACE);
+  assert.equal(routeUrl(correction.beneath), "/tasks/thread");
 });
 
-test("opens a notification's Task over the screens it sits under", () => {
-  // The screens under the Task go in, whatever the notification interrupted,
-  // so Back reaches the Task list rather than what was on screen.
-  const fromSettings = walk(["/settings/appearance"]);
-  const task = parseRoute("/tasks/thread");
-  const overSettings = fromSettings.history.resolveEntry(
-    fromSettings.current,
-    task,
-    false,
-  );
-  assert.deepEqual(overSettings.map((entry) => routeUrl(entry.route)), [
-    "/",
-    "/tasks/thread",
-  ]);
-  assert.deepEqual(overSettings.map((entry) => entry.action), [PUSH, PUSH]);
-  assert.deepEqual(overSettings.map((entry) => entry.descentRun), [0, 1]);
+test("records a native link on top of the screen it was followed from", () => {
+  const { history, current } = walk(["/tasks/thread"]);
 
-  // The Task list is already the entry being left, so it is not written twice.
-  const fromHome = walk([]);
-  const overHome = fromHome.history.resolveEntry(fromHome.current, task, false);
-  assert.deepEqual(overHome.map((entry) => routeUrl(entry.route)), [
-    "/tasks/thread",
-  ]);
-  assert.deepEqual(overHome.map((entry) => entry.action), [PUSH]);
-  assert.deepEqual(overHome.map((entry) => entry.descentRun), [1]);
-});
-
-test("restores every tab from the entry the browser reached", () => {
-  const { history } = walk([
-    "/tasks/thread",
-    "/tasks/thread/review",
+  for (const url of [
+    "/tasks/thread/review?nav=files&view=source&file=planner.rs",
     "/notes/note-1",
-  ]);
-  const snapshot = history.snapshot();
-
-  const reached = new NavigationHistory();
-  reached.restore(snapshot);
-
-  assert.equal(routeUrl(reached.routeForTab("tasks")), "/tasks/thread/review");
-  assert.equal(routeUrl(reached.routeForTab("notes")), "/notes/note-1");
-  assert.equal(reached.routeForTab("settings"), null);
-  assert.equal(reached.descentRun, snapshot.descentRun);
+  ]) {
+    const [link] = history.resolveFollowedLink(current, parseRoute(url));
+    // The browser already holds the entry, so only its record is written.
+    assert.equal(link.action, REPLACE, url);
+    assert.equal(routeUrl(link.route), url);
+    assert.equal(routeUrl(link.beneath), "/tasks/thread", url);
+  }
 });
 
 test("writes the screens under a route the browser reached from outside", () => {
-  const history = new NavigationHistory();
   const cases = [
     ["/", ["/"]],
     ["/notes", ["/notes"]],
@@ -239,82 +330,245 @@ test("writes the screens under a route the browser reached from outside", () => 
   ];
 
   for (const [url, expected] of cases) {
+    const history = new NavigationHistory();
     const entries = history.resolveEntry(null, parseRoute(url), true);
     assert.deepEqual(entries.map((entry) => routeUrl(entry.route)), expected, url);
-    // The entry the browser already holds is reused; the rest are added under
-    // the route, each knowing how many of them it can rewind through.
+    // The entry the browser already holds is reused and the rest are added,
+    // each recording the screen written before it.
     assert.deepEqual(
       entries.map((entry) => entry.action),
       expected.map((_, index) => (index === 0 ? REPLACE : PUSH)),
       url,
     );
     assert.deepEqual(
-      entries.map((entry) => entry.descentRun),
-      expected.map((_, index) => index),
+      entries.map((entry) => (entry.beneath ? routeUrl(entry.beneath) : null)),
+      [null, ...expected.slice(0, -1)],
       url,
     );
   }
 });
 
-test("leaves a route the browser reached from outside rewinding through its own entries", () => {
-  const history = new NavigationHistory();
-  const route = parseRoute("/tasks/thread/review?file=src%2Flib.rs");
-  for (const entry of history.resolveEntry(null, route, true)) {
-    history.commit(entry);
-  }
-  assert.equal(history.descentRun, 2);
-
-  const [toReview] = history.resolve(route, parseRoute("/tasks/thread/review"));
-  assert.equal(toReview.action, TRAVERSE);
-  assert.equal(toReview.steps, 1);
-});
-
-test("keeps a link inside one tab on the screen it was followed from", () => {
-  const { history, current } = walk(["/tasks/thread"]);
-  assert.equal(history.descentRun, 1);
-
-  // A Review file opened from the conversation stays on top of it, so Back
-  // returns to what was being read rather than walking the file's parents.
-  const reviewFile = parseRoute(
-    "/tasks/thread/review?nav=files&view=source&file=planner.rs",
+test("opens a notification's Task over the screens it sits under", () => {
+  // The screens under the Task go in, whatever the notification interrupted,
+  // so Back reaches the Task list rather than what was on screen.
+  const fromSettings = walk(["/settings/appearance"]);
+  const task = parseRoute("/tasks/thread");
+  const overSettings = fromSettings.history.resolveEntry(
+    fromSettings.current,
+    task,
+    false,
   );
-  const sideways = history.resolveFollowedLink(current, reviewFile);
-  assert.deepEqual(sideways.map((entry) => routeUrl(entry.route)), [
-    "/tasks/thread/review?nav=files&view=source&file=planner.rs",
-  ]);
-  assert.deepEqual(sideways.map((entry) => entry.action), [REPLACE]);
-  assert.deepEqual(sideways.map((entry) => entry.descentRun), [0]);
-
-  // A link that reaches under the current screen keeps the run going.
-  history.commit(sideways[0]);
-  const deeper = history.resolveFollowedLink(
-    parseRoute("/tasks/thread/review?nav=files&view=source"),
-    reviewFile,
-  );
-  assert.deepEqual(deeper.map((entry) => entry.descentRun), [1]);
-});
-
-test("opens a link into another tab over the screens it sits under", () => {
-  const { history, current } = walk(["/settings/appearance"]);
-
-  // The browser already holds the Task, so the chain grows from that entry.
-  const crossing = history.resolveFollowedLink(current, parseRoute("/tasks/thread"));
-  assert.deepEqual(crossing.map((entry) => routeUrl(entry.route)), [
+  assert.deepEqual(overSettings.map((entry) => routeUrl(entry.route)), [
     "/",
     "/tasks/thread",
   ]);
-  assert.deepEqual(crossing.map((entry) => entry.action), [REPLACE, PUSH]);
-  assert.deepEqual(crossing.map((entry) => entry.descentRun), [0, 1]);
-
-  // Tasks home is already the screen being left, so it is not written twice.
-  const fromHome = walk([]);
-  const onward = fromHome.history.resolveFollowedLink(
-    fromHome.current,
-    parseRoute("/notes/note-1"),
-  );
-  assert.deepEqual(onward.map((entry) => routeUrl(entry.route)), [
-    "/notes",
-    "/notes/note-1",
+  assert.deepEqual(overSettings.map((entry) => entry.action), [PUSH, PUSH]);
+  assert.deepEqual(overSettings.map((entry) => routeUrl(entry.beneath)), [
+    "/settings/appearance",
+    "/",
   ]);
-  assert.deepEqual(onward.map((entry) => entry.action), [REPLACE, PUSH]);
+
+  // The Task list is already the entry being left, so it is not written twice.
+  const fromHome = walk([]);
+  const overHome = fromHome.history.resolveEntry(fromHome.current, task, false);
+  assert.deepEqual(overHome.map((entry) => routeUrl(entry.route)), [
+    "/tasks/thread",
+  ]);
+  assert.deepEqual(overHome.map((entry) => entry.action), [PUSH]);
+  assert.deepEqual(overHome.map((entry) => routeUrl(entry.beneath)), ["/"]);
+});
+
+test("restores the record of the entry the browser reached", () => {
+  const file = parseRoute("/tasks/thread/review?file=a.rs");
+  const { history } = walk(["/tasks/thread/review", routeUrl(file)]);
+  const record = history.record();
+  assert.deepEqual(record, { beneath: "/tasks/thread/review" });
+
+  const reached = new NavigationHistory();
+  reached.restore(record, file);
+  const [up] = reached.resolve(file, parseRoute("/tasks/thread/review"));
+  assert.equal(up.action, TRAVERSE);
+
+  // A record without the route under it, such as one written by an earlier
+  // build, leaves nothing to rewind to.
+  const earlier = new NavigationHistory();
+  earlier.restore({ tabs: {}, descentRun: 2 }, parseRoute("/tasks/thread/review?file=a.rs"));
+  assert.deepEqual(earlier.record(), { beneath: null });
+});
+
+test("remembers each tab's last screen however it was reached", () => {
+  const history = new NavigationHistory();
+  history.commit({ route: parseRoute("/tasks/thread"), action: PUSH, beneath: null });
+  history.restore({ beneath: "/tasks/thread" }, parseRoute("/notes/note-1"));
+
+  assert.equal(routeUrl(history.routeForTab("tasks")), "/tasks/thread");
+  assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-1");
+  assert.deepEqual(history.tabRoutes(), {
+    tasks: "/tasks/thread",
+    notes: "/notes/note-1",
+    settings: null,
+  });
+});
+
+test("takes back kept tab screens only for the tab each belongs to", () => {
+  const history = new NavigationHistory();
+  history.restoreTabRoutes({
+    tasks: "/notes/note-1",
+    notes: "/notes/note-2",
+    settings: "//elsewhere.test/settings/voice",
+  });
+
+  assert.equal(history.routeForTab("tasks"), null);
+  assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-2");
+  assert.equal(history.routeForTab("settings"), null);
+
+  for (const stored of [null, "text", 3, { tasks: 4 }]) {
+    const empty = new NavigationHistory();
+    empty.restoreTabRoutes(stored);
+    assert.deepEqual(empty.tabRoutes(), { tasks: null, notes: null, settings: null });
+  }
+});
+
+test("Back returns to the screen just left", () => {
+  const conversation = browser();
+  conversation.go("/tasks/one");
+  conversation.go("/tasks/one/review");
+  assert.equal(conversation.back(), "/tasks/one");
+
+  const tasks = browser();
+  tasks.go("/tasks/one");
+  tasks.go("/tasks/two");
+  tasks.go("/tasks/three");
+  assert.deepEqual(
+    [tasks.back(), tasks.back(), tasks.back(), tasks.back()],
+    ["/tasks/two", "/tasks/one", "/", null],
+  );
+
+  const otherTask = browser();
+  otherTask.go("/tasks/one");
+  otherTask.go("/tasks/one/github/pulls");
+  otherTask.go("/tasks/one/github/pulls/7");
+  otherTask.go("/tasks/one/github/pulls/7/files");
+  otherTask.go("/tasks/two");
+  assert.equal(otherTask.back(), "/tasks/one/github/pulls/7/files");
+
+  const files = browser("/tasks/one/review");
+  files.go("/tasks/one/review?file=a.rs");
+  files.go("/tasks/one/review?file=b.rs");
+  files.go("/tasks/one/review?file=c.rs");
+  assert.deepEqual(
+    [files.back(), files.back(), files.back()],
+    [
+      "/tasks/one/review?file=b.rs",
+      "/tasks/one/review?file=a.rs",
+      "/tasks/one/review",
+    ],
+  );
+});
+
+test("Back after a tab or a link returns to where it was chosen", () => {
+  const settings = browser();
+  settings.tab("settings", "/settings");
+  settings.go("/settings/voice");
+  settings.tab("tasks", "/");
+  settings.go("/tasks/one");
+  settings.tab("settings", "/settings");
+  assert.equal(settings.url, "/settings/voice");
+  assert.equal(settings.back(), "/tasks/one");
+
+  const notes = browser();
+  notes.go("/tasks/one");
+  notes.tab("notes", "/notes");
+  notes.go("/notes/note-1");
+  notes.tab("tasks", "/");
+  assert.equal(notes.url, "/tasks/one");
+  assert.deepEqual(
+    [notes.back(), notes.back(), notes.back()],
+    ["/notes/note-1", "/notes", "/tasks/one"],
+  );
+
+  // The Note a link opened is where Notes reopens after Back, not the one
+  // Notes showed before the link.
+  const link = browser();
+  link.tab("notes", "/notes");
+  link.go("/notes/note-0");
+  link.tab("tasks", "/");
+  link.go("/tasks/one");
+  link.follow("/notes/note-1");
+  assert.equal(link.back(), "/tasks/one");
+  link.tab("notes", "/notes");
+  assert.equal(link.url, "/notes/note-1");
+
+  // A Note reached by Back is the one Notes last showed.
+  const walkedBack = browser();
+  walkedBack.tab("notes", "/notes");
+  walkedBack.go("/notes/note-1");
+  walkedBack.go("/notes/note-2");
+  assert.equal(walkedBack.back(), "/notes/note-1");
+  walkedBack.tab("tasks", "/");
+  walkedBack.tab("notes", "/notes");
+  assert.equal(walkedBack.url, "/notes/note-1");
+});
+
+test("going up never adds an entry, whatever is under the screen", () => {
+  // Opened from the list, so going up rewinds and Forward returns.
+  const list = browser();
+  list.go("/tasks/one");
+  const length = list.length;
+  list.go("/");
+  assert.equal(list.length, length);
+  assert.equal(list.url, "/");
+  assert.equal(list.forward(), "/tasks/one");
+
+  // Reached through Task Switcher, so the list takes the Task's place and
+  // Back returns to the Task before it.
+  const switcher = browser();
+  switcher.go("/tasks/two");
+  switcher.go("/tasks/one");
+  const switched = switcher.length;
+  switcher.go("/");
+  assert.equal(switcher.length, switched);
+  assert.equal(switcher.url, "/");
+  assert.equal(switcher.back(), "/tasks/two");
+
+  // A Settings page its tab reopened has the screen the tab was chosen from
+  // under it, so going up to the list leaves Back returning there.
+  const settings = browser();
+  settings.tab("settings", "/settings");
+  settings.go("/settings/appearance");
+  settings.tab("tasks", "/");
+  settings.go("/tasks/one");
+  settings.tab("settings", "/settings");
+  assert.equal(settings.url, "/settings/appearance");
+  settings.go("/settings");
+  assert.equal(settings.back(), "/tasks/one");
+
+  // The viewer chosen on the file stays when going up rewinds to the list.
+  const viewer = browser("/tasks/one/review");
+  viewer.go("/tasks/one/review?file=a.rs");
+  viewer.go("/tasks/one/review?view=source&file=a.rs");
+  const before = viewer.length;
+  viewer.go("/tasks/one/review?view=source");
+  assert.equal(viewer.length, before);
+  assert.equal(viewer.url, "/tasks/one/review?view=source");
+  assert.equal(viewer.forward(), "/tasks/one/review?view=source&file=a.rs");
+});
+
+test("changing how a screen is shown adds no entry", () => {
+  const review = browser("/tasks/one/review");
+  const length = review.length;
+  review.go("/tasks/one/review?view=source");
+  review.go("/tasks/one/review?view=source&nav=files");
+  review.go("/tasks/one/git/log");
+  review.go("/tasks/one/git/log?page=2");
+  assert.equal(review.length, length + 1);
+  assert.equal(review.back(), "/tasks/one/review?nav=files&view=source");
+});
+
+test("Back from an address opened from outside walks up its screens", () => {
+  const deep = browser("/tasks/one/review?file=a.rs");
+  assert.deepEqual(
+    [deep.back(), deep.back(), deep.back()],
+    ["/tasks/one/review", "/", null],
+  );
 });

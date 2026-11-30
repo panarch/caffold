@@ -1,11 +1,12 @@
 import {
   type ParsedRoute,
   parentRoute,
-  ROUTE_RELATION,
+  parseLinkRoute,
   routeAscentSteps,
   routeEquals,
-  routeRelation,
+  routeSamePlace,
   routeTab,
+  routeUrl,
 } from "../navigation-routes.js";
 
 export const NAVIGATION_HISTORY_ACTION = {
@@ -20,102 +21,80 @@ const WORKSPACE_TABS = ["tasks", "notes", "settings"] as const;
 type WorkspaceTab = (typeof WORKSPACE_TABS)[number];
 
 // One entry the browser history should hold: its route, whether it is pushed,
-// replaces the current entry, rewinds, or leaves the history alone, how many
-// entries a rewind goes back, and how many entries under it are its ancestors.
+// replaces the current entry, rewinds one entry to it, or leaves the history
+// alone, and the route of the entry under it.
 export interface HistoryEntry {
   route: ParsedRoute | null | undefined;
   action: string;
-  steps: number;
-  descentRun: number;
+  beneath: ParsedRoute | null;
 }
 
-// What a history entry records: where each tab stood, and how many entries
-// under the current one are its ancestors.
-export interface NavigationSnapshot {
-  tabs: Record<WorkspaceTab, ParsedRoute | null>;
-  descentRun: number;
+// What a history entry records: the address of the entry under it.
+export interface HistoryRecord {
+  beneath: string | null;
 }
 
-// The browser keeps one history list while the workspace presents three bottom
-// tabs. This decides what each route request does to that list so browser Back
-// only visits places worth returning to: reaching a screen below the current
-// one adds an entry, moving between screens at the same place replaces the
-// current entry, and leaving a screen rewinds instead of adding another.
+// The browser keeps one history list, and its Back and Forward walk it in the
+// order the person moved, so Back returns to the screen just left. This
+// decides what each route request does to that list. Moving to another screen
+// adds an entry, whatever the screen and whichever tab it is in. Changing only
+// how the same screen is shown replaces the current entry. A request for a
+// screen the current one sits under, which is what a visible Back asks for,
+// never adds an entry: it rewinds when the entry under the current one shows
+// that screen, and otherwise takes the current entry's place, so the screen
+// left by going up drops out of the history.
 //
-// Only each tab's last route is kept. The screens under it are its declared
-// parent chain, so a tab reopens at the depth it was left at and that chain is
-// written back beneath it rather than stored per tab.
+// Each tab remembers the screen it last showed, however the person arrived
+// there, so choosing a tab reopens that screen as one more entry.
 //
 // Every resolver answers with the entries the history should hold, in the order
 // they are written, so a request that needs several is not a special case.
 export class NavigationHistory {
-  private tabs: Record<WorkspaceTab, ParsedRoute | null>;
-  private descentRun: number;
-
-  constructor() {
-    this.tabs = emptyTabs();
-    // How many entries immediately before the current one are the current
-    // route's ancestors, in order. Rewinding is only safe within that run.
-    this.descentRun = 0;
-  }
+  private tabs: Record<WorkspaceTab, ParsedRoute | null> = emptyTabs();
+  // The route of the entry under the current one, which decides whether going
+  // up can rewind.
+  private beneath: ParsedRoute | null = null;
 
   // What to do with the browser history for an ordinary route request.
   resolve(
     currentRoute: ParsedRoute | null | undefined,
     route: ParsedRoute | null | undefined,
   ): HistoryEntry[] {
-    if (!route) {
-      return [noChange(route, this.descentRun)];
+    if (!route || (currentRoute && routeEquals(currentRoute, route))) {
+      return [noChange(route, this.beneath)];
     }
 
-    if (!currentRoute) {
-      return [entryStep(route, 0, true)];
+    if (!currentRoute || routeSamePlace(currentRoute, route)) {
+      return [replacement(route, this.beneath)];
     }
 
-    if (routeEquals(currentRoute, route)) {
-      return [noChange(route, this.descentRun)];
+    if (routeAscentSteps(currentRoute, route) !== null) {
+      return [
+        routeSamePlace(this.beneath, route)
+          ? rewind(route)
+          : replacement(route, this.beneath),
+      ];
     }
 
-    switch (routeRelation(currentRoute, route)) {
-      case ROUTE_RELATION.DESCEND:
-        return [entryStep(route, this.descentRun + 1, false)];
-      // Landing deep in another tab is an arrival there, whether the request
-      // chose the tab or named one of its screens, so that tab's own screens
-      // go in beneath the route.
-      case ROUTE_RELATION.TAB:
-        return this.resolveEntry(currentRoute, route, false);
-      case ROUTE_RELATION.ASCEND:
-        return [this.ascent(currentRoute, route)];
-      default:
-        return [this.swap(currentRoute, route)];
-    }
+    return [step(route, currentRoute)];
   }
 
   // A native link is the browser's own navigation, so its entry already
-  // exists. Following one inside a tab is a step in that tab's flow: only the
-  // record is missing, and the screen it was followed from stays under it.
-  // Crossing into another tab is an arrival, so that tab's own screens go in
-  // beneath the route instead.
+  // exists and only the record is missing: the screen it was followed from is
+  // under it, in whichever tab the link lands.
   resolveFollowedLink(
     beneath: ParsedRoute | null | undefined,
     route: ParsedRoute,
   ): HistoryEntry[] {
-    if (beneath && routeTab(beneath) !== routeTab(route)) {
-      return this.resolveEntry(beneath, route, true);
-    }
-
-    const descended =
-      beneath && routeRelation(beneath, route) === ROUTE_RELATION.DESCEND;
-    return [entryStep(route, descended ? this.descentRun + 1 : 0, true)];
+    return [replacement(route, beneath ?? null)];
   }
 
   // What the history needs for a route that arrived from outside a route
-  // request: an address the browser loaded, a notification opening its Task,
-  // or a link into another tab. None of those is a move from where the person
-  // was, so the screens the route sits under go in beneath it and Back walks
-  // up them instead of leaving the application or returning to whatever the
-  // arrival interrupted. Each entry carries the record it should restore, so
-  // the caller writes them in order.
+  // request: an address the browser loaded or a notification opening its
+  // Task. Neither is a move from where the person was, so the screens the route
+  // sits under go in beneath it and Back walks up them instead of leaving the
+  // application or returning to whatever the arrival interrupted. Each entry
+  // records the one written before it, so the caller writes them in order.
   //
   // `beneath` is the route the entry under this arrival holds, and screens it
   // already covers are not written again. `takesCurrentEntry` says the browser
@@ -133,31 +112,57 @@ export class NavigationHistory {
     chain.push(route);
 
     const held = beneath
-      ? chain.findIndex((step) => routeEquals(step, beneath))
+      ? chain.findIndex((screen) => routeEquals(screen, beneath))
       : -1;
-    const under = held < 0 ? 0 : this.descentRun + 1;
-    return (held < 0 ? chain : chain.slice(held + 1)).map((step, index) =>
-      entryStep(step, under + index, takesCurrentEntry && index === 0),
-    );
+    let under = takesCurrentEntry ? this.beneath : (beneath ?? null);
+    return (held < 0 ? chain : chain.slice(held + 1)).map((screen, index) => {
+      const entry =
+        takesCurrentEntry && index === 0
+          ? replacement(screen, under)
+          : step(screen, under);
+      under = screen;
+      return entry;
+    });
   }
 
-  // Canonicalizing a URL or replacing an unreachable subject refines where the
-  // person already is, so it never adds an entry.
-  resolveCorrection(
-    currentRoute: ParsedRoute | null | undefined,
-    route: ParsedRoute,
-  ): HistoryEntry[] {
-    return [this.swap(currentRoute, route)];
+  // Canonicalizing a URL, replacing an unreachable subject, or settling a
+  // rewind on the screen it was asked for refines where the person already is,
+  // so it never adds an entry.
+  resolveCorrection(route: ParsedRoute): HistoryEntry[] {
+    return [replacement(route, this.beneath)];
   }
 
-  // Moves the remembered routes onto an entry the caller has written.
+  // Moves the record onto an entry the caller has written, and remembers its
+  // screen for its tab. A rewind is committed when the browser reaches the
+  // entry, through `restore`.
   commit(entry: HistoryEntry | null | undefined) {
-    if (!entry?.route || entry.action === NAVIGATION_HISTORY_ACTION.NONE) {
+    if (
+      !entry?.route ||
+      (entry.action !== NAVIGATION_HISTORY_ACTION.PUSH &&
+        entry.action !== NAVIGATION_HISTORY_ACTION.REPLACE)
+    ) {
       return;
     }
 
-    this.tabs[routeTab(entry.route)] = entry.route;
-    this.descentRun = entry.descentRun;
+    this.beneath = entry.beneath;
+    this.remember(entry.route);
+  }
+
+  // Takes up the entry the browser reached: its record, and its screen as the
+  // last one its tab showed.
+  restore(
+    record: Partial<HistoryRecord> | null | undefined,
+    route: ParsedRoute | null | undefined,
+  ) {
+    this.beneath = routeAt(record?.beneath);
+    if (route) {
+      this.remember(route);
+    }
+  }
+
+  // What the current entry records.
+  record(): HistoryRecord {
+    return { beneath: this.beneath ? routeUrl(this.beneath) : null };
   }
 
   // Where a bottom tab reopens. A tab that has not been visited opens the
@@ -166,94 +171,58 @@ export class NavigationHistory {
     return this.tabs[tab as WorkspaceTab] ?? fallbackRoute ?? null;
   }
 
-  snapshot(): NavigationSnapshot {
-    return { tabs: { ...this.tabs }, descentRun: this.descentRun };
-  }
-
-  restore(snapshot: Partial<NavigationSnapshot> | null | undefined) {
-    const tabs = emptyTabs();
-    for (const tab of WORKSPACE_TABS) {
-      tabs[tab] = snapshot?.tabs?.[tab] ?? null;
-    }
-    this.tabs = tabs;
-    const descentRun = snapshot?.descentRun;
-    this.descentRun =
-      typeof descentRun === "number" &&
-      Number.isInteger(descentRun) &&
-      descentRun > 0
-        ? descentRun
-        : 0;
-  }
-
-  private ascent(
-    currentRoute: ParsedRoute | null | undefined,
-    route: ParsedRoute,
-  ): HistoryEntry {
-    const steps = routeAscentSteps(currentRoute, route);
-    if (steps !== null && steps <= this.descentRun) {
-      return {
-        route,
-        action: NAVIGATION_HISTORY_ACTION.TRAVERSE,
-        steps,
-        descentRun: this.descentRun - steps,
-      };
-    }
-
-    return entryStep(route, 0, true);
-  }
-
-  private swap(
-    currentRoute: ParsedRoute | null | undefined,
-    route: ParsedRoute,
-  ) {
-    return entryStep(
-      route,
-      keepsParent(currentRoute, route) ? this.descentRun : 0,
-      true,
+  // Each tab's last screen as an address, for keeping across a reload.
+  tabRoutes() {
+    return Object.fromEntries(
+      WORKSPACE_TABS.map((tab) => {
+        const route = this.tabs[tab];
+        return [tab, route ? routeUrl(route) : null];
+      }),
     );
   }
-}
 
-// Entries before the current one stay valid only while the replacement sits
-// under the same screen the replaced route did.
-function keepsParent(
-  currentRoute: ParsedRoute | null | undefined,
-  route: ParsedRoute,
-) {
-  const before = parentRoute(currentRoute);
-  const after = parentRoute(route);
-  if (!before || !after) {
-    return !before && !after;
+  // Takes back addresses kept by `tabRoutes`, each only for the tab it
+  // belongs to.
+  restoreTabRoutes(stored: unknown) {
+    const routes = (stored ?? {}) as Partial<Record<WorkspaceTab, unknown>>;
+    for (const tab of WORKSPACE_TABS) {
+      const route = routeAt(routes[tab]);
+      if (route && routeTab(route) === tab) {
+        this.tabs[tab] = route;
+      }
+    }
   }
 
-  return routeEquals(before, after);
+  private remember(route: ParsedRoute) {
+    this.tabs[routeTab(route)] = route;
+  }
 }
 
-function entryStep(
+function step(route: ParsedRoute, beneath: ParsedRoute | null): HistoryEntry {
+  return { route, action: NAVIGATION_HISTORY_ACTION.PUSH, beneath };
+}
+
+function replacement(
   route: ParsedRoute,
-  descentRun: number,
-  takesCurrentEntry: boolean,
+  beneath: ParsedRoute | null,
 ): HistoryEntry {
-  return {
-    route,
-    action: takesCurrentEntry
-      ? NAVIGATION_HISTORY_ACTION.REPLACE
-      : NAVIGATION_HISTORY_ACTION.PUSH,
-    steps: 0,
-    descentRun,
-  };
+  return { route, action: NAVIGATION_HISTORY_ACTION.REPLACE, beneath };
+}
+
+function rewind(route: ParsedRoute): HistoryEntry {
+  return { route, action: NAVIGATION_HISTORY_ACTION.TRAVERSE, beneath: null };
 }
 
 function noChange(
   route: ParsedRoute | null | undefined,
-  descentRun: number,
+  beneath: ParsedRoute | null,
 ): HistoryEntry {
-  return {
-    route,
-    action: NAVIGATION_HISTORY_ACTION.NONE,
-    steps: 0,
-    descentRun,
-  };
+  return { route, action: NAVIGATION_HISTORY_ACTION.NONE, beneath };
+}
+
+// The route an address names, when it is one of this application's.
+function routeAt(address: unknown) {
+  return typeof address === "string" ? parseLinkRoute(address) : null;
 }
 
 function emptyTabs(): Record<WorkspaceTab, ParsedRoute | null> {

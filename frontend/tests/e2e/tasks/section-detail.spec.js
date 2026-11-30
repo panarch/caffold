@@ -1878,4 +1878,8 @@ test("clears shared repository context when the selected Section loses capabilit
       watchScopePath: layout.watchScopePath ?? null,
     }))
   ).toEqual({ active: false, rootPath: null, watchScopePath: null });
+  // Returning to the Section's New Task took the Git entry, so Back does not
+  // reach a surface the Section no longer has.
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });

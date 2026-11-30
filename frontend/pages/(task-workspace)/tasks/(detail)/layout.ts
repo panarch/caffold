@@ -267,7 +267,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
       surface !== "new" &&
       surface !== "terminal"
     ) {
-      this.requestSectionRoute({ sectionId: this.section.id });
+      this.requestSectionRoute(
+        { sectionId: this.section.id },
+        { correction: true },
+      );
       return this.section;
     }
     await this.activateSharedSurface();
@@ -1409,7 +1412,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
     );
   }
 
-  private requestSectionRoute(route: SectionRouteRequest) {
+  private requestSectionRoute(
+    route: SectionRouteRequest,
+    { correction = false } = {},
+  ) {
     const normalized = sectionDetailRoute(route);
     if (!normalized) {
       return;
@@ -1421,6 +1427,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         detail: {
           type: routeDomain(normalized) ? "domain-route" : "review-route",
           route: normalized,
+          correction,
         },
       }),
     );

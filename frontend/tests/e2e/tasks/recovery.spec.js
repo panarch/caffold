@@ -228,6 +228,9 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
     page.locator(`.task-row[data-thread-id="${threadId}"]`),
   ).toContainText("Restored recovery Task");
   expect(detailReads).toBe(0);
+  // The recovery screen became the Task, so Back leaves both.
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });
 
 test("offers a recovery Task's row as the Action Hint that opens its recovery", { tag: "@server-steady" }, async ({
@@ -605,6 +608,10 @@ test("redirects an ordinary Task deep link when the DB projection requires Recov
   await expect(
     page.getByRole("heading", { name: "Section placement is pending" }),
   ).toBeVisible();
+  // The redirect took the Task's entry, so Back does not return to a link that
+  // redirects again.
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });
 
 test("keeps the DB Recovery projection authoritative over a runtime snapshot", { tag: "@server-changes" }, async ({
@@ -674,6 +681,8 @@ test("reconciles an open ordinary Task detail to a later DB Recovery projection"
   await expect(
     page.getByRole("button", { name: /Restore to Active/ }),
   ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });
 
 test("a recovery Task archived elsewhere shows the archived notice and restores from it", { tag: "@server-steady" }, async ({

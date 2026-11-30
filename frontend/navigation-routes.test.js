@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  ROUTE_RELATION,
   parentRoute,
   parseLinkRoute,
   parseRoute,
@@ -9,7 +8,7 @@ import {
   routeDomain,
   routeEquals,
   routeMode,
-  routeRelation,
+  routeSamePlace,
   routeSurface,
   routeTab,
   routeTarget,
@@ -507,46 +506,68 @@ test("counts the parents between a route and one it sits under", () => {
   }
 });
 
-test("reads how one route stands to another from their declared parents", () => {
-  const cases = [
-    // 들어간다
-    ["/", "/tasks/thread", ROUTE_RELATION.DESCEND],
-    ["/tasks/thread/github/issues", "/tasks/thread/github/issues/42", ROUTE_RELATION.DESCEND],
-    ["/tasks/thread/review", "/tasks/thread/review?file=src%2Flib.rs", ROUTE_RELATION.DESCEND],
-    ["/notes", "/notes/note-1", ROUTE_RELATION.DESCEND],
-    ["/settings", "/settings/appearance", ROUTE_RELATION.DESCEND],
-    // 나온다
-    ["/tasks/thread", "/", ROUTE_RELATION.ASCEND],
-    ["/tasks/thread/review?file=src%2Flib.rs", "/tasks/thread/review", ROUTE_RELATION.ASCEND],
-    ["/notes/note-1", "/notes", ROUTE_RELATION.ASCEND],
-    ["/settings/appearance", "/settings", ROUTE_RELATION.ASCEND],
-    // 바꾼다
-    ["/tasks/thread", "/tasks/other", ROUTE_RELATION.SWAP],
-    ["/tasks/thread", "/tasks/thread/review", ROUTE_RELATION.SWAP],
-    ["/tasks/thread", "/tasks/thread/terminal", ROUTE_RELATION.SWAP],
-    ["/tasks/thread/terminal", "/tasks/thread/git/log", ROUTE_RELATION.SWAP],
-    ["/?section=repo-1", "/?section=repo-1&surface=terminal", ROUTE_RELATION.SWAP],
-    ["/tasks/thread/review", "/tasks/thread/git/log", ROUTE_RELATION.SWAP],
-    ["/tasks/thread/github/issues/42", "/tasks/thread/github/issues/43", ROUTE_RELATION.SWAP],
-    ["/tasks/thread/git/log?page=1", "/tasks/thread/git/log?page=2", ROUTE_RELATION.SWAP],
-    ["/notes/note-1", "/notes/note-2", ROUTE_RELATION.SWAP],
-    ["/settings/appearance", "/settings/keyboard", ROUTE_RELATION.SWAP],
-    // 탭을 옮긴다
-    ["/", "/notes", ROUTE_RELATION.TAB],
-    ["/tasks/thread/review", "/settings/appearance", ROUTE_RELATION.TAB],
-    ["/notes/note-1", "/", ROUTE_RELATION.TAB],
+test("treats routes as one screen when only how it is shown differs", () => {
+  const samePlace = [
+    ["/tasks/thread/review", "/tasks/thread/review?scope=branch&base=main"],
+    ["/tasks/thread/review", "/tasks/thread/review?nav=files&view=source"],
+    [
+      "/tasks/thread/review?file=a.rs",
+      "/tasks/thread/review?view=source&file=a.rs&find=references&at=a.rs%3A3%3A5",
+    ],
+    ["/tasks/thread/git/compare?base=a", "/tasks/thread/git/compare?base=b&head=c"],
+    ["/tasks/thread/git/log?sha=abc", "/tasks/thread/git/log?page=3&sha=abc"],
+    ["/tasks/thread/github/issues/42", "/tasks/thread/github/issues/42?page=2"],
+    ["/tasks/thread/github/pulls/7/files", "/tasks/thread/github/pulls/7/files?page=2"],
+    ["/tasks/new", "/tasks/new?cwd=%2Frepo"],
+    ["/notes/note-1", "/notes/note-1?beside=note-2"],
+    ["/notes/note-1?beside=note-2", "/notes/note-1?beside=note-3"],
+    ["/?section=repo-1&surface=review", "/?section=repo-1&surface=review&view=source"],
+    ["/?section=repo-1&surface=git&tool=log", "/?section=repo-1&surface=git&tool=log&page=2"],
+    [
+      "/?section=repo-1&surface=git&tool=compare",
+      "/?section=repo-1&surface=git&tool=compare&base=a&head=b",
+    ],
+  ];
+  const otherPlace = [
+    ["/tasks/thread", "/tasks/other"],
+    ["/tasks/thread", "/tasks/thread/review"],
+    ["/tasks/thread", "/tasks/thread/terminal"],
+    ["/tasks/thread/git/compare", "/tasks/thread/git/log"],
+    ["/tasks/thread/github/issues", "/tasks/thread/github/pulls"],
+    ["/tasks/thread/review", "/tasks/thread/review?file=a.rs"],
+    ["/tasks/thread/review?file=a.rs", "/tasks/thread/review?file=b.rs"],
+    ["/tasks/thread/review?file=a.rs", "/tasks/thread/review?file=a.rs&line=40"],
+    ["/tasks/thread/git/compare?base=a", "/tasks/thread/git/compare?base=a&file=a.rs"],
+    ["/tasks/thread/git/log", "/tasks/thread/git/log?sha=abc"],
+    ["/tasks/thread/github/issues/42", "/tasks/thread/github/issues/43"],
+    ["/tasks/thread/github/pulls/7", "/tasks/thread/github/pulls/7/files"],
+    ["/notes/note-1", "/notes/note-2"],
+    ["/notes", "/notes/note-1"],
+    ["/settings/appearance", "/settings/keyboard"],
+    ["/?section=repo-1", "/?section=repo-2"],
+    ["/?section=repo-1", "/?section=repo-1&surface=terminal"],
+    ["/?section=repo-1&surface=git&tool=log", "/?section=repo-1&surface=git&tool=compare"],
+    ["/", "/?section=repo-1"],
+    ["/", "/notes"],
   ];
 
-  for (const [from, to, expected] of cases) {
+  for (const [left, right] of samePlace) {
     assert.equal(
-      routeRelation(parseRoute(from), parseRoute(to)),
-      expected,
-      `${from} -> ${to}`,
+      routeSamePlace(parseRoute(left), parseRoute(right)),
+      true,
+      `${left} ~ ${right}`,
+    );
+  }
+  for (const [left, right] of otherPlace) {
+    assert.equal(
+      routeSamePlace(parseRoute(left), parseRoute(right)),
+      false,
+      `${left} !~ ${right}`,
     );
   }
 
-  assert.equal(routeRelation(null, parseRoute("/")), null);
-  assert.equal(routeRelation(parseRoute("/"), null), null);
+  assert.equal(routeSamePlace(null, parseRoute("/")), false);
+  assert.equal(routeSamePlace(parseRoute("/"), null), false);
 });
 
 test("a Task or Section terminal is a route of its own", () => {
@@ -574,7 +595,7 @@ test("a Notes pair is reloadable, shares the single-note parent, and rejects dup
   assert.deepEqual(pair, { kind: "notes", noteId: "A", secondaryNoteId: "B" });
   assert.equal(routeUrl(pair), "/notes/A?beside=B");
   assert.deepEqual(parentRoute(pair), { kind: "notes", noteId: "" });
-  assert.equal(routeRelation(pair, parseRoute("/notes/C?beside=B")), ROUTE_RELATION.SWAP);
+  assert.equal(routeSamePlace(pair, parseRoute("/notes/C?beside=B")), false);
   assert.equal(routeEquals(pair, parseRoute("/notes/A")), false);
   assert.equal(routeUrl(parseRoute("/notes/A?beside=A")), "/notes/A");
   assert.equal(routeUrl(parseRoute("/notes?beside=B")), "/notes");
