@@ -52,7 +52,7 @@
 /* Both sections take the shape of their Settings → Codex peers: Updates
    of its Updates panel, This window of its Agent section. */
 .settings-content-section > section {
-  margin-top: var(--interface-space-10);
+  margin-top: var(--settings-section-gap);
 }
 
 .settings-content-section > section > h3 {

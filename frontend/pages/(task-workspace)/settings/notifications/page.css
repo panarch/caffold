@@ -101,7 +101,7 @@ button:disabled {
 }
 
 .settings-notification-status {
-  margin-top: var(--interface-space-10);
+  margin-top: var(--settings-section-gap);
   padding: var(--interface-space-8);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -147,7 +147,7 @@ button:disabled {
 
 .settings-installations {
   display: grid;
-  margin-top: var(--interface-space-12);
+  margin-top: var(--settings-section-gap);
 }
 
 .settings-installations > header {
