@@ -70,7 +70,6 @@ import type { CaffoldTaskDetailTerminal } from "./components/terminal-button.js"
 import "./terminal/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { SegmentedControlIntentDetail } from "#components/segmented-control.js";
-import type { ChangeCompareRefsDetail } from "./(git)/components/controls.js";
 import type { RequestGitRouteDetail } from "./(git)/layout.js";
 import type { RequestGithubRouteDetail } from "./(github)/layout.js";
 import {
@@ -867,8 +866,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
             ${drawn(this.gitSlot)}
             class="detail-git-slot"
             ?hidden=${surface !== "git"}
-            @caffold:change-compare-refs=${this.changeCompareRefs}
-            @caffold:refresh-git-review=${this.refreshGitReview}
             @caffold:request-git-route=${this.handleGitRouteIntent}
           ></div>
           <div
@@ -1440,39 +1437,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
   }
 
-  private changeCompareRefs(event: CustomEvent<ChangeCompareRefsDetail>) {
-    if (!this.gitLayout()?.contains(event.target as Node)) {
-      return;
-    }
-    event.stopPropagation();
-    if (this.subjectKind === "section") {
-      this.requestSectionRoute({
-        ...this.sectionRoute,
-        sectionSurface: "git",
-        sectionTool: "compare",
-        baseRef: event.detail?.baseRef ?? "",
-        headRef: event.detail?.headRef ?? "",
-        path: "",
-      });
-    } else {
-      this.requestTaskRoute({
-        kind: "compare",
-        threadId: this.subjectIdentity().id,
-        baseRef: event.detail?.baseRef ?? "",
-        headRef: event.detail?.headRef ?? "",
-        path: "",
-      });
-    }
-  }
-
-  private refreshGitReview(event: Event) {
-    if (!this.gitLayout()?.contains(event.target as Node)) {
-      return;
-    }
-    event.stopPropagation();
-    void this.gitLayout()?.refresh();
-  }
-
   private handleGitRouteIntent(event: CustomEvent<RequestGitRouteDetail>) {
     if (!this.gitLayout()?.contains(event.target as Node)) {
       return;
@@ -1480,6 +1444,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
     event.stopPropagation();
     if (this.subjectKind === "section") {
       this.requestSectionRoute({
+        // Editing this route keeps the Section's own Review choices.
+        ...(event.detail?.options?.updateCurrentRoute ? this.sectionRoute : {}),
         sectionId: `${this.section?.id ?? ""}`,
         sectionSurface: "git",
         sectionTool: event.detail?.route?.kind,

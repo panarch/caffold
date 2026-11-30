@@ -27,6 +27,7 @@ import type {
 } from "./(log)/list/page.js";
 import {
   type CaffoldGitReviewControls,
+  type ChangeCompareRefsDetail,
   type GitControlsSnapshot,
   IDLE_CONTROLS,
 } from "./components/controls.js";
@@ -36,7 +37,7 @@ import styles from "./layout.css.js";
 
 export interface RequestGitRouteDetail {
   route: GitRoute;
-  options: { status?: string };
+  options: { status?: string; updateCurrentRoute?: boolean };
 }
 
 type GitMode = "compare" | "log";
@@ -135,7 +136,11 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       "task-domain-back-icon",
     );
     return html`
-      <section class="task-git-surface" aria-label="Git">
+      <section
+        class="task-git-surface"
+        aria-label="Git"
+        @caffold:refresh-git-review=${this.refreshGitReview}
+      >
         <header class="task-domain-header">
           <button
             ${this.hints.button({
@@ -179,6 +184,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
           <caffold-git-review-controls
             ${drawn(this.headerControls)}
             .snapshot=${chrome.controls}
+            @caffold:change-compare-refs=${this.changeCompareRefs}
             @caffold:fetch-git-remote=${this.fetchFromControls}
           ></caffold-git-review-controls>
         </header>
@@ -272,10 +278,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     this.comparePage.reset();
     this.logLayout.reset();
     this.updateChrome();
-  }
-
-  refresh() {
-    return this.requestRefresh();
   }
 
   prepareRoute(route: GitRoute) {
@@ -568,6 +570,20 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     return options.resolvePath ? options.resolvePath(path) : path;
   }
 
+  private refreshGitReview(event: Event) {
+    event.stopPropagation();
+    void this.requestRefresh();
+  }
+
+  private changeCompareRefs(event: CustomEvent<ChangeCompareRefsDetail>) {
+    event.stopPropagation();
+    const { baseRef, headRef } = event.detail;
+    this.requestGitRoute(
+      { kind: "compare", baseRef, headRef, path: "" },
+      { updateCurrentRoute: true },
+    );
+  }
+
   private fetchFromControls(event: Event) {
     event.stopPropagation();
     void this.fetchRemote();
@@ -654,7 +670,10 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     });
   }
 
-  private requestGitRoute(route: GitRoute, options: { status?: string } = {}) {
+  private requestGitRoute(
+    route: GitRoute,
+    options: RequestGitRouteDetail["options"] = {},
+  ) {
     this.dispatchEvent(
       new CustomEvent<RequestGitRouteDetail>("caffold:request-git-route", {
         bubbles: true,

@@ -454,6 +454,44 @@ test("opens Git and selects its destination through declared keyboard contexts",
   );
 });
 
+test("changing the base ref closes the Task's compared file", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskGitFixture(page);
+  await page.goto(
+    `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview&file=example.rs`,
+  );
+  const compare = page.locator("caffold-git-compare-page");
+  const diff = compare.locator("caffold-diff-viewer");
+  const base = page.getByRole("combobox", { name: "Base ref" });
+  await expect(diff).toContainText("new compare");
+
+  await base.selectOption("main");
+
+  await expect(page).toHaveURL(
+    `/tasks/${THREAD_ID}/git/compare?base=main&head=feature%2Freview`,
+  );
+  await expect(base).toHaveValue("main");
+  await expect(compare.getByRole("button", { name: "Show compare diff for example.rs" })).toBeVisible();
+  await expect(diff).toBeHidden();
+});
+
+test("changing the head ref closes the Section's compared file and keeps its review choices", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskGitFixture(page);
+  const sectionCompareUrl = "/?section=fixture-section-1&surface=git&tool=compare" +
+    "&scope=branch&nav=files&view=source";
+  await page.goto(`${sectionCompareUrl}&file=example.rs&base=origin%2Fmain&head=feature%2Freview`);
+  const compare = page.locator("caffold-git-compare-page");
+  const diff = compare.locator("caffold-diff-viewer");
+  const head = page.getByRole("combobox", { name: "Head ref" });
+  await expect(diff).toContainText("new compare");
+
+  await head.selectOption("main");
+
+  await expect(page).toHaveURL(`${sectionCompareUrl}&base=origin%2Fmain&head=main`);
+  await expect(head).toHaveValue("main");
+  await expect(compare.getByRole("button", { name: "Show compare diff for example.rs" })).toBeVisible();
+  await expect(diff).toBeHidden();
+});
+
 test("hands Compare ref and separator Hints to their native controls", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -1334,6 +1372,24 @@ test("collapses the Compare and Commit trees from the corner toggle, each rememb
   await expect(compareTree).toBeVisible();
   expect(await stored("git-compare")).toBe("false");
   expect(await stored("git-log-commit")).toBe("true");
+});
+
+test("refreshing an open commit file rereads the same commit and diff", { tag: "@phone" }, async ({ page }) => {
+  const counts = await installTaskGitFixture(page);
+  const url = `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`;
+  await page.goto(url);
+  const commit = page.locator("caffold-git-log-commit-page");
+  await expect(commit.locator("caffold-diff-viewer")).toContainText("new commit");
+  const previousReads = counts.commit;
+
+  const refreshedDiff = page.waitForResponse("**/api/git/commit-diff?*");
+  await commit.getByRole("button", { name: "Refresh file" }).click();
+  const response = await refreshedDiff;
+
+  expect(new URL(response.url()).searchParams.get("sha")).toBe(COMMIT.sha);
+  expect(counts.commit).toBe(previousReads + 1);
+  expect(counts.fetch).toBe(0);
+  await expect(page).toHaveURL(url);
 });
 
 test("navigates Compare files and Log commits with deterministic domain Back", { tag: "@all-viewports" }, async ({ page }) => {
