@@ -115,6 +115,74 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/api.js"
         )))),
+        "api/agents.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/agents.js"
+        )))),
+        "api/decision-model.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/decision-model.js"
+        )))),
+        "api/files.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/files.js"
+        )))),
+        "api/fonts.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/fonts.js"
+        )))),
+        "api/git.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/git.js"
+        )))),
+        "api/github.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/github.js"
+        )))),
+        "api/language-servers.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/language-servers.js"
+        )))),
+        "api/live.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/live.js"
+        )))),
+        "api/notes.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/notes.js"
+        )))),
+        "api/push.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/push.js"
+        )))),
+        "api/request.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/request.js"
+        )))),
+        "api/response-error.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/response-error.js"
+        )))),
+        "api/server.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/server.js"
+        )))),
+        "api/task-detail.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/task-detail.js"
+        )))),
+        "api/tasks.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/tasks.js"
+        )))),
+        "api/terminal.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/terminal.js"
+        )))),
+        "api/voice.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/voice.js"
+        )))),
         "action-hint-scope.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/action-hint-scope.js"
@@ -3311,6 +3379,24 @@ mod tests {
             "components/file-viewer/components/visual-diff/difference.js",
             "components/file-viewer/components/zoom-control.js",
             "pages/(task-workspace)/tasks/(detail)/(review)/layout/code-names.js",
+            "api.js",
+            "api/agents.js",
+            "api/decision-model.js",
+            "api/files.js",
+            "api/fonts.js",
+            "api/git.js",
+            "api/github.js",
+            "api/language-servers.js",
+            "api/live.js",
+            "api/notes.js",
+            "api/push.js",
+            "api/request.js",
+            "api/response-error.js",
+            "api/server.js",
+            "api/task-detail.js",
+            "api/tasks.js",
+            "api/terminal.js",
+            "api/voice.js",
             "action-hints.js",
             "action-hints/control.js",
             "action-hints/declarations.js",
