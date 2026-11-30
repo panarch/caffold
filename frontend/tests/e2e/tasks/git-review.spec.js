@@ -945,7 +945,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
   );
   await page.keyboard.press("Escape");
   await activateActionHint(page, /Collapse generated$/);
-  await expect(generatedDirectory).toHaveAccessibleName("Expand generated");
+  await expect(generatedDirectory).toHaveAccessibleName("Modified. Expand generated");
   await expect(generatedDirectory).toHaveAttribute("aria-expanded", "false");
   await expect(generatedFile).toHaveCount(0);
   await expect(generatedDirectory).toBeFocused();

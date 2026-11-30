@@ -381,6 +381,66 @@ test("places a status row's message on its branch guide below its folder's name"
   )).toEqual([]);
 });
 
+test("shows a closed directory's letter in the status column and leaves an open one's to its rows", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await page.goto("/settings/files");
+  await page.evaluate(async () => {
+    const { buildFileTreeNodes } = await import("/assets/components/file-tree.js");
+    const change = (path, status) => ({ key: path, kind: "file", path, status });
+    const nodes = buildFileTreeNodes([
+      change("voice/model.ts", "A"),
+      change("voice/recorder.ts", "A"),
+      change("app.ts", "M"),
+    ]);
+    const changes = document.createElement("caffold-file-tree");
+    changes.id = "changes";
+    const files = document.createElement("caffold-file-tree");
+    files.id = "files";
+    document.body.replaceChildren(changes, files);
+    changes.setModel({ entityKey: "changes", nodes, statusColumn: true });
+    files.setModel({ entityKey: "files", nodes });
+  });
+
+  const folder = page.locator('#changes button[data-file-tree-path="voice"]');
+  const letter = folder.locator(".file-tree-status-code");
+  const fileLetter = page.locator('#changes button[data-file-tree-path="app.ts"] .file-tree-status-code');
+  const nameLeft = () => folder.locator(".file-tree-name").evaluate((name) => name.getBoundingClientRect().left);
+  await expect(folder).toHaveAttribute("aria-label", "Collapse voice");
+  await expect(folder).not.toHaveAttribute("data-file-tree-status");
+  await expect(letter).toHaveText("");
+  const openNameLeft = await nameLeft();
+
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await expect(folder).toHaveAttribute("aria-label", "Added. Expand voice");
+  await expect(folder).toHaveAttribute("data-file-tree-status-tone", "added");
+  await expect(letter).toHaveText("A");
+  const placement = await letter.evaluate((code, file) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--file-status-added-fg)";
+    code.getRootNode().append(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return {
+      color: getComputedStyle(code).color === expected,
+      column: Math.abs(code.getBoundingClientRect().left - file.getBoundingClientRect().left),
+    };
+  }, await fileLetter.elementHandle());
+  expect(placement).toEqual({ color: true, column: 0 });
+  expect(await nameLeft()).toBe(openNameLeft);
+
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect(folder).not.toHaveAttribute("data-file-tree-status");
+  await expect(letter).toHaveText("");
+
+  const statuslessFolder = page.locator('#files button[data-file-tree-path="voice"]');
+  await statuslessFolder.click();
+  await expect(statuslessFolder).toHaveAttribute("aria-label", "Expand voice");
+  await expect(statuslessFolder.locator(".file-tree-status-code")).toBeHidden();
+});
+
 test("offers its rows as Action Hints: directories toggle, entries open, the open one stays out", { tag: "@server-steady" }, async ({
   page,
 }) => {

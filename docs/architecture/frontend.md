@@ -1854,7 +1854,10 @@ changes together, and in Branch its committed ones too. Each scope names its
 base to the Git routes, `HEAD` or the base ref, and the server resolves it,
 decides whether git tracks the file, and compares an untracked file with
 nothing. A file's status letter is its change from the base; how a Working Tree
-file is staged shows only in its group. The viewer names a diff's base after its
+file is staged shows only in its group. A closed folder, here and in the Git and
+GitHub trees, shows one letter for the files under it: `U` when one of them is
+unmerged, else the letter they share, or `M` when they differ. An open folder
+leaves the letters to its rows. The viewer names a diff's base after its
 status, as `vs HEAD` or `vs <base>`, with the base written as the Branch list
 writes it. Git Compare alone compares two refs.
 
