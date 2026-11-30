@@ -17,6 +17,51 @@ test("formats recording durations without an unnecessary leading hour digit", ()
   assert.equal(formatRecordingDuration(300), "5:00");
 });
 
+test("returns a late microphone stream even while the cancelled audio context is still closing", async (t) => {
+  const permissionAsked = Promise.withResolvers();
+  const permission = Promise.withResolvers();
+  const closing = Promise.withResolvers();
+  const workletRequested = Promise.withResolvers();
+  class Audio {
+    resume() { return Promise.resolve(); }
+    close() { return closing.promise; }
+    audioWorklet = { addModule() {
+      workletRequested.resolve();
+      return closing.promise;
+    } };
+  }
+  const previousWindow = globalThis.window;
+  const previousAudio = globalThis.AudioContext;
+  globalThis.window = { isSecureContext: true, AudioContext: Audio, AudioWorkletNode: class {} };
+  globalThis.AudioContext = Audio;
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    if (previousAudio === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = previousAudio;
+  });
+  t.mock.getter(globalThis, "navigator", () => ({
+    mediaDevices: { getUserMedia() {
+      permissionAsked.resolve();
+      return permission.promise;
+    } },
+  }));
+  const recorder = new VoiceRecorder({ maxSeconds: 30 });
+  const starting = recorder.start();
+  await permissionAsked.promise;
+  const cancelling = recorder.cancel();
+  const stopTrack = t.mock.fn();
+  permission.resolve({ getTracks: () => [{ stop: stopTrack }] });
+  const next = await Promise.race([
+    starting.then(() => "released"),
+    workletRequested.promise.then(() => "loaded worklet"),
+  ]);
+  assert.equal(next, "released");
+  assert.equal(stopTrack.mock.callCount(), 1);
+  closing.resolve();
+  await cancelling;
+});
+
 test("reports captured seconds and stops accepting samples at the limit", () => {
   const elapsed = [];
   let limitCalls = 0;

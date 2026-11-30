@@ -439,7 +439,6 @@ function composerHost(properties = {}) {
         ready: false,
         maxRecordingSeconds: 300,
         elapsedSeconds: 0,
-        recordingLimitReached: false,
       },
       state: {
         prompt: "",

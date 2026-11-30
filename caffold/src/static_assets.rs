@@ -1244,6 +1244,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/components/composer/voice-input.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/voice-input.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/components/composer/voice-recorder.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3903,6 +3909,10 @@ mod tests {
                 b"caffold-task-context-usage".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/components/composer/voice-input.js",
+                b"VoiceInput".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/components/composer/voice-recorder.js",
                 b"VoiceRecorder".as_slice(),
             ),
@@ -3960,6 +3970,7 @@ mod tests {
             "/assets/pages/(task-workspace)/task-store-status/lifecycle.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.js",
+            "/assets/pages/(task-workspace)/tasks/components/composer/voice-input.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.css",
