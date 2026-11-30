@@ -367,16 +367,22 @@ test("the Detail header owns one native popover for Git and GitHub", () => {
   const detailLayout = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/layout.ts",
   );
+  const header = readFrontend(
+    "pages/(task-workspace)/tasks/(detail)/components/header.ts",
+  );
   const taskSummary = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary.ts",
   );
   const git = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/components/git-menu.ts",
   );
-  assert.match(detailLayout, /import "\.\/components\/git-menu\.js"/);
-  assert.match(detailLayout, /<caffold-task-detail-git\b/);
+  assert.match(detailLayout, /import "\.\/components\/header\.js"/);
+  assert.match(detailLayout, /<caffold-detail-header\b/);
+  assert.doesNotMatch(detailLayout, /<caffold-task-detail-(?:summary|git|terminal)\b|<caffold-section-detail-summary\b|<caffold-segmented-control\b/);
+  assert.match(header, /import "\.\/git-menu\.js"/);
+  assert.match(header, /<caffold-task-detail-git\b/);
   assert.match(detailLayout, /caffold:task-detail-git-intent/);
-  assert.doesNotMatch(detailLayout, /<caffold-task-detail-github\b/);
+  assert.doesNotMatch(header, /<caffold-task-detail-github\b/);
   assert.doesNotMatch(taskSummary, /git-menu|github-menu|caffold-task-detail-git/);
   assert.doesNotMatch(
     detailLayout,

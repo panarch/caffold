@@ -1505,6 +1505,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/components/git-menu.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/components/header.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/header.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/header.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/header.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/components/terminal-button.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3012,6 +3024,7 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",
             "pages/(task-workspace)/tasks/(detail)/components/git-menu.css",
+            "pages/(task-workspace)/tasks/(detail)/components/header.css",
             "pages/(task-workspace)/layout.css",
             "pages/(task-workspace)/notes/components/document.css",
             "pages/(task-workspace)/notes/components/info.css",
@@ -3857,6 +3870,10 @@ mod tests {
                 b"ReviewCache".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/(detail)/components/header.js",
+                b"caffold-detail-header".as_slice(),
+            ),
+            (
                 "components/segmented-control.js",
                 b"caffold-segmented-control".as_slice(),
             ),
@@ -3999,6 +4016,8 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/task-store-recovery.js",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.css",
             "/assets/pages/(task-workspace)/tasks/components/task-absence.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/components/header.css.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/components/header.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.css.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.js",
             "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.css.js",

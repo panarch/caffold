@@ -174,8 +174,8 @@ browser. A socket that closes without one of the closing messages has failed.
 
 ## Browser
 
-The Detail layout owns the terminal surface for its subject, the header
-terminal button, and the toggle behind that button, `⌘J`, and `` Ctrl+` ``. The
+The Detail layout owns the subject's terminal surface. The shared header's
+terminal button, `⌘J`, and `` Ctrl+` `` invoke the same Detail toggle. The
 terminal screen, whatever its node, returns to the surface it came from — or to
 the Task's Conversation or the Section's New Task when it was entered directly —
 and any other screen enters the terminal with `take`. Entering by any other

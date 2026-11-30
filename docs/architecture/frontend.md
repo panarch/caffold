@@ -156,6 +156,7 @@ caffold-app-shell
 |   |   |-- Global New Task
 |   |   |   `-- Directory field
 |   |   `-- Detail Layout
+|   |       |-- Shared header
 |   |       |-- Task subject
 |   |       |   |-- Conversation
 |   |       |   |-- Current plan
@@ -1112,14 +1113,18 @@ changing those parent-owned display choices.
 `caffold-detail-layout` owns:
 
 - the active Task or Section subject identity;
-- shared Summary actions and the subject-aware view switch;
-- the header terminal button and the terminal toggle, including the surface
-  each subject returns to;
+- the terminal toggle and the surface each subject returns to;
 - shared Integrated Review, Git, GitHub, and terminal child activation;
 - where the Task's conversation shows, as the Conversation screen or floating
   over a Task screen that shows a file, and the room it takes there;
 - translation between shared child intents and Task or Section routes;
 - a bounded Integrated Review cache keyed by subject identity.
+
+Detail passes the current subject, presented surface, and available tools to
+`caffold-detail-header`. The header places the Task or Section summary, selects
+the view switch's choices, and presents the repository menu and terminal
+button. It combines their keyboard actions. Detail handles the controls'
+intents against the active subject and its saved Review or terminal route.
 
 For a selected Task, the Tasks page also passes the matching local
 Active-list row to this layout, with whether the Section listing it is a Git
@@ -2170,10 +2175,10 @@ as bottom padding, which puts the prompt and the special key row above the
 keyboard. The measurement counts nothing while the page is pinch-zoomed. Other
 screens keep the browser's default of panning to the focused input.
 
-The header button `caffold-task-detail-terminal` belongs to Detail, beside the
-shared Git and GitHub menu. It only reports a press; Detail decides whether that
-enters or leaves the terminal. On a Task it is unavailable until the canonical
-Task supplies its working directory.
+The header's `caffold-task-detail-terminal` button emits
+`caffold:task-detail-terminal-intent`. Detail handles the press to enter or
+leave the terminal. On a Task the button becomes available when the canonical
+Task supplies a writable working directory.
 
 The terminal declares no Scroll surface; its history scrolls inside xterm.js
 with Shift+PageUp and Shift+PageDown. Its Action Hint scope offers the
@@ -2767,6 +2772,7 @@ frontend/
 |           `-- (detail)/
 |               |-- layout.ts
 |               |-- components/
+|               |   |-- header.ts
 |               |   |-- git-menu.ts
 |               |   `-- terminal-button.ts
 |               |-- terminal/

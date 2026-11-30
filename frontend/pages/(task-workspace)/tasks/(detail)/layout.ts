@@ -2,7 +2,6 @@ import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import type { ActionHintScope } from "#app/action-hint-scope.js";
 import {
-  ACTION_HINT_ACTION,
   emptyActionHintScope,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
@@ -20,9 +19,7 @@ import {
   emptyScrollSurfaceScope,
   mergeScrollSurfaceScopes,
 } from "#app/scroll-scope.js";
-import "#components/segmented-control.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import type { CaffoldSegmentedControl } from "#components/segmented-control.js";
 import type { ComposerSubmission } from "../components/composer.js";
 import type { ServerPaths } from "../components/directory-path.js";
 import {
@@ -35,18 +32,12 @@ import "./(git)/layout.js";
 import type { CaffoldTaskGitLayout } from "./(git)/layout.js";
 import "./(github)/layout.js";
 import type { CaffoldTaskGithubLayout } from "./(github)/layout.js";
-import "./(section)/components/summary.js";
-import type { CaffoldSectionDetailSummary } from "./(section)/components/summary.js";
 import "./(section)/layout.js";
 import type {
   CaffoldSectionDetail,
   DetailSection,
 } from "./(section)/layout.js";
-import "./(task)/components/summary.js";
-import type {
-  CaffoldTaskDetailSummary,
-  TaskSummaryIntent,
-} from "./(task)/components/summary.js";
+import type { TaskSummaryIntent } from "./(task)/components/summary.js";
 import "./(task)/layout.js";
 import type {
   CaffoldTaskDetail,
@@ -58,13 +49,12 @@ import type {
   FloatingConversationChangeDetail,
   FloatingConversationPresentation,
 } from "./components/floating-conversation.js";
-import "./components/git-menu.js";
+import type { GitMenuIntent } from "./components/git-menu.js";
+import "./components/header.js";
 import type {
-  CaffoldTaskDetailGit,
-  GitMenuIntent,
-} from "./components/git-menu.js";
-import "./components/terminal-button.js";
-import type { CaffoldTaskDetailTerminal } from "./components/terminal-button.js";
+  CaffoldDetailHeader,
+  DetailHeaderSnapshot,
+} from "./components/header.js";
 import "./terminal/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { SegmentedControlIntentDetail } from "#components/segmented-control.js";
@@ -75,7 +65,6 @@ import {
   type TaskReviewRouteIntentDetail,
 } from "./(review)/layout.js";
 import type { GitHubShortcutIntent } from "./(section)/components/github-shortcuts.js";
-import type { TaskDetailTerminalIntentDetail } from "./components/terminal-button.js";
 import { ReviewCache } from "./layout/review-cache.js";
 import type { TaskDetailIntent } from "./task-detail-intent-event.js";
 import { TASK_DETAIL_INTENT_EVENT } from "./task-detail-intent-event.js";
@@ -170,16 +159,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     TaskRoute | SectionRouteRequest
   >();
   private pendingTerminalTake = "";
-  private readonly summaryHeader = new DrawnRef<HTMLElement>(this);
-  private readonly taskSummary = new DrawnRef<CaffoldTaskDetailSummary>(this);
-  private readonly sectionSummary = new DrawnRef<CaffoldSectionDetailSummary>(
-    this,
-  );
-  private readonly viewSwitch = new DrawnRef<CaffoldSegmentedControl>(this);
-  private readonly gitMenu = new DrawnRef<CaffoldTaskDetailGit>(this);
-  private readonly terminalButton = new DrawnRef<CaffoldTaskDetailTerminal>(
-    this,
-  );
+  private readonly header = new DrawnRef<CaffoldDetailHeader>(this);
   private readonly taskDetail = new DrawnRef<CaffoldTaskDetail>(this);
   private readonly floatingConversation =
     new DrawnRef<CaffoldTaskDetailFloatingConversation>(this);
@@ -521,13 +501,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return emptyActionHintScope();
     }
     const surface = this.presentedSurface();
-    const header = this.summaryHeader.value;
-    const headerClipRoots = header ? [this, header] : [this];
-    const viewSwitchScope = this.viewSwitch.value?.actionHintScope({
-      scopeId: `detail:${identityKey}:view`,
-      actionId: ACTION_HINT_ACTION.DETAIL_VIEW,
-      clipRoots: headerClipRoots,
-    });
     let activeChildScope: ActionHintScope | null | undefined = null;
     let blocked = false;
     if (this.subjectKind === "task" && surface === "conversation") {
@@ -553,18 +526,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
         clipRoots: [this],
       });
     }
-    const headerScope = {
-      scopeId: `detail:${identityKey}`,
-      clipRoots: headerClipRoots,
-    };
     return mergeActionHintScopes(
       { blocked, targets: [], mutationRoots: [], scrollRoots: [] },
-      viewSwitchScope,
-      this.gitMenu.value?.actionHintScope(headerScope),
-      this.terminalButton.value?.actionHintScope(headerScope),
-      this.subjectKind === "task"
-        ? this.taskSummary.value?.actionHintScope(headerScope)
-        : null,
+      this.header.value?.actionHintScope({
+        scopeId: `detail:${identityKey}`,
+        clipRoots: [this],
+      }),
       activeChildScope,
       this.floatingConversationActionHints(identityKey),
     );
@@ -598,11 +565,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       activeChild = this.githubLayout()?.keyboardNavigationContexts() ?? [];
     }
     return mergeKeyboardNavigationContexts(
-      this.gitMenu.value?.keyboardNavigationContexts({ scopeId }) ?? [],
-      this.subjectKind === "task"
-        ? (this.taskSummary.value?.keyboardNavigationContexts({ scopeId }) ??
-            [])
-        : [],
+      this.header.value?.keyboardNavigationContexts({ scopeId }) ?? [],
       activeChild,
       this.openFloatingConversation()?.keyboardNavigationContexts() ?? [],
     );
@@ -763,66 +726,23 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.taskDetail.value?.setLiveUpdates(this.liveUpdates);
   }
 
-  protected override updated() {
-    const kind = this.subjectKind;
-    if (kind && this.dataset.detailSubject !== kind) {
-      this.dataset.detailSubject = kind;
-    }
-  }
-
   override render() {
     const kind = this.subjectKind;
     const surface = kind ? this.presentedSurface() : "";
-    const canonicalTask = kind === "task" ? this.canonicalTask() : null;
-    const listedTask = kind === "task" ? this.listedTask() : null;
-    const repository =
-      kind === "section"
-        ? Boolean(this.section?.repository)
-        : Boolean(canonicalTask?.worktree?.rootPath);
-    // Before the Task's details arrive, the Section it is listed in says
-    // whether it is in a Git repository.
-    const inRepository =
-      kind !== "task" || canonicalTask
-        ? repository
-        : Boolean(listedTask) && this.managedTaskRepository;
-    const headerHidden =
-      kind === "task" ? !(canonicalTask ?? listedTask) : !this.section;
+    const header = this.headerSnapshot(surface);
     const subjectSurface = kind === "task" ? "conversation" : "new";
     const floating = this.conversationPresentation() === "floating";
     return html`
       <div class="common-detail-shell">
-        <header
-          ${drawn(this.summaryHeader)}
-          class="detail-layout-summary task-detail-summary"
-          ?hidden=${headerHidden}
-        >
-          <caffold-task-detail-summary
-            ${drawn(this.taskSummary)}
-            ?hidden=${kind !== "task"}
-            @caffold:task-detail-summary-intent=${this.summaryIntent}
-          ></caffold-task-detail-summary>
-          <caffold-section-detail-summary
-            ${drawn(this.sectionSummary)}
-            ?hidden=${kind !== "section"}
-          ></caffold-section-detail-summary>
-          <div class="detail-layout-actions">
-            <caffold-segmented-control
-              ${drawn(this.viewSwitch)}
-              data-detail-view-switch
-              ?hidden=${kind === "task" ? !canonicalTask : !repository}
-              @caffold:segmented-control-intent=${this.handleViewIntent}
-            ></caffold-segmented-control>
-            <caffold-task-detail-git
-              ${drawn(this.gitMenu)}
-              ?hidden=${!inRepository}
-              @caffold:task-detail-git-intent=${this.handleGitMenuIntent}
-            ></caffold-task-detail-git>
-          </div>
-          <caffold-task-detail-terminal
-            ${drawn(this.terminalButton)}
-            @caffold:task-detail-terminal-intent=${this.terminalButtonIntent}
-          ></caffold-task-detail-terminal>
-        </header>
+        <caffold-detail-header
+          ${drawn(this.header)}
+          .snapshot=${header}
+          ?hidden=${!header}
+          @caffold:task-detail-summary-intent=${this.summaryIntent}
+          @caffold:segmented-control-intent=${this.handleViewIntent}
+          @caffold:task-detail-git-intent=${this.handleGitMenuIntent}
+          @caffold:task-detail-terminal-intent=${this.terminalButtonIntent}
+        ></caffold-detail-header>
         <div
           class="detail-layout-body"
           ?data-floating-conversation=${floating}
@@ -916,123 +836,81 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
   }
 
+  private headerSnapshot(surface: string): DetailHeaderSnapshot | null {
+    const route =
+      this.subjectKind === "section" ? this.sectionRoute : this.taskRoute;
+    const context = {
+      surface,
+      reviewScope: route?.reviewScope,
+      baseRef: route?.baseRef,
+      terminalAvailable: Boolean(this.terminalDirectory()),
+    };
+    if (this.subjectKind === "section" && this.section) {
+      return {
+        ...context,
+        kind: "section",
+        section: this.section,
+        repositoryAvailable: this.hasRepository(),
+      };
+    }
+    const canonicalTask = this.canonicalTask();
+    const listedTask = this.listedTask();
+    const task = canonicalTask ?? listedTask;
+    if (this.subjectKind !== "task" || !task) {
+      return null;
+    }
+    const snapshot = this.taskSnapshot;
+    return {
+      ...context,
+      kind: "task",
+      listedRepository: this.managedTaskRepository,
+      repositoryAvailable: Boolean(canonicalTask?.worktree?.rootPath),
+      summary: {
+        task,
+        canonicalTaskAvailable: Boolean(canonicalTask),
+        archiveBlockedByActive:
+          taskThreadStatusType(canonicalTask) === "active",
+        transportState: (snapshot?.transportState ??
+          this.streamState ??
+          "idle") as TaskTransportState,
+        contextPath: snapshot?.contextPath ?? this.selectedTaskContextPath(),
+        provider: snapshot?.provider,
+        archiveState: snapshot?.archiveState,
+        pinned: listedTask ? this.managedTaskPinned : null,
+        pinState: snapshot?.pinState,
+        worktreePrepared: Boolean(listedTask?.worktree),
+        serverPaths: this.serverPaths,
+      },
+    };
+  }
+
   private syncTaskPresentation() {
     if (this.subjectKind !== "task") {
       return;
     }
-    const snapshot = this.taskSnapshot;
-    const canonicalTask = this.canonicalTask();
-    const task = canonicalTask ?? this.listedTask();
-    const repository = Boolean(canonicalTask?.worktree?.rootPath);
     this.rebindSharedDomainContext();
     const surface = this.presentedSurface();
     this.draw();
-    this.taskSummary.value?.setSnapshot({
-      task,
-      canonicalTaskAvailable: Boolean(canonicalTask),
-      archiveBlockedByActive: taskThreadStatusType(canonicalTask) === "active",
-      // A Task's Detail never reads as inactive.
-      transportState: (snapshot?.transportState ??
-        this.streamState ??
-        "idle") as TaskTransportState,
-      contextPath: snapshot?.contextPath ?? this.selectedTaskContextPath(),
-      provider: snapshot?.provider,
-      archiveState: snapshot?.archiveState,
-      // The list says whether the Task is pinned; a Task it has not placed in
-      // a Section cannot be.
-      pinned: this.listedTask() ? this.managedTaskPinned : null,
-      pinState: snapshot?.pinState,
-      worktreePrepared: Boolean(this.listedTask()?.worktree),
-      serverPaths: this.serverPaths,
-    });
-    const reviewChoice = !repository
-      ? "review"
-      : this.taskRoute?.reviewScope === "branch"
-        ? "branch"
-        : "working";
-    this.viewSwitch.value?.setSnapshot({
-      label: "Task view",
-      actionVerb: "Open",
-      selected: surface === "review" ? reviewChoice : surface,
-      choices: repository
-        ? [
-            {
-              value: "conversation",
-              label: "Conversation",
-              icon: "MessageSquare",
-            },
-            { value: "working", label: "Working Tree", icon: "FileDiff" },
-            {
-              value: "branch",
-              label: "Branch",
-              icon: "GitCompare",
-              title: `Compare with ${this.taskRoute?.baseRef || "the default branch"}`,
-            },
-          ]
-        : [
-            {
-              value: "conversation",
-              label: "Conversation",
-              icon: "MessageSquare",
-            },
-            { value: "review", label: "Review", icon: "FolderSearch" },
-          ],
-    });
-    this.gitMenu.value?.setSnapshot({ available: repository });
-    this.terminalButton.value?.setSnapshot({
-      available: Boolean(this.terminalDirectory()),
-      pressed: surface === "terminal",
-    });
     this.syncHeaderVisibility(surface);
     this.floatingConversation.value?.setSnapshot({
       presentation: this.conversationPresentation(),
       subjectKey: detailIdentityKey(this.subjectIdentity()),
-      unseen: Boolean(canonicalTask?.unseen),
+      unseen: Boolean(this.canonicalTask()?.unseen),
     });
     this.taskDetail.value?.reconcileVisibleSurface();
   }
 
   private syncSectionPresentation() {
-    const section = this.section;
-    if (this.subjectKind !== "section" || !section) {
+    if (this.subjectKind !== "section" || !this.section) {
       return;
     }
-    const repository = this.hasRepository();
     this.rebindSharedDomainContext();
     const surface = this.sectionRoute?.sectionSurface ?? "new";
     this.draw();
-    this.sectionSummary.value?.setSnapshot({ section });
     this.floatingConversation.value?.setSnapshot({
       presentation: "hidden",
       subjectKey: "",
       unseen: false,
-    });
-    this.viewSwitch.value?.setSnapshot({
-      label: "Section view",
-      actionVerb: "Open",
-      selected:
-        surface === "review"
-          ? this.sectionRoute?.reviewScope === "branch"
-            ? "branch"
-            : "working"
-          : surface,
-      choices: repository
-        ? [
-            { value: "new", label: "New Task", icon: "Plus" },
-            { value: "working", label: "Working Tree", icon: "FileDiff" },
-            {
-              value: "branch",
-              label: "Branch",
-              icon: "GitCompare",
-              title: `Compare with ${this.sectionRoute?.baseRef || "the default branch"}`,
-            },
-          ]
-        : [{ value: "new", label: "New Task", icon: "Plus" }],
-    });
-    this.gitMenu.value?.setSnapshot({ available: repository });
-    this.terminalButton.value?.setSnapshot({
-      available: Boolean(this.terminalDirectory()),
-      pressed: surface === "terminal",
     });
     this.syncHeaderVisibility(surface);
     if (surface === "new") {
@@ -1215,7 +1093,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.githubLayout()?.deactivate();
     this.gitLayout()?.reset();
     this.githubLayout()?.reset();
-    this.gitMenu.value?.deactivate();
+    this.header.value?.closeRepositoryMenu();
     this.sharedDomainContextKey = key;
     this.sectionActivationKey = "";
     this.domainActivationPromise = null;
@@ -1282,22 +1160,15 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   private deactivateSectionSurfaces() {
     this.sectionDetail.value?.deactivate();
-    this.terminalPage.value?.deactivate();
-    this.reviews.deactivate();
-    this.gitLayout()?.deactivate();
-    this.githubLayout()?.deactivate();
-    this.gitMenu.value?.deactivate();
-    this.sectionActivationKey = "";
-    this.domainActivationPromise = null;
+    this.deactivateSharedChildren();
   }
 
   private deactivateSharedChildren() {
-    this.taskSummary.value?.deactivate();
+    this.header.value?.deactivate();
     this.terminalPage.value?.deactivate();
     this.reviews.deactivate();
     this.gitLayout()?.deactivate();
     this.githubLayout()?.deactivate();
-    this.gitMenu.value?.deactivate();
     this.sectionActivationKey = "";
     this.domainActivationPromise = null;
   }
@@ -1334,7 +1205,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private summaryIntent(event: CustomEvent<TaskSummaryIntent>) {
-    if (event.target !== this.taskSummary.value) {
+    if (event.target !== this.header.value) {
       return;
     }
     event.stopPropagation();
@@ -1353,7 +1224,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private handleViewIntent(event: CustomEvent<SegmentedControlIntentDetail>) {
-    if (event.target !== this.viewSwitch.value) {
+    if (event.target !== this.header.value) {
       return;
     }
     event.stopPropagation();
@@ -1399,7 +1270,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   }
 
   private handleGitMenuIntent(event: CustomEvent<GitMenuIntent>) {
-    if (event.target !== this.gitMenu.value) {
+    if (event.target !== this.header.value) {
       return;
     }
     event.stopPropagation();
@@ -1489,10 +1360,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
     });
   }
 
-  private terminalButtonIntent(
-    event: CustomEvent<TaskDetailTerminalIntentDetail>,
-  ) {
-    if (event.target !== this.terminalButton.value) {
+  private terminalButtonIntent(event: Event) {
+    if (event.target !== this.header.value) {
       return;
     }
     event.stopPropagation();

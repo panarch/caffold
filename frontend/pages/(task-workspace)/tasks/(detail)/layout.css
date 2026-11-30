@@ -1,6 +1,6 @@
 :host {
+  /* The header and the compact file viewer share their leading inset. */
   --task-detail-header-padding-inline: var(--interface-space-7);
-  --detail-layout-summary-gap: var(--interface-space-6);
   --task-detail-header-title-size: var(--workspace-header-title-size);
   --detail-layout-control-gap: max(
     0rem,
@@ -19,7 +19,6 @@
 
 :host([hidden]),
 [hidden],
-.detail-layout-summary > [hidden],
 .detail-layout-body > [hidden] {
   display: none;
 }
@@ -41,73 +40,7 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
-:host([data-header-hidden]) > .common-detail-shell > .detail-layout-summary,
-.detail-layout-summary[hidden] {
-  display: none;
-}
-
-.detail-layout-summary {
-  box-sizing: border-box;
-  position: relative;
-  z-index: 5;
-  display: grid;
-  /* Title, view and repository actions, terminal, Task details. */
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--detail-layout-summary-gap);
-  min-height: var(--task-workspace-header-size, auto);
-  /* The last button's drawn square stands as far in from the end as the
-     workspace's corner controls stand from the start. */
-  padding: var(--interface-space-4) var(--task-workspace-edge-padding)
-    var(--interface-space-4)
-    calc(
-      var(--task-detail-header-padding-inline) +
-      var(--task-header-leading-space, 0rem)
-    );
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--structural-shadow-block-end);
-}
-
-.detail-layout-actions {
-  grid-row: 1;
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--detail-layout-control-gap);
-  min-width: 0;
-}
-
-caffold-segmented-control[data-detail-view-switch] {
-  margin-inline-end: var(--interface-compact-hit-outset);
-}
-
-/* With its labels, the view switch and the buttons beside it take up to 29rem
-   of the header in the widest UI typeface, so the title keeps 12rem from a
-   41rem header. Beside the Task list at its 380px default, the header has that
-   from a 66.5rem workspace. The workspace decides, not the header: Working
-   Tree, Branch, Git, and GitHub put their own file tree in the Task list's
-   place, so the header widens as the switch is pressed, and the switch keeps
-   one look on every view. */
-@container task-workspace (width < 66.5rem) {
-  caffold-segmented-control[data-detail-view-switch] {
-    --segmented-control-label-display: none;
-    --segmented-control-icon-size: var(--interface-icon-size);
-  }
-}
-
-.detail-layout-summary > caffold-task-detail-terminal {
-  grid-row: 1;
-  grid-column: 3;
-}
-
-:host([data-detail-subject="section"]) .detail-layout-summary {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-/* A Section outside Git has no actions to keep a place for. */
-:host([data-detail-subject="section"])
-  .detail-layout-actions:not(:has(> :not([hidden]))) {
+:host([data-header-hidden]) > .common-detail-shell > caffold-detail-header {
   display: none;
 }
 
@@ -171,53 +104,8 @@ caffold-segmented-control[data-detail-view-switch] {
   --terminal-page-bar-padding-inline: var(--task-workspace-edge-padding);
 }
 
-@media (min-width: 521px) {
-  /* On the actions' row, the terminal button keeps their spacing. */
-  .detail-layout-summary > caffold-task-detail-terminal {
-    margin-inline-start: calc(
-      var(--detail-layout-control-gap) -
-      var(--detail-layout-summary-gap)
-    );
-  }
-}
-
 @media (max-width: 520px) {
   :host {
     --task-detail-header-padding-inline: var(--interface-space-4);
-    --detail-layout-summary-gap: max(
-      0.375rem,
-      calc(
-        var(--interface-compact-hit-outset) +
-        var(--interface-compact-hit-outset)
-      )
-    );
-  }
-
-  /* The title row keeps the terminal and Task details buttons; the view and
-     repository actions take the second row. */
-  .detail-layout-summary {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-rows: minmax(var(--interface-compact-visual-size), auto);
-    align-items: center;
-    min-height: max(3rem, var(--interface-target-floor));
-    padding-block: 0.4375rem;
-  }
-
-  :host([data-detail-subject="section"]) .detail-layout-summary {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .detail-layout-actions {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-
-  /* The Task view switch waits for the Task's details; its row does not. */
-  :host([data-detail-subject="task"]) .detail-layout-actions {
-    min-height: var(--interface-compact-visual-size);
-  }
-
-  .detail-layout-summary > caffold-task-detail-terminal {
-    grid-column: 2;
   }
 }

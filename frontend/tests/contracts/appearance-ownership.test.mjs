@@ -321,7 +321,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
       "pages/(task-workspace)/notes/components/navigator.css",
       "pages/(task-workspace)/settings/components/navigator.css",
       "pages/(task-workspace)/settings/layout.css",
-      "pages/(task-workspace)/tasks/(detail)/layout.css",
+      "pages/(task-workspace)/tasks/(detail)/components/header.css",
       "pages/(task-workspace)/tasks/components/navigator.css",
       "pages/(task-workspace)/tasks/components/task-absence.css",
       "pages/(task-workspace)/tasks/new/page.css",
@@ -486,7 +486,7 @@ test("workspace header titles share semantic ownership", () => {
     "pages/(task-workspace)/tasks/components/navigator.ts",
   );
   const detail = readFrontend(
-    "pages/(task-workspace)/tasks/(detail)/(task)/layout.css",
+    "pages/(task-workspace)/tasks/(detail)/layout.css",
   );
   const settingsNavigator = readFrontend(
     "pages/(task-workspace)/settings/components/navigator.css",
