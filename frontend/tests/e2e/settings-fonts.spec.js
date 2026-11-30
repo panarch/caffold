@@ -160,10 +160,12 @@ test("lays out this browser's choices, the presets, and the uploads with their s
   ]);
   await expect(codeSelect).toHaveValue("geist-mono-nerd-font");
 
-  // The browser's own list opens, under a Lucide arrow drawn over the box.
+  // The browser's own list opens, under a Lucide arrow drawn over the box, at
+  // Settings' text size.
   await expect(codeSelect).toHaveCSS("appearance", "none");
+  await expect(codeSelect).toHaveCSS("font-size", "14px");
   const arrow = await codeSelect.evaluate((select) => {
-    const icon = select.parentElement.querySelector(".settings-fonts-select-icon");
+    const icon = select.parentElement.shadowRoot.querySelector(".select-chevron");
     const box = select.getBoundingClientRect();
     const glyph = icon.getBoundingClientRect();
     return { right: box.right - glyph.right, centered: Math.abs(box.top + box.height / 2 - (glyph.top + glyph.height / 2)) };

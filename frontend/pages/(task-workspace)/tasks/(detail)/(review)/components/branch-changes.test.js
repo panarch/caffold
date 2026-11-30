@@ -105,5 +105,5 @@ test("reads each diff from where the working tree left the chosen base", async (
     ],
   );
   assert.equal(branchChanges.base.call(owner), "origin/main");
-  assert.equal(branchChanges.diffKind.call(owner), "vs main");
+  assert.equal(branchChanges.diffKind.call(owner), "vs origin/main");
 });

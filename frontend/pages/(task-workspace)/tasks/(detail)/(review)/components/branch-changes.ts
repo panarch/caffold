@@ -13,10 +13,9 @@ import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#components/git-compare-tree.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import {
-  type CaffoldGitCompareTree,
-  compareRefLabel,
-  type SelectCompareBaseDetail,
+import type {
+  CaffoldGitCompareTree,
+  SelectCompareBaseDetail,
 } from "#components/git-compare-tree.js";
 import { ChangesReading } from "../changes-reading.js";
 import type { ChangesRead } from "../layout.js";
@@ -218,7 +217,7 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
   }
 
   diffKind() {
-    return `vs ${compareRefLabel(this.baseRef)}`;
+    return `vs ${this.baseRef}`;
   }
 
   setSelectedPath(path: string | null | undefined) {

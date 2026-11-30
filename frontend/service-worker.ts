@@ -560,6 +560,8 @@ const APP_SHELL_ASSETS = [
   "/assets/components/pagination/components/button.js",
   "/assets/components/segmented-control.css.js",
   "/assets/components/segmented-control.js",
+  "/assets/components/select.css.js",
+  "/assets/components/select.js",
   "/assets/components/terminal-view.css.js",
   "/assets/components/terminal-view.js",
   "/assets/components/terminal-view/touch-gesture.js",

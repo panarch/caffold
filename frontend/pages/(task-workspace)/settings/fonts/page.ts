@@ -26,6 +26,7 @@ import {
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import "#components/select.js";
 import {
   type FontRole,
   FontSettingsLifecycle,
@@ -302,7 +303,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                         <span id=${`${id}-description`}>${choice.description}</span>
                       </span>
                       <span class="settings-fonts-choice-control">
-                        <span class="settings-fonts-select">
+                        <caffold-select class="settings-fonts-select">
                           <select
                             ${drawn(this.selects.of(choice.setting))}
                             ${this.hints.select({
@@ -339,8 +340,8 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                                 : nothing
                             }
                           </select>
-                          ${inlineIcon("ChevronDown", "", "settings-fonts-select-icon")}
-                        </span>
+                          
+                        </caffold-select>
                         <span class="settings-fonts-reset-slot">
                           <button
                             ${this.hints.button({

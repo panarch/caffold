@@ -510,6 +510,19 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".conversation-fork-target dd")).toHaveText(rootPath);
   let threadIdInput = dialog.locator("#conversation-fork-thread-id");
+  // The Agent field draws as the form's other fields do: as tall as the ID
+  // field, with its chevron over its end.
+  expect(await dialog.getByLabel("Agent").evaluate((select) => {
+    const input = select.getRootNode().querySelector("#conversation-fork-thread-id");
+    const box = select.getBoundingClientRect();
+    const chevron = select.parentElement.shadowRoot.querySelector(".select-chevron").getBoundingClientRect();
+    return {
+      appearance: getComputedStyle(select).appearance,
+      sameHeight: Math.abs(box.height - input.getBoundingClientRect().height) <= 0.5,
+      chevronAtEnd: chevron.left > box.left + box.width / 2 && chevron.right < box.right,
+      chevronCentered: Math.abs(box.top + box.height / 2 - (chevron.top + chevron.height / 2)) <= 1,
+    };
+  })).toEqual({ appearance: "none", sameHeight: true, chevronAtEnd: true, chevronCentered: true });
   await dialog.getByLabel("Agent").selectOption(provider);
   await threadIdInput.focus();
   await expect(threadIdInput).toBeFocused();

@@ -2720,6 +2720,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/terminal-view/word-range.js"
         )))),
+        "components/select.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/select.css.js"
+        )))),
+        "components/select.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/select.js"
+        )))),
         "components/segmented-control.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/components/segmented-control.css.js"
@@ -2980,6 +2988,7 @@ mod tests {
             "components/pdf-viewer.css",
             "components/pptx-viewer.css",
             "components/segmented-control.css",
+            "components/select.css",
             "components/split-view.css",
             "components/terminal-view.css",
             "components/xlsx-viewer.css",
@@ -3885,6 +3894,7 @@ mod tests {
                 "components/segmented-control.js",
                 b"caffold-segmented-control".as_slice(),
             ),
+            ("components/select.js", b"caffold-select".as_slice()),
             (
                 "components/file-viewer/preview-files.js",
                 b"PreviewFiles".as_slice(),

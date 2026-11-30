@@ -13,6 +13,7 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import "#components/select.js";
 
 import styles from "./github-issue.css.js";
 
@@ -61,20 +62,22 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
     return html`
       <label class="github-issue-task-source-base">
         <span>Base branch</span>
-        <select
-          ${drawn(this.baseRefSelect)}
-          ${this.hints.select({
-            id: "base-ref",
-            label: "Choose Base branch",
-            action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
-            when: Boolean(this.baseRef),
-          })}
-          name="baseRef"
-          aria-describedby="github-issue-task-source-base-help"
-          aria-busy=${this.refsLoading ? "true" : "false"}
-          ?disabled=${this.refsLoading || this.locked || !this.refs.length}
-          @change=${this.chooseBaseRef}
-        >${options}</select>
+        <caffold-select>
+          <select
+            ${drawn(this.baseRefSelect)}
+            ${this.hints.select({
+              id: "base-ref",
+              label: "Choose Base branch",
+              action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
+              when: Boolean(this.baseRef),
+            })}
+            name="baseRef"
+            aria-describedby="github-issue-task-source-base-help"
+            aria-busy=${this.refsLoading ? "true" : "false"}
+            ?disabled=${this.refsLoading || this.locked || !this.refs.length}
+            @change=${this.chooseBaseRef}
+          >${options}</select>
+        </caffold-select>
       </label>
       <p
         id="github-issue-task-source-base-help"

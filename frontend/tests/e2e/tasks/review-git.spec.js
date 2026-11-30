@@ -91,12 +91,12 @@ test("names what each scope's diff compares with", { tag: "@server-steady" }, as
   await expect(comparedWith).toHaveText("vs HEAD");
   await page.keyboard.press("Escape");
 
-  // origin/main is named as the Branch list names it.
+  // origin/main is named in full, as the comparison base list names it.
   await selectTaskReviewScope(tasksPage, "branch");
   await expect(viewer.locator("caffold-diff-viewer")).toContainText("new branch behavior");
-  await expect(subtitle).toHaveText("Modified · vs main");
+  await expect(subtitle).toHaveText("Modified · vs origin/main");
   await viewer.locator(".viewer-info-button").click();
-  await expect(comparedWith).toHaveText("vs main");
+  await expect(comparedWith).toHaveText("vs origin/main");
 });
 
 test("normalizes and compacts shared file-tree statuses", { tag: "@all-viewports" }, async ({
@@ -402,7 +402,7 @@ test("keeps selectedPath while scope, navigator, and viewer switch independently
   ).toEqual(["Branch"]);
 
   const compareTree = taskReview.locator("caffold-git-compare-tree");
-  await expect(compareTree.locator(".compare-base-label")).toHaveText("vs main");
+  await expect(compareTree.locator(".compare-base-label")).toHaveText("vs origin/main");
   await expect(compareTree.locator(".compare-base")).toHaveAttribute(
     "title",
     "Compare with origin/main",
@@ -733,7 +733,7 @@ test("hands the Branch comparison base Hint to its retained native select", { ta
   );
   await expect(baseSelect).toHaveValue("origin/release");
   await expect(compareTree.locator(".compare-base-label")).toHaveText(
-    "vs release",
+    "vs origin/release",
   );
   await expect(
     compareTree.locator('button[data-file-tree-path="src/release.rs"]'),
@@ -1426,7 +1426,7 @@ test("keeps compact review controls and available panes inside the workspace", {
     const title = header.querySelector("h2");
     const base = header.querySelector(".compare-base");
     const label = header.querySelector(".compare-base-label");
-    const chevron = header.querySelector(".compare-base-chevron");
+    const chevron = header.querySelector(".compare-base-icon");
     const select = header.querySelector("select[data-compare-base-ref]");
     const baseStyle = getComputedStyle(base);
     return {
