@@ -874,6 +874,9 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   const active = readFrontend(
     "pages/(task-workspace)/tasks/components/active-task-list.ts",
   );
+  const reorder = readFrontend(
+    "pages/(task-workspace)/tasks/components/active-task-list/reorder.ts",
+  );
   const activeStyles = readFrontend(
     "pages/(task-workspace)/tasks/components/active-task-list.css",
   );
@@ -925,9 +928,10 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.match(navigator, /activeList\.setReorderMode\(mode, \{/);
   assert.match(tasksPage, /exitReorderMode\(\{ restoreFocus: false \}\)/);
 
-  assert.match(active, /reorderTask\(threadId, beforeThreadId\)/);
-  assert.match(active, /reorderSection\(sectionId, beforeSectionId\)/);
-  assert.match(active, /this\.pendingMove/);
+  assert.match(active, /from "\.\/active-task-list\/reorder\.js"/);
+  assert.doesNotMatch(active, /\breorderTask\b|\breorderSection\b/);
+  assert.match(reorder, /\breorderTask\(/);
+  assert.match(reorder, /\breorderSection\(/);
   assert.match(
     active,
     /class="sr-only task-reorder-announcement"\s+aria-live="polite"/,

@@ -14,8 +14,6 @@ import {
   type ActiveTaskSection,
   type ActiveTaskTopPlacement,
   getTasks,
-  reorderSection,
-  reorderTask,
 } from "#app/api.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -54,6 +52,7 @@ import {
   transitionListRead,
 } from "./active-task-list/list-read.js";
 import { moveListItemBefore } from "./active-task-list/move-list-item.js";
+import { type ListMove, TaskListReorder } from "./active-task-list/reorder.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import actionIcon from "#tasks/component-styles/action-icon.css.js";
@@ -161,22 +160,6 @@ interface TopPlacement {
   beforeThreadId: string | null;
 }
 
-// A move being saved. Until the server confirms it, a reload lays it over
-// what the server answers.
-type PendingMove =
-  | {
-      kind: "task";
-      optimistic: boolean;
-      threadId: string;
-      beforeThreadId: string | null;
-    }
-  | {
-      kind: "section";
-      optimistic: boolean;
-      sectionId: string;
-      beforeSectionId: string | null;
-    };
-
 interface TaskDrag {
   threadId: string;
   sectionId: string;
@@ -238,7 +221,22 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   private taskOperations = taskStoreOperationsPresentation(null);
   private reorderMode: ReorderMode = "none";
   private revealTasks = false;
-  private pendingMove: PendingMove | null = null;
+  private readonly reorder = new TaskListReorder<HeldSection>({
+    sections: () => this.sections,
+    setSections: (sections) => {
+      this.sections = sections;
+    },
+    taskGroups: () => this.taskGroups(),
+    refresh: () => this.loadTasks({ force: true, requireFresh: true }),
+    showOrder: (mode, failedTitle) => {
+      this.reorderError =
+        mode === this.reorderMode && failedTitle !== null
+          ? { subjectTitle: failedTitle }
+          : null;
+      this.draw();
+    },
+    finished: (move, groupId, saved) => this.finishMove(move, groupId, saved),
+  });
   private reorderError: { subjectTitle: string } | null = null;
   private dragState: TaskDrag | null = null;
   private sectionDragState: SectionDrag | null = null;
@@ -801,7 +799,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       taskOperations: this.taskOperations,
       reorderMode: this.reorderMode,
       revealTasks: this.revealTasks,
-      pending: Boolean(this.pendingMove),
+      pending: this.reorder.pending,
     };
   }
 
@@ -868,7 +866,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       }
       return;
     }
-    if (this.reorderMode !== "sections" || this.pendingMove) {
+    if (this.reorderMode !== "sections" || this.reorder.pending) {
       return;
     }
     if (intent.type === "move") {
@@ -905,7 +903,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       }
       return;
     }
-    if (this.reorderMode !== "tasks" || this.pendingMove) {
+    if (this.reorderMode !== "tasks" || this.reorder.pending) {
       return;
     }
     if (intent.type === "move") {
@@ -939,7 +937,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       direction === "up"
         ? this.sections[context.index - 1].id
         : (this.sections[context.index + 2]?.id ?? null);
-    void this.requestSectionMove(sectionId, beforeSectionId);
+    void this.reorder.moveSection(sectionId, beforeSectionId);
   }
 
   private startSectionDrag(sectionId: string) {
@@ -989,7 +987,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.sectionDragState = null;
     this.clearSectionDragTarget();
     if (drag && drag.beforeSectionId !== drag.originalBeforeSectionId) {
-      void this.requestSectionMove(drag.sectionId, drag.beforeSectionId);
+      void this.reorder.moveSection(drag.sectionId, drag.beforeSectionId);
     }
   }
 
@@ -1027,7 +1025,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       direction === "up"
         ? taskThreadId(section.tasks[index - 1])
         : taskThreadId(section.tasks[index + 2]) || null;
-    void this.requestMove(threadId, beforeThreadId);
+    void this.reorder.moveTask(threadId, beforeThreadId);
   }
 
   private startDrag(threadId: string) {
@@ -1072,7 +1070,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.dragState = null;
     this.sectionComponentFor(drag.sectionId)?.clearTaskDropTarget();
     if (drag.beforeThreadId !== drag.originalBeforeThreadId) {
-      void this.requestMove(drag.threadId, drag.beforeThreadId);
+      void this.reorder.moveTask(drag.threadId, drag.beforeThreadId);
     }
   }
 
@@ -1099,187 +1097,19 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
   }
 
-  // The move shows at once and is saved; a refused move puts the saved order
-  // back and says so.
-  private async requestMove(threadId: string, beforeThreadId: string | null) {
-    if (this.reorderMode !== "tasks" || this.pendingMove) {
-      return false;
-    }
-    const original = this.sectionContext(threadId);
-    if (!original) {
-      return false;
-    }
-    const originalOrder = original.section.tasks.map(taskThreadId);
-    if (!this.applyMoveToState(threadId, beforeThreadId)) {
-      return false;
-    }
-    const move: PendingMove = {
-      kind: "task",
-      optimistic: true,
-      threadId,
-      beforeThreadId,
-    };
-    this.pendingMove = move;
-    this.reorderError = null;
+  private finishMove(move: ListMove, groupId: string, saved: boolean) {
     this.draw();
-    try {
-      await reorderTask(threadId, beforeThreadId);
-      move.optimistic = false;
-      await this.loadTasks({ force: true, requireFresh: true });
-      if (this.reorderMode === "tasks") {
-        this.announceMoveResult(threadId);
-      }
-      return true;
-    } catch {
-      move.optimistic = false;
-      const positions = new Map(originalOrder.map((id, index) => [id, index]));
-      const section = this.taskGroups().find(
-        (candidate) => candidate.id === original.section.id,
-      );
-      if (section) {
-        section.tasks = [...section.tasks].sort(
-          (left, right) =>
-            (positions.get(taskThreadId(left)) ?? Number.MAX_SAFE_INTEGER) -
-            (positions.get(taskThreadId(right)) ?? Number.MAX_SAFE_INTEGER),
-        );
-      }
-      this.reorderError =
-        this.reorderMode === "tasks"
-          ? { subjectTitle: original.task.title }
-          : null;
-      this.draw();
-      await this.loadTasks({ force: true, requireFresh: true });
-      return false;
-    } finally {
-      if (this.pendingMove === move) {
-        this.pendingMove = null;
-      }
-      this.draw();
-      if (this.reorderMode === "tasks") {
-        queueMicrotask(() =>
-          this.sectionComponentFor(original.section.id)?.focusTaskHandle(
-            threadId,
-          ),
-        );
-      }
+    if (this.reorderMode !== move.mode) return;
+    if (saved) {
+      if (move.mode === "tasks") this.announceMoveResult(move.id);
+      else this.announceSectionMoveResult(move.id);
     }
-  }
-
-  private async requestSectionMove(
-    sectionId: string,
-    beforeSectionId: string | null,
-  ) {
-    if (this.reorderMode !== "sections" || this.pendingMove) {
-      return false;
-    }
-    const original = this.sectionContextById(sectionId);
-    if (!original) {
-      return false;
-    }
-    const originalOrder = this.sections.map((section) => section.id);
-    if (!this.applySectionMoveToState(sectionId, beforeSectionId)) {
-      return false;
-    }
-    const move: PendingMove = {
-      kind: "section",
-      optimistic: true,
-      sectionId,
-      beforeSectionId,
-    };
-    this.pendingMove = move;
-    this.reorderError = null;
-    this.draw();
-    try {
-      await reorderSection(sectionId, beforeSectionId);
-      move.optimistic = false;
-      await this.loadTasks({ force: true, requireFresh: true });
-      if (this.reorderMode === "sections") {
-        this.announceSectionMoveResult(sectionId);
-      }
-      return true;
-    } catch {
-      move.optimistic = false;
-      const positions = new Map(originalOrder.map((id, index) => [id, index]));
-      this.sections = [...this.sections].sort(
-        (left, right) =>
-          (positions.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-          (positions.get(right.id) ?? Number.MAX_SAFE_INTEGER),
-      );
-      this.reorderError =
-        this.reorderMode === "sections"
-          ? { subjectTitle: sectionLabel(original.section.name) }
-          : null;
-      this.draw();
-      await this.loadTasks({ force: true, requireFresh: true });
-      return false;
-    } finally {
-      if (this.pendingMove === move) {
-        this.pendingMove = null;
-      }
-      this.draw();
-      if (this.reorderMode === "sections") {
-        queueMicrotask(() =>
-          this.sectionComponentFor(sectionId)?.focusHandle(),
-        );
-      }
-    }
-  }
-
-  private applySectionMoveToState(
-    sectionId: string,
-    beforeSectionId: string | null,
-  ) {
-    const context = this.sectionContextById(sectionId);
-    if (!context) {
-      return false;
-    }
-    const sections = [...this.sections];
-    const [section] = sections.splice(context.index, 1);
-    const destination = beforeSectionId
-      ? sections.findIndex((candidate) => candidate.id === beforeSectionId)
-      : sections.length;
-    if (destination < 0) {
-      return false;
-    }
-    sections.splice(destination, 0, section);
-    if (
-      sameOrder(
-        sections.map(({ id }) => id),
-        this.sections.map(({ id }) => id),
-      )
-    ) {
-      return false;
-    }
-    this.sections = sections;
-    return true;
-  }
-
-  private applyMoveToState(threadId: string, beforeThreadId: string | null) {
-    const context = this.sectionContext(threadId);
-    if (!context) {
-      return false;
-    }
-    const tasks = [...context.section.tasks];
-    const [task] = tasks.splice(context.index, 1);
-    const destination = beforeThreadId
-      ? tasks.findIndex(
-          (candidate) => taskThreadId(candidate) === beforeThreadId,
-        )
-      : tasks.length;
-    if (destination < 0) {
-      return false;
-    }
-    tasks.splice(destination, 0, task);
-    if (
-      sameOrder(
-        tasks.map(taskThreadId),
-        context.section.tasks.map(taskThreadId),
-      )
-    ) {
-      return false;
-    }
-    context.section.tasks = tasks;
-    return true;
+    queueMicrotask(() => {
+      if (this.reorderMode !== move.mode) return;
+      const section = this.sectionComponentFor(groupId);
+      if (move.mode === "tasks") section?.focusTaskHandle(move.id);
+      else section?.focusHandle();
+    });
   }
 
   private sectionContextById(sectionId: string) {
@@ -1447,14 +1277,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.unsectioned = listed(response.unsectioned).map((task) =>
       withRuntime(task, runtimeByThread.get(taskThreadId(task))),
     );
-    const move = this.pendingMove;
-    if (move?.optimistic) {
-      if (move.kind === "section") {
-        this.applySectionMoveToState(move.sectionId, move.beforeSectionId);
-      } else {
-        this.applyMoveToState(move.threadId, move.beforeThreadId);
-      }
-    }
+    this.reorder.reapply();
     this.taskListLoaded = true;
     for (const { task, placement } of this.pendingTopPlacements.values()) {
       this.applyCanonicalTopPlacement(task, placement);
@@ -2011,10 +1834,6 @@ function topPlacement(
     beforeSectionId: placement.beforeSectionId || null,
     beforeThreadId: placement.beforeThreadId || null,
   };
-}
-
-function sameOrder(left: string[], right: string[]) {
-  return left.join("\u0000") === right.join("\u0000");
 }
 
 declare global {

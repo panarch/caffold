@@ -1394,24 +1394,27 @@ test("moves pinned Tasks among themselves and keeps them above every Section", {
   });
 });
 
-test("reconciles an optimistic move to a newer canonical order", { tag: "@server-steady" }, async ({
+test("reconciles an optimistic move to a newer canonical order", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  let order = [
-    task("thread-a", "Alpha"),
-    task("thread-b", "Bravo"),
-    task("thread-c", "Charlie"),
-  ];
+  const a = task("thread-a", "Alpha");
+  const b = task("thread-b", "Bravo");
+  const c = task("thread-c", "Charlie");
+  let order = [a, b, c];
+  const saving = Promise.withResolvers();
+  const releaseSave = Promise.withResolvers();
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(projection(order)),
     })
   );
-  await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, (route) => {
+  await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, async (route) => {
     const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    order = [order[0], order[2], order[1]];
+    saving.resolve();
+    await releaseSave.promise;
+    order = [a, c, b];
     return route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ threadId, ...body, changed: true }),
@@ -1422,11 +1425,51 @@ test("reconciles an optimistic move to a newer canonical order", { tag: "@server
   await enterReorderMode(page);
   await page.getByRole("button", { name: /Reorder Bravo\./ }).press("ArrowUp");
 
+  await saving.promise;
+  order = [c, a, b];
+  await expect.poll(() => page.evaluate(() => Boolean(window.__taskListSource))).toBe(true);
+  await page.evaluate(() => window.__taskListSource.emit("task-list-refresh", {}));
+  await expect.poll(() => threadOrder(page)).toEqual(["thread-c", "thread-b", "thread-a"]);
+
+  releaseSave.resolve();
   await expect.poll(() => threadOrder(page)).toEqual([
     "thread-a",
     "thread-c",
     "thread-b",
   ]);
+});
+
+test("holds both reorder modes through the fresh read and leaves focus in the chosen mode", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const state = await installSectionReorderFixture(page);
+  const reading = Promise.withResolvers();
+  const releaseRead = Promise.withResolvers();
+  await page.route(/\/api\/tasks(?:\?|$)/, async (route) => {
+    if (state.moves.length === 0) return route.fallback();
+    reading.resolve();
+    await releaseRead.promise;
+    return route.fulfill({ json: { sections: state.sections, unsectioned: state.recovery } });
+  });
+
+  await page.goto("/");
+  await enterReorderMode(page, "Sections");
+  const section = page.getByRole("button", { name: "Reorder two", exact: true });
+  await section.press("ArrowUp");
+  await reading.promise;
+  await expect(section).toBeDisabled();
+
+  const navigator = page.locator("caffold-task-navigator");
+  await navigator.getByRole("button", { name: "Finish reordering Sections" }).click();
+  await enterReorderMode(page);
+  const taskHandle = page.getByRole("button", { name: /Reorder One\./ });
+  await expect(taskHandle).toBeDisabled();
+  const switcher = navigator.locator('[data-task-action="open-task-switcher"]');
+  await switcher.focus();
+  await expect(switcher).toBeFocused();
+
+  releaseRead.resolve();
+  await expect(taskHandle).toBeEnabled();
+  await expect(switcher).toBeFocused();
+  await expect(navigator.locator(".task-reorder-announcement")).toBeEmpty();
 });
 
 test("keeps reordering functional without state-preserving DOM moves", { tag: "@server-steady" }, async ({
