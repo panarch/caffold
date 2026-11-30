@@ -3,6 +3,7 @@ import test, { after } from "node:test";
 import { TerminalNavigation } from "./layout/terminal-navigation.js";
 
 import {
+  elementStandIn,
   installCustomElementUnitRegistry,
 } from "../../../../tests/support/custom-element-unit.js";
 
@@ -48,7 +49,7 @@ test("merges the header with only the active direct-child surface", () => {
       };
     },
   };
-  const owner = {
+  const owner = elementStandIn(detailLayout, {
     subjectKind: "task",
     hidden: false,
     performUpdate() {},
@@ -81,11 +82,9 @@ test("merges the header with only the active direct-child surface", () => {
         },
       } },
     floatingConversation: { value: null },
-    floatingConversationActionHints: detailLayout.floatingConversationActionHints,
-    openFloatingConversation: detailLayout.openFloatingConversation,
-  };
+  });
 
-  assert.deepEqual(detailLayout.actionHintScope.call(owner), {
+  assert.deepEqual(owner.actionHintScope(), {
     blocked: false,
     targets: [viewTarget, taskTarget],
     mutationRoots: [viewRoot, taskRoot],
@@ -95,7 +94,7 @@ test("merges the header with only the active direct-child surface", () => {
   assert.equal(sectionScopeCalls, 0);
 
   task.loading = true;
-  assert.deepEqual(detailLayout.actionHintScope.call(owner), {
+  assert.deepEqual(owner.actionHintScope(), {
     blocked: true,
     targets: [viewTarget, taskTarget],
     mutationRoots: [viewRoot, taskRoot],
@@ -104,7 +103,7 @@ test("merges the header with only the active direct-child surface", () => {
   assert.equal(taskScopeCalls, 2);
 
   surface = "review";
-  assert.deepEqual(detailLayout.actionHintScope.call(owner), {
+  assert.deepEqual(owner.actionHintScope(), {
     blocked: false,
     targets: [viewTarget, reviewTarget],
     mutationRoots: [viewRoot],
@@ -114,7 +113,7 @@ test("merges the header with only the active direct-child surface", () => {
 
   owner.subjectKind = "section";
   surface = "new";
-  assert.deepEqual(detailLayout.actionHintScope.call(owner), {
+  assert.deepEqual(owner.actionHintScope(), {
     blocked: false,
     targets: [viewTarget, sectionTarget],
     mutationRoots: [viewRoot, sectionRoot],
@@ -124,7 +123,7 @@ test("merges the header with only the active direct-child surface", () => {
   assert.equal(sectionScopeCalls, 1);
 
   section.hidden = true;
-  assert.deepEqual(detailLayout.actionHintScope.call(owner), {
+  assert.deepEqual(owner.actionHintScope(), {
     blocked: false,
     targets: [viewTarget],
     mutationRoots: [viewRoot],
@@ -134,17 +133,17 @@ test("merges the header with only the active direct-child surface", () => {
 
   surface = "git";
   assert.deepEqual(
-    detailLayout.actionHintScope.call(owner).targets,
+    owner.actionHintScope().targets,
     [viewTarget, gitTarget],
   );
   surface = "github";
   assert.deepEqual(
-    detailLayout.actionHintScope.call(owner).targets,
+    owner.actionHintScope().targets,
     [viewTarget, githubTarget],
   );
   surface = "terminal";
   assert.deepEqual(
-    detailLayout.actionHintScope.call(owner).targets,
+    owner.actionHintScope().targets,
     [viewTarget, terminalTarget],
   );
 });
@@ -159,7 +158,7 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     keyboardNavigationContexts: () => [modalContext],
   };
   let surface = "conversation";
-  const owner = {
+  const owner = elementStandIn(detailLayout, {
     subjectKind: "task",
     hidden: false,
     performUpdate() {},
@@ -171,18 +170,37 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     gitLayout: () => null,
     githubLayout: () => null,
     floatingConversation: { value: null },
-    openFloatingConversation: detailLayout.openFloatingConversation,
-  };
+  });
 
-  assert.equal(detailLayout.scrollSurfaceScope.call(owner), surfaceScope);
-  assert.deepEqual(detailLayout.keyboardNavigationContexts.call(owner), [modalContext]);
+  assert.equal(owner.scrollSurfaceScope(), surfaceScope);
+  assert.deepEqual(owner.keyboardNavigationContexts(), [modalContext]);
   surface = "review";
-  assert.deepEqual(detailLayout.scrollSurfaceScope.call(owner).surfaces, []);
-  assert.deepEqual(detailLayout.keyboardNavigationContexts.call(owner), []);
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
   surface = "conversation";
   task.loading = true;
-  assert.deepEqual(detailLayout.scrollSurfaceScope.call(owner).surfaces, []);
-  assert.deepEqual(detailLayout.keyboardNavigationContexts.call(owner), []);
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
+});
+
+test("keeps the open conversation scrollable while Review attaches and excludes it in the terminal", () => {
+  const conversationScroll = { id: "conversation" };
+  const owner = elementStandIn(detailLayout, {
+    subjectKind: "task",
+    taskRoute: { kind: "tasks", threadId: "thread-a", review: true },
+    taskSnapshot: { task: { threadId: "thread-a" } },
+    reviews: { active: null },
+    taskDetail: { value: {
+      loading: false,
+      scrollSurfaceScope: () => ({ surfaces: [conversationScroll] }),
+    } },
+    floatingConversation: { value: { open: true } },
+  });
+
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [conversationScroll]);
+
+  owner.taskRoute = { kind: "tasks", threadId: "thread-a", terminal: true };
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 });
 
 test("deactivation closes the shared header and active surfaces", () => {
@@ -210,30 +228,39 @@ test("deactivation closes the shared header and active surfaces", () => {
   assert.equal(owner.domainActivationPromise, null);
 });
 
-test("delegates Scroll to each exact active Detail domain", () => {
-  const surfaces = Object.fromEntries(
-    ["review", "git", "github"].map((name) => [name, { id: name }]),
-  );
-  let surface = "review";
-  const owner = {
+test("delegates Scroll to the presented layout across Task and Section routes", () => {
+  const owner = elementStandIn(detailLayout, {
     subjectKind: "task",
     hidden: false,
-    subjectIdentity: () => ({ kind: "task", id: "thread-a" }),
-    presentedSurface: () => surface,
-    performUpdate() {},
-    taskDetail: { value: null },
-    reviews: { active: { scrollSurfaceScope: () => ({ surfaces: [surfaces.review] }) } },
-    gitLayout: () => ({ scrollSurfaceScope: () => ({ surfaces: [surfaces.git] }) }),
-    githubLayout: () => ({ scrollSurfaceScope: () => ({ surfaces: [surfaces.github] }) }),
+    taskRoute: { kind: "tasks", threadId: "thread-a", review: true },
+    taskDetail: { value: { loading: true } },
+    reviews: { active: {
+      scrollSurfaceScope: () => ({ surfaces: [{ id: "review-tree" }] }),
+    } },
+    gitLayout: () => ({
+      scrollSurfaceScope: () => ({ surfaces: [{ id: "compare-tree" }] }),
+    }),
+    githubLayout: () => ({
+      scrollSurfaceScope: () => ({ surfaces: [{ id: "pull-list" }] }),
+    }),
     floatingConversation: { value: null },
-    openFloatingConversation: detailLayout.openFloatingConversation,
-  };
-  for (const domain of ["review", "git", "github"]) {
-    surface = domain;
-    assert.deepEqual(detailLayout.scrollSurfaceScope.call(owner).surfaces, [surfaces[domain]]);
-  }
+  });
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
+
+  owner.taskSnapshot = { task: { threadId: "thread-a" } };
+  owner.taskDetail.value.loading = false;
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "review-tree" }]);
+
+  owner.taskRoute = { kind: "compare", threadId: "thread-a" };
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "compare-tree" }]);
+
+  owner.subjectKind = "section";
+  owner.section = { id: "section-a" };
+  owner.sectionRoute = { sectionSurface: "github", sectionTool: "pulls" };
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "pull-list" }]);
+
   owner.hidden = true;
-  assert.deepEqual(detailLayout.scrollSurfaceScope.call(owner).surfaces, []);
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 });
 
 test("shows the conversation floating only over a Task's screens that show a file", () => {
@@ -287,7 +314,7 @@ test("merges the floating conversation beside a file, and its conversation only 
     scrollSurfaceScope: () => ({ surfaces: [conversationScroll] }),
     keyboardNavigationContexts: () => [modalContext],
   };
-  const owner = {
+  const owner = elementStandIn(detailLayout, {
     subjectKind: "task",
     hidden: false,
     performUpdate() {},
@@ -304,34 +331,32 @@ test("merges the floating conversation beside a file, and its conversation only 
       keyboardNavigationContexts: () => [],
     } },
     floatingConversation: { value: floating },
-    floatingConversationActionHints: detailLayout.floatingConversationActionHints,
-    openFloatingConversation: detailLayout.openFloatingConversation,
-  };
+  });
 
-  assert.deepEqual(detailLayout.actionHintScope.call(owner).targets, [
+  assert.deepEqual(owner.actionHintScope().targets, [
     viewTarget,
     reviewTarget,
     buttonTarget,
   ]);
-  assert.deepEqual(detailLayout.scrollSurfaceScope.call(owner).surfaces, [reviewScroll]);
-  assert.deepEqual(detailLayout.keyboardNavigationContexts.call(owner), []);
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [reviewScroll]);
+  assert.deepEqual(owner.keyboardNavigationContexts(), []);
 
   floating.open = true;
-  assert.deepEqual(detailLayout.actionHintScope.call(owner).targets, [
+  assert.deepEqual(owner.actionHintScope().targets, [
     viewTarget,
     reviewTarget,
     buttonTarget,
     conversationTarget,
   ]);
-  assert.deepEqual(detailLayout.scrollSurfaceScope.call(owner).surfaces, [
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [
     reviewScroll,
     conversationScroll,
   ]);
-  assert.deepEqual(detailLayout.keyboardNavigationContexts.call(owner), [modalContext]);
+  assert.deepEqual(owner.keyboardNavigationContexts(), [modalContext]);
 
   // A conversation still loading in the card offers nothing yet.
   task.loading = true;
-  assert.deepEqual(detailLayout.actionHintScope.call(owner).targets, [
+  assert.deepEqual(owner.actionHintScope().targets, [
     viewTarget,
     reviewTarget,
     buttonTarget,

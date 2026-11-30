@@ -1184,19 +1184,16 @@ test("keeps the loaded Git route stable across unrelated Task stream updates", {
   expect(counts.log).toBe(1);
 });
 
-test("folds the Compare and Commit trees into the drawer strip while a file is open", { tag: "@foldable" }, async ({
+test("folds the Compare tree when the open file is selected from the drawer", { tag: "@foldable" }, async ({
   page,
 }) => {
-  await installTaskGitFixture(page, [taskRecord()]);
+  const counts = await installTaskGitFixture(page, [taskRecord()]);
   const compareUrl =
     `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
   const toggle = page.locator("caffold-task-workspace .task-workspace-side-pane-toggle");
   const compare = page.locator("caffold-git-compare-browser");
   const compareTree = compare.locator("caffold-git-compare-tree");
   const compareStrip = compare.locator("caffold-split-view .split-view-strip");
-  const commit = page.locator("caffold-git-log-commit-page");
-  const commitTree = commit.locator("caffold-commit-changes-tree");
-  const commitStrip = commit.locator("caffold-split-view .split-view-strip");
 
   await page.goto(compareUrl);
   await expect(compareTree).toBeVisible();
@@ -1215,11 +1212,22 @@ test("folds the Compare and Commit trees into the drawer strip while a file is o
   await compareStrip.click();
   await expect(compareTree).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  // The fixture answers only example.rs, so the choice is that file again.
+  // Choosing the open file folds the drawer even when the route stays put.
   await compare.locator('button[data-file-tree-path="src/example.rs"]').click();
   await expect(compareTree).toBeHidden();
   await expect(compare.locator("caffold-diff-viewer")).toContainText("new compare");
+  await expect(compareStrip).toBeFocused();
+  expect(counts.compareDiff).toBe(1);
+});
 
+test("folds the Commit tree when the shade or the open file is selected", { tag: "@foldable" }, async ({
+  page,
+}) => {
+  await installTaskGitFixture(page, [taskRecord()]);
+  const toggle = page.locator("caffold-task-workspace .task-workspace-side-pane-toggle");
+  const commit = page.locator("caffold-git-log-commit-page");
+  const commitTree = commit.locator("caffold-commit-changes-tree");
+  const commitStrip = commit.locator("caffold-split-view .split-view-strip");
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
   await expect(commit.locator("caffold-diff-viewer")).toContainText("new commit");
   await expect(commitTree).toBeHidden();
@@ -1230,6 +1238,13 @@ test("folds the Compare and Commit trees into the drawer strip while a file is o
   const dimBox = await dim.boundingBox();
   await dim.click({ position: { x: dimBox.width - 24, y: dimBox.height / 2 } });
   await expect(commitTree).toBeHidden();
+
+  await commitStrip.click();
+  await expect(commitTree).toBeVisible();
+  await commitTree.locator('button[data-file-tree-path="src/example.rs"]').click();
+  await expect(commitTree).toBeHidden();
+  await expect(commit.locator("caffold-diff-viewer")).toContainText("new commit");
+  await expect(commitStrip).toBeFocused();
 });
 
 test("ends a compared file and a commit's file with the files around them", { tag: "@server-steady" }, async ({

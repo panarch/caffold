@@ -2462,6 +2462,13 @@ test("folds the PR file tree into the drawer strip while a diff is open", { tag:
   await page.keyboard.press("Escape");
   await expect(tree).toBeHidden();
   await expect(strip).toBeFocused();
+
+  await strip.click();
+  await expect(tree).toBeVisible();
+  await tree.locator(`button[data-file-tree-path="${PULL_FILE_PATH}"]`).click();
+  await expect(tree).toBeHidden();
+  await expect(files.locator("caffold-diff-viewer")).toContainText("new Task-owned review");
+  await expect(strip).toBeFocused();
 });
 
 test("collapses the PR file tree from the corner toggle only while a diff is open", { tag: "@desktop" }, async ({

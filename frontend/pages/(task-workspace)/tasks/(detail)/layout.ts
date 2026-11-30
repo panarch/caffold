@@ -451,16 +451,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         setCollapsed: () => {},
       };
     }
-    if (surface === "review") {
-      return this.reviews.active?.sidePane() ?? null;
-    }
-    if (surface === "git") {
-      return this.gitLayout()?.sidePane() ?? null;
-    }
-    if (surface === "github") {
-      return this.githubLayout()?.sidePane() ?? null;
-    }
-    return null;
+    return this.fileSurfaceLayout(surface)?.sidePane() ?? null;
   }
 
   // Where Escape takes focus from a field being edited in Detail. The open
@@ -491,17 +482,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
       if (sectionDetail && !sectionDetail.hidden) {
         activeChildScope = sectionDetail.actionHintScope();
       }
-    } else if (surface === "review") {
-      activeChildScope = this.reviews.active?.actionHintScope();
-    } else if (surface === "git") {
-      activeChildScope = this.gitLayout()?.actionHintScope();
-    } else if (surface === "github") {
-      activeChildScope = this.githubLayout()?.actionHintScope();
     } else if (surface === "terminal") {
       activeChildScope = this.terminalPage.value?.actionHintScope({
         scopeId: `detail:${identityKey}`,
         clipRoots: [this],
       });
+    } else {
+      activeChildScope = this.fileSurfaceLayout(surface)?.actionHintScope();
     }
     return mergeActionHintScopes(
       { blocked, targets: [], mutationRoots: [], scrollRoots: [] },
@@ -534,12 +521,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
         sectionDetail && !sectionDetail.hidden
           ? sectionDetail.keyboardNavigationContexts()
           : [];
-    } else if (surface === "review") {
-      activeChild = this.reviews.active?.keyboardNavigationContexts() ?? [];
-    } else if (surface === "git") {
-      activeChild = this.gitLayout()?.keyboardNavigationContexts() ?? [];
-    } else if (surface === "github") {
-      activeChild = this.githubLayout()?.keyboardNavigationContexts() ?? [];
+    } else {
+      activeChild =
+        this.fileSurfaceLayout(surface)?.keyboardNavigationContexts() ?? [];
     }
     return mergeKeyboardNavigationContexts(
       this.header.value?.keyboardNavigationContexts({ scopeId }) ?? [],
@@ -565,26 +549,26 @@ export class CaffoldDetailLayout extends CaffoldElement {
         ? sectionDetail.scrollSurfaceScope()
         : emptyScrollSurfaceScope();
     }
-    const conversation = this.openFloatingConversation()?.scrollSurfaceScope();
-    if (surface === "review") {
-      return mergeScrollSurfaceScopes(
-        this.reviews.active?.scrollSurfaceScope(),
-        conversation,
-      );
+    if (surface === "terminal") {
+      return emptyScrollSurfaceScope();
     }
-    if (surface === "git") {
-      return mergeScrollSurfaceScopes(
-        this.gitLayout()?.scrollSurfaceScope(),
-        conversation,
-      );
+    return mergeScrollSurfaceScopes(
+      this.fileSurfaceLayout(surface)?.scrollSurfaceScope(),
+      this.openFloatingConversation()?.scrollSurfaceScope(),
+    );
+  }
+
+  private fileSurfaceLayout(surface: string) {
+    switch (surface) {
+      case "review":
+        return this.reviews.active;
+      case "git":
+        return this.gitLayout();
+      case "github":
+        return this.githubLayout();
+      default:
+        return null;
     }
-    if (surface === "github") {
-      return mergeScrollSurfaceScopes(
-        this.githubLayout()?.scrollSurfaceScope(),
-        conversation,
-      );
-    }
-    return emptyScrollSurfaceScope();
   }
 
   // The floating conversation's controls next to the screen that shows a
