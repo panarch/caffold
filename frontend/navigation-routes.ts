@@ -58,12 +58,16 @@ export type SectionDetailRoute = {
 type RouteInput = { kind?: string } | null | undefined;
 
 // One query parameter a route reads: its name in the address, the route field
-// it fills, how its text is read, and its value when absent.
+// it fills, how its text is read, and its value when absent. `keepsPlace`
+// marks a parameter that only changes how the same screen is shown, such as a
+// page number or Review's viewer, so changing it alone keeps the person where
+// they are.
 interface QueryField {
   name: string;
   key: string;
   type?: "positiveInteger" | "positiveLine" | "boolean";
   defaultValue: string | number | boolean | null;
+  keepsPlace?: true;
 }
 
 type PatternToken =
@@ -103,26 +107,51 @@ interface RouteDefinition extends RouteConfig {
 }
 
 const PAGE_QUERY: QueryField[] = [
-  { name: "page", key: "page", type: "positiveInteger", defaultValue: 1 },
+  {
+    name: "page",
+    key: "page",
+    type: "positiveInteger",
+    defaultValue: 1,
+    keepsPlace: true,
+  },
 ];
 const COMPARE_QUERY: QueryField[] = [
-  { name: "base", key: "baseRef", defaultValue: "" },
-  { name: "head", key: "headRef", defaultValue: "" },
+  { name: "base", key: "baseRef", defaultValue: "", keepsPlace: true },
+  { name: "head", key: "headRef", defaultValue: "", keepsPlace: true },
 ];
-const CWD_QUERY: QueryField[] = [{ name: "cwd", key: "cwd", defaultValue: "" }];
+const CWD_QUERY: QueryField[] = [
+  { name: "cwd", key: "cwd", defaultValue: "", keepsPlace: true },
+];
 const NOTES_QUERY: QueryField[] = [
-  { name: "beside", key: "secondaryNoteId", defaultValue: "" },
+  {
+    name: "beside",
+    key: "secondaryNoteId",
+    defaultValue: "",
+    keepsPlace: true,
+  },
 ];
 const NEW_TASK_QUERY: QueryField[] = [...CWD_QUERY];
+// A find lists its places in the navigator's place, so like the navigator
+// itself it changes how the Review is shown rather than what it shows.
 const TASK_REVIEW_QUERY: QueryField[] = [
-  { name: "scope", key: "reviewScope", defaultValue: "working" },
-  { name: "nav", key: "reviewNavigator", defaultValue: "changes" },
-  { name: "view", key: "reviewViewer", defaultValue: "diff" },
+  {
+    name: "scope",
+    key: "reviewScope",
+    defaultValue: "working",
+    keepsPlace: true,
+  },
+  {
+    name: "nav",
+    key: "reviewNavigator",
+    defaultValue: "changes",
+    keepsPlace: true,
+  },
+  { name: "view", key: "reviewViewer", defaultValue: "diff", keepsPlace: true },
   { name: "file", key: "path", defaultValue: "" },
   { name: "line", key: "line", type: "positiveLine", defaultValue: null },
-  { name: "base", key: "baseRef", defaultValue: "" },
-  { name: "find", key: "reviewFind", defaultValue: "" },
-  { name: "at", key: "reviewFindAt", defaultValue: "" },
+  { name: "base", key: "baseRef", defaultValue: "", keepsPlace: true },
+  { name: "find", key: "reviewFind", defaultValue: "", keepsPlace: true },
+  { name: "at", key: "reviewFindAt", defaultValue: "", keepsPlace: true },
 ];
 const FILE_QUERY: QueryField[] = [
   { name: "file", key: "path", defaultValue: "" },
@@ -141,16 +170,9 @@ const SECTION_DETAIL_QUERY: QueryField[] = [
   { name: "section", key: "sectionId", defaultValue: "" },
   { name: "surface", key: "sectionSurface", defaultValue: "new" },
   { name: "tool", key: "sectionTool", defaultValue: "" },
-  { name: "scope", key: "reviewScope", defaultValue: "working" },
-  { name: "nav", key: "reviewNavigator", defaultValue: "changes" },
-  { name: "view", key: "reviewViewer", defaultValue: "diff" },
-  { name: "file", key: "path", defaultValue: "" },
-  { name: "line", key: "line", type: "positiveLine", defaultValue: null },
-  { name: "base", key: "baseRef", defaultValue: "" },
-  { name: "find", key: "reviewFind", defaultValue: "" },
-  { name: "at", key: "reviewFindAt", defaultValue: "" },
-  { name: "head", key: "headRef", defaultValue: "" },
-  { name: "page", key: "page", type: "positiveInteger", defaultValue: 1 },
+  ...TASK_REVIEW_QUERY,
+  { name: "head", key: "headRef", defaultValue: "", keepsPlace: true },
+  ...PAGE_QUERY,
   { name: "sha", key: "sha", defaultValue: "" },
   {
     name: "number",
@@ -658,42 +680,20 @@ export function parentRoute(route: ParsedRoute | null | undefined) {
   return routeDefinitionFor(route)?.parent?.(route) ?? null;
 }
 
-export const ROUTE_RELATION = {
-  DESCEND: "descend",
-  ASCEND: "ascend",
-  SWAP: "swap",
-  TAB: "tab",
-};
-
-// How one route stands to another, read from the declared parents above. A
-// descent reaches a screen below the current one, an ascent leaves for one it
-// sits under, and a swap moves between screens at the same place. Callers use
-// this instead of each screen declaring whether it is worth a history entry.
-export function routeRelation(
-  from: ParsedRoute | null | undefined,
-  to: ParsedRoute | null | undefined,
+// Whether two routes show the same screen: their addresses match once the
+// parameters that only change how a screen is shown are left out. Callers use
+// this instead of each screen declaring whether a move is worth a history
+// entry.
+export function routeSamePlace(
+  left: ParsedRoute | null | undefined,
+  right: ParsedRoute | null | undefined,
 ) {
-  if (!from || !to) {
-    return null;
-  }
-
-  if (routeTab(from) !== routeTab(to)) {
-    return ROUTE_RELATION.TAB;
-  }
-
-  if (routeAscentSteps(to, from) !== null) {
-    return ROUTE_RELATION.DESCEND;
-  }
-
-  if (routeAscentSteps(from, to) !== null) {
-    return ROUTE_RELATION.ASCEND;
-  }
-
-  return ROUTE_RELATION.SWAP;
+  return Boolean(left && right) && placeUrl(left) === placeUrl(right);
 }
 
-// How many parents separate a route from one it sits under, or null when the
-// second route is not above the first.
+// How many parents separate a route from one it sits under, read from the
+// declared parents above, or null when the second route is not above the
+// first.
 export function routeAscentSteps(
   from: ParsedRoute | null | undefined,
   to: ParsedRoute | null | undefined,
@@ -761,6 +761,17 @@ function routeDefinition(config: RouteConfig) {
   definition.matchesRoute ??= (route) =>
     routeMatchesDefinition(definition, route);
   return definition;
+}
+
+// A route's address without the parameters that keep its place.
+function placeUrl(route: ParsedRoute | null | undefined) {
+  const url = new URL(routeUrl(route), routeOrigin());
+  for (const query of routeDefinitionFor(route)?.query ?? []) {
+    if (query.keepsPlace) {
+      url.searchParams.delete(query.name);
+    }
+  }
+  return `${url.pathname}${url.search}`;
 }
 
 function routeDefinitionFor(route: ParsedRoute | null | undefined) {

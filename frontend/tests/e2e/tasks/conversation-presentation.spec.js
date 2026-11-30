@@ -355,8 +355,6 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   );
   await expect(primaryNote.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await page.goBack();
-  await expect(page).toHaveURL("/notes");
-  await page.goBack();
   await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
 
   await note.click();

@@ -9,10 +9,11 @@ the stable context for local work.
 The Task workspace is the only routed application workspace. It contains the
 Task navigator, Global New, Task/Section Detail, Notes, and Settings. The
 workspace navigation switches among Tasks, Notes, and Settings. Each returns to
-the screen it last showed, and browser Back leaves the current one for the
-previous one at its own depth. Choosing the one already shown while an open
-screen fills its list's place returns to that list, where the screen's Back
-goes. Otherwise it keeps its route and brings its list back to the top, except
+the screen it last showed. Browser Back returns to the screen shown before,
+whichever tab it is in, while a screen's own Back goes up to its list.
+Choosing the one already shown while an open screen fills its list's place
+returns to that list, where the screen's Back goes. Otherwise it keeps its
+route and brings its list back to the top, except
 while Notes is showing a pair. While a newer Caffold release exists, or this
 window has a new build ready to load, Settings and its About Caffold entry
 carry a small static green dot on the icon's top right, in the color of a

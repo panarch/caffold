@@ -89,9 +89,11 @@ route with Tasks home.
 primary Note. `/notes/:noteId?beside=:secondaryNoteId` names a pair; the primary
 is on the left and the companion on the right. An empty or identical companion
 normalizes to a single Note, and `/notes` cannot carry a companion. Replacing
-either pane and closing the companion are swaps at the single Note's history
-depth; the parent of both single and paired routes is `/notes`. Opening or
-cancelling a selector changes only transient component state.
+the primary Note opens another Note. Opening, replacing, or closing the
+companion only changes how the primary Note is shown (see
+[History policy](#history-policy)). The parent of both single and paired routes
+is `/notes`. Opening or cancelling a selector changes only transient component
+state.
 
 The [Notes layout](frontend.md#notes) determines whether both panes fit. A
 narrow surface shows the primary Note without discarding the pair route, and
@@ -117,9 +119,9 @@ Task owns that selected directory. Its precedence is:
 4. `.`.
 
 The directory field owns only its folder list and typed path. Choosing a folder
-updates New Task and its route; a route that differs only in `cwd` stays at the
-same place, so it replaces the entry and Back still leaves New Task. Typing does
-not change the route.
+updates New Task and its route; `cwd` only changes how New Task is shown, so a
+route that differs only in it replaces the entry and Back still leaves New
+Task. Typing does not change the route.
 
 Section New never routes `cwd` and offers no directory field. Its fixed cwd is
 the managed Section logical path. The Section's local repository capability
@@ -185,8 +187,9 @@ traversal.
 
 `frontend/navigation-routes.ts` is the pure central schema. Its internal
 `ROUTE_DEFINITIONS` entries own parsing, URL generation, query normalization,
-parent calculation, and surface/domain/target metadata. They do not own API
-requests, selected Task state, or component activation.
+which query fields keep a screen's place, parent calculation, and
+surface/domain/target metadata. They do not own API requests, selected Task
+state, or component activation.
 
 The public helpers are:
 
@@ -194,7 +197,7 @@ The public helpers are:
 - `parseLinkRoute(href)`
 - `routeUrl(route)`
 - `parentRoute(route)`
-- `routeRelation(from, to)`
+- `routeSamePlace(left, right)`
 - `routeAscentSteps(from, to)`
 - `routeEquals(left, right)`
 - `routeSurface(route)`
@@ -207,10 +210,10 @@ The public helpers are:
 path that keeps the browser on Caffold's origin; `//host/...` and `/\host/...`
 name none.
 
-`routeRelation` reports whether the second route descends below the first,
-ascends above it, swaps with it at the same place, or belongs to another tab.
-`routeAscentSteps` counts the parents between a route and one it sits under.
-Both read only the declared parents and tabs, so they stay independent of
+`routeSamePlace` reports whether two routes show the same screen: their
+addresses match once the query fields a definition declares `keepsPlace` are
+left out. `routeAscentSteps` counts the parents between a route and one it sits
+under. Both read only the route definitions, so they stay independent of
 browser history and component state.
 
 Git and GitHub route objects preserve their domain-local `kind` (`compare`,
@@ -259,11 +262,12 @@ not patch or reactivate a stale destination.
 - Note -> Notes list;
 - Settings section -> Settings list.
 
-Visible Back requests the parent route. Browser Back traverses the entries the
-history policy below left behind, which reach the same parents. On compact
-layouts exactly one contextual Back is shown, with deepest-visible priority:
-file, domain detail, then the active Task, Section, or New Task. Desktop does
-not add a file Back when the corresponding navigator is simultaneously visible.
+Visible Back requests the parent route. Browser Back returns to the screen the
+person was on before, which is the same parent whenever they came down from it
+([History policy](#history-policy)). On compact layouts exactly one contextual
+Back is shown, with deepest-visible priority: file, domain detail, then the
+active Task, Section, or New Task. Desktop does not add a file Back when the
+corresponding navigator is simultaneously visible.
 
 Conversation, fixed-context New Task, Terminal, Integrated Review, Git, and
 GitHub share the same parent for their active subject. A root child Back
@@ -277,93 +281,96 @@ it. `/notes*` belongs to Notes and `/settings*` to Settings; every Task,
 Section, Git, and GitHub route belongs to Tasks. The Task Workspace reads its
 current mode from that assignment rather than deriving one from route shape.
 
-Each tab keeps the last route it showed. Selecting a tab reopens that route, so
-a tab returns to the depth it was left at. A tab that has not been visited
-opens the route its owner supplies: Tasks and Notes open their own home, and
-Settings opens its Codex page while blocked Codex operations need repair.
+Each tab keeps the last route it showed, however the person reached it: by a
+request, with browser Back or Forward, or through a link. Selecting a tab
+reopens that route, so a tab returns to the depth it was left at. A tab that
+has not been visited opens the route its owner supplies: Tasks and Notes open
+their own home, and Settings opens its Codex page while blocked Codex
+operations need repair. The App Shell keeps those routes in the browser tab's
+`sessionStorage` under `caffold:workspace-tab-routes`, so a reload keeps them
+and another window keeps its own.
 
 Selecting the tab already shown while a compact layout shows that tab's detail
 in place of its list requests the current route's parent, as Visible Back does,
-so the history rewinds the same way. Otherwise it requests no route. Its route
+so the history treats it the same way. Otherwise it requests no route. Its route
 stays, an open Task included, and the Task Workspace scrolls that tab's
 navigator back to the top; a Notes pair shown side by side stays as it is.
 
 ## History policy
 
-A route request decides its own history treatment from `routeRelation(from,
-to)`, which reads the declared parents above. Individual screens request a
-route and do not choose whether it is worth a history entry.
+The browser keeps one history list. Its Back and Forward, a mouse's back
+button, Android's Back gesture, and the iPhone's edge swipe walk that list in
+the order the person moved, so the history records moves and Back returns to
+the screen the person was on before. Browser Back and Forward step one entry
+and show the screen it holds; the App Shell decides nothing about where they
+land. Visible Back, described above, goes up instead, so the two reach the
+same screen only when the person came down from that parent.
 
-- A route under the current one pushes an entry. Opening a Task child from
-  Tasks home, an Issue from its list, a commit from Log, PR Files from a PR,
-  and a file from Review, Compare, Log, or PR Files all descend.
-- A route at the same place replaces the current entry. Selecting another
-  Task, Note, Settings section, Issue, or file, changing Log and GitHub pages,
-  changing Compare or Review refs, changing Review axes, and switching between
-  Conversation or New Task, Terminal, Integrated Review, Git, and GitHub all
-  stay at one entry.
-- A route the current one sits under rewinds. Visible Back and file-close
-  actions therefore consume the entry they leave instead of adding another.
-- A route in another tab is an arrival there: that tab's own screens go in
-  beneath it, so Back walks up the tab it landed in before leaving it. This
-  covers both choosing a tab, which reopens the screen it last showed, and
-  naming one of its pages directly, such as opening Voice Input setup from a
-  Task.
+A route request decides its own history treatment; individual screens request
+a route and do not choose whether it is worth an entry. The first rule that
+matches applies:
 
-Two kinds of request are exempt because their relation does not describe them.
-Arrivals from outside are covered below. A correction always replaces: the
-subject the route named is gone, so the route leaves for Tasks home without
-consuming entries the person built. A Task that resolves to archived or
-removed, and a Managed Section ID that is absent, are the only corrections.
+1. The current route again leaves the history alone.
+2. A route that shows the same screen another way replaces the current entry.
+   Two routes show the same screen when `routeSamePlace` holds: they differ at
+   most in query fields that only change how a screen is shown. Those fields
+   are Integrated Review's `scope`, `nav`, `view`, `base`, `find`, and `at`;
+   Compare's `base` and `head`; the `page` that Log and GitHub routes carry;
+   New Task's `cwd`; and a Note's `beside` companion, in Task and Section
+   routes alike. A find lists its places in the navigator's place, so like
+   `nav` it keeps the place; where Review shows one pane at a time, its list
+   takes the file's place, which closes the file, so there it adds an entry.
+3. A route the current one sits under, as Visible Back requests, never adds an
+   entry. It rewinds one entry when the entry under the current one shows that
+   screen, so Forward returns to the screen left. The rewind opens the
+   requested route on the entry it reaches, so a field such as Review's `view`
+   that the person changed after coming down stays as they left it. When the
+   entry underneath shows another screen, such as the previous Task in Task
+   Switcher or whatever was shown before a tab reopened its page, the parent
+   replaces the current entry: the screen left drops out of the history, and
+   Back from the parent returns to the screen shown before it.
+4. Every other route adds an entry: a screen below the current one, another
+   surface of the same Task or Section, another Task, Section, Note, or
+   Settings page, another file, line, commit, Issue, or Pull Request, and any
+   route in another tab. Choosing a tab adds the one route it reopens.
 
-Every other normalization follows the ordinary relation, because it lands where
-the person already is: canonicalizing `/tasks`, sending a Task that needs
-recovery to its recovery route, opening a restored Task, returning a Section
-without repository capability to its fixed-context New Task, and normalizing
-Review fields for the bound Task all resolve to the same replacement the
-relation gives.
+Two kinds of request are exempt because they are not moves from where the
+person was.
 
-An arrival is a route that lands somewhere the person was not: an address the
-browser loaded, a notification opening its Task, or any route in another tab,
-reached by request or by native link. The screens it sits under are written
-into the history beneath it, so Back walks up them instead of leaving the
-application, returning to whatever the arrival interrupted, or standing on a
-tab page with nothing of that tab below it.
+A correction replaces the current entry because it only refines where the
+person already is: the subject the route named is gone (a Task that resolves
+to archived or removed, or an absent Managed Section ID), a Task is sent to or
+back from its recovery route, the New Task the person was on becomes the Task
+it started, or a Section without repository capability returns to its
+fixed-context New Task. Canonicalizing an address, such as `/tasks` or Review
+fields for the bound Task, replaces the entry the same way.
 
-Screens already under the route are not written again. An address the browser
-loaded, and a link whose entry the browser already created, take that entry as
-the chain grows from it; an arrival over a screen the route already sits under
-adds only what is missing above it. A route with no parent, such as Tasks home
-or either tab root, stays one entry.
-
-Moves inside one tab keep their order. A native link followed there is a step
-in that tab's flow, so the screen it was followed from stays under it: opening
-a Review file from a Task's conversation returns to that conversation rather
-than walking the file's parents.
-
-Rewinding uses browser traversal only across entries the current route
-descended through, including the ones written in beneath an arrival. A route
-whose entry nothing descended onto replaces itself instead, so leaving it does
-not traverse past what the person was doing.
+An arrival from outside, an address the browser loaded or a notification
+opening its Task, writes the screens the route sits under beneath it, so Back
+walks up them instead of leaving the application or returning to whatever the
+arrival interrupted. Screens already under the route are not written again. An
+address the browser loaded takes the entry the browser created as the chain
+grows from it. A route with no parent, such as Tasks home or either tab root,
+stays one entry.
 
 Every route writer preserves all fields owned by the active domain when
 changing one field.
 
-Navigation entry state carries each tab's last route and how many preceding
-entries the current route descended through, and every entry written beneath an
-arrival carries its own record. Arriving at an entry restores that record; it
-decides where a tab reopens and whether Back may traverse, not what a route
+Each entry's state records the route of the entry under it, and every entry
+written beneath an arrival records the one written before it. Arriving at an
+entry restores that record and makes its route the last one its tab showed;
+the record decides only whether going up may rewind, not what a route
 presents. Everything a route presents stays recoverable from the URL and
 canonical Task/domain APIs.
 
 An entry the browser created itself, following a native link, arrives without a
 record and is given one once it is committed, which it is not yet while the
-navigation is being intercepted. Inside one tab that record leaves the screen
-the link was followed from under it, rewindable only when the route descended
-onto it; across tabs the entry becomes the top of an arrival chain.
+navigation is being intercepted. The screen the link was followed from is
+recorded under it, in whichever tab the link lands, so Back returns there.
 
 Writing an entry reports an arrival at it, so while a chain is being written
-those reports are held off rather than read back as a person navigating.
+those reports are held off rather than read back as a person navigating. While
+a rewind the App Shell asked for is arriving, it ignores new route requests.
 
 Entries are written through the History API on both paths. A chain of entries
 has to be written synchronously and repeatedly, and state written that way is
@@ -382,7 +389,8 @@ direct entry, reload, internal navigation, deterministic Back, browser
 Back/forward, stale-response rejection, and desktop/foldable/phone presentation
 where layout changes the visible controls.
 
-History changes additionally require pure coverage of the relation each request
-resolves to, and browser coverage that counts entries: a descent adds one, a
-same-place move adds none, visible Back leaves none behind, and returning to a
-tab restores the depth it was left at.
+History changes additionally require pure coverage of what each request does
+to the history, and browser coverage that counts entries: a move to another
+screen adds one, showing the same screen another way adds none, going up adds
+none whatever is underneath, choosing a tab adds one and reopens the depth it
+was left at, and a reload keeps where each tab reopens.

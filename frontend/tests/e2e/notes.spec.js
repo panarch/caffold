@@ -992,7 +992,7 @@ test("a Note URL survives reload and browser history", { tag: "@server-changes" 
   await expect(page).toHaveURL(/\/notes\/inbox$/);
   await expect(title).toHaveText("Inbox");
 
-  // Another Note sits where this one does, so it takes the same entry.
+  // Another Note is another screen, so it adds an entry.
   await treeEntry(page, "Projects").click();
   await treeEntry(page, "Decisions").click();
   await treeEntry(page, "Storage decision").click();
@@ -1004,7 +1004,8 @@ test("a Note URL survives reload and browser history", { tag: "@server-changes" 
   await expect(title).toHaveText("Storage decision");
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/notes$/);
+  await expect(page).toHaveURL(/\/notes\/inbox$/);
+  await expect(title).toHaveText("Inbox");
   await page.goForward();
   await expect(page).toHaveURL(/\/notes\/storage$/);
   await expect(title).toHaveText("Storage decision");
@@ -1434,7 +1435,7 @@ test("a failed companion retries independently and foreground recovery refreshes
   await expect(secondary.locator("caffold-markdown-preview h1")).toHaveText("Refreshed companion");
 });
 
-test("a pair preserves the shared collapsed preference and swaps at one history depth", { tag: "@desktop" }, async ({ page }) => {
+test("a pair preserves the shared collapsed preference and keeps the Note's history entry", { tag: "@desktop" }, async ({ page }) => {
   await stubNotes(page);
   await page.goto("/notes/storage");
   await page.getByRole("button", { name: "Hide navigation pane" }).click();

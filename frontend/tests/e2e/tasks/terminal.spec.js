@@ -58,9 +58,11 @@ test("the header button opens the Task's terminal and returns to the conversatio
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(page.locator("caffold-terminal-page")).toBeHidden();
-  // Terminal and conversation are sibling screens, so moving between them
-  // replaces the history entry.
-  expect(await page.evaluate(() => history.length)).toBe(historyLength);
+  // Terminal and conversation are different screens, so each move adds an
+  // entry and Back returns to the terminal.
+  expect(await page.evaluate(() => history.length)).toBe(historyLength + 2);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/terminal$`));
 });
 
 test("a terminal screen opened by link resumes the running shell with its output", { tag: "@server-changes" }, async ({
