@@ -1232,18 +1232,11 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    if (this.subjectKind === "section") {
-      this.requestSectionRoute({
-        // Editing this route keeps the Section's own Review choices.
-        ...(event.detail?.options?.updateCurrentRoute ? this.sectionRoute : {}),
-        sectionId: `${this.section?.id ?? ""}`,
-        sectionSurface: "git",
-        sectionTool: event.detail?.route?.kind,
-        ...domainFields(event.detail?.route),
-      });
-    } else {
-      this.requestTaskDomainRoute(event.detail?.route);
-    }
+    this.requestRepositoryRoute(
+      "git",
+      event.detail?.route,
+      event.detail?.options?.updateCurrentRoute,
+    );
   }
 
   private handleGithubRouteIntent(
@@ -1253,16 +1246,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    if (this.subjectKind === "section") {
-      this.requestSectionRoute({
-        sectionId: `${this.section?.id ?? ""}`,
-        sectionSurface: "github",
-        sectionTool: event.detail?.route?.kind,
-        ...domainFields(event.detail?.route),
-      });
-    } else {
-      this.requestTaskDomainRoute(event.detail?.route);
-    }
+    this.requestRepositoryRoute("github", event.detail?.route);
   }
 
   private handleSectionDetailIntent(event: CustomEvent<GitHubShortcutIntent>) {
@@ -1367,16 +1351,34 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
   }
 
-  private requestTaskDomainRoute(route: TaskRoute | undefined) {
+  private requestRepositoryRoute(
+    surface: "git" | "github",
+    route: TaskRoute | undefined,
+    updateCurrentRoute = false,
+  ) {
     if (!route) {
       return;
     }
-    const rootPath = this.repositoryRootPath();
-    this.requestTaskRoute({
-      ...route,
-      threadId: this.subjectIdentity().id,
-      ...(route.path ? { path: taskRelativePath(rootPath, route.path) } : {}),
-    });
+    const subject = this.subjectIdentity();
+    // Child file paths start at Caffold's root. URL paths start at the repository.
+    const relativeRoute = route.path
+      ? {
+          ...route,
+          path: repositoryRelativePath(this.repositoryRootPath(), route.path),
+        }
+      : route;
+    if (subject.kind === "section") {
+      this.requestSectionRoute({
+        // Changing Compare refs keeps the Section's Review choices.
+        ...(updateCurrentRoute ? this.sectionRoute : {}),
+        sectionId: subject.id,
+        sectionSurface: surface,
+        sectionTool: route.kind,
+        ...domainFields(relativeRoute),
+      });
+    } else {
+      this.requestTaskRoute({ ...relativeRoute, threadId: subject.id });
+    }
   }
 
   private requestTaskRoute(route: TaskRoute | null | undefined) {
@@ -1505,13 +1507,12 @@ function joinLogicalPath(root: string, path: string) {
     : base;
 }
 
-function taskRelativePath(rootPath: string, path: string) {
-  const root = cleanLogicalPath(rootPath);
+function repositoryRelativePath(rootPath: string, path: string) {
   const target = cleanLogicalPath(path);
-  if (!root || root === "." || target === root) {
-    return target === root ? "" : target;
+  if (target === rootPath || path.split(/[/\\]/).includes("..")) {
+    return "";
   }
-  const prefix = `${root}/`;
+  const prefix = `${rootPath}/`;
   return target.startsWith(prefix) ? target.slice(prefix.length) : target;
 }
 

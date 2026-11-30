@@ -543,6 +543,24 @@ test("tells the floating conversation whether Task Detail's record has the Task 
   );
 });
 
+test("a Section file route removes the repository prefix once and rejects parent segments", () => {
+  let requestedRoute;
+  const owner = elementStandIn(detailLayout, {
+    subjectKind: "section",
+    section: { id: "section-a", name: "src" },
+    dispatchEvent(event) {
+      requestedRoute = event.detail.route;
+      return true;
+    },
+  });
+
+  owner.requestRepositoryRoute("git", { kind: "compare", path: "src/src/example.rs" });
+  assert.equal(requestedRoute.path, "src/example.rs");
+
+  owner.requestRepositoryRoute("git", { kind: "compare", path: "src/../example.rs" });
+  assert.equal(requestedRoute.path, "");
+});
+
 test("the header toggle requests the Task terminal and the page returns Detail to its Review", () => {
   const requested = [];
   const activations = [];

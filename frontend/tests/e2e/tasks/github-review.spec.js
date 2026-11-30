@@ -2674,6 +2674,26 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
 });
 
+test("opens and reloads a Section PR file relative to its repository", { tag: "@server-changes" }, async ({ page }) => {
+  await installLinkedWorktreeGithubFixture(page);
+  const pulls = "/?section=fixture-section-1&surface=github&tool=pulls";
+  await page.goto(`${pulls}&number=1983&files=true`);
+  const files = page.locator("caffold-github-pull-files-page");
+  const file = files.getByRole("button", { name: "Show pull request diff for src/review.rs" });
+  await file.click();
+  await expect(page).toHaveURL(`${pulls}&file=src%2Freview.rs&number=1983&files=true`);
+  const diff = files.locator("caffold-diff-viewer");
+  await expect(diff).toContainText("new Task-owned review");
+
+  await page.reload();
+  await expect(diff).toContainText("new Task-owned review");
+
+  await page.goBack();
+  await expect(page).toHaveURL(`${pulls}&number=1983&files=true`);
+  await expect(file).toBeVisible();
+  await expect(diff).toBeHidden();
+});
+
 test("reopens Task GitHub Issues while its previous visit is still loading", { tag: "@server-changes" }, async ({ page }) => {
   await installLinkedWorktreeGithubFixture(page);
   const reads = [];

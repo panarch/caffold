@@ -492,6 +492,44 @@ test("changing the head ref closes the Section's compared file and keeps its rev
   await expect(diff).toBeHidden();
 });
 
+test("opens and reloads a Section compare file relative to its repository", { tag: "@server-changes" }, async ({ page }, testInfo) => {
+  const scenario = createSyntaxScenario(testInfo.project.name);
+  try {
+    await installTaskGitFixture(
+      page,
+      [taskRecord(THREAD_ID, { rootPath: scenario.rootPath, branch: "feature" })],
+      { rootPath: scenario.rootPath, branch: "feature", mockGit: false },
+    );
+    const compare = "/?section=fixture-section-1&surface=git&tool=compare";
+    await page.goto(`${compare}&base=main&head=feature`);
+    const view = page.locator("caffold-git-compare-page");
+    const file = view.getByRole("button", { name: "Show compare diff for example.js" });
+    const diff = view.locator("caffold-diff-viewer");
+    const requestedFiles = new Set();
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/git/compare-diff") {
+        requestedFiles.add(url.searchParams.get("file"));
+      }
+    });
+    await file.click();
+    await expect(page).toHaveURL(`${compare}&file=example.js&base=main&head=feature`);
+    await expect(diff).toContainText("answer = 2");
+
+    await page.reload();
+    await expect(diff).toContainText("answer = 2");
+    expect([...requestedFiles]).toEqual([`${scenario.rootPath}/example.js`]);
+
+    await page.goBack();
+    await expect(page).toHaveURL(`${compare}&base=main&head=feature`);
+    await expect(file).toBeVisible();
+    await expect(diff).toBeHidden();
+  } finally {
+    await page.goto("about:blank");
+    rmSync(scenario.root, { recursive: true, force: true });
+  }
+});
+
 test("hands Compare ref and separator Hints to their native controls", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -1166,6 +1204,26 @@ test("reloads Section-scoped Log from the Section repository context", { tag: "@
   );
   expect(counts.fetch).toBe(1);
   expect(counts.log).toBe(1);
+});
+
+test("opens and reloads a Section commit file relative to its repository", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskGitFixture(page, [taskRecord()], { logTotalPages: 2 });
+  const log = "/?section=fixture-section-1&surface=git&tool=log";
+  await page.goto(`${log}&page=2&sha=${COMMIT.sha}`);
+  const commit = page.locator("caffold-git-log-commit-page");
+  const file = commit.getByRole("button", { name: "Show commit diff for example.rs" });
+  await file.click();
+  await expect(page).toHaveURL(`${log}&file=example.rs&page=2&sha=${COMMIT.sha}`);
+  const diff = commit.locator("caffold-diff-viewer");
+  await expect(diff).toContainText("new commit");
+
+  await page.reload();
+  await expect(diff).toContainText("new commit");
+
+  await page.goBack();
+  await expect(page).toHaveURL(`${log}&page=2&sha=${COMMIT.sha}`);
+  await expect(file).toBeVisible();
+  await expect(diff).toBeHidden();
 });
 
 test("reopens the Section Git log while its previous visit is still loading", { tag: "@server-changes" }, async ({ page }) => {
