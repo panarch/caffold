@@ -405,27 +405,21 @@ function anchorOffsetDelta(scroller, anchor) {
 // every open shadow root.
 function taskColumn(page) {
   return page.evaluate(() => {
-    const find = (root, matches) => {
+    const find = (root, selector) => {
       for (const element of root.querySelectorAll("*")) {
-        if (matches(element)) {
+        if (element.matches(selector)) {
           return element;
         }
-        const inner = element.shadowRoot && find(element.shadowRoot, matches);
+        const inner = element.shadowRoot && find(element.shadowRoot, selector);
         if (inner) {
           return inner;
         }
       }
       return null;
     };
-    const conversation = find(document, (element) =>
-      element.matches("caffold-task-conversation"),
-    );
-    const form = find(document, (element) =>
-      element.matches(".task-follow-up-form"),
-    );
-    const permission = form
-      ?.querySelector("caffold-task-turn-options")
-      ?.shadowRoot?.querySelector(".task-permission-label");
+    const conversation = find(document, "caffold-task-conversation");
+    const form = find(document, ".task-follow-up-form");
+    const permission = form && find(form, ".task-permission-label");
     // The Composer draws its turn options once the Task's settings arrive.
     if (!conversation || !permission) {
       return null;
