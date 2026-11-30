@@ -16,8 +16,8 @@ Tasks, Sections, and Notes back.
 Homebrew's `--zap` option also deletes:
 
 - `~/Library/Application Support/Caffold`, which holds your Tasks, Sections,
-  Notes, settings, saved API keys, the Whisper model, and the worktrees Caffold
-  prepared;
+  Notes, settings, saved API keys, the Whisper model, downloaded and uploaded
+  fonts, and the worktrees Caffold prepared;
 - `~/Library/Logs/Caffold`;
 - Caffold Server's preferences.
 
@@ -55,8 +55,9 @@ tailscale serve --https=443 off
 ### Remove Caffold's data too
 
 `~/.caffold` holds your Tasks, Sections, Notes, settings, saved API keys, the
-Whisper model, and the worktrees Caffold prepared. Notes cannot be recovered
-afterward, and uncommitted changes in a Caffold worktree are deleted with it.
+Whisper model, downloaded and uploaded fonts, and the worktrees Caffold
+prepared. Notes cannot be recovered afterward, and uncommitted changes in a
+Caffold worktree are deleted with it.
 Commit or copy anything you need from those worktrees first, then run:
 
 ```sh

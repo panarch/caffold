@@ -704,6 +704,30 @@ export async function installManualSettings(page) {
       },
     }),
   );
+  // Two presets downloaded and one font uploaded, so each kind of row shows.
+  await page.route("**/api/fonts", (route) =>
+    route.fulfill({
+      json: {
+        presets: [
+          { id: "inter", name: "Inter", role: "interface", nerdFont: false, bytes: 352_240, state: "absent" },
+          { id: "pretendard", name: "Pretendard", role: "interface", nerdFont: false, bytes: 2_057_688, state: "present" },
+          { id: "d2-coding", name: "D2 Coding", role: "code", nerdFont: false, bytes: 3_079_708, state: "absent" },
+          { id: "jetbrains-mono", name: "JetBrains Mono", role: "code", nerdFont: false, bytes: 186_752, state: "present" },
+          { id: "jetbrains-mono-nerd-font", name: "JetBrainsMono Nerd Font", role: "code", nerdFont: true, bytes: 2_167_756, state: "absent" },
+        ],
+        uploads: [
+          {
+            id: "upload-6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f",
+            name: "Iosevka Term",
+            roles: ["code"],
+            variable: false,
+            missing: null,
+            bytes: 1_257_472,
+          },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/decision-model/settings", (route) =>
     route.fulfill({
       json: {

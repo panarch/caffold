@@ -36,7 +36,7 @@ function assertBundledFile(face, family) {
   );
 }
 
-test("defines an interface and a code registry with separate defaults", async () => {
+test("ships Geist and the system fonts, and only those", async () => {
   const {
     CODE_TYPEFACE_PRESETS,
     DEFAULT_CODE_TYPEFACE_PRESET,
@@ -46,70 +46,38 @@ test("defines an interface and a code registry with separate defaults", async ()
 
   assert.equal(DEFAULT_UI_TYPEFACE_PRESET, "geist-sans");
   assert.equal(DEFAULT_CODE_TYPEFACE_PRESET, "geist-mono-nerd-font");
-  assert.deepEqual(Object.keys(UI_TYPEFACE_PRESETS), [
-    "geist-sans",
-    "inter",
-    "pretendard",
-    "system",
-  ]);
+  assert.deepEqual(Object.keys(UI_TYPEFACE_PRESETS), ["geist-sans", "system"]);
   assert.deepEqual(Object.keys(CODE_TYPEFACE_PRESETS), [
-    "d2-coding",
-    "0xproto",
-    "geist-mono",
-    "ibm-plex-mono",
-    "jetbrains-mono",
-    "monaspace-neon",
     "system-mono",
-    "d2-koding-ligature-nerd-font",
-    "0xproto-nerd-font",
     "geist-mono-nerd-font",
-    "blex-mono-nerd-font",
-    "jetbrains-mono-nerd-font",
-    "monaspice-ne-nerd-font",
   ]);
   assert.deepEqual(
     Object.values(CODE_TYPEFACE_PRESETS)
       .filter((preset) => preset.nerdFont)
       .map((preset) => preset.label),
-    [
-      "D2KodingLigature Nerd Font",
-      "0xProto Nerd Font",
-      "GeistMono Nerd Font",
-      "BlexMono Nerd Font",
-      "JetBrainsMono Nerd Font",
-      "MonaspiceNe Nerd Font",
-    ],
-  );
-  assert.equal(
-    Object.values(UI_TYPEFACE_PRESETS).some((preset) => preset.nerdFont),
-    false,
+    ["GeistMono Nerd Font"],
   );
   assert.equal(UI_TYPEFACE_PRESETS["system"].stack, "system-ui, sans-serif");
   assert.equal(
     CODE_TYPEFACE_PRESETS["system-mono"].stack,
     "ui-monospace, monospace",
   );
-  for (const presets of [UI_TYPEFACE_PRESETS, CODE_TYPEFACE_PRESETS]) {
-    for (const preset of Object.values(presets)) {
-      assert.equal("description" in preset, false);
-    }
-  }
 });
 
-test("normalizes each axis to its own registry", async () => {
+test("accepts a built-in font or the id of a font the host serves", async () => {
   const { normalizeCodeTypefacePreset, normalizeUiTypefacePreset } =
     await importFreshFonts("normalize");
 
-  assert.equal(normalizeUiTypefacePreset("pretendard"), "pretendard");
-  assert.equal(normalizeCodeTypefacePreset("d2-coding"), "d2-coding");
-  assert.equal(normalizeCodeTypefacePreset("geist-mono"), "geist-mono");
-  assert.equal(normalizeUiTypefacePreset("unknown"), "geist-sans");
-  assert.equal(normalizeCodeTypefacePreset("unknown"), "geist-mono-nerd-font");
-  assert.equal(normalizeUiTypefacePreset("d2-coding"), "geist-sans");
-  assert.equal(
-    normalizeCodeTypefacePreset("pretendard"),
-    "geist-mono-nerd-font",
-  );
+  assert.equal(normalizeUiTypefacePreset("system"), "system");
+  assert.equal(normalizeCodeTypefacePreset("system-mono"), "system-mono");
+  assert.equal(normalizeCodeTypefacePreset("jetbrains-mono"), "jetbrains-mono");
+  assert.equal(normalizeUiTypefacePreset("0xproto-nerd-font"), "0xproto-nerd-font");
+  const upload = "upload-6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f";
+  assert.equal(normalizeCodeTypefacePreset(upload), upload);
+  for (const value of ["Unknown Font", "", "../fonts", "jetbrains_mono", "-mono", 42, null]) {
+    assert.equal(normalizeUiTypefacePreset(value), "geist-sans", `${value}`);
+    assert.equal(normalizeCodeTypefacePreset(value), "geist-mono-nerd-font", `${value}`);
+  }
 });
 
 test("backs every bundled interface preset with one variable face", async () => {
@@ -190,7 +158,7 @@ test("the index preloads exactly the faces the default presets name", async () =
   );
 });
 
-test("applies each axis to its own token without touching the other", async () => {
+test("applies each built-in font to its own token without touching the other", async () => {
   const { applyCodeTypefacePreset, applyUiTypefacePreset } =
     await importFreshFonts("roles");
   const properties = new Map();
@@ -201,19 +169,213 @@ test("applies each axis to its own token without touching the other", async () =
     },
   };
 
-  applyUiTypefacePreset("pretendard", root);
+  applyUiTypefacePreset("system", root);
 
   assert.deepEqual([...properties.keys()], ["--font-ui"]);
-  assert.equal(
-    properties.get("--font-ui"),
-    '"Caffold Pretendard", system-ui, sans-serif',
-  );
-  assert.equal(root.dataset.uiTypefacePreset, "pretendard");
+  assert.equal(properties.get("--font-ui"), "system-ui, sans-serif");
+  assert.equal(root.dataset.uiTypefacePreset, "system");
   assert.equal(root.dataset.codeTypefacePreset, undefined);
 
   applyCodeTypefacePreset("system-mono", root);
 
   assert.equal(properties.get("--font-code"), "ui-monospace, monospace");
-  assert.equal(properties.get("--font-ui"), '"Caffold Pretendard", system-ui, sans-serif');
+  assert.equal(properties.get("--font-ui"), "system-ui, sans-serif");
   assert.equal(root.dataset.codeTypefacePreset, "system-mono");
+});
+
+const JETBRAINS_FACES = [
+  { url: "/api/fonts/files/regular", weight: "400", format: "woff2" },
+  { url: "/api/fonts/files/bold", weight: "700", format: "woff2" },
+];
+const JETBRAINS_STACK =
+  '"Caffold font jetbrains-mono", "Caffold GeistMono Nerd Font", ui-monospace, monospace';
+
+// A browser with a host that answers face requests from `answers`, by font id.
+// An answer that is a promise holds the request until it settles; `null`
+// answers 404. Faces whose URL is in `unreadable` fail to load.
+async function withHostFonts({ answers = {}, stored = {}, unreadable = [] }, run) {
+  const previous = Object.fromEntries(
+    ["window", "document", "fetch", "FontFace", "localStorage"].map((name) => [
+      name,
+      globalThis[name],
+    ]),
+  );
+  const events = [];
+  const requests = [];
+  const registered = new Set();
+  const storage = new Map(
+    Object.keys(stored).length > 0
+      ? [["caffold:font-faces", JSON.stringify(stored)]]
+      : [],
+  );
+  globalThis.window = {
+    location: { origin: "http://127.0.0.1:5178" },
+    dispatchEvent: (event) => {
+      if (event.type === "caffold:typeface-change") events.push(event.detail);
+      return true;
+    },
+  };
+  globalThis.localStorage = {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  };
+  globalThis.document = {
+    fonts: {
+      forEach: (visit) => [...registered].forEach(visit),
+      add: (face) => registered.add(face),
+      delete: (face) => registered.delete(face),
+    },
+  };
+  globalThis.FontFace = class {
+    constructor(family, source, descriptors) {
+      Object.assign(this, { family, source, ...descriptors });
+    }
+    load() {
+      return unreadable.some((url) => this.source.includes(url))
+        ? Promise.reject(new DOMException("bad font", "NetworkError"))
+        : Promise.resolve(this);
+    }
+  };
+  globalThis.fetch = async (url) => {
+    const id = decodeURIComponent(`${url}`.match(/\/api\/fonts\/([^/]+)\/faces$/)[1]);
+    requests.push(id);
+    const answer = await answers[id];
+    return answer === null || answer === undefined
+      ? new Response(JSON.stringify({ error: { code: "font_not_found" } }), { status: 404 })
+      : new Response(JSON.stringify({ faces: answer }), { status: 200 });
+  };
+  const properties = new Map();
+  const root = {
+    dataset: {},
+    style: { setProperty: (name, value) => properties.set(name, value) },
+  };
+  try {
+    await run({ root, properties, events, requests, registered, storage });
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[name];
+      else globalThis[name] = value;
+    }
+  }
+}
+
+function settled() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+test("draws with a host font only once its faces have loaded", async () => {
+  const fonts = await importFreshFonts("host-ready");
+  let answer;
+  const held = new Promise((resolve) => {
+    answer = resolve;
+  });
+  await withHostFonts({ answers: { "jetbrains-mono": held } }, async (browser) => {
+    fonts.applyCodeTypefacePreset("system-mono", browser.root);
+    fonts.applyCodeTypefacePreset("jetbrains-mono", browser.root);
+
+    assert.equal(browser.root.dataset.codeTypefacePreset, "jetbrains-mono");
+    assert.equal(browser.properties.get("--font-code"), "ui-monospace, monospace");
+    assert.equal(fonts.hostTypefaceOutcome("code"), "loading");
+
+    answer(JETBRAINS_FACES);
+    await settled();
+    assert.equal(browser.properties.get("--font-code"), JETBRAINS_STACK);
+    assert.deepEqual(browser.events, [
+      { role: "code", id: "jetbrains-mono", outcome: "ready" },
+    ]);
+    assert.deepEqual(
+      [...browser.registered].map((face) => [face.family, face.weight, face.source]),
+      [
+        ["Caffold font jetbrains-mono", "400", 'url("/api/fonts/files/regular") format("woff2")'],
+        ["Caffold font jetbrains-mono", "700", 'url("/api/fonts/files/bold") format("woff2")'],
+      ],
+    );
+    assert.deepEqual(JSON.parse(browser.storage.get("caffold:font-faces")), {
+      "jetbrains-mono": JETBRAINS_FACES,
+    });
+
+    fonts.applyCodeTypefacePreset("jetbrains-mono", browser.root);
+    await settled();
+    assert.deepEqual(browser.requests, ["jetbrains-mono"]);
+  });
+});
+
+test("falls back to the built-in font when the host lacks the font or the browser cannot read it", async () => {
+  const fonts = await importFreshFonts("host-unusable");
+  await withHostFonts(
+    {
+      answers: { "jetbrains-mono": null, "upload-6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f": JETBRAINS_FACES },
+      unreadable: ["/api/fonts/files/bold"],
+    },
+    async (browser) => {
+      fonts.applyCodeTypefacePreset("jetbrains-mono", browser.root);
+      await settled();
+      assert.match(browser.properties.get("--font-code"), /^"Caffold GeistMono Nerd Font"/);
+      assert.equal(fonts.hostTypefaceOutcome("code"), "unavailable");
+
+      fonts.applyUiTypefacePreset("upload-6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f", browser.root);
+      await settled();
+      assert.match(browser.properties.get("--font-ui"), /^"Caffold Geist Sans"/);
+      assert.equal(fonts.hostTypefaceOutcome("ui"), "unreadable");
+      assert.equal(browser.registered.size, 0);
+      assert.deepEqual(
+        browser.events.map((event) => event.outcome),
+        ["unavailable", "unreadable"],
+      );
+    },
+  );
+});
+
+test("starts drawing with the faces it kept, then follows the host's answer", async () => {
+  const fonts = await importFreshFonts("host-cached");
+  let answer;
+  const held = new Promise((resolve) => {
+    answer = resolve;
+  });
+  await withHostFonts(
+    { answers: { "jetbrains-mono": held }, stored: { "jetbrains-mono": JETBRAINS_FACES } },
+    async (browser) => {
+      fonts.applyCodeTypefacePreset("jetbrains-mono", browser.root);
+      await settled();
+      assert.equal(browser.properties.get("--font-code"), JETBRAINS_STACK);
+
+      // Another browser deleted the font from the host meanwhile.
+      answer(null);
+      await settled();
+      assert.match(browser.properties.get("--font-code"), /^"Caffold GeistMono Nerd Font"/);
+      assert.equal(fonts.hostTypefaceOutcome("code"), "unavailable");
+      assert.deepEqual(JSON.parse(browser.storage.get("caffold:font-faces")), {});
+    },
+  );
+});
+
+test("a newer choice wins over a host font still loading, and a retry loads it later", async () => {
+  const fonts = await importFreshFonts("host-stale");
+  let answer;
+  const held = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const answers = { "jetbrains-mono": held };
+  await withHostFonts({ answers }, async (browser) => {
+    fonts.applyCodeTypefacePreset("jetbrains-mono", browser.root);
+    fonts.applyCodeTypefacePreset("system-mono", browser.root);
+    answer(JETBRAINS_FACES);
+    await settled();
+    assert.equal(browser.properties.get("--font-code"), "ui-monospace, monospace");
+    assert.deepEqual(browser.events, []);
+
+    answers["d2-coding"] = null;
+    fonts.applyCodeTypefacePreset("d2-coding", browser.root);
+    await settled();
+    assert.equal(fonts.hostTypefaceOutcome("code"), "unavailable");
+    fonts.retryHostTypefaces(new Set(["jetbrains-mono"]), browser.root);
+    await settled();
+    assert.equal(fonts.hostTypefaceOutcome("code"), "unavailable");
+
+    answers["d2-coding"] = JETBRAINS_FACES;
+    fonts.retryHostTypefaces(new Set(["d2-coding"]), browser.root);
+    await settled();
+    assert.equal(fonts.hostTypefaceOutcome("code"), "ready");
+    assert.match(browser.properties.get("--font-code"), /^"Caffold font d2-coding"/);
+  });
 });

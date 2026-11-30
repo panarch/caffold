@@ -635,10 +635,10 @@ disclosures, code blocks, and tables Markdown renders, keeps a list its owner
 builds after drawing and checks when pulled.
 
 Product-owned native controls use distinct closed action kinds rather than
-pretending to be buttons. Appearance declares non-current Theme radios, its
-Interface and Code typeface selects, and the three size ranges; Files declares
-its non-current ordering radio; Voice Input declares its non-current provider
-radios and each provider's API key textbox; Decision Model declares its
+pretending to be buttons. Appearance declares non-current Theme radios and the
+three size ranges; Fonts declares its Interface and Code font selects; Files
+declares its non-current ordering radio; Voice Input declares its non-current
+provider radios and each provider's API key textbox; Decision Model declares its
 non-current model radios, each model's API key textbox, and its Extra rules
 textbox; Name & Icon declares its Name textbox and its
 non-current icon radios; Claude declares its Config directory textbox;
@@ -2576,8 +2576,10 @@ exact page scrollport. The Settings workspace merges responsive Back with only
 the presented page, and the Task Workspace merges that result with the visible
 Settings navigator. Desktop may therefore expose independent navigator and page
 Scroll surfaces, while foldable and phone layouts contribute only the pane with
-a layout box. Appearance registers non-current Theme choices, both typeface
-choices, and its three ranges; Files registers the non-current ordering choice;
+a layout box. Appearance registers non-current Theme choices and its three
+ranges; Fonts registers both font choices, the Reset of a changed one, each
+preset's Download, Cancel, or Delete, Upload fonts, and each uploaded font's
+Add file and Delete; Files registers the non-current ordering choice;
 Voice Input registers its non-current provider choices and its enabled API key
 fields; Decision Model registers its non-current model choices, its enabled API
 key fields, and its Extra rules field;
@@ -2689,6 +2691,14 @@ dispatches `caffold:voice-settings-changed` when the selected provider, the
 installed model, or a configured key changes. Each Composer that supports voice
 input and is not capturing or transcribing a recording then reads voice status
 again.
+
+Settings Fonts owns a route-scoped request lifecycle over the host's fonts:
+each preset's download state and every uploaded font. Its nodes and edges are
+Voice Input's, listed above, and `polling` follows a preset download the same
+way. Uploading sends the chosen or dropped files one after another inside one
+`mutating` change; a file the server refuses is listed with the server's reason
+and the rest still go, while a transport failure stops the rest. Which font this
+browser draws with is the browser's own setting, not part of this lifecycle.
 
 Settings Name & Icon owns a route-scoped request lifecycle over the server's
 name and icon and the icons it offers. Server responses are the only writers
@@ -3094,18 +3104,36 @@ off double-tap zoom. `text-size-adjust: 100%` on `html`, also declared as
 text on its own, as iOS does in landscape. Desktop browsers do not apply
 viewport limits and keep their own page zoom.
 
-Interface faces are bundled as one variable file each and declare a weight
-range, which is what lets interface weights between Regular and Bold render as
-themselves; code faces are bundled as static Regular and Bold.
+The app shell bundles two faces, the defaults: Geist Sans, one variable file
+that declares a weight range, which is what lets interface weights between
+Regular and Bold render as themselves, and GeistMono Nerd Font, static Regular
+and Bold. Its Nerd Fonts build adds the icons and Powerline symbols terminal
+prompts draw, each fitted to the face's cell; the terminal's DOM renderer draws
+every character from the font as it is, so that fit comes from the build alone.
+System and System Mono name the browser's own fonts.
 
-The Code typeface select lists the bundled code faces, System Mono, and then a
-Nerd Fonts group: the Nerd Fonts `Nerd Font Mono` build of each bundled code
-face, which adds the icons and Powerline symbols terminal prompts draw, each
-fitted to that face's cell. The terminal's DOM renderer draws every character
-from the font as it is, so that fit comes from the build alone. GeistMono Nerd
-Font is the default Code typeface.
-[Bundled fonts](../../frontend/assets/fonts/README.md) records where each file
-comes from.
+Every other font is one the host serves, a downloaded preset or an uploaded
+font, chosen by its id (`frontend/fonts.ts`). For such a choice, `fonts.ts`
+reads the font's faces from `GET /api/fonts/<id>/faces`, registers them under
+the family `Caffold font <id>` with the `FontFace` API, and waits for them to
+load. Only then does it set the role's token to that family followed by the
+role's built-in stack, so glyphs the font lacks still come from Geist, and send
+`caffold:typeface-change`. Until then the role keeps drawing with its current
+font, which means code that measures text, such as the terminal and Mermaid,
+never measures a font that is still arriving; the terminal measures its cells
+again on that event, and Mermaid reads the applied token. When the host does not
+have the font, or this browser cannot read its files, the role draws with its
+built-in font and the outcome stays available to Settings → Fonts. Each role
+keeps only the latest choice: a load that a newer choice replaced is ignored.
+The faces of the chosen fonts are kept in `localStorage` (`caffold:font-faces`)
+so the next start can register them before the host answers; the host's answer
+still decides whether the font is there. Face files are served under their
+SHA-256 and kept by the browser's HTTP cache, outside the app shell.
+
+The Fonts menus list the built-in faces and only the fonts the host has for that
+role, with a Nerd Fonts group and an Uploaded group, plus the current choice if
+the host lacks it. [Fonts](../../frontend/assets/fonts/README.md) records where
+each built-in and preset file comes from.
 
 `caffold-segmented-control` is the shared compact single-choice presentation
 owner. It patches value-keyed buttons from a choices snapshot, owns pressed

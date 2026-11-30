@@ -26,7 +26,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
     normalizeSettings({
       themeMode: "dark",
       uiTypefacePreset: "pretendard",
-      codeTypefacePreset: "noto-sans-mono-cjk-kr",
+      codeTypefacePreset: "Noto Sans Mono CJK KR",
       interfaceScalePercent: 117,
       conversationTextPx: 12.5,
       codeTextPx: 26.4,
@@ -47,8 +47,8 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
   assert.deepEqual(
     normalizeSettings({
       themeMode: "sepia",
-      uiTypefacePreset: "unknown-font",
-      codeTypefacePreset: "d2-coding",
+      uiTypefacePreset: "../fonts",
+      codeTypefacePreset: "upload-6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f",
       interfaceScalePercent: 118,
       conversationTextPx: 19.6,
       codeTextPx: 7.2,
@@ -57,7 +57,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
     {
       themeMode: "system",
       uiTypefacePreset: "geist-sans",
-      codeTypefacePreset: "d2-coding",
+      codeTypefacePreset: "upload-6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f",
       interfaceScalePercent: 120,
       conversationTextPx: 20,
       codeTextPx: 8,
@@ -165,7 +165,7 @@ test("malformed storage resets and persists the defaults silently", async () => 
   ]);
 });
 
-test("appearance reset preserves global file ordering and Action Hint preferences", async () => {
+test("appearance reset preserves fonts, file ordering, and Action Hint preferences", async () => {
   const events = [];
   const properties = new Map();
 
@@ -183,17 +183,19 @@ test("appearance reset preserves global file ordering and Action Hint preference
       settings.setAppearanceRangeSetting("interfaceScalePercent", 113);
       settings.setAppearanceRangeSetting("conversationTextPx", 19.6);
       settings.resetAppearanceRangeSetting("conversationTextPx");
+      settings.setCodeTypefacePreset("system-mono");
       settings.resetAppearanceSettings();
 
       assert.deepEqual(settings.getSettings(), {
         ...settings.DEFAULT_SETTINGS,
+        codeTypefacePreset: "system-mono",
         fileSortMode: "name",
         actionHintsEnabled: false,
       });
     },
   );
 
-  assert.equal(events.length, 6);
+  assert.equal(events.length, 7);
   assert.deepEqual(events[0].detail.settings, {
     themeMode: "system",
     uiTypefacePreset: "geist-sans",
@@ -339,24 +341,39 @@ test("changes one typeface axis without disturbing the other", async () => {
     async () => {
       const settings = await importFreshSettings("typeface-axes");
 
-      settings.setUiTypefacePreset("pretendard");
-      assert.equal(settings.getSettings().uiTypefacePreset, "pretendard");
+      settings.setUiTypefacePreset("system");
+      assert.equal(settings.getSettings().uiTypefacePreset, "system");
       assert.equal(
         settings.getSettings().codeTypefacePreset,
         "geist-mono-nerd-font",
       );
-      assert.match(properties.get("--font-ui"), /Caffold Pretendard/);
+      assert.equal(properties.get("--font-ui"), "system-ui, sans-serif");
       assert.match(properties.get("--font-code"), /Caffold GeistMono Nerd Font/);
 
-      settings.setCodeTypefacePreset("d2-coding");
-      assert.equal(settings.getSettings().uiTypefacePreset, "pretendard");
-      assert.equal(settings.getSettings().codeTypefacePreset, "d2-coding");
-      assert.match(properties.get("--font-ui"), /Caffold Pretendard/);
-      assert.match(properties.get("--font-code"), /Caffold D2 Coding/);
+      settings.setCodeTypefacePreset("system-mono");
+      assert.equal(settings.getSettings().uiTypefacePreset, "system");
+      assert.equal(properties.get("--font-ui"), "system-ui, sans-serif");
+      assert.equal(properties.get("--font-code"), "ui-monospace, monospace");
 
-      settings.setUiTypefacePreset("d2-coding");
-      assert.equal(settings.getSettings().uiTypefacePreset, "geist-sans");
+      // A font the host serves stays chosen, and the axis keeps drawing with
+      // its current font until the host's answer arrives. This host cannot
+      // be reached, so the axis falls back to its built-in font.
+      settings.setCodeTypefacePreset("d2-coding");
       assert.equal(settings.getSettings().codeTypefacePreset, "d2-coding");
+      assert.equal(settings.getSettings().uiTypefacePreset, "system");
+      assert.equal(properties.get("--font-code"), "ui-monospace, monospace");
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.match(properties.get("--font-code"), /^"Caffold GeistMono Nerd Font"/);
+      assert.equal(properties.get("--font-ui"), "system-ui, sans-serif");
+      assert.deepEqual(
+        events
+          .filter((event) => event.type === "caffold:typeface-change")
+          .map((event) => event.detail),
+        [{ role: "code", id: "d2-coding", outcome: "unavailable" }],
+      );
+
+      settings.setUiTypefacePreset("Not a font");
+      assert.equal(settings.getSettings().uiTypefacePreset, "geist-sans");
     },
   );
 });

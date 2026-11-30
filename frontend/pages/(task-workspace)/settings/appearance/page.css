@@ -186,7 +186,6 @@
   min-width: 0;
 }
 
-.settings-typeface-control,
 .settings-theme-control {
   display: grid;
   grid-template-columns:
@@ -264,27 +263,6 @@
   }
 }
 
-.settings-typeface-control select {
-  box-sizing: border-box;
-  width: 100%;
-  height: var(--interface-control-size);
-  min-width: 0;
-  min-height: var(--interface-control-size);
-  border: 1px solid var(--border);
-  border-radius: 0.3125rem;
-  background: var(--surface);
-  color: var(--text);
-  padding: 0 var(--interface-space-5);
-  font: inherit;
-  cursor: pointer;
-}
-
-.settings-typeface-control select:focus-visible {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .settings-range-control input {
   width: 100%;
   min-width: 0;
@@ -307,7 +285,6 @@
   text-align: right;
 }
 
-.settings-typeface-preview,
 .settings-text-preview {
   width: 100%;
   min-width: 0;
@@ -315,32 +292,6 @@
   border: 1px solid var(--border);
   border-radius: 0.3125rem;
   background: var(--surface);
-}
-
-.settings-typeface-preview {
-  box-sizing: border-box;
-  display: grid;
-  grid-column: 2;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--interface-space-4);
-  padding: var(--interface-space-5) var(--interface-space-6);
-  font-size: var(--task-list-font-size);
-}
-
-.settings-typeface-preview span,
-.settings-typeface-preview code {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.settings-typeface-preview span {
-  font-family: var(--font-ui);
-}
-
-.settings-typeface-preview code {
-  color: var(--code-text);
-  font-family: var(--font-code);
-  white-space: pre-wrap;
 }
 
 .settings-text-preview {
@@ -437,7 +388,6 @@
     gap: var(--interface-space-6);
   }
 
-  .settings-typeface-preview,
   .settings-text-preview {
     grid-column: 1;
   }
@@ -449,10 +399,6 @@
       minmax(0, 1fr)
       4rem
       var(--settings-context-action-size);
-  }
-
-  .settings-typeface-preview {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

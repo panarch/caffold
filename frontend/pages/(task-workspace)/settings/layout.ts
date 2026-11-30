@@ -30,6 +30,7 @@ import type {
 } from "./codex/page.js";
 import type { CaffoldSettingsNavigator } from "./components/navigator.js";
 import "./files/page.js";
+import "./fonts/page.js";
 import "./grok/page.js";
 import "./antigravity/page.js";
 import "./copilot/page.js";
@@ -53,6 +54,7 @@ export interface RequestSettingsRouteDetail {
 
 const TITLES: Readonly<Record<string, string>> = {
   appearance: "Appearance",
+  fonts: "Fonts",
   keyboard: "Keyboard",
   files: "Files",
   "language-servers": "Language Servers",
@@ -72,6 +74,7 @@ const SETTINGS_MASTER_DETAIL_MEDIA_QUERY = "(min-width: 900px)";
 // The pages that read while they are shown and stop when they are not.
 const ACTIVE_PAGES = [
   "about",
+  "fonts",
   "codex",
   "claude",
   "grok",
@@ -85,7 +88,7 @@ const ACTIVE_PAGES = [
   "language-servers",
 ];
 // The pages that read the browser's own settings again on every route.
-const ROUTED_PAGES = ["appearance", "keyboard", "files"];
+const ROUTED_PAGES = ["appearance", "fonts", "keyboard", "files"];
 
 interface SettingsPage extends HTMLElement {
   keyboardNavigationContexts?: () => KeyboardNavigationContext[];
@@ -209,6 +212,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             ${drawn(this.pages.of("appearance"))}
             ?hidden=${presented !== "appearance"}
           ></caffold-settings-appearance-page>
+          <caffold-settings-fonts-page
+            ${drawn(this.pages.of("fonts"))}
+            ?hidden=${presented !== "fonts"}
+          ></caffold-settings-fonts-page>
           <caffold-settings-keyboard-page
             ${drawn(this.pages.of("keyboard"))}
             ?hidden=${presented !== "keyboard"}

@@ -54,15 +54,29 @@ for (const theme of ["light", "dark"]) {
       await captureReviewScreenshot(page, testInfo, `settings-codex-${theme}`);
     });
 
-    test("Appearance sets the theme, typefaces, and text sizes", { tag: "@desktop" }, async ({ page }, testInfo) => {
+    test("Appearance sets the theme and text sizes", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto("/settings/appearance");
 
       const appearance = page.locator("caffold-settings-appearance-page");
       await expect(appearance.getByRole("radio", { name: theme === "light" ? "Light" : "Dark" })).toBeChecked();
-      await expect(appearance).toContainText("Interface");
-      await expect(appearance).toContainText("Code");
+      await expect(appearance).toContainText("Interface size");
+      await expect(appearance).toContainText("Code text");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `settings-appearance-${theme}`);
+    });
+
+    test("Fonts chooses this browser's fonts and lists the presets to download and uploaded fonts", { tag: "@desktop" }, async ({ page }, testInfo) => {
+      await page.goto("/settings/fonts");
+
+      const fonts = page.locator("caffold-settings-fonts-page");
+      await expect(fonts.getByLabel("Interface font")).toHaveValue("geist-sans");
+      await expect(fonts.getByLabel("Code font")).toHaveValue("geist-mono-nerd-font");
+      await expect(fonts.locator('li[data-preset="inter"]').getByRole("button")).toHaveText("Download");
+      await expect(fonts.locator('li[data-preset="pretendard"]').getByRole("button")).toHaveText("Delete");
+      await expect(fonts.getByRole("button", { name: "Upload fonts" })).toBeVisible();
+      await expect(fonts.locator("li[data-upload]")).toContainText("Iosevka Term");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await captureReviewScreenshot(page, testInfo, `settings-fonts-${theme}`);
     });
 
     test("Decision Model keeps the chosen model, a saved key, and extra rules", { tag: "@desktop" }, async ({ page }, testInfo) => {

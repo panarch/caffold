@@ -228,6 +228,7 @@ test("About offers its update action and the Settings list names the entry with 
   ]);
   await expect.poll(() => workspaceTargets(page, "settings:section:")).toEqual([
     ["appearance", "Open Appearance settings"],
+    ["fonts", "Open Fonts settings"],
     ["keyboard", "Open Keyboard settings"],
     ["voice", "Open Voice Input settings"],
     ["files", "Open Files settings"],

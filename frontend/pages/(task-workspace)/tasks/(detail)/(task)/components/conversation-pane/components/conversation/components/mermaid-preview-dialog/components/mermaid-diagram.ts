@@ -17,7 +17,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { UI_TYPEFACE_PRESETS } from "#app/fonts.js";
+import { TYPEFACE_CHANGE_EVENT } from "#app/fonts.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { getSettings } from "#app/settings.js";
 import { getThemeState } from "#app/theme.js";
@@ -96,6 +96,7 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
     super.connectedCallback();
     window.addEventListener("caffold:theme-change", this.appearanceChanged);
     window.addEventListener("caffold:settings-change", this.appearanceChanged);
+    window.addEventListener(TYPEFACE_CHANGE_EVENT, this.appearanceChanged);
     this.transition({ type: "input" });
   }
 
@@ -106,6 +107,7 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
       "caffold:settings-change",
       this.appearanceChanged,
     );
+    window.removeEventListener(TYPEFACE_CHANGE_EVENT, this.appearanceChanged);
     this.transition({ type: "input" });
   }
 
@@ -235,7 +237,11 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
     const settings = getSettings();
     const appearance: Appearance = {
       theme: getThemeState().resolvedTheme,
-      fontFamily: UI_TYPEFACE_PRESETS[settings.uiTypefacePreset].stack,
+      // The interface font this browser draws with now, which a font still
+      // loading from the host has not replaced yet.
+      fontFamily: getComputedStyle(document.documentElement)
+        .getPropertyValue("--font-ui")
+        .trim(),
       fontSize: settings.conversationTextPx,
     };
     const key = JSON.stringify({ source: this.source, ...appearance });
