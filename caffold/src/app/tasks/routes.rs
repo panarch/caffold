@@ -35,16 +35,10 @@ mod uploads;
 
 use agent::{agent_installations, agent_models, agent_permissions};
 use archived::ArchivedTaskRecord;
-use claude::{claude_restart, claude_settings, claude_status, update_claude_settings};
-use codex::{
-    codex_mcp_diagnostics, codex_readiness, codex_reset_credit_consume, codex_restart,
-    codex_status, codex_update, codex_updates,
-};
 #[cfg(test)]
 use commands::managed_thread_from_task_record;
 use commands::{create_task, task_approval, task_interrupt, task_prompt};
 use conversation::{mark_task_seen, task_detail, task_generated_image};
-use grok::grok_status;
 use list::{list_archived_tasks, list_managed_tasks};
 use membership::{
     section_reorder, task_archive, task_delete, task_force_archive, task_pin,
@@ -73,6 +67,95 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
 use crate::agent::{ConversationItem, NORMAL_SPEED, TurnOptions, TurnState};
+
+pub(super) fn router(state: TaskState) -> Router {
+    Router::new()
+        .merge(push::router())
+        .merge(fork::routes())
+        .merge(codex::router())
+        .merge(claude::router())
+        .merge(grok::router())
+        .merge(copilot::router())
+        .merge(antigravity::router())
+        .route("/api/tasks/{thread_id}/handoff", post(handoff::create))
+        .route("/api/agent/models", get(agent_models))
+        .route("/api/agent/permissions", get(agent_permissions))
+        .route("/api/agent/installations", get(agent_installations))
+        .route(
+            "/api/tasks",
+            get(list_managed_tasks)
+                .post(create_task)
+                .layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
+        )
+        .route("/api/tasks/archived", get(list_archived_tasks))
+        .route(
+            "/api/tasks/{thread_id}",
+            get(task_detail).delete(task_delete),
+        )
+        .route(
+            "/api/tasks/{thread_id}/seen",
+            axum::routing::put(mark_task_seen),
+        )
+        .route(
+            "/api/tasks/{thread_id}/generated-images/{item_id}",
+            get(task_generated_image),
+        )
+        .route("/api/tasks/{thread_id}/archive", post(task_archive))
+        .route(
+            "/api/tasks/{thread_id}/archive/force",
+            post(task_force_archive),
+        )
+        .route("/api/tasks/{thread_id}/restore", post(task_restore))
+        .route("/api/tasks/{thread_id}/reorder", post(task_reorder))
+        .route("/api/tasks/{thread_id}/pin", post(task_pin))
+        .route("/api/tasks/{thread_id}/unpin", post(task_unpin))
+        .route(
+            "/api/tasks/sections/{section_id}/reorder",
+            post(section_reorder),
+        )
+        .route(
+            "/api/tasks/sections/{section_id}/directory",
+            get(sections::directory),
+        )
+        .route(
+            "/api/tasks/sections/{section_id}/reconnect",
+            post(sections::reconnect),
+        )
+        .route(
+            "/api/tasks/{thread_id}/recovery/recheck",
+            post(task_recovery_recheck),
+        )
+        .route(
+            "/api/tasks/{thread_id}/recovery/restore",
+            post(task_recovery_restore),
+        )
+        .route(
+            "/api/tasks/{thread_id}/recovery/archive",
+            post(task_recovery_archive),
+        )
+        .route(
+            "/api/tasks/{thread_id}/recovery/remove",
+            post(task_recovery_remove),
+        )
+        .route(
+            "/api/tasks/{thread_id}/prompts",
+            post(task_prompt).layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
+        )
+        .route(
+            "/api/tasks/{thread_id}/uploads/{folder}",
+            axum::routing::delete(task_upload_discard),
+        )
+        .route(
+            "/api/tasks/{thread_id}/uploads/{folder}/{name}",
+            axum::routing::put(task_upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route("/api/tasks/{thread_id}/interrupt", post(task_interrupt))
+        .route(
+            "/api/tasks/{thread_id}/approvals/{approval_id}",
+            post(task_approval),
+        )
+        .with_state(state)
+}
 
 const MAX_TASK_IMAGES: usize = 10;
 const MAX_TASK_REQUEST_BYTES: usize = 64 * 1024 * 1024;
@@ -268,113 +351,6 @@ pub(super) async fn test_wait_for_task_list_refresh(events: TaskListEvents) {
             }
         }
     }
-}
-
-pub(super) fn router(state: TaskState) -> Router {
-    Router::new()
-        .merge(push::router())
-        .merge(fork::routes())
-        .route("/api/codex/status", get(codex_status))
-        .route("/api/codex/readiness", get(codex_readiness))
-        .route(
-            "/api/codex/reset-credits/consume",
-            post(codex_reset_credit_consume),
-        )
-        .route("/api/codex/mcp-diagnostics", get(codex_mcp_diagnostics))
-        .route("/api/codex/restart", post(codex_restart))
-        .route("/api/codex/updates", get(codex_updates))
-        .route("/api/codex/update", post(codex_update))
-        .route("/api/claude/status", get(claude_status))
-        .route("/api/claude/restart", post(claude_restart))
-        .route(
-            "/api/claude/settings",
-            get(claude_settings).patch(update_claude_settings),
-        )
-        .route("/api/grok/status", get(grok_status))
-        .route("/api/copilot/status", get(copilot::status))
-        .route("/api/copilot/runtime", get(copilot::runtime))
-        .route("/api/copilot/restart", post(copilot::restart))
-        .route("/api/antigravity/status", get(antigravity::status))
-        .route("/api/antigravity/restart", post(antigravity::restart))
-        .route("/api/antigravity/refresh", post(antigravity::refresh))
-        .route("/api/tasks/{thread_id}/handoff", post(handoff::create))
-        .route("/api/agent/models", get(agent_models))
-        .route("/api/agent/permissions", get(agent_permissions))
-        .route("/api/agent/installations", get(agent_installations))
-        .route(
-            "/api/tasks",
-            get(list_managed_tasks)
-                .post(create_task)
-                .layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
-        )
-        .route("/api/tasks/archived", get(list_archived_tasks))
-        .route(
-            "/api/tasks/{thread_id}",
-            get(task_detail).delete(task_delete),
-        )
-        .route(
-            "/api/tasks/{thread_id}/seen",
-            axum::routing::put(mark_task_seen),
-        )
-        .route(
-            "/api/tasks/{thread_id}/generated-images/{item_id}",
-            get(task_generated_image),
-        )
-        .route("/api/tasks/{thread_id}/archive", post(task_archive))
-        .route(
-            "/api/tasks/{thread_id}/archive/force",
-            post(task_force_archive),
-        )
-        .route("/api/tasks/{thread_id}/restore", post(task_restore))
-        .route("/api/tasks/{thread_id}/reorder", post(task_reorder))
-        .route("/api/tasks/{thread_id}/pin", post(task_pin))
-        .route("/api/tasks/{thread_id}/unpin", post(task_unpin))
-        .route(
-            "/api/tasks/sections/{section_id}/reorder",
-            post(section_reorder),
-        )
-        .route(
-            "/api/tasks/sections/{section_id}/directory",
-            get(sections::directory),
-        )
-        .route(
-            "/api/tasks/sections/{section_id}/reconnect",
-            post(sections::reconnect),
-        )
-        .route(
-            "/api/tasks/{thread_id}/recovery/recheck",
-            post(task_recovery_recheck),
-        )
-        .route(
-            "/api/tasks/{thread_id}/recovery/restore",
-            post(task_recovery_restore),
-        )
-        .route(
-            "/api/tasks/{thread_id}/recovery/archive",
-            post(task_recovery_archive),
-        )
-        .route(
-            "/api/tasks/{thread_id}/recovery/remove",
-            post(task_recovery_remove),
-        )
-        .route(
-            "/api/tasks/{thread_id}/prompts",
-            post(task_prompt).layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
-        )
-        .route(
-            "/api/tasks/{thread_id}/uploads/{folder}",
-            axum::routing::delete(task_upload_discard),
-        )
-        .route(
-            "/api/tasks/{thread_id}/uploads/{folder}/{name}",
-            axum::routing::put(task_upload).layer(DefaultBodyLimit::disable()),
-        )
-        .route("/api/tasks/{thread_id}/interrupt", post(task_interrupt))
-        .route(
-            "/api/tasks/{thread_id}/approvals/{approval_id}",
-            post(task_approval),
-        )
-        .with_state(state)
 }
 
 #[cfg(test)]

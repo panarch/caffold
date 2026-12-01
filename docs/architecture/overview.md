@@ -209,7 +209,7 @@ caffold/src/app/workspace/current_plan.rs
 caffold/src/app/live_updates.rs        tab SSE, logical controls, framing, channel lifetimes
 caffold/src/app/notes.rs               Notes operations, Notes tool answers, read-only Notes routes
 caffold/src/app/tasks.rs               private Tasks state and runtime shutdown
-caffold/src/app/tasks/routes.rs        Task/agent HTTP DTOs, handlers, REST routes
+caffold/src/app/tasks/routes.rs        Task routes, shared agent APIs, and composition of per-agent management routers
 caffold/src/app/tasks/routes/uploads.rs
                                       prompt attachment uploads in the Task working directory
 caffold/src/app/tasks/live.rs          typed Task List and Task Detail live capabilities

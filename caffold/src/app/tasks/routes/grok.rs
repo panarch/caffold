@@ -1,8 +1,11 @@
-use axum::Json;
-use axum::extract::State;
+use axum::{Json, Router, extract::State, routing::get};
 
 use crate::agent::grok::GrokStatus;
 use crate::app::tasks::TaskState;
+
+pub(super) fn router() -> Router<TaskState> {
+    Router::new().route("/api/grok/status", get(status))
+}
 
 /// What the Grok installation is right now, for showing in Settings.
 ///
@@ -11,7 +14,7 @@ use crate::app::tasks::TaskState;
 /// why under `problems`. Always 200: the report is the answer, and a source
 /// that could not answer is part of it. Nothing reads this to decide whether
 /// anything is allowed, and asking starts no leader, session, or turn.
-pub(super) async fn grok_status(State(state): State<TaskState>) -> Json<GrokStatus> {
+async fn status(State(state): State<TaskState>) -> Json<GrokStatus> {
     Json(state.task_runtime.grok().introspect().await)
 }
 

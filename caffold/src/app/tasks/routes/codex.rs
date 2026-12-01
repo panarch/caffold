@@ -5,73 +5,31 @@ use crate::agent::codex::{
 use crate::app::error::ApiError;
 use crate::app::tasks::{TaskState, runtime::CodexUsageDiagnostics, sessions::SessionsDiagnostics};
 use crate::task_store::{RunBy, TaskStore, TaskStoreError};
-use axum::Json;
-use axum::extract::State;
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
 use futures_util::StreamExt;
 use futures_util::stream;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct CodexStatusPayload {
-    #[serde(flatten)]
-    status: CodexStatusResponse,
-    diagnostics: CodexStatusDiagnostics,
+pub(super) fn router() -> Router<TaskState> {
+    Router::new()
+        .route("/api/codex/status", get(status))
+        .route("/api/codex/readiness", get(readiness))
+        .route(
+            "/api/codex/reset-credits/consume",
+            post(consume_reset_credit),
+        )
+        .route("/api/codex/mcp-diagnostics", get(mcp_diagnostics))
+        .route("/api/codex/restart", post(restart))
+        .route("/api/codex/updates", get(updates))
+        .route("/api/codex/update", post(update))
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CodexStatusDiagnostics {
-    process_generation: u64,
-    process_connected: bool,
-    thread_sessions: SessionsDiagnostics,
-    usage: CodexUsageDiagnostics,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct ConsumeResetCreditRequest {
-    idempotency_key: String,
-    credit_id: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct CodexMcpDiagnosticsPayload {
-    available: bool,
-    process_generation: Option<u64>,
-    app_server_version: Option<String>,
-    threads: Vec<CodexMcpThreadDiagnostics>,
-    error: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CodexMcpThreadDiagnostics {
-    thread_id: String,
-    available: bool,
-    servers: Vec<CodexMcpServerDiagnostic>,
-    error: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct CodexReadinessPayload {
-    readiness: Option<CodexReadiness>,
-}
-
-/// What Caffold last found about Codex, for a surface that only needs to know
-/// whether Codex is installed and why it is blocked. It checks nothing and asks
-/// Codex nothing, so it answers at once even while Codex hangs; `status` is the
-/// report that runs a check.
-pub(super) async fn codex_readiness(State(state): State<TaskState>) -> Json<CodexReadinessPayload> {
-    Json(CodexReadinessPayload {
-        readiness: state.task_runtime.remembered_codex_readiness().await,
-    })
-}
-
-pub(super) async fn codex_status(State(state): State<TaskState>) -> Json<CodexStatusPayload> {
+async fn status(State(state): State<TaskState>) -> Json<CodexStatusPayload> {
     let (status, process_generation, process_connected) =
         state.task_runtime.status_with_diagnostics().await;
     let diagnostics = CodexStatusDiagnostics {
@@ -86,7 +44,17 @@ pub(super) async fn codex_status(State(state): State<TaskState>) -> Json<CodexSt
     })
 }
 
-pub(super) async fn codex_reset_credit_consume(
+/// What Caffold last found about Codex, for a surface that only needs to know
+/// whether Codex is installed and why it is blocked. It checks nothing and asks
+/// Codex nothing, so it answers at once even while Codex hangs; `status` is the
+/// report that runs a check.
+async fn readiness(State(state): State<TaskState>) -> Json<CodexReadinessPayload> {
+    Json(CodexReadinessPayload {
+        readiness: state.task_runtime.remembered_codex_readiness().await,
+    })
+}
+
+async fn consume_reset_credit(
     State(state): State<TaskState>,
     Json(request): Json<ConsumeResetCreditRequest>,
 ) -> Result<Json<RateLimitResetCreditConsumeResponse>, ApiError> {
@@ -114,9 +82,7 @@ pub(super) async fn codex_reset_credit_consume(
     Ok(Json(response))
 }
 
-pub(super) async fn codex_mcp_diagnostics(
-    State(state): State<TaskState>,
-) -> Json<CodexMcpDiagnosticsPayload> {
+async fn mcp_diagnostics(State(state): State<TaskState>) -> Json<CodexMcpDiagnosticsPayload> {
     let Some(connection) = state.task_runtime.codex_diagnostic_connection().await else {
         return Json(unavailable_mcp_diagnostics(
             None,
@@ -196,9 +162,7 @@ pub(super) async fn codex_mcp_diagnostics(
     })
 }
 
-pub(super) async fn codex_restart(
-    State(state): State<TaskState>,
-) -> Result<Json<CodexDaemonInfo>, ApiError> {
+async fn restart(State(state): State<TaskState>) -> Result<Json<CodexDaemonInfo>, ApiError> {
     state
         .task_runtime
         .restart_daemon()
@@ -210,22 +174,69 @@ pub(super) async fn codex_restart(
 /// What Settings shows about keeping Codex current.
 ///
 /// Always 200: a source that could not answer is part of the report.
-pub(super) async fn codex_updates(State(state): State<TaskState>) -> Json<CodexUpdateReport> {
+async fn updates(State(state): State<TaskState>) -> Json<CodexUpdateReport> {
     Json(state.task_runtime.codex_update_report().await)
 }
 
 /// Update Codex, on a person's explicit say-so. Codex restarts the shared
 /// runtime when the installed release changes, the same interruption a
 /// restart makes.
-pub(super) async fn codex_update(
-    State(state): State<TaskState>,
-) -> Result<Json<CodexUpdateOutcome>, ApiError> {
+async fn update(State(state): State<TaskState>) -> Result<Json<CodexUpdateOutcome>, ApiError> {
     state
         .task_runtime
         .update_daemon()
         .await
         .map(Json)
         .map_err(ApiError::from)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexStatusPayload {
+    #[serde(flatten)]
+    status: CodexStatusResponse,
+    diagnostics: CodexStatusDiagnostics,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexStatusDiagnostics {
+    process_generation: u64,
+    process_connected: bool,
+    thread_sessions: SessionsDiagnostics,
+    usage: CodexUsageDiagnostics,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexReadinessPayload {
+    readiness: Option<CodexReadiness>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ConsumeResetCreditRequest {
+    idempotency_key: String,
+    credit_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexMcpDiagnosticsPayload {
+    available: bool,
+    process_generation: Option<u64>,
+    app_server_version: Option<String>,
+    threads: Vec<CodexMcpThreadDiagnostics>,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexMcpThreadDiagnostics {
+    thread_id: String,
+    available: bool,
+    servers: Vec<CodexMcpServerDiagnostic>,
+    error: Option<String>,
 }
 
 fn managed_codex_thread_ids(
@@ -402,7 +413,7 @@ mod tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
 
-        let invalid_key = codex_reset_credit_consume(
+        let invalid_key = consume_reset_credit(
             State(state.clone()),
             Json(ConsumeResetCreditRequest {
                 idempotency_key: "".to_string(),
@@ -418,7 +429,7 @@ mod tests {
             })
         ));
 
-        let invalid_id = codex_reset_credit_consume(
+        let invalid_id = consume_reset_credit(
             State(state),
             Json(ConsumeResetCreditRequest {
                 idempotency_key: Uuid::new_v4().to_string(),
@@ -483,7 +494,7 @@ mod tests {
         )
         .unwrap();
 
-        let Json(payload) = codex_mcp_diagnostics(State(state)).await;
+        let Json(payload) = mcp_diagnostics(State(state)).await;
 
         assert_eq!(
             serde_json::to_value(payload).unwrap(),
@@ -547,7 +558,7 @@ mod tests {
         manage_test_thread(&state, first_thread_id, root.path()).await;
         manage_test_thread(&state, failed_thread_id, root.path()).await;
 
-        let Json(payload) = codex_mcp_diagnostics(State(state)).await;
+        let Json(payload) = mcp_diagnostics(State(state)).await;
         let value = serde_json::to_value(payload).expect("diagnostic response JSON");
 
         assert_eq!(
