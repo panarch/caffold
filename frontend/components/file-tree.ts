@@ -212,7 +212,9 @@ export class CaffoldFileTree extends CaffoldElement {
                 ?data-file-tree-first-sibling=${row.firstSibling}
                 ?data-file-tree-last-sibling=${row.lastSibling}
                 style="--tree-depth: ${depth}"
-              >${guides}${label}</li>`;
+              >${guides}<span class="file-tree-status-message"
+                >${label}</span
+              ></li>`;
             }
             const expandable = isExpandable(node);
             const expanded =

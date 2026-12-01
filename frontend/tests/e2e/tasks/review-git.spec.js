@@ -240,27 +240,31 @@ test("normalizes and compacts shared file-tree statuses", { tag: "@all-viewports
   await captureReviewScreenshot(page, testInfo, "tasks-file-status-column");
 
   await taskReview.getByRole("button", { name: "Files", exact: true }).click();
-  const statuslessTree = taskReview.locator("caffold-file-navigator caffold-file-tree");
+  const filesTree = taskReview.locator("caffold-file-navigator caffold-file-tree");
   await expect(
-    statuslessTree.locator('button[data-file-tree-path="src/planner.rs"]'),
-  ).toBeAttached();
-  const statuslessGeometry = await statuslessTree.evaluate((tree) => {
+    filesTree.locator('button[data-file-tree-path="src/planner.rs"]'),
+  ).toHaveAttribute("data-file-tree-status", "M");
+  const filesGeometry = await filesTree.evaluate((tree) => {
     const entry = tree.shadowRoot.querySelector('button[data-file-tree-path="src/planner.rs"]');
     const status = entry.querySelector(".file-tree-status-code");
+    const statusRect = status.getBoundingClientRect();
+    const label = entry.querySelector(".file-tree-node-label").getBoundingClientRect();
     const icon = entry.querySelector(".file-tree-icon").getBoundingClientRect();
     const name = entry.querySelector(".file-tree-name").getBoundingClientRect();
     return {
       statusColumn: tree.dataset.statusColumn,
-      statusDisplay: getComputedStyle(status).display,
-      columnCount: getComputedStyle(entry).gridTemplateColumns.split(" ").length,
+      statusCode: status.textContent,
+      statusWidth: statusRect.width,
+      statusGap: label.left - statusRect.right,
       iconSlotWidth: icon.width,
       iconNameGap: name.left - icon.right,
     };
   });
-  expect(statuslessGeometry).toEqual({
-    statusColumn: "false",
-    statusDisplay: "none",
-    columnCount: 1,
+  expect(filesGeometry).toEqual({
+    statusColumn: "true",
+    statusCode: "M",
+    statusWidth: geometry.statusWidth,
+    statusGap: geometry.statusGap,
     iconSlotWidth: geometry.iconSlotWidth,
     iconNameGap: geometry.iconNameGap,
   });

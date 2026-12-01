@@ -1857,9 +1857,13 @@ nothing. A file's status letter is its change from the base; how a Working Tree
 file is staged shows only in its group. A closed folder, here and in the Git and
 GitHub trees, shows one letter for the files under it: `U` when one of them is
 unmerged, else the letter they share, or `M` when they differ. An open folder
-leaves the letters to its rows. The viewer names a diff's base after its
-status, as `vs HEAD` or `vs <base>`, with the base written as the Branch list
-writes it. Git Compare alone compares two refs.
+leaves the letters to its rows. Files marks its rows the same way from the
+shown scope's changes, which Review hands to `caffold-file-navigator`; a
+deleted file has no row there and counts only toward its folder's letter.
+Inside a repository Files keeps the status column while nothing has changed,
+so names stay put as changes come and go; outside one it has none. The viewer
+names a diff's base after its status, as `vs HEAD` or `vs <base>`, with the
+base written as the Branch list writes it. Git Compare alone compares two refs.
 
 Source reads the file against the same base, and `caffold-code-viewer`
 colors the number of each line added since it and draws a red rule across the

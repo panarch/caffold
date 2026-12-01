@@ -13,6 +13,7 @@ import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import {
   openCompletedTaskForReview,
+  selectTaskReviewScope,
   showReviewNavigator,
 } from "../support/task-review-test.js";
 import {
@@ -281,6 +282,7 @@ test("opens a folder and its parent from Action Hints outside Git", { tag: "@ser
   const planner = navigator.locator('button[data-file-tree-path="src/planner"]');
   const plannerFile = navigator.locator('button[data-file-tree-path="src/planner/mod.rs"]');
   await expect(planner).toBeVisible();
+  await expect(navigator.locator("caffold-file-tree")).toHaveAttribute("data-status-column", "false");
   await expect(planner).not.toHaveAttribute("aria-expanded");
   await activateActionHint(page, /planner dir$/);
   await expect(plannerFile).toBeVisible();
@@ -288,6 +290,79 @@ test("opens a folder and its parent from Action Hints outside Git", { tag: "@ser
   await activateActionHint(page, /Parent directory$/);
   await expect(planner).toBeVisible();
   await expect(plannerFile).toHaveCount(0);
+});
+
+test("marks Files rows with the changes of the scope Review shows", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const change = (path, status, untracked = false) => ({
+    path,
+    repoRelativePath: path.replace(/^src\//, ""),
+    status,
+    category: untracked ? "untracked" : "unstaged",
+    staged: false,
+    unstaged: !untracked,
+    untracked,
+  });
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page, {
+    configureReview: () => page.route(/\/api\/git\/status(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: {
+          repository: { rootPath: "src", branch: "main", dirty: true },
+          additions: 3,
+          deletions: 1,
+          files: [
+            change("src/planner.rs", "M"),
+            change("src/planner/mod.rs", "A", true),
+            change("src/planner/removed.rs", "D"),
+          ],
+        },
+      })
+    ),
+  });
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await taskReview.getByRole("button", { name: "Files", exact: true }).click();
+
+  const tree = taskReview.locator("caffold-file-navigator caffold-file-tree");
+  const row = (path) => tree.locator(`button[data-file-tree-path="${path}"]`);
+  await expect(tree).toHaveAttribute("data-status-column", "true");
+  await expect(row("src/planner.rs")).toHaveAttribute("data-file-tree-status", "M");
+  await expect(row("src/planner.rs")).toHaveAttribute("aria-label", /^Modified\. planner\.rs /);
+  // The folder gained one file and lost another, so it reads as modified.
+  await expect(row("src/planner")).toHaveAttribute("data-file-tree-status", "M");
+  await expect(row("src/alpha.rs")).not.toHaveAttribute("data-file-tree-status");
+  await expect(tree.locator('button[data-variant="parent"]')).not.toHaveAttribute("data-file-tree-status");
+
+  await row("src/planner").click();
+  await expect(row("src/planner/mod.rs")).toHaveAttribute("data-file-tree-status", "A");
+  await expect(row("src/planner")).not.toHaveAttribute("data-file-tree-status");
+  await expect(row("src/planner/removed.rs")).toHaveCount(0);
+
+  await selectTaskReviewScope(tasksPage, "branch");
+  await expect(row("src/planner/mod.rs")).not.toHaveAttribute("data-file-tree-status");
+  await expect(row("src/planner.rs")).toHaveAttribute("data-file-tree-status", "M");
+
+  // Working Tree's changes are still current, so coming back reads nothing.
+  await selectTaskReviewScope(tasksPage, "working");
+  await expect(row("src/planner/mod.rs")).toHaveAttribute("data-file-tree-status", "A");
+});
+
+test("keeps Files' status column, empty, in a repository with nothing changed", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const { reviewScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page, {
+    configureReview(review) {
+      review.cleanWorkingTree = true;
+    },
+  });
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await taskReview.getByRole("button", { name: "Files", exact: true }).click();
+
+  const tree = taskReview.locator("caffold-file-navigator caffold-file-tree");
+  await expect(tree.locator('button[data-file-tree-path="src/planner.rs"]')).toBeVisible();
+  await expect.poll(() => reviewScenario.gitStatusRequests).toBeGreaterThan(0);
+  await expect(tree).toHaveAttribute("data-status-column", "true");
+  await expect(tree.locator("button[data-file-tree-status]")).toHaveCount(0);
 });
 
 test("downloads a file Source cannot show from inside File details", { tag: "@server-changes" }, async ({

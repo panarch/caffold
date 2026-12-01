@@ -670,6 +670,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     this.patchErrorState();
     this.patchListName();
     this.patchAdjacentFiles();
+    this.patchFileChanges();
     if (!ok) {
       this.followRereadInViewer(changes);
       return;
@@ -1019,6 +1020,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     this.split.setDetailOpen(Boolean(this.route.path));
     this.patchListName();
     this.patchAdjacentFiles();
+    this.patchFileChanges();
   }
 
   // A file opened from Changes ends with the changed files before and after
@@ -1047,6 +1049,14 @@ export class CaffoldTaskReview extends CaffoldElement {
       previous: index > 0 ? describe(order[index - 1]) : null,
       next: index >= 0 ? describe(order[index + 1]) : null,
     });
+  }
+
+  // Files marks the files the shown scope changes, as its Changes list does.
+  private patchFileChanges() {
+    const files = this.task?.worktree
+      ? this.shownChanges.snapshot().data?.files
+      : null;
+    this.fileNavigator.setChanges(files ?? []);
   }
 
   // The strip of the folded drawer names the list it holds.

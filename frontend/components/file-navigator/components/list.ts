@@ -29,6 +29,7 @@ import {
 import { inlineIcon, warmIcons } from "../../icons.js";
 import "../../loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { directoryFileStatus } from "#app/file-status.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "../../drawn-refs.js";
 import type { FileTreeLoadChildrenDetail } from "../../file-tree.js";
@@ -39,6 +40,12 @@ import styles from "./list.css.js";
 export interface OpenEntryDetail {
   path: string;
   entry: DirectoryEntry;
+}
+
+// A changed file and its status letter, as git reports it.
+export interface FileChange {
+  path: string;
+  status?: string;
 }
 
 const TREE_LOADING_DELAY_MS = 180;
@@ -79,6 +86,7 @@ export class CaffoldFileList extends CaffoldElement {
 
   private selectedPath = "";
   private keyByPath = new Map<string, string>();
+  private statusByPath: ReadonlyMap<string, string> = new Map();
   private treeState: TreeState | null = null;
   // The tree is handed its model again once the list it shows is drawn, and a
   // directory shown anew starts at its top.
@@ -327,6 +335,30 @@ export class CaffoldFileList extends CaffoldElement {
     );
   }
 
+  // A changed file's row carries its letter, and a folder's row the letter
+  // of the changes under it, a deleted file's included.
+  setChanges(changes: Iterable<FileChange>) {
+    const statusByPath = new Map<string, string>();
+    const statusesByDirectory = new Map<string, string[]>();
+    for (const { path, status = "" } of changes) {
+      statusByPath.set(path, status);
+      for (
+        let directory = parentDirectory(path);
+        directory;
+        directory = parentDirectory(directory)
+      ) {
+        const statuses = statusesByDirectory.get(directory) ?? [];
+        statuses.push(status);
+        statusesByDirectory.set(directory, statuses);
+      }
+    }
+    for (const [directory, statuses] of statusesByDirectory) {
+      statusByPath.set(directory, directoryFileStatus(statuses));
+    }
+    this.statusByPath = statusByPath;
+    this.updateTreeModel();
+  }
+
   async revealPath(path: string) {
     this.setSelectedPath(path);
     await this.updateComplete;
@@ -408,14 +440,16 @@ export class CaffoldFileList extends CaffoldElement {
     }
     const { directory } = this.state;
     const { nodes, keyByPath } = directory.git
-      ? repositoryTreeNodes(directory, this.treeState)
+      ? repositoryTreeNodes(directory, this.treeState, this.statusByPath)
       : flatDirectoryNodes(directory);
     this.keyByPath = keyByPath;
     tree.setModel({
       entityKey: directory.git?.rootPath ?? `directory:${directory.path}`,
       nodes,
       selectedKey: keyByPath.get(this.selectedPath) ?? "",
-      statusColumn: false,
+      // A repository keeps the column while nothing in it changed, so names
+      // do not move sideways as its first change comes and its last goes.
+      statusColumn: Boolean(directory.git),
       expandNewDirectories: false,
     });
     const pending = this.treeState?.pendingExpandedPaths;
@@ -521,13 +555,20 @@ function listedEntry(node: FileTreeNode) {
 function repositoryTreeNodes(
   directory: DirectoryListing,
   treeState: TreeState | null,
+  statusByPath: ReadonlyMap<string, string>,
 ) {
   const keyByPath = new Map<string, string>();
   const nodes = parentNode(directory.path);
   const rootDirectory = treeState?.cache.get(treeState.rootPath);
   if (rootDirectory && treeState) {
     nodes.push(
-      ...directoryEntryNodes(rootDirectory, treeState, keyByPath, true),
+      ...directoryEntryNodes(
+        rootDirectory,
+        treeState,
+        keyByPath,
+        true,
+        statusByPath,
+      ),
     );
   } else if (treeState) {
     const error = treeState.errors.get(treeState.rootPath);
@@ -550,7 +591,7 @@ function flatDirectoryNodes(directory: DirectoryListing) {
   const nodes = [
     ...parentNode(directory.path),
     ...directory.entries.map((entry) =>
-      entryNode(entry, null, keyByPath, false),
+      entryNode(entry, null, keyByPath, false, new Map()),
     ),
   ];
   addParentKey(nodes, keyByPath);
@@ -562,9 +603,10 @@ function directoryEntryNodes(
   treeState: TreeState,
   keyByPath: Map<string, string>,
   lazy: boolean,
+  statusByPath: ReadonlyMap<string, string>,
 ) {
   return directory.entries.map((entry) =>
-    entryNode(entry, treeState, keyByPath, lazy),
+    entryNode(entry, treeState, keyByPath, lazy, statusByPath),
   );
 }
 
@@ -573,6 +615,7 @@ function entryNode(
   treeState: TreeState | null,
   keyByPath: Map<string, string>,
   lazy: boolean,
+  statusByPath: ReadonlyMap<string, string>,
 ) {
   const key = fileNodeKey(entry.path);
   if (!keyByPath.has(entry.path)) {
@@ -592,10 +635,16 @@ function entryNode(
     ignored: Boolean(entry.gitIgnored),
     title: titleForEntry(entry),
     ariaLabel: `${entry.name} ${entryKindLabel(entry)}${ignoredLabel}`,
+    status: statusByPath.get(entry.path),
     source: entry,
   };
   if (lazy && treeState && isExpandableDirectory(entry)) {
-    node.children = childrenForDirectory(entry.path, treeState, keyByPath);
+    node.children = childrenForDirectory(
+      entry.path,
+      treeState,
+      keyByPath,
+      statusByPath,
+    );
   }
   return node;
 }
@@ -604,11 +653,12 @@ function childrenForDirectory(
   path: string,
   treeState: TreeState,
   keyByPath: Map<string, string>,
+  statusByPath: ReadonlyMap<string, string>,
 ): FileTreeChildren {
   const directory = treeState.cache.get(path);
   if (directory) {
     return readyFileTreeChildren(
-      directoryEntryNodes(directory, treeState, keyByPath, true),
+      directoryEntryNodes(directory, treeState, keyByPath, true, statusByPath),
     );
   }
   if (treeState.loading.has(path)) {
