@@ -1421,6 +1421,76 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn late_prompt_acceptance_preserves_the_turn_start_time_in_task_detail() {
+        use super::http_calls::{call, post};
+        use crate::agent::codex::decode_notification;
+        use axum::http::{Request, StatusCode};
+        use std::time::Duration;
+        use tokio::time::timeout;
+
+        let root = tempfile::tempdir().unwrap();
+        let id = "thread-turn-clock";
+        let mut history = initial_history(id, root.path());
+        history["initialTurnsPage"]["data"] = json!([{
+            "id": "previous", "status": "completed", "startedAt": 1, "completedAt": 2
+        }]);
+        let (start, release) = MockCodexResponse::gated_ok(
+            "turn/start",
+            json!({"turn": {"id": "current", "status": "inProgress", "startedAt": null}}),
+        );
+        let client =
+            CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", history), start]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, root.path()).await;
+        state.task_runtime.spawn_test_bridge(client.clone(), 1);
+        let app = router(state.clone());
+        let prompt = tokio::spawn(app.clone().oneshot(post(
+            &format!("/api/tasks/{id}/prompts"),
+            json!({"prompt": "Continue"}),
+        )));
+        wait_for_mock_method(&client, "turn/start").await;
+
+        let mut events = state.task_events.subscribe();
+        let active = decode_notification(
+            "thread/status/changed",
+            json!({
+                "threadId": id, "status": {"type": "active", "activeFlags": []}
+            }),
+        )
+        .unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::Notification(active));
+        let started = decode_notification(
+            "turn/started",
+            json!({
+                "threadId": id, "turn": {"id": "current", "status": "inProgress", "startedAt": 3}
+            }),
+        )
+        .unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::Notification(started));
+        timeout(Duration::from_secs(5), async {
+            while events.recv().await.unwrap().event.event_type != "turn_started" {}
+        })
+        .await
+        .expect("the session processed the start notification before prompt acceptance");
+        release.send(()).unwrap();
+        assert_eq!(prompt.await.unwrap().unwrap().status(), StatusCode::OK);
+
+        let (status, detail) = call(
+            &app,
+            Request::get(format!("/api/tasks/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            detail["task"]["activeTurn"],
+            json!({"id": "current", "startedAtMs": 3000})
+        );
+    }
+
+    #[tokio::test]
     async fn cancelling_the_http_prompt_keeps_ownership_until_provider_acceptance() {
         let root = tempfile::tempdir().unwrap();
         let id = "thread-cancelled-http";
