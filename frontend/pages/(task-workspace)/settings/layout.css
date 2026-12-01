@@ -140,8 +140,25 @@
     --settings-content-padding-inline: var(--interface-space-5);
   }
 
+  /* As on a Task, Back draws its icon on the edge line and the title starts
+     on the title line; the header is as tall as the Settings list's. */
   .settings-workspace-detail-header {
-    padding-inline: var(--interface-space-5);
+    --settings-workspace-back-start: calc(
+      var(--task-workspace-edge-line) -
+      (var(--interface-control-hit-size) - var(--interface-icon-size)) /
+      2
+    );
+
+    grid-template-columns:
+      calc(
+        var(--task-workspace-title-line) -
+        var(--settings-workspace-back-start) -
+        var(--interface-space-3)
+      )
+      minmax(0, 1fr);
+    padding-block: 0;
+    padding-inline: var(--settings-workspace-back-start)
+      var(--task-workspace-edge-line);
   }
 
   /* A phone draws Back as its icon alone, as it draws a Note's; focus and

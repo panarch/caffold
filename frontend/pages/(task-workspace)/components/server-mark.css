@@ -1,0 +1,17 @@
+/* The picture is 500 × 500 and draws the meerkat inside x 104–397 and
+   y 94–500, its body running off the bottom edge. The host shows that box
+   at its proportions. */
+:host {
+  position: relative;
+  display: block;
+  aspect-ratio: 293 / 406;
+  overflow: hidden;
+}
+
+img {
+  position: absolute;
+  top: calc(-100% * 94 / 406);
+  left: calc(-100% * 104 / 293);
+  width: calc(100% * 500 / 293);
+  height: calc(100% * 500 / 406);
+}

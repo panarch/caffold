@@ -764,6 +764,53 @@ test("the Note details button sits where the Task details button does", { tag: "
   }
 });
 
+test("stands a phone's Notes on the edge line, with this host's meerkat over the tree and Back in its place on a Note", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await stubNotes(page);
+  const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+  const textLeft = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().left;
+    });
+  const width = page.viewportSize().width;
+
+  await page.goto("/notes/storage");
+  await expect(notesTitle(page)).toHaveText("Storage decision");
+  const note = primaryDocument(page);
+  // Note details ends its icon on the edge line, as Task details does; Back
+  // starts its icon there, and the breadcrumb under them starts there too.
+  const end = width - (await box(note.getByRole("button", { name: "Note details" }).locator("svg"))).right;
+  const back = note.getByRole("button", { name: "Back to notes" });
+  const line = (await box(back.locator("svg"))).left;
+  expect(line).toBeCloseTo(end, 1);
+  await expect(note.locator(".notes-workspace-location")).toHaveText("Projects / Decisions");
+  expect(await textLeft(note.locator(".notes-workspace-location"))).toBeCloseTo(line, 1);
+  const titleLine = await textLeft(notesTitle(page));
+  const noteHeader = await box(note.locator(".notes-workspace-detail-header"));
+
+  // The tree's header is as tall, its meerkat stands where Back does on the
+  // header's bottom border, and the title starts where the Note's did. The
+  // tree's top-level icons start on the line.
+  await back.click();
+  const header = notesNavigator(page).locator(".notes-navigator-header");
+  const mark = header.locator("caffold-server-mark");
+  await expect(mark).toBeVisible();
+  const headerBox = await box(header);
+  const markBox = await box(mark);
+  const border = await header.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).borderBottomWidth));
+  expect(headerBox.height).toBeCloseTo(noteHeader.height, 1);
+  expect(markBox.left).toBeCloseTo(line, 1);
+  expect(markBox.bottom).toBeCloseTo(headerBox.bottom - border, 1);
+  expect(await textLeft(header.locator(".notes-navigator-title"))).toBeCloseTo(titleLine, 1);
+  for (const name of ["Projects", "Inbox"]) {
+    expect((await box(treeEntry(page, name).locator("svg").first())).left).toBeCloseTo(line, 1);
+  }
+});
+
 test("a phone shows the tree, then one Note, and Back returns to the tree", { tag: "@phone" }, async ({
   page,
 }, testInfo) => {

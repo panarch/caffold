@@ -197,6 +197,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/live-updates/lifecycle.js",
   "/assets/pages/(task-workspace)/components/navigation.css.js",
   "/assets/pages/(task-workspace)/components/navigation.js",
+  "/assets/pages/(task-workspace)/components/server-mark.css.js",
+  "/assets/pages/(task-workspace)/components/server-mark.js",
   "/assets/pages/(task-workspace)/components/update-task-dialog.css.js",
   "/assets/pages/(task-workspace)/components/update-task-dialog.js",
   "/assets/pages/(task-workspace)/components/language-server-install-dialog.css.js",

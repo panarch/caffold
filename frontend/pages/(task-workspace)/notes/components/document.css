@@ -278,12 +278,30 @@
 }
 
 @media (max-width: 520px) {
+  /* As on a Task, Back draws its icon on the edge line and the title starts
+     on the title line; the header is as tall as the Notes list's. */
   .notes-workspace-detail-header {
-    padding-inline: var(--interface-space-5) var(--task-workspace-edge-padding);
+    --note-document-back-start: calc(
+      var(--task-workspace-edge-line) -
+      (var(--interface-control-hit-size) - var(--interface-icon-size)) /
+      2
+    );
+
+    grid-template-columns:
+      calc(
+        var(--task-workspace-title-line) -
+        var(--note-document-back-start) -
+        var(--interface-space-3)
+      )
+      minmax(0, 1fr)
+      auto;
+    padding-block: 0;
+    padding-inline: var(--note-document-back-start)
+      var(--task-workspace-edge-padding);
   }
 
   .notes-workspace-detail-pane > .notes-workspace-location {
-    padding-inline: var(--interface-space-5);
+    padding-inline: var(--task-workspace-edge-line);
   }
 
   /* A phone draws Back as its icon alone, as it draws Note details; focus

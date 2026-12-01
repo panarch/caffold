@@ -73,3 +73,11 @@ button[data-update-available] .settings-navigator-item-icon-slot::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* On a phone the icon starts, and the label ends, on the workspace's edge
+   line. */
+@media (max-width: 520px) {
+  button {
+    padding-inline: var(--task-workspace-edge-line);
+  }
+}

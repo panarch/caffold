@@ -120,6 +120,44 @@
   stroke-width: 1.9;
 }
 
+caffold-server-mark {
+  display: none;
+}
+
+/* On a phone this host's meerkat stands on the header's bottom edge where
+   other screens show Back, and the title starts on the line their titles
+   share, or a step past the meerkat where Back takes less room. The last
+   button's icon ends on the edge line. */
+@media (max-width: 520px) {
+  .task-list-primary-header {
+    display: grid;
+    grid-template-columns:
+      minmax(
+        calc(
+          var(--task-workspace-title-line) -
+          var(--task-workspace-edge-line) -
+          var(--interface-space-4)
+        ),
+        auto
+      )
+      minmax(0, 1fr)
+      auto;
+    column-gap: var(--interface-space-4);
+    padding-inline: var(--task-workspace-edge-line)
+      var(--task-workspace-edge-inset);
+  }
+
+  caffold-server-mark {
+    display: block;
+    align-self: end;
+    height: calc(
+      var(--task-workspace-header-size) -
+      1px -
+      var(--interface-space-3)
+    );
+  }
+}
+
 .task-list-actions {
   anchor-name: --task-list-actions-trigger;
 }

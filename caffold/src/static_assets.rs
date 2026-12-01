@@ -932,6 +932,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/components/navigation.js"
         )))),
+        "pages/(task-workspace)/components/server-mark.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/components/server-mark.css.js"
+        )))),
+        "pages/(task-workspace)/components/server-mark.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/components/server-mark.js"
+        )))),
         "pages/(task-workspace)/components/update-task-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3058,6 +3066,7 @@ mod tests {
             "pages/(task-workspace)/codex-status/components/runtime-restart-dialog.css",
             "pages/(task-workspace)/codex-status/components/runtime-update-dialog.css",
             "pages/(task-workspace)/components/navigation.css",
+            "pages/(task-workspace)/components/server-mark.css",
             "pages/(task-workspace)/components/update-task-dialog.css",
             "pages/(task-workspace)/components/language-server-install-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.css",

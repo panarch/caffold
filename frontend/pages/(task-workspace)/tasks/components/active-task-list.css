@@ -79,3 +79,12 @@
   .task-repository-group[data-task-recovery] {
   display: none;
 }
+
+/* On a phone the list's messages start and end on the workspace's edge
+   line, as its rows do. */
+@media (max-width: 520px) {
+  .task-section-message,
+  .task-reorder-error {
+    padding-inline: var(--task-workspace-edge-line);
+  }
+}
