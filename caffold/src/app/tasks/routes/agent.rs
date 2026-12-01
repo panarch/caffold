@@ -257,6 +257,169 @@ fn display_name(provider: TaskProvider) -> &'static str {
 mod tests {
     use crate::agent::driver::{PermissionModeOption, REVIEWED_PERMISSION_MODE};
 
+    use crate::agent::codex::CodexThreadClient;
+    use crate::agent::codex::CodexThreadError;
+    use crate::agent::codex::MockCodexResponse;
+    use serde_json::json;
+
+    use super::*;
+    use crate::{
+        app::tasks::routes::test_support::current_model_list_response, app::tasks::test_support::*,
+        fs::RootedFs,
+    };
+
+    #[tokio::test]
+    async fn a_model_arrives_saying_which_agent_offers_it() {
+        // Choosing a model is how a person chooses an agent, so the answer has
+        // to carry that and not leave the interface guessing from the name.
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
+        let Json(payload) = agent_models(State(state)).await.unwrap();
+
+        let codex = payload
+            .models
+            .iter()
+            .filter(|offered| offered.provider == "codex")
+            .collect::<Vec<_>>();
+        assert_eq!(codex[0].model.model, "gpt-5.6-sol");
+        assert_eq!(codex[0].model.display_name, "GPT-5.6-Sol");
+        assert!(codex[0].model.is_default);
+        assert!(codex[0].model.efforts.contains(&"xhigh".to_string()));
+        assert_eq!(codex[0].model.default_effort.as_deref(), Some("low"));
+        assert_eq!(
+            codex[0]
+                .model
+                .speeds
+                .iter()
+                .map(|speed| speed.id.as_str())
+                .collect::<Vec<_>>(),
+            ["priority", "ultrafast"],
+            "a model's faster tiers arrive under Codex's own names, in its order"
+        );
+    }
+
+    #[tokio::test]
+    async fn one_agent_being_unready_does_not_hide_the_other() {
+        // The interface should offer what can be offered. An agent that could
+        // not be asked is named, so the reason is visible rather than absent.
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+            "model/list",
+            CodexThreadError::ProcessUnavailable,
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
+        let answer = agent_models(State(state)).await;
+
+        // Claude is not installed in the test environment, so both are
+        // unavailable and the request fails rather than answering an empty
+        // list that would read as "no models exist".
+        match answer {
+            Err(ApiError::Unavailable { code, message }) => {
+                assert_eq!(code, "no_agent_available");
+                assert!(message.contains("codex"), "{message}");
+            }
+            Err(other) => panic!("unexpected failure: {other:?}"),
+            Ok(Json(payload)) => {
+                assert!(
+                    payload.models.iter().all(|model| model.provider != "codex"),
+                    "a Codex that could not be asked offers nothing"
+                );
+                assert!(
+                    payload
+                        .unavailable
+                        .iter()
+                        .any(|agent| agent.provider == "codex"),
+                    "and says so"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn codex_answers_the_shared_permissions_route_with_its_own_profiles() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "permissionProfile/list",
+                json!({
+                    "data": [
+                        {
+                            "id": ":workspace",
+                            "description": "Workspace access",
+                            "allowed": true
+                        },
+                        {
+                            "id": ":danger-full-access",
+                            "description": "Full access",
+                            "allowed": false
+                        }
+                    ],
+                    "nextCursor": null
+                }),
+            ),
+            MockCodexResponse::ok(
+                "config/read",
+                json!({
+                    "config": {
+                        "approval_policy": "on-request",
+                        "approvals_reviewer": "auto_review",
+                        "sandbox_mode": "workspace-write"
+                    },
+                    "origins": {},
+                    "layers": null
+                }),
+            ),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
+        let Json(response) = agent_permissions(
+            State(state),
+            Query(AgentPermissionsQuery {
+                cwd: None,
+                provider: None,
+                model: None,
+            }),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(response.default_mode, "approveForMe");
+        assert!(
+            !response.fixed_when_conversation_starts,
+            "this agent can still change the mode between turns"
+        );
+        // Three choices share the workspace profile and differ by who reviews —
+        // a person, Codex, then Caffold — so full access is the only one a
+        // forbidden profile can withhold. Nothing is configured for Caffold's
+        // reviewer in this test, so its mode is offered and withheld.
+        assert_eq!(
+            response
+                .options
+                .iter()
+                .map(|option| (option.mode.as_str(), option.allowed, option.dangerous))
+                .collect::<Vec<_>>(),
+            vec![
+                ("askForApproval", true, false),
+                ("approveForMe", true, false),
+                (REVIEWED_PERMISSION_MODE, false, false),
+                ("fullAccess", false, true),
+            ]
+        );
+        assert!(
+            response
+                .options
+                .iter()
+                .all(|option| !option.label.is_empty() && !option.description.is_empty()),
+            "a mode reaches the interface already named"
+        );
+    }
+
     fn mode(name: &str, dangerous: bool) -> PermissionModeOption {
         PermissionModeOption {
             mode: name.to_string(),
@@ -374,169 +537,6 @@ mod tests {
         );
         assert!(reviewed.allowed);
         assert_eq!(reviewed.unavailable_reason, None);
-    }
-
-    use crate::agent::codex::CodexThreadClient;
-    use crate::agent::codex::CodexThreadError;
-    use crate::agent::codex::MockCodexResponse;
-    use serde_json::json;
-
-    use super::*;
-    use crate::{
-        app::tasks::routes::test_support::current_model_list_response, app::tasks::test_support::*,
-        fs::RootedFs,
-    };
-
-    #[tokio::test]
-    async fn a_model_arrives_saying_which_agent_offers_it() {
-        // Choosing a model is how a person chooses an agent, so the answer has
-        // to carry that and not leave the interface guessing from the name.
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "model/list",
-            current_model_list_response(),
-        )]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-
-        let Json(payload) = agent_models(State(state)).await.unwrap();
-
-        let codex = payload
-            .models
-            .iter()
-            .filter(|offered| offered.provider == "codex")
-            .collect::<Vec<_>>();
-        assert_eq!(codex[0].model.model, "gpt-5.6-sol");
-        assert_eq!(codex[0].model.display_name, "GPT-5.6-Sol");
-        assert!(codex[0].model.is_default);
-        assert!(codex[0].model.efforts.contains(&"xhigh".to_string()));
-        assert_eq!(codex[0].model.default_effort.as_deref(), Some("low"));
-        assert_eq!(
-            codex[0]
-                .model
-                .speeds
-                .iter()
-                .map(|speed| speed.id.as_str())
-                .collect::<Vec<_>>(),
-            ["priority", "ultrafast"],
-            "a model's faster tiers arrive under Codex's own names, in its order"
-        );
-    }
-
-    #[tokio::test]
-    async fn codex_answers_the_shared_permissions_route_with_its_own_profiles() {
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok(
-                "permissionProfile/list",
-                json!({
-                    "data": [
-                        {
-                            "id": ":workspace",
-                            "description": "Workspace access",
-                            "allowed": true
-                        },
-                        {
-                            "id": ":danger-full-access",
-                            "description": "Full access",
-                            "allowed": false
-                        }
-                    ],
-                    "nextCursor": null
-                }),
-            ),
-            MockCodexResponse::ok(
-                "config/read",
-                json!({
-                    "config": {
-                        "approval_policy": "on-request",
-                        "approvals_reviewer": "auto_review",
-                        "sandbox_mode": "workspace-write"
-                    },
-                    "origins": {},
-                    "layers": null
-                }),
-            ),
-        ]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-
-        let Json(response) = agent_permissions(
-            State(state),
-            Query(AgentPermissionsQuery {
-                cwd: None,
-                provider: None,
-                model: None,
-            }),
-        )
-        .await
-        .unwrap();
-
-        assert_eq!(response.default_mode, "approveForMe");
-        assert!(
-            !response.fixed_when_conversation_starts,
-            "this agent can still change the mode between turns"
-        );
-        // Three choices share the workspace profile and differ by who reviews —
-        // a person, Codex, then Caffold — so full access is the only one a
-        // forbidden profile can withhold. Nothing is configured for Caffold's
-        // reviewer in this test, so its mode is offered and withheld.
-        assert_eq!(
-            response
-                .options
-                .iter()
-                .map(|option| (option.mode.as_str(), option.allowed, option.dangerous))
-                .collect::<Vec<_>>(),
-            vec![
-                ("askForApproval", true, false),
-                ("approveForMe", true, false),
-                (REVIEWED_PERMISSION_MODE, false, false),
-                ("fullAccess", false, true),
-            ]
-        );
-        assert!(
-            response
-                .options
-                .iter()
-                .all(|option| !option.label.is_empty() && !option.description.is_empty()),
-            "a mode reaches the interface already named"
-        );
-    }
-
-    #[tokio::test]
-    async fn one_agent_being_unready_does_not_hide_the_other() {
-        // The interface should offer what can be offered. An agent that could
-        // not be asked is named, so the reason is visible rather than absent.
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "model/list",
-            CodexThreadError::ProcessUnavailable,
-        )]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-
-        let answer = agent_models(State(state)).await;
-
-        // Claude is not installed in the test environment, so both are
-        // unavailable and the request fails rather than answering an empty
-        // list that would read as "no models exist".
-        match answer {
-            Err(ApiError::Unavailable { code, message }) => {
-                assert_eq!(code, "no_agent_available");
-                assert!(message.contains("codex"), "{message}");
-            }
-            Err(other) => panic!("unexpected failure: {other:?}"),
-            Ok(Json(payload)) => {
-                assert!(
-                    payload.models.iter().all(|model| model.provider != "codex"),
-                    "a Codex that could not be asked offers nothing"
-                );
-                assert!(
-                    payload
-                        .unavailable
-                        .iter()
-                        .any(|agent| agent.provider == "codex"),
-                    "and says so"
-                );
-            }
-        }
     }
 
     #[test]

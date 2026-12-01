@@ -21,6 +21,17 @@ use crate::{
     fs::{FileBytes, FsError, ListResponse, OpenedBinary, RootedFs},
 };
 
+pub(super) fn router() -> Router<WorkspaceState> {
+    Router::new()
+        .route("/api/list", get(list))
+        .route("/api/file", get(file))
+        .route("/api/image", get(image))
+        .route("/api/git/blob", get(git_blob))
+        .route("/api/document", get(document))
+        .route("/api/download", get(download))
+        .route("/api/task-image", get(task_image))
+}
+
 const LIST_DIRECTORY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A viewer's request for a text file, compared with `base` when one is
@@ -57,17 +68,6 @@ struct GitBlobQuery {
 struct TaskImageQuery {
     path: String,
     version: Option<String>,
-}
-
-pub(super) fn router() -> Router<WorkspaceState> {
-    Router::new()
-        .route("/api/list", get(list))
-        .route("/api/file", get(file))
-        .route("/api/image", get(image))
-        .route("/api/git/blob", get(git_blob))
-        .route("/api/document", get(document))
-        .route("/api/download", get(download))
-        .route("/api/task-image", get(task_image))
 }
 
 async fn list(
@@ -385,26 +385,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_text_file_is_sent_with_its_language_and_colors() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::write(root.path().join("main.rs"), "fn main() {}\n").unwrap();
-        std::fs::write(root.path().join("notes.unknownext"), "fn main() {}\n").unwrap();
-
-        let rust = request(app(root.path()), "/api/file?path=main.rs").await;
-        let unknown = request(app(root.path()), "/api/file?path=notes.unknownext").await;
-
-        assert_eq!(rust.status(), StatusCode::OK);
-        let rust: serde_json::Value =
-            serde_json::from_slice(&to_bytes(rust.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(rust["language"], "Rust");
-        assert_eq!(rust["syntaxSpans"][0][0], serde_json::json!([0, 2, 1]));
-        let unknown: serde_json::Value =
-            serde_json::from_slice(&to_bytes(unknown.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(unknown["language"], "Plain Text");
-        assert_eq!(unknown["syntaxSpans"], serde_json::Value::Null);
-    }
-
-    #[tokio::test]
     async fn a_text_file_read_against_a_base_names_its_changed_lines() {
         let root = tempfile::tempdir().unwrap();
         let repo = root.path().join("repo");
@@ -456,6 +436,26 @@ mod tests {
             line_changes(&body(committed).await),
             serde_json::json!({ "added": [], "removedAfter": [] })
         );
+    }
+
+    #[tokio::test]
+    async fn a_text_file_is_sent_with_its_language_and_colors() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(root.path().join("notes.unknownext"), "fn main() {}\n").unwrap();
+
+        let rust = request(app(root.path()), "/api/file?path=main.rs").await;
+        let unknown = request(app(root.path()), "/api/file?path=notes.unknownext").await;
+
+        assert_eq!(rust.status(), StatusCode::OK);
+        let rust: serde_json::Value =
+            serde_json::from_slice(&to_bytes(rust.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(rust["language"], "Rust");
+        assert_eq!(rust["syntaxSpans"][0][0], serde_json::json!([0, 2, 1]));
+        let unknown: serde_json::Value =
+            serde_json::from_slice(&to_bytes(unknown.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(unknown["language"], "Plain Text");
+        assert_eq!(unknown["syntaxSpans"], serde_json::Value::Null);
     }
 
     #[tokio::test]
@@ -656,6 +656,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_refused_file_carries_no_tag() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("notes.txt"), "notes").unwrap();
+
+        for (uri, status) in [
+            (
+                "/api/image?path=notes.txt",
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ),
+            ("/api/document?path=missing.pdf", StatusCode::NOT_FOUND),
+        ] {
+            let response = request_holding(app(root.path()), uri, "*").await;
+
+            assert_eq!(response.status(), status, "{uri}");
+            assert!(!response.headers().contains_key(header::ETAG), "{uri}");
+        }
+    }
+
+    #[tokio::test]
     async fn a_git_blob_is_an_image_named_by_its_id() {
         let root = tempfile::tempdir().unwrap();
         let repo = root.path().join("repo");
@@ -728,51 +747,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn text_and_downloads_are_always_sent_whole() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::write(root.path().join("notes.md"), "# Notes\n").unwrap();
-        std::fs::write(root.path().join("digits.bin"), b"0123456789").unwrap();
-
-        let text = request_with(
-            app(root.path()),
-            "/api/file?path=notes.md&version=stale",
-            &[(header::RANGE, "bytes=0-1")],
-        )
-        .await;
-        assert_eq!(text.status(), StatusCode::OK);
-        let text: Value = serde_json::from_slice(&body(text).await).unwrap();
-        assert_eq!(text["content"], "# Notes\n");
-
-        let download = request_with(
-            app(root.path()),
-            "/api/download?path=digits.bin&version=stale",
-            &[(header::RANGE, "bytes=0-1")],
-        )
-        .await;
-        assert_eq!(download.status(), StatusCode::OK);
-        assert_eq!(body(download).await, b"0123456789");
-    }
-
-    #[tokio::test]
-    async fn a_refused_file_carries_no_tag() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::write(root.path().join("notes.txt"), "notes").unwrap();
-
-        for (uri, status) in [
-            (
-                "/api/image?path=notes.txt",
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            ),
-            ("/api/document?path=missing.pdf", StatusCode::NOT_FOUND),
-        ] {
-            let response = request_holding(app(root.path()), uri, "*").await;
-
-            assert_eq!(response.status(), status, "{uri}");
-            assert!(!response.headers().contains_key(header::ETAG), "{uri}");
-        }
-    }
-
-    #[tokio::test]
     async fn documents_are_answered_as_their_own_bytes_and_type() {
         let root = tempfile::tempdir().unwrap();
         for name in [
@@ -831,6 +805,32 @@ mod tests {
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["error"]["code"], "unsupported_document");
+    }
+
+    #[tokio::test]
+    async fn text_and_downloads_are_always_sent_whole() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("notes.md"), "# Notes\n").unwrap();
+        std::fs::write(root.path().join("digits.bin"), b"0123456789").unwrap();
+
+        let text = request_with(
+            app(root.path()),
+            "/api/file?path=notes.md&version=stale",
+            &[(header::RANGE, "bytes=0-1")],
+        )
+        .await;
+        assert_eq!(text.status(), StatusCode::OK);
+        let text: Value = serde_json::from_slice(&body(text).await).unwrap();
+        assert_eq!(text["content"], "# Notes\n");
+
+        let download = request_with(
+            app(root.path()),
+            "/api/download?path=digits.bin&version=stale",
+            &[(header::RANGE, "bytes=0-1")],
+        )
+        .await;
+        assert_eq!(download.status(), StatusCode::OK);
+        assert_eq!(body(download).await, b"0123456789");
     }
 
     #[test]

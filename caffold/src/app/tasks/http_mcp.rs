@@ -62,6 +62,15 @@ impl McpAgent {
 }
 
 impl HttpMcpHost {
+    pub(in crate::app) fn router(&self) -> Router {
+        Router::new()
+            .route(
+                self.agent.path(),
+                post(serve_mcp).layer(DefaultBodyLimit::max(MAX_MCP_REQUEST_BYTES)),
+            )
+            .with_state(self.clone())
+    }
+
     /// `origin` is the server's own address, such as `http://127.0.0.1:5178`.
     pub(in crate::app) fn grok(origin: &str, signer: McpSessionSigner) -> Self {
         Self::at(origin, signer, McpAgent::Grok)
@@ -96,15 +105,6 @@ impl HttpMcpHost {
             .runtime
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(runtime);
-    }
-
-    pub(in crate::app) fn router(&self) -> Router {
-        Router::new()
-            .route(
-                self.agent.path(),
-                post(serve_mcp).layer(DefaultBodyLimit::max(MAX_MCP_REQUEST_BYTES)),
-            )
-            .with_state(self.clone())
     }
 
     fn runtime(&self) -> Option<TaskRuntime> {
@@ -297,63 +297,6 @@ mod tests {
         format!("s1.{}.{}.{}", "dGhyZWFkXzE", "B".repeat(43), "C".repeat(43))
     }
 
-    #[tokio::test]
-    async fn copilot_discovery_precedes_initialize_only_for_its_own_registered_binding() {
-        let host = HttpMcpHost::copilot("http://localhost", McpSessionSigner::memory());
-        let binding = host.bindings.bind("copilot-task");
-        let discover = json!({"jsonrpc":"2.0","id":9,"method":"server/discover"});
-        let send_discovery = |key: String, session: Option<String>| {
-            let host = host.clone();
-            let discover = discover.clone();
-            async move {
-                send(
-                    host.router(),
-                    host.agent.path(),
-                    Some(&key),
-                    session.as_deref(),
-                    discover,
-                )
-                .await
-            }
-        };
-        let response = send_discovery(binding.clone(), None).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(!response.headers().contains_key(MCP_SESSION_ID_HEADER));
-        assert_eq!(response_json(response).await["error"]["code"], -32601);
-        for (key, session) in [
-            (binding.clone(), Some("unsigned".into())),
-            ("unknown".into(), None),
-        ] {
-            assert_eq!(
-                send_discovery(key, session).await.status(),
-                StatusCode::UNAUTHORIZED
-            );
-        }
-        let other = HttpMcpHost::antigravity("http://localhost", McpSessionSigner::memory());
-        let other_binding = other.bindings.bind("antigravity-task");
-        assert_eq!(
-            send_discovery(other_binding.clone(), None).await.status(),
-            StatusCode::UNAUTHORIZED
-        );
-        assert_eq!(
-            send(
-                other.router(),
-                other.agent.path(),
-                Some(&other_binding),
-                None,
-                discover.clone()
-            )
-            .await
-            .status(),
-            StatusCode::UNAUTHORIZED
-        );
-        host.bindings.release(&binding);
-        assert_eq!(
-            send_discovery(binding, None).await.status(),
-            StatusCode::UNAUTHORIZED
-        );
-    }
-
     #[test]
     fn the_grok_address_is_named_from_the_server_origin() {
         let host = HttpMcpHost::grok("http://127.0.0.1:5178", McpSessionSigner::memory());
@@ -425,34 +368,6 @@ mod tests {
         assert_eq!(tools["result"]["tools"], json!(caffold_mcp_tools()));
     }
 
-    #[tokio::test]
-    async fn the_grok_address_serves_no_resources() {
-        let host = HttpMcpHost::grok("http://127.0.0.1:5177", McpSessionSigner::memory());
-        let binding = host.bindings.bind("thread_1");
-        let initialized = request(&host, Some(&binding), None, initialize("2025-06-18")).await;
-        let session = session_header(&initialized);
-        assert_eq!(
-            response_json(initialized).await["result"]["capabilities"],
-            json!({ "tools": {} })
-        );
-
-        for body in [
-            json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/list" }),
-            json!({
-                "jsonrpc": "2.0",
-                "id": 5,
-                "method": "resources/read",
-                "params": { "uri": "caffold://session/ready" },
-            }),
-        ] {
-            let id = body["id"].clone();
-            let answer =
-                response_json(request(&host, Some(&binding), Some(&session), body).await).await;
-            assert_eq!(answer["id"], id);
-            assert_eq!(answer["error"]["code"], -32601, "{answer}");
-        }
-    }
-
     /// Each address issues sessions only for the bindings its own agent was
     /// given. A signed session is checked with the one installation key
     /// wherever it arrives, so the two addresses are names, not an isolation
@@ -498,6 +413,63 @@ mod tests {
             .await
             .status(),
             StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn copilot_discovery_precedes_initialize_only_for_its_own_registered_binding() {
+        let host = HttpMcpHost::copilot("http://localhost", McpSessionSigner::memory());
+        let binding = host.bindings.bind("copilot-task");
+        let discover = json!({"jsonrpc":"2.0","id":9,"method":"server/discover"});
+        let send_discovery = |key: String, session: Option<String>| {
+            let host = host.clone();
+            let discover = discover.clone();
+            async move {
+                send(
+                    host.router(),
+                    host.agent.path(),
+                    Some(&key),
+                    session.as_deref(),
+                    discover,
+                )
+                .await
+            }
+        };
+        let response = send_discovery(binding.clone(), None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response.headers().contains_key(MCP_SESSION_ID_HEADER));
+        assert_eq!(response_json(response).await["error"]["code"], -32601);
+        for (key, session) in [
+            (binding.clone(), Some("unsigned".into())),
+            ("unknown".into(), None),
+        ] {
+            assert_eq!(
+                send_discovery(key, session).await.status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let other = HttpMcpHost::antigravity("http://localhost", McpSessionSigner::memory());
+        let other_binding = other.bindings.bind("antigravity-task");
+        assert_eq!(
+            send_discovery(other_binding.clone(), None).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            send(
+                other.router(),
+                other.agent.path(),
+                Some(&other_binding),
+                None,
+                discover.clone()
+            )
+            .await
+            .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        host.bindings.release(&binding);
+        assert_eq!(
+            send_discovery(binding, None).await.status(),
+            StatusCode::UNAUTHORIZED
         );
     }
 
@@ -553,6 +525,34 @@ mod tests {
         )
         .await;
         assert_eq!(unsupported["error"]["code"], -32601);
+    }
+
+    #[tokio::test]
+    async fn the_grok_address_serves_no_resources() {
+        let host = HttpMcpHost::grok("http://127.0.0.1:5177", McpSessionSigner::memory());
+        let binding = host.bindings.bind("thread_1");
+        let initialized = request(&host, Some(&binding), None, initialize("2025-06-18")).await;
+        let session = session_header(&initialized);
+        assert_eq!(
+            response_json(initialized).await["result"]["capabilities"],
+            json!({ "tools": {} })
+        );
+
+        for body in [
+            json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/list" }),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "resources/read",
+                "params": { "uri": "caffold://session/ready" },
+            }),
+        ] {
+            let id = body["id"].clone();
+            let answer =
+                response_json(request(&host, Some(&binding), Some(&session), body).await).await;
+            assert_eq!(answer["id"], id);
+            assert_eq!(answer["error"]["code"], -32601, "{answer}");
+        }
     }
 
     #[tokio::test]

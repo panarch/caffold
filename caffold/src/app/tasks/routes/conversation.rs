@@ -27,49 +27,6 @@ pub(super) async fn task_detail(
         .map(Json)
 }
 
-pub(super) async fn task_generated_image(
-    State(state): State<TaskState>,
-    AxumPath((thread_id, item_id)): AxumPath<(String, String)>,
-) -> Result<Response, ApiError> {
-    let bytes = state
-        .task_events
-        .generated_images()
-        .load(&thread_id, &item_id)
-        .await
-        .map_err(|error| generated_image_api_error(error, &thread_id, &item_id))?;
-    let mut response = Response::new(Body::from(bytes));
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response.headers_mut().insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    Ok(response)
-}
-
-pub(super) fn generated_image_api_error(
-    error: GeneratedImageError,
-    thread_id: &str,
-    item_id: &str,
-) -> ApiError {
-    let message = match error {
-        GeneratedImageError::NotFound => {
-            format!("generated image was not found for task {thread_id}: {item_id}")
-        }
-        GeneratedImageError::Unavailable => {
-            format!("generated image is no longer available for task {thread_id}: {item_id}")
-        }
-    };
-    ApiError::NotFound {
-        code: "generated_image_unavailable",
-        message,
-    }
-}
-
 /// Record that a person has looked at a Task.
 ///
 /// What is written is Caffold's own — when this Task was last seen — so the
@@ -131,6 +88,49 @@ pub(super) async fn mark_task_seen(
     notify_task_updated(&state, ActiveTask::of(&task, worktree));
     state.detail.publish_seen(&thread_id).await;
     Ok(Json(task))
+}
+
+pub(super) async fn task_generated_image(
+    State(state): State<TaskState>,
+    AxumPath((thread_id, item_id)): AxumPath<(String, String)>,
+) -> Result<Response, ApiError> {
+    let bytes = state
+        .task_events
+        .generated_images()
+        .load(&thread_id, &item_id)
+        .await
+        .map_err(|error| generated_image_api_error(error, &thread_id, &item_id))?;
+    let mut response = Response::new(Body::from(bytes));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.headers_mut().insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    Ok(response)
+}
+
+pub(super) fn generated_image_api_error(
+    error: GeneratedImageError,
+    thread_id: &str,
+    item_id: &str,
+) -> ApiError {
+    let message = match error {
+        GeneratedImageError::NotFound => {
+            format!("generated image was not found for task {thread_id}: {item_id}")
+        }
+        GeneratedImageError::Unavailable => {
+            format!("generated image is no longer available for task {thread_id}: {item_id}")
+        }
+    };
+    ApiError::NotFound {
+        code: "generated_image_unavailable",
+        message,
+    }
 }
 
 fn unavailable_task_record(managed: &ManagedThread) -> TaskRecord {
@@ -357,99 +357,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_claude_task_is_marked_seen_without_asking_codex_about_it() {
-        // Codex has never heard of a Claude conversation. Asking it made the
-        // request fail, so nothing was written and the Task came back unseen on
-        // the next read.
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(Vec::new());
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        let thread_id = "claude-thread";
-        state
-            .task_store
-            .claim(
-                ManagedThread {
-                    run_by: RunBy::Claude {
-                        cwd: root.path().display().to_string(),
-                        config_dir: None,
-                    },
-                    ..ManagedThread::new(thread_id, RunBy::Codex, Some(1_000), None, None)
-                },
-                1,
-            )
-            .unwrap();
-        // A turn that finished while nobody was looking is what makes it unseen.
-        state
-            .task_store
-            .record_completed_turn(thread_id, 4_000)
-            .unwrap();
-        assert!(
-            state.task_store.get(thread_id).unwrap().unwrap().unseen(),
-            "a Task whose turn finished unwatched starts unseen"
-        );
-        let mut signals = state.task_runtime.subscribe();
-
-        let Json(task) = mark_task_seen(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("a Claude Task can be marked seen");
-
-        assert!(!task.unseen);
-        assert!(
-            !state.task_store.get(thread_id).unwrap().unwrap().unseen(),
-            "and it stays seen when the Task is read again"
-        );
-        assert!(
-            state.task_runtime.usage_diagnostics().threads.is_empty(),
-            "nothing woke an agent to answer a click"
-        );
-        assert!(
-            state.task_sessions.snapshot(thread_id).await.is_none() && signals.try_recv().is_err(),
-            "a Task without a session has no viewer to tell, and gets no session for it"
-        );
-    }
-
-    #[tokio::test]
-    async fn marking_a_task_seen_tells_the_list_whether_it_runs_in_a_managed_worktree() {
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(Vec::new());
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        let thread_id = "claude-isolated-thread";
-        state
-            .task_store
-            .claim(
-                ManagedThread::new(
-                    thread_id,
-                    RunBy::Claude {
-                        cwd: root.path().display().to_string(),
-                        config_dir: None,
-                    },
-                    Some(1_000),
-                    None,
-                    None,
-                ),
-                1,
-            )
-            .unwrap();
-        record_managed_worktree(&state.task_store, thread_id, ManagedWorktreeState::Ready);
-        let (_, mut updates) = state.task_list_events.subscribe();
-
-        let _ = mark_task_seen(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("the Task is marked seen");
-
-        let update = tokio::time::timeout(std::time::Duration::from_secs(1), updates.recv())
-            .await
-            .expect("the list update is sent before the answer")
-            .unwrap();
-        let TaskListUpdate::Task(task) = update else {
-            panic!("marking a Task seen updates its Active list row");
-        };
-        assert_eq!(task.thread_id, thread_id);
-        assert!(!task.unseen);
-        assert!(task.worktree);
-    }
-
-    #[tokio::test]
     async fn task_detail_http_projects_the_canonical_file_link_contract() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-file-link-detail-http";
@@ -586,6 +493,159 @@ mod tests {
         assert_eq!(payload["fileLinks"][0]["path"], "task/live.rs");
         assert_eq!(payload["fileLinks"][0]["taskRelativePath"], "live.rs");
         assert_eq!(payload["fileLinks"][0]["line"], 9);
+    }
+
+    #[tokio::test]
+    async fn unknown_deep_link_is_not_found_without_reading_app_server_state() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-unknown-deep-link";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let error = task_detail(
+            State(state),
+            AxumPath(thread_id.to_string()),
+            Query(TaskDetailQuery { cursor: None }),
+        )
+        .await
+        .expect_err("an unknown task route must be refused");
+
+        assert!(matches!(
+            error,
+            ApiError::NotFound {
+                code: "task_not_found",
+                ..
+            }
+        ));
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn archived_deep_link_says_archived_without_reading_app_server_state() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-archived-deep-link";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                1,
+            )
+            .unwrap();
+        state.task_store.archive(thread_id, 2).unwrap().unwrap();
+
+        let error = task_detail(
+            State(state),
+            AxumPath(thread_id.to_string()),
+            Query(TaskDetailQuery { cursor: None }),
+        )
+        .await
+        .expect_err("an archived task route must be refused");
+
+        assert!(matches!(
+            error,
+            ApiError::Conflict {
+                code: "task_archived",
+                ..
+            }
+        ));
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_claude_task_is_marked_seen_without_asking_codex_about_it() {
+        // Codex has never heard of a Claude conversation. Asking it made the
+        // request fail, so nothing was written and the Task came back unseen on
+        // the next read.
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let thread_id = "claude-thread";
+        state
+            .task_store
+            .claim(
+                ManagedThread {
+                    run_by: RunBy::Claude {
+                        cwd: root.path().display().to_string(),
+                        config_dir: None,
+                    },
+                    ..ManagedThread::new(thread_id, RunBy::Codex, Some(1_000), None, None)
+                },
+                1,
+            )
+            .unwrap();
+        // A turn that finished while nobody was looking is what makes it unseen.
+        state
+            .task_store
+            .record_completed_turn(thread_id, 4_000)
+            .unwrap();
+        assert!(
+            state.task_store.get(thread_id).unwrap().unwrap().unseen(),
+            "a Task whose turn finished unwatched starts unseen"
+        );
+        let mut signals = state.task_runtime.subscribe();
+
+        let Json(task) = mark_task_seen(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("a Claude Task can be marked seen");
+
+        assert!(!task.unseen);
+        assert!(
+            !state.task_store.get(thread_id).unwrap().unwrap().unseen(),
+            "and it stays seen when the Task is read again"
+        );
+        assert!(
+            state.task_runtime.usage_diagnostics().threads.is_empty(),
+            "nothing woke an agent to answer a click"
+        );
+        assert!(
+            state.task_sessions.snapshot(thread_id).await.is_none() && signals.try_recv().is_err(),
+            "a Task without a session has no viewer to tell, and gets no session for it"
+        );
+    }
+
+    #[tokio::test]
+    async fn marking_a_task_seen_tells_the_list_whether_it_runs_in_a_managed_worktree() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let thread_id = "claude-isolated-thread";
+        state
+            .task_store
+            .claim(
+                ManagedThread::new(
+                    thread_id,
+                    RunBy::Claude {
+                        cwd: root.path().display().to_string(),
+                        config_dir: None,
+                    },
+                    Some(1_000),
+                    None,
+                    None,
+                ),
+                1,
+            )
+            .unwrap();
+        record_managed_worktree(&state.task_store, thread_id, ManagedWorktreeState::Ready);
+        let (_, mut updates) = state.task_list_events.subscribe();
+
+        let _ = mark_task_seen(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("the Task is marked seen");
+
+        let update = tokio::time::timeout(std::time::Duration::from_secs(1), updates.recv())
+            .await
+            .expect("the list update is sent before the answer")
+            .unwrap();
+        let TaskListUpdate::Task(task) = update else {
+            panic!("marking a Task seen updates its Active list row");
+        };
+        assert_eq!(task.thread_id, thread_id);
+        assert!(!task.unseen);
+        assert!(task.worktree);
     }
 
     #[tokio::test]
@@ -772,66 +832,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["thread/resume"]
         );
-    }
-
-    #[tokio::test]
-    async fn unknown_deep_link_is_not_found_without_reading_app_server_state() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-unknown-deep-link";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let error = task_detail(
-            State(state),
-            AxumPath(thread_id.to_string()),
-            Query(TaskDetailQuery { cursor: None }),
-        )
-        .await
-        .expect_err("an unknown task route must be refused");
-
-        assert!(matches!(
-            error,
-            ApiError::NotFound {
-                code: "task_not_found",
-                ..
-            }
-        ));
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn archived_deep_link_says_archived_without_reading_app_server_state() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-archived-deep-link";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        state
-            .task_store
-            .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
-                1,
-            )
-            .unwrap();
-        state.task_store.archive(thread_id, 2).unwrap().unwrap();
-
-        let error = task_detail(
-            State(state),
-            AxumPath(thread_id.to_string()),
-            Query(TaskDetailQuery { cursor: None }),
-        )
-        .await
-        .expect_err("an archived task route must be refused");
-
-        assert!(matches!(
-            error,
-            ApiError::Conflict {
-                code: "task_archived",
-                ..
-            }
-        ));
-        assert!(client.mock_requests().await.is_empty());
     }
 
     #[tokio::test]

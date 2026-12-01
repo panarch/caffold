@@ -40,6 +40,15 @@ pub(in crate::app) struct CodexMcpHost {
 }
 
 impl CodexMcpHost {
+    pub(in crate::app) fn router(&self) -> Router {
+        Router::new()
+            .route(
+                CODEX_MCP_PATH,
+                post(serve_mcp).layer(DefaultBodyLimit::max(MAX_MCP_REQUEST_BYTES)),
+            )
+            .with_state(self.clone())
+    }
+
     /// `origin` is the server's own address, such as `http://127.0.0.1:5178`.
     pub(in crate::app) fn new(origin: &str, signer: McpSessionSigner) -> Self {
         Self {
@@ -58,15 +67,6 @@ impl CodexMcpHost {
             .runtime
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(runtime);
-    }
-
-    pub(in crate::app) fn router(&self) -> Router {
-        Router::new()
-            .route(
-                CODEX_MCP_PATH,
-                post(serve_mcp).layer(DefaultBodyLimit::max(MAX_MCP_REQUEST_BYTES)),
-            )
-            .with_state(self.clone())
     }
 
     fn runtime(&self) -> Option<TaskRuntime> {
@@ -380,6 +380,98 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_claude_only_task_does_not_open_the_signing_key() {
+        let root = tempfile::tempdir().unwrap();
+        let state_dir = root.path().join("codex-mcp");
+        let host = persistent_host("http://127.0.0.1:5177".to_string(), state_dir.clone());
+        let store = TaskStore::memory().unwrap();
+        let thread_id = "claude-only-thread";
+        store
+            .claim(
+                ManagedThread {
+                    run_by: RunBy::Claude {
+                        cwd: root.path().display().to_string(),
+                        config_dir: None,
+                    },
+                    ..ManagedThread::new(thread_id, RunBy::Codex, None, None, None)
+                },
+                1,
+            )
+            .unwrap();
+        let (shutdown, _) = broadcast::channel(1);
+        let runtime = TaskRuntime::for_tests(
+            ClaudeClient::mock().0,
+            GrokClient::unreachable(),
+            AntigravityClient::uninstalled(),
+            TaskSessions::default(),
+            TaskEvents::default(),
+            store,
+            shutdown,
+        )
+        .with_codex_mcp(host.bindings());
+
+        runtime
+            .task_agent(thread_id)
+            .await
+            .expect("a Claude Task resolves without Codex readiness or MCP state");
+
+        assert!(
+            !state_dir.exists(),
+            "using Caffold only through Claude must not open the installation signing key"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_malformed_external_header_does_not_open_the_signing_key() {
+        let root = tempfile::tempdir().unwrap();
+        let state_dir = root.path().join("codex-mcp");
+        let host = persistent_host("http://127.0.0.1:5177".to_string(), state_dir.clone());
+
+        assert_eq!(
+            request(
+                &host,
+                Some("not-a-caffold-capability"),
+                json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+            )
+            .await
+            .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(
+            !state_dir.exists(),
+            "an obviously invalid external request must not open the installation signing key"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unavailable_signing_key_does_not_prevent_host_startup_and_fails_closed() {
+        let root = tempfile::tempdir().unwrap();
+        let obstacle = root.path().join("not-a-directory");
+        std::fs::write(&obstacle, b"occupied").unwrap();
+        let host = persistent_host(
+            "http://127.0.0.1:5177".to_string(),
+            obstacle.join("codex-mcp"),
+        );
+        let list_tools = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
+
+        assert_eq!(
+            request(&host, None, list_tools.clone()).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            request_with_session(
+                &host,
+                Some(&format!("p1.{}", "a".repeat(64))),
+                Some(&forged_thread_session()),
+                list_tools,
+            )
+            .await
+            .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    #[tokio::test]
     async fn discovery_accepts_only_a_caffold_issued_binding() {
         let host = memory_host("http://127.0.0.1:5177".to_string());
         let token = host.bindings.begin_pending().await.unwrap();
@@ -498,203 +590,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn authenticated_transport_handles_non_tool_mcp_frames() {
-        let host = memory_host("http://127.0.0.1:5177".to_string());
-        let token = host.bindings.begin_pending().await.unwrap();
-        let session = session_header(&initialize(&host, &token).await);
-
-        let malformed = response_json(
-            request_with_session(&host, Some(&token), Some(&session), json!([])).await,
-        )
-        .await;
-        assert_eq!(malformed["error"]["code"], -32600);
-
-        let notification = request_with_session(
-            &host,
-            Some(&token),
-            Some(&session),
-            json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
-        )
-        .await;
-        assert_eq!(notification.status(), StatusCode::ACCEPTED);
-
-        let ping = response_json(
-            request_with_session(
-                &host,
-                Some(&token),
-                Some(&session),
-                json!({ "jsonrpc": "2.0", "id": 7, "method": "ping" }),
-            )
-            .await,
-        )
-        .await;
-        assert_eq!(ping["result"], json!({}));
-
-        let resources = response_json(
-            request_with_session(
-                &host,
-                Some(&token),
-                Some(&session),
-                json!({ "jsonrpc": "2.0", "id": 8, "method": "resources/list" }),
-            )
-            .await,
-        )
-        .await;
-        assert_eq!(
-            resources["result"]["resources"][0]["uri"],
-            CAFFOLD_MCP_SESSION_READY_URI
-        );
-
-        let unknown_resource = response_json(
-            request_with_session(
-                &host,
-                Some(&token),
-                Some(&session),
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": 9,
-                    "method": "resources/read",
-                    "params": { "uri": "caffold://unknown" },
-                }),
-            )
-            .await,
-        )
-        .await;
-        assert_eq!(unknown_resource["error"]["code"], -32602);
-
-        let unsupported = response_json(
-            request_with_session(
-                &host,
-                Some(&token),
-                Some(&session),
-                json!({ "jsonrpc": "2.0", "id": 10, "method": "prompts/list" }),
-            )
-            .await,
-        )
-        .await;
-        assert_eq!(unsupported["error"]["code"], -32601);
-    }
-
-    #[tokio::test]
-    async fn every_task_scoped_tool_uses_the_same_transport_authentication() {
-        let host = memory_host("http://127.0.0.1:5177".to_string());
-
-        for tool in caffold_mcp_tools() {
-            let call = json!({
-                "jsonrpc": "2.0",
-                "id": 3,
-                "method": "tools/call",
-                "params": {
-                    "name": tool["name"],
-                    "arguments": {},
-                },
-            });
-            assert_eq!(
-                request(&host, None, call.clone()).await.status(),
-                StatusCode::UNAUTHORIZED
-            );
-            assert_eq!(
-                request(&host, Some("not-a-caffold-capability"), call)
-                    .await
-                    .status(),
-                StatusCode::UNAUTHORIZED
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn an_unavailable_signing_key_does_not_prevent_host_startup_and_fails_closed() {
-        let root = tempfile::tempdir().unwrap();
-        let obstacle = root.path().join("not-a-directory");
-        std::fs::write(&obstacle, b"occupied").unwrap();
-        let host = persistent_host(
-            "http://127.0.0.1:5177".to_string(),
-            obstacle.join("codex-mcp"),
-        );
-        let list_tools = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
-
-        assert_eq!(
-            request(&host, None, list_tools.clone()).await.status(),
-            StatusCode::UNAUTHORIZED
-        );
-        assert_eq!(
-            request_with_session(
-                &host,
-                Some(&format!("p1.{}", "a".repeat(64))),
-                Some(&forged_thread_session()),
-                list_tools,
-            )
-            .await
-            .status(),
-            StatusCode::UNAUTHORIZED
-        );
-    }
-
-    #[tokio::test]
-    async fn a_malformed_external_header_does_not_open_the_signing_key() {
-        let root = tempfile::tempdir().unwrap();
-        let state_dir = root.path().join("codex-mcp");
-        let host = persistent_host("http://127.0.0.1:5177".to_string(), state_dir.clone());
-
-        assert_eq!(
-            request(
-                &host,
-                Some("not-a-caffold-capability"),
-                json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
-            )
-            .await
-            .status(),
-            StatusCode::UNAUTHORIZED
-        );
-        assert!(
-            !state_dir.exists(),
-            "an obviously invalid external request must not open the installation signing key"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_claude_only_task_does_not_open_the_signing_key() {
-        let root = tempfile::tempdir().unwrap();
-        let state_dir = root.path().join("codex-mcp");
-        let host = persistent_host("http://127.0.0.1:5177".to_string(), state_dir.clone());
-        let store = TaskStore::memory().unwrap();
-        let thread_id = "claude-only-thread";
-        store
-            .claim(
-                ManagedThread {
-                    run_by: RunBy::Claude {
-                        cwd: root.path().display().to_string(),
-                        config_dir: None,
-                    },
-                    ..ManagedThread::new(thread_id, RunBy::Codex, None, None, None)
-                },
-                1,
-            )
-            .unwrap();
-        let (shutdown, _) = broadcast::channel(1);
-        let runtime = TaskRuntime::for_tests(
-            ClaudeClient::mock().0,
-            GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            TaskSessions::default(),
-            TaskEvents::default(),
-            store,
-            shutdown,
-        )
-        .with_codex_mcp(host.bindings());
-
-        runtime
-            .task_agent(thread_id)
-            .await
-            .expect("a Claude Task resolves without Codex readiness or MCP state");
-
-        assert!(
-            !state_dir.exists(),
-            "using Caffold only through Claude must not open the installation signing key"
-        );
-    }
-
-    #[tokio::test]
     async fn an_existing_binding_survives_a_backend_generation_replacement() {
         let endpoint = "http://127.0.0.1:5177";
         let state = tempfile::tempdir().unwrap();
@@ -782,6 +677,111 @@ mod tests {
             .status(),
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    #[tokio::test]
+    async fn every_task_scoped_tool_uses_the_same_transport_authentication() {
+        let host = memory_host("http://127.0.0.1:5177".to_string());
+
+        for tool in caffold_mcp_tools() {
+            let call = json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": tool["name"],
+                    "arguments": {},
+                },
+            });
+            assert_eq!(
+                request(&host, None, call.clone()).await.status(),
+                StatusCode::UNAUTHORIZED
+            );
+            assert_eq!(
+                request(&host, Some("not-a-caffold-capability"), call)
+                    .await
+                    .status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn authenticated_transport_handles_non_tool_mcp_frames() {
+        let host = memory_host("http://127.0.0.1:5177".to_string());
+        let token = host.bindings.begin_pending().await.unwrap();
+        let session = session_header(&initialize(&host, &token).await);
+
+        let malformed = response_json(
+            request_with_session(&host, Some(&token), Some(&session), json!([])).await,
+        )
+        .await;
+        assert_eq!(malformed["error"]["code"], -32600);
+
+        let notification = request_with_session(
+            &host,
+            Some(&token),
+            Some(&session),
+            json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        )
+        .await;
+        assert_eq!(notification.status(), StatusCode::ACCEPTED);
+
+        let ping = response_json(
+            request_with_session(
+                &host,
+                Some(&token),
+                Some(&session),
+                json!({ "jsonrpc": "2.0", "id": 7, "method": "ping" }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(ping["result"], json!({}));
+
+        let resources = response_json(
+            request_with_session(
+                &host,
+                Some(&token),
+                Some(&session),
+                json!({ "jsonrpc": "2.0", "id": 8, "method": "resources/list" }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(
+            resources["result"]["resources"][0]["uri"],
+            CAFFOLD_MCP_SESSION_READY_URI
+        );
+
+        let unknown_resource = response_json(
+            request_with_session(
+                &host,
+                Some(&token),
+                Some(&session),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 9,
+                    "method": "resources/read",
+                    "params": { "uri": "caffold://unknown" },
+                }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(unknown_resource["error"]["code"], -32602);
+
+        let unsupported = response_json(
+            request_with_session(
+                &host,
+                Some(&token),
+                Some(&session),
+                json!({ "jsonrpc": "2.0", "id": 10, "method": "prompts/list" }),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(unsupported["error"]["code"], -32601);
     }
 
     #[tokio::test]

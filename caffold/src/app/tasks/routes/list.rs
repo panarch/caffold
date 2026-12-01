@@ -145,6 +145,146 @@ mod tests {
     };
 
     #[tokio::test]
+    async fn managed_list_never_projects_pending_approval_onto_thread_status() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-stale-approval";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        claim_cached_active(
+            &state,
+            thread_id,
+            "Stable cached name",
+            2_000,
+            "section-root",
+            "",
+        );
+        let before = cached_projection_rows(&state);
+
+        let response = list_managed_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
+            .await
+            .unwrap();
+
+        let tasks = projected_active_tasks(&response.0);
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].title, "Stable cached name");
+        assert_eq!(tasks[0].thread_status, agent::ThreadStatus::NotLoaded);
+        assert!(client.mock_requests().await.is_empty());
+        assert_eq!(cached_projection_rows(&state), before);
+    }
+
+    #[tokio::test]
+    async fn managed_list_projects_persisted_completion_time_and_unseen_state() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-completed-in-background";
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let thread: CodexThread =
+            serde_json::from_value(thread).expect("the fixture decodes as a Codex thread");
+        let conversation = Conversation::from(&thread);
+        let resolved = resolve_conversation_cwd(&state.fs, &conversation);
+        let task = task_record_from_conversation(&conversation, &[], resolved.as_ref());
+        task_store_claim(
+            &state,
+            managed_thread_from_task_record(&task, None, None, NORMAL_SPEED),
+        )
+        .await
+        .unwrap();
+        state
+            .task_store
+            .update_completed_at(thread_id, 5_000)
+            .unwrap();
+
+        let response = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
+            .await
+            .unwrap();
+
+        let tasks = projected_active_tasks(&response.0);
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].last_completed_ms, Some(5_000));
+        assert!(tasks[0].unseen);
+    }
+
+    #[tokio::test]
+    async fn managed_list_keeps_cached_unplaced_threads_when_codex_is_unavailable() {
+        let root = tempfile::tempdir().unwrap();
+        let good_id = "thread-good";
+        let failed_id = "thread-failed";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, good_id, root.path()).await;
+        manage_test_thread(&state, failed_id, root.path()).await;
+        let before = cached_projection_rows(&state);
+
+        let projection = list_managed_tasks(
+            State(state.clone()),
+            Query(TasksQuery {
+                cursor: Some("ignored-active-cursor".to_string()),
+            }),
+        )
+        .await
+        .expect("recoverable Active projection")
+        .0;
+
+        assert!(projection.sections.is_empty());
+        assert_eq!(projection.unsectioned.len(), 2);
+        assert!(
+            projection
+                .unsectioned
+                .iter()
+                .all(|task| task.thread_status == agent::ThreadStatus::NotLoaded)
+        );
+        assert!(
+            projection
+                .unsectioned
+                .iter()
+                .any(|task| task.thread_id == good_id)
+        );
+        assert!(
+            projection
+                .unsectioned
+                .iter()
+                .any(|task| task.thread_id == failed_id)
+        );
+        assert!(client.mock_requests().await.is_empty());
+        assert_eq!(cached_projection_rows(&state), before);
+    }
+
+    #[tokio::test]
+    async fn managed_list_returns_all_active_tasks_inside_section_boundaries() {
+        let root = tempfile::tempdir().unwrap();
+        let mut thread_ids = Vec::new();
+        for index in 0..TASK_LIST_PAGE_SIZE {
+            let thread_id = format!("thread-{index:02}");
+            thread_ids.push(thread_id);
+        }
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        for (index, thread_id) in thread_ids.iter().enumerate() {
+            claim_cached_active(
+                &state,
+                thread_id,
+                &format!("Task {index:02}"),
+                index as u64,
+                "section-root",
+                "",
+            );
+        }
+
+        let projection = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(projection.sections.len(), 1);
+        assert_eq!(projection.sections[0].tasks.len(), TASK_LIST_PAGE_SIZE);
+        assert!(projection.unsectioned.is_empty());
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
     async fn archived_http_returns_only_listing_fields_without_creating_runtime_state() {
         use super::super::router;
         use axum::{
@@ -505,68 +645,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn managed_list_never_projects_pending_approval_onto_thread_status() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-stale-approval";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        claim_cached_active(
-            &state,
-            thread_id,
-            "Stable cached name",
-            2_000,
-            "section-root",
-            "",
-        );
-        let before = cached_projection_rows(&state);
-
-        let response = list_managed_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
-            .await
-            .unwrap();
-
-        let tasks = projected_active_tasks(&response.0);
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].title, "Stable cached name");
-        assert_eq!(tasks[0].thread_status, agent::ThreadStatus::NotLoaded);
-        assert!(client.mock_requests().await.is_empty());
-        assert_eq!(cached_projection_rows(&state), before);
-    }
-
-    #[tokio::test]
-    async fn managed_list_projects_persisted_completion_time_and_unseen_state() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-completed-in-background";
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let client = CodexThreadClient::mock(Vec::new());
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        let thread: CodexThread =
-            serde_json::from_value(thread).expect("the fixture decodes as a Codex thread");
-        let conversation = Conversation::from(&thread);
-        let resolved = resolve_conversation_cwd(&state.fs, &conversation);
-        let task = task_record_from_conversation(&conversation, &[], resolved.as_ref());
-        task_store_claim(
-            &state,
-            managed_thread_from_task_record(&task, None, None, NORMAL_SPEED),
-        )
-        .await
-        .unwrap();
-        state
-            .task_store
-            .update_completed_at(thread_id, 5_000)
-            .unwrap();
-
-        let response = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
-            .await
-            .unwrap();
-
-        let tasks = projected_active_tasks(&response.0);
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].last_completed_ms, Some(5_000));
-        assert!(tasks[0].unseen);
-    }
-
-    #[tokio::test]
     async fn archived_list_uses_the_cached_name_without_persisting_read_observations() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-archived-stale-read";
@@ -708,83 +786,5 @@ mod tests {
             before,
             "archived reads must not persist canonical observations"
         );
-    }
-
-    #[tokio::test]
-    async fn managed_list_keeps_cached_unplaced_threads_when_codex_is_unavailable() {
-        let root = tempfile::tempdir().unwrap();
-        let good_id = "thread-good";
-        let failed_id = "thread-failed";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, good_id, root.path()).await;
-        manage_test_thread(&state, failed_id, root.path()).await;
-        let before = cached_projection_rows(&state);
-
-        let projection = list_managed_tasks(
-            State(state.clone()),
-            Query(TasksQuery {
-                cursor: Some("ignored-active-cursor".to_string()),
-            }),
-        )
-        .await
-        .expect("recoverable Active projection")
-        .0;
-
-        assert!(projection.sections.is_empty());
-        assert_eq!(projection.unsectioned.len(), 2);
-        assert!(
-            projection
-                .unsectioned
-                .iter()
-                .all(|task| task.thread_status == agent::ThreadStatus::NotLoaded)
-        );
-        assert!(
-            projection
-                .unsectioned
-                .iter()
-                .any(|task| task.thread_id == good_id)
-        );
-        assert!(
-            projection
-                .unsectioned
-                .iter()
-                .any(|task| task.thread_id == failed_id)
-        );
-        assert!(client.mock_requests().await.is_empty());
-        assert_eq!(cached_projection_rows(&state), before);
-    }
-
-    #[tokio::test]
-    async fn managed_list_returns_all_active_tasks_inside_section_boundaries() {
-        let root = tempfile::tempdir().unwrap();
-        let mut thread_ids = Vec::new();
-        for index in 0..TASK_LIST_PAGE_SIZE {
-            let thread_id = format!("thread-{index:02}");
-            thread_ids.push(thread_id);
-        }
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        for (index, thread_id) in thread_ids.iter().enumerate() {
-            claim_cached_active(
-                &state,
-                thread_id,
-                &format!("Task {index:02}"),
-                index as u64,
-                "section-root",
-                "",
-            );
-        }
-
-        let projection = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
-            .await
-            .unwrap()
-            .0;
-        assert_eq!(projection.sections.len(), 1);
-        assert_eq!(projection.sections[0].tasks.len(), TASK_LIST_PAGE_SIZE);
-        assert!(projection.unsectioned.is_empty());
-        assert!(client.mock_requests().await.is_empty());
     }
 }

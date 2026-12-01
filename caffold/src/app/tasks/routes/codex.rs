@@ -368,45 +368,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reset_credit_consume_uses_the_selected_credit_and_idempotency_key() {
-        let root = tempfile::tempdir().unwrap();
-        let key = "8ae96ff3-3425-4f4c-8772-b6fd61502868";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
-            "account/rateLimitResetCredit/consume",
-            json!({ "idempotencyKey": key, "creditId": "RateLimitResetCredit_1" }),
-            json!({ "outcome": "reset" }),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let response = super::super::router(state)
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/codex/reset-credits/consume")
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "idempotencyKey": key,
-                            "creditId": "RateLimitResetCredit_1",
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 4096).await.unwrap();
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-            json!({ "outcome": "reset" })
-        );
-        assert_eq!(client.mock_requests().await.len(), 1);
-    }
-
-    #[tokio::test]
     async fn reset_credit_consume_rejects_bad_input_before_any_codex_request() {
         let root = tempfile::tempdir().unwrap();
         let client = CodexThreadClient::mock(vec![]);
@@ -445,6 +406,45 @@ mod tests {
             })
         ));
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn reset_credit_consume_uses_the_selected_credit_and_idempotency_key() {
+        let root = tempfile::tempdir().unwrap();
+        let key = "8ae96ff3-3425-4f4c-8772-b6fd61502868";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
+            "account/rateLimitResetCredit/consume",
+            json!({ "idempotencyKey": key, "creditId": "RateLimitResetCredit_1" }),
+            json!({ "outcome": "reset" }),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let response = super::super::router(state)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/codex/reset-credits/consume")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "idempotencyKey": key,
+                            "creditId": "RateLimitResetCredit_1",
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            json!({ "outcome": "reset" })
+        );
+        assert_eq!(client.mock_requests().await.len(), 1);
     }
 
     #[tokio::test]

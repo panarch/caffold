@@ -23,6 +23,42 @@ use crate::{
 mod foreground_recovery_diagnostics;
 mod server_icon;
 
+pub(super) fn router(
+    fs: Arc<RootedFs>,
+    server_settings: Arc<ServerSettingsStore>,
+    initial_path: String,
+    home_path: Option<String>,
+) -> Router {
+    let state = ShellState {
+        fs,
+        server_settings,
+        initial_path,
+        home_path,
+    };
+    Router::new()
+        .route("/", get(index))
+        .route("/api/health", get(health))
+        .route(
+            "/api/diagnostics/foreground-recovery",
+            post(foreground_recovery_diagnostics::record_diagnostics),
+        )
+        .route(
+            "/api/server/settings",
+            get(get_server_settings).patch(update_server_settings),
+        )
+        .route("/service-worker.js", get(service_worker))
+        .route("/assets/manifest.webmanifest", get(manifest))
+        .route("/assets/{*path}", get(asset))
+        .route("/icons/{icon}/{file}", get(server_icon_file))
+        .route("/notes", get(index))
+        .route("/notes/{*path}", get(index))
+        .route("/settings", get(index))
+        .route("/settings/{*path}", get(index))
+        .route("/tasks", get(index))
+        .route("/tasks/{*path}", get(index))
+        .with_state(state)
+}
+
 const SERVICE_WORKER_CACHE_NAME_PLACEHOLDER: &str = "\"caffold-shell-__CAFFOLD_BUILD_ID__\"";
 
 #[derive(Clone)]
@@ -71,42 +107,6 @@ struct HealthResponse {
     max_file_bytes: u64,
 }
 
-pub(super) fn router(
-    fs: Arc<RootedFs>,
-    server_settings: Arc<ServerSettingsStore>,
-    initial_path: String,
-    home_path: Option<String>,
-) -> Router {
-    let state = ShellState {
-        fs,
-        server_settings,
-        initial_path,
-        home_path,
-    };
-    Router::new()
-        .route("/", get(index))
-        .route("/api/health", get(health))
-        .route(
-            "/api/diagnostics/foreground-recovery",
-            post(foreground_recovery_diagnostics::record_diagnostics),
-        )
-        .route(
-            "/api/server/settings",
-            get(get_server_settings).patch(update_server_settings),
-        )
-        .route("/service-worker.js", get(service_worker))
-        .route("/assets/manifest.webmanifest", get(manifest))
-        .route("/assets/{*path}", get(asset))
-        .route("/icons/{icon}/{file}", get(server_icon_file))
-        .route("/notes", get(index))
-        .route("/notes/{*path}", get(index))
-        .route("/settings", get(index))
-        .route("/settings/{*path}", get(index))
-        .route("/tasks", get(index))
-        .route("/tasks/{*path}", get(index))
-        .with_state(state)
-}
-
 async fn index(State(state): State<ShellState>) -> Response {
     let body = render_index(&state.server_settings.get());
     let mut response = Html(body).into_response();
@@ -116,133 +116,10 @@ async fn index(State(state): State<ShellState>) -> Response {
     response
 }
 
-async fn manifest(State(state): State<ShellState>) -> Result<Response, ApiError> {
-    let body = render_manifest(&state.server_settings.get())?;
-    let mut response = Response::new(Body::from(body));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/manifest+json; charset=utf-8"),
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    Ok(response)
-}
-
 fn render_index(settings: &ServerSettings) -> String {
     static_assets::INDEX
         .replace("{{CAFFOLD_SERVER_NAME}}", &escape_html(&settings.name))
         .replace("{{CAFFOLD_SERVER_ICON}}", settings.icon.id())
-}
-
-fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
-    let asset = static_assets::get("manifest.webmanifest")
-        .ok_or_else(|| ApiError::Internal("PWA manifest asset is unavailable".to_string()))?;
-    let mut manifest: JsonValue = serde_json::from_slice(asset.body)
-        .map_err(|error| ApiError::Internal(format!("PWA manifest is invalid: {error}")))?;
-    manifest["name"] = JsonValue::String(settings.name.clone());
-    manifest["short_name"] = JsonValue::String(settings.name.clone());
-    for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
-        let file = icon["src"]
-            .as_str()
-            .and_then(|src| src.rsplit('/').next())
-            .unwrap_or_default();
-        icon["src"] = JsonValue::String(format!("/icons/{}/{file}", settings.icon.id()));
-    }
-    serde_json::to_vec_pretty(&manifest)
-        .map_err(|error| ApiError::Internal(format!("PWA manifest failed to encode: {error}")))
-}
-
-async fn service_worker() -> Result<Response, ApiError> {
-    let asset = static_assets::get("service-worker.js")
-        .ok_or_else(|| ApiError::Internal("service worker asset is unavailable".to_string()))?;
-    let body = render_service_worker(asset.body, env!("CAFFOLD_BUILD_ID"))?;
-    let mut response = Response::new(Body::from(body));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static(asset.content_type),
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    response.headers_mut().insert(
-        HeaderName::from_static("service-worker-allowed"),
-        HeaderValue::from_static("/"),
-    );
-    Ok(response)
-}
-
-fn render_service_worker(source: &[u8], build_id: &str) -> Result<String, ApiError> {
-    let source = std::str::from_utf8(source)
-        .map_err(|error| ApiError::Internal(format!("service worker asset is invalid: {error}")))?;
-    if source
-        .matches(SERVICE_WORKER_CACHE_NAME_PLACEHOLDER)
-        .count()
-        != 1
-    {
-        return Err(ApiError::Internal(
-            "service worker cache name placeholder is missing or duplicated".to_string(),
-        ));
-    }
-    let cache_name =
-        serde_json::to_string(&format!("caffold-shell-{build_id}")).map_err(|error| {
-            ApiError::Internal(format!(
-                "service worker cache name failed to encode: {error}"
-            ))
-        })?;
-    Ok(source.replacen(SERVICE_WORKER_CACHE_NAME_PLACEHOLDER, &cache_name, 1))
-}
-
-async fn asset(AxumPath(path): AxumPath<String>, request: HeaderMap) -> Response {
-    let Some(asset) = static_assets::get(&path) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let tag = content_tag(asset.body);
-    if etag::matches(&request, &tag) {
-        return etag::not_modified(&tag);
-    }
-    (
-        etag::headers(&tag),
-        [(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static(asset.content_type),
-        )],
-        Body::from(asset.body),
-    )
-        .into_response()
-}
-
-/// An icon file in one of the server's icons. `current` is whichever icon the
-/// server shows now, for a notification drawn outside every page.
-async fn server_icon_file(
-    State(state): State<ShellState>,
-    AxumPath((icon, file)): AxumPath<(String, String)>,
-    request: HeaderMap,
-) -> Result<Response, ApiError> {
-    let icon = match icon.as_str() {
-        "current" => Some(state.server_settings.get().icon),
-        id => ServerIcon::from_id(id),
-    };
-    let Some(image) = icon.and_then(|icon| server_icon::image(icon, &file)) else {
-        return Ok(StatusCode::NOT_FOUND.into_response());
-    };
-    let image = image.map_err(ApiError::Internal)?;
-    let tag = content_tag(&image);
-    if etag::matches(&request, &tag) {
-        return Ok(etag::not_modified(&tag));
-    }
-    Ok((
-        etag::headers(&tag),
-        [(header::CONTENT_TYPE, HeaderValue::from_static("image/png"))],
-        Body::from(image),
-    )
-        .into_response())
-}
-
-/// Name an asset by its contents, so a file a new build did not change keeps
-/// its tag and the browser revalidates it instead of downloading it again.
-fn content_tag(body: &[u8]) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(body))
 }
 
 async fn health(State(state): State<ShellState>) -> Json<HealthResponse> {
@@ -308,6 +185,129 @@ fn server_settings_error(error: ServerSettingsError) -> ApiError {
     }
 }
 
+async fn service_worker() -> Result<Response, ApiError> {
+    let asset = static_assets::get("service-worker.js")
+        .ok_or_else(|| ApiError::Internal("service worker asset is unavailable".to_string()))?;
+    let body = render_service_worker(asset.body, env!("CAFFOLD_BUILD_ID"))?;
+    let mut response = Response::new(Body::from(body));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(asset.content_type),
+    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    response.headers_mut().insert(
+        HeaderName::from_static("service-worker-allowed"),
+        HeaderValue::from_static("/"),
+    );
+    Ok(response)
+}
+
+fn render_service_worker(source: &[u8], build_id: &str) -> Result<String, ApiError> {
+    let source = std::str::from_utf8(source)
+        .map_err(|error| ApiError::Internal(format!("service worker asset is invalid: {error}")))?;
+    if source
+        .matches(SERVICE_WORKER_CACHE_NAME_PLACEHOLDER)
+        .count()
+        != 1
+    {
+        return Err(ApiError::Internal(
+            "service worker cache name placeholder is missing or duplicated".to_string(),
+        ));
+    }
+    let cache_name =
+        serde_json::to_string(&format!("caffold-shell-{build_id}")).map_err(|error| {
+            ApiError::Internal(format!(
+                "service worker cache name failed to encode: {error}"
+            ))
+        })?;
+    Ok(source.replacen(SERVICE_WORKER_CACHE_NAME_PLACEHOLDER, &cache_name, 1))
+}
+
+async fn manifest(State(state): State<ShellState>) -> Result<Response, ApiError> {
+    let body = render_manifest(&state.server_settings.get())?;
+    let mut response = Response::new(Body::from(body));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/manifest+json; charset=utf-8"),
+    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    Ok(response)
+}
+
+fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
+    let asset = static_assets::get("manifest.webmanifest")
+        .ok_or_else(|| ApiError::Internal("PWA manifest asset is unavailable".to_string()))?;
+    let mut manifest: JsonValue = serde_json::from_slice(asset.body)
+        .map_err(|error| ApiError::Internal(format!("PWA manifest is invalid: {error}")))?;
+    manifest["name"] = JsonValue::String(settings.name.clone());
+    manifest["short_name"] = JsonValue::String(settings.name.clone());
+    for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
+        let file = icon["src"]
+            .as_str()
+            .and_then(|src| src.rsplit('/').next())
+            .unwrap_or_default();
+        icon["src"] = JsonValue::String(format!("/icons/{}/{file}", settings.icon.id()));
+    }
+    serde_json::to_vec_pretty(&manifest)
+        .map_err(|error| ApiError::Internal(format!("PWA manifest failed to encode: {error}")))
+}
+
+async fn asset(AxumPath(path): AxumPath<String>, request: HeaderMap) -> Response {
+    let Some(asset) = static_assets::get(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let tag = content_tag(asset.body);
+    if etag::matches(&request, &tag) {
+        return etag::not_modified(&tag);
+    }
+    (
+        etag::headers(&tag),
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static(asset.content_type),
+        )],
+        Body::from(asset.body),
+    )
+        .into_response()
+}
+
+/// An icon file in one of the server's icons. `current` is whichever icon the
+/// server shows now, for a notification drawn outside every page.
+async fn server_icon_file(
+    State(state): State<ShellState>,
+    AxumPath((icon, file)): AxumPath<(String, String)>,
+    request: HeaderMap,
+) -> Result<Response, ApiError> {
+    let icon = match icon.as_str() {
+        "current" => Some(state.server_settings.get().icon),
+        id => ServerIcon::from_id(id),
+    };
+    let Some(image) = icon.and_then(|icon| server_icon::image(icon, &file)) else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    let image = image.map_err(ApiError::Internal)?;
+    let tag = content_tag(&image);
+    if etag::matches(&request, &tag) {
+        return Ok(etag::not_modified(&tag));
+    }
+    Ok((
+        etag::headers(&tag),
+        [(header::CONTENT_TYPE, HeaderValue::from_static("image/png"))],
+        Body::from(image),
+    )
+        .into_response())
+}
+
+/// Name an asset by its contents, so a file a new build did not change keeps
+/// its tag and the browser revalidates it instead of downloading it again.
+fn content_tag(body: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(body))
+}
+
 fn escape_html(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -323,6 +323,29 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+
+    #[tokio::test]
+    async fn the_page_and_manifest_carry_the_saved_name_and_icon() {
+        let (_root, router) = shell_router();
+        settings_request(
+            &router,
+            "PATCH",
+            Some(r#"{"name":"Caffold Linux","icon":"purple"}"#),
+        )
+        .await;
+
+        let page = get_path(&router, "/settings/name-and-icon", None).await;
+        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-cache");
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains("<title>Caffold Linux</title>"));
+        assert!(page.contains("href=\"/icons/purple/favicon-32.png\""));
+
+        let manifest = get_path(&router, "/assets/manifest.webmanifest", None).await;
+        assert_eq!(manifest.headers()[header::CACHE_CONTROL], "no-cache");
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["name"], "Caffold Linux");
+        assert_eq!(manifest["icons"][0]["src"], "/icons/purple/icon-192.png");
+    }
 
     #[test]
     fn server_name_and_icon_are_applied_to_install_metadata() {
@@ -371,25 +394,6 @@ mod tests {
                 ("/icons/gold/maskable-512.png", "maskable"),
             ]
         );
-    }
-
-    #[test]
-    fn service_worker_cache_name_uses_safely_serialized_build_id() {
-        let source = static_assets::get("service-worker.js")
-            .expect("service worker asset")
-            .body;
-        let first = render_service_worker(source, "first-build").unwrap();
-        let second = render_service_worker(source, "second\"\\\nbuild").unwrap();
-
-        assert!(
-            first.starts_with("\"use strict\";\nconst CACHE_NAME = \"caffold-shell-first-build\";")
-        );
-        assert!(second.starts_with(
-            "\"use strict\";\nconst CACHE_NAME = \"caffold-shell-second\\\"\\\\\\nbuild\";"
-        ));
-        assert_ne!(first, second);
-        assert!(!first.contains("__CAFFOLD_BUILD_ID__"));
-        assert!(!second.contains("__CAFFOLD_BUILD_ID__"));
     }
 
     #[tokio::test]
@@ -467,80 +471,23 @@ mod tests {
         assert_eq!(settings["icon"], "default");
     }
 
-    #[tokio::test]
-    async fn icon_files_are_drawn_in_the_icon_named_and_revalidated_before_use() {
-        let (_root, router) = shell_router();
-        let original = static_assets::get("icons/favicon-32.png").unwrap().body;
+    #[test]
+    fn service_worker_cache_name_uses_safely_serialized_build_id() {
+        let source = static_assets::get("service-worker.js")
+            .expect("service worker asset")
+            .body;
+        let first = render_service_worker(source, "first-build").unwrap();
+        let second = render_service_worker(source, "second\"\\\nbuild").unwrap();
 
-        let default = get_path(&router, "/icons/default/favicon-32.png", None).await;
-        assert_eq!(default.status(), StatusCode::OK);
-        assert_eq!(default.headers()[header::CONTENT_TYPE], "image/png");
-        assert_eq!(default.headers()[header::CACHE_CONTROL], "no-cache");
-        assert_eq!(body(default).await, original);
-
-        let red = get_path(&router, "/icons/red/favicon-32.png", None).await;
-        assert_eq!(red.status(), StatusCode::OK);
-        let tag = red.headers()[header::ETAG].to_str().unwrap().to_string();
-        let red = body(red).await;
-        assert!(red.starts_with(b"\x89PNG"));
-        assert_ne!(red, original);
-
-        let held = get_path(&router, "/icons/red/favicon-32.png", Some(&tag)).await;
-        assert_eq!(held.status(), StatusCode::NOT_MODIFIED);
-        assert!(body(held).await.is_empty());
-        let blue = get_path(&router, "/icons/blue/favicon-32.png", Some(&tag)).await;
-        assert_eq!(blue.status(), StatusCode::OK);
-
-        for missing in [
-            "/icons/chartreuse/favicon-32.png",
-            "/icons/Red/favicon-32.png",
-            "/icons/red/unknown.png",
-            "/icons/red/manifest.webmanifest",
-        ] {
-            let response = get_path(&router, missing, Some("*")).await;
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{missing}");
-            assert!(response.headers().get(header::ETAG).is_none(), "{missing}");
-        }
-    }
-
-    #[tokio::test]
-    async fn the_page_and_manifest_carry_the_saved_name_and_icon() {
-        let (_root, router) = shell_router();
-        settings_request(
-            &router,
-            "PATCH",
-            Some(r#"{"name":"Caffold Linux","icon":"purple"}"#),
-        )
-        .await;
-
-        let page = get_path(&router, "/settings/name-and-icon", None).await;
-        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-cache");
-        let page = String::from_utf8(body(page).await).unwrap();
-        assert!(page.contains("<title>Caffold Linux</title>"));
-        assert!(page.contains("href=\"/icons/purple/favicon-32.png\""));
-
-        let manifest = get_path(&router, "/assets/manifest.webmanifest", None).await;
-        assert_eq!(manifest.headers()[header::CACHE_CONTROL], "no-cache");
-        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
-        assert_eq!(manifest["name"], "Caffold Linux");
-        assert_eq!(manifest["icons"][0]["src"], "/icons/purple/icon-192.png");
-    }
-
-    #[tokio::test]
-    async fn the_current_icon_follows_the_saved_icon() {
-        let (_root, router) = shell_router();
-        let default = body(get_path(&router, "/icons/current/icon-192.png", None).await).await;
-        assert_eq!(
-            default,
-            static_assets::get("icons/icon-192.png").unwrap().body
+        assert!(
+            first.starts_with("\"use strict\";\nconst CACHE_NAME = \"caffold-shell-first-build\";")
         );
-
-        settings_request(&router, "PATCH", Some(r#"{"icon":"green"}"#)).await;
-
-        let current = body(get_path(&router, "/icons/current/icon-192.png", None).await).await;
-        let green = body(get_path(&router, "/icons/green/icon-192.png", None).await).await;
-        assert_eq!(current, green);
-        assert_ne!(current, default);
+        assert!(second.starts_with(
+            "\"use strict\";\nconst CACHE_NAME = \"caffold-shell-second\\\"\\\\\\nbuild\";"
+        ));
+        assert_ne!(first, second);
+        assert!(!first.contains("__CAFFOLD_BUILD_ID__"));
+        assert!(!second.contains("__CAFFOLD_BUILD_ID__"));
     }
 
     #[tokio::test]
@@ -611,6 +558,59 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert!(response.headers().get(header::ETAG).is_none());
+    }
+
+    #[tokio::test]
+    async fn icon_files_are_drawn_in_the_icon_named_and_revalidated_before_use() {
+        let (_root, router) = shell_router();
+        let original = static_assets::get("icons/favicon-32.png").unwrap().body;
+
+        let default = get_path(&router, "/icons/default/favicon-32.png", None).await;
+        assert_eq!(default.status(), StatusCode::OK);
+        assert_eq!(default.headers()[header::CONTENT_TYPE], "image/png");
+        assert_eq!(default.headers()[header::CACHE_CONTROL], "no-cache");
+        assert_eq!(body(default).await, original);
+
+        let red = get_path(&router, "/icons/red/favicon-32.png", None).await;
+        assert_eq!(red.status(), StatusCode::OK);
+        let tag = red.headers()[header::ETAG].to_str().unwrap().to_string();
+        let red = body(red).await;
+        assert!(red.starts_with(b"\x89PNG"));
+        assert_ne!(red, original);
+
+        let held = get_path(&router, "/icons/red/favicon-32.png", Some(&tag)).await;
+        assert_eq!(held.status(), StatusCode::NOT_MODIFIED);
+        assert!(body(held).await.is_empty());
+        let blue = get_path(&router, "/icons/blue/favicon-32.png", Some(&tag)).await;
+        assert_eq!(blue.status(), StatusCode::OK);
+
+        for missing in [
+            "/icons/chartreuse/favicon-32.png",
+            "/icons/Red/favicon-32.png",
+            "/icons/red/unknown.png",
+            "/icons/red/manifest.webmanifest",
+        ] {
+            let response = get_path(&router, missing, Some("*")).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{missing}");
+            assert!(response.headers().get(header::ETAG).is_none(), "{missing}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_current_icon_follows_the_saved_icon() {
+        let (_root, router) = shell_router();
+        let default = body(get_path(&router, "/icons/current/icon-192.png", None).await).await;
+        assert_eq!(
+            default,
+            static_assets::get("icons/icon-192.png").unwrap().body
+        );
+
+        settings_request(&router, "PATCH", Some(r#"{"icon":"green"}"#)).await;
+
+        let current = body(get_path(&router, "/icons/current/icon-192.png", None).await).await;
+        let green = body(get_path(&router, "/icons/green/icon-192.png", None).await).await;
+        assert_eq!(current, green);
+        assert_ne!(current, default);
     }
 
     fn shell_router() -> (tempfile::TempDir, Router) {

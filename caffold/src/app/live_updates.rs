@@ -27,23 +27,6 @@ use uuid::Uuid;
 use super::{error::ApiError, tasks::TaskLiveSource, user_agent::browser_name};
 use crate::watch::{WatchChange, WatchHub, WatchMessage, WatchReady};
 
-const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
-/// The most of one channel message a single SSE event carries. EventSource
-/// hands over only whole events, so a larger message goes out in parts that a
-/// browser on a slow link sees arriving.
-const MESSAGE_PART_BYTES: usize = 32 * 1024;
-const CHANNEL_QUEUE_CAPACITY: usize = 16;
-const CONTROL_QUEUE_CAPACITY: usize = 8;
-const MAX_WATCH_SUBSCRIPTIONS: usize = 64;
-
-#[derive(Clone)]
-struct LiveUpdatesState {
-    task_source: TaskLiveSource,
-    watch_hub: WatchHub,
-    shutdown: broadcast::Sender<()>,
-    sessions: Arc<Mutex<HashMap<Uuid, mpsc::Sender<SubscriptionSnapshot>>>>,
-}
-
 pub(in crate::app) fn router(
     task_source: TaskLiveSource,
     watch_hub: WatchHub,
@@ -62,6 +45,23 @@ pub(in crate::app) fn router(
             put(update_subscriptions),
         )
         .with_state(state)
+}
+
+const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
+/// The most of one channel message a single SSE event carries. EventSource
+/// hands over only whole events, so a larger message goes out in parts that a
+/// browser on a slow link sees arriving.
+const MESSAGE_PART_BYTES: usize = 32 * 1024;
+const CHANNEL_QUEUE_CAPACITY: usize = 16;
+const CONTROL_QUEUE_CAPACITY: usize = 8;
+const MAX_WATCH_SUBSCRIPTIONS: usize = 64;
+
+#[derive(Clone)]
+struct LiveUpdatesState {
+    task_source: TaskLiveSource,
+    watch_hub: WatchHub,
+    shutdown: broadcast::Sender<()>,
+    sessions: Arc<Mutex<HashMap<Uuid, mpsc::Sender<SubscriptionSnapshot>>>>,
 }
 
 async fn live_stream(
@@ -832,109 +832,6 @@ mod tests {
     use super::*;
     use crate::fs::RootedFs;
 
-    #[test]
-    fn validates_ordering_and_channel_identity() {
-        let valid = SubscriptionSnapshot {
-            control_revision: 4,
-            task_list: Some(ChannelSubscription { generation: 2 }),
-            task_detail: Some(TaskDetailSubscription {
-                generation: 7,
-                thread_id: "thread-a".to_string(),
-            }),
-            watches: vec![
-                WatchSubscription {
-                    subscription_id: "review".to_string(),
-                    generation: 9,
-                    path: "workspace".to_string(),
-                },
-                WatchSubscription {
-                    subscription_id: "files".to_string(),
-                    generation: 3,
-                    path: "other".to_string(),
-                },
-            ],
-        };
-        valid
-            .validate()
-            .expect("complete subscription state is valid");
-
-        let mut invalid = valid.clone();
-        invalid.task_detail.as_mut().unwrap().thread_id.clear();
-        assert!(invalid.validate().is_err());
-        invalid = valid.clone();
-        invalid.control_revision = 0;
-        assert!(invalid.validate().is_err());
-
-        let mut zero_generation = valid.clone();
-        zero_generation.task_list.as_mut().unwrap().generation = 0;
-        assert!(zero_generation.validate().is_err());
-        zero_generation = valid.clone();
-        zero_generation.task_detail.as_mut().unwrap().generation = 0;
-        assert!(zero_generation.validate().is_err());
-        zero_generation = valid.clone();
-        zero_generation.watches[0].generation = 0;
-        assert!(zero_generation.validate().is_err());
-
-        let duplicate_watch = SubscriptionSnapshot {
-            control_revision: 5,
-            task_list: None,
-            task_detail: None,
-            watches: vec![
-                WatchSubscription {
-                    subscription_id: "same".to_string(),
-                    generation: 1,
-                    path: "first".to_string(),
-                },
-                WatchSubscription {
-                    subscription_id: "same".to_string(),
-                    generation: 2,
-                    path: "second".to_string(),
-                },
-            ],
-        };
-        assert!(duplicate_watch.validate().is_err());
-
-        let noncanonical = SubscriptionSnapshot {
-            control_revision: 6,
-            task_list: None,
-            task_detail: Some(TaskDetailSubscription {
-                generation: 1,
-                thread_id: " thread-a".to_string(),
-            }),
-            watches: vec![WatchSubscription {
-                subscription_id: "watch".to_string(),
-                generation: 1,
-                path: String::new(),
-            }],
-        };
-        assert!(noncanonical.validate().is_err());
-
-        let mut noncanonical_watch = valid.clone();
-        noncanonical_watch.watches[0].subscription_id = " watch".to_string();
-        assert!(noncanonical_watch.validate().is_err());
-
-        let too_many_watches = SubscriptionSnapshot {
-            control_revision: 7,
-            task_list: None,
-            task_detail: None,
-            watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
-                .map(|index| WatchSubscription {
-                    subscription_id: format!("watch-{index}"),
-                    generation: 1,
-                    path: String::new(),
-                })
-                .collect(),
-        };
-        assert!(too_many_watches.validate().is_err());
-    }
-
-    #[test]
-    fn validates_same_origin_control_hosts() {
-        assert!(same_origin_host("http://localhost:5178", "localhost:5178"));
-        assert!(same_origin_host("https://Example.test", "example.test"));
-        assert!(!same_origin_host("https://elsewhere.test", "example.test"));
-    }
-
     #[tokio::test]
     async fn gateway_registers_controls_and_unregisters_with_the_response_body() {
         let root = tempfile::tempdir().unwrap();
@@ -1148,6 +1045,109 @@ mod tests {
                 "text/event-stream; charset=utf-8"
             ))
         );
+    }
+
+    #[test]
+    fn validates_same_origin_control_hosts() {
+        assert!(same_origin_host("http://localhost:5178", "localhost:5178"));
+        assert!(same_origin_host("https://Example.test", "example.test"));
+        assert!(!same_origin_host("https://elsewhere.test", "example.test"));
+    }
+
+    #[test]
+    fn validates_ordering_and_channel_identity() {
+        let valid = SubscriptionSnapshot {
+            control_revision: 4,
+            task_list: Some(ChannelSubscription { generation: 2 }),
+            task_detail: Some(TaskDetailSubscription {
+                generation: 7,
+                thread_id: "thread-a".to_string(),
+            }),
+            watches: vec![
+                WatchSubscription {
+                    subscription_id: "review".to_string(),
+                    generation: 9,
+                    path: "workspace".to_string(),
+                },
+                WatchSubscription {
+                    subscription_id: "files".to_string(),
+                    generation: 3,
+                    path: "other".to_string(),
+                },
+            ],
+        };
+        valid
+            .validate()
+            .expect("complete subscription state is valid");
+
+        let mut invalid = valid.clone();
+        invalid.task_detail.as_mut().unwrap().thread_id.clear();
+        assert!(invalid.validate().is_err());
+        invalid = valid.clone();
+        invalid.control_revision = 0;
+        assert!(invalid.validate().is_err());
+
+        let mut zero_generation = valid.clone();
+        zero_generation.task_list.as_mut().unwrap().generation = 0;
+        assert!(zero_generation.validate().is_err());
+        zero_generation = valid.clone();
+        zero_generation.task_detail.as_mut().unwrap().generation = 0;
+        assert!(zero_generation.validate().is_err());
+        zero_generation = valid.clone();
+        zero_generation.watches[0].generation = 0;
+        assert!(zero_generation.validate().is_err());
+
+        let duplicate_watch = SubscriptionSnapshot {
+            control_revision: 5,
+            task_list: None,
+            task_detail: None,
+            watches: vec![
+                WatchSubscription {
+                    subscription_id: "same".to_string(),
+                    generation: 1,
+                    path: "first".to_string(),
+                },
+                WatchSubscription {
+                    subscription_id: "same".to_string(),
+                    generation: 2,
+                    path: "second".to_string(),
+                },
+            ],
+        };
+        assert!(duplicate_watch.validate().is_err());
+
+        let noncanonical = SubscriptionSnapshot {
+            control_revision: 6,
+            task_list: None,
+            task_detail: Some(TaskDetailSubscription {
+                generation: 1,
+                thread_id: " thread-a".to_string(),
+            }),
+            watches: vec![WatchSubscription {
+                subscription_id: "watch".to_string(),
+                generation: 1,
+                path: String::new(),
+            }],
+        };
+        assert!(noncanonical.validate().is_err());
+
+        let mut noncanonical_watch = valid.clone();
+        noncanonical_watch.watches[0].subscription_id = " watch".to_string();
+        assert!(noncanonical_watch.validate().is_err());
+
+        let too_many_watches = SubscriptionSnapshot {
+            control_revision: 7,
+            task_list: None,
+            task_detail: None,
+            watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
+                .map(|index| WatchSubscription {
+                    subscription_id: format!("watch-{index}"),
+                    generation: 1,
+                    path: String::new(),
+                })
+                .collect(),
+        };
+        assert!(too_many_watches.validate().is_err());
     }
 
     #[tokio::test]

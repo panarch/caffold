@@ -14,6 +14,18 @@ use crate::{
     },
 };
 
+pub(super) fn router() -> Router<WorkspaceState> {
+    Router::new()
+        .route("/api/github/status", get(github_status))
+        .route("/api/github/issues", get(github_issues))
+        .route("/api/github/issue", get(github_issue))
+        .route("/api/github/pulls", get(github_pulls))
+        .route("/api/github/pull", get(github_pull))
+        .route("/api/github/pull-head", post(prepare_github_pull_head))
+        .route("/api/github/pull-files", get(github_pull_files))
+        .route("/api/github/pull-file", get(github_pull_file))
+}
+
 #[derive(Debug, Deserialize)]
 struct GithubIssuesQuery {
     #[serde(default)]
@@ -72,18 +84,6 @@ struct GithubPullFileQuery {
     path: String,
     number: u64,
     file: String,
-}
-
-pub(super) fn router() -> Router<WorkspaceState> {
-    Router::new()
-        .route("/api/github/status", get(github_status))
-        .route("/api/github/issues", get(github_issues))
-        .route("/api/github/issue", get(github_issue))
-        .route("/api/github/pulls", get(github_pulls))
-        .route("/api/github/pull", get(github_pull))
-        .route("/api/github/pull-head", post(prepare_github_pull_head))
-        .route("/api/github/pull-files", get(github_pull_files))
-        .route("/api/github/pull-file", get(github_pull_file))
 }
 
 fn default_github_issue_state() -> String {

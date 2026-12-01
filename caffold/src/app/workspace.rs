@@ -10,6 +10,16 @@ use serde::Deserialize;
 
 use crate::fs::RootedFs;
 
+pub(super) fn router(fs: Arc<RootedFs>) -> Router {
+    let state = WorkspaceState::new(fs);
+    Router::new()
+        .merge(browse::router())
+        .merge(current_plan::router())
+        .merge(git::router())
+        .merge(github::router())
+        .with_state(state)
+}
+
 #[derive(Clone)]
 struct WorkspaceState {
     fs: Arc<RootedFs>,
@@ -25,14 +35,4 @@ impl WorkspaceState {
 struct PathQuery {
     #[serde(default)]
     path: String,
-}
-
-pub(super) fn router(fs: Arc<RootedFs>) -> Router {
-    let state = WorkspaceState::new(fs);
-    Router::new()
-        .merge(browse::router())
-        .merge(current_plan::router())
-        .merge(git::router())
-        .merge(github::router())
-        .with_state(state)
 }
