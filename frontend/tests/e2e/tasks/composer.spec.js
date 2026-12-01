@@ -646,8 +646,8 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
   const messages = tasksPage.locator(
     ".task-message, .task-assistant-message",
   );
-  await expect(messages.nth(1)).toContainText("Canonical item prompt");
-  await expect(messages.nth(2)).toContainText("Canonical item answer");
+  await expect(tasksPage.locator("caffold-task-user-message").filter({ hasText: "Canonical item prompt" })).toContainText("Sending");
+  await expect(messages.filter({ hasText: "Canonical item answer" })).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "true");
   releaseFirstPrompt();
   await expect(form).toHaveAttribute("aria-busy", "false");
@@ -716,11 +716,10 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
     },
   });
 
-  // Both live items must be rendered before POST supplies their exact prompt
-  // identity. Delivery order does not change their backend-owned positions.
-  await expect(
-    tasksPage.locator('[data-event-id="event_live_race_prompt"]'),
-  ).toContainText("Submitted after canonical item acknowledgement");
+  // The answer is live while the local prompt still awaits its exact identity.
+  await expect(tasksPage.locator("caffold-task-user-message").filter({
+    hasText: "Submitted after canonical item acknowledgement",
+  })).toContainText("Sending");
   await expect(
     tasksPage.locator('[data-event-id="event_live_race_answer"]'),
   ).toContainText("Live race answer");

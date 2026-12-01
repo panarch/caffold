@@ -14,6 +14,7 @@ import {
 } from "#tasks/runtime-state.js";
 import {
   appendOptimisticEvent,
+  confirmedPromptEvent,
   eventIdentityKey,
   handoffOptimisticSubmission,
   optimisticUserMessageEvent,
@@ -42,7 +43,7 @@ interface PendingPrompt {
   node: PromptSubmissionNode;
   upload: PromptUpload | null;
   accepted: Awaited<ReturnType<typeof sendTaskPrompt>> | null;
-  detailPositions: Set<string>;
+  visibleUserItems: Set<string> | null;
   resolve: (result: SubmissionResult) => void;
 }
 
@@ -103,7 +104,7 @@ export class PromptSubmissions {
       node,
       upload,
       accepted: null,
-      detailPositions: new Set(),
+      visibleUserItems: null,
       resolve,
     };
     this.pending.set(threadId, request);
@@ -124,20 +125,33 @@ export class PromptSubmissions {
     this.withdraw(request, null);
   }
 
-  // Detail may already have placed the accepted item before the prompt
-  // response names it. A live item can also confirm the same identity.
-  observe(threadId: string, events: TaskEvent[], source: "detail" | "stream") {
+  visibleEvents(threadId: string) {
+    const events = this.conversations.events(threadId);
     const request = this.pending.get(threadId);
-    if (!request) return;
-    if (source === "detail") {
-      for (const event of events) {
-        if (event?.type !== "user_message" || event.payload?.optimistic)
-          continue;
-        const key = eventIdentityKey(event);
-        if (key) request.detailPositions.add(key);
-      }
+    const visible = request?.visibleUserItems;
+    if (request?.node !== NODE.SENDING || !visible) return events;
+    // The POST names this browser's message. Until then a new user item
+    // could be its echo. Keep receiving the full projection in the meantime.
+    return events.filter(
+      (event) =>
+        event.type !== "user_message" ||
+        !event.payload?.itemId ||
+        event.promptRowId ||
+        visible.has(eventIdentityKey(event)),
+    );
+  }
+
+  observe(threadId: string, events: TaskEvent[]) {
+    const request = this.pending.get(threadId);
+    const accepted = request?.accepted;
+    if (!request || !accepted) return;
+    if (!confirmedPromptEvent(events, accepted)) return;
+    if (
+      this.transition(request, EVENT.CANONICAL_CONFIRMED) &&
+      !accepted.steered
+    ) {
+      this.host.holdTurnChoices(threadId, accepted.revision);
     }
-    this.confirm(request, events);
   }
 
   hasPending(threadId: string) {
@@ -210,6 +224,12 @@ export class PromptSubmissions {
     options: PromptToSend["options"],
   ) {
     const { threadId, upload } = request;
+    request.visibleUserItems = new Set(
+      this.conversations
+        .events(threadId)
+        .filter((event) => event.type === "user_message")
+        .map(eventIdentityKey),
+    );
     let accepted: NonNullable<PendingPrompt["accepted"]>;
     try {
       const response = await sendTaskPrompt(
@@ -235,10 +255,13 @@ export class PromptSubmissions {
 
     if (!this.transition(request, EVENT.PROMPT_ACCEPTED)) return;
     request.accepted = accepted;
-    this.confirm(request, this.conversations.events(threadId));
-    this.updateMessage(request, (message) =>
-      withPromptSubmissionState(message, PROMPT_SUBMISSION_STATE.ACCEPTED),
+    const events = handoffOptimisticSubmission(
+      this.conversations.events(threadId),
+      request.eventId,
+      accepted,
     );
+    this.conversations.setEvents(threadId, events);
+    this.observe(threadId, events);
     request.resolve({ status: "accepted" });
     this.host.changed(threadId, "updated");
   }
@@ -280,28 +303,6 @@ export class PromptSubmissions {
     );
     request.resolve({ status: "rejected", error });
     this.host.changed(threadId, "withdrawn");
-  }
-
-  private confirm(request: PendingPrompt, events: TaskEvent[]) {
-    const { accepted, threadId, eventId } = request;
-    if (!accepted) return;
-    const confirmed = events.find(
-      (event) =>
-        event?.type === "user_message" &&
-        !event.payload?.optimistic &&
-        event.payload?.itemId === accepted.userMessageId,
-    );
-    if (!confirmed || !this.transition(request, EVENT.CANONICAL_CONFIRMED))
-      return;
-    const current = this.conversations.events(threadId);
-    this.conversations.setEvents(
-      threadId,
-      request.detailPositions.has(eventIdentityKey(confirmed))
-        ? current.filter((event) => event.id !== eventId)
-        : handoffOptimisticSubmission(current, eventId, confirmed),
-    );
-    if (!accepted.steered)
-      this.host.holdTurnChoices(threadId, accepted.revision);
   }
 
   private updateMessage(

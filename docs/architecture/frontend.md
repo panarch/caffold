@@ -1252,19 +1252,16 @@ Only the request for the current work can show an inline error.
 Leaving the Task retires its outstanding requests, including on a later visit
 to the same Task.
 
-Detail shows every prompt optimistically. The prompt response returns the
-user-item identity established by the agent adapter; only a backend Detail or
-live stream event carrying that exact item identity retires the optimistic
-entry. Event content is presentation, not submission identity, so an equal
-prompt from another client cannot answer for it, and an exact-identity event
-that races ahead of the HTTP response waits for the response to identify it.
-The first message has no exception: Task creation carries title-source metadata
-but no submitted conversation item, and the later ordinary prompt response
-supplies its accepted identity.
+Detail shows a prompt as soon as the browser sends it. While the POST is
+in flight, the sending view keeps its local row and continues to show answers
+and work updates. It retains new provider-identified user items in the Task's
+projection and displays them when the response identifies the local send.
+This also delays a concurrent user's new row in the sending view.
 
-When that identity is established, the submission owner retires the local
-entry. The confirmed message takes its position from the backend conversation
-projection, including when a live event arrives before the Detail snapshot.
+The response supplies the accepted turn and user-item IDs. The first matching
+canonical record, from a stream or a Detail page, supplies the message and its
+position while keeping the local DOM row. This also applies when the record
+arrives before the response or the user has already sent another prompt.
 
 If transport fails before a prompt response supplies its identity, a later
 equal provider-projected message does not erase that outcome-unknown

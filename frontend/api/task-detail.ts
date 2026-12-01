@@ -132,6 +132,8 @@ export interface TaskEvent {
   payload: TaskEventPayload | null;
   position: { anchorMs: number; index: number };
   observedMs: number | null;
+  // The DOM row this browser created when it sent the prompt.
+  promptRowId?: string;
   fileLinks?: TaskFileLink[];
 }
 
@@ -235,6 +237,7 @@ export async function sendTaskPrompt(
 ) {
   return requestJson<{
     threadId: string;
+    turnId: string;
     userMessageId: string;
     steered: boolean;
     revision: number | null;

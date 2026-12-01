@@ -265,6 +265,9 @@ for (const delivery of [
     ).toBeEnabled();
     await composer.press("Enter");
     await started;
+    const bubble = page.locator("caffold-task-user-message").filter({ hasText: question.payload.text });
+    await expect(bubble).toContainText("Sending");
+    const sentRow = await bubble.elementHandle();
     // The answer can arrive while the POST still has not supplied prompt identity.
     await emitTaskStream(page, threadId, "task-event", { threadId, revision: 2, eventRevision: 2, event: answer });
     for (const source of delivery) {
@@ -282,6 +285,8 @@ for (const delivery of [
           },
         });
       }
+      await expect(bubble).toHaveCount(1);
+      expect(await sentRow.evaluate((element) => element.isConnected)).toBe(true);
     }
     const messages = page.getByRole("list", { name: "Task conversation", exact: true })
       .getByRole("listitem").filter({ hasText: /A question while working|The answer to that question/ });
@@ -296,7 +301,7 @@ for (const delivery of [
   });
 }
 
-test("an older page can show a sent prompt while it still awaits current detail confirmation", { tag: "@server-changes" }, async ({ page }) => {
+test("an older page can confirm a sent prompt in its existing row", { tag: "@server-changes" }, async ({ page }) => {
   const threadId = "thread-paged-prompt";
   const now = 1_767_310_000_000;
   const { detail } = await openBoundedExtentTask(page, {
@@ -331,7 +336,8 @@ test("an older page can show a sent prompt while it still awaits current detail 
   });
   await page.getByRole("button", { name: "Load older messages" }).click();
   await expect(page.locator('.task-event[data-event-id="paged-prompt"]')).toBeVisible();
-  await expect(syncing).toBeVisible();
+  await expect(syncing).toBeHidden();
+  await expect(page.getByRole("listitem").filter({ hasText: question.payload.text })).toHaveCount(1);
 
   await emitTaskStream(page, threadId, "task-sync", {
     threadId, revision: 4, reason: "canonical", detail: {

@@ -795,7 +795,7 @@ test("an exact submission handoff adopts server order before Detail arrives", ()
   const handedOff = handoffOptimisticSubmission(
     [optimistic, liveAnswer, accepted],
     optimistic.id,
-    accepted,
+    { turnId: "turn-1", userMessageId: "message-1" },
   );
 
   assert.deepEqual(
@@ -803,6 +803,7 @@ test("an exact submission handoff adopts server order before Detail arrives", ()
     ["user_message", "assistant_message"],
   );
   assert.equal(handedOff[0].id, accepted.id);
+  assert.equal(handedOff[0].promptRowId, optimistic.id);
   assert.deepEqual(handedOff[0].position, accepted.position);
   assert.equal(
     Object.hasOwn(handedOff[0], "updatedMs"),

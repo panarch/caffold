@@ -54,15 +54,26 @@ export class ConversationProjection {
     const existing = new Map(
       current.map((event) => [eventIdentityKey(event), event]),
     );
-    const accepted = (detail.events ?? []).filter((event) => {
+    const accepted: TaskEvent[] = [];
+    for (const event of detail.events ?? []) {
       const previous = existing.get(eventIdentityKey(event));
       // Repeated prompt/start boundaries outside an extent cannot replace a
       // retained item outside that extent (including its stable position).
-      if (previous && range && !within(previous, range)) return false;
-      return (
-        revision >= Math.max(this.revision(event), this.revision(previous))
-      );
-    });
+      if (
+        previous &&
+        !previous.payload?.optimistic &&
+        range &&
+        !within(previous, range)
+      )
+        continue;
+      if (revision >= Math.max(this.revision(event), this.revision(previous))) {
+        accepted.push(
+          previous?.promptRowId
+            ? { ...event, promptRowId: previous.promptRowId }
+            : event,
+        );
+      }
+    }
     const retained = current.filter(
       (event) =>
         event.payload?.optimistic ||
@@ -95,7 +106,8 @@ export class ConversationProjection {
   }
 
   private revision(event: TaskEvent | undefined) {
-    if (!event) return -1;
+    // A local prompt has no publication revision or server-owned position.
+    if (!event || event.payload?.optimistic) return -1;
     return this.ranges.reduce(
       (revision, range) =>
         within(event, range) ? Math.max(revision, range.revision) : revision,

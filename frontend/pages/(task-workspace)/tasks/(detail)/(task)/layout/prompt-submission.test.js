@@ -91,6 +91,38 @@ test("an old file's refusal cannot withdraw its replacement or report that Task 
   assert.deepEqual(second, [{ status: "accepted" }]);
 });
 
+test("a concurrent send of identical words keeps its own row when the POST identifies ours", async (t) => {
+  const { submissions, conversations } = captureSubmissions(t);
+  const send = submissions.submit({
+    threadId: "task", prompt: "Continue", attachments: [], options: { activeTurnId: "turn" },
+  }, () => {});
+  const [local] = submissions.visibleEvents("task");
+  assert.equal(local.payload.submissionState, "sending");
+
+  const other = {
+    id: "from-another-client", threadId: "task", type: "user_message",
+    payload: { text: "Continue", turnId: "turn", itemId: "different-item" },
+    position: { anchorMs: 100, index: 1 },
+  };
+  conversations.applyEvent({ threadId: "task", event: other, eventRevision: 1 });
+  const otherTurn = {
+    ...other, id: "from-another-turn",
+    payload: { ...other.payload, turnId: "previous", itemId: "accepted" },
+    position: { anchorMs: 90, index: 1 },
+  };
+  conversations.applyEvent({ threadId: "task", event: otherTurn, eventRevision: 2 });
+  const ours = {
+    ...other, id: "from-this-client",
+    payload: { ...other.payload, itemId: "accepted" },
+    position: { anchorMs: 100, index: 2 },
+  };
+  conversations.applyEvent({ threadId: "task", event: ours, eventRevision: 3 });
+  assert.deepEqual(submissions.visibleEvents("task"), [local]);
+
+  await send;
+  assert.deepEqual(submissions.visibleEvents("task"), [otherTurn, other, { ...ours, promptRowId: local.id }]);
+});
+
 function captureSubmissions(t) {
   const uploads = captureUploadRequests(t);
   const originalWindow = globalThis.window;
@@ -102,7 +134,7 @@ function captureSubmissions(t) {
   const http = [];
   t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
     http.push({ method, path: url.pathname, ...(body && { body: JSON.parse(body) }) });
-    return Response.json({ threadId: "task", userMessageId: "accepted" });
+    return Response.json({ threadId: "task", turnId: "turn", userMessageId: "accepted" });
   });
   const view = { progress: [], failures: [] };
   const conversations = new TaskConversations();
