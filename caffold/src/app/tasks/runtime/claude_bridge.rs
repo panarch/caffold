@@ -253,11 +253,7 @@ impl TaskRuntime {
             });
     }
 
-    /// Do what the agent asked of Caffold, and answer it.
-    ///
-    /// The Claude twin of the Codex dynamic-tool handler, under the same
-    /// contract: the agent is blocked mid-turn until an answer goes back, so
-    /// every path answers, the failures included.
+    /// Send the tool result or error back to the Claude session waiting for it.
     async fn answer_claude_tool_ask(&self, thread_id: &str, ask: ToolAsk) {
         let outcome = match &ask.asked {
             AskedTool::RenameTask { name } => self.rename_claude_task(thread_id, name).await,

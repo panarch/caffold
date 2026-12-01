@@ -36,6 +36,7 @@ mod claude_bridge;
 mod copilot_bridge;
 mod grok_bridge;
 mod server_requests;
+mod task_tools;
 
 use server_requests::PendingApproval;
 
@@ -785,6 +786,25 @@ impl TaskRuntime {
 }
 
 #[cfg(test)]
+fn test_runtime(store: TaskStore) -> TaskRuntime {
+    test_runtime_with_store(TaskEvents::default(), store)
+}
+
+#[cfg(test)]
+fn test_runtime_with_store(events: TaskEvents, store: TaskStore) -> TaskRuntime {
+    let (shutdown, _) = broadcast::channel(1);
+    TaskRuntime::for_tests(
+        ClaudeClient::mock().0,
+        GrokClient::unreachable(),
+        AntigravityClient::uninstalled(),
+        TaskSessions::default(),
+        events,
+        store,
+        shutdown,
+    )
+}
+
+#[cfg(test)]
 mod tests {
     use crate::agent;
     use serde_json::json;
@@ -796,19 +816,6 @@ mod tests {
     };
     use crate::app::tasks::events::task_event_record;
     use crate::app::tasks::sessions::SessionLifecycle;
-
-    fn test_runtime(store: TaskStore) -> TaskRuntime {
-        let (shutdown, _) = broadcast::channel(1);
-        TaskRuntime::for_tests(
-            agent::claude::ClaudeClient::mock().0,
-            agent::grok::GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            TaskSessions::default(),
-            TaskEvents::default(),
-            store,
-            shutdown,
-        )
-    }
 
     #[tokio::test]
     async fn transport_failures_withdraw_live_turn_completeness() {

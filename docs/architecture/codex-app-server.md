@@ -170,8 +170,8 @@ runtime shutdown lifecycle to `caffold/src/app.rs`.
 - `runtime.rs` owns per-Task driver routing and holds Codex's, Claude's, and
   Grok's clients side by side. Its `bridge.rs` connects Codex session events
   and pending approvals to Tasks and recovers managed sessions after reconnect.
-  Its `server_requests.rs` manages the Task approval lifecycle and executes
-  Task-scoped tools.
+  Within the runtime, `server_requests.rs` manages Task approvals and
+  `task_tools.rs` executes Task-scoped tools.
 - `http_mcp.rs` serves the agents' HTTP MCP routes and dispatches authorized
   tool calls to the Task runtime.
 - `sync.rs` owns the revisioned Task Detail publication channel that REST
@@ -295,9 +295,8 @@ persist a second task ledger.
   the readiness request receives HTTP 404. That compatibility behavior is
   covered by authenticated live tests for a new thread, same-endpoint backend
   replacement, overlapping reattachment, and a test-owned app-server restart.
-- Legacy dynamic and current MCP calls execute the same Task operation after
-  their distinct ingress names have been validated. For rename, Caffold calls
-  `thread/name/set` and returns the tool result. The resulting
+- For the `rename_current_task` MCP tool, Caffold calls `thread/name/set`
+  and returns the tool result. The resulting
   `thread/name/updated` notification updates the canonical session and browser
   title; the successful command also updates the stable Redb display name.
   Codex config remains the source of truth for project
