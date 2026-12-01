@@ -1,4 +1,4 @@
-//! Task-bound HTTP MCP sessions, shared by Grok and Antigravity.
+//! Task-bound HTTP MCP sessions, shared by Grok, Antigravity, and Copilot.
 //!
 //! Each endpoint owns a separate binding map. Signed sessions retain the
 //! installation-local key contract across backend replacement.
@@ -8,11 +8,8 @@ use std::{
     sync::{Arc, Mutex as StdMutex, MutexGuard},
 };
 
-use serde_json::{Value, json};
-
-use crate::agent::{
-    CAFFOLD_SESSION_INSTRUCTIONS,
-    http_mcp::{CAFFOLD_MCP_SERVER_NAME, McpSessionSigner, new_binding_value},
+use super::{
+    McpBindings, McpResource, McpSessionAuthorization, McpSessionSigner, new_binding_value,
 };
 
 /// Bindings declared before a native session exists, each naming its Task.
@@ -37,7 +34,7 @@ impl TaskMcpBindings {
         }
     }
 
-    pub(crate) fn is_bound(&self, binding: &str) -> bool {
+    pub(in crate::agent) fn is_bound(&self, binding: &str) -> bool {
         self.bound().contains_key(binding)
     }
 
@@ -71,8 +68,19 @@ impl TaskMcpBindings {
         self.bound().remove(binding);
     }
 
+    fn bound(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.inner
+            .bound
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl McpBindings for TaskMcpBindings {
+    const RESOURCES: &'static [McpResource] = &[];
+
     /// The session an MCP `initialize` answers with, while the binding is bound.
-    pub(crate) async fn initialize_session(&self, binding: &str) -> Option<String> {
+    async fn initialize_session(&self, binding: &str) -> Option<String> {
         let thread_id = self.bound().get(binding)?.clone();
         self.inner
             .signer
@@ -82,18 +90,16 @@ impl TaskMcpBindings {
     }
 
     /// The Task a request's session was signed to under this binding.
-    pub(crate) async fn authorize_session(&self, binding: &str, session: &str) -> Option<String> {
-        self.inner
+    async fn authorize_session(&self, binding: &str, session: &str) -> McpSessionAuthorization {
+        match self
+            .inner
             .signer
             .resolve_thread_session(binding, session)
             .await
-    }
-
-    fn bound(&self) -> MutexGuard<'_, HashMap<String, String>> {
-        self.inner
-            .bound
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        {
+            Some(task) => McpSessionAuthorization::Task(task),
+            None => McpSessionAuthorization::Unauthorized,
+        }
     }
 }
 
@@ -101,22 +107,6 @@ pub(crate) fn valid_binding(binding: &str) -> bool {
     binding.len() == 67
         && binding.starts_with("p1.")
         && binding[3..].bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-/// What Caffold answers when an agent initializes its MCP connection. Each
-/// address serves Caffold's Task tools and nothing else.
-pub(crate) fn task_mcp_initialize_result(protocol_version: &str) -> Value {
-    json!({
-        "protocolVersion": protocol_version,
-        "capabilities": {
-            "tools": {},
-        },
-        "serverInfo": {
-            "name": CAFFOLD_MCP_SERVER_NAME,
-            "version": env!("CARGO_PKG_VERSION"),
-        },
-        "instructions": CAFFOLD_SESSION_INSTRUCTIONS,
-    })
 }
 
 #[cfg(test)]
@@ -135,7 +125,7 @@ mod tests {
                 .expect("a session");
             assert_eq!(
                 bindings.authorize_session(&binding, &session).await,
-                Some("task_1".to_string())
+                McpSessionAuthorization::Task("task_1".to_string())
             );
         }
     }
@@ -151,7 +141,7 @@ mod tests {
         assert_eq!(bindings.initialize_session(&binding).await, None);
         assert_eq!(
             bindings.authorize_session(&binding, &session).await,
-            Some("task_1".to_string()),
+            McpSessionAuthorization::Task("task_1".to_string()),
             "a session signed before the release is checked with the key alone"
         );
     }
@@ -165,7 +155,7 @@ mod tests {
 
         assert_eq!(
             bindings.authorize_session(&second, &first_session).await,
-            None
+            McpSessionAuthorization::Unauthorized
         );
         assert_eq!(bindings.initialize_session("p1.not-issued").await, None);
     }
@@ -200,7 +190,7 @@ mod tests {
         let replacement = TaskMcpBindings::new(McpSessionSigner::persistent(key));
         assert_eq!(
             replacement.authorize_session(&binding, &session).await,
-            Some("task-1".into())
+            McpSessionAuthorization::Task("task-1".into())
         );
         assert!(replacement.initialize_session(&binding).await.is_none());
         replacement.restore(&binding, "task-1").unwrap();
@@ -209,7 +199,7 @@ mod tests {
         assert!(replacement.restore("p1.invalid", "task-1").is_err());
         assert_eq!(
             replacement.authorize_session(&binding, &session).await,
-            Some("task-1".into())
+            McpSessionAuthorization::Task("task-1".into())
         );
     }
 }

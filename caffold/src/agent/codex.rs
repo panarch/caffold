@@ -35,10 +35,8 @@ pub(crate) use contract::{
 pub(crate) use contract::{conversation_item, response_item};
 #[cfg(test)]
 pub(crate) use mcp::CodexMcpBindingTarget;
-pub(crate) use mcp::{
-    CAFFOLD_MCP_SESSION_READY_URI, CodexMcpBindings, CodexMcpSessionAuthorization,
-    codex_mcp_initialize_result, codex_mcp_resources, mcp_resource_result,
-};
+pub(crate) use mcp::CodexMcpBindings;
+use mcp::SESSION_READY;
 pub(crate) use protocol::CodexMcpServerDiagnostic;
 /// Codex's own thread status, for the tests that build a notification
 /// carrying one. A Task's status is the shared one, converted here.
@@ -680,7 +678,7 @@ impl CodexThreadClient {
                 json!({
                     "threadId": thread_id,
                     "server": CAFFOLD_MCP_SERVER_NAME,
-                    "uri": CAFFOLD_MCP_SESSION_READY_URI,
+                    "uri": SESSION_READY.uri,
                 }),
             )
             .await?;
@@ -689,9 +687,8 @@ impl CodexThreadClient {
             .and_then(Value::as_array)
             .is_some_and(|contents| {
                 contents.iter().any(|content| {
-                    content.get("uri").and_then(Value::as_str)
-                        == Some(CAFFOLD_MCP_SESSION_READY_URI)
-                        && content.get("text").and_then(Value::as_str) == Some("ready")
+                    content.get("uri").and_then(Value::as_str) == Some(SESSION_READY.uri)
+                        && content.get("text").and_then(Value::as_str) == Some(SESSION_READY.text)
                 })
             });
         if !confirmed {
@@ -1899,7 +1896,9 @@ async fn fail_pending(inner: &CodexThreadClientInner, error: CodexThreadError) {
 mod tests {
     use super::protocol::CAFFOLD_FIRST_TURN_NAMING_INSTRUCTIONS;
     use super::*;
-    use crate::agent::http_mcp::CAFFOLD_MCP_BINDING_HEADER;
+    use crate::agent::http_mcp::{
+        CAFFOLD_MCP_BINDING_HEADER, McpBindings, McpSessionAuthorization,
+    };
     use tokio::io::AsyncWriteExt;
 
     #[tokio::test]
@@ -2644,9 +2643,9 @@ mod tests {
                     json!({
                         "threadId": "thread_mcp",
                         "server": CAFFOLD_MCP_SERVER_NAME,
-                        "uri": CAFFOLD_MCP_SESSION_READY_URI,
+                        "uri": SESSION_READY.uri,
                     }),
-                    mcp_resource_result(CAFFOLD_MCP_SESSION_READY_URI),
+                    SESSION_READY.read(),
                 ),
                 MockCodexResponse::ok(THREAD_NAME_SET, json!({})),
                 MockCodexResponse::ok(THREAD_INJECT_ITEMS, json!({})),
@@ -2729,9 +2728,9 @@ mod tests {
                     json!({
                         "threadId": "thread_child",
                         "server": CAFFOLD_MCP_SERVER_NAME,
-                        "uri": CAFFOLD_MCP_SESSION_READY_URI,
+                        "uri": SESSION_READY.uri,
                     }),
-                    mcp_resource_result(CAFFOLD_MCP_SESSION_READY_URI),
+                    SESSION_READY.read(),
                 ),
             ],
             bindings.clone(),
@@ -3092,9 +3091,9 @@ mod tests {
                     json!({
                         "threadId": "thread_legacy",
                         "server": CAFFOLD_MCP_SERVER_NAME,
-                        "uri": CAFFOLD_MCP_SESSION_READY_URI,
+                        "uri": SESSION_READY.uri,
                     }),
-                    mcp_resource_result(CAFFOLD_MCP_SESSION_READY_URI),
+                    SESSION_READY.read(),
                 ),
             ],
             bindings.clone(),
@@ -3176,7 +3175,7 @@ mod tests {
             bindings
                 .authorize_session(&existing_binding, &existing_session)
                 .await,
-            CodexMcpSessionAuthorization::Thread("thread_legacy".to_string())
+            McpSessionAuthorization::Task("thread_legacy".to_string())
         );
     }
 

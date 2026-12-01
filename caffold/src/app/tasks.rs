@@ -1,5 +1,4 @@
 mod active_list;
-mod codex_mcp;
 mod composer_settings;
 mod detail;
 mod events;
@@ -40,7 +39,6 @@ use crate::{
     watch::WatchHub,
 };
 
-pub(in crate::app) use codex_mcp::CodexMcpHost;
 #[cfg(test)]
 use detail::TaskDetailSync;
 use detail::{DetailContext, TaskDetailPublication};
@@ -217,7 +215,7 @@ impl TasksApp {
         grok: GrokClient,
         antigravity: AntigravityClient,
         copilot: CopilotClient,
-        codex_mcp: CodexMcpHost,
+        codex_mcp: HttpMcpHost<CodexMcpBindings>,
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
@@ -278,7 +276,7 @@ impl TasksApp {
         shutdown: broadcast::Sender<()>,
         database_path: PathBuf,
         worktree_root: PathBuf,
-        codex_mcp: CodexMcpHost,
+        codex_mcp: HttpMcpHost<CodexMcpBindings>,
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
@@ -321,7 +319,7 @@ impl TasksApp {
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         worktree_root: PathBuf,
-        codex_mcp: CodexMcpHost,
+        codex_mcp: HttpMcpHost<CodexMcpBindings>,
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,

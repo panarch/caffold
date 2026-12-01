@@ -53,13 +53,12 @@ and writes their responses. The Tasks bridge receives normalized approvals for
 review. Clarification and protocol errors are answered by the driver.
 
 `caffold/src/agent/http_mcp.rs` owns the MCP framing, Task tool catalog, and
-installation-local signer shared by the Codex and Grok HTTP endpoints.
+installation-local signer shared by the HTTP MCP endpoints.
 `caffold/src/agent/codex/mcp.rs` owns Codex's bindings and bootstrap promotion,
 request-scoped app-server configuration, the session-readiness resource, and
 the redaction of transport values from provider diagnostics.
-`caffold/src/app/tasks/codex_mcp.rs` owns only Codex's authenticated HTTP route
-and hands a verified, bound tool call to the narrow Task runtime operation that
-performs it.
+`caffold/src/app/tasks/http_mcp.rs` serves the HTTP requests. It uses the
+Codex binding's session decision before passing a tool call to the Task runtime.
 
 `caffold/src/agent/codex/contract.rs` is where Codex stops. It reads a thread,
 its turns, and its items into the vocabulary in `caffold/src/agent/`; it says
@@ -173,9 +172,8 @@ runtime shutdown lifecycle to `caffold/src/app.rs`.
   and pending approvals to Tasks and recovers managed sessions after reconnect.
   Its `server_requests.rs` manages the Task approval lifecycle and executes
   Task-scoped tools.
-- `codex_mcp.rs` owns Codex's authenticated HTTP MCP route. MCP framing and
-  Codex's bindings stay in the agent layer; the route receives only the Task
-  runtime operation needed to execute a verified call.
+- `http_mcp.rs` serves the agents' HTTP MCP routes and dispatches authorized
+  tool calls to the Task runtime.
 - `sync.rs` owns the revisioned Task Detail publication channel that REST
   bootstrap, notification snapshots, Task state updates, and live viewers
   share. It does not read Codex threads or construct browser details.
@@ -992,7 +990,7 @@ connection can both call the same Task-scoped catalog:
 
 ```sh
 cargo test -p caffold \
-  app::tasks::codex_mcp::tests::live_codex_mcp_survives_backend_replacement_and_runtime_reattachment \
+  app::tasks::http_mcp::tests::live_codex_mcp_survives_backend_replacement_and_runtime_reattachment \
   -- --ignored --exact
 ```
 
@@ -1002,7 +1000,7 @@ reconnects, resumes the same thread, and calls Caffold MCP again:
 
 ```sh
 cargo test -p caffold \
-  app::tasks::codex_mcp::tests::live_codex_mcp_survives_an_isolated_app_server_restart \
+  app::tasks::http_mcp::tests::live_codex_mcp_survives_an_isolated_app_server_restart \
   -- --ignored --exact
 ```
 

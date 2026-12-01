@@ -1986,7 +1986,10 @@ mod tests {
     use super::binding::ClosedSession;
     use super::test_support::{scripted_leader, update_frame};
     use super::*;
-    use crate::agent::{ApprovalDecision, ThreadActiveFlag, http_mcp::McpSessionSigner};
+    use crate::agent::{
+        ApprovalDecision, ThreadActiveFlag,
+        http_mcp::{McpBindings, McpSessionAuthorization, McpSessionSigner},
+    };
 
     const CWD: &str = "/Users/example/project";
     const WAIT: Duration = Duration::from_secs(5);
@@ -3197,7 +3200,7 @@ mod tests {
             let session = bindings.initialize_session(token).await.expect("a session");
             assert_eq!(
                 bindings.authorize_session(token, &session).await,
-                Some(id.clone())
+                McpSessionAuthorization::Task(id.clone())
             );
         }
         let rules = asked["_meta"]["rules"].as_str().unwrap();
@@ -3224,7 +3227,7 @@ mod tests {
         let session = bindings.initialize_session(again).await.expect("a session");
         assert_eq!(
             bindings.authorize_session(again, &session).await,
-            Some(id.clone())
+            McpSessionAuthorization::Task(id.clone())
         );
         assert!(loaded.get("_meta").is_none());
 
@@ -3259,7 +3262,7 @@ mod tests {
             .expect("a session");
         assert_eq!(
             bindings.authorize_session(cold_token, &session).await,
-            Some(id)
+            McpSessionAuthorization::Task(id)
         );
         drop(leader);
     }

@@ -858,13 +858,14 @@ Task history, and Notes through the native extension point each agent already un
   address serves Caffold's tools and no resources.
 - Antigravity receives `/api/antigravity/mcp` with its Task-bound header on
   native session new/load.
+- GitHub Copilot receives `/api/copilot/mcp` with its Task-bound header when
+  the SDK creates or resumes the session.
 
-The three HTTP addresses keep provider-specific bindings and share only what
-does not differ between them: the header names, MCP framing,
-the tool catalog, and one installation-local signing key. The key is
-opened lazily and only for a signed session, so neither route initialization
-nor a signing-key failure makes an HTTP MCP agent a prerequisite for a Claude-only
-Caffold service.
+The four HTTP addresses share a request handler, tool catalog, and
+installation-local signing key. Each address uses its own bindings. Codex
+bindings also support a temporary session while the native thread starts or
+reattaches. Caffold opens the key when issuing or checking a signed session,
+so a Claude-only service can start without it.
 
 All five agent tool catalogs use the Task-owned base names `rename_current_task`,
 `isolate_current_task`, `read_current_task_name`, `read_current_task_agent_settings`, and
@@ -1034,8 +1035,7 @@ caffold/src/app/tasks/runtime/grok_bridge.rs
                                         Grok runtime bridge
 caffold/src/app/tasks/runtime/antigravity_bridge.rs
                                         Antigravity control and native record bridge
-caffold/src/app/tasks/codex_mcp.rs       Codex's HTTP MCP address
-caffold/src/app/tasks/http_mcp.rs        Grok and Antigravity HTTP MCP addresses
+caffold/src/app/tasks/http_mcp.rs        shared handler for the agents' HTTP MCP addresses
 caffold/src/app/tasks/detail.rs          canonical Detail and history membership
 caffold/src/app/tasks/events.rs          observation reconciliation and publication
 frontend/pages/(task-workspace)/tasks/task-events.ts

@@ -16,15 +16,18 @@ use std::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::agent::{
-    CAFFOLD_SESSION_INSTRUCTIONS,
-    http_mcp::{
-        CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME, McpSessionSigner,
-        looks_like_thread_session, new_binding_value,
-    },
+use crate::agent::http_mcp::{
+    CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME, McpBindings, McpResource,
+    McpSessionAuthorization, McpSessionSigner, looks_like_thread_session, new_binding_value,
 };
 
-pub(crate) const CAFFOLD_MCP_SESSION_READY_URI: &str = "caffold://session/ready";
+pub(super) const SESSION_READY: McpResource = McpResource {
+    uri: "caffold://session/ready",
+    name: "Caffold MCP session readiness",
+    description: "Internal readiness probe for a Caffold-owned MCP transport session.",
+    mime_type: "text/plain",
+    text: "ready",
+};
 
 #[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,14 +63,6 @@ struct CodexMcpBindingsInner {
     endpoint: String,
     state: StdMutex<BindingState>,
     signer: McpSessionSigner,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum CodexMcpSessionAuthorization {
-    Unauthorized,
-    Pending,
-    Thread(String),
-    Expired,
 }
 
 /// Authenticated identities for Caffold's Codex MCP clients.
@@ -183,60 +178,6 @@ impl CodexMcpBindings {
         Ok(())
     }
 
-    /// Issue the transport session returned by an MCP `initialize` response.
-    pub(crate) async fn initialize_session(&self, binding: &str) -> Option<String> {
-        let target = {
-            let state = self.state();
-            let bootstrap = state.bootstraps.get(binding)?;
-            match &bootstrap.phase {
-                BootstrapPhase::PendingStart | BootstrapPhase::Reattaching(_) => {
-                    return Some(bootstrap.provisional_session.clone());
-                }
-                BootstrapPhase::Ready(thread_id) => thread_id.clone(),
-            }
-        };
-        self.inner
-            .signer
-            .issue_thread_session(binding, &target)
-            .await
-            .ok()
-    }
-
-    /// Authenticate a request after MCP initialization.
-    pub(crate) async fn authorize_session(
-        &self,
-        binding: &str,
-        session: &str,
-    ) -> CodexMcpSessionAuthorization {
-        let provisional = {
-            let state = self.state();
-            state.bootstraps.get(binding).map(|bootstrap| {
-                (
-                    bootstrap.provisional_session.clone(),
-                    matches!(&bootstrap.phase, BootstrapPhase::Ready(_)),
-                )
-            })
-        };
-        if let Some((provisional_session, ready_to_promote)) = provisional
-            && session == provisional_session
-        {
-            return if ready_to_promote {
-                CodexMcpSessionAuthorization::Expired
-            } else {
-                CodexMcpSessionAuthorization::Pending
-            };
-        }
-        match self
-            .inner
-            .signer
-            .resolve_thread_session(binding, session)
-            .await
-        {
-            Some(thread_id) => CodexMcpSessionAuthorization::Thread(thread_id),
-            None => CodexMcpSessionAuthorization::Unauthorized,
-        }
-    }
-
     #[cfg(test)]
     pub(crate) async fn resolve(&self, token: &str) -> Option<CodexMcpBindingTarget> {
         self.state()
@@ -296,42 +237,60 @@ impl CodexMcpBindings {
     }
 }
 
-/// What Caffold answers when Codex initializes its MCP connection.
-///
-/// Codex's address serves the readiness resource its bootstrap reads, so the
-/// answer declares resources as well as tools.
-pub(crate) fn codex_mcp_initialize_result(protocol_version: &str) -> Value {
-    json!({
-        "protocolVersion": protocol_version,
-        "capabilities": {
-            "resources": {},
-            "tools": {},
-        },
-        "serverInfo": {
-            "name": CAFFOLD_MCP_SERVER_NAME,
-            "version": env!("CARGO_PKG_VERSION"),
-        },
-        "instructions": CAFFOLD_SESSION_INSTRUCTIONS,
-    })
-}
+impl McpBindings for CodexMcpBindings {
+    const RESOURCES: &'static [McpResource] = &[SESSION_READY];
 
-pub(crate) fn codex_mcp_resources() -> Vec<Value> {
-    vec![json!({
-        "uri": CAFFOLD_MCP_SESSION_READY_URI,
-        "name": "Caffold MCP session readiness",
-        "description": "Internal readiness probe for a Caffold-owned MCP transport session.",
-        "mimeType": "text/plain",
-    })]
-}
+    /// Issue the transport session returned by an MCP `initialize` response.
+    async fn initialize_session(&self, binding: &str) -> Option<String> {
+        let target = {
+            let state = self.state();
+            let bootstrap = state.bootstraps.get(binding)?;
+            match &bootstrap.phase {
+                BootstrapPhase::PendingStart | BootstrapPhase::Reattaching(_) => {
+                    return Some(bootstrap.provisional_session.clone());
+                }
+                BootstrapPhase::Ready(thread_id) => thread_id.clone(),
+            }
+        };
+        self.inner
+            .signer
+            .issue_thread_session(binding, &target)
+            .await
+            .ok()
+    }
 
-pub(crate) fn mcp_resource_result(uri: &str) -> Value {
-    json!({
-        "contents": [{
-            "uri": uri,
-            "mimeType": "text/plain",
-            "text": "ready",
-        }],
-    })
+    /// Authenticate a request after MCP initialization.
+    async fn authorize_session(&self, binding: &str, session: &str) -> McpSessionAuthorization {
+        let provisional = {
+            let state = self.state();
+            state.bootstraps.get(binding).map(|bootstrap| {
+                (
+                    bootstrap.provisional_session.clone(),
+                    matches!(&bootstrap.phase, BootstrapPhase::Ready(_)),
+                )
+            })
+        };
+        if let Some((provisional_session, ready_to_promote)) = provisional
+            && session == provisional_session
+        {
+            return if ready_to_promote {
+                McpSessionAuthorization::Expired
+            } else {
+                McpSessionAuthorization::DiscoveryOnly(
+                    "Caffold has not bound this MCP connection to its new Task yet.",
+                )
+            };
+        }
+        match self
+            .inner
+            .signer
+            .resolve_thread_session(binding, session)
+            .await
+        {
+            Some(thread_id) => McpSessionAuthorization::Task(thread_id),
+            None => McpSessionAuthorization::Unauthorized,
+        }
+    }
 }
 
 /// Remove Caffold MCP transport identities from provider diagnostics before
@@ -407,7 +366,7 @@ mod tests {
         bindings.bind_pending(binding, thread_id).await.unwrap();
         assert_eq!(
             bindings.authorize_session(binding, &provisional).await,
-            CodexMcpSessionAuthorization::Expired
+            McpSessionAuthorization::Expired
         );
         let session = bindings.initialize_session(binding).await.unwrap();
         bindings
@@ -426,7 +385,7 @@ mod tests {
         bindings.commit_reattach(binding, thread_id).await.unwrap();
         assert_eq!(
             bindings.authorize_session(binding, &provisional).await,
-            CodexMcpSessionAuthorization::Expired
+            McpSessionAuthorization::Expired
         );
         let session = bindings.initialize_session(binding).await.unwrap();
         bindings
@@ -450,7 +409,7 @@ mod tests {
         assert_eq!(bindings.resolve(&binding).await, None);
         assert_eq!(
             bindings.authorize_session(&binding, &session).await,
-            CodexMcpSessionAuthorization::Thread("thread_1".to_string())
+            McpSessionAuthorization::Task("thread_1".to_string())
         );
     }
 
@@ -476,13 +435,13 @@ mod tests {
         bindings.bind_pending(&binding, "thread_1").await.unwrap();
         assert_eq!(
             bindings.authorize_session(&binding, &provisional).await,
-            CodexMcpSessionAuthorization::Expired
+            McpSessionAuthorization::Expired
         );
         let session = bindings.initialize_session(&binding).await.unwrap();
         assert!(state_dir.is_dir());
         assert_eq!(
             bindings.authorize_session(&binding, &session).await,
-            CodexMcpSessionAuthorization::Thread("thread_1".to_string())
+            McpSessionAuthorization::Task("thread_1".to_string())
         );
     }
 
@@ -565,7 +524,7 @@ mod tests {
         let replacement = persistent_bindings(endpoint, root.path().to_path_buf());
         assert_eq!(
             replacement.authorize_session(&first, &first_session).await,
-            CodexMcpSessionAuthorization::Thread("thread_1".to_string())
+            McpSessionAuthorization::Task("thread_1".to_string())
         );
         let second = replacement.begin_reattach("thread_1").await.unwrap();
         let (_, second_session) =
@@ -574,7 +533,7 @@ mod tests {
         for (binding, session) in [(&first, &first_session), (&second, &second_session)] {
             assert_eq!(
                 replacement.authorize_session(binding, session).await,
-                CodexMcpSessionAuthorization::Thread("thread_1".to_string())
+                McpSessionAuthorization::Task("thread_1".to_string())
             );
         }
     }
@@ -593,15 +552,15 @@ mod tests {
 
         assert_eq!(
             bindings.authorize_session(&first, &second_session).await,
-            CodexMcpSessionAuthorization::Unauthorized
+            McpSessionAuthorization::Unauthorized
         );
         assert_eq!(
             bindings.authorize_session(&second, &first_session).await,
-            CodexMcpSessionAuthorization::Unauthorized
+            McpSessionAuthorization::Unauthorized
         );
         assert_eq!(
             other.authorize_session(&first, &first_session).await,
-            CodexMcpSessionAuthorization::Unauthorized
+            McpSessionAuthorization::Unauthorized
         );
     }
 
@@ -617,13 +576,13 @@ mod tests {
 
         assert_eq!(
             bindings.authorize_session(&first, &first_session).await,
-            CodexMcpSessionAuthorization::Thread("thread_1".to_string())
+            McpSessionAuthorization::Task("thread_1".to_string())
         );
         assert_eq!(
             bindings
                 .authorize_session(&failed, &failed_provisional)
                 .await,
-            CodexMcpSessionAuthorization::Unauthorized
+            McpSessionAuthorization::Unauthorized
         );
     }
 

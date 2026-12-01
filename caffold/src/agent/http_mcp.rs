@@ -1,22 +1,22 @@
 //! What Caffold's HTTP MCP server keeps the same at every agent's address.
 //!
-//! Codex and Grok reach Caffold's tools at addresses of their own,
-//! `/api/codex/mcp` and `/api/grok/mcp`, and each address has its own bindings
-//! and handler. What stays here does not differ between them: the header
-//! names, how a request is framed and answered, the tool catalog, and the
-//! installation key that signs a session to the Task its binding names. Claude
-//! serves the same tools in-process and uses none of it.
+//! Each HTTP address has its own bindings. The Task server uses their session
+//! decision and advertised resources to serve the same MCP protocol. Claude
+//! serves its tools in-process.
 
 mod task_binding;
-pub(crate) use task_binding::{TaskMcpBindings, task_mcp_initialize_result, valid_binding};
+pub(crate) use task_binding::{TaskMcpBindings, valid_binding};
 
 use std::{
     path::PathBuf,
     sync::{Arc, OnceLock},
 };
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
+
+use super::CAFFOLD_SESSION_INSTRUCTIONS;
 
 mod served_tools;
 mod signer;
@@ -34,6 +34,43 @@ pub(crate) const CAFFOLD_MCP_BINDING_HEADER: &str = "x-caffold-mcp-binding";
 pub(crate) const MCP_SESSION_ID_HEADER: &str = "mcp-session-id";
 const CURRENT_MCP_PROTOCOL_VERSION: &str = "2025-06-18";
 const SUPPORTED_MCP_PROTOCOL_VERSIONS: [&str; 2] = ["2025-06-18", "2025-03-26"];
+
+/// What the HTTP endpoint needs from the agent that issued its binding.
+pub(crate) trait McpBindings: Clone + Send + Sync + 'static {
+    const RESOURCES: &'static [McpResource];
+
+    fn initialize_session(&self, binding: &str) -> impl Future<Output = Option<String>> + Send;
+    fn authorize_session(
+        &self,
+        binding: &str,
+        session: &str,
+    ) -> impl Future<Output = McpSessionAuthorization> + Send;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum McpSessionAuthorization {
+    Unauthorized,
+    Expired,
+    DiscoveryOnly(&'static str),
+    Task(String),
+}
+
+#[derive(Serialize)]
+pub(crate) struct McpResource {
+    pub(crate) uri: &'static str,
+    pub(in crate::agent) name: &'static str,
+    pub(in crate::agent) description: &'static str,
+    #[serde(rename = "mimeType")]
+    pub(in crate::agent) mime_type: &'static str,
+    #[serde(skip)]
+    pub(in crate::agent) text: &'static str,
+}
+
+impl McpResource {
+    pub(crate) fn read(&self) -> Value {
+        json!({ "contents": [{ "uri": self.uri, "mimeType": self.mime_type, "text": self.text }] })
+    }
+}
 
 /// One request received at an agent's MCP address.
 ///
@@ -73,10 +110,9 @@ pub(crate) enum McpRequest {
 
 /// The installation key that signs a session to the Task its binding names.
 ///
-/// Caffold can run without either agent that reaches this server, including
-/// as a Claude-only service, so configuring the key touches no files. The key
-/// is opened the first time a session is issued or a well-formed one is
-/// checked, and a failure to open it fails only that authentication.
+/// Caffold can run as a Claude-only service without HTTP MCP, so configuring
+/// the key touches no files. It is opened the first time a session is issued
+/// or a well-formed one is checked. A failure affects that authentication.
 #[derive(Clone)]
 pub(crate) struct McpSessionSigner {
     backend: SignerBackend,
@@ -274,6 +310,27 @@ fn negotiated_mcp_protocol_version(requested: &str) -> &'static str {
         .into_iter()
         .find(|supported| *supported == requested)
         .unwrap_or(CURRENT_MCP_PROTOCOL_VERSION)
+}
+
+pub(crate) fn mcp_initialize_result(protocol_version: &str, resources: &[McpResource]) -> Value {
+    let mut capabilities = json!({ "tools": {} });
+    if !resources.is_empty() {
+        capabilities["resources"] = json!({});
+    }
+    json!({
+        "protocolVersion": protocol_version,
+        "capabilities": capabilities,
+        "serverInfo": { "name": CAFFOLD_MCP_SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
+        "instructions": CAFFOLD_SESSION_INSTRUCTIONS,
+    })
+}
+
+pub(crate) fn mcp_method_not_found(id: Value, method: &str) -> Value {
+    mcp_error(
+        id,
+        -32601,
+        &format!("Caffold does not serve MCP method `{method}`."),
+    )
 }
 
 pub(crate) fn mcp_tool_result(outcome: Result<String, String>) -> Value {

@@ -790,9 +790,27 @@ impl TaskRuntime {
         }
     }
 
-    /// Do what a session asked of Caffold at Codex's or Grok's HTTP MCP
-    /// address, for the Task its signed session names. The Task says which
-    /// agent runs it, so the answer is carried out against that agent.
+    pub(in crate::app::tasks) async fn execute_http_mcp_tool(
+        &self,
+        required_provider: Option<TaskProvider>,
+        task: &str,
+        tool: &str,
+        arguments: JsonValue,
+    ) -> Result<String, String> {
+        if let Some(provider) = required_provider {
+            let managed = self
+                .managed_thread(task)
+                .await?
+                .ok_or_else(|| "Caffold does not manage this Task".to_string())?;
+            if managed.run_by.provider() != provider {
+                return Err("This MCP endpoint belongs to another agent".into());
+            }
+        }
+        self.execute_mcp_tool(task, tool, arguments).await
+    }
+
+    /// Run a Caffold tool for the Task named by the session. Its recorded
+    /// agent handles any operation on the native session.
     pub(in crate::app::tasks) async fn execute_mcp_tool(
         &self,
         thread_id: &str,
@@ -1121,23 +1139,6 @@ impl TaskRuntime {
                 Ok(isolated_answer(isolated, include_changes))
             }
         }
-    }
-
-    pub(in crate::app::tasks) async fn execute_http_mcp_tool(
-        &self,
-        provider: TaskProvider,
-        task: &str,
-        tool: &str,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        let managed = self
-            .managed_thread(task)
-            .await?
-            .ok_or_else(|| "Caffold does not manage this Task".to_string())?;
-        if managed.run_by.provider() != provider {
-            return Err("This MCP endpoint belongs to another agent".into());
-        }
-        self.execute_mcp_tool(task, tool, arguments).await
     }
 
     async fn persist_display_name(&self, thread_id: &str, name: &str) -> Result<(), String> {
