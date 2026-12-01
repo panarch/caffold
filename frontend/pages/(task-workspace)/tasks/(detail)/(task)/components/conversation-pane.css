@@ -38,11 +38,15 @@
 
 /* On a phone held upright the follow-up Composer is a bar across the bottom
    edge: no gutter or side borders, and its padding keeps the text off the
-   screen edge. */
+   screen edge. The conversation's text and the Composer's stand on the
+   workspace's edge line. */
 @media (max-width: 520px) and (orientation: portrait) {
   .task-conversation-pane > * {
+    --task-detail-column-inset: var(--task-workspace-edge-line);
     --task-follow-up-composer-gutter: 0px;
     --task-follow-up-composer-panel-border-inline: 0px;
-    --task-follow-up-composer-panel-padding-inline: 0.75rem;
+    --task-follow-up-composer-panel-padding-inline: var(
+      --task-workspace-edge-line
+    );
   }
 }

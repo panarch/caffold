@@ -517,7 +517,7 @@ test("F offers the terminal button and the terminal itself", { tag: "@server-ste
 
 test("the terminal bar is as tall as the review file header, with its buttons under the header's", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   await installBrowserDefaults(page);
   await page.route("**/api/terminal", (route) => route.fulfill({ status: 204 }));
   await page.routeWebSocket(/\/api\/terminal\/socket/, (socket) => {
@@ -526,11 +526,18 @@ test("the terminal bar is as tall as the review file header, with its buttons un
   });
   const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
-  const reviewHeader = taskReview
-    .locator("caffold-review-file-viewer .viewer-panel > header")
-    .filter({ visible: true })
-    .first();
+  // A phone's open file leads the screen without the Detail header, in two
+  // rows; there the bar is as tall as Review's list heading, one row.
+  let reviewHeader = taskReview.locator(
+    "caffold-git-diff-changes-tree .changes-tree-panel > header",
+  );
+  if (testInfo.project.name !== "phone") {
+    await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+    reviewHeader = taskReview
+      .locator("caffold-review-file-viewer .viewer-panel > header")
+      .filter({ visible: true })
+      .first();
+  }
   // The review draws the opened file's viewer again as it loads; the header's
   // height comes from CSS alone, so any moment it is on screen gives it.
   let reviewHeight = 0;
@@ -655,7 +662,7 @@ test("Hide header gives the terminal the header's height, and the browser keeps 
 
 test("without the header the terminal's buttons stand in a column on its right", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   await answerTerminalRequests(page);
   await openTask(page, terminalTaskId("column"), "", { annotate: false });
   await terminalButton(page).click();
@@ -664,6 +671,11 @@ test("without the header the terminal's buttons stand in a column on its right",
   const [first, second] = bar.buttons;
   const inset = first.top - bar.bar.top;
   const gap = second.left - first.right;
+  const iconEnd = () => page.locator("caffold-terminal-page").evaluate((terminal) =>
+    Math.max(...[...terminal.shadowRoot.querySelectorAll(".terminal-page-bar > button svg")]
+      .filter((icon) => icon.getClientRects().length)
+      .map((icon) => icon.getBoundingClientRect().right)));
+  const rowIconEnd = await iconEnd();
 
   await page.getByRole("button", { name: "Hide header" }).click();
 
@@ -682,7 +694,13 @@ test("without the header the terminal's buttons stand in a column on its right",
   // the bar's gap.
   const top = column.buttons[0];
   const columnInset = top.top - column.bar.top;
-  expect(column.bar.right - top.right).toBeCloseTo(columnInset, 1);
+  if (testInfo.project.name === "phone") {
+    // A phone draws no squares: the column's icons end on the edge line the
+    // row's last icon ends on.
+    expect(await iconEnd()).toBeCloseTo(rowIconEnd, 1);
+  } else {
+    expect(column.bar.right - top.right).toBeCloseTo(columnInset, 1);
+  }
   expect(top.left - column.bar.left - 1).toBeCloseTo(columnInset, 1);
   expect(Math.abs(columnInset - inset)).toBeLessThanOrEqual(0.51);
   for (let index = 1; index < column.buttons.length; index += 1) {
@@ -808,7 +826,14 @@ test("the terminal button sits beside Task details and matches its size", { tag:
   const geometry = await page.evaluate(([terminal, info, heading, actions, title]) => {
     const box = (element) => {
       const rect = element.getBoundingClientRect();
-      return { left: rect.left, right: rect.right, top: rect.top, width: rect.width, height: rect.height };
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      };
     };
     return {
       terminal: box(terminal),
@@ -829,13 +854,13 @@ test("the terminal button sits beside Task details and matches its size", { tag:
   expect(geometry.terminal.top).toBeCloseTo(geometry.info.top, 1);
   expect(geometry.terminal.right).toBeLessThanOrEqual(geometry.info.left);
   expect(geometry.titleClipped).toBe(true);
-  expect(geometry.heading.right).toBeLessThanOrEqual(geometry.terminal.left);
   if (testInfo.project.name === "phone") {
-    // The view and repository actions take the second row.
-    expect(geometry.actions.top).toBeGreaterThan(geometry.terminal.top);
+    // A phone gives the title its own row; the buttons end the row under it.
+    expect(geometry.heading.bottom).toBeLessThanOrEqual(geometry.terminal.top);
   } else {
-    expect(geometry.actions.right).toBeLessThanOrEqual(geometry.terminal.left);
+    expect(geometry.heading.right).toBeLessThanOrEqual(geometry.terminal.left);
   }
+  expect(geometry.actions.right).toBeLessThanOrEqual(geometry.terminal.left);
   await captureReviewScreenshot(page, testInfo, "terminal-header-task");
 
   await terminalButton(page).click();
@@ -885,7 +910,12 @@ test("a Section's terminal button is its header's last control", { tag: "@all-vi
     controls,
   ]);
   expect(geometry.terminalRight).toBeCloseTo(geometry.lastRight, 1);
-  expect(geometry.terminalTop).toBeLessThan(geometry.headingBottom);
+  // A phone gives the title its own row and the buttons the row under it.
+  if (testInfo.project.name === "phone") {
+    expect(geometry.terminalTop).toBeGreaterThanOrEqual(geometry.headingBottom);
+  } else {
+    expect(geometry.terminalTop).toBeLessThan(geometry.headingBottom);
+  }
 
   await button.click();
   await expect(page).toHaveURL(new RegExp(`/\\?section=${sectionId}&surface=terminal$`));
@@ -988,8 +1018,18 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
     unclipped: true,
   };
   expect(await row()).toEqual(expected);
-  await expect(clipboardKey(page, "copy")).toBeDisabled();
+  // The row starts and ends on the edge line Task details' icon ends on.
   const viewport = page.viewportSize();
+  const details = await page.locator(".task-detail-info-button svg").boundingBox();
+  const line = viewport.width - (details.x + details.width);
+  const ends = await keys.evaluate((element) => {
+    const boxes = [...element.shadowRoot.querySelectorAll("button")]
+      .map((button) => button.getBoundingClientRect());
+    return [boxes[0].left, window.innerWidth - boxes.at(-1).right];
+  });
+  expect(ends[0]).toBeCloseTo(line, 0);
+  expect(ends[1]).toBeCloseTo(line, 0);
+  await expect(clipboardKey(page, "copy")).toBeDisabled();
   await page.setViewportSize({ width: 320, height: viewport.height });
   await expect.poll(row).toEqual(expected);
   await page.setViewportSize(viewport);

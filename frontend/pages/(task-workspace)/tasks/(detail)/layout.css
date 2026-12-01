@@ -44,6 +44,17 @@
   display: none;
 }
 
+/* Where one pane shows at a time, an open file's heading takes the top. */
+@media (max-width: 560px) {
+  :host([data-file-open]) > .common-detail-shell {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  :host([data-file-open]) > .common-detail-shell > caffold-detail-header {
+    display: none;
+  }
+}
+
 .detail-layout-body,
 .detail-layout-body > div,
 .detail-layout-body > div > caffold-task-review,

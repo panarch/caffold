@@ -494,6 +494,11 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   await expect(
     taskDiff.locator("caffold-review-file-viewer"),
   ).toContainText("Global worktree review");
+  // A phone's open file leads the screen; its Back returns to the changes and
+  // the Detail header with them.
+  if (testInfo.project.name === "phone") {
+    await taskDiff.getByRole("button", { name: "Back to navigator" }).click();
+  }
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(tasksPage.locator(".task-detail")).toHaveAttribute(
     "data-task-detail-view",

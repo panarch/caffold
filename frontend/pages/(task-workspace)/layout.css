@@ -38,6 +38,7 @@
     var(--interface-compact-hit-outset)
   );
   --task-header-leading-space: 0rem;
+  --task-header-trailing-space: 0rem;
   --task-header-block-space: 0rem;
   position: relative;
   display: grid;
@@ -425,22 +426,57 @@
   }
 }
 
+@media (max-width: 560px) {
+  /* An open file's heading takes the top of a phone in place of the Detail
+     header, and its Back is the screen's only one. */
+  :host([data-workspace-mode="tasks"][data-task-detail-file-open])
+    > .task-workspace-route-controls {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
+  /* A phone draws its compact buttons without their squares, so what lines
+     up at each edge is the icon a compact button there draws. Headings,
+     lists, and boxes start and end on this line. */
   :host {
     --task-workspace-edge-inset: var(--interface-space-4);
+    --task-workspace-edge-line: calc(
+      var(--task-workspace-edge-padding) +
+      (var(--interface-compact-hit-size) - var(--interface-icon-size)) /
+      2
+    );
   }
 
+  /* Back keeps the title row's start and Switch task takes its end. */
   :host([data-workspace-route-control-visible]) {
     --task-header-leading-space: calc(
       var(--interface-compact-hit-size) +
-      var(--task-workspace-route-control-gap) +
+      0.5rem
+    );
+    --task-header-trailing-space: calc(
       var(--interface-compact-hit-size) +
       0.5rem
     );
   }
 
+  /* The controls span the title row and leave the title between them to
+     whatever is under it. */
   .task-workspace-route-controls {
     top: calc(0.4375rem - var(--interface-compact-hit-outset));
+    right: calc(
+      var(--task-workspace-edge-inset) -
+      var(--interface-compact-hit-outset)
+    );
+    pointer-events: none;
+  }
+
+  .task-workspace-route-control {
+    pointer-events: auto;
+  }
+
+  .task-workspace-switcher {
+    margin-inline-start: auto;
   }
 }
 

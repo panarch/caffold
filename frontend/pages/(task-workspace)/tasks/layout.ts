@@ -684,13 +684,16 @@ export class CaffoldTasksPage extends CaffoldElement {
       }
     }
     // The corner controls stand on the Detail header, which the terminal can
-    // give up.
+    // give up, and which a phone gives up to an open file's heading.
+    const detailShown = !takeover && this.view === "detail";
     const headerHidden =
-      !takeover &&
-      this.view === "detail" &&
-      Boolean(this.taskDetail()?.headerHidden);
+      detailShown && Boolean(this.taskDetail()?.headerHidden);
     if (this.hasAttribute("data-task-detail-header-hidden") !== headerHidden) {
       this.toggleAttribute("data-task-detail-header-hidden", headerHidden);
+    }
+    const fileOpen = detailShown && Boolean(this.taskDetail()?.fileOpen);
+    if (this.hasAttribute("data-task-detail-file-open") !== fileOpen) {
+      this.toggleAttribute("data-task-detail-file-open", fileOpen);
     }
   }
 

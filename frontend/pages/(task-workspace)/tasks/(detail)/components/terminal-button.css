@@ -20,3 +20,10 @@
   border-color: var(--border-strong);
   background: var(--surface-muted);
 }
+
+/* A phone draws its buttons without a square; pressed keeps the fill. */
+@media (max-width: 520px) {
+  .task-terminal-button[aria-pressed="true"]::before {
+    border-color: transparent;
+  }
+}

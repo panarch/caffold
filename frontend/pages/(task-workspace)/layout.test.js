@@ -127,7 +127,7 @@ test("declares navigation as an occluder of content without occluding its own ac
   assert.equal(contentTarget.occlusionRoots, undefined);
 });
 
-test("shows the compact Back and the Task switcher on Task, Section, and New Task roots only", (t) => {
+test("shows the compact Back and the Task switcher on Task, Section, and New Task roots and on a commit", (t) => {
   globalThis.window = { location: { origin: "http://caffold.test" } };
   t.after(() => {
     delete globalThis.window;
@@ -143,6 +143,19 @@ test("shows the compact Back and the Task switcher on Task, Section, and New Tas
     };
     workspace.updateChrome.call(owner);
     return owner.showBack;
+  };
+  const backToLog = (url) => {
+    const route = parseRoute(url);
+    const owner = {
+      route,
+      mode: "tasks",
+      showBack: false,
+      backToLog: false,
+      navigation: { setMode() {} },
+      syncPresentationState() {},
+    };
+    workspace.updateChrome.call(owner);
+    return owner.backToLog;
   };
 
   for (const url of [
@@ -160,25 +173,55 @@ test("shows the compact Back and the Task switcher on Task, Section, and New Tas
     "/?section=repo-1&surface=git&tool=log",
     "/?section=repo-1&surface=github&tool=issues",
     "/?section=repo-1&surface=github&tool=pulls",
+    "/tasks/thread/git/log?sha=abcdef",
+    "/?section=repo-1&surface=git&tool=log&sha=abcdef",
   ]) {
     assert.equal(backVisible(url), true, url);
   }
+  // A commit's heading leaves its Back to this one, which leads to the Log.
+  assert.equal(backToLog("/tasks/thread/git/log?sha=abcdef"), true);
+  assert.equal(backToLog("/?section=repo-1&surface=git&tool=log&sha=abcdef"), true);
+  assert.equal(backToLog("/tasks/thread/git/log"), false);
+  assert.equal(backToLog("/tasks/thread"), false);
   for (const url of [
     "/",
     "/settings",
     "/tasks/thread/review?file=src%2Flib.rs",
     "/tasks/thread/git/compare?file=src%2Flib.rs",
-    "/tasks/thread/git/log?sha=abcdef",
     "/tasks/thread/github/issues/42",
     "/tasks/thread/github/pulls/12/files",
     "/?section=repo-1&surface=review&file=src%2Flib.rs",
     "/?section=repo-1&surface=git&tool=compare&file=src%2Flib.rs",
-    "/?section=repo-1&surface=git&tool=log&sha=abcdef",
+    "/?section=repo-1&surface=git&tool=log&sha=abcdef&file=src%2Flib.rs",
     "/?section=repo-1&surface=github&tool=issues&number=42",
     "/?section=repo-1&surface=github&tool=pulls&number=12&files=true",
   ]) {
     assert.equal(backVisible(url), false, url);
   }
+});
+
+test("leads the compact Back to the open screen's parent", (t) => {
+  globalThis.window = { location: { origin: "http://caffold.test" } };
+  t.after(() => {
+    delete globalThis.window;
+  });
+  const requested = (url) => {
+    const events = [];
+    const owner = {
+      route: parseRoute(url),
+      dispatchEvent: (event) => events.push(event),
+    };
+    workspace.requestParent.call(owner);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, "caffold:request-tasks-route");
+    return events[0].detail.route;
+  };
+
+  assert.deepEqual(requested("/tasks/thread"), parseRoute("/"));
+  assert.deepEqual(
+    requested("/tasks/thread/git/log?sha=abcdef"),
+    parseRoute("/tasks/thread/git/log"),
+  );
 });
 
 test("composes the keyboard contexts of the shown workspace mode", () => {

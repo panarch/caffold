@@ -34,6 +34,13 @@
   background: var(--surface-muted);
 }
 
+/* A phone draws its buttons without a square; an open menu keeps the fill. */
+@media (max-width: 520px) {
+  .task-git-button:has(~ .task-git-popover:popover-open)::before {
+    border-color: transparent;
+  }
+}
+
 .task-git-popover {
   position: fixed;
   z-index: 8;

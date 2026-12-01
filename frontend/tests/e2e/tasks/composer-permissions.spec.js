@@ -1827,6 +1827,10 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
         conversationPaddingLeft: Number.parseFloat(
           conversationStyle.paddingLeft,
         ),
+        // A phone's edge line, where the workspace's Back draws its icon.
+        edgeLine: workspace.shadowRoot
+          .querySelector(".task-workspace-back svg")
+          ?.getBoundingClientRect().left,
         sendDisabled: sendButton.disabled,
         sendBackground: sendStyle.backgroundColor,
         buildAlertHidden: buildAlert.hidden,
@@ -1861,10 +1865,7 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
     expect(idle.permissionShows).toBe("Auto review");
   }
   if (testInfo.project.name === "phone") {
-    expect(idle.conversationPaddingLeft / idle.rootFontSize).toBeCloseTo(
-      0.75,
-      2,
-    );
+    expect(idle.conversationPaddingLeft).toBeCloseTo(idle.edgeLine, 1);
     expect(idle.panelLeft).toBe(0);
     expect(idle.panelRight).toBe(idle.viewportWidth);
     expect(idle.panelBottom).toBeCloseTo(idle.workspaceBottom, 1);

@@ -285,6 +285,13 @@
   .notes-workspace-detail-pane > .notes-workspace-location {
     padding-inline: var(--interface-space-5);
   }
+
+  /* A phone draws Back as its icon alone, as it draws Note details; focus
+     and hover still show the square. */
+  .note-document-back::before {
+    border-color: transparent;
+    background: transparent;
+  }
 }
 
 :host([hidden]),

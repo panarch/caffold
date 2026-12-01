@@ -10,7 +10,8 @@ repository it works in, so you can judge the result yourself.
 
 In a Task, choose **Working Tree** or **Branch** next to **Conversation**. A
 [Section](../tasks/sections.md) of a repository offers the same view without a
-Task.
+Task. Outside a repository, a Task or Section offers **Review** instead, with
+its folder's files.
 
 - **Working Tree** shows the changes since the last commit: staged, unstaged,
   and untracked. A file's diff shows them together; the **Staged** and

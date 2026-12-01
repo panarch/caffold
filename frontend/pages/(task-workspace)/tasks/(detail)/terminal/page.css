@@ -61,6 +61,14 @@
   background: var(--surface-muted);
 }
 
+/* A phone draws its buttons without a square; pressed keeps the fill. */
+@media (max-width: 520px) {
+  .terminal-page-button[aria-pressed="true"]::before,
+  .terminal-page-button[data-terminal-action="leave"]::before {
+    border-color: transparent;
+  }
+}
+
 /* Without the Detail header the bar stands on the right as a column, from the
    top down to the special key row, with the bar's inset on every side of its
    buttons. The header toggle keeps the corner it had at the end of the bar. */
@@ -154,5 +162,17 @@
 @media (pointer: coarse), (max-width: 520px) {
   :host {
     --terminal-page-bar-padding-block: 0px;
+  }
+}
+
+/* On a phone the column's icons end on the workspace's edge line. */
+@media (max-width: 520px) {
+  :host([data-header-hidden]) > .terminal-page-bar {
+    width: calc(
+      var(--interface-compact-hit-size) +
+      var(--task-workspace-edge-padding) +
+      1px
+    );
+    padding-inline-end: var(--task-workspace-edge-padding);
   }
 }

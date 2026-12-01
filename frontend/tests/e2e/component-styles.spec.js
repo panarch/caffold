@@ -123,6 +123,45 @@ test("a busy spin turns only its owner's busy element and stops for reduced moti
   await expect(idle).toHaveCSS("animation-name", "none");
 });
 
+test("a compact icon button draws its icon alone on a phone and its square again on focus and in wider windows", { tag: "@phone" }, async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("caffold-task-workspace")).toBeVisible();
+  await page.evaluate(async () => {
+    const [{ scopedStyle }, { default: compactIconButton }] = await Promise.all([
+      import("/assets/scoped-style.js"),
+      import("/assets/component-styles/compact-icon-button.css.js"),
+    ]);
+    customElements.define("caffold-phone-square-contract", class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        const root = this.attachShadow({ mode: "open" });
+        root.adoptedStyleSheets = [scopedStyle(compactIconButton, ".contract-button")];
+        root.innerHTML = '<button class="contract-button">Icon</button>';
+      }
+    });
+    document.body.append(document.createElement("caffold-phone-square-contract"));
+  });
+  const button = page.locator("caffold-phone-square-contract .contract-button");
+  const square = () =>
+    button.evaluate((element) => {
+      const surface = getComputedStyle(element, "::before");
+      return { border: surface.borderTopColor, background: surface.backgroundColor };
+    });
+  const transparent = { border: "rgba(0, 0, 0, 0)", background: "rgba(0, 0, 0, 0)" };
+
+  await expect.poll(square).toEqual(transparent);
+  await button.focus();
+  await page.keyboard.press("Shift");
+  const focused = await square();
+  expect(focused.border).not.toBe(transparent.border);
+  expect(focused.background).not.toBe(transparent.background);
+  await button.blur();
+  await page.setViewportSize({ width: 600, height: 844 });
+  const wide = await square();
+  expect(wide.border).not.toBe(transparent.border);
+  expect(wide.background).not.toBe(transparent.background);
+});
+
 test("pagination keeps its compact surface, disabled appearance and native activation", { tag: "@all-viewports" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace")).toBeVisible();

@@ -189,9 +189,11 @@ h2 {
 
 /* Visual's comparison choice ends where the representation choice above it
    ends, the Integrated Review axis or the header's own right edge, in a row as
-   tall as the header. */
+   tall as the header; where Integrated Review starts its axis at the left, the
+   choice starts there too. */
 caffold-visual-diff {
   --visual-bar-block-size: var(--review-header-height, 2.625rem);
+  --visual-bar-inline-start: var(--review-action-inline-start);
   --visual-bar-inline-end: var(
     --review-action-inline-end,
     var(--task-workspace-edge-inset, 0.5rem)
@@ -272,6 +274,19 @@ caffold-visual-diff {
 .viewer-wrap-button[aria-pressed="true"]::before {
   border-color: var(--border-strong);
   background: var(--selection-bg);
+}
+
+/* A phone draws its buttons without a square, as the shared compact button
+   style does; pressed keeps the fill. */
+@media (max-width: 520px) {
+  .viewer-info-button::after {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .viewer-wrap-button[aria-pressed="true"]::before {
+    border-color: transparent;
+  }
 }
 
 .viewer-wrap-icon,
@@ -564,6 +579,43 @@ dd {
 
   :host([compact-chrome]) .viewer-title-row {
     grid-template-columns: var(--interface-compact-hit-size) minmax(0, 1fr) auto;
+  }
+}
+
+/* On a phone the file's heading is the screen's only one, so Integrated
+   Review's chrome takes two rows: Back and the path over its change summary,
+   then the file's buttons at the second row's end. Integrated Review stands
+   its view switch at that row's start. */
+@media (max-width: 520px) {
+  :host([compact-chrome]) .viewer-panel > header {
+    height: auto;
+  }
+
+  :host([compact-chrome]) .viewer-title-row {
+    grid-template-rows:
+      var(--interface-compact-hit-size)
+      var(--interface-compact-hit-size);
+    row-gap: 0;
+  }
+
+  :host([compact-chrome]) .viewer-close-button {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  :host([compact-chrome]) .viewer-title-block {
+    grid-row: 1;
+    grid-column: 2 / -1;
+  }
+
+  :host([compact-chrome]) .viewer-actions {
+    grid-row: 2;
+    grid-column: 3;
+  }
+
+  /* The line counts follow the summary rather than the row's end. */
+  :host([compact-chrome]) .viewer-subtitle {
+    flex: 0 1 auto;
   }
 }
 

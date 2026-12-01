@@ -8,7 +8,7 @@ import type { DetailSubject } from "./subject.js";
 
 type RouteSubject = Pick<
   DetailSubject,
-  "identity" | "route" | "canonicalTask" | "repositoryRoot"
+  "identity" | "route" | "canonicalTask" | "repositoryRoot" | "hasRepository"
 >;
 type RepositoryRoute = Pick<
   ParsedRoute,
@@ -57,14 +57,16 @@ export function routeForView(
   const reviewScope = view === "branch" ? "branch" : "working";
   if (identity.kind === "section") {
     const sectionId = identity.id;
-    return view === "new"
-      ? sectionDetailRoute({ sectionId })
-      : sectionDetailRoute({
-          ...(savedReview ?? subject.route),
-          sectionId,
-          sectionSurface: "review",
-          reviewScope,
-        });
+    if (view === "new") return sectionDetailRoute({ sectionId });
+    // A folder outside Git opens Review on its files, as a Task's does.
+    const files = !savedReview && !subject.hasRepository;
+    return sectionDetailRoute({
+      ...(savedReview ?? subject.route),
+      sectionId,
+      sectionSurface: "review",
+      reviewScope,
+      ...(files ? { reviewNavigator: "files", reviewViewer: "source" } : {}),
+    });
   }
 
   const threadId = identity.id;

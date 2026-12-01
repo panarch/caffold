@@ -17,7 +17,8 @@ Section offers, for its directory:
   speed, and approval mode of the last turn started in that Section.
 - For a repository, **Working Tree**, **Branch**, **Git**, and **GitHub**, which
   show the repository itself without opening a Task. See
-  [Review changes](../review/changes.md).
+  [Review changes](../review/changes.md). Outside a repository, **Review**
+  shows the directory's files.
 - A [terminal](terminal.md) in the Section's directory, from the last button
   in the header.
 - **Existing conversations**, which forks a Codex, Claude Code, Grok, or GitHub Copilot

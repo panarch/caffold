@@ -112,13 +112,15 @@ h2 {
 }
 
 .log-entry {
+  --log-entry-mark-width: 3px;
+
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
   width: 100%;
   min-height: max(2.375rem, var(--interface-target-floor));
   align-items: center;
-  border-left: 3px solid transparent;
+  border-left: var(--log-entry-mark-width) solid transparent;
   background: transparent;
   color: var(--text);
   padding: 0.3125rem 0.75rem 0.3125rem 0.625rem;
@@ -242,4 +244,21 @@ h2 {
 .error-panel {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+/* On a phone the heading's text, each commit's text, and its Diff button
+   stand on the workspace's edge line; a selected commit's mark takes the
+   start of the row's share. */
+@media (max-width: 520px) {
+  .log-list-panel > header {
+    padding-left: var(--task-workspace-edge-line);
+  }
+
+  .log-entry {
+    padding-right: var(--task-workspace-edge-line);
+    padding-left: calc(
+      var(--task-workspace-edge-line) -
+      var(--log-entry-mark-width)
+    );
+  }
 }

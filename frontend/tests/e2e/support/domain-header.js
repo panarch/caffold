@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 
-export async function expectDomainBackChrome(header, label) {
+// A phone draws the Back as its icon alone, without its square.
+export async function expectDomainBackChrome(header, label, { square = true } = {}) {
   const button = header.getByRole("button", { name: label });
   await expect(button).toBeVisible();
 
@@ -31,7 +32,8 @@ export async function expectDomainBackChrome(header, label) {
     return {
       visualBorder:
         visualStyle.borderStyle !== "none" &&
-        Number.parseFloat(visualStyle.borderWidth) > 0,
+        Number.parseFloat(visualStyle.borderWidth) > 0 &&
+        visualStyle.borderTopColor !== "rgba(0, 0, 0, 0)",
       visualBackground: visualStyle.backgroundColor !== "rgba(0, 0, 0, 0)",
       visualSquare:
         Math.abs(
@@ -72,8 +74,8 @@ export async function expectDomainBackChrome(header, label) {
   }, label);
 
   expect(geometry).toEqual({
-    visualBorder: true,
-    visualBackground: true,
+    visualBorder: square,
+    visualBackground: square,
     visualSquare: true,
     visualInsideHitArea: true,
     iconCentered: true,

@@ -25,8 +25,8 @@ test("compares an image's change side by side and paints what changed in Differe
 
   await expect(axis.getByRole("button")).toHaveText(["Visual", "Preview"]);
   await expect(axis.getByRole("button", { name: "Visual" })).toHaveAttribute("aria-pressed", "true");
-  // The way to compare ends where the representation choice above it ends,
-  // in a row as tall as the header, with buttons as tall as the axis's.
+  // The way to compare stands under the representation choice above it, in a
+  // row as tall as the header, with buttons as tall as the axis's.
   const modes = visual.locator("caffold-segmented-control");
   await expect(modes).toBeVisible();
   // What the Lucide stub draws for Images, Eye, Columns2, and Blend; the way to
@@ -41,10 +41,18 @@ test("compares an image's change side by side and paints what changed in Differe
       .evaluateAll((labels) => labels.map((label) => getComputedStyle(label).display !== "none")),
   ).toEqual([true, true]);
   const [axisBox, modesBox] = [await axis.boundingBox(), await modes.boundingBox()];
-  expect(Math.abs(axisBox.x + axisBox.width - (modesBox.x + modesBox.width))).toBeLessThan(1);
+  if (testInfo.project.name === "phone") {
+    // A phone starts the heading's second row with the representation
+    // choice; the way to compare starts under it.
+    expect(Math.abs(modesBox.x - axisBox.x)).toBeLessThan(1);
+  } else {
+    expect(Math.abs(axisBox.x + axisBox.width - (modesBox.x + modesBox.width))).toBeLessThan(1);
+  }
   const header = taskReview.locator("caffold-review-file-viewer .viewer-panel > header");
   const [headerBox, barBox] = [await header.boundingBox(), await visual.locator(".visual-bar").boundingBox()];
-  expect(Math.abs(barBox.height - headerBox.height)).toBeLessThan(0.5);
+  // A phone's heading stacks two rows over its border; the bar is one.
+  const headerRow = testInfo.project.name === "phone" ? (headerBox.height - 1) / 2 : headerBox.height;
+  expect(Math.abs(barBox.height - headerRow)).toBeLessThan(0.5);
   const buttonHeight = (control) =>
     control.locator("button > span").first().evaluate((span) => span.getBoundingClientRect().height);
   expect(Math.abs((await buttonHeight(modes)) - (await buttonHeight(axis)))).toBeLessThan(0.5);

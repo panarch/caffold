@@ -42,10 +42,12 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
   ]) => {
     const summaryRect = summary.getBoundingClientRect();
     const actionsRect = summaryActions.getBoundingClientRect();
-    const infoRect = summaryInfo.getBoundingClientRect();
-    const infoVisualInset = Number.parseFloat(
-      getComputedStyle(summaryInfo, "::before").right,
-    );
+    // The last button's drawn end: its square's, or its icon's where a phone
+    // draws no square.
+    const infoSquare = getComputedStyle(summaryInfo, "::before");
+    const infoRight = infoSquare.backgroundColor === "rgba(0, 0, 0, 0)"
+      ? summaryInfo.querySelector("svg").getBoundingClientRect().right
+      : summaryInfo.getBoundingClientRect().right - Number.parseFloat(infoSquare.right);
     const navigator = review.shadowRoot.querySelector(".task-review-navigator-pane");
     const viewer = review.shadowRoot.querySelector(".task-review-viewer-pane");
     const visiblePaneControls = [...review.shadowRoot.querySelectorAll(
@@ -65,8 +67,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
       navigatorVisible: navigator.getClientRects().length > 0,
       viewerVisible: viewer.getClientRects().length > 0,
       actionEdgeDelta: Math.abs(
-        infoRect.right - infoVisualInset -
-          rightmostPaneControl.getBoundingClientRect().right,
+        infoRight - rightmostPaneControl.getBoundingClientRect().right,
       ),
       // Each visible pane control stands from its pane's end as the Detail
       // header's last button stands from the header's.
@@ -76,7 +77,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
           .getBoundingClientRect();
         return Math.abs(
           pane.right - control.getBoundingClientRect().right -
-            (summaryRect.right - (infoRect.right - infoVisualInset)),
+            (summaryRect.right - infoRight),
         );
       }),
       rootFontSize: Number.parseFloat(
@@ -100,9 +101,13 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
   // The Detail header's last button stands as far from its end as the
   // workspace's first corner control stands from its start.
   const headerEnds = await page.evaluate(([workspace, summary, summaryInfo]) => {
+    // A button's square, or its icon where a phone draws no square.
     const drawn = (element) => {
       const rect = element.getBoundingClientRect();
       const before = getComputedStyle(element, "::before");
+      if (before.backgroundColor === "rgba(0, 0, 0, 0)") {
+        return element.querySelector("svg").getBoundingClientRect();
+      }
       return {
         left: rect.left + Number.parseFloat(before.left),
         right: rect.right - Number.parseFloat(before.right),
@@ -236,10 +241,15 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
   ]));
   expect(after.overflow).toBe(false);
   expect(after.viewerVisible).toBe(true);
-  expect(after.viewerEndDelta).toBeLessThan(0.1);
   // An open file takes the width below a wide window: the phone shows it
   // alone and the foldable folds the navigator into its drawer.
   expect(after.navigatorVisible).toBe(testInfo.project.name === "desktop");
+  // A phone's open file leads the screen without the Detail header, in the
+  // two-row heading its own test measures.
+  if (testInfo.project.name === "phone") {
+    return;
+  }
+  expect(after.viewerEndDelta).toBeLessThan(0.1);
   expect(after.titleClear).toBe(true);
   expect(after.wrapWidth).toBeCloseTo(after.infoWidth, 1);
   expect(after.headerButtonGap).toBeGreaterThan(0);
@@ -249,15 +259,31 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
 
 test("puts a picture's Zoom between its details and the file view as the header's buttons stand, and opens it within the screen", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  // How far apart the Detail header's buttons stand, read before a phone's
+  // open file takes the header's place.
+  const headerButtonGap = await page.evaluate(([terminal, info]) => {
+    const square = (element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element, "::before");
+      return {
+        left: rect.left + Number.parseFloat(style.left),
+        right: rect.right - Number.parseFloat(style.right),
+      };
+    };
+    return square(info).left - square(terminal).right;
+  }, await elementHandles(page.locator("caffold-detail-layout"), [
+    ".task-terminal-button",
+    ".task-detail-info-button",
+  ]));
   await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=review-image.svg`);
   const fileViewer = taskReview.locator("caffold-review-file-viewer");
   const zoomButton = fileViewer.getByRole("button", { name: "Zoom", exact: true });
   await expect(zoomButton).toBeVisible();
 
-  const header = await taskReview.evaluate((review, [terminal, summaryInfo]) => {
+  const header = await taskReview.evaluate((review) => {
     const viewerHeader = review
       .shadowRoot.querySelector("caffold-review-selected-file")
       .shadowRoot.querySelector("caffold-review-file-viewer")
@@ -278,23 +304,27 @@ test("puts a picture's Zoom between its details and the file view as the header'
     };
     const infoBounds = visualBounds(info, "::after");
     const zoomBounds = visualBounds(zoom, "::before");
+    const titleRect = title.getBoundingClientRect();
+    const infoRect = info.getBoundingClientRect();
     return {
-      titleClear: title.getBoundingClientRect().right <= info.getBoundingClientRect().left,
+      // Beside the buttons, or above them on a phone.
+      titleClear: titleRect.right <= infoRect.left || titleRect.bottom <= infoRect.top,
       infoWidth: infoBounds.right - infoBounds.left,
       zoomWidth: zoomBounds.right - zoomBounds.left,
       buttonGap: zoomBounds.left - infoBounds.right,
       axisGap: axis.getBoundingClientRect().left - zoomBounds.right,
-      headerButtonGap:
-        visualBounds(summaryInfo, "::before").left - visualBounds(terminal, "::before").right,
+      axisBeforeDetails: axis.getBoundingClientRect().right < infoBounds.left,
     };
-  }, await elementHandles(page.locator("caffold-detail-layout"), [
-    ".task-terminal-button",
-    ".task-detail-info-button",
-  ]));
+  });
   expect(header.titleClear).toBe(true);
   expect(header.zoomWidth).toBeCloseTo(header.infoWidth, 1);
-  expect(Math.abs(header.buttonGap - header.headerButtonGap)).toBeLessThanOrEqual(1);
-  expect(Math.abs(header.axisGap - header.headerButtonGap)).toBeLessThanOrEqual(1);
+  expect(Math.abs(header.buttonGap - headerButtonGap)).toBeLessThanOrEqual(1);
+  if (testInfo.project.name === "phone") {
+    // A phone starts the second row with the file view.
+    expect(header.axisBeforeDetails).toBe(true);
+  } else {
+    expect(Math.abs(header.axisGap - headerButtonGap)).toBeLessThanOrEqual(1);
+  }
 
   await zoomButton.click();
   const zoom = fileViewer.locator("caffold-zoom-control");
@@ -464,7 +494,7 @@ test("owns one collapsed Back across Conversation and Review modes", { tag: "@ph
   }
 });
 
-test("keeps one compact file-navigation header on phone", { tag: "@phone" }, async ({
+test("leads a phone screen with an open file's heading, Back and the path over the file's choices", { tag: "@phone" }, async ({
   page,
 }, testInfo) => {
   const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
@@ -478,95 +508,111 @@ test("keeps one compact file-navigation header on phone", { tag: "@phone" }, asy
   await expect(
     taskReview.locator("caffold-review-file-viewer .viewer-info-button"),
   ).toHaveCount(1);
+  // The file's heading takes the Detail header's place, and its Back is the
+  // screen's only one.
+  const detailHeader = page.locator("caffold-detail-layout .detail-layout-summary");
+  const workspaceBack = page.locator(".task-workspace-back");
+  const switcher = page.locator(".task-workspace-switcher");
+  await expect(detailHeader).toBeHidden();
+  await expect(workspaceBack).toBeHidden();
+  await expect(switcher).toBeHidden();
 
   const geometry = await taskReview.evaluate((review) => {
     const viewerHeader = review
       .shadowRoot.querySelector("caffold-review-selected-file")
       .shadowRoot.querySelector("caffold-review-file-viewer")
       .shadowRoot.querySelector(".viewer-header");
+    const glyph = (button) => button.querySelector("svg").getBoundingClientRect();
+    const middle = (rect) => rect.top + rect.height / 2;
     const close = viewerHeader.querySelector(".viewer-close-button");
     const info = viewerHeader.querySelector(".viewer-info-button");
     const wrap = viewerHeader.querySelector(".viewer-wrap-button");
-    const titleBlock = viewerHeader.querySelector(".viewer-title-block");
-    const headerRect = viewerHeader.getBoundingClientRect();
-    const closeRect = close.getBoundingClientRect();
-    const infoRect = info.getBoundingClientRect();
-    const titleBlockRect = titleBlock.getBoundingClientRect();
-    const closeInset = Number.parseFloat(
-      getComputedStyle(close, "::before").top,
-    );
-    const infoInset = Number.parseFloat(
-      getComputedStyle(info, "::after").top,
-    );
-    const wrapRect = wrap.getBoundingClientRect();
-    const wrapInset = Number.parseFloat(
-      getComputedStyle(wrap, "::before").top,
-    );
+    const title = viewerHeader.querySelector(".viewer-title-block").getBoundingClientRect();
+    const axis = review.shadowRoot
+      .querySelector(".task-review-viewer-axis > caffold-segmented-control")
+      .getBoundingClientRect();
+    const header = viewerHeader.getBoundingClientRect();
     return {
-      closeVisualHeight: closeRect.height - closeInset * 2,
-      closeVisualLeft: closeRect.left + closeInset,
-      closeVisualWidth: closeRect.width - closeInset * 2,
-      headerHeight: headerRect.height,
-      hitHeight: closeRect.height,
-      infoVisualHeight: infoRect.height - infoInset * 2,
-      infoVisualWidth: infoRect.width - infoInset * 2,
-      wrapHitHeight: wrapRect.height,
-      wrapVisualHeight: wrapRect.height - wrapInset * 2,
-      wrapVisualWidth: wrapRect.width - wrapInset * 2,
       overflow: review.scrollWidth > review.clientWidth,
-      titleCenter: titleBlockRect.top + titleBlockRect.height / 2,
-      headerCenter: headerRect.top + headerRect.height / 2,
+      width: window.innerWidth,
+      headerHeight: header.height,
+      hitHeight: close.getBoundingClientRect().height,
+      wrapHitHeight: wrap.getBoundingClientRect().height,
+      firstRow: [middle(glyph(close)), middle(title)],
+      secondRow: [middle(axis), middle(glyph(info)), middle(glyph(wrap))],
+      backLeft: glyph(close).left,
+      axisLeft: axis.left,
+      infoLeft: glyph(info).left,
+      lastRight: Math.max(glyph(info).right, glyph(wrap).right),
+      titleRight: title.right,
+      axisRight: axis.right,
     };
   });
 
   expect(geometry.overflow).toBe(false);
-  expect(geometry.closeVisualWidth).toBeLessThanOrEqual(36);
-  expect(geometry.closeVisualHeight).toBeLessThanOrEqual(36);
-  expect(geometry.infoVisualWidth).toBeCloseTo(geometry.closeVisualWidth, 1);
-  expect(geometry.infoVisualHeight).toBeCloseTo(geometry.closeVisualHeight, 1);
-  expect(geometry.wrapVisualWidth).toBeCloseTo(geometry.closeVisualWidth, 1);
-  expect(geometry.wrapVisualHeight).toBeCloseTo(geometry.closeVisualHeight, 1);
-  expect(geometry.wrapHitHeight).toBe(geometry.hitHeight);
   expect(geometry.hitHeight).toBeGreaterThanOrEqual(40);
-  expect(geometry.headerHeight).toBeLessThanOrEqual(42);
-  expect(Math.abs(geometry.titleCenter - geometry.headerCenter)).toBeLessThanOrEqual(1);
-  // The file's Back stands as far from the start as the Detail header's last
-  // button stands from the end, the workspace's edge inset.
-  const headerEnd = await page.evaluate(([summary, info]) => {
-    const header = summary.getBoundingClientRect();
-    const drawnRight =
-      info.getBoundingClientRect().right -
-      Number.parseFloat(getComputedStyle(info, "::before").right);
-    return { left: header.left, inset: header.right - drawnRight };
-  }, [
-    await page.locator("caffold-detail-layout .detail-layout-summary").elementHandle(),
-    await page.locator("caffold-detail-layout .task-detail-info-button").elementHandle(),
-  ]);
-  expect(
-    Math.abs(geometry.closeVisualLeft - headerEnd.left - headerEnd.inset),
-  ).toBeLessThan(0.1);
+  expect(geometry.wrapHitHeight).toBe(geometry.hitHeight);
+  // Two rows, each a touch target tall: Back and the path, then Review's
+  // choice at the start and the file's buttons at the end.
+  expect(geometry.headerHeight).toBeCloseTo(2 * geometry.hitHeight + 1, 0);
+  expect(Math.abs(geometry.firstRow[0] - geometry.firstRow[1])).toBeLessThan(1);
+  for (const middle of geometry.secondRow) {
+    expect(middle).toBeGreaterThan(geometry.firstRow[0] + geometry.hitHeight / 2);
+    expect(Math.abs(middle - geometry.secondRow[0])).toBeLessThan(1);
+  }
+  expect(geometry.axisRight).toBeLessThan(geometry.infoLeft);
+  // Both rows start and end on the workspace's edge line, as far in from each
+  // side.
+  expect(geometry.axisLeft).toBeCloseTo(geometry.backLeft, 0);
+  expect(geometry.width - geometry.lastRight).toBeCloseTo(geometry.backLeft, 0);
 
   await captureReviewScreenshot(page, testInfo, "tasks-review-phone-file");
 
-  // Between the two breakpoints the file still has Back, while the Detail
-  // header already uses its wider leading inset.
+  // Up to 560px the file's heading still leads the screen, in one row there.
   await page.setViewportSize({ width: 540, height: 844 });
-  const insets = await backButtons.evaluate((button, header) => {
-    const viewerLeft = button.closest("header").getBoundingClientRect().left;
-    const drawnLeft = button.getBoundingClientRect().left +
-      Number.parseFloat(getComputedStyle(button, "::before").left);
-    const headerInsetRem = Number.parseFloat(
-      getComputedStyle(header).getPropertyValue("--task-detail-header-padding-inline"),
-    );
-    return {
-      back: drawnLeft - viewerLeft,
-      header: headerInsetRem * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-    };
-  }, await page.locator(".detail-layout-summary").elementHandle());
-  expect(insets.back).toBeCloseTo(insets.header, 1);
+  await expect(detailHeader).toBeHidden();
+  await expect(workspaceBack).toBeHidden();
+  await expect(backButtons).toBeVisible();
+  const oneRow = await backButtons.evaluate((button) =>
+    button.closest("header").getBoundingClientRect().height);
+  expect(oneRow).toBeLessThanOrEqual(42);
+  // Wider, the list folds into a strip and the Detail header returns.
+  await page.setViewportSize({ width: 600, height: 844 });
+  await expect(detailHeader).toBeVisible();
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await backButtons.click();
   await expect(taskReview).not.toHaveAttribute("data-file-selected", "");
+  await expect(detailHeader).toBeVisible();
+  await expect(workspaceBack).toBeVisible();
+});
+
+test("stands Review's lists on a phone's edge line: headings, group names, and change letters", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  const changes = taskReview.locator("caffold-git-diff-changes-tree");
+  await expect(changes.locator('button[data-file-tree-relative-path="planner.rs"]')).toBeVisible();
+  // The edge line, where the workspace's Back draws its icon.
+  const line = await page
+    .locator(".task-workspace-back svg")
+    .evaluate((icon) => icon.getBoundingClientRect().left);
+  const textLeft = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().left;
+    });
+  const expectOnLine = async (locator) =>
+    expect(Math.abs((await textLeft(locator)) - line)).toBeLessThanOrEqual(0.5);
+
+  await expectOnLine(changes.locator(".changes-tree-panel > header h2"));
+  await expectOnLine(changes.locator(".file-tree-group").first());
+  await expectOnLine(changes.locator("[data-file-tree-status] .file-tree-status-code").first());
+
+  await taskReview.getByRole("button", { name: "Files", exact: true }).click();
+  await expectOnLine(taskReview.locator("caffold-file-list .file-list-panel h2"));
 });
 
 test("clamps the navigator so the shared viewer keeps its minimum width", { tag: ["@desktop", "@foldable"] }, async ({

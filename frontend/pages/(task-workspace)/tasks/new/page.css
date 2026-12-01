@@ -18,7 +18,11 @@
   display: flex;
   align-items: center;
   min-height: var(--task-workspace-header-size);
-  padding: var(--interface-space-4) var(--task-new-header-padding-inline)
+  padding: var(--interface-space-4)
+    calc(
+      var(--task-new-header-padding-inline) +
+      var(--task-header-trailing-space, 0rem)
+    )
     var(--interface-space-4)
     calc(
       var(--task-new-header-padding-inline) +
@@ -117,5 +121,11 @@
 @media (max-width: 520px) {
   :host {
     --task-new-header-padding-inline: var(--interface-space-4);
+  }
+
+  /* The guide's rule and text stand on the workspace's edge line. */
+  .task-new-worktree-guide {
+    width: calc(100% - 2 * var(--task-workspace-edge-line));
+    padding-inline: 0;
   }
 }

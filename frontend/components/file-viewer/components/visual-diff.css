@@ -6,23 +6,22 @@
   background: var(--surface);
 }
 
-/* The comparison choice sits at the right, on the line its owner names, so
-   it stays under the representation choice above it, in a row as tall as the
-   header above. */
+/* The comparison choice stays under the representation choice above it, in a
+   row as tall as the header above: at the right, on the line its owner names,
+   or at the left when the owner names a start line instead. */
 .visual-bar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   box-sizing: border-box;
   height: var(--visual-bar-block-size, 2.625rem);
-  padding-inline: var(--interface-space-3)
-    var(--visual-bar-inline-end, var(--interface-space-3));
+  padding-inline-end: var(--visual-bar-inline-end, var(--interface-space-3));
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
 .visual-bar > caffold-segmented-control {
   flex: none;
+  margin-inline-start: var(--visual-bar-inline-start, auto);
 }
 
 /* The stage is the size every picture is scaled against: a picture shrinks

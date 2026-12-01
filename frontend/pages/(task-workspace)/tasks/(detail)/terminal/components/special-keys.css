@@ -63,3 +63,10 @@
   height: var(--interface-icon-size);
   margin-inline: auto;
 }
+
+/* On a phone the keys' row starts and ends on the workspace's edge line. */
+@media (max-width: 520px) {
+  :host {
+    padding-inline: var(--task-workspace-edge-line);
+  }
+}

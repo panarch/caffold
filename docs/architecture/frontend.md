@@ -498,8 +498,9 @@ owns:
 - forwarding routes to Tasks, Notes, or Settings.
 
 The workspace consumes the semantic presentation snapshot published by Tasks:
-`reading` or `code`, current Task target, Task-detail child, and whether the
-Detail header is hidden. It does not
+`reading` or `code`, current Task target, Task-detail child, whether the
+Detail header is hidden, and whether an Integrated Review or Git file is open.
+It does not
 query nested Git/GitHub DOM or read their private state.
 
 Reading surfaces keep the Task navigator on desktop until the person collapses
@@ -529,7 +530,14 @@ place but disabled while nothing is open, so the header beneath it keeps the
 same leading space. The terminal has no start pane, so Detail reports one that
 is closed and cannot open, and the toggle stays in place, disabled. While Tasks
 reports the Detail header hidden, the toggle, the compact Back, and the Task
-switcher opener leave with the header they stand on.
+switcher opener leave with the header they stand on; at 560px and narrower they
+also leave while Tasks reports an open Integrated Review or Git file, whose
+heading then takes the header's place. The compact Back requests the open
+route's `parentRoute()`: the Task list, or a Git commit's Log, the one deeper
+screen that shows it so the commit's own Back can step aside. On a phone the
+Task switcher opener stands at the title row's end, and the workspace
+publishes the room both controls take as `--task-header-leading-space` and
+`--task-header-trailing-space` for the Tasks headers under them.
 
 The App Shell keyboard-navigation coordinator is the only document-level key
 owner. It derives normal versus editing state from focus and composition,
@@ -608,7 +616,8 @@ image-preview, and approval actions; Section Fork; Current Plan document openers
 and status Refresh; the terminal button and the terminal screen's input, bar,
 and state buttons; and direct Integrated Review, Git, GitHub, file-navigation,
 and file-viewer actions. Git
-declares Log's Fetch and a commit's Back to log, while GitHub detail declares
+declares Log's Fetch and, at 900px and wider, a commit's Back to log, while
+GitHub detail declares
 Start Task and Pull Files.
 Activation reuses each owner's existing native button click, form, or
 product-intent path.
@@ -1130,8 +1139,14 @@ changing those parent-owned display choices.
 Detail passes the current subject, presented surface, and available tools to
 `caffold-detail-header`. The header places the Task or Section summary, selects
 the view switch's choices, and presents the repository menu and terminal
-button. It combines their keyboard actions. Detail handles the controls'
+button. On a phone it takes two rows, the title alone and then the view switch
+at the start with the repository menu, terminal button, and Task details at
+the end; CSS grid placement moves them, not the DOM. It combines their
+keyboard actions. Detail handles the controls'
 intents against the active subject and its saved Review or terminal route.
+Detail marks an open Integrated Review or Git file with `data-file-open`; at
+560px and narrower its CSS hides the header so the file's heading leads the
+screen, and Tasks reports the mark to the workspace.
 Detail's private `layout/routes.ts` converts Review, Git, and GitHub selections
 to the subject's address. When that address opens again, it restores the child
 route and resolves Git and GitHub file paths against the selected repository.
@@ -1423,8 +1438,10 @@ capability comes from the local Section projection and needs no backend Section
 detail endpoint. The selected Section follows projection changes to its logical
 path and repository capability. Same-subject surface switches retain safe local
 DOM state; subject or repository-context changes hard-rebind external context.
-If a Section loses repository capability, an active repository surface returns
-to its fixed-context New Task route.
+If a Section loses repository capability, an active Git or GitHub surface
+returns to its fixed-context New Task route, and an active Review stays on the
+folder's files. Outside Git, Detail offers a Section's Review while its folder
+is there, as the terminal is.
 
 The browser reads only `readiness.state`, `blocksTaskOperations`, and
 diagnostic facts supplied by the backend. The compact workspace Settings action
@@ -1485,7 +1502,8 @@ Composer from the width of its `task-conversation-pane` container.
 `--task-detail-column-inset` and the follow-up Composer's gutter are
 0.875rem, or 0.625rem at 860px and narrower. Touch screens also use the
 smaller gutter. On a phone in portrait the pane places the follow-up Composer
-edge to edge along the bottom. The model and approval-mode menus use the
+edge to edge along the bottom and sets the shared edge to the workspace's
+edge line. The model and approval-mode menus use the
 viewport for placement. Conversation pads its scroller from those values and is
 the `task-conversation` container its rows read inside that padding: a user
 message takes up to 92% of its row at 840px and narrower, and at 600px command
@@ -2149,15 +2167,24 @@ It does not own Working Tree status, current Task Branch comparison, or a Diff
 mode. Compare and Log leaves retain their own list, commit, file, diff, and
 source state, and each list draws its own heading in the shape of Integrated
 Review's: Compare's names the range with its Base and Head selects, a commit's
-carries Back to log and the commit's hash and subject, and Log's carries the
-branch, its commit count, the Fetch relationship, and Fetch. A moved ref
+carries the commit's hash and subject, after Back to log at 900px and wider
+where no workspace Back stands above it, and Log's carries the branch, its
+commit count, the Fetch relationship, and Fetch. A moved ref
 rereads the open mode, so neither Compare nor a commit offers a Refresh.
 Detail gives Integrated Review's and Git's slots one heading height,
 `--review-header-height`, a compact touch target with room above and below it
 only where a pointer aims. Git's file viewers draw the compact chrome
 Integrated Review's does, and every list and file heading ends its last
 control at the workspace's edge inset, as the Detail header does; Integrated
-Review alone widens that end to leave its axis room.
+Review alone widens that end to leave its axis room. On a phone, where compact
+buttons draw no square, the workspace publishes `--task-workspace-edge-line`,
+the line a compact button at the edge draws its icon on. Headings, list rows,
+the conversation's shared edge, Section and New Task boxes, and the terminal's
+key row and button column start and end there; the terminal's text keeps its
+own inset. The compact chrome takes two rows there, Back and the path over the
+file's buttons, and Integrated Review stands its viewer axis at the second
+row's start instead of leaving room for it at the first row's end; Visual's
+comparison choice starts under it.
 
 ### GitHub
 
@@ -2189,7 +2216,8 @@ row's Copy and Paste, whose outcome it hands back to the row to show, and the
 choice to give the Detail header's height to the terminal, which each browser
 keeps in `localStorage`.
 [Terminals](terminal.md#browser) owns the control model and the backend
-contract. The bar is as tall as the review file viewer's header. Detail passes
+contract. The bar is as tall as the review file viewer's header, or one of its
+two rows on a phone. Detail passes
 the terminal page its header's end padding and control gap, so the bar ends
 where the header does and, on a Task, its last two buttons stand under the
 terminal and Task details buttons.
@@ -3079,10 +3107,11 @@ target, and no component requests the stylesheet itself. Shared defaults use
 the `component-styles` layer; unlayered owner rules retain local overrides.
 
 `compact-icon-button.css` covers Task list/header actions, workspace and
-Git/GitHub Back controls, terminal and file refresh controls, pagination, and
-Task/Notes Info. Local colors, margins, visibility and native-state appearance
-remain with each owner. Regular-size Back controls and controls with different
-surfaces keep their existing styles.
+Git/GitHub Back controls, terminal and file viewer controls, pagination, and
+Task/Notes Info. At 520px and narrower it draws no square, and an owner's
+pressed state keeps only its fill. Local colors, margins, visibility and
+native-state appearance remain with each owner. Regular-size Back controls and
+controls with different surfaces keep their existing styles.
 
 `switch.css` draws the track on a `role="switch"` checkbox and the knob on its
 `::before`, and moves the knob once the box is checked. Settings → Keyboard,

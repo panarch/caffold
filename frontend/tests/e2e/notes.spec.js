@@ -717,9 +717,7 @@ test("the Note header measures the same as the Settings header it follows", { ta
 
 test("the Note details button sits where the Task details button does", { tag: "@all-viewports" }, async ({
   page,
-}) => {
-  // Task Detail stacks its view switch under the title row on a phone, so the
-  // button is placed against the title it shares a row with.
+}, testInfo) => {
   const buttonGeometry = async (button, { header, title }) => button.evaluate((element, [headerElement, titleElement]) => {
     const round = (value) => Math.round(value * 100) / 100;
     const headerBox = headerElement.getBoundingClientRect();
@@ -754,7 +752,16 @@ test("the Note details button sits where the Task details button does", { tag: "
     title: primaryDocument(page).locator(".notes-workspace-detail-header > h1"),
   });
 
-  expect(notes).toEqual(task);
+  // A phone gives the Task's buttons a row under its title, while the Note's
+  // stays centered on its own.
+  const { offsetFromTitleCenter: notesOffset, ...notesPlace } = notes;
+  const { offsetFromTitleCenter: taskOffset, ...taskPlace } = task;
+  expect(notesPlace).toEqual(taskPlace);
+  if (testInfo.project.name === "phone") {
+    expect(notesOffset).toBeCloseTo(0, 1);
+  } else {
+    expect(notesOffset).toBe(taskOffset);
+  }
 });
 
 test("a phone shows the tree, then one Note, and Back returns to the tree", { tag: "@phone" }, async ({
@@ -780,6 +787,20 @@ test("a phone shows the tree, then one Note, and Back returns to the tree", { ta
   expect(noteNavigationBox).toEqual(treeNavigationBox);
   const detailBox = await detailPane.boundingBox();
   expect(detailBox.y + detailBox.height).toBeCloseTo(noteNavigationBox.y, 1);
+  // Back draws its icon alone, as Note details does.
+  const squares = await Promise.all(
+    ["Back to notes", "Note details"].map((name) =>
+      primaryDocument(page).getByRole("button", { name }).evaluate((button) => {
+        const before = getComputedStyle(button, "::before");
+        const after = getComputedStyle(button, "::after");
+        const square = before.content === "none" ? after : before;
+        return [square.borderTopColor, square.backgroundColor];
+      })),
+  );
+  expect(squares).toEqual([
+    ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"],
+    ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"],
+  ]);
   await captureReviewScreenshot(page, testInfo, "notes-phone-note");
 
   await primaryDocument(page).getByRole("button", { name: "Back to notes" }).click();

@@ -81,3 +81,16 @@ caffold-task-composer {
     margin-top: 0.625rem;
   }
 }
+
+/* On a phone the directory, a status, and the Composer's card stand on the
+   workspace's edge line. */
+@media (max-width: 520px) {
+  .task-create-directory,
+  .task-create-status {
+    width: calc(100% - 2 * var(--task-workspace-edge-line));
+  }
+
+  caffold-task-composer {
+    padding-inline: var(--task-workspace-edge-line);
+  }
+}

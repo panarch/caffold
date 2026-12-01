@@ -460,8 +460,9 @@ test("draws the floating card's Composer as a narrow panel and a phone's sheet a
   await expect(floating.locator(".floating-conversation-card")).toBeVisible();
 
   if (testInfo.project.name === "phone") {
+    // The sheet's text stands on the workspace's edge line.
     await expect.poll(() => taskColumn(page)).toMatchObject({
-      conversationEdge: "12.75px",
+      conversationEdge: "15.9375px",
       composerGutter: "0px",
       panelRadius: "0px",
       panelBottomBorder: "0px",

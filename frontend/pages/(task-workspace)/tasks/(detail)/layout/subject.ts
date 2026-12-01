@@ -225,6 +225,12 @@ export class DetailSubject {
       : Boolean(this.canonicalTask?.worktree?.rootPath);
   }
 
+  // Review shows a Section's folder while it is there, in or outside Git.
+  get reviewAvailable() {
+    const section = this.section;
+    return section ? sectionDirectoryAvailable(section) : true;
+  }
+
   get repository() {
     return this.hasRepository
       ? { ...this.canonicalTask?.worktree, rootPath: this.repositoryRoot }

@@ -48,3 +48,12 @@
   opacity: 0.35;
   cursor: default;
 }
+
+/* A phone draws the button as its icon alone; focus and hover still show the
+   surface. */
+@media (max-width: 520px) {
+  :scope::before {
+    border-color: transparent;
+    background: transparent;
+  }
+}

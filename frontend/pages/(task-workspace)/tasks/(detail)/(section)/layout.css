@@ -47,3 +47,17 @@ caffold-section-conversation-shortcuts {
     margin-bottom: var(--interface-space-5);
   }
 }
+
+/* On a phone the Section's boxes stand on the workspace's edge line, as New
+   Task's do. */
+@media (max-width: 520px) {
+  caffold-task-create {
+    width: 100%;
+  }
+
+  caffold-section-conversation-shortcuts,
+  caffold-section-github-shortcuts,
+  caffold-section-folder-recovery {
+    width: calc(100% - 2 * var(--task-workspace-edge-line));
+  }
+}

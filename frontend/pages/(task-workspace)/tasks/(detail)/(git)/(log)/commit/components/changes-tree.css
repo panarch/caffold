@@ -111,3 +111,23 @@ h2 {
     border-bottom: 1px solid var(--border);
   }
 }
+
+/* While the Task list is out of sight, the workspace's Back at the top leads
+   to the Log, the screen's only Back. */
+@media (max-width: 899px) {
+  .commit-tree-panel > header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .commit-tree-back {
+    display: none;
+  }
+}
+
+/* On a phone the heading's text and counts stand on the workspace's edge
+   line. */
+@media (max-width: 520px) {
+  .commit-tree-panel > header {
+    padding-inline: var(--task-workspace-edge-line);
+  }
+}

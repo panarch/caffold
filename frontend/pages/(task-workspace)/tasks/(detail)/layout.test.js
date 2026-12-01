@@ -754,3 +754,39 @@ test("a lost terminal socket reports the Detail transport as unavailable", () =>
   surface = "new";
   assert.equal(streamState(), "inactive");
 });
+
+test("marks an open Integrated Review or Git file, whose heading a phone puts in the header's place", async (t) => {
+  const { parseRoute } = await import("#app/navigation-routes.js");
+  const previousWindow = globalThis.window;
+  globalThis.window = { location: { origin: "http://caffold.test" } };
+  t.after(() => {
+    globalThis.window = previousWindow;
+  });
+  const attributes = new Set();
+  const owner = Object.assign(Object.create(detailLayout), {
+    subject: { route: null },
+    terminalPage: { value: null },
+    hasAttribute: (name) => attributes.has(name),
+    toggleAttribute: (name, on) => (on ? attributes.add(name) : attributes.delete(name)),
+    dispatchEvent() {},
+  });
+  const fileOpen = (url, surface) => {
+    owner.subject.route = parseRoute(url);
+    detailLayout.syncHeaderVisibility.call(owner, surface);
+    return owner.fileOpen;
+  };
+
+  assert.equal(fileOpen("/tasks/thread-a/review?file=src%2Flib.rs", "review"), true);
+  assert.equal(fileOpen("/tasks/thread-a/review", "review"), false);
+  assert.equal(fileOpen("/tasks/thread-a/git/log?sha=abcdef&file=src%2Flib.rs", "git"), true);
+  assert.equal(fileOpen("/tasks/thread-a/git/log?sha=abcdef", "git"), false);
+  assert.equal(
+    fileOpen("/?section=section-a&surface=git&tool=compare&base=main&head=topic&file=a.rs", "git"),
+    true,
+  );
+  // A Pull Request's file keeps the header.
+  assert.equal(
+    fileOpen("/tasks/thread-a/github/pulls/7/files?file=src%2Flib.rs", "github"),
+    false,
+  );
+});

@@ -171,22 +171,26 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
   await expect(
     detail.locator("caffold-section-github-shortcuts"),
   ).toBeHidden();
-  await expect(
-    detail.locator("caffold-segmented-control[data-detail-view-switch]"),
-  ).toBeHidden();
+  // Outside Git a Section offers its folder's Review beside New Task, as a
+  // Task outside Git does beside its conversation, and no Git menu.
+  const viewSwitch = detail.locator("caffold-segmented-control[data-detail-view-switch]");
+  await expect(viewSwitch).toBeVisible();
+  await expect(viewSwitch.locator("button")).toHaveText(["New Task", "Review"]);
+  await expect(viewSwitch.getByRole("button", { name: "New Task" }))
+    .toHaveAttribute("aria-pressed", "true");
   await expect(detail.locator("caffold-task-detail-git")).toBeHidden();
-  // With nothing to switch or open, even a phone header keeps one row.
-  const terminalInset = await detail.locator(".detail-layout-summary").evaluate((header) => {
-    const headerBox = header.getBoundingClientRect();
-    const terminalBox = header
-      .querySelector(":scope > caffold-task-detail-terminal")
-      .getBoundingClientRect();
-    return {
-      above: terminalBox.top - headerBox.top,
-      below: headerBox.bottom - terminalBox.bottom,
+  // The terminal ends the view switch's row.
+  const middles = await detail.locator(".detail-layout-summary").evaluate((header) => {
+    const middle = (element) => {
+      const box = element.getBoundingClientRect();
+      return box.top + box.height / 2;
     };
+    return [
+      middle(header.querySelector("caffold-segmented-control[data-detail-view-switch]")),
+      middle(header.querySelector(":scope > caffold-task-detail-terminal")),
+    ];
   });
-  expect(Math.abs(terminalInset.above - terminalInset.below)).toBeLessThanOrEqual(1.5);
+  expect(Math.abs(middles[0] - middles[1])).toBeLessThanOrEqual(1);
   await captureReviewScreenshot(page, testInfo, "section-detail-outside-git");
 
   const sectionScroll = detail.locator("caffold-section-detail");
@@ -210,6 +214,105 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
     .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(scrollHud).toBeHidden();
+});
+
+// A Section's folder as the server lists it, in or outside Git.
+async function routeSectionFolder(page, rootPath, folder) {
+  const readmePath = `${rootPath}/README.md`;
+  const readme = "# Fixture Home\n\nSection folder outside Git.\n";
+  await page.route(/\/api\/list(?:\?|$)/, (route) => {
+    const requestedPath = new URL(route.request().url()).searchParams.get("path");
+    if (requestedPath !== rootPath) {
+      return route.continue();
+    }
+    return route.fulfill({
+      json: {
+        root: rootPath,
+        path: rootPath,
+        git: folder.git,
+        entries: [{
+          name: "README.md",
+          path: readmePath,
+          kind: "file",
+          isSymlink: false,
+          supported: true,
+          gitIgnored: false,
+          size: readme.length,
+          modifiedMs: null,
+          git: null,
+        }],
+      },
+    });
+  });
+  await page.route(/\/api\/file(?:\?|$)/, (route) => {
+    const requestedPath = new URL(route.request().url()).searchParams.get("path");
+    if (requestedPath !== readmePath) {
+      return route.continue();
+    }
+    return route.fulfill({
+      json: {
+        path: readmePath,
+        name: "README.md",
+        size: readme.length,
+        modifiedMs: null,
+        language: "Markdown",
+        content: readme,
+      },
+    });
+  });
+}
+
+test("opens a Section's folder outside Git in Review, its files alone, and reloads there", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  const rootPath = "frontend/tests/e2e/fixtures/home";
+  const task = {
+    id: "thread_section_folder",
+    threadId: "thread_section_folder",
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+    title: "Section folder Task",
+    cwd: rootPath,
+    cwdPath: rootPath,
+    relativeCwd: "",
+    worktree: null,
+    createdMs: Date.now(),
+    updatedMs: Date.now(),
+    lastEventSummary: "Section folder summary",
+  };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) })
+  );
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({ json: { tasks: [], nextCursor: null } })
+  );
+  await routeSectionFolder(page, rootPath, { git: null });
+
+  await page.goto("/?section=fixture-section-1");
+  const detail = page.locator("caffold-detail-layout");
+  const viewSwitch = detail.locator("caffold-segmented-control[data-detail-view-switch]");
+  await viewSwitch.getByRole("button", { name: "Review" }).click();
+  await expect(page).toHaveURL("/?section=fixture-section-1&surface=review&nav=files&view=source");
+  await expect(viewSwitch.getByRole("button", { name: "Review" }))
+    .toHaveAttribute("aria-pressed", "true");
+  const review = detail.locator("caffold-task-review");
+  // No Git, so no Changes: the navigator offers the folder's files alone.
+  await expect(
+    review.locator('caffold-segmented-control[data-review-axis="navigator"] button'),
+  ).toHaveText(["Files"]);
+  await review.locator('caffold-file-navigator button[data-file-tree-path$="README.md"]').click();
+  await expect(page).toHaveURL(
+    "/?section=fixture-section-1&surface=review&nav=files&view=source&file=README.md",
+  );
+  await expect(review.locator("caffold-review-file-viewer")).toContainText(
+    "Section folder outside Git.",
+  );
+
+  await page.reload();
+  await expect(review.locator("caffold-review-file-viewer")).toContainText(
+    "Section folder outside Git.",
+  );
 });
 
 test("offers GitHub work shortcuts from repository Task creation", { tag: "@all-viewports" }, async ({
@@ -902,7 +1005,7 @@ test("returns a missing Section route to Tasks home", { tag: "@server-steady" },
   await expect(page).toHaveURL("/");
 });
 
-test("keeps a repository Section draft while switching shared surfaces", { tag: "@all-viewports" }, async ({ page }) => {
+test("keeps a repository Section draft while switching shared surfaces", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installEventSourceMock(page);
   await mockAgentModels(page);
   const rootPath = "frontend/tests/e2e/fixtures/home";
@@ -1062,11 +1165,23 @@ test("keeps a repository Section draft while switching shared surfaces", { tag: 
   );
   await expect(review.locator(".markdown-preview-body h1")).toHaveText("Fixture Home");
 
+  // A phone's open file leads the screen; its Back returns to the files and
+  // the Section header with them.
+  const phone = testInfo.project.name === "phone";
+  if (phone) {
+    await review.getByRole("button", { name: "Back to navigator" }).click();
+  }
   await switcher.locator('button[data-segmented-value="new"]').click();
   await expect(page).toHaveURL("/?section=fixture-section-1");
   await expect(prompt).toHaveValue("Preserve this Section draft");
 
   await switcher.locator('button[data-segmented-value="working"]').click();
+  if (phone) {
+    await expect(page).toHaveURL(
+      "/?section=fixture-section-1&surface=review&nav=files&view=preview",
+    );
+    return;
+  }
   await expect(page).toHaveURL(
     "/?section=fixture-section-1&surface=review&nav=files&view=preview&file=README.md",
   );
@@ -1201,6 +1316,47 @@ test("offers one compact Back to Tasks from every Section surface root", { tag: 
     await expect
       .poll(() => page.evaluate(() => window.history.length))
       .toBe(historyLength);
+  }
+});
+
+test("stands a phone Section's folder, Composer, and cards on the edge line", { tag: "@phone" }, async ({ page }) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  const task = {
+    id: "thread_section_edge",
+    threadId: "thread_section_edge",
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+    title: "Section edge Task",
+    cwd: "frontend/tests/e2e/fixtures/home",
+    cwdPath: "frontend/tests/e2e/fixtures/home",
+    relativeCwd: "",
+    worktree: null,
+    createdMs: Date.now(),
+    updatedMs: Date.now(),
+    lastEventSummary: "Section edge summary",
+  };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) })
+  );
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({ json: { tasks: [], nextCursor: null } })
+  );
+  await page.goto("/?section=fixture-section-1");
+  const detail = page.locator("caffold-detail-layout");
+  await expect(detail.locator("caffold-section-detail textarea[name=prompt]")).toBeVisible();
+  // The edge line, where the workspace's Back draws its icon.
+  const line = await page
+    .locator(".task-workspace-back svg")
+    .evaluate((icon) => icon.getBoundingClientRect().left);
+  const width = page.viewportSize().width;
+  for (const selector of [
+    ".task-create-directory",
+    ".task-composer-panel",
+    "caffold-section-conversation-shortcuts",
+  ]) {
+    const box = await detail.locator(`caffold-section-detail ${selector}`).first().boundingBox();
+    expect(Math.abs(box.x - line), selector).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(width - (box.x + box.width) - line), selector).toBeLessThanOrEqual(0.5);
   }
 });
 
@@ -1895,4 +2051,79 @@ test("clears shared repository context when the selected Section loses capabilit
   // reach a surface the Section no longer has.
   await page.goBack();
   await expect(page).toHaveURL("/");
+});
+
+test("keeps an open Review on the Section's files when the Section leaves Git", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  const sectionId = "section-review-leaves-git";
+  const rootPath = "frontend/tests/e2e/fixtures/home";
+  const task = {
+    id: "thread_section_review_leaves_git",
+    threadId: "thread_section_review_leaves_git",
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+    title: "Section Review leaves Git",
+    cwd: rootPath,
+    cwdPath: rootPath,
+    relativeCwd: "",
+    worktree: {
+      rootPath,
+      repositoryRootPath: rootPath,
+      branch: "main",
+      headSha: "0123456789abcdef0123456789abcdef01234567",
+    },
+    createdMs: Date.now(),
+    updatedMs: Date.now(),
+    lastEventSummary: "Section Review leaves Git",
+  };
+  const section = (repository) => ({
+    sections: [{
+      id: sectionId,
+      name: rootPath,
+      repository,
+      tasks: [activeListTask(repository ? task : { ...task, worktree: null })],
+    }],
+    unsectioned: [],
+  });
+  let projection = section(true);
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: projection })
+  );
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({ json: { tasks: [], nextCursor: null } })
+  );
+  await page.route(/\/api\/git\/status(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        repository: { rootPath, branch: "main", dirty: false },
+        files: [],
+        additions: 0,
+        deletions: 0,
+      },
+    })
+  );
+  await routeSectionFolder(page, rootPath, { git: null });
+
+  await page.goto(`/?section=${sectionId}&surface=review`);
+  const detail = page.locator("caffold-detail-layout");
+  const viewSwitch = detail.locator("caffold-segmented-control[data-detail-view-switch]");
+  await expect(viewSwitch.getByRole("button", { name: "Working Tree" }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  projection = section(false);
+  await page.locator("caffold-active-task-list").evaluate((list) => {
+    void list.loadTasks({ force: true });
+  });
+
+  // Review stays, on the folder's files; only Git's views leave.
+  await expect(page).toHaveURL(`/?section=${sectionId}&surface=review&nav=files&view=source`);
+  await expect(viewSwitch.locator("button")).toHaveText(["New Task", "Review"]);
+  await expect(viewSwitch.getByRole("button", { name: "Review" }))
+    .toHaveAttribute("aria-pressed", "true");
+  const review = detail.locator("caffold-task-review");
+  await expect(
+    review.locator('caffold-file-navigator button[data-file-tree-path$="README.md"]'),
+  ).toBeVisible();
 });

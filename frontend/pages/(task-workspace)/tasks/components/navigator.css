@@ -212,6 +212,13 @@
   background: var(--control-active-bg);
 }
 
+/* A phone draws its buttons without a square; pressed keeps the fill. */
+@media (max-width: 520px) {
+  .task-list-actions[aria-pressed="true"]::before {
+    border-color: transparent;
+  }
+}
+
 .task-list-actions[aria-pressed="true"] .task-action-icon > :nth-child(-n + 2) {
   --task-reorder-arrow-offset: 3px;
   animation: task-reorder-arrow-shift 1.5s ease-in-out infinite;

@@ -277,6 +277,58 @@ test("the view switch names each view beside its icon where the header has room 
   }
 });
 
+test("lays a phone's Task header out as the title between Back and Switch task over the view switch and the Task's buttons", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const threadId = "thread_summary_phone_rows";
+  const task = summaryTask(
+    threadId,
+    "Add a dark theme to Settings and keep the system choice by default",
+    "repo-phone-rows",
+    100,
+  );
+  await installSummaryFixture(page, [task]);
+
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const header = page.locator(".detail-layout-summary");
+  const viewSwitch = header.locator("caffold-segmented-control[data-detail-view-switch]");
+  await expect(viewSwitch).toBeVisible();
+  const box = async (locator) => {
+    await expect(locator).toBeVisible();
+    return locator.boundingBox();
+  };
+  const back = await box(page.locator(".task-workspace-back svg"));
+  const switcher = await box(page.locator(".task-workspace-switcher svg"));
+  const title = await box(header.locator(".task-detail-heading > h2"));
+  const views = await box(viewSwitch);
+  const git = await box(header.locator(".task-git-icon"));
+  const terminal = await box(header.locator(".task-terminal-button svg"));
+  const details = await box(header.locator(".task-detail-info-button svg"));
+  const middle = (rect) => rect.y + rect.height / 2;
+  const width = page.viewportSize().width;
+
+  // The title row: Back, the title clear of both, and Switch task at its end.
+  expect(Math.abs(middle(title) - middle(back))).toBeLessThan(1);
+  expect(Math.abs(middle(switcher) - middle(back))).toBeLessThan(1);
+  expect(title.x).toBeGreaterThan(back.x + back.width);
+  expect(title.x + title.width).toBeLessThan(switcher.x);
+  // The second row: the view switch at its start, then Git, the terminal, and
+  // Task details at its end, as far apart as each other.
+  for (const rect of [views, git, terminal, details]) {
+    expect(rect.y).toBeGreaterThan(title.y + title.height);
+    expect(Math.abs(middle(rect) - middle(views))).toBeLessThan(1);
+  }
+  expect(views.x + views.width).toBeLessThan(git.x);
+  expect(git.x).toBeLessThan(terminal.x);
+  expect(terminal.x).toBeLessThan(details.x);
+  expect(terminal.x - git.x).toBeCloseTo(details.x - terminal.x, 0);
+  // Both rows start and end on one line, as far in from each edge.
+  expect(views.x).toBeCloseTo(back.x, 0);
+  expect(details.x + details.width).toBeCloseTo(switcher.x + switcher.width, 0);
+  expect(width - (switcher.x + switcher.width)).toBeCloseTo(back.x, 0);
+});
+
 test("the view switch of a Task outside Git offers Review with its icon", { tag: "@server-steady" }, async ({
   page,
 }) => {
