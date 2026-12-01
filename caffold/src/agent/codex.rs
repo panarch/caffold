@@ -20,15 +20,14 @@ mod protocol;
 mod readiness;
 #[cfg(test)]
 mod reconnect_spike;
-mod served_tools;
+mod server_requests;
 mod status;
 mod transport;
 mod update;
 
 pub(crate) use client::{CodexClient, CodexConnection, CodexConnectionObserver};
 pub(crate) use contract::{
-    ApprovalKind, approval_request, approval_response, codex_mode_id, codex_models,
-    codex_permission_modes, codex_turn_options, session_events,
+    codex_mode_id, codex_models, codex_permission_modes, codex_turn_options, session_events,
 };
 /// Item translation on its own, for the tests that write an item the way Codex
 /// sends it and assert on what Caffold makes of it.
@@ -84,7 +83,8 @@ pub use readiness::MINIMUM_SUPPORTED_CODEX_CLI_VERSION;
 pub(crate) use reconnect_spike::SocketAppServer;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-pub(crate) use served_tools::LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME;
+use server_requests::PendingReply;
+pub(crate) use server_requests::{CodexApproval, CodexApprovalError};
 pub(crate) use status::{CodexDaemonInfo, CodexStatusResponse};
 use status::{status_from_results, unavailable_status};
 use tokio::{
@@ -128,7 +128,7 @@ struct MockCodexThreadClient {
     server_responses: AsyncMutex<Vec<(Value, Value)>>,
     server_errors: AsyncMutex<Vec<Value>>,
     server_reply: AsyncMutex<Option<MockServerReply>>,
-    approvals: AsyncMutex<HashMap<String, Value>>,
+    approvals: AsyncMutex<HashMap<String, PendingReply>>,
     messages_being_written: AsyncMutex<HashMap<(String, String), MessageBeingWritten>>,
     events: broadcast::Sender<CodexRuntimeEvent>,
 }
@@ -231,13 +231,8 @@ struct CodexThreadClientInner {
     writer: AsyncMutex<SplitSink<WebSocketStream<ProxyStream>, Message>>,
     _child: AsyncMutex<Child>,
     pending: AsyncMutex<HashMap<u64, PendingRequest>>,
-    /// Which app-server request each pending approval came in on.
-    ///
-    /// An approval's identity above this boundary is Caffold's; the JSON-RPC id
-    /// it must be answered on is app-server's. Holding the pair here is the
-    /// mirror of `pending`, which already correlates the requests this client
-    /// sends.
-    approvals: AsyncMutex<HashMap<String, Value>>,
+    /// The original requests still answerable on this connection, keyed by Caffold approval ID.
+    approvals: AsyncMutex<HashMap<String, PendingReply>>,
     /// The agent messages whose start arrived on this connection and whose
     /// end has not, by thread and item.
     ///
@@ -1468,91 +1463,6 @@ impl CodexThreadClient {
         Ok(())
     }
 
-    /// Remember how to answer one approval, and under what name.
-    pub(crate) async fn track_approval(&self, approval_id: &str, request_id: Value) {
-        self.approvals()
-            .await
-            .insert(approval_id.to_string(), request_id);
-    }
-
-    /// The app-server request one approval must be answered on.
-    ///
-    /// Taking it is the claim on answering: the request is held once, so two
-    /// answers cannot both reach app-server, and an approval from a connection
-    /// that has since been replaced is not answerable at all. `None` is an
-    /// approval this connection no longer holds — already answered here, or
-    /// answered elsewhere first.
-    pub(crate) async fn take_approval_request(&self, approval_id: &str) -> Option<Value> {
-        self.approvals().await.remove(approval_id)
-    }
-
-    pub(crate) async fn respond_to_server_request(
-        &self,
-        request_id: Value,
-        result: Value,
-    ) -> Result<(), CodexThreadError> {
-        #[cfg(test)]
-        if let Some(mock) = &self.mock {
-            let reply = mock.server_reply.lock().await.take();
-            if let Some(reply) = reply {
-                let _ = reply.started.send(());
-                let _ = reply.gate.await;
-                reply.result?;
-            }
-            mock.server_responses
-                .lock()
-                .await
-                .push((request_id, result));
-            return Ok(());
-        }
-        self.write_message(server_response_message(request_id, result))
-            .await
-    }
-
-    /// Unsupported elicitations must finish the RPC rather than wait invisibly.
-    pub(crate) async fn reject_server_request(
-        &self,
-        request_id: Value,
-        reason: &str,
-    ) -> Result<(), CodexThreadError> {
-        let request_id = if request_id.is_string() || request_id.is_i64() || request_id.is_u64() {
-            request_id
-        } else {
-            Value::Null
-        };
-        let message = json!({
-            "jsonrpc": "2.0", "id": request_id,
-            "error": { "code": -32602, "message": reason },
-        });
-        #[cfg(test)]
-        if let Some(mock) = &self.mock {
-            mock.server_errors.lock().await.push(message);
-            return Ok(());
-        }
-        self.write_message(message).await
-    }
-
-    /// Which approval app-server answered on its own, if Caffold was tracking
-    /// one on that request.
-    pub(crate) async fn approval_answered_elsewhere(&self, request_id: &Value) -> Option<String> {
-        let mut approvals = self.approvals().await;
-        let approval_id = approvals
-            .iter()
-            .find(|(_, tracked)| *tracked == request_id)
-            .map(|(approval_id, _)| approval_id.clone())?;
-        approvals.remove(&approval_id);
-        Some(approval_id)
-    }
-
-    /// The approvals waiting on this connection.
-    async fn approvals(&self) -> tokio::sync::MutexGuard<'_, HashMap<String, Value>> {
-        #[cfg(test)]
-        if let Some(mock) = &self.mock {
-            return mock.approvals.lock().await;
-        }
-        self.inner().approvals.lock().await
-    }
-
     /// The agent messages being written that this connection saw start.
     async fn messages_being_written(
         &self,
@@ -1983,14 +1893,6 @@ async fn fail_pending(inner: &CodexThreadClientInner, error: CodexThreadError) {
     for pending in pending.into_values() {
         let _ = pending.sender.send(Err(error.clone()));
     }
-}
-
-fn server_response_message(request_id: Value, result: Value) -> Value {
-    json!({
-        "jsonrpc": "2.0",
-        "id": request_id,
-        "result": result
-    })
 }
 
 #[cfg(test)]
@@ -3559,19 +3461,5 @@ mod tests {
             CodexThreadError::Protocol(message)
                 if message == "request rejected (code -32600)"
         ));
-    }
-
-    #[test]
-    fn builds_server_request_response_message() {
-        assert_eq!(
-            server_response_message(json!(11), json!({ "decision": "accept" })),
-            json!({
-                "jsonrpc": "2.0",
-                "id": 11,
-                "result": {
-                    "decision": "accept"
-                }
-            })
-        );
     }
 }

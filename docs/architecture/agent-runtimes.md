@@ -197,7 +197,7 @@ retains the binding for retry. None of these paths deletes a Git branch.
 | Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK |
 | Active-turn survival across backend replacement | The daemon owns the turn; a new proxy reconnects | The runner owns the child; a new backend reattaches and asks the session for current state | The leader owns the turn; a new bridge loads the session and reads the record for the turn's end | Same child and exact checkpoint/replay fence | Same adapter and CLI across the runner replay fence |
 | Working directory | Reported and owned by the Codex thread | Persisted with the Caffold Task and supplied whenever the Claude session starts or resumes | Persisted with the Task; the driver's binding names the native session that runs there, and a worktree move forks the session | Same native UUID loaded at the destination between requests | CLI metadata and confirmed worktree moves |
-| Caffold-served tools | Caffold-owned HTTP MCP config on thread start and resume; calls from dynamic tools persisted by pre-MCP threads remain supported | In-process MCP server declared whenever the session is initialized | Caffold-owned HTTP MCP server declared on session start and load, bound to the Task before its session exists | Task-bound HTTP MCP at `/api/antigravity/mcp` | Task-bound HTTP MCP at `/api/copilot/mcp` |
+| Caffold-served tools | Caffold-owned HTTP MCP config on thread start and resume | In-process MCP server declared whenever the session is initialized | Caffold-owned HTTP MCP server declared on session start and load, bound to the Task before its session exists | Task-bound HTTP MCP at `/api/antigravity/mcp` | Task-bound HTTP MCP at `/api/copilot/mcp` |
 | Session instruction carrier | Caffold MCP `initialize` result `instructions` | Initialize `appendSystemPrompt` on fresh and resumed sessions | `_meta.rules` on a new session and the MCP `initialize` instructions on every load | Native system prompt append on new/load | Native system message append |
 | Prompt pictures | A `localImage` input naming the uploaded file, which Codex opens | A base64 image block the driver reads from the uploaded file | An ACP image block the driver reads from the uploaded file | ACP image bytes from validated upload | File attachments using validated local paths |
 | Context usage | `thread/tokenUsage/updated`: the last model request's `totalTokens` against `modelContextWindow`, on every request and again when a thread is resumed | `get_context_usage` after every assistant message the agent streams outside a subagent, after every result, and when an existing conversation's session is opened: the last response's input, cached or not, against `maxTokens`, as Claude's own status line counts it | `_x.ai/session/info`: `context.used` against `context.total`, or the model list's window, on every load and after every turn | Native `usage_update`: `used` against `size`, including load and replay; last report restored for the same ACP child | `session.usage_info` occupancy and window, separately from model-call spending |
@@ -847,9 +847,7 @@ Caffold exposes Task naming, the Task's recorded agent settings, managed-worktre
 Task history, and Notes through the native extension point each agent already understands:
 
 - Codex receives Caffold's authenticated HTTP MCP server at `/api/codex/mcp`
-  when a thread starts or resumes. New threads do not receive Caffold dynamic
-  tools. Caffold still answers calls from definitions already persisted on
-  pre-MCP threads. The MCP catalog refresh boundary is a new app-server proxy
+  when a thread starts or resumes. The MCP catalog refresh boundary is a new app-server proxy
   connection followed by thread start or resume; active-thread hot reload is
   not part of the contract.
 - Claude receives an in-process MCP server on every initialization, including
@@ -872,13 +870,11 @@ All five agent tool catalogs use the Task-owned base names `rename_current_task`
 `isolate_current_task`, `read_current_task_name`, `read_current_task_agent_settings`, and
 `read_task_history`; Claude's transport
 qualifies them as `mcp__caffold__...` and Grok's as `caffold__...`, while Codex
-presents the base names directly. Only the pre-MCP Codex dynamic-tool
-compatibility path accepts the historical `rename_current_thread` name.
+presents the base names directly.
 
 `read_current_task_name` takes no arguments and answers with the Task's display
 name from Caffold Redb, the name the Task list shows. The answer is the same
-whichever agent asks, and no agent is consulted for it. The pre-MCP Codex
-dynamic-tool path does not serve it.
+whichever agent asks, and no agent is consulted for it.
 
 `read_current_task_agent_settings` takes no arguments either. It answers with the
 JSON object `{agent, model, reasoningEffort, speed, permissionMode}`: `agent`
@@ -889,8 +885,7 @@ Each value is the choice as recorded, under the agent's own name for it except
 Caffold's own `caffold:decides` permission mode and `default` speed, so a
 Claude model can be an alias such as `opus`; `null` means Caffold holds no
 record of that setting. No agent is consulted, so a setting changed after the turn started is
-not reflected and an unreachable agent does not change the answer. The pre-MCP
-Codex dynamic-tool path does not serve it.
+not reflected and an unreachable agent does not change the answer.
 
 ### Recorded Task history
 
@@ -937,8 +932,7 @@ names, descriptions, input schemas, and argument checks to the three HTTP
 addresses and to Claude's in-process server. A Notes call does the same thing
 whichever agent makes it: it runs only for a Task Caffold manages, reads or
 changes Caffold-owned Notes through the application, and records that Task on
-a Note it creates or changes. The pre-MCP Codex dynamic-tool path serves no
-Notes tools.
+a Note it creates or changes.
 
 `create_note` and `update_note_content` accept exactly one of `content` or
 `contentPath`. Existing files use `contentPath` so the agent need not send their

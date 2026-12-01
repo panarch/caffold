@@ -197,7 +197,7 @@ pub(in crate::app::tasks) enum TaskRuntimeSignal {
 #[derive(Debug)]
 pub(in crate::app::tasks) enum ApprovalResolveError {
     NotFound,
-    /// The provider confirmed that the original request is no longer pending.
+    /// The original request is no longer answerable on its owning connection.
     Withdrawn,
     /// Delivery failed and the request may still be answerable.
     Unconfirmed(AgentError),
@@ -434,7 +434,7 @@ impl TaskRuntime {
     pub(in crate::app::tasks) async fn codex_diagnostic_connection(
         &self,
     ) -> Option<CodexConnection> {
-        self.codex.diagnostic_connection().await
+        self.codex.existing_connection().await
     }
 
     pub(in crate::app::tasks) async fn restart_daemon(

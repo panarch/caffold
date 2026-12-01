@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::CodexTurnOptions;
-#[cfg(test)]
-use super::served_tools;
 
 mod mcp_status;
 mod thread_list;
@@ -531,9 +529,6 @@ enum ApprovalsReviewer {
 pub(crate) struct ThreadStartParams<'a> {
     pub cwd: &'a str,
     pub runtime_workspace_roots: [&'a str; 1],
-    #[cfg(test)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dynamic_tools: Option<[DynamicToolSpec; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub config: Option<HashMap<String, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -558,24 +553,6 @@ pub(crate) struct ThreadForkParams<'a> {
     pub config: Option<HashMap<String, Value>>,
     pub exclude_turns: bool,
     pub defer_goal_continuation: bool,
-}
-
-#[cfg(test)]
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct DynamicToolSpec {
-    #[serde(rename = "type")]
-    pub kind: DynamicToolType,
-    pub name: &'static str,
-    pub description: &'static str,
-    pub input_schema: Value,
-}
-
-#[cfg(test)]
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
-pub(crate) enum DynamicToolType {
-    #[serde(rename = "function")]
-    Function,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -808,19 +785,9 @@ pub(crate) enum CodexServerRequest {
         thread_id: String,
         params: Value,
     },
-    DynamicToolCall {
-        id: Value,
-        thread_id: String,
-        turn_id: String,
-        call_id: String,
-        tool: String,
-        namespace: Option<String>,
-        arguments: Value,
-    },
     Unknown {
         id: Value,
         method: String,
-        params: Value,
     },
 }
 
@@ -1082,36 +1049,6 @@ pub(crate) fn decode_server_request(
             Err(reason) => CodexServerRequest::UnsupportedMcpElicitation { id, reason },
         });
     }
-    if method == "item/tool/call" {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Params {
-            arguments: Value,
-            call_id: String,
-            thread_id: String,
-            tool: String,
-            turn_id: String,
-            #[serde(default)]
-            namespace: Option<String>,
-        }
-        let Params {
-            arguments,
-            call_id,
-            thread_id,
-            tool,
-            turn_id,
-            namespace,
-        } = decode_params(method, params)?;
-        return Ok(CodexServerRequest::DynamicToolCall {
-            id,
-            thread_id,
-            turn_id,
-            call_id,
-            tool,
-            namespace,
-            arguments,
-        });
-    }
     let thread_id = params
         .get("threadId")
         .and_then(Value::as_str)
@@ -1166,7 +1103,6 @@ pub(crate) fn decode_server_request(
         _ => Ok(CodexServerRequest::Unknown {
             id,
             method: method.to_string(),
-            params,
         }),
     }
 }
@@ -1358,8 +1294,6 @@ pub(crate) fn thread_start_params_with_config<'a>(
     ThreadStartParams {
         cwd,
         runtime_workspace_roots: [cwd],
-        #[cfg(test)]
-        dynamic_tools: None,
         config,
         developer_instructions,
         approval_policy: permission_mode.map(CodexPermissionMode::approval_policy),
@@ -1383,29 +1317,6 @@ pub(crate) fn thread_fork_params_with_config<'a>(
         exclude_turns: true,
         defer_goal_continuation: true,
     }
-}
-
-#[cfg(test)]
-pub(crate) fn thread_start_params_with_legacy_dynamic_tools<'a>(
-    cwd: &'a str,
-    permission_mode: Option<CodexPermissionMode>,
-    service_tier: Option<&'a str>,
-    developer_instructions: Option<&'a str>,
-) -> ThreadStartParams<'a> {
-    let mut params =
-        thread_start_params(cwd, permission_mode, service_tier, developer_instructions);
-    params.dynamic_tools = Some(caffold_dynamic_tools());
-    params
-}
-
-#[cfg(test)]
-pub(super) fn caffold_dynamic_tools() -> [DynamicToolSpec; 2] {
-    served_tools::legacy_dynamic_tool_specs().map(|tool| DynamicToolSpec {
-        kind: DynamicToolType::Function,
-        name: tool.name,
-        description: tool.description,
-        input_schema: tool.input_schema,
-    })
 }
 
 pub(crate) fn thread_set_name_params<'a>(
@@ -1504,7 +1415,6 @@ pub(crate) fn thread_unsubscribe_params(thread_id: &str) -> ThreadIdParams<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::codex::served_tools::LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME;
 
     fn thread(status: Value) -> Value {
         json!({
@@ -1716,35 +1626,6 @@ mod tests {
         let error = decode_notification("turn/started", json!({ "threadId": "thread_1" }))
             .expect_err("turn is required");
         assert!(error.contains("invalid turn/started params"));
-    }
-
-    #[test]
-    fn decodes_dynamic_tool_calls_with_their_current_thread() {
-        let request = decode_server_request(
-            json!(31),
-            "item/tool/call",
-            json!({
-                "threadId": "thread_1",
-                "turnId": "turn_1",
-                "callId": "call_1",
-                "tool": LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                "arguments": { "name": "Readable name" }
-            }),
-        )
-        .expect("dynamic tool request");
-
-        assert_eq!(
-            request,
-            CodexServerRequest::DynamicToolCall {
-                id: json!(31),
-                thread_id: "thread_1".to_string(),
-                turn_id: "turn_1".to_string(),
-                call_id: "call_1".to_string(),
-                tool: LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME.to_string(),
-                namespace: None,
-                arguments: json!({ "name": "Readable name" }),
-            }
-        );
     }
 
     #[test]

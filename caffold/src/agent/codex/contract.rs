@@ -553,7 +553,7 @@ pub(crate) fn response_item(item: &Value) -> Option<ConversationItem> {
 /// The request methods differ in what they carry, and this reads all of
 /// them into one shape: whichever specifics the request actually has, plus the
 /// answers Codex accepts for that method.
-pub(crate) fn approval_request(
+pub(super) fn approval_request(
     approval_id: String,
     kind: ApprovalKind,
     params: &Value,
@@ -590,7 +590,7 @@ pub(crate) fn approval_request(
 /// Allowing a permission request returns the profile the request itself
 /// carried: Codex asked for exactly that access, and the scope is the whole of
 /// what "always" means to it.
-pub(crate) fn approval_response(
+pub(super) fn approval_response(
     kind: ApprovalKind,
     params: &Value,
     decision: ApprovalDecision,
@@ -613,21 +613,23 @@ pub(crate) fn approval_response(
             Some(json!({ "permissions": permissions, "scope": scope }))
         }
         ApprovalKind::Command | ApprovalKind::FileChange => {
-            let decision = match decision {
+            let wire_decision = match decision {
                 ApprovalDecision::Allow => "accept",
                 ApprovalDecision::AllowForSession => "acceptForSession",
                 ApprovalDecision::Deny => "decline",
                 ApprovalDecision::DenyAndStop => "cancel",
                 ApprovalDecision::AllowAlways | ApprovalDecision::Cancel => return None,
             };
-            Some(json!({ "decision": decision }))
+            kind.decisions(params)
+                .contains(&decision)
+                .then(|| json!({ "decision": wire_decision }))
         }
     }
 }
 
 /// Which Codex approval contract is being answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ApprovalKind {
+pub(super) enum ApprovalKind {
     Command,
     FileChange,
     Permission,
@@ -2312,10 +2314,26 @@ mod tests {
         })
     }
 
+    async fn register_command_approval(client: &CodexThreadClient) {
+        let request = protocol::decode_server_request(
+            json!(45),
+            "item/commandExecution/requestApproval",
+            json!({"threadId":"thread_1","approvalId":"approval-45"}),
+        )
+        .unwrap();
+        client
+            .handle_server_request(request)
+            .await
+            .unwrap()
+            .unwrap()
+            .register(client)
+            .await;
+    }
+
     /// One notification, translated the way a subscribed thread translates it.
     async fn reported(method: &str, params: serde_json::Value) -> Option<SessionEvent> {
         let client = CodexThreadClient::mock(Vec::new());
-        client.track_approval("approval-45", json!(45)).await;
+        register_command_approval(&client).await;
         let notification = protocol::decode_notification(method, params).expect("Codex sends this");
         session_event(&notification, &client).await
     }
@@ -2805,7 +2823,7 @@ mod tests {
     #[tokio::test]
     async fn only_the_first_resolution_names_the_approval_it_answered() {
         let client = CodexThreadClient::mock(Vec::new());
-        client.track_approval("approval-45", json!(45)).await;
+        register_command_approval(&client).await;
         let resolved = protocol::decode_notification(
             "serverRequest/resolved",
             json!({ "threadId": "thread_1", "requestId": 45 }),
@@ -2829,7 +2847,7 @@ mod tests {
     #[tokio::test]
     async fn a_resolution_for_something_else_leaves_the_approval_alone() {
         let client = CodexThreadClient::mock(Vec::new());
-        client.track_approval("approval-45", json!(45)).await;
+        register_command_approval(&client).await;
         let other = protocol::decode_notification(
             "serverRequest/resolved",
             json!({ "threadId": "thread_1", "requestId": 46 }),

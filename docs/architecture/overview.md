@@ -221,7 +221,7 @@ caffold/src/app/tasks/runtime/
   claude_bridge.rs                     Claude reports, approvals, and served-tool routing
   grok_bridge.rs                       Grok session reports and approvals
   antigravity_bridge.rs                ACP controls and native record invalidation
-  server_requests.rs                   Codex approvals and dynamic-tool requests
+  server_requests.rs                   Task approval lifecycle and Task-scoped tool execution
 caffold/src/app/tasks/sync.rs          revisioned Task Detail publication channel
 caffold/src/app/tasks/projection.rs    pure conversation-to-browser Task projection
 caffold/src/app/tasks/events.rs        event normalization, merge, cache, publication

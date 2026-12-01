@@ -309,14 +309,15 @@ for line in sys.stdin:
                 let mut approved = false;
                 loop {
                     match events.recv().await? {
-                        CodexRuntimeEvent::ServerRequest(CodexServerRequest::McpToolApproval {id,params,..}) => {
+                        CodexRuntimeEvent::ServerRequest(request @ CodexServerRequest::McpToolApproval { .. }) => {
                             ensure!(!approved, "the test tool requested approval twice");
                             ensure!(!called.exists(), "tool executed before approval");
-                            let normalized = request(id.to_string(), &params);
+                            let approval = client.handle_server_request(request).await?.context("expected MCP tool approval")?;
+                            let (owner, normalized, _) = approval.register(&client).await;
+                            ensure!(owner == thread_id, "approval belongs to a different thread");
                             ensure!(normalized.detail.tool.as_ref().is_some_and(|tool| tool.server_name == "caffold_approval_probe"), "approval belongs to the test tool");
                             eprintln!("Live MCP approval choices: {:?}", normalized.decisions);
-                            let reply = response(&params, ApprovalDecision::Allow).context("allow offered")?;
-                            client.respond_to_server_request(id, reply).await?;
+                            client.resolve_approval(&normalized.id, ApprovalDecision::Allow).await?;
                             approved = true;
                         }
                         CodexRuntimeEvent::ServerRequest(other) => bail!("unexpected request: {other:?}"),

@@ -194,8 +194,8 @@ mod tests {
         agent::{
             claude::ClaudeClient,
             codex::{
-                CodexNotification, CodexRuntimeEvent, CodexServerRequest, CodexThreadClient,
-                CodexTurnOptions, MockCodexResponse, NORMAL_SERVICE_TIER_ID, SocketAppServer,
+                CodexNotification, CodexRuntimeEvent, CodexThreadClient, CodexTurnOptions,
+                MockCodexResponse, NORMAL_SERVICE_TIER_ID, SocketAppServer,
                 inspect_codex_installation,
             },
             grok::GrokClient,
@@ -1651,9 +1651,7 @@ mod tests {
                 "Codex MCP status exposed Caffold's header capability"
             );
 
-            // Materialize the provider thread and prove that its first tool
-            // connection uses Caffold's MCP catalog rather than a legacy
-            // dynamic-tool fallback.
+            // Verify the first model-initiated tool call reaches the bound MCP session.
             let mut events = client.subscribe();
             client
                 .start_turn(
@@ -1673,26 +1671,6 @@ mod tests {
             timeout(std::time::Duration::from_secs(120), async {
                 loop {
                     match events.recv().await {
-                        Ok(CodexRuntimeEvent::ServerRequest(
-                            CodexServerRequest::DynamicToolCall { id, .. },
-                        )) => {
-                            client
-                                .respond_to_server_request(
-                                    id,
-                                    json!({
-                                        "contentItems": [{
-                                            "type": "inputText",
-                                            "text": "New Caffold threads expose this operation through MCP only."
-                                        }],
-                                        "success": false,
-                                    }),
-                                )
-                                .await
-                                .context("refuse an unexpected first-turn legacy dynamic tool")?;
-                            break Err(anyhow::anyhow!(
-                                "new MCP-only thread requested a legacy dynamic tool"
-                            ));
-                        }
                         Ok(CodexRuntimeEvent::ServerRequest(request)) => break Err(anyhow::anyhow!(
                             "unexpected server request during live MCP persistence turn: {request:?}"
                         )),
@@ -1931,25 +1909,6 @@ mod tests {
             timeout(std::time::Duration::from_secs(120), async {
                 loop {
                     match events.recv().await {
-                        Ok(CodexRuntimeEvent::ServerRequest(
-                            CodexServerRequest::DynamicToolCall { id, .. },
-                        )) => {
-                            client
-                                .respond_to_server_request(
-                                    id,
-                                    json!({
-                                        "contentItems": [{
-                                            "type": "inputText",
-                                            "text": "This thread must use Caffold MCP."
-                                        }],
-                                        "success": false,
-                                    }),
-                                )
-                                .await?;
-                            break Err(anyhow::anyhow!(
-                                "isolated runtime thread requested a legacy dynamic tool"
-                            ));
-                        }
                         Ok(CodexRuntimeEvent::ServerRequest(request)) => break Err(anyhow::anyhow!(
                             "unexpected server request before isolated runtime restart: {request:?}"
                         )),

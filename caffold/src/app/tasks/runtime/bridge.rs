@@ -3,7 +3,8 @@ use tokio::sync::broadcast;
 
 use super::{TaskRuntime, TaskRuntimeSignal};
 use crate::agent::codex::{
-    CodexConnection, CodexConnectionObserver, CodexRuntimeEvent, CodexThreadClient, session_events,
+    CodexConnection, CodexConnectionObserver, CodexRuntimeEvent, CodexServerRequest,
+    CodexThreadClient, session_events,
 };
 use crate::agent::{SessionEvent, SessionEventKind, TurnStatus};
 use crate::app::tasks::events::now_ms;
@@ -61,7 +62,7 @@ impl TaskRuntime {
                                 }
                             }
                             CodexRuntimeEvent::ServerRequest(request) => {
-                                runtime.handle_server_request(&client, generation, request).await;
+                                runtime.handle_codex_request(&client, generation, request).await;
                             }
                             CodexRuntimeEvent::Diagnostic { message } => {
                                 eprintln!("{message}");
@@ -86,6 +87,22 @@ impl TaskRuntime {
             }
             runtime.codex.invalidate(generation).await;
         });
+    }
+
+    pub(super) async fn handle_codex_request(
+        &self,
+        client: &CodexThreadClient,
+        generation: u64,
+        request: CodexServerRequest,
+    ) {
+        match client.handle_server_request(request).await {
+            Ok(Some(approval)) => {
+                self.record_codex_approval(client, generation, approval)
+                    .await
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("Failed to answer Codex server request: {error}"),
+        }
     }
 
     pub(super) fn restore_connection_state(&self, connection: CodexConnection) {
@@ -206,7 +223,8 @@ impl TaskRuntime {
                 .terminal
                 .is_some_and(|terminal| terminal.first_current_transition),
         );
-        self.withdraw_unanswerable_approvals(&event).await;
+        self.withdraw_unanswerable_approvals(generation, &event)
+            .await;
         self.record_reported_usage(&event);
         self.record_turn_recency(&event);
         if let Some(snapshot) = snapshot {
@@ -465,6 +483,72 @@ mod tests {
                 "backwardsCursor": null
             }
         })
+    }
+
+    #[tokio::test]
+    async fn the_bridge_answers_only_the_id_bearing_unknown_method() {
+        let runtime =
+            runtime_with_events_and_store(TaskEvents::default(), TaskStore::memory().unwrap());
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.spawn_test_bridge(client.clone(), 1);
+        let notification = codex::decode_notification("future/example", json!({})).unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::Notification(notification));
+        let request =
+            codex::decode_server_request(json!("r1"), "future/example", json!({})).unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::ServerRequest(request));
+
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while client.mock_server_errors().await.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the later request received a reply");
+        assert_eq!(
+            client.mock_server_errors().await,
+            [
+                json!({"jsonrpc":"2.0","id":"r1","error":{"code":-32601,"message":"Method not found"}})
+            ]
+        );
+        assert!(client.mock_server_responses().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failed_clarification_leaves_the_bridge_listening_for_requests() {
+        let runtime =
+            runtime_with_events_and_store(TaskEvents::default(), TaskStore::memory().unwrap());
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/inject_items",
+            json!({}),
+        )]);
+        runtime.spawn_test_bridge(client.clone(), 1);
+        let malformed =
+            codex::decode_server_request(json!(1), "item/tool/requestUserInput", json!({}))
+                .unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::ServerRequest(malformed));
+        let next = codex::decode_server_request(
+            json!(2),
+            "item/tool/requestUserInput",
+            json!({"threadId":"thread_1"}),
+        )
+        .unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::ServerRequest(next));
+
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while client.mock_server_responses().await.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the bridge answered the next clarification");
+        let errors = client.mock_server_errors().await;
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0]["id"], 1);
+        assert_eq!(errors[0]["error"]["code"], -32602);
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(2), json!({"answers":{}}))]
+        );
     }
 
     #[tokio::test]

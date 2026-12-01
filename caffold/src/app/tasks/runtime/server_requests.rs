@@ -6,15 +6,12 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value as JsonValue, json};
+use serde_json::Value as JsonValue;
 
 use super::{ApprovalResolveError, TaskAgent, TaskRuntime};
 use crate::agent;
 use crate::agent::approval::ApprovalSource;
-use crate::agent::codex::{
-    ApprovalKind, CodexServerRequest, CodexThreadClient, LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-    approval_request, approval_response,
-};
+use crate::agent::codex::{CodexApproval, CodexApprovalError, CodexThreadClient};
 use crate::agent::copilot::ApprovalReply;
 use crate::agent::driver::REVIEWED_PERMISSION_MODE;
 use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
@@ -92,11 +89,6 @@ enum ApprovalPhase {
 pub(super) enum AskedBy {
     Codex {
         generation: u64,
-        /// Which approval method asked.
-        kind: ApprovalKind,
-        /// The request Codex sent, retained to answer with its proposed
-        /// permission profile or the scope metadata it offered.
-        params: JsonValue,
     },
     /// Claude keeps what it proposed itself, so nothing is needed here.
     Claude,
@@ -277,46 +269,17 @@ fn isolated_answer(isolated: IsolateOutcome, include_changes: bool) -> String {
     }
 }
 
-struct DynamicToolInvocation {
-    request_id: JsonValue,
-    thread_id: String,
-    tool: String,
-    namespace: Option<String>,
-    arguments: JsonValue,
-}
-
 #[derive(Clone, Copy)]
 enum CaffoldTaskTool {
     RenameCurrentTask,
     IsolateCurrentTask,
 }
 
-fn unsupported_caffold_tool(tool: &str, namespace: Option<&str>) -> String {
-    let qualified_tool = namespace
-        .map(|namespace| format!("{namespace}.{tool}"))
-        .unwrap_or_else(|| tool.to_string());
-    format!("Caffold does not serve the tool `{qualified_tool}`.")
-}
-
-fn legacy_dynamic_task_tool(
-    tool: &str,
-    namespace: Option<&str>,
-) -> Result<CaffoldTaskTool, String> {
-    if namespace.is_some() {
-        return Err(unsupported_caffold_tool(tool, namespace));
-    }
-    match tool {
-        LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME => Ok(CaffoldTaskTool::RenameCurrentTask),
-        ISOLATE_CURRENT_TASK_TOOL_NAME => Ok(CaffoldTaskTool::IsolateCurrentTask),
-        _ => Err(unsupported_caffold_tool(tool, None)),
-    }
-}
-
 fn mcp_task_tool(tool: &str) -> Result<CaffoldTaskTool, String> {
     match tool {
         RENAME_CURRENT_TASK_TOOL_NAME => Ok(CaffoldTaskTool::RenameCurrentTask),
         ISOLATE_CURRENT_TASK_TOOL_NAME => Ok(CaffoldTaskTool::IsolateCurrentTask),
-        _ => Err(unsupported_caffold_tool(tool, None)),
+        _ => Err(format!("Caffold does not serve the tool `{tool}`.")),
     }
 }
 
@@ -362,7 +325,7 @@ impl TaskRuntime {
                 return Err(ApprovalResolveError::ResolutionMismatch);
             }
             match (&pending.asked_by, agent) {
-                (AskedBy::Codex { generation, .. }, TaskAgent::Codex(connection)) => {
+                (AskedBy::Codex { generation }, TaskAgent::Codex(connection)) => {
                     if *generation != connection.generation {
                         return Err(ApprovalResolveError::NotFound);
                     }
@@ -449,20 +412,21 @@ impl TaskRuntime {
         let approval_id = pending.request.id.as_str();
         let thread_id = pending.thread_id.as_str();
         match (&pending.asked_by, agent) {
-            (AskedBy::Codex { kind, params, .. }, TaskAgent::Codex(connection)) => {
-                match approval_response(*kind, params, decision) {
-                    Some(response) => {
-                        match connection.client.take_approval_request(approval_id).await {
-                            Some(request_id) => connection
-                                .client
-                                .respond_to_server_request(request_id, response)
-                                .await
-                                .map_err(ApprovalResolveError::from),
-                            None => Err(ApprovalResolveError::NotFound),
-                        }
-                    }
-                    None => Err(ApprovalResolveError::ResolutionMismatch),
+            (AskedBy::Codex { generation }, TaskAgent::Codex(connection)) => {
+                if *generation != connection.generation {
+                    return Err(ApprovalResolveError::Withdrawn);
                 }
+                connection
+                    .client
+                    .resolve_approval(approval_id, decision)
+                    .await
+                    .map_err(|error| match error {
+                        CodexApprovalError::NotFound => ApprovalResolveError::NotFound,
+                        CodexApprovalError::InvalidDecision => {
+                            ApprovalResolveError::ResolutionMismatch
+                        }
+                        CodexApprovalError::Transport(error) => error.into(),
+                    })
             }
             (AskedBy::Claude, TaskAgent::Claude { .. }) => self
                 .claude()
@@ -498,97 +462,31 @@ impl TaskRuntime {
         }
     }
 
-    pub(super) async fn handle_server_request(
+    pub(super) async fn record_codex_approval(
         &self,
         client: &CodexThreadClient,
         generation: u64,
-        request: CodexServerRequest,
+        approval: CodexApproval,
     ) {
-        let (request_id, thread_id, params, kind) = match request {
-            CodexServerRequest::UserInput { id, params } => {
-                if let Err(error) = client.redirect_user_input(id, &params).await {
-                    eprintln!("Failed to redirect Codex clarification to chat: {error}");
-                }
-                return;
-            }
-            CodexServerRequest::DynamicToolCall {
-                id,
-                thread_id,
-                tool,
-                namespace,
-                arguments,
-                ..
-            } => {
-                self.handle_dynamic_tool_call(
-                    client,
-                    generation,
-                    DynamicToolInvocation {
-                        request_id: id,
-                        thread_id,
-                        tool,
-                        namespace,
-                        arguments,
-                    },
-                )
-                .await;
-                return;
-            }
-            CodexServerRequest::CommandExecutionApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::Command),
-            CodexServerRequest::FileChangeApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::FileChange),
-            CodexServerRequest::PermissionsApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::Permission),
-            CodexServerRequest::McpToolApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::McpToolCall),
-            CodexServerRequest::UnsupportedMcpElicitation { id, reason } => {
-                eprintln!("Unsupported Codex MCP elicitation: {reason}");
-                if let Err(error) = client.reject_server_request(id, &reason).await {
-                    eprintln!("Failed to reject Codex MCP elicitation: {error}");
-                }
-                return;
-            }
-            CodexServerRequest::Unknown { .. } => return,
-        };
-        let approval_id = if kind == ApprovalKind::McpToolCall {
-            // Preserve the distinction between string and numeric RPC IDs.
-            format!("mcp:{request_id}")
-        } else {
-            approval_id_from_request(&request_id, &params)
-        };
+        let approval_id = approval.id().to_owned();
         let mut approvals = self.approvals.lock().await;
-        if approvals.get(&approval_id).is_some_and(|pending| matches!(
-            pending.asked_by, AskedBy::Codex { generation: existing, .. } if existing >= generation
-        )) { return; }
-        client.track_approval(&approval_id, request_id).await;
-        let anchor_ms = params
-            .get("startedAtMs")
-            .and_then(JsonValue::as_u64)
-            .filter(|started_at_ms| *started_at_ms > 0)
-            .unwrap_or_else(now_ms);
-        let request = approval_request(approval_id.clone(), kind, &params);
+        if approvals.get(&approval_id).is_some_and(|pending| {
+            matches!(
+                pending.asked_by, AskedBy::Codex { generation: existing } if existing >= generation
+            )
+        }) {
+            return;
+        }
+
+        // A replay can replace an older connection's request. Register the reply
+        // on the admitted connection before either a reviewer or a person can answer.
+        let (thread_id, request, started_at_ms) = approval.register(client).await;
         let staged = self.stage_approval(
             &mut approvals,
             &thread_id,
             request,
-            anchor_ms,
-            AskedBy::Codex {
-                generation,
-                kind,
-                params,
-            },
+            started_at_ms.unwrap_or_else(now_ms),
+            AskedBy::Codex { generation },
         );
         drop(approvals);
         self.settle_in_background(approval_id, staged);
@@ -892,51 +790,6 @@ impl TaskRuntime {
         }
     }
 
-    async fn handle_dynamic_tool_call(
-        &self,
-        client: &CodexThreadClient,
-        generation: u64,
-        invocation: DynamicToolInvocation,
-    ) {
-        let DynamicToolInvocation {
-            request_id,
-            thread_id,
-            tool,
-            namespace,
-            arguments,
-        } = invocation;
-        let result = match legacy_dynamic_task_tool(&tool, namespace.as_deref()) {
-            Ok(tool) => match self.managed_thread(&thread_id).await {
-                Ok(Some(managed)) => {
-                    self.execute_caffold_tool(client, generation, &managed, tool, arguments)
-                        .await
-                }
-                Ok(None) => Err(unmanaged_task_error(tool)),
-                Err(error) => Err(error),
-            },
-            Err(error) => Err(error),
-        };
-        let (success, text) = match result {
-            Ok(text) => (true, text),
-            Err(message) => (false, message),
-        };
-        if let Err(error) = client
-            .respond_to_server_request(
-                request_id,
-                json!({
-                    "contentItems": [{
-                        "type": "inputText",
-                        "text": text
-                    }],
-                    "success": success
-                }),
-            )
-            .await
-        {
-            eprintln!("failed to respond to Codex dynamic tool call: {error}");
-        }
-    }
-
     /// Do what a session asked of Caffold at Codex's or Grok's HTTP MCP
     /// address, for the Task its signed session names. The Task says which
     /// agent runs it, so the answer is carried out against that agent.
@@ -972,14 +825,8 @@ impl TaskRuntime {
                     .connection()
                     .await
                     .map_err(|error| format!("Caffold could not reach Codex: {error}"))?;
-                self.execute_caffold_tool(
-                    &connection.client,
-                    connection.generation,
-                    &managed,
-                    tool,
-                    arguments,
-                )
-                .await
+                self.execute_caffold_tool(&connection.client, &managed, tool, arguments)
+                    .await
             }
             RunBy::Grok { .. } => self.execute_grok_tool(&managed, tool, arguments).await,
             RunBy::Copilot { .. } => self.execute_copilot_tool(&managed, tool, arguments).await,
@@ -997,7 +844,6 @@ impl TaskRuntime {
     async fn execute_caffold_tool(
         &self,
         client: &CodexThreadClient,
-        _generation: u64,
         managed: &ManagedThread,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
@@ -1473,16 +1319,30 @@ impl TaskRuntime {
     }
 
     /// Retire the approvals this event left unanswerable.
-    pub(super) async fn withdraw_unanswerable_approvals(&self, event: &SessionEvent) {
+    pub(super) async fn withdraw_unanswerable_approvals(
+        &self,
+        generation: u64,
+        event: &SessionEvent,
+    ) {
         let mut approvals = self.approvals.lock().await;
         let withdrawn = approvals
             .iter()
             .filter_map(|(id, pending)| {
+                if matches!(pending.asked_by, AskedBy::Codex { generation: owner } if owner != generation) {
+                    return None;
+                }
                 withdrawn_approval_outcome(pending, event).map(|outcome| (id.clone(), outcome))
             })
             .collect::<Vec<_>>();
         for (id, outcome) in withdrawn {
             if let Some(pending) = approvals.remove(&id) {
+                if matches!(pending.asked_by, AskedBy::Codex { .. })
+                    && outcome == ApprovalOutcome::Expired
+                    && let Some(connection) = self.codex.existing_connection().await
+                    && connection.generation == generation
+                {
+                    connection.client.forget_approval(&id).await;
+                }
                 self.retire_without_asking(&pending, outcome);
             }
         }
@@ -1586,7 +1446,7 @@ impl TaskRuntime {
     pub(super) async fn withdraw_codex_approvals(&self, generation: u64) {
         let mut approvals = self.approvals.lock().await;
         approvals.retain(|_, pending| {
-            if matches!(pending.asked_by, AskedBy::Codex { generation: owner, .. } if owner == generation) {
+            if matches!(pending.asked_by, AskedBy::Codex { generation: owner } if owner == generation) {
                 self.retire_without_asking(pending, ApprovalOutcome::Unavailable);
                 false
             } else { true }
@@ -1667,31 +1527,20 @@ fn takes_no_arguments(tool: &str, arguments: &JsonValue) -> Result<(), String> {
     }
 }
 
-fn approval_id_from_request(request_id: &JsonValue, params: &JsonValue) -> String {
-    params
-        .get("approvalId")
-        .and_then(JsonValue::as_str)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| match request_id {
-            JsonValue::String(value) => value.clone(),
-            JsonValue::Number(value) => value.to_string(),
-            _ => request_id.to_string(),
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use crate::agent::antigravity::AntigravityClient;
     use crate::app::decision_model::{self, PermissionReviewer};
     use std::{fs, path::Path, process::Command, sync::Arc, sync::Mutex as StdMutex};
 
+    use serde_json::json;
     use tokio::sync::broadcast;
 
     use super::*;
     use crate::{
         agent::codex::{
-            self, CodexConnection, CodexThreadError, MockCodexResponse, session_events,
+            self, CodexConnection, CodexServerRequest, CodexThreadError, MockCodexResponse,
+            session_events,
         },
         app::tasks::push::PushService,
         app::tasks::sessions::TaskSessions,
@@ -1732,25 +1581,6 @@ mod tests {
                 .unwrap();
             assert!(output.status.success());
         }
-    }
-
-    fn dynamic_tool_request(
-        thread_id: &str,
-        tool: &str,
-        arguments: JsonValue,
-    ) -> CodexServerRequest {
-        codex::decode_server_request(
-            json!(31),
-            "item/tool/call",
-            json!({
-                "threadId": thread_id,
-                "turnId": "turn_1",
-                "callId": "call_1",
-                "tool": tool,
-                "arguments": arguments
-            }),
-        )
-        .unwrap()
     }
 
     fn permission_approval_request(request_id: i64) -> CodexServerRequest {
@@ -1806,7 +1636,7 @@ mod tests {
         request: CodexServerRequest,
     ) {
         runtime
-            .handle_server_request(client, generation, request)
+            .handle_codex_request(client, generation, request)
             .await;
         settled(runtime).await;
     }
@@ -2398,12 +2228,15 @@ mod tests {
             .await;
         runtime.restore_copilot_approvals(&task, vec![]).await;
         runtime
-            .withdraw_unanswerable_approvals(&SessionEvent {
-                thread_id: task.clone(),
-                kind: SessionEventKind::StatusChanged {
-                    status: ThreadStatus::Idle,
+            .withdraw_unanswerable_approvals(
+                1,
+                &SessionEvent {
+                    thread_id: task.clone(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Idle,
+                    },
                 },
-            })
+            )
             .await;
         assert_eq!(
             runtime.approvals.lock().await[&id].phase,
@@ -2917,6 +2750,204 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_reviewed_codex_approval_answers_the_wire_request_that_asked() {
+        let root = tempfile::tempdir().unwrap();
+        let (base, _) = jev_answering(0.01).await;
+        let reviewer = decision_model::test_reviewer(
+            root.path(),
+            base,
+            "ts-test-key",
+            "Allow the project's tests.",
+        );
+        let store = TaskStore::memory().unwrap();
+        let mut task = ManagedThread::new("thread_1", RunBy::Codex, None, None, None);
+        task.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
+        store.claim(task, now_ms()).unwrap();
+        let runtime = test_runtime(store).with_permission_reviewer(reviewer);
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
+        let mut events = runtime.events.subscribe();
+
+        runtime
+            .handle_codex_request(&client, 1, command_approval_request(87))
+            .await;
+        let resolved = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let event = events.recv().await.unwrap().event;
+                if event.event_type == "approval_resolved" {
+                    return event;
+                }
+            }
+        })
+        .await
+        .expect("reviewer resolved the native request");
+
+        assert_eq!(resolved.payload.unwrap()["reviewed"]["allows"], true);
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(87), json!({"decision":"accept"}))]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_automatic_allowance_leaves_a_decline_only_codex_request_for_the_person() {
+        let root = tempfile::tempdir().unwrap();
+        let (base, _) = jev_answering(0.01).await;
+        let reviewer = decision_model::test_reviewer(
+            root.path(),
+            base,
+            "ts-test-key",
+            "Allow the project's tests.",
+        );
+        let store = TaskStore::memory().unwrap();
+        let mut task = ManagedThread::new("thread_1", RunBy::Codex, None, None, None);
+        task.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
+        store.claim(task, now_ms()).unwrap();
+        let runtime = test_runtime(store).with_permission_reviewer(reviewer);
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
+        let mut events = runtime.events.subscribe();
+        let request = codex::decode_server_request(
+            json!(88),
+            "item/commandExecution/requestApproval",
+            json!({"threadId":"thread_1","command":"cargo test","availableDecisions":["decline"]}),
+        )
+        .unwrap();
+
+        runtime.handle_codex_request(&client, 1, request).await;
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), events.recv())
+            .await
+            .expect("reviewer settled the request")
+            .unwrap()
+            .event;
+        assert_eq!(event.event_type, "approval_requested");
+        let payload = event.payload.unwrap();
+        assert_eq!(payload["reviewed"]["allows"], true);
+        assert_eq!(payload["decisions"], json!(["deny"]));
+        assert!(client.mock_server_responses().await.is_empty());
+
+        let agent = runtime.task_agent("thread_1").await.unwrap();
+        runtime
+            .resolve_approval(&agent, "thread_1", "88", ApprovalDecision::Deny)
+            .await
+            .unwrap();
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(88), json!({"decision":"decline"}))]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_automatic_allowance_retires_its_replaced_connection_request() {
+        let events = TaskEvents::default();
+        let runtime = runtime_with_events(events.clone());
+        let old = CodexThreadClient::mock(Vec::new());
+        let approval = old
+            .handle_server_request(command_approval_request(87))
+            .await
+            .unwrap()
+            .unwrap();
+        let (thread_id, request, _) = approval.register(&old).await;
+        let staged = {
+            let mut approvals = runtime.approvals.lock().await;
+            runtime.stage_approval(
+                &mut approvals,
+                &thread_id,
+                request,
+                now_ms(),
+                AskedBy::Codex { generation: 1 },
+            )
+        };
+        let current = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(2, current.clone()).await;
+        let allowance = Judgement {
+            provider: decision_model::DecisionModelProvider::Jev,
+            concern: 0.01,
+            allows: true,
+        };
+
+        assert!(
+            runtime
+                .answer_staged_approval("87", &staged, allowance)
+                .await
+        );
+        assert!(old.mock_server_responses().await.is_empty());
+        assert!(current.mock_server_responses().await.is_empty());
+        assert!(runtime.approvals.lock().await.is_empty());
+        assert!(events.for_thread(&thread_id).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_duplicate_approval_id_keeps_the_first_wire_request_on_its_connection() {
+        let runtime = runtime_with_events(TaskEvents::default());
+        let client = CodexThreadClient::mock(Vec::new());
+        let params = json!({"threadId":"thread_1","approvalId":"approval-1","command":"pwd"});
+        let original = codex::decode_server_request(
+            json!(10),
+            "item/commandExecution/requestApproval",
+            params.clone(),
+        )
+        .unwrap();
+        deliver(&runtime, &client, 1, original).await;
+        let duplicate = codex::decode_server_request(
+            json!(11),
+            "item/commandExecution/requestApproval",
+            params,
+        )
+        .unwrap();
+        deliver(&runtime, &client, 1, duplicate).await;
+
+        runtime
+            .resolve_approval(
+                &TaskAgent::Codex(CodexConnection {
+                    client: client.clone(),
+                    generation: 1,
+                }),
+                "thread_1",
+                "approval-1",
+                ApprovalDecision::Deny,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(10), json!({"decision":"decline"}))]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_resolution_on_the_old_connection_keeps_the_replayed_approval() {
+        let runtime = runtime_with_events(TaskEvents::default());
+        let old = CodexThreadClient::mock(Vec::new());
+        deliver(&runtime, &old, 1, mcp_approval_request(json!(42))).await;
+        let current = CodexThreadClient::mock(Vec::new());
+        deliver(&runtime, &current, 2, mcp_approval_request(json!(42))).await;
+
+        let resolved = codex::decode_notification(
+            "serverRequest/resolved",
+            json!({"threadId":"thread_1","requestId":42}),
+        )
+        .unwrap();
+        let event = session_events(&resolved, &old).await.pop().unwrap();
+        runtime.withdraw_unanswerable_approvals(1, &event).await;
+        assert_eq!(runtime.approval_events("thread_1").await.len(), 1);
+        let reply = runtime
+            .resolve_approval(
+                &TaskAgent::Codex(CodexConnection {
+                    client: current.clone(),
+                    generation: 2,
+                }),
+                "thread_1",
+                "mcp:42",
+                ApprovalDecision::Allow,
+            )
+            .await;
+        assert!(reply.is_ok());
+        assert_eq!(current.mock_server_responses().await[0].0, json!(42));
+        assert!(old.mock_server_responses().await.is_empty());
+    }
+
+    #[tokio::test]
     async fn mcp_approval_claims_one_reply_and_cannot_retire_a_replayed_request() {
         let events = TaskEvents::default();
         let runtime = runtime_with_events(events.clone());
@@ -2943,7 +2974,7 @@ mod tests {
         started.await.unwrap();
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
         assert_eq!(events.for_thread("thread_1").len(), 1);
-        assert!(client.take_approval_request("mcp:42").await.is_none());
+        assert!(client.mock_server_responses().await.is_empty());
         assert!(matches!(
             runtime
                 .resolve_approval(
@@ -3051,12 +3082,15 @@ mod tests {
         };
         started.await.unwrap();
         runtime
-            .withdraw_unanswerable_approvals(&SessionEvent {
-                thread_id: "thread_1".into(),
-                kind: SessionEventKind::StatusChanged {
-                    status: ThreadStatus::Idle,
+            .withdraw_unanswerable_approvals(
+                1,
+                &SessionEvent {
+                    thread_id: "thread_1".into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Idle,
+                    },
                 },
-            })
+            )
             .await;
         release.send(()).unwrap();
         waiter.await.unwrap().unwrap();
@@ -3304,10 +3338,12 @@ mod tests {
         let runtime = runtime_with_events(TaskEvents::default());
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, permission_approval_request(47)).await;
-        client
-            .take_approval_request("47")
-            .await
-            .expect("the request was tracked");
+        let resolved = codex::decode_notification(
+            "serverRequest/resolved",
+            json!({"threadId":"thread_1","requestId":47}),
+        )
+        .unwrap();
+        assert_eq!(session_events(&resolved, &client).await.len(), 1);
 
         let result = runtime
             .resolve_approval(
@@ -3346,8 +3382,8 @@ mod tests {
             session_events(&resolved, &client).await.pop().is_none(),
             "the same resolution has nothing left to withdraw"
         );
-        runtime.withdraw_unanswerable_approvals(&answered).await;
-        runtime.withdraw_unanswerable_approvals(&answered).await;
+        runtime.withdraw_unanswerable_approvals(1, &answered).await;
+        runtime.withdraw_unanswerable_approvals(1, &answered).await;
 
         assert!(runtime.approval_events("thread_1").await.is_empty());
         let task_events = events.for_thread("thread_1");
@@ -3360,7 +3396,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rename_dynamic_tool_updates_only_the_current_managed_thread() {
+    async fn rename_mcp_tool_updates_only_the_current_managed_thread() {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
@@ -3372,17 +3408,15 @@ mod tests {
         let client =
             CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/name/set", json!({}))]);
 
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
+        runtime.install_test_client(1, client.clone()).await;
+        let result = runtime
+            .execute_mcp_tool(
                 "thread_1",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "  Whisper voice input  " }),
-            ),
-        )
-        .await;
+                RENAME_CURRENT_TASK_TOOL_NAME,
+                json!({"name": "  Whisper voice input  "}),
+            )
+            .await
+            .unwrap();
 
         assert_eq!(
             client.mock_requests().await,
@@ -3395,17 +3429,8 @@ mod tests {
             )]
         );
         assert_eq!(
-            client.mock_server_responses().await,
-            [(
-                json!(31),
-                json!({
-                    "contentItems": [{
-                        "type": "inputText",
-                        "text": "Renamed the current Caffold task to `Whisper voice input`."
-                    }],
-                    "success": true
-                })
-            )]
+            result,
+            "Renamed the current Caffold task to `Whisper voice input`."
         );
         assert_eq!(
             runtime
@@ -3419,37 +3444,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rename_dynamic_tool_rejects_threads_outside_caffold_management() {
+    async fn rename_mcp_tool_rejects_threads_outside_caffold_management() {
         let client = CodexThreadClient::mock(Vec::new());
         let runtime = test_runtime(TaskStore::memory().unwrap());
 
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
+        runtime.install_test_client(1, client.clone()).await;
+        let error = runtime
+            .execute_mcp_tool(
                 "external_thread",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "Must not change" }),
-            ),
-        )
-        .await;
+                RENAME_CURRENT_TASK_TOOL_NAME,
+                json!({"name":"Must not change"}),
+            )
+            .await
+            .unwrap_err();
 
+        assert_eq!(error, "Caffold can only rename tasks that it manages.");
         assert!(client.mock_requests().await.is_empty());
-        assert_eq!(
-            client.mock_server_responses().await[0].1,
-            json!({
-                "contentItems": [{
-                    "type": "inputText",
-                    "text": "Caffold can only rename tasks that it manages."
-                }],
-                "success": false
-            })
-        );
     }
 
     #[tokio::test]
-    async fn rename_dynamic_tool_rolls_codex_back_when_the_local_row_disappears() {
+    async fn rename_mcp_tool_rolls_codex_back_when_the_local_row_disappears() {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
@@ -3461,12 +3475,9 @@ mod tests {
             .update_display_name("thread_1", "Previous stable name")
             .unwrap();
         let runtime = test_runtime(store.clone());
+        let (rename, release) = MockCodexResponse::gated_ok("thread/name/set", json!({}));
         let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::delayed_ok(
-                "thread/name/set",
-                json!({}),
-                std::time::Duration::from_millis(100),
-            ),
+            rename,
             MockCodexResponse::ok_for(
                 "thread/name/set",
                 json!({
@@ -3476,31 +3487,27 @@ mod tests {
                 json!({}),
             ),
         ]);
-        let task_runtime = runtime.clone();
-        let task_client = client.clone();
+        runtime.install_test_client(1, client.clone()).await;
         let request = tokio::spawn(async move {
-            task_runtime
-                .handle_server_request(
-                    &task_client,
-                    1,
-                    dynamic_tool_request(
-                        "thread_1",
-                        LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                        json!({ "name": "New name" }),
-                    ),
+            runtime
+                .execute_mcp_tool(
+                    "thread_1",
+                    RENAME_CURRENT_TASK_TOOL_NAME,
+                    json!({"name":"New name"}),
                 )
-                .await;
+                .await
         });
-        for _ in 0..100 {
-            if !client.mock_requests().await.is_empty() {
-                break;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while client.mock_requests().await.is_empty() {
+                tokio::task::yield_now().await;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-        assert_eq!(client.mock_requests().await.len(), 1);
+        })
+        .await
+        .expect("native rename started");
         assert!(store.delete("thread_1").unwrap());
-
-        request.await.unwrap();
+        release.send(()).unwrap();
+        let error = request.await.unwrap().unwrap_err();
+        assert!(error.contains("could not persist the Task name"), "{error}");
 
         assert_eq!(
             client.mock_requests().await,
@@ -3515,11 +3522,10 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(client.mock_server_responses().await[0].1["success"], false);
     }
 
     #[tokio::test]
-    async fn rename_dynamic_tool_rejects_invalid_names_and_unknown_tools() {
+    async fn rename_mcp_tool_rejects_an_empty_name() {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
@@ -3529,59 +3535,32 @@ mod tests {
             .unwrap();
         let runtime = test_runtime(store);
         let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
 
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
-                "thread_1",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "   " }),
-            ),
-        )
-        .await;
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request("thread_1", "future_tool", json!({})),
-        )
-        .await;
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
+        let error = runtime
+            .execute_mcp_tool(
                 "thread_1",
                 RENAME_CURRENT_TASK_TOOL_NAME,
-                json!({ "name": "Wrong ingress" }),
-            ),
-        )
-        .await;
-
+                json!({"name":"   "}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error, "The new task name must be a non-empty string.");
         assert!(client.mock_requests().await.is_empty());
-        let responses = client.mock_server_responses().await;
-        assert_eq!(responses.len(), 3);
-        assert_eq!(responses[0].1["success"], false);
-        assert_eq!(
-            responses[0].1["contentItems"][0]["text"],
-            "The new task name must be a non-empty string."
-        );
-        assert_eq!(responses[1].1["success"], false);
-        assert_eq!(
-            responses[1].1["contentItems"][0]["text"],
-            "Caffold does not serve the tool `future_tool`."
-        );
-        assert_eq!(responses[2].1["success"], false);
-        assert_eq!(
-            responses[2].1["contentItems"][0]["text"],
-            "Caffold does not serve the tool `rename_current_task`."
-        );
     }
 
     #[tokio::test]
-    async fn rename_dynamic_tool_returns_a_failed_result_when_app_server_rejects_the_name() {
+    async fn unknown_mcp_tools_are_rejected_by_name() {
+        let runtime = test_runtime(TaskStore::memory().unwrap());
+        let error = runtime
+            .execute_mcp_tool("thread_1", "future_tool", json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(error, "Caffold does not serve the tool `future_tool`.");
+    }
+
+    #[tokio::test]
+    async fn rename_mcp_tool_returns_a_failed_result_when_app_server_rejects_the_name() {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
@@ -3595,23 +3574,18 @@ mod tests {
             CodexThreadError::InvalidParams("name rejected".to_string()),
         )]);
 
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
+        runtime.install_test_client(1, client.clone()).await;
+        let error = runtime
+            .execute_mcp_tool(
                 "thread_1",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "Rejected name" }),
-            ),
-        )
-        .await;
-
+                RENAME_CURRENT_TASK_TOOL_NAME,
+                json!({"name":"Rejected name"}),
+            )
+            .await
+            .unwrap_err();
         assert_eq!(client.mock_requests().await.len(), 1);
-        let response = &client.mock_server_responses().await[0].1;
-        assert_eq!(response["success"], false);
         assert_eq!(
-            response["contentItems"][0]["text"],
+            error,
             "Caffold could not rename the current task: Codex app-server rejected invalid parameters: name rejected"
         );
     }
@@ -3622,9 +3596,11 @@ mod tests {
         let mut receiver = events.subscribe();
         let runtime = runtime_with_events(events.clone());
 
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
         deliver(
             &runtime,
-            &CodexThreadClient::mock(Vec::new()),
+            &client,
             1,
             codex::decode_server_request(
                 json!(11),
@@ -3656,7 +3632,8 @@ mod tests {
         .unwrap();
         runtime
             .withdraw_unanswerable_approvals(
-                &session_events(&completed, &CodexThreadClient::mock(Vec::new()))
+                1,
+                &session_events(&completed, &client)
                     .await
                     .pop()
                     .expect("a completed turn is something Caffold acts on"),
@@ -3664,6 +3641,10 @@ mod tests {
             .await;
 
         assert!(runtime.approval_events("thread_1").await.is_empty());
+        assert!(matches!(
+            client.resolve_approval("11", ApprovalDecision::Allow).await,
+            Err(CodexApprovalError::NotFound)
+        ));
         let resolved = receiver.recv().await.unwrap().event;
         assert_eq!(resolved.event_type, "approval_resolved");
         assert_eq!(resolved.payload.as_ref().unwrap()["approvalId"], "11");
@@ -3748,13 +3729,11 @@ mod tests {
             MockCodexResponse::ok("thread/read", thread_read),
         ]);
 
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request("thread_source", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({})),
-        )
-        .await;
+        runtime.install_test_client(1, client.clone()).await;
+        let result = runtime
+            .execute_mcp_tool("thread_source", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({}))
+            .await
+            .unwrap();
 
         let records = store.managed_worktrees().unwrap();
         assert_eq!(records.len(), 1);
@@ -3770,10 +3749,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["thread/read"]
         );
-        let response = &client.mock_server_responses().await[0].1;
-        assert_eq!(response["success"], true);
         assert_eq!(
-            response["contentItems"][0]["text"],
+            result,
             format!(
                 "Prepared the current Caffold task on branch `{}` at `{}`. Source checkout changes were left in place. End this turn; the user's next request will continue there.",
                 live_branch, records[0].worktree_path
@@ -3813,18 +3790,12 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&switched.stderr)
         );
-        deliver(
-            &runtime,
-            &client,
-            2,
-            dynamic_tool_request("thread_source", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({})),
-        )
-        .await;
-
-        let responses = client.mock_server_responses().await;
-        assert_eq!(responses[1].1["success"], true);
+        let result = runtime
+            .execute_mcp_tool("thread_source", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({}))
+            .await
+            .unwrap();
         assert_eq!(
-            responses[1].1["contentItems"][0]["text"],
+            result,
             format!(
                 "The current Caffold task is already isolated on branch `review/next` at `{}`. End this turn; the user's next request will continue there.",
                 records[0].worktree_path
@@ -3868,25 +3839,13 @@ mod tests {
         let runtime = test_runtime(TaskStore::memory().unwrap());
         let client = CodexThreadClient::mock(Vec::new());
 
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request("external_thread", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({})),
-        )
-        .await;
-
+        runtime.install_test_client(1, client.clone()).await;
+        let error = runtime
+            .execute_mcp_tool("external_thread", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(error, "Caffold can only isolate a task that it manages.");
         assert!(client.mock_requests().await.is_empty());
-        assert_eq!(
-            client.mock_server_responses().await[0].1,
-            json!({
-                "contentItems": [{
-                    "type": "inputText",
-                    "text": "Caffold can only isolate a task that it manages."
-                }],
-                "success": false
-            })
-        );
     }
 
     #[tokio::test]
@@ -3901,37 +3860,69 @@ mod tests {
         let runtime = test_runtime(store);
         let client = CodexThreadClient::mock(Vec::new());
 
-        for arguments in [
-            json!({ "branchName": " " }),
-            json!({ "baseRef": " " }),
-            json!({ "baseRef": "main", "includeChanges": true }),
-            json!({ "prompt": "unexpected" }),
-            json!({ "includeChanges": "yes" }),
-        ] {
-            runtime
-                .handle_server_request(
-                    &client,
-                    1,
-                    dynamic_tool_request("thread_1", ISOLATE_CURRENT_TASK_TOOL_NAME, arguments),
-                )
-                .await;
-        }
+        runtime.install_test_client(1, client.clone()).await;
 
-        assert!(client.mock_requests().await.is_empty());
-        let responses = client.mock_server_responses().await;
-        assert_eq!(responses.len(), 5);
+        let error = runtime
+            .execute_mcp_tool(
+                "thread_1",
+                ISOLATE_CURRENT_TASK_TOOL_NAME,
+                json!({"branchName":" "}),
+            )
+            .await
+            .unwrap_err();
         assert_eq!(
-            responses
-                .iter()
-                .map(|(_, response)| response["contentItems"][0]["text"].as_str().unwrap())
-                .collect::<Vec<_>>(),
-            [
-                "`branchName` must be a non-empty string when provided.",
-                "`baseRef` must be a non-empty string when provided.",
-                "`baseRef` cannot be combined with `includeChanges: true`.",
-                "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`.",
-                "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`.",
-            ]
+            error,
+            "`branchName` must be a non-empty string when provided."
         );
+
+        let error = runtime
+            .execute_mcp_tool(
+                "thread_1",
+                ISOLATE_CURRENT_TASK_TOOL_NAME,
+                json!({"baseRef":" "}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error, "`baseRef` must be a non-empty string when provided.");
+
+        let error = runtime
+            .execute_mcp_tool(
+                "thread_1",
+                ISOLATE_CURRENT_TASK_TOOL_NAME,
+                json!({"baseRef":"main","includeChanges":true}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "`baseRef` cannot be combined with `includeChanges: true`."
+        );
+
+        let error = runtime
+            .execute_mcp_tool(
+                "thread_1",
+                ISOLATE_CURRENT_TASK_TOOL_NAME,
+                json!({"prompt":"unexpected"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`."
+        );
+
+        let error = runtime
+            .execute_mcp_tool(
+                "thread_1",
+                ISOLATE_CURRENT_TASK_TOOL_NAME,
+                json!({"includeChanges":"yes"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`."
+        );
+        assert!(client.mock_requests().await.is_empty());
     }
 }

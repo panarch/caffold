@@ -157,10 +157,7 @@ All five supported agents expose the same MCP base names: the Task-owned
 `read_current_task_agent_settings`, plus the Notes tools listed in
 [Agent Runtimes](agent-runtimes.md#caffold-served-tools-and-worktrees).
 Claude's provider transport qualifies those names as `mcp__caffold__...` and
-Grok's as `caffold__...`;
-Codex's does not. The historical Codex
-`rename_current_thread` name is accepted only for a dynamic-tool definition
-already persisted on a pre-MCP thread, never through the current MCP endpoint.
+Grok's as `caffold__...`. Codex exposes the base names directly.
 
 ## The Mode a Turn Runs Under
 
