@@ -125,23 +125,15 @@ export function orderScrollSurfaces<Surface extends { visibleRect: Rect }>(
   return sortByVisualOrder(surfaces);
 }
 
-export function scrollCommandPosition({
+export function scrollCommandDelta({
   command,
   availableAxes = ["vertical"],
-  scrollTop,
-  scrollHeight,
   clientHeight,
-  scrollLeft,
-  scrollWidth,
   clientWidth,
 }: {
   command: string;
   availableAxes?: readonly string[];
-  scrollTop?: number;
-  scrollHeight?: number;
   clientHeight?: number;
-  scrollLeft?: number;
-  scrollWidth?: number;
   clientWidth?: number;
 }) {
   const policy = SCROLL_COMMAND[command];
@@ -153,20 +145,10 @@ export function scrollCommandPosition({
     0,
     Number(isVertical ? clientHeight : clientWidth) || 0,
   );
-  const scrollSize = Math.max(
-    0,
-    Number(isVertical ? scrollHeight : scrollWidth) || 0,
-  );
-  const maximum = Math.max(0, scrollSize - clientSize);
-  const current = clamp(
-    Number(isVertical ? scrollTop : scrollLeft) || 0,
-    0,
-    maximum,
-  );
-  const delta = Math.max(1, Math.round(clientSize * policy.ratio));
   return {
     axis: policy.axis,
-    position: clamp(current + policy.direction * delta, 0, maximum),
+    delta:
+      policy.direction * Math.max(1, Math.round(clientSize * policy.ratio)),
   };
 }
 
@@ -256,8 +238,4 @@ function sameStringList(left: readonly string[], right: readonly string[]) {
     left.length === right.length &&
     left.every((value, index) => value === right[index])
   );
-}
-
-function clamp(value: number, minimum: number, maximum: number) {
-  return Math.min(Math.max(value, minimum), maximum);
 }

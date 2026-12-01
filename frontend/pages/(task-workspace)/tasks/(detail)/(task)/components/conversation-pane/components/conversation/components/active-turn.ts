@@ -1,4 +1,4 @@
-import { html, type PropertyValues } from "lit";
+import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import "#components/loading-text.js";
@@ -42,6 +42,7 @@ export class CaffoldTaskActiveTurn extends CaffoldElement {
   }
 
   override render() {
+    if (!this.active) return nothing;
     return html`
       <span class="task-turn-active-duration">${activeTurnDuration(
         this.startedMs,

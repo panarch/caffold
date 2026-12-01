@@ -1006,7 +1006,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     .poll(() =>
       conversation.evaluate(
         (element) =>
-          element.scrollHeight > element.clientHeight && element.scrollTop > 32,
+          element.scrollHeight - element.clientHeight + element.scrollTop > 32,
       ),
     )
     .toBe(true);
@@ -1023,7 +1023,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
   await promptRequested;
   await expect(page).toHaveURL(`/tasks/${createdThreadId}`);
   const paginationState = await tasksPage.locator("caffold-task-detail").evaluate((detail, scroller) => {
-    scroller.scrollTop = 0;
+    scroller.scrollTop = -scroller.scrollHeight;
     scroller.dispatchEvent(new Event("scroll"));
     return {
       cursor: detail.eventsPage?.nextCursor ?? null,

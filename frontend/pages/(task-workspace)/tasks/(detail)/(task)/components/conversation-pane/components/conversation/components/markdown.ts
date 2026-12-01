@@ -21,7 +21,6 @@ import {
   type ScrollSurfacePull,
   type ScrollSurfaceScope,
 } from "#app/scroll-scope.js";
-import { closestAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { CaffoldTaskCodeBlock } from "./code-block.js";
 
@@ -48,23 +47,6 @@ interface ScrollSurfaceRecord {
 interface CodeBlockSource {
   code: Element;
   label: string;
-}
-
-// Where the conversation stood before Markdown changed an entry's height, so
-// it can keep its reader's place once the entry is drawn.
-interface ScrollContext {
-  atBottom: boolean;
-  aboveViewport: boolean;
-  scrollHeight: number;
-  scrollTop: number;
-}
-
-// What drawn Markdown tells the conversation holding it: where the
-// conversation stood before, or `null` when it was not on screen, and how tall
-// it is after.
-export interface MarkdownRenderedDetail {
-  before: ScrollContext | null;
-  nextScrollHeight: number | null;
 }
 
 // The part of Words this element uses: a session handed the whole text at each
@@ -118,7 +100,7 @@ type NextCode = Map<Element, { text: string; label: string }>;
 
 // How long added text takes to fade in: the length of `markdown-arriving` in
 // markdown.css, and of the slide that follows it to the bottom.
-export const ARRIVING_MS = 180;
+const ARRIVING_MS = 180;
 
 let wordsPromise: Promise<Words> | null = null;
 // Words once loaded, so Markdown draws in the update that changed it.
@@ -149,7 +131,6 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
   // What the next update draws: the text's change, or every block, since each
   // block's links and code blocks follow the other three properties.
   private pendingDraw: "none" | "text" | "all" = "none";
-  private scrollContextBeforeDraw: ScrollContext | null = null;
   private session: WordsSession | null = null;
   private drawnMarkdown: DrawnMarkdown | null = null;
   private readonly fenceLabels = new WeakMap<Element, string>();
@@ -181,12 +162,6 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
         this.startLoading();
       }
     }
-    // Read before the template changes: Markdown taking over takes the
-    // loading notice or the plain text away before `draw` runs.
-    this.scrollContextBeforeDraw =
-      this.renderState === "markdown" && this.pendingDraw !== "none"
-        ? captureScrollContext(this)
-        : null;
   }
 
   override render() {
@@ -217,7 +192,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
     if (this.renderState === "markdown" && this.pendingDraw !== "none") {
       const all = this.pendingDraw === "all";
       this.pendingDraw = "none";
-      this.draw(all, this.scrollContextBeforeDraw);
+      this.draw(all);
     }
   }
 
@@ -346,7 +321,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
 
   // Draws Words' answer for the current text. The blocks it has finished stay
   // as drawn; the end still being written is compared and drawn again.
-  private draw(all: boolean, before: ScrollContext | null) {
+  private draw(all: boolean) {
     const body = this.body;
     if (!body || !words) {
       return;
@@ -389,7 +364,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
     this.scrollCodeBlocks = [
       ...body.querySelectorAll<CaffoldTaskCodeBlock>("caffold-task-code-block"),
     ];
-    dispatchRendered(this, before);
+    dispatchRendered(this);
   }
 
   // Matches the next blocks with the drawn end in order. A block whose HTML is
@@ -675,16 +650,14 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
     this.scrollSurfaceRecords = [];
     this.scrollCodeBlocks = [];
     this.drawnMarkdown = null;
-    const scrollContext = captureScrollContext(this);
     this.renderState = "plain";
     this.performUpdate();
-    dispatchRendered(this, scrollContext);
+    dispatchRendered(this);
   }
 
   private mutateLayout(mutation: () => void) {
-    const scrollContext = captureScrollContext(this);
     mutation();
-    dispatchRendered(this, scrollContext);
+    dispatchRendered(this);
   }
 
   private get body() {
@@ -1137,39 +1110,11 @@ function mountCodeBlocks(
   });
 }
 
-function captureScrollContext(element: Element): ScrollContext | null {
-  const scroller = closestAcrossShadowRoots(
-    element,
-    ".task-conversation-scroll",
-  );
-  if (!scroller || scroller.clientHeight === 0) {
-    return null;
-  }
-
-  const scrollerRect = scroller.getBoundingClientRect();
-  const elementRect = element.getBoundingClientRect();
-  const maxScrollTop = Math.max(
-    0,
-    scroller.scrollHeight - scroller.clientHeight,
-  );
-  return {
-    atBottom: maxScrollTop - scroller.scrollTop <= 2,
-    aboveViewport: elementRect.bottom <= scrollerRect.top,
-    scrollHeight: scroller.scrollHeight,
-    scrollTop: scroller.scrollTop,
-  };
-}
-
-function dispatchRendered(element: Element, before: ScrollContext | null) {
-  const scroller = closestAcrossShadowRoots(
-    element,
-    ".task-conversation-scroll",
-  );
+function dispatchRendered(element: Element) {
   element.dispatchEvent(
-    new CustomEvent<MarkdownRenderedDetail>("caffold:task-markdown-rendered", {
+    new Event("caffold:task-markdown-rendered", {
       bubbles: true,
       composed: true,
-      detail: { before, nextScrollHeight: scroller?.scrollHeight ?? null },
     }),
   );
 }
@@ -1252,9 +1197,5 @@ const SESSION_OPTIONS = {
 declare global {
   interface HTMLElementTagNameMap {
     "caffold-task-markdown": CaffoldTaskMarkdown;
-  }
-
-  interface HTMLElementEventMap {
-    "caffold:task-markdown-rendered": CustomEvent<MarkdownRenderedDetail>;
   }
 }

@@ -42,7 +42,6 @@ import {
 } from "./conversation/components/command.js";
 import "./conversation/components/command-dialog.js";
 import type { CaffoldTaskCommandDialog } from "./conversation/components/command-dialog.js";
-import type { MarkdownRenderedDetail } from "./conversation/components/markdown.js";
 import {
   CaffoldTaskRunGroup,
   type RunGroupDisclosureIntentDetail,
@@ -184,8 +183,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
   private readonly scrollerElement = new DrawnRef<HTMLDivElement>(this);
   private readonly column = new DrawnRef<HTMLDivElement>(this);
   private readonly history = new DrawnRef<HTMLDivElement>(this);
-  // Only the history inside the clip moves when the reader follows the stream.
-  private readonly flow = new DrawnRef<HTMLDivElement>(this);
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly commandDialog = new DrawnRef<CaffoldTaskCommandDialog>(this);
   private readonly toolCallDialog = new DrawnRef<CaffoldTaskToolCallDialog>(
@@ -209,11 +206,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
     surface: () => {
       const scroller = this.scrollerElement.value;
       const column = this.column.value;
-      const flow = this.flow.value;
       const list = this.list.value;
-      return scroller && column && flow && list
-        ? { scroller, column, flow, list }
-        : null;
+      return scroller && column && list ? { scroller, column, list } : null;
     },
     groupHolding: (eventId) => this.runGroupEntryHolding(eventId),
     markdownLoading: () => this.hasPendingMarkdownRender(),
@@ -353,10 +347,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
         })}
         class="task-conversation-scroll"
         @scroll=${this.handleScroll}
-        @wheel=${this.readingPosition.takeHold}
-        @touchstart=${this.readingPosition.takeHold}
-        @pointerdown=${this.readingPosition.takeHold}
-        @keydown=${this.readingPosition.takeHold}
         @caffold:task-approval-intent=${this.sendApproval}
         @caffold:task-suggested-prompt-intent=${this.sendSuggestedPrompt}
         @caffold:task-older-history-intent=${this.requestOlderHistory}
@@ -370,25 +360,20 @@ export class CaffoldTaskConversation extends CaffoldElement {
         @caffold:task-markdown-rendered=${this.handleMarkdownRendered}
       >
         <div ${drawn(this.column)} class="task-conversation-column">
-          <div ${drawn(this.history)} class="task-conversation-history">
-            ${this.renderHistory(entries, controlsDisabled)}
-          </div>
-          ${
-            activeTurn
-              ? keyed(
-                  activeTurn.identity,
-                  html`<caffold-task-active-turn
-                    class="task-turn-active"
-                    data-active-turn-started-ms=${activeTurn.startedMs ?? nothing}
-                    data-turn-id=${activeTurn.turnId}
-                    data-conversation-entry-key=${activeTurn.identity}
-                    .startedMs=${activeTurn.startedMs}
-                    .state=${activeTurn.state}
-                    .active=${this.active}
-                  ></caffold-task-active-turn>`,
-                )
-              : nothing
-          }
+          ${this.renderHistory(entries, controlsDisabled)}
+          ${keyed(
+            activeTurn?.identity ?? null,
+            html`<caffold-task-active-turn
+              class="task-turn-active"
+              ?inert=${!activeTurn}
+              data-active-turn-started-ms=${activeTurn?.startedMs ?? nothing}
+              data-turn-id=${activeTurn?.turnId ?? nothing}
+              data-conversation-entry-key=${activeTurn?.identity ?? nothing}
+              .startedMs=${activeTurn?.startedMs ?? null}
+              .state=${activeTurn?.state ?? ""}
+              .active=${this.active && Boolean(activeTurn)}
+            ></caffold-task-active-turn>`,
+          )}
         </div>
       </div>
     `;
@@ -400,7 +385,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
   ) {
     const { threadId, historyError, detailError } = this.snapshot;
     return html`
-      <div ${drawn(this.flow)} class="task-conversation-flow">
+      <div ${drawn(this.history)} class="task-conversation-history">
         <div class="task-conversation-notices">${
           detailError
             ? html`<div
@@ -435,6 +420,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
         <ol
           ${drawn(this.list)}
           class="task-conversation"
+          @animationend=${this.finishRowArrival}
+          @animationcancel=${this.finishRowArrival}
           aria-label="Task conversation"
         >${keyed(
           threadId,
@@ -446,13 +433,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
         )}</ol>
       </div>
     `;
-  }
-
-  override updated() {
-    const { transportState } = this.snapshot;
-    if (this.dataset.transportState !== transportState) {
-      this.dataset.transportState = transportState;
-    }
   }
 
   keyboardNavigationContexts() {
@@ -791,7 +771,38 @@ export class CaffoldTaskConversation extends CaffoldElement {
       this.isConnected && this.active && this.snapshot.task
         ? this.snapshot.threadId
         : null;
-    this.readingPosition.redraw(threadId, kind, () => this.drawNow());
+    this.readingPosition.redraw(threadId, kind, (followingLive) => {
+      const previous = this.shownEntries;
+      this.drawNow();
+      if (followingLive) this.revealAppendedRows(previous);
+    });
+  }
+
+  // Only a suffix of the same chronological entries is an arrival. A page
+  // replacement, a reorder or a fold also creates rows but opens them in place.
+  private revealAppendedRows(previous: ConversationEntry[]) {
+    const list = this.list.value;
+    if (
+      !list ||
+      this.shownEntries.length <= previous.length ||
+      !previous.every(
+        (entry, index) => entry.identity === this.shownEntries[index].identity,
+      ) ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    for (let index = previous.length; index < list.children.length; index++) {
+      list.children[index].setAttribute("data-arriving-row", "");
+    }
+  }
+
+  private finishRowArrival(event: AnimationEvent) {
+    if (
+      event.target instanceof Element &&
+      event.animationName.startsWith("conversation-row-")
+    ) {
+      event.target.removeAttribute("data-arriving-row");
+    }
   }
 
   // Lit would draw each component in the microtask after its values change,
@@ -1014,9 +1025,9 @@ export class CaffoldTaskConversation extends CaffoldElement {
     }
   }
 
-  private handleMarkdownRendered(event: CustomEvent<MarkdownRenderedDetail>) {
+  private handleMarkdownRendered(event: Event) {
     event.stopPropagation();
-    this.readingPosition.markdownRendered(event.detail);
+    this.readingPosition.markdownRendered();
   }
 
   private handleScroll() {
@@ -1028,7 +1039,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
       this.snapshot.loadingOlder ||
       this.snapshot.historyError ||
       !this.snapshot.eventsPage.nextCursor ||
-      scroller.scrollTop > 32
+      scroller.scrollHeight - scroller.clientHeight + scroller.scrollTop > 32
     ) {
       return;
     }

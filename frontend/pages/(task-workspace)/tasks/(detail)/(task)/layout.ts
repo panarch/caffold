@@ -561,7 +561,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (threadId !== this.selectedThreadId) return;
     const entry = this.conversations.applyEvent(message);
     if (!entry) return;
-    this.promptSubmissions.observe(threadId, [entry], "stream");
+    this.promptSubmissions.observe(threadId, [entry]);
     this.conversationUpdateKind = this.liveConversationUpdateKind(threadId);
     this.draw();
   }
@@ -591,7 +591,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const events = this.conversations.applySnapshot(detail);
     if (!events) return false;
     const currentRead = this.metadata.applyDetail(detail, revision);
-    this.promptSubmissions.observe(threadId, events, "detail");
+    this.promptSubmissions.observe(threadId, events);
     if (currentRead) {
       this.turnInterrupt.observe(detail.task);
       this.detailLoadError = detailError
@@ -609,7 +609,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
     cursor: string,
   ) {
     if (!this.isSelectedDetail(threadId, detail)) return;
-    if (!this.conversations.applySnapshot(detail)) return;
+    const events = this.conversations.applySnapshot(detail);
+    if (!events) return;
+    this.promptSubmissions.observe(threadId, events);
     this.metadata.seedIfMissing(detail);
     this.displayConversationSnapshot(threadId, detail, "prepend", cursor);
   }
@@ -1208,7 +1210,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     return {
       threadId,
       task,
-      events: task ? this.conversations.events(threadId) : [],
+      events: task ? this.promptSubmissions.visibleEvents(threadId) : [],
       eventsPage: task ? this.eventsPage : { nextCursor: null },
       loadingOlder: Boolean(task && this.loadingOlderEvents),
       detailError:

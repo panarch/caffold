@@ -345,34 +345,48 @@ export function applyDetailRange(
   return sortEventsChronologically([...byId.values()]);
 }
 
-// Once the prompt response or first provider projection proves which exact
-// item an optimistic submission became, use its backend-owned position. The
-// local placeholder's clock cannot order a confirmed item against an answer
-// that arrived through a different request or stream.
+// Give the local row the accepted identity. If history is already here, its
+// record keeps its own position. Otherwise the next exact record takes over.
 export function handoffOptimisticSubmission(
   events: TaskEvent[],
-  optimisticEventId: string,
-  confirmedEvent: TaskEvent,
+  rowId: string,
+  accepted: { turnId: string; userMessageId: string },
 ) {
-  const optimistic = events.find((event) => event.id === optimisticEventId);
-  const confirmedIdentity = eventIdentityKey(confirmedEvent);
-  if (!optimistic || !confirmedIdentity) {
-    return events;
+  if (!events.some((event) => event.id === rowId)) return events;
+  const confirmed = confirmedPromptEvent(events, accepted);
+  if (confirmed) {
+    return applyProjectionDelta(
+      events.filter((event) => event.id !== rowId),
+      { ...confirmed, promptRowId: rowId },
+    );
   }
-  const existingConfirmed = events.find(
-    (event) => eventIdentityKey(event) === confirmedIdentity,
+  return events.map((event) =>
+    event.id === rowId
+      ? {
+          ...event,
+          promptRowId: rowId,
+          payload: {
+            ...event.payload,
+            turnId: accepted.turnId,
+            itemId: accepted.userMessageId,
+            submissionState: PROMPT_SUBMISSION_STATE.ACCEPTED,
+          },
+        }
+      : event,
   );
-  const confirmed = applyProjectionDeltaRecord(
-    existingConfirmed,
-    confirmedEvent,
-  );
-  const handedOff = projectPrimaryEvent(confirmed, null, confirmed.position);
-  const remaining = events.filter(
+}
+
+export function confirmedPromptEvent(
+  events: TaskEvent[],
+  accepted: { turnId: string; userMessageId: string },
+) {
+  return events.find(
     (event) =>
-      event.id !== optimisticEventId &&
-      eventIdentityKey(event) !== confirmedIdentity,
+      event.type === "user_message" &&
+      !event.payload?.optimistic &&
+      event.payload?.turnId === accepted.turnId &&
+      event.payload?.itemId === accepted.userMessageId,
   );
-  return sortEventsChronologically([...remaining, handedOff]);
 }
 
 function applyProjectionDeltaRecord(
@@ -400,6 +414,9 @@ function projectPrimaryEvent(
   supplemental: TaskEvent | null | undefined,
   position: TaskEventPosition,
 ): TaskEvent {
+  if (supplemental?.payload?.optimistic && !primary.payload?.optimistic) {
+    return { ...primary, promptRowId: supplemental.id };
+  }
   const { position: _primaryPosition, ...primaryFields } = primary;
   const { position: _supplementalPosition, ...supplementalFields } =
     supplemental ?? ({} as Partial<TaskEvent>);

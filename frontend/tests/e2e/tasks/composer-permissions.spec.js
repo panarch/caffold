@@ -2154,10 +2154,9 @@ test("a follow-up keeps the model it was sent with until the Task's settings cat
   expect(submitted[0]).toMatchObject({ model: "haiku" });
 
   await emitSentModelPrompt(page);
-  await expect(
-    page.locator('[data-event-id="event-sent-model-prompt"]'),
-  ).toBeVisible();
+  await expect(page.locator("caffold-task-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
   releasePrompt();
+  await expect(page.locator('[data-event-id="event-sent-model-prompt"]')).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "false");
   expect(await page.evaluate(() => window.__shownModelNames)).not.toContain(
     "Sonnet",
@@ -2272,6 +2271,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
     index: 1,
   });
   await expect(page.locator('[data-event-id="event-steer"]')).toBeVisible();
+  await expect(page.locator("caffold-task-user-message").filter({ hasText: "Continue" })).toHaveCount(2);
   await expect(picker).toBeEnabled();
   await expect(picker.locator(".task-model-name")).toHaveText("Haiku");
 });
@@ -2300,10 +2300,9 @@ test("a Task read again after a reconnect lets the sent model go", { tag: "@serv
   await prompt.press("Enter");
   await expect.poll(() => submitted.length).toBe(1);
   await emitSentModelPrompt(page);
-  await expect(
-    page.locator('[data-event-id="event-sent-model-prompt"]'),
-  ).toBeVisible();
+  await expect(page.locator("caffold-task-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
   releasePrompt();
+  await expect(page.locator('[data-event-id="event-sent-model-prompt"]')).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "false");
   await expect(modelPicker).toBeDisabled();
 

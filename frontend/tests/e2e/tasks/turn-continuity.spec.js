@@ -146,7 +146,7 @@ test("an in-flight history page survives a newer task revision", { tag: "@server
     // Drive the actual history request; hold its HTTP response until a later
     // status snapshot has advanced the Task revision. The page is still valid.
     await page.locator(".task-conversation-scroll").evaluate((scroller) => {
-      scroller.scrollTop = 0;
+      scroller.scrollTop = -scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
     });
     await historyRequest;
@@ -198,7 +198,7 @@ for (const earlierEntry of [false, true]) {
     await expect(page.getByText("Answer for turn 2", { exact: true })).toBeVisible();
     await expect(page.locator(".task-history-error")).toHaveCount(0);
     await page.locator(".task-conversation-scroll").evaluate((scroller) => {
-      scroller.scrollTop = 0;
+      scroller.scrollTop = -scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
     });
     await secondResponse;
@@ -316,7 +316,7 @@ test("a page with a new cursor but no new history stops and retries the original
   const error = page.locator(".task-history-error");
   await expect(error).toContainText("History made no progress");
   await page.locator(".task-conversation-scroll").evaluate((element) => {
-    element.scrollTop = 0;
+    element.scrollTop = -element.scrollHeight;
     element.dispatchEvent(new Event("scroll"));
   });
   await expect(page.getByText("Answer for turn 3", { exact: true })).toBeVisible();

@@ -30,11 +30,12 @@ test("preserves conversation and thread-local Review state while lifecycles deac
   await conversation.evaluate((element) => element.setAttribute("data-persist-probe", "kept"));
   const conversationScroll = await conversationScroller.evaluate(async (element) => {
     const max = Math.max(0, element.scrollHeight - element.clientHeight);
-    element.scrollTop = Math.floor(max / 2);
+    element.scrollTop = -Math.floor(max / 2);
     element.dispatchEvent(new Event("scroll", { bubbles: true }));
     await new Promise((resolve) => requestAnimationFrame(resolve));
     return element.scrollTop;
   });
+  expect(conversationScroll).toBeLessThan(0);
 
   const textarea = tasksPage.locator('.task-follow-up-form textarea[name="prompt"]');
   await textarea.fill("Keep this draft while reviewing");
@@ -95,7 +96,7 @@ test("returns from a linked PNG to the same passage in the conversation", { tag:
     const link = page.getByRole("link", { name: "View drawing" });
     await link.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const scroller = page.locator(".task-conversation-scroll");
-    expect(await scrollTop(scroller)).toBeGreaterThan(100);
+    expect(await scrollTop(scroller)).toBeLessThan(-100);
     const offset = () => link.evaluate((element) => element.getBoundingClientRect().top);
     const before = await offset();
 

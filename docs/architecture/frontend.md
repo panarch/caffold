@@ -1252,19 +1252,16 @@ Only the request for the current work can show an inline error.
 Leaving the Task retires its outstanding requests, including on a later visit
 to the same Task.
 
-Detail shows every prompt optimistically. The prompt response returns the
-user-item identity established by the agent adapter; only a backend Detail or
-live stream event carrying that exact item identity retires the optimistic
-entry. Event content is presentation, not submission identity, so an equal
-prompt from another client cannot answer for it, and an exact-identity event
-that races ahead of the HTTP response waits for the response to identify it.
-The first message has no exception: Task creation carries title-source metadata
-but no submitted conversation item, and the later ordinary prompt response
-supplies its accepted identity.
+Detail shows a prompt as soon as the browser sends it. While the POST is
+in flight, the sending view keeps its local row and continues to show answers
+and work updates. It retains new provider-identified user items in the Task's
+projection and displays them when the response identifies the local send.
+This also delays a concurrent user's new row in the sending view.
 
-When that identity is established, the submission owner retires the local
-entry. The confirmed message takes its position from the backend conversation
-projection, including when a live event arrives before the Detail snapshot.
+The response supplies the accepted turn and user-item IDs. The first matching
+canonical record, from a stream or a Detail page, supplies the message and its
+position while keeping the local DOM row. This also applies when the record
+arrives before the response or the user has already sent another prompt.
 
 If transport fails before a prompt response supplies its identity, a later
 equal provider-projected message does not erase that outcome-unknown
@@ -1498,26 +1495,21 @@ and the turn options measure the room their owner gives them, the
 `turn-options` container, to show only the approval-mode shield where the row
 has 20rem or less, in a Composer and in the dialogs that offer them alike.
 
-A reader at the bottom stays there as a live change or drawn Markdown lengthens
-the transcript. The scroll moves to the new bottom at once. The conversation
-counts a reader as at the bottom while the scroll still stands where it last
-put the bottom itself, until a scroll moves it from there: what it shows can
-grow below in the frame before it follows, and the scroll event its own move
-sets off arrives only then. Judged from the scroll alone, either would leave a
-reader at the old bottom as one who had scrolled up. When the reader is
-following, the history slides up over the distance a live change added in
-180 ms, the time added text takes to fade in. Successive slides add up. The
-history clips the moving entries at its own edge, keeping the scroll height at
-its final value. The current turn's status sits below that edge in the same
-scrollport. It stays visible during a slide and scrolls away when the reader
-moves up. A wheel, touch, pointer press, or key on the conversation finishes
-any slide, and so does a transcript that
-grows shorter while one is under way, which sends the scroll back. Reduced
-motion leaves out the slide. Opening a Task, a prompt sent, older history, and
-a disclosure place the reader at once. A Task opened for the first time since
-Caffold loaded in the browser is still opening until its first page of history
-is drawn, even when that page follows its details. Only a conversation already
-on screen slides, so a Task opened again returns at once to where it was left.
+Conversation's scrollport has its origin at the bottom. Its single content
+column keeps the entries in chronological DOM order and starts at the top
+when the conversation is short. At the end the browser follows live entries,
+Markdown, and images as they change height. An update to an earlier answer
+leaves the latest visible text in place. New rows appended to the visible end
+appear over 180 ms when the reader allows motion. Streaming Markdown fades
+only the text it adds.
+
+The working row reserves its one or two lines at the end, including while
+idle or reconnecting. Its text and clock are active only while the Task shows
+the current turn. Scrolling up carries the row out of view with the transcript.
+Conversation remembers the visible event and its offset when the reader looks
+back, loads older history, opens a disclosure, or returns to a Task. Native
+scroll anchoring is enabled while reading back. A Task opened for the first
+time goes to the end of its first page of history.
 
 While a Task's details or its first page of history are still being read,
 Task Detail shows one retained loading phrase centered over the Task area. A

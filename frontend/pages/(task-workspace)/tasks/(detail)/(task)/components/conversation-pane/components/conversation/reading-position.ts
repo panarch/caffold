@@ -1,8 +1,3 @@
-import {
-  ARRIVING_MS,
-  type MarkdownRenderedDetail,
-} from "./components/markdown.js";
-
 export type ConversationUpdateKind =
   | "bottom"
   | "live"
@@ -12,15 +7,13 @@ export type ConversationUpdateKind =
 
 interface ReadingPlace {
   top: number;
-  height: number;
   atBottom: boolean;
-  anchor: { eventId: string; offset: number } | null;
+  anchor: { key: string; eventId?: string; offset: number } | null;
 }
 
 interface ReadingSurface {
   scroller: HTMLElement;
   column: HTMLElement;
-  flow: HTMLElement;
   list: HTMLElement;
 }
 
@@ -43,7 +36,7 @@ interface ReadingView extends ReadingSurface {
   threadId: string;
   observer: ResizeObserver | null;
   disclosure: DisclosureAnchor | null;
-  placement: { top: number; atEnd: boolean } | null;
+  placedTop: number | null;
 }
 
 type ReadingState =
@@ -53,12 +46,11 @@ type ReadingState =
       phase: "awaiting-markdown";
       view: ReadingView;
       place: ReadingPlace;
-      kind: ConversationUpdateKind;
     };
 
 type ReadingEvent =
   | { type: "show"; threadId: string; surface: ReadingSurface }
-  | { type: "hold-markdown"; place: ReadingPlace; kind: ConversationUpdateKind }
+  | { type: "hold-markdown"; place: ReadingPlace }
   | { type: "settle" }
   | { type: "leave" };
 
@@ -73,12 +65,11 @@ export class ConversationReadingPosition {
     return this.places.has(threadId);
   }
 
-  // Measure the old DOM before Lit updates it and restore against the finished
-  // DOM. Only live growth of the same visible transcript gets a slide.
+  // Keep the visible event when reading back. At the end, CSS follows growth.
   redraw(
     threadId: string | null,
     kind: ConversationUpdateKind,
-    draw: () => void,
+    draw: (followingLive: boolean) => void,
   ) {
     const oldView = this.state.view;
     const sameTask = oldView?.threadId === threadId;
@@ -87,7 +78,7 @@ export class ConversationReadingPosition {
     const previous =
       onScreen ?? (threadId ? this.places.get(threadId) : null) ?? null;
 
-    draw();
+    draw(kind === "live" && onScreen?.atBottom === true);
     if (!threadId) return;
     const surface = this.transcript.surface();
     if (!surface) {
@@ -106,16 +97,13 @@ export class ConversationReadingPosition {
       kind !== "bottom" &&
       this.transcript.markdownLoading()
     ) {
-      this.transition({ type: "hold-markdown", place: previous, kind });
+      this.transition({ type: "hold-markdown", place: previous });
     } else {
       this.transition({ type: "settle" });
     }
     this.restore(view, previous, kind);
     this.restoreDisclosure(view);
     this.remember();
-    if (oldView === view && kind === "live" && onScreen?.atBottom) {
-      slideUpFrom(view, onScreen.top);
-    }
   }
 
   suspend() {
@@ -126,38 +114,22 @@ export class ConversationReadingPosition {
     const { view } = this.state;
     if (!view) return;
     this.transition({ type: "settle" });
-    followBottom(view, null);
+    placeScroll(view, 0);
     this.remember();
   }
 
   scrolled() {
     const { view } = this.state;
     if (!view?.scroller.clientHeight) return;
-    // A queued scroll from our own placement, including a clamp after a
-    // resize, still belongs to that placement. A new reader position wins
-    // even if older Markdown has yet to finish.
-    const placed = view.placement;
     if (
-      placed &&
-      Math.abs(
-        view.scroller.scrollTop -
-          Math.min(placed.top, maxScrollTop(view.scroller)),
-      ) >= 1
+      this.state.phase === "awaiting-markdown" &&
+      view.placedTop !== null &&
+      Math.abs(view.scroller.scrollTop - view.placedTop) >= 1
     ) {
-      view.placement = null;
       this.transition({ type: "settle" });
     }
     this.remember();
   }
-
-  // Passive listeners let a reader interrupt a slide without delaying the
-  // native wheel, touch, pointer or keyboard action.
-  readonly takeHold = {
-    handleEvent: () => {
-      if (this.state.view) finishSlides(this.state.view);
-    },
-    passive: true,
-  };
 
   viewportResized() {
     const { view } = this.state;
@@ -167,38 +139,21 @@ export class ConversationReadingPosition {
         ? this.state.place
         : this.places.get(view.threadId);
     if (!previous) return;
-    if (!this.restoreDisclosure(view)) {
-      if (previous.atBottom) followBottom(view, previous.top);
-      else this.restoreAnchor(view, previous);
+    if (!this.restoreDisclosure(view) && !previous.atBottom) {
+      this.restoreAnchor(view, previous);
     }
     this.remember();
   }
 
-  markdownRendered({ before, nextScrollHeight }: MarkdownRenderedDetail) {
-    const state = this.state;
-    const { view } = state;
-    if (!view?.scroller.clientHeight) return;
-    if (state.phase === "awaiting-markdown") {
-      this.restore(view, state.place, state.kind);
-      if (!this.transcript.markdownLoading()) {
-        this.transition({ type: "settle" });
-      }
-    } else if (
-      before?.atBottom ||
-      atPlacedEnd(view, before?.scrollTop ?? view.scroller.scrollTop)
+  markdownRendered() {
+    this.viewportResized();
+    if (
+      this.state.phase === "awaiting-markdown" &&
+      !this.transcript.markdownLoading()
     ) {
-      followBottom(view, before?.scrollTop ?? null);
-    } else if (
-      !this.restoreAnchor(view, this.places.get(view.threadId)) &&
-      before?.aboveViewport &&
-      nextScrollHeight !== null
-    ) {
-      placeScroll(
-        view,
-        before.scrollTop + nextScrollHeight - before.scrollHeight,
-      );
+      this.transition({ type: "settle" });
+      this.remember();
     }
-    this.remember();
   }
 
   holdDisclosure(
@@ -233,7 +188,7 @@ export class ConversationReadingPosition {
           threadId: event.threadId,
           observer: null,
           disclosure: null,
-          placement: null,
+          placedTop: null,
         };
         this.state = { phase: "reading", view };
         if (typeof ResizeObserver !== "undefined") {
@@ -250,7 +205,6 @@ export class ConversationReadingPosition {
             phase: "awaiting-markdown",
             view: state.view,
             place: event.place,
-            kind: event.kind,
           };
         }
         return;
@@ -265,7 +219,6 @@ export class ConversationReadingPosition {
         this.state = { phase: "inactive", view: null };
         state.view.observer?.disconnect();
         clearDisclosure(state.view);
-        finishSlides(state.view);
     }
   }
 
@@ -276,7 +229,21 @@ export class ConversationReadingPosition {
       this.state.phase === "awaiting-markdown"
         ? this.state.place
         : capture(view);
-    if (place) this.places.set(view.threadId, place);
+    if (place) {
+      const previous = this.places.get(view.threadId)?.anchor;
+      // The browser can round a scroll we placed. Keep the requested offset
+      // so its rounding error does not accumulate across live updates.
+      if (
+        place.anchor &&
+        previous?.key === place.anchor.key &&
+        view.placedTop === place.top &&
+        Math.abs(place.anchor.offset - previous.offset) < 1
+      ) {
+        place.anchor.offset = previous.offset;
+      }
+      view.scroller.toggleAttribute("data-reading-history", !place.atBottom);
+      this.places.set(view.threadId, place);
+    }
     return place;
   }
 
@@ -285,16 +252,11 @@ export class ConversationReadingPosition {
     previous: ReadingPlace | null,
     kind: ConversationUpdateKind,
   ) {
-    if (
-      !previous ||
-      kind === "bottom" ||
-      ((kind === "live" || kind === null) && previous.atBottom)
-    ) {
-      followBottom(view, previous?.top ?? null);
+    if (!previous || kind === "bottom" || previous.atBottom) {
+      placeScroll(view, 0);
     } else if (!this.restoreAnchor(view, previous)) {
-      const growth =
-        kind === "prepend" ? view.scroller.scrollHeight - previous.height : 0;
-      placeScroll(view, previous.top + growth);
+      // With a bottom origin, prepending history leaves this offset intact.
+      placeScroll(view, previous.top);
     }
   }
 
@@ -304,8 +266,11 @@ export class ConversationReadingPosition {
     // A formerly separate event may now stand inside a folded run group.
     const row =
       eventRows(view.list).find(
-        (entry) => entry.dataset.eventId === anchor.eventId,
-      ) ?? this.transcript.groupHolding(anchor.eventId);
+        (entry) =>
+          (entry.dataset.conversationEntryKey ?? entry.dataset.eventId) ===
+          anchor.key,
+      ) ??
+      (anchor.eventId ? this.transcript.groupHolding(anchor.eventId) : null);
     if (!row) return false;
     align(view, row.getBoundingClientRect().top, anchor.offset);
     return true;
@@ -328,6 +293,8 @@ export class ConversationReadingPosition {
 function capture(view: ReadingView): ReadingPlace | null {
   const { scroller } = view;
   if (!scroller.clientHeight) return null;
+  const top = scroller.scrollTop;
+  if (top >= -1) return { top, atBottom: true, anchor: null };
   const viewport = scroller.getBoundingClientRect();
   const rows = eventRows(view.list);
   const row =
@@ -338,25 +305,26 @@ function capture(view: ReadingView): ReadingPlace | null {
     rows.find(
       (entry) => entry.getBoundingClientRect().bottom > viewport.top + 1,
     );
+  const key = row?.dataset.conversationEntryKey ?? row?.dataset.eventId;
   return {
-    top: scroller.scrollTop,
-    height: scroller.scrollHeight,
-    atBottom:
-      maxScrollTop(scroller) - scroller.scrollTop <= 8 ||
-      atPlacedEnd(view, scroller.scrollTop),
-    anchor: row?.dataset.eventId
-      ? {
-          eventId: row.dataset.eventId,
-          offset: row.getBoundingClientRect().top - viewport.top,
-        }
-      : null,
+    top,
+    atBottom: false,
+    anchor:
+      row && key
+        ? {
+            key,
+            eventId: row.dataset.eventId,
+            offset: row.getBoundingClientRect().top - viewport.top,
+          }
+        : null,
   };
 }
 
 function eventRows(list: HTMLElement) {
   return Array.from(list.children).filter(
     (row): row is HTMLElement =>
-      row instanceof HTMLElement && Boolean(row.dataset.eventId),
+      row instanceof HTMLElement &&
+      Boolean(row.dataset.conversationEntryKey ?? row.dataset.eventId),
   );
 }
 
@@ -377,51 +345,8 @@ function clearDisclosure(view: ReadingView) {
   }
 }
 
-function placeScroll(view: ReadingView, top: number, end = false) {
+function placeScroll(view: ReadingView, top: number) {
   const { scroller } = view;
-  scroller.scrollTop = Math.max(0, Math.min(top, maxScrollTop(scroller)));
-  view.placement = { top: scroller.scrollTop, atEnd: end };
-}
-
-function maxScrollTop(scroller: HTMLElement) {
-  return Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-}
-
-// Content may already have grown past the old bottom before the browser
-// delivers the scroll event from our last move there.
-function atPlacedEnd(view: ReadingView, top: number) {
-  return (
-    view.placement?.atEnd === true && Math.abs(top - view.placement.top) < 1
-  );
-}
-
-function followBottom(view: ReadingView, before: number | null) {
-  if (before !== null && before - view.scroller.scrollTop >= 1) {
-    finishSlides(view);
-  }
-  placeScroll(view, maxScrollTop(view.scroller), true);
-}
-
-function slideUpFrom({ scroller, column, flow }: ReadingView, from: number) {
-  const moved = scroller.scrollTop - from;
-  if (
-    moved <= 0 ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    return;
-  }
-  column.toggleAttribute("data-sliding", true);
-  const settle = () => {
-    if (!flow.getAnimations().length) column.removeAttribute("data-sliding");
-  };
-  flow
-    .animate(
-      [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }],
-      { duration: ARRIVING_MS, easing: "ease-out", composite: "add" },
-    )
-    .finished.then(settle, settle);
-}
-
-function finishSlides({ flow }: ReadingView) {
-  for (const slide of flow.getAnimations()) slide.finish();
+  if (Math.abs(scroller.scrollTop - top) >= 0.5) scroller.scrollTop = top;
+  view.placedTop = scroller.scrollTop;
 }

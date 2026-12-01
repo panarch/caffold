@@ -543,7 +543,7 @@ function approvalsEntry(approvals: TaskEvent[]): ApprovalsEntry {
 function eventEntry(event: TaskEvent): EventEntry {
   const observedMs = taskEventObservedMs(event);
   return {
-    identity: eventIdentityKey(event) || event.id,
+    identity: event.promptRowId || eventIdentityKey(event) || event.id,
     eventId: event.id.trim(),
     eventType: event.type,
     time: observedMs === null ? "" : formatDate(observedMs),

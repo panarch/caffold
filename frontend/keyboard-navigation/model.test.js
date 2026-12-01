@@ -6,7 +6,7 @@ import {
   orderScrollSurfaces,
   sameActiveScrollBinding,
   sameScrollSelectionSnapshot,
-  scrollCommandPosition,
+  scrollCommandDelta,
   visibleScrollSurfaceRect,
 } from "./model.js";
 
@@ -42,67 +42,22 @@ test("uses direct viewport and clip intersection in visual reading order", () =>
   );
 });
 
-test("moves by small or half-page deltas and clamps every command", () => {
-  const input = { scrollTop: 50, scrollHeight: 500, clientHeight: 100 };
-  assert.deepEqual(scrollCommandPosition({ ...input, command: "J" }), {
-    axis: "vertical",
-    position: 60,
-  });
-  assert.deepEqual(scrollCommandPosition({ ...input, command: "K" }), {
-    axis: "vertical",
-    position: 40,
-  });
-  assert.deepEqual(scrollCommandPosition({ ...input, command: "D" }), {
-    axis: "vertical",
-    position: 100,
-  });
-  assert.deepEqual(scrollCommandPosition({ ...input, command: "U" }), {
-    axis: "vertical",
-    position: 0,
-  });
-  assert.equal(scrollCommandPosition({ ...input, command: "X" }), null);
-  assert.deepEqual(scrollCommandPosition({
-    command: "J",
-    scrollTop: 400,
-    scrollHeight: 500,
-    clientHeight: 100,
-  }), { axis: "vertical", position: 400 });
-  assert.deepEqual(scrollCommandPosition({
-    command: "J",
-    scrollTop: 0,
-    scrollHeight: 3,
-    clientHeight: 2,
-  }), { axis: "vertical", position: 1 });
+test("moves by one tenth or half of the selected scrollport", () => {
+  const input = { clientHeight: 100 };
+  assert.deepEqual(scrollCommandDelta({ ...input, command: "J" }), { axis: "vertical", delta: 10 });
+  assert.deepEqual(scrollCommandDelta({ ...input, command: "K" }), { axis: "vertical", delta: -10 });
+  assert.deepEqual(scrollCommandDelta({ ...input, command: "D" }), { axis: "vertical", delta: 50 });
+  assert.deepEqual(scrollCommandDelta({ ...input, command: "U" }), { axis: "vertical", delta: -50 });
+  assert.equal(scrollCommandDelta({ ...input, command: "X" }), null);
+  assert.deepEqual(scrollCommandDelta({ clientHeight: 2, command: "J" }), { axis: "vertical", delta: 1 });
 });
 
-test("moves horizontally by ten percent with minimum and exact clamping", () => {
-  const input = {
-    availableAxes: ["horizontal"],
-    scrollLeft: 50,
-    scrollWidth: 500,
-    clientWidth: 100,
-  };
-  assert.deepEqual(scrollCommandPosition({ ...input, command: "H" }), {
-    axis: "horizontal",
-    position: 40,
-  });
-  assert.deepEqual(scrollCommandPosition({ ...input, command: "L" }), {
-    axis: "horizontal",
-    position: 60,
-  });
-  assert.deepEqual(scrollCommandPosition({
-    ...input,
-    command: "L",
-    scrollLeft: 400,
-  }), { axis: "horizontal", position: 400 });
-  assert.deepEqual(scrollCommandPosition({
-    availableAxes: ["horizontal"],
-    command: "L",
-    scrollLeft: 0,
-    scrollWidth: 3,
-    clientWidth: 2,
-  }), { axis: "horizontal", position: 1 });
-  assert.equal(scrollCommandPosition({ ...input, command: "J" }), null);
+test("moves horizontally by one tenth with at least one pixel", () => {
+  const input = { availableAxes: ["horizontal"], clientWidth: 100 };
+  assert.deepEqual(scrollCommandDelta({ ...input, command: "H" }), { axis: "horizontal", delta: -10 });
+  assert.deepEqual(scrollCommandDelta({ ...input, command: "L" }), { axis: "horizontal", delta: 10 });
+  assert.deepEqual(scrollCommandDelta({ ...input, clientWidth: 2, command: "L" }), { axis: "horizontal", delta: 1 });
+  assert.equal(scrollCommandDelta({ ...input, command: "J" }), null);
 });
 
 test("freezes selector geometry and active element identity while allowing labels", () => {

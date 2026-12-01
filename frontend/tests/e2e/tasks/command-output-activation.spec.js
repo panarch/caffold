@@ -550,7 +550,7 @@ async function touchScrollFrom(page, target) {
     };
   }, scrollerHandle);
   expect(before.maxScrollTop).toBeGreaterThan(0);
-  const delta = before.scrollTop > before.maxScrollTop / 2 ? 48 : -48;
+  const delta = before.scrollTop > -before.maxScrollTop / 2 ? 48 : -48;
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", {
     type: "touchStart",

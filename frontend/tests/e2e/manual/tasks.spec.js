@@ -63,7 +63,7 @@ for (const theme of ["light", "dark"]) {
       await expect(conversation).toContainText("src/settings/ThemePicker.tsx");
       // Scrolled to the end, the answer clears the plan floating above the Composer.
       await conversation.locator(":scope > .task-conversation-scroll").evaluate((scroller) => {
-        scroller.scrollTop = scroller.scrollHeight;
+        scroller.scrollTop = 0;
       });
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `task-work-details-${theme}`);
@@ -123,7 +123,7 @@ for (const theme of ["light", "dark"]) {
         page.locator('caffold-task-assistant-message[data-message-phase="final"]'),
       ).toContainText("The last chunk is never acknowledged");
       await page.locator("caffold-task-conversation > .task-conversation-scroll").evaluate((scroller) => {
-        scroller.scrollTop = 0;
+        scroller.scrollTop = -scroller.scrollHeight;
       });
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `conversation-attachments-${theme}`);

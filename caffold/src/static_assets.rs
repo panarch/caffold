@@ -3628,9 +3628,16 @@ mod tests {
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.js",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/finished-runs.js",
         ] {
-            let asset = get(path).expect("tasks state module");
-            assert_eq!(asset.content_type, "text/javascript; charset=utf-8");
-            assert!(asset.body.starts_with(b"export ") || asset.body.starts_with(b"import "));
+            let asset = get(path).unwrap_or_else(|| panic!("missing Task state module {path}"));
+            assert_eq!(
+                asset.content_type, "text/javascript; charset=utf-8",
+                "{path}"
+            );
+            let source = std::str::from_utf8(asset.body).expect("UTF-8 module");
+            assert!(
+                source.lines().any(|line| line.starts_with("export ")),
+                "{path} must export its Task state API"
+            );
         }
         let tasks_markdown =
             get("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.js")

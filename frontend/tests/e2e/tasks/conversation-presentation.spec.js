@@ -18,7 +18,6 @@ import {
   installEventSourceMock,
   isScrolledToBottom,
   mockAgentModels,
-  recordSlides,
   stabilizeDynamicText,
 } from "../support/task-fixtures.js";
 
@@ -1110,22 +1109,14 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   const workSummary = workDetails.locator(":scope > summary");
   await workSummary.scrollIntoViewIfNeeded();
   const conversationScroller = await page.locator(".task-conversation-scroll").elementHandle();
-  const workSummaryOffset = await workSummary.evaluate(
-    (summary, scroller) =>
-      summary.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+  const summaryOffset = () => workSummary.evaluate(
+    (summary, scroller) => summary.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
     conversationScroller,
   );
+  const beforeOpen = await summaryOffset();
   await workSummary.click();
   await expect(workDetails).toHaveAttribute("open", "");
-  await expect
-    .poll(() =>
-      workSummary.evaluate(
-        (summary, scroller) =>
-          summary.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
-        conversationScroller,
-      ),
-    )
-    .toBeCloseTo(workSummaryOffset, 1);
+  await expect.poll(async () => Math.abs(await summaryOffset() - beforeOpen)).toBeLessThanOrEqual(1);
   await expect(
     tasksPage.locator('.task-work-details-item[data-event-type="assistant_message"]'),
   ).toContainText("I am checking the planner diff");
@@ -2157,9 +2148,6 @@ test("shows the loading notice plainly until the Markdown renderer arrives", { t
   await expect(markdown.locator(".markdown-loading")).toHaveCount(0);
 });
 
-// The answer's loading notice is the conversation's last line. Markdown
-// arriving takes it away, which pulls the scroll back, before it draws the
-// answer; the conversation hears where it stood before that, at its end.
 test("keeps its end when Markdown replaces the loading notice there", { tag: ["@server-changes", "@webkit"] }, async ({
   page,
 }) => {
@@ -2181,20 +2169,10 @@ test("keeps its end when Markdown replaces the loading notice there", { tag: ["@
   await expect(answer).toHaveAttribute("data-render-state", "loading");
   await expect.poll(() => picturesDrawn(scroller)).toBe(true);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
-  const end = await scroller.evaluate((element) => element.scrollTop);
-  expect(end).toBeGreaterThan(0);
-  await answer.evaluate((element) => {
-    element.addEventListener("caffold:task-markdown-rendered", (event) => {
-      window.__answerBefore = event.detail.before;
-    }, { once: true });
-  });
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 
   releaseWords();
   await expect(answer).toHaveAttribute("data-render-state", "markdown");
-  expect(await page.evaluate(() => window.__answerBefore)).toMatchObject({
-    scrollTop: end,
-    atBottom: true,
-  });
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 });
 
@@ -2263,214 +2241,117 @@ function picturesDrawn(scroller) {
   });
 }
 
-// Streams a long answer into an opened Task until the conversation scrolls,
-// puts the reader at its end, and returns the answer written so far.
-async function fillConversation(page, markdown, write) {
-  const long = `Growing answer that fills the view.\n\n${"A paragraph that takes room. ".repeat(80)}`;
-  await write(long);
-  await expect(markdown).toContainText("Growing answer that fills the view.");
-  const scroller = page.locator(".task-conversation-scroll");
-  await expect
-    .poll(() => scroller.evaluate((element) => element.scrollHeight > element.clientHeight))
-    .toBe(true);
-  // An opened Task need not show its end, so the reader goes there.
-  await scroller.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-    element.dispatchEvent(new Event("scroll"));
-  });
-  await expect
-    .poll(() =>
-      scroller.evaluate(
-        (element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
-      ),
-    )
-    .toBe(true);
-  return long;
-}
+test("keeps a visible prompt still when an earlier answer grows and shrinks", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, { threadId: "thread_earlier_answer" });
+  await scenario.seedCompletedTask();
+  const original = "Earlier answer. ".repeat(300);
+  scenario.events = [
+    scenario.eventRecord("earlier", "assistant_message", "Earlier answer", { text: original }, 1),
+    scenario.eventRecord("middle", "user_message", "Middle prompt", { text: "Middle paragraph. ".repeat(400) }, 2),
+    scenario.eventRecord("later", "user_message", "Latest prompt", { text: "The prompt I am reading." }, 3),
+  ];
+  await page.goto(`/tasks/${scenario.threadId}`);
+  const conversation = page.locator("caffold-task-conversation");
+  await expect(conversation.locator("caffold-task-markdown")).toHaveAttribute("data-render-state", "markdown");
+  const later = conversation.locator('[data-event-id="later"]');
+  await expect(later).toBeInViewport();
+  await page.evaluate(() => document.fonts.ready);
+  const changeEarlier = (text) => later.evaluate((row, text) => {
+    const owner = row.getRootNode().host;
+    const scroll = owner.scroller();
+    const before = row.getBoundingClientRect().top;
+    const height = scroll.scrollHeight;
+    const [earlier, ...following] = owner.snapshot.events;
+    owner.setSnapshot({ ...owner.snapshot, updateKind: "live", events: [
+      { ...earlier, payload: { ...earlier.payload, text } }, ...following,
+    ] });
+    return { movement: Math.abs(row.getBoundingClientRect().top - before), growth: scroll.scrollHeight - height, bottom: scroll.scrollTop };
+  }, text);
+  const longer = await changeEarlier(original.repeat(6));
+  expect(longer.growth).toBeGreaterThan(500);
+  expect(longer.movement).toBeLessThanOrEqual(1);
+  expect(longer.bottom).toBe(0);
 
-test("slides the conversation up while its reader follows a stream", { tag: ["@server-changes", "@webkit"] }, async ({
-  page,
-}) => {
-  const slides = await recordSlides(page);
-  const threadId = "thread_follow_slide";
-  const markdown = await openTaskForStreaming(page, threadId);
-  // Opening a Task puts it at its bottom at once.
-  expect(await slides()).toEqual([]);
-  const { write } = await streamAgentMessage(page, threadId);
-  const long = await fillConversation(page, markdown, write);
-  await slides();
-  const scroller = page.locator(".task-conversation-scroll");
-  const heightBefore = await scroller.evaluate((element) => element.scrollHeight);
-
-  await write(`${long}\n\nA new paragraph arrives at the end.`);
-  await expect(markdown).toContainText("A new paragraph arrives at the end.");
-  const after = await scroller.evaluate((element) => ({
-    atBottom: element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
-    grew: element.scrollHeight,
-  }));
-  // The scroll is at the new bottom at once; the view slides the distance.
-  expect(after.atBottom).toBe(true);
-  const started = await slides();
-  expect(started.length).toBeGreaterThan(0);
-  for (const slide of started) {
-    expect(slide).toMatchObject({
-      to: "translateY(0)",
-      duration: 180,
-      easing: "ease-out",
-      composite: "add",
-    });
-  }
-  const distance = started.reduce(
-    (sum, { from }) => sum + Number.parseFloat(from.match(/translateY\(([-\d.]+)px\)/)[1]),
-    0,
-  );
-  expect(Math.abs(distance - (after.grew - heightBefore))).toBeLessThan(1);
-  await expect
-    .poll(() =>
-      page.locator(".task-conversation-flow").evaluate((element) => element.getAnimations().length),
-    )
-    .toBe(0);
+  const shorter = await changeEarlier(original);
+  expect(shorter.growth).toBeLessThan(-500);
+  expect(shorter.movement).toBeLessThanOrEqual(1);
+  expect(shorter.bottom).toBe(0);
 });
 
-test("keeps a reader who scrolled up from sliding", { tag: "@server-changes" }, async ({
-  page,
-}) => {
-  const slides = await recordSlides(page);
-  const threadId = "thread_follow_scrolled_up";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
-  const long = await fillConversation(page, markdown, write);
-  const scroller = page.locator(".task-conversation-scroll");
-  await scroller.evaluate((element) => {
-    element.scrollTop = 0;
-    element.dispatchEvent(new Event("scroll"));
-  });
-  await slides();
-
-  await write(`${long}\n\nWritten while the reader looks above.`);
-  await expect(markdown).toContainText("Written while the reader looks above.");
-  expect(await slides()).toEqual([]);
-  expect(await scroller.evaluate((element) => element.scrollTop)).toBeLessThan(16);
+test("keeps an earlier message in place through consecutive live appends", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, { threadId: "thread_reading_during_appends" });
+  await scenario.seedCompletedTask();
+  const prompt = (index) => scenario.eventRecord(`prompt-${index}`, "user_message", "Prompt", { text: `Message ${index}` }, index);
+  scenario.events = Array.from({ length: 16 }, (_, index) => prompt(index));
+  await page.goto(`/tasks/${scenario.threadId}`);
+  const reading = page.locator('.task-conversation [data-event-id="prompt-6"]');
+  await expect(reading).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  const subsequent = Array.from({ length: 24 }, (_, index) => prompt(16 + index));
+  const movement = await reading.evaluate(async (row, events) => {
+    const owner = row.getRootNode().host;
+    // Scaled type and spacing give rows fractional CSS-pixel heights.
+    owner.conversationList().style.rowGap = "22.25px";
+    row.scrollIntoView({ block: "center" });
+    await new Promise(requestAnimationFrame);
+    const before = row.getBoundingClientRect().top;
+    let maximum = 0;
+    for (const event of events) {
+      owner.setSnapshot({ ...owner.snapshot, events: [...owner.snapshot.events, event], updateKind: "live" });
+      await new Promise(requestAnimationFrame);
+      maximum = Math.max(maximum, Math.abs(row.getBoundingClientRect().top - before));
+    }
+    return maximum;
+  }, subsequent);
+  await expect(page.locator(".task-conversation > li")).toHaveCount(40);
+  await expect(reading).toBeInViewport();
+  expect(movement).toBeLessThanOrEqual(1);
 });
 
-test("ends a slide when the reader takes hold of the conversation", { tag: "@server-changes" }, async ({
-  page,
-}) => {
-  const slides = await recordSlides(page);
-  const threadId = "thread_follow_take_hold";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
-  const long = await fillConversation(page, markdown, write);
-  await slides();
-  await page.evaluate(() => {
-    window.__holdSlides = true;
-  });
-  const column = page.locator(".task-conversation-column");
-  let written = long;
+test("opens only rows appended to the same history and respects reduced motion", { tag: "@server-changes" }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, { threadId: "thread_live_row_arrival" });
+  await scenario.seedCompletedTask();
+  const message = (id, index) => scenario.eventRecord(id, "user_message", "Prompt", { text: id }, index);
+  const first = message("first", 1);
+  const second = message("second", 2);
+  scenario.events = [first, second];
+  await page.goto(`/tasks/${scenario.threadId}`);
+  const conversation = page.locator("caffold-task-conversation");
+  await expect(conversation.locator(".task-event").last()).toHaveText(/second/);
+  const arrivals = (events) => conversation.evaluate((owner, events) => {
+    owner.setSnapshot({ ...owner.snapshot, events, updateKind: "live" });
+    return [...owner.conversationList().querySelectorAll("[data-arriving-row]")].map((row) => row.dataset.eventId);
+  }, events);
 
-  for (const [type, init] of [
-    ["wheel", { deltaY: -40 }],
-    ["touchstart", {}],
-    ["pointerdown", {}],
-    ["keydown", { key: "ArrowUp" }],
-  ]) {
-    written = `${written}\n\nA paragraph to slide in before the ${type}.`;
-    await write(written);
-    await expect(markdown).toContainText(`A paragraph to slide in before the ${type}.`);
-    expect(
-      await page.evaluate(() => window.__slides.map(({ animation }) => animation.playState)),
-    ).toContain("paused");
-    await expect(column).toHaveAttribute("data-sliding", "");
-    await page.locator(".task-conversation-scroll").dispatchEvent(type, init);
-    expect(new Set((await slides()).map(({ playState }) => playState))).toEqual(
-      new Set(["finished"]),
-    );
-    await expect(column).not.toHaveAttribute("data-sliding");
-  }
-});
+  // An earlier prompt is reordered after the old tail in the same update
+  // that appends a third prompt. The replaced ordering appears at once.
+  const reordered = message("first", 3);
+  const third = message("third", 4);
+  expect(await arrivals([second, reordered, third])).toEqual([]);
+  const fourth = message("fourth", 5);
+  expect(await arrivals([second, reordered, third, fourth])).toEqual(["fourth"]);
+  await expect(conversation.locator("[data-arriving-row]")).toHaveCount(0);
 
-test("keeps following while a slide is still under way", { tag: "@server-changes" }, async ({
-  page,
-}) => {
-  const slides = await recordSlides(page);
-  const threadId = "thread_follow_during_slide";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
-  const long = await fillConversation(page, markdown, write);
-  await slides();
-  await page.evaluate(() => {
-    window.__holdSlides = true;
-  });
-  const scroller = page.locator(".task-conversation-scroll");
-  const atBottom = () =>
-    scroller.evaluate(
-      (element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
-    );
-
-  await write(`${long}\n\nThe first new paragraph.`);
-  await expect(markdown).toContainText("The first new paragraph.");
-  // A slide under way neither lengthens the scroll nor moves its bottom.
-  expect(await atBottom()).toBe(true);
-  expect((await slides()).length).toBeGreaterThan(0);
-
-  await write(`${long}\n\nThe first new paragraph.\n\nThe second, while the first still slides.`);
-  await expect(markdown).toContainText("The second, while the first still slides.");
-  expect(await atBottom()).toBe(true);
-  expect((await slides()).length).toBeGreaterThan(0);
-});
-
-test("ends a slide when the conversation grows shorter under its reader", { tag: "@server-changes" }, async ({
-  page,
-}) => {
-  const slides = await recordSlides(page);
-  const threadId = "thread_follow_shorter";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
-  const long = await fillConversation(page, markdown, write);
-  await slides();
-  await page.evaluate(() => {
-    window.__holdSlides = true;
-  });
-  const column = page.locator(".task-conversation-column");
-  const scroller = page.locator(".task-conversation-scroll");
-
-  await write(`${long}\n\nA paragraph that goes again.`);
-  await expect(markdown).toContainText("A paragraph that goes again.");
-  expect(
-    await page.evaluate(() => window.__slides.map(({ animation }) => animation.playState)),
-  ).toContain("paused");
-  await expect(column).toHaveAttribute("data-sliding", "");
-
-  // What the slide was showing is gone, so it ends where the view now stands
-  // rather than carrying on below it.
-  await write(long);
-  await expect(markdown).not.toContainText("A paragraph that goes again.");
-  expect(new Set((await slides()).map(({ playState }) => playState))).toEqual(
-    new Set(["finished"]),
-  );
-  await expect(column).not.toHaveAttribute("data-sliding");
-  expect(await scroller.evaluate(
-    (element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
-  )).toBe(true);
-});
-
-test("follows without sliding when motion is reduced", { tag: "@server-changes" }, async ({
-  page,
-}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const slides = await recordSlides(page);
-  const threadId = "thread_follow_reduced_motion";
+  expect(await arrivals([second, reordered, third, fourth, message("fifth", 6)])).toEqual([]);
+});
+
+test("follows the first overflowing streamed answer and its subsequent edits", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const threadId = "thread_first_overflow";
   const markdown = await openTaskForStreaming(page, threadId);
   const { write } = await streamAgentMessage(page, threadId);
-  const long = await fillConversation(page, markdown, write);
-  await slides();
-
-  await write(`${long}\n\nArrives without motion.`);
-  await expect(markdown).toContainText("Arrives without motion.");
-  expect(await slides()).toEqual([]);
-  expect(await page.locator(".task-conversation-scroll").evaluate(
-    (element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
-  )).toBe(true);
+  const scroller = page.locator(".task-conversation-scroll");
+  const long = "Growing answer. " + "First overflowing answer. ".repeat(450);
+  await write(long);
+  await expect(markdown).toContainText("First overflowing answer.");
+  expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
+  expect(await isScrolledToBottom(scroller)).toBe(true);
+  await write(long + "\n\nAnother paragraph.");
+  await expect(markdown).toContainText("Another paragraph.");
+  expect(await isScrolledToBottom(scroller)).toBe(true);
+  await write(long);
+  await expect(markdown).not.toContainText("Another paragraph.");
+  expect(await isScrolledToBottom(scroller)).toBe(true);
 });
 
 test("narrows its rows by the conversation column's width, not the window's", { tag: "@desktop" }, async ({

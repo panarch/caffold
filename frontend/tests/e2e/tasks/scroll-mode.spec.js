@@ -46,7 +46,7 @@ test("selects and scrolls only the registered surface", { tag: "@all-viewports" 
     );
     await page.keyboard.press("k");
     await expect.poll(() => conversation.evaluate((element) => element.scrollTop))
-      .toBe(Math.max(0, before.conversation - step));
+      .toBe(before.conversation - step);
     expect(await taskList.evaluate((element) => element.scrollTop)).toBe(
       before.taskList,
     );
@@ -422,7 +422,7 @@ test("reselects active Scroll with S using newly visible surfaces and keeps sele
   await expect.poll(() => code.evaluate(
     (element) => element.scrollWidth > element.clientWidth + 1,
   )).toBe(true);
-  await conversation.evaluate((element) => element.scrollTop = 0);
+  await conversation.evaluate((element) => element.scrollTop = -element.scrollHeight);
   await owner.focus();
   await page.keyboard.press("s");
   if (testInfo.project.name !== "phone") {
@@ -432,7 +432,7 @@ test("reselects active Scroll with S using newly visible surfaces and keeps sele
   await expect(hud).toContainText("Scroll: Conversation");
 
   // Native movement keeps this session active and reveals nested scrollports.
-  await conversation.evaluate((element) => element.scrollTop = element.scrollHeight);
+  await conversation.evaluate((element) => element.scrollTop = 0);
   await expect(hud).toContainText("Scroll: Conversation");
   const before = await scrollPositions(page);
   await page.keyboard.press("s");
@@ -685,9 +685,10 @@ test("keeps keyboard scrolling on the Conversation native anchor path", { tag: "
   await selector.getByLabel(/^[A-Z]+ — Conversation$/).click();
   await page.keyboard.press("k");
   await expect.poll(() => conversation.evaluate((element) =>
-    element.scrollHeight - element.clientHeight - element.scrollTop,
+    -element.scrollTop,
   )).toBeGreaterThan(8);
-  const beforeUpdate = await conversation.evaluate((element) => element.scrollTop);
+  const readerOffset = () => conversation.evaluate((element) => element.scrollHeight - element.clientHeight + element.scrollTop);
+  const beforeUpdate = await readerOffset();
 
   await page.evaluate(({ threadId, event }) => {
     window.__taskDetailSource.emit("task-event", {
@@ -708,8 +709,7 @@ test("keeps keyboard scrolling on the Conversation native anchor path", { tag: "
   await expect(page.locator("caffold-tasks-page")).toContainText(
     "Live update while keyboard reading",
   );
-  await expect.poll(() => conversation.evaluate((element) => element.scrollTop))
-    .toBe(beforeUpdate);
+  await expect.poll(async () => Math.abs(await readerOffset() - beforeUpdate)).toBeLessThanOrEqual(1);
   await expect(scrollHud(page)).toContainText("Scroll: Conversation");
 });
 

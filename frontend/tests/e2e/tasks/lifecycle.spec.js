@@ -2800,7 +2800,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   ).toContainText("Auto review");
   await followUpPrompt.fill("Draft for thread B");
   await scroller.evaluate((element) => {
-    element.scrollTop = 140;
+    element.scrollTop = -140;
     element.dispatchEvent(new Event("scroll"));
   });
 
@@ -2831,7 +2831,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await expect(tasksPage).not.toContainText("Thread A response 20.");
   await expect
     .poll(() => scroller.evaluate((element) => Math.round(element.scrollTop)))
-    .toBe(140);
+    .toBe(-140);
 
   await taskNavigator.locator(`.task-row[data-thread-id="${taskA.threadId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskA));
@@ -2850,7 +2850,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await pasteImage(followUpPrompt, "thread-a.png");
   await expect(followUp.locator(".task-composer-attachment")).toHaveCount(1);
   const taskAAnchor = await scroller.evaluate(async (element) => {
-    element.scrollTop = Math.min(250, element.scrollHeight - element.clientHeight);
+    element.scrollTop = -250;
     element.dispatchEvent(new Event("scroll"));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const scrollerRect = element.getBoundingClientRect();
@@ -2880,7 +2880,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   ).toContainText("Auto review");
   await expect
     .poll(() => scroller.evaluate((element) => Math.round(element.scrollTop)))
-    .toBe(140);
+    .toBe(-140);
   await taskNavigator.locator(`.task-row[data-thread-id="${taskA.threadId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskA));
   await expect(tasksPage).toContainText("Thread A response 20.");
