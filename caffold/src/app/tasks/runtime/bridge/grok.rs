@@ -1,17 +1,25 @@
 use tokio::sync::broadcast;
 
-use super::{TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy};
 use crate::agent::grok::GrokRuntimeEvent;
 use crate::app::tasks::events::now_ms;
+use crate::app::tasks::runtime::{
+    GROK_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy,
+};
 
 impl TaskRuntime {
+    /// Start the driver's event router and its Task subscription before any session opens.
+    pub(in crate::app::tasks) fn watch_grok(&self) {
+        self.grok.watch();
+        self.spawn_grok_bridge(self.shutdown.subscribe());
+    }
+
     /// Carry what Grok sessions say into the Task application.
     ///
     /// The driver has done its translating by the time anything reaches
     /// here, so this bridge only routes: a conversation report goes where
     /// every agent's reports go, and an approval joins the same waiting list
     /// a Codex or Claude approval joins.
-    pub(super) fn spawn_grok_bridge(&self, mut shutdown: broadcast::Receiver<()>) {
+    fn spawn_grok_bridge(&self, mut shutdown: broadcast::Receiver<()>) {
         let runtime = self.clone();
         let mut events = self.grok.subscribe();
         tokio::spawn(async move {
@@ -23,7 +31,7 @@ impl TaskRuntime {
                 match event {
                     Ok(GrokRuntimeEvent::Session(reported)) => {
                         runtime
-                            .handle_session_event(super::GROK_GENERATION, *reported)
+                            .handle_session_event(GROK_GENERATION, *reported)
                             .await;
                     }
                     Ok(GrokRuntimeEvent::Approval {

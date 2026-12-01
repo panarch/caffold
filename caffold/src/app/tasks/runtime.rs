@@ -30,11 +30,7 @@ use crate::{
     task_store::{ManagedThread, RunBy, TaskProvider, TaskStore},
 };
 
-mod antigravity_bridge;
 mod bridge;
-mod claude_bridge;
-mod copilot_bridge;
-mod grok_bridge;
 mod server_requests;
 mod task_tools;
 
@@ -604,27 +600,6 @@ impl TaskRuntime {
         }
     }
 
-    /// Begin carrying what Claude sessions say into the Task application.
-    ///
-    /// Claude has no connection to wait for — sessions are started one at a
-    /// time and report from the moment the client exists — so this is armed at
-    /// startup rather than when a connection appears. It is separate from
-    /// construction because constructing a runtime is not by itself proof of a
-    /// running executor.
-    pub(in crate::app::tasks) fn watch_claude(&self) {
-        self.spawn_claude_bridge(self.shutdown.subscribe());
-        self.take_up_live_conversations();
-    }
-
-    /// Begin carrying what Grok sessions say into the Task application.
-    ///
-    /// Like Claude's, armed at startup: the driver's router and this bridge
-    /// exist before any session does, and neither starts a process.
-    pub(in crate::app::tasks) fn watch_grok(&self) {
-        self.grok.watch();
-        self.spawn_grok_bridge(self.shutdown.subscribe());
-    }
-
     pub(in crate::app::tasks) fn with_lifecycle(mut self, lifecycle: TaskLifecycle) -> Self {
         self.lifecycle = Some(lifecycle);
         self
@@ -797,7 +772,7 @@ fn test_runtime_with_store(events: TaskEvents, store: TaskStore) -> TaskRuntime 
         ClaudeClient::mock().0,
         GrokClient::unreachable(),
         AntigravityClient::uninstalled(),
-        TaskSessions::default(),
+        TaskSessions::new(events.clone()),
         events,
         store,
         shutdown,

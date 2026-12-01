@@ -217,10 +217,12 @@ caffold/src/app/tasks/detail.rs        canonical Task detail and history applica
 caffold/src/app/tasks/sessions.rs      ephemeral viewer, revision, and live-session state
 caffold/src/app/tasks/runtime.rs       per-Task driver routing and orchestration
 caffold/src/app/tasks/runtime/
-  bridge.rs                            Codex event bridge, connection reactions, managed-session recovery
-  claude_bridge.rs                     Claude reports, approvals, and served-tool routing
-  grok_bridge.rs                       Grok session reports and approvals
-  antigravity_bridge.rs                ACP controls and native record invalidation
+  bridge.rs                            applies session events from all five agents to Tasks
+  bridge/codex.rs                      app-server events, connection changes, and managed-session recovery
+  bridge/claude.rs                     Claude reports, approvals, and served-tool routing
+  bridge/grok.rs                       Grok session reports and approvals
+  bridge/antigravity.rs                ACP controls and native record invalidation
+  bridge/copilot.rs                    Copilot session reports, approvals, and recovery
   server_requests.rs                   Task approval lifecycle
   task_tools.rs                        Task-scoped tool execution
 caffold/src/app/tasks/sync.rs          revisioned Task Detail publication channel

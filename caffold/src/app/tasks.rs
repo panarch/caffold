@@ -362,7 +362,6 @@ pub(in crate::app::tasks) use runtime::{ApprovalResolveError, TaskAgent};
 #[cfg(test)]
 pub(in crate::app::tasks) mod test_support {
     use crate::agent;
-    use crate::agent::codex::CodexThread;
     use crate::agent::{antigravity::AntigravityClient, copilot::CopilotClient};
     use std::{
         env,
@@ -381,9 +380,9 @@ pub(in crate::app::tasks) mod test_support {
     };
     use crate::{
         agent::{
-            Conversation,
+            Conversation, SessionEvent,
             claude::ClaudeClient,
-            codex::CodexThreadClient,
+            codex::{self, CodexThread, CodexThreadClient, session_events},
             grok::{
                 GrokClient, MockLeader,
                 test_support::{LeaderMemory, scripted_leader},
@@ -622,6 +621,40 @@ pub(in crate::app::tasks) mod test_support {
                 updated_at_ms: 1,
             })
             .unwrap();
+    }
+
+    /// Decode a Codex notification into its final session report.
+    pub(super) async fn codex_report(method: &str, params: JsonValue) -> SessionEvent {
+        let notification = codex::decode_notification(method, params).expect("Codex sends this");
+        session_events(&notification, &CodexThreadClient::mock(Vec::new()))
+            .await
+            .pop()
+            .expect("the notification says something Caffold acts on")
+    }
+
+    pub(super) fn active_codex_resume(thread_id: &str) -> JsonValue {
+        json!({
+            "cwd": "/Users/example/project",
+            "thread": {
+                "id": thread_id,
+                "preview": "Recovered task",
+                "status": { "type": "active", "activeFlags": [] },
+                "cwd": "/Users/example/project",
+                "createdAt": 1.0,
+                "updatedAt": 2.0,
+                "turns": [{
+                    "id": "turn-active",
+                    "items": [],
+                    "status": "inProgress",
+                    "startedAt": 2.0
+                }]
+            },
+            "initialTurnsPage": {
+                "data": [],
+                "nextCursor": null,
+                "backwardsCursor": null
+            }
+        })
     }
 
     pub(in crate::app::tasks) fn resumed_task(thread_id: &str, cwd: &Path) -> JsonValue {

@@ -167,11 +167,12 @@ runtime shutdown lifecycle to `caffold/src/app.rs`.
   framing or `TaskState`. The application-level `live_updates.rs` owns the one
   SSE gateway, logical subscription control, per-channel generations, and
   framing shared with filesystem Watch.
-- `runtime.rs` owns per-Task driver routing and holds Codex's, Claude's, and
-  Grok's clients side by side. Its `bridge.rs` connects Codex session events
-  and pending approvals to Tasks and recovers managed sessions after reconnect.
-  Within the runtime, `server_requests.rs` manages Task approvals and
-  `task_tools.rs` executes Task-scoped tools.
+- `runtime.rs` owns per-Task driver routing. `runtime/bridge/codex.rs`
+  subscribes to app-server events and uses the Codex driver to translate
+  notifications. It forwards session events to `runtime/bridge.rs`, records
+  pending approvals through `runtime/server_requests.rs`, and recovers
+  managed sessions after reconnect. `runtime/task_tools.rs` executes
+  Task-scoped tools.
 - `http_mcp.rs` serves the agents' HTTP MCP routes and dispatches authorized
   tool calls to the Task runtime.
 - `sync.rs` owns the revisioned Task Detail publication channel that REST

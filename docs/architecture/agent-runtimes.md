@@ -1028,13 +1028,8 @@ caffold/src/agent/http_mcp.rs           HTTP MCP framing, tool catalog, and sign
 caffold/src/agent/notes_tools.rs        Notes tool catalog and argument checks shared by every agent
 caffold/src/app/notes.rs                Notes operations and the answers to Notes tool calls
 caffold/src/app/tasks/runtime.rs         per-Task routing and cross-agent orchestration
-caffold/src/app/tasks/runtime/bridge.rs  Codex runtime bridge
-caffold/src/app/tasks/runtime/claude_bridge.rs
-                                        Claude runtime and tool bridge
-caffold/src/app/tasks/runtime/grok_bridge.rs
-                                        Grok runtime bridge
-caffold/src/app/tasks/runtime/antigravity_bridge.rs
-                                        Antigravity control and native record bridge
+caffold/src/app/tasks/runtime/bridge.rs  shared handling of agent session events
+caffold/src/app/tasks/runtime/bridge/    Codex, Claude, Grok, Antigravity, and Copilot runtime bridges
 caffold/src/app/tasks/http_mcp.rs        shared handler for the agents' HTTP MCP addresses
 caffold/src/app/tasks/detail.rs          canonical Detail and history membership
 caffold/src/app/tasks/events.rs          observation reconciliation and publication
