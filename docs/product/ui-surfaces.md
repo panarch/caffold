@@ -440,15 +440,23 @@ edge of the screen below a narrow dimmed strip, with room after the end of what
 it shows so the last lines clear the screen's rounded corners. In wider windows
 the previews and the plan documents take the window's height.
 
+A command reads as one line: how far along it is, the command on one line, its
+duration and a failure's exit code once it ends, and **View output**. A command
+still running reads **In progress** on a tinted row as tall as a finished one,
+so its ending changes only its words and color and moves nothing around it.
+View output opens **Command output** with the whole command, its working
+directory, status, and what it printed; open while the command runs, it follows
+the command and fills in when the command ends.
+
 Finished commands that ran one after another fold into one **Ran N commands**
 card that counts the failed and declined ones; opening it shows each command's
 row with its **View output**. The empty thinking an agent records around its
 commands folds in with them, as a **Thinking** row holding only its time. A
-command still running stays on its own with its live output and joins the card
-when it ends. A finished turn's work details fold their commands the same way,
-and a card stays open or closed as it was left.
+command still running stays on its own and joins the card when it ends. A
+finished turn's work details fold their commands the same way, and a card stays
+open or closed as it was left.
 
-A tool call reads as one line laid out as a finished command's: how far along
+A tool call reads as one line laid out as a command's: how far along
 it is, the agent's own name for the tool, the MCP server and duration when the
 agent reports them, and **View details**. View details opens **Tool call
 details**, which shows the tool, server, status, and duration above an

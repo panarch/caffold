@@ -23,76 +23,6 @@
   border-radius: 0;
 }
 
-.task-command-active {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.task-command-active-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--interface-space-4);
-  min-width: 0;
-  min-height: var(--interface-control-size);
-  padding: 0.4375rem 0.6875rem;
-  color: var(--muted);
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.task-command-active-summary::marker {
-  color: var(--muted);
-}
-
-.task-command-active-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
-  min-width: 0;
-}
-
-.task-command-disclosure-chevron {
-  display: inline-grid;
-  width: var(--interface-icon-small-size);
-  height: var(--interface-icon-small-size);
-  flex: 0 0 var(--interface-icon-small-size);
-  place-items: center;
-}
-
-.task-command-disclosure-chevron-icon {
-  grid-area: 1 / 1;
-  display: block;
-  width: var(--interface-icon-small-size);
-  height: var(--interface-icon-small-size);
-  stroke-width: 2.2;
-}
-
-.task-command-disclosure-chevron-expanded,
-details[open] .task-command-disclosure-chevron-collapsed {
-  display: none;
-}
-
-details[open] .task-command-disclosure-chevron-expanded {
-  display: block;
-}
-
-.task-command-active-time {
-  margin-left: auto;
-  font-size: var(--interface-meta-font-size);
-}
-
-.task-command-active-output {
-  margin: 0;
-  overflow-x: auto;
-  padding: 0.625rem;
-  border-top: 1px solid var(--border-subtle);
-  font-size: var(--code-font-size);
-  line-height: var(--code-line-height);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .task-command-summary {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -117,11 +47,12 @@ details[open] .task-command-disclosure-chevron-expanded {
   white-space: nowrap;
 }
 
-.task-command-summary-status[data-command-result="completed"] {
+.task-command-summary-status[data-command-status="completed"],
+.task-command-summary-status[data-command-status="inProgress"] {
   color: var(--muted);
 }
 
-.task-command-summary-status[data-command-result="failed"] {
+.task-command-summary-status[data-command-status="failed"] {
   color: var(--danger);
 }
 

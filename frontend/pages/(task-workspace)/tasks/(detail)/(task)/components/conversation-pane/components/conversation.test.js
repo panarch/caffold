@@ -67,7 +67,8 @@ test("offers its own Scroll surface and each part's while it shows a Task", () =
       },
     ],
     parts: {
-      "command:command-a": part("command-output"),
+      // A command row has no surface of its own to offer.
+      "command:command-a": {},
       "message:message-a": part("table"),
     },
     approvals: {
@@ -88,7 +89,6 @@ test("offers its own Scroll surface and each part's while it shows a Task", () =
 
   assert.deepEqual(ids({ clipRoots: [clip] }), [
     "conversation",
-    "command-output",
     "table",
     "approval-command",
   ]);
@@ -98,7 +98,6 @@ test("offers its own Scroll surface and each part's while it shows a Task", () =
     clipRoots: [clip],
   });
   assert.deepEqual(pulls.map(({ scopeId }) => scopeId), [
-    "task:thread-a:conversation:command:command-a",
     "task:thread-a:conversation:message:message-a",
     "task:thread-a:conversation:approval:approval%3Aa:flow-a",
   ]);

@@ -47,7 +47,7 @@ test("a finished command folds into the group beside it and only its frame chang
 
   const conversation = page.locator("caffold-task-conversation");
   const standalone = conversation.locator(
-    ".task-command > caffold-task-command[data-command-terminal]",
+    '.task-command > caffold-task-command[data-command-status="completed"]',
   );
   await expect(standalone).toHaveCount(1);
   const card = await rowGeometry(standalone);
@@ -77,7 +77,7 @@ test("a finished command folds into the group beside it and only its frame chang
   });
   await emitTaskEvent(page, cargoTest, 3);
   await expect(
-    conversation.locator(".task-command > caffold-task-command:not([data-command-terminal])"),
+    conversation.locator('.task-command > caffold-task-command[data-command-status="inProgress"]'),
   ).toHaveCount(1);
   await expect(summary).toContainText("Ran 2 commands");
   await emitTaskEvent(page, {
@@ -133,7 +133,7 @@ test("the empty thinking around commands folds in as rows as tall as a command",
   await expect(conversation.locator(".task-run-group")).toHaveCount(0);
   // A command with no duration still ends its View output at the row's edge.
   const card = conversation.locator(
-    ".task-command > caffold-task-command[data-command-terminal]",
+    '.task-command > caffold-task-command[data-command-status="completed"]',
   );
   expect(
     await card.evaluate((element) => {
@@ -459,7 +459,10 @@ test("a reader anchored on a command keeps their place when it folds into a grou
     "Ran 3 commands",
   );
   await expect(docsEntry).toHaveCount(0);
-  await expect.poll(() => entryOffset(groupEntry)).toBeCloseTo(readingOffset, 0);
+  // Within a pixel again: WebKit can place the group only at a whole pixel.
+  const offsetFromReading = async () =>
+    Math.abs((await entryOffset(groupEntry)) - readingOffset);
+  await expect.poll(offsetFromReading).toBeLessThan(1);
 
   // Opening the group keeps its line where the reader is looking.
   const summary = groupEntry.locator(".task-run-group-summary");
@@ -467,7 +470,7 @@ test("a reader anchored on a command keeps their place when it folds into a grou
   await expect(
     groupEntry.locator("caffold-task-run-group > details"),
   ).toHaveAttribute("open", "");
-  await expect.poll(() => entryOffset(groupEntry)).toBeCloseTo(readingOffset, 0);
+  await expect.poll(offsetFromReading).toBeLessThan(1);
 });
 
 test("finished tool calls fold into a group that reads as a group of commands does", { tag: ["@desktop", "@phone"] }, async ({

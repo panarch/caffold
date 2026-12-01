@@ -16,74 +16,68 @@ const event = (status, payload = {}) => ({
   },
 });
 
-test("flattens a multi-line script into one summary line and keeps the script", () => {
+test("flattens a multi-line script into one row line", () => {
   // Why the one-line form is the model's to make is commandPresentation's to
-  // say; this pins that it is made, and that the script itself survives.
+  // say; this pins that it is made.
   const script = "sed -n '1,3p' a.md\nprintf 'x'\n\tgit  status";
   const presentation = commandPresentation(
     event("completed", { command: script, exitCode: 0 }),
   );
 
   assert.equal(presentation.commandLine, "sed -n '1,3p' a.md printf 'x' git status");
-  assert.equal(
-    presentation.command,
-    script,
-    "the true shape stays for the surfaces that show it",
-  );
 
   const blank = commandPresentation(event("completed", { command: "  \n  " }));
-  assert.equal(blank.command, "(command unavailable)");
   assert.equal(
     blank.commandLine,
     "(command unavailable)",
-    "a command that is only whitespace falls back on both forms together",
+    "a command that is only whitespace falls back on a placeholder",
   );
 });
 
-test("presents an active command as an open disclosure", () => {
-  const presentation = commandPresentation(
-    event("inProgress", { output: "Compiling caffold" }),
+test("presents a running command as the row it ends as, in progress", () => {
+  assert.deepEqual(
+    commandPresentation(event("inProgress", { output: "Compiling caffold" })),
+    {
+      commandKey: "item:thread_command::command_item",
+      commandLine: "cargo test",
+      metadata: "",
+      status: "inProgress",
+      statusLabel: "In progress",
+      tone: "active",
+    },
   );
-
-  assert.equal(presentation.commandKey, "item:thread_command::command_item");
-  assert.equal(presentation.mode, "active");
-  assert.equal(presentation.defaultOpen, true);
-  assert.equal(presentation.status, "inProgress");
-  assert.equal(presentation.statusLabel, "inProgress");
-  assert.equal(presentation.tone, "active");
-  assert.equal(presentation.output, "Compiling caffold");
 });
 
-test("presents successful and failed terminal command metadata", () => {
+test("presents how a command ended and what it took", () => {
   const completed = commandPresentation(
     event("completed", { durationMs: 1_250, exitCode: 0 }),
   );
   const failed = commandPresentation(
     event("completed", { durationMs: 2_400, exitCode: 101 }),
   );
+  const declined = commandPresentation(event("declined"));
 
   assert.deepEqual(
     {
-      defaultOpen: completed.defaultOpen,
       metadata: completed.metadata,
-      mode: completed.mode,
-      result: completed.result,
+      status: completed.status,
       statusLabel: completed.statusLabel,
       tone: completed.tone,
     },
     {
-      defaultOpen: false,
       metadata: "1s",
-      mode: "terminal",
-      result: "completed",
+      status: "completed",
       statusLabel: "Completed",
       tone: "neutral",
     },
   );
   assert.equal(failed.metadata, "2s · Exit 101");
-  assert.equal(failed.result, "failed");
+  assert.equal(failed.status, "failed");
   assert.equal(failed.statusLabel, "Failed");
   assert.equal(failed.tone, "danger");
+  assert.equal(declined.status, "declined");
+  assert.equal(declined.statusLabel, "Declined");
+  assert.equal(declined.tone, "neutral");
 });
 
 test("compares only the derived Command snapshot", () => {
@@ -92,10 +86,12 @@ test("compares only the derived Command snapshot", () => {
     ...event("inProgress"),
     summary: "a transport-only summary changed",
   });
-  const updated = commandPresentation(
+  const printed = commandPresentation(
     event("inProgress", { output: "new output" }),
   );
+  const ended = commandPresentation(event("completed", { exitCode: 0 }));
 
   assert.deepEqual(first, equivalent);
-  assert.notDeepEqual(first, updated);
+  assert.deepEqual(first, printed, "the output is the dialog's to show");
+  assert.notDeepEqual(first, ended);
 });

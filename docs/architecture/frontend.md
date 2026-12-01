@@ -679,7 +679,6 @@ folder rows outside Git and its `..` row, and the New Task directory field for
 its folder rows.
 Work Details declares its root summary,
 Run Group declares its summary,
-active Command declares its summary while terminal Command keeps View output,
 Thinking declares its own summary, Git Log
 declares its commit-body toggle, and GitHub Markdown declares the `summary` of
 each `details` in the GitHub content it renders. Target identity stays stable
@@ -740,9 +739,8 @@ Integrated Review's `link.open` and `button.activate` actions.
 Custom children retain their own action knowledge. Work Details merges its own
 summary with its direct retained children. Run Group merges its summary
 with its command or tool call rows' scopes only while it is open, since a
-folded group's rows are not on screen. Command declares active disclosure
-or terminal View output from the same provider, Tool Call declares its View
-details, Assistant Message Copy declares
+folded group's rows are not on screen. Command declares its View output,
+Tool Call declares its View details, Assistant Message Copy declares
 its one button, Suggested Prompts declares one action per request that can be
 chosen, Message Attachments declares one Preview per picture it can
 open, and Code Block declares Wrap, Copy, and Preview. Thinking includes
@@ -956,7 +954,7 @@ their exact horizontal children without coordinator inspection. Pull detail
 merges each direct description, comment, and review Markdown child through that
 same public scope. Conversation merges its vertical transcript with direct
 retained Assistant Message,
-Thinking, active Command, expanded Work Details, tool-output, and approval
+Thinking, expanded Work Details, tool-output, and approval
 command scopes. Collapsed disclosures publish no inner surface.
 
 Seven registered product dialogs publish their exact parent surface:
@@ -1538,7 +1536,7 @@ Conversation owns the inline retry for a refresh failure while the selected
 Task is still readable. Each Thinking row owns its native summary, its Hint,
 and the Markdown beneath it. It reports the summary's position so the transcript
 can keep it in place when toggled. Approval owns its offered decisions, Command owns
-its active disclosure or terminal View output, Tool Call owns its View details,
+its View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
 disclosure, Message Attachments owns each picture's preview, and Code Block
@@ -1550,8 +1548,10 @@ or JSON result, labeled Plain text or JSON.
 Conversation mounts Command Output, Tool Call Details, Markdown preview, and
 Mermaid preview beside its transcript scroller. Each opens as a native modal
 over the whole app, including from the floating conversation. Conversation
-opens the selected command or tool call from its current events. An open Tool
-Call Details follows the same call as results arrive. For a `markdown`, `md`, or
+opens the selected command or tool call from its current events. An open
+Command Output or Tool Call Details follows the same command or call as it
+reports more, drawing into the blocks already open so the reader keeps their
+place; each opening starts at the top. For a `markdown`, `md`, or
 `mermaid` fence, the code block supplies its source and the Preview button to
 return focus to. The Markdown dialog uses the shared Markdown Preview to render
 that source. The dialogs stay mounted across updates to the same Task and

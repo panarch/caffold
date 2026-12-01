@@ -258,10 +258,9 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
     return mergeScrollSurfaceScopes(
       own,
       ...this.items.map((item) =>
-        item.kind === "command" || item.kind === "message"
+        item.kind === "message"
           ? (
               this.parts.get(`${item.kind}:${item.identity}`) as
-                | CaffoldTaskCommand
                 | CaffoldTaskAssistantMessage
                 | undefined
             )?.scrollSurfaceScope({
