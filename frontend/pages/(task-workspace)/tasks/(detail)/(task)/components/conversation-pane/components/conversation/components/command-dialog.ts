@@ -13,21 +13,25 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { dedupeCanonicalEvents, eventIdentityKey } from "#tasks/task-events.js";
 import {
   formatDate,
   formatDuration,
+  formatStatus,
   taskEventObservedMs,
 } from "#tasks/task-format.js";
+import { commandResult, isFinishedCommand } from "../finished-runs.js";
 import "./code-block.js";
 import type { CaffoldTaskCodeBlock } from "./code-block.js";
 
 import styles from "./command-dialog.css.js";
 
-// One finished command as the dialog shows it.
+// One command as the dialog shows it, while it runs or once it has ended.
 interface CommandView {
+  key: string;
   command: string;
   cwd: string;
-  failed: boolean;
+  status: string;
   output: string;
   exitCode: number | null;
   durationMs: number | null;
@@ -36,7 +40,9 @@ interface CommandView {
 
 /**
  * A command a Task's agent ran, with its whole output, over the Task screen.
- * The dialog belongs to one Task and closes when another Task opens.
+ * The dialog follows the same command while it is open, so how a running
+ * command ends and what it printed appear in place. It belongs to one Task
+ * and closes when another Task opens.
  */
 @customElement("caffold-task-command-dialog")
 export class CaffoldTaskCommandDialog extends CaffoldElement {
@@ -53,8 +59,9 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly output = new DrawnRef<CaffoldTaskCodeBlock>(this);
-  // Counts the times a command was opened, so each opening draws a fresh
-  // output block.
+  // Counts the times a command was opened, so each opening, of the same
+  // command too, draws a fresh output block while following the open command
+  // keeps it.
   private openings = 0;
 
   override connectedCallback() {
@@ -69,18 +76,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   }
 
   openCommand(event: TaskEvent) {
-    const payload = event.payload ?? {};
-    const status = `${payload.status ?? ""}`.trim();
-    const exitCode = finiteNumber(payload.exitCode);
-    this.command = {
-      command: `${payload.command ?? ""}`.trim(),
-      cwd: `${payload.cwd ?? ""}`.trim(),
-      failed: status === "failed" || (exitCode !== null && exitCode !== 0),
-      output: `${payload.output ?? ""}`,
-      exitCode,
-      durationMs: finiteNumber(payload.durationMs),
-      createdMs: taskEventObservedMs(event),
-    };
+    this.command = commandView(event);
     this.openings += 1;
     this.requestUpdate();
     this.performUpdate();
@@ -93,6 +89,25 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
     if (body) {
       body.scrollTop = 0;
       body.scrollLeft = 0;
+    }
+  }
+
+  // The newest report of the open command, from the events the conversation
+  // was just given, drawn into what is already open so the reader keeps their
+  // place. A command no longer among them keeps what was last shown.
+  follow(events: TaskEvent[]) {
+    const open = this.command;
+    if (!open || !this.dialog.value?.open) {
+      return;
+    }
+    const next = dedupeCanonicalEvents(events).find(
+      (event) =>
+        event.type === "command_execution" &&
+        eventIdentityKey(event) === open.key,
+    );
+    if (next) {
+      this.command = commandView(next);
+      this.requestUpdate();
     }
   }
 
@@ -133,7 +148,9 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
 
   override render() {
     const command = this.command;
-    const statusLabel = command?.failed ? "Failed" : "Completed";
+    const statusLabel = command
+      ? (STATUS_LABELS[command.status] ?? formatStatus(command.status))
+      : "";
     const closeLabel = "Close command output";
     const closeIcon = inlineIcon(
       "X",
@@ -149,16 +166,14 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
           : "task-command",
       })}
       aria-labelledby="task-command-dialog-title"
-      data-command-status=${
-        command ? (command.failed ? "failed" : "completed") : nothing
-      }
+      data-command-status=${command ? command.status : nothing}
       @click=${this.closeFromBackdrop}
     >
       <article class="task-command-dialog-card">
         <header class="task-command-dialog-header">
           <div>
             <h2 id="task-command-dialog-title">Command output</h2>
-            <p data-command-dialog-status>${command ? statusLabel : ""}</p>
+            <p data-command-dialog-status>${statusLabel}</p>
           </div>
           <button
             ${this.hints.button({
@@ -223,6 +238,8 @@ function commandTemplate(
   statusLabel: string,
   { surfaces, output, clipRoots }: CommandOutputParts,
 ) {
+  const noOutput =
+    command.status === "inProgress" ? "(No output yet)" : "(No output)";
   return html`<dl class="task-command-dialog-details">
       <div>
         <dt>Command</dt>
@@ -281,10 +298,35 @@ function commandTemplate(
                 axes: ["horizontal"],
                 clipRoots,
               })}
-            >(No output)</pre>`
+            >${noOutput}</pre>`
       }
     </section>`;
 }
+
+// The command as its row reads it: a declined command did not complete, and
+// one still running says what the agent reports.
+function commandView(event: TaskEvent): CommandView {
+  const payload = event.payload ?? {};
+  return {
+    key: eventIdentityKey(event),
+    command: `${payload.command ?? ""}`.trim(),
+    cwd: `${payload.cwd ?? ""}`.trim(),
+    status: isFinishedCommand(event)
+      ? commandResult(event)
+      : `${payload.status ?? ""}`.trim() || "unknown",
+    output: `${payload.output ?? ""}`,
+    exitCode: finiteNumber(payload.exitCode),
+    durationMs: finiteNumber(payload.durationMs),
+    createdMs: taskEventObservedMs(event),
+  };
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  completed: "Completed",
+  failed: "Failed",
+  declined: "Declined",
+  inProgress: "In progress",
+};
 
 function finiteNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;

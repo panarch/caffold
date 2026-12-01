@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await mockAgentModels(page);
 });
 
-test("owns active disclosure state and terminal presentation across canonical updates", { tag: "@all-viewports" }, async ({
+test("a running command is the row it ends as, so its ending moves nothing", { tag: ["@all-viewports", "@webkit"] }, async ({
   page,
 }, testInfo) => {
   const threadId = "thread_command_component";
@@ -37,115 +37,50 @@ test("owns active disclosure state and terminal presentation across canonical up
     turnId,
     { status: "inProgress" },
   );
+  // A prompt long enough for the reader to follow the conversation's end.
+  const prompt = turnEvent("event_prompt", "user_message", now + 500, turnId, {
+    text: "Run the workspace tests and fix what fails.\n".repeat(40),
+  });
   const commandStarted = commandEvent(now + 1_000, turnId, {
     status: "inProgress",
   });
+  const events = [started, prompt, commandStarted];
 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
   await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
-    route.fulfill({ json: taskDetail(task, [started, commandStarted], 1) }),
+    route.fulfill({ json: taskDetail(task, events, 1) }),
   );
 
   await page.goto(`/tasks/${threadId}`);
-  await emitTaskDetailBootstrap(
-    page,
-    taskDetail(task, [started, commandStarted], 1),
-  );
+  await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
   const command = page.locator(".task-command > caffold-task-command");
-  const disclosure = command.locator(":scope > details.task-command-active");
-  const summary = disclosure.locator(":scope > summary");
-  const collapsedChevron = summary.locator(
-    ".task-command-disclosure-chevron-collapsed",
-  );
-  const expandedChevron = summary.locator(
-    ".task-command-disclosure-chevron-expanded",
-  );
-  const outputSeam = () =>
-    disclosure.evaluate((element) => {
-      const summaryRow = element.querySelector(":scope > summary");
-      const output = element.querySelector(
-        ":scope > .task-command-active-output",
-      );
-      const line = (node, side) =>
-        Boolean(node) && node.checkVisibility() &&
-        parseFloat(getComputedStyle(node)[side]) > 0;
-      return {
-        output: output.checkVisibility(),
-        lines: [
-          line(summaryRow, "borderBottomWidth"),
-          line(output, "borderTopWidth"),
-        ].filter(Boolean).length,
-      };
-    });
-
-  await expect(command).toHaveCount(1);
-  expect(await command.evaluate((element) => element.localName)).toBe(
-    "caffold-task-command",
-  );
+  const status = command.locator(".task-command-summary-status");
   await expect(command).toHaveAttribute("data-command-status", "inProgress");
-  await expect(command).not.toHaveAttribute("data-command-terminal", "");
-  await expect(disclosure).toHaveAttribute("open", "");
-  await expect(collapsedChevron).not.toBeVisible();
-  await expect(expandedChevron).toBeVisible();
-  await expect.poll(outputSeam).toEqual({ output: true, lines: 1 });
-  await expect.poll(() => page.locator("caffold-task-conversation").evaluate(
-    (conversation) => conversation.scrollSurfaceScope().surfaces
-      .map(({ label }) => label),
-  )).toContain("Command output");
-  await rememberCommandIdentity(command);
+  await expect(command).toHaveAttribute("data-command-tone", "active");
+  await expect(status).toHaveText("In progress");
+  await expect(command.locator(".task-command-summary-label")).toHaveText("cargo test");
+  await expect(command.getByRole("button", { name: "View output" })).toBeVisible();
+  await expect(command.locator("details")).toHaveCount(0);
 
-  const summaryOffset = await disclosureOffset(summary);
   const commandHints = await enterActionHints(page);
-  await expect(commandHints.getByLabel(/Collapse Command$/)).toBeVisible();
-  await captureReviewScreenshot(
-    page,
-    testInfo,
-    "task-command-disclosure-hints",
-  );
+  await expect(commandHints.getByLabel(/View output$/)).toBeVisible();
+  await expect(commandHints.getByLabel(/(?:Expand|Collapse) Command$/)).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await activateActionHint(page, /Collapse Command$/);
-  await expect(disclosure).not.toHaveAttribute("open", "");
-  await expect.poll(outputSeam).toEqual({ output: false, lines: 0 });
-  await expect
-    .poll(() => summary.evaluate((element) => element.getRootNode().activeElement === element))
-    .toBe(true);
-  await expect(collapsedChevron).toBeVisible();
-  await expect(expandedChevron).not.toBeVisible();
-  await expect
-    .poll(() => disclosureOffset(summary))
-    .toBeCloseTo(summaryOffset, 1);
 
-  const commandUpdated = commandEvent(now + 2_000, turnId, {
-    status: "inProgress",
-    output: "Compiling caffold v0.6.0",
+  await page.evaluate(() => document.fonts.ready);
+  const scroller = page.locator(".task-conversation-scroll");
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event("scroll"));
   });
-  await emitTaskEvent(page, threadId, commandUpdated, 2);
-  await expect(command).toContainText("Compiling caffold v0.6.0");
-  await expect(disclosure).not.toHaveAttribute("open", "");
-  await expectCommandIdentity(page, { activeStructure: true });
-
-  await activateActionHint(page, /Expand Command$/);
-  await expect(disclosure).toHaveAttribute("open", "");
-  await expect.poll(outputSeam).toEqual({ output: true, lines: 1 });
-  await expect
-    .poll(() =>
-      summary.evaluate((element) => {
-        const label = element.querySelector(".task-command-active-label");
-        const icon = element.querySelector(
-          ".task-command-disclosure-chevron-expanded",
-        );
-        const labelRect = label.getBoundingClientRect();
-        const iconRect = icon.getBoundingClientRect();
-        return Math.abs(
-          labelRect.top + labelRect.height / 2 -
-            (iconRect.top + iconRect.height / 2),
-        );
-      }),
-    )
-    .toBeLessThanOrEqual(1);
-  await captureReviewScreenshot(page, testInfo, "command-active-expanded");
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const running = await readingPlace(command, scroller);
+  await command.evaluate((element) => {
+    window.__commandRow = element;
+  });
+  await captureReviewScreenshot(page, testInfo, "command-running");
 
   const commandCompleted = commandEvent(now + 3_000, turnId, {
     status: "completed",
@@ -153,19 +88,17 @@ test("owns active disclosure state and terminal presentation across canonical up
     durationMs: 1_600,
     output: "test result: ok",
   });
-  await emitTaskEvent(page, threadId, commandCompleted, 3);
-  await expect(command).toHaveAttribute("data-command-terminal", "");
+  await emitTaskEvent(page, threadId, commandCompleted, 2);
   await expect(command).toHaveAttribute("data-command-status", "completed");
-  await expect(command.locator(":scope > details")).toHaveCount(0);
-  await expect(command).toContainText("Completed");
-  await expect(command).toContainText("cargo test");
+  await expect(command).toHaveAttribute("data-command-tone", "neutral");
+  await expect(status).toHaveText("Completed");
   await expect(command).toContainText("2s");
   await expect(command).not.toContainText("test result: ok");
-  await expect(
-    command.getByRole("button", { name: "View output" }),
-  ).toBeVisible();
-  await expectCommandIdentity(page, { activeStructure: false });
-  await captureReviewScreenshot(page, testInfo, "command-terminal");
+  // The same row, as tall and where it was: what the reader follows has not
+  // moved.
+  expect(await readingPlace(command, scroller)).toEqual(running);
+  expect(await command.evaluate((element) => element === window.__commandRow)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "command-finished");
 
   const completed = turnEvent(
     "event_turn_completed",
@@ -185,7 +118,7 @@ test("owns active disclosure state and terminal presentation across canonical up
     threadId,
     taskDetail(
       completedTask,
-      [started, commandCompleted, completed],
+      [started, prompt, commandCompleted, completed],
       4,
     ),
     4,
@@ -197,11 +130,100 @@ test("owns active disclosure state and terminal presentation across canonical up
   const completedCommand = workDetails.locator(
     ".task-work-details-command > caffold-task-command",
   );
-  await expect(completedCommand).toHaveAttribute("data-command-terminal", "");
+  await expect(completedCommand).toHaveAttribute("data-command-status", "completed");
   await expect(completedCommand).toContainText("Completed");
-  expect(await completedCommand.evaluate((element) => element.localName)).toBe(
-    "caffold-task-command",
+});
+
+test("a dialog opened on a running command follows it to its end where the reader left it", { tag: ["@server-changes", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  const threadId = "thread_command_component";
+  const turnId = "turn_command_follow";
+  const now = 1_767_450_000_000;
+  // A script long enough for the dialog to scroll.
+  const script = Array.from(
+    { length: 60 },
+    (_, index) => `cargo test --package crate_${index}`,
+  ).join("\n");
+  const task = activeTask(threadId, turnId, now);
+  const started = turnEvent("event_turn_started", "turn_started", now, turnId, {
+    status: "inProgress",
+  });
+  const running = commandEvent(now + 1_000, turnId, {
+    command: script,
+    status: "inProgress",
+  });
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
   );
+  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: taskDetail(task, [started, running], 1) }),
+  );
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, taskDetail(task, [started, running], 1));
+
+  const dialog = page.locator("caffold-task-command-dialog > dialog");
+  const body = dialog.locator(".task-command-dialog-body");
+  const status = dialog.locator("[data-command-dialog-status]");
+  const details = dialog.locator(".task-command-dialog-details dt");
+  const outputSection = dialog.locator(".task-command-dialog-output");
+  const block = outputSection.locator(":scope > caffold-task-code-block");
+  const scrollTop = () => body.evaluate((element) => element.scrollTop);
+  const scrollTo = (top) => body.evaluate((element, top) => {
+    element.scrollTop = top;
+  }, top);
+
+  await page
+    .locator(".task-command > caffold-task-command")
+    .getByRole("button", { name: "View output" })
+    .click();
+  await expect(dialog).toHaveAttribute("open", "");
+  await expect(status).toHaveText("In progress");
+  await expect(details).toHaveText(["Command", "Working directory", "Status"]);
+  await expect(outputSection.locator(":scope > pre")).toHaveText("(No output yet)");
+  await captureReviewScreenshot(page, testInfo, "command-output-running");
+
+  // Some agents report what a running command has printed so far.
+  await scrollTo(240);
+  await expect.poll(scrollTop).toBe(240);
+  await emitTaskEvent(page, threadId, {
+    ...running,
+    payload: { ...running.payload, output: "Compiling caffold v0.30.0" },
+  }, 2);
+  await expect(block.locator("pre")).toHaveText("Compiling caffold v0.30.0");
+  await expect(status).toHaveText("In progress");
+  expect(await scrollTop()).toBe(240);
+
+  await block.getByRole("button", { name: "Wrap code lines" }).click();
+  await expect(block).toHaveAttribute("data-code-wrap", "on");
+  await scrollTo(320);
+  await expect.poll(scrollTop).toBe(320);
+  const output = [
+    "Compiling caffold v0.30.0",
+    "test result: ok. 412 passed; 0 failed",
+  ].join("\n");
+  await emitTaskEvent(page, threadId, commandEvent(now + 3_000, turnId, {
+    command: script,
+    status: "completed",
+    exitCode: 0,
+    durationMs: 1_600,
+    output,
+  }), 3);
+  await expect(status).toHaveText("Completed");
+  await expect(details).toHaveText([
+    "Command",
+    "Working directory",
+    "Status",
+    "Duration",
+    "Exit code",
+  ]);
+  expect(await block.locator("pre").evaluate((element) => element.textContent)).toBe(output);
+  // Drawn into the same output block, which keeps its Wrap, and the dialog
+  // where the reader left it.
+  await expect(block).toHaveAttribute("data-code-wrap", "on");
+  expect(await scrollTop()).toBe(320);
+  await expect(dialog).toHaveAttribute("open", "");
+  await captureReviewScreenshot(page, testInfo, "command-output-finished");
 });
 
 test("a multi-line script reads as one line in the row and as its lines in the dialog", { tag: "@all-viewports" }, async ({
@@ -246,7 +268,7 @@ test("a multi-line script reads as one line in the row and as its lines in the d
   );
 
   const command = page.locator(".task-command > caffold-task-command");
-  await expect(command).toHaveAttribute("data-command-terminal", "");
+  await expect(command).toHaveAttribute("data-command-status", "completed");
   const label = command.locator(".task-command-summary-label");
   await expect(label).toHaveText(
     "sed -n '1,180p' docs/development/deeply/nested/runbooks/for-review-surfaces/macos-local-application-development-runbook-notes.md printf 'x' git status --short --branch",
@@ -400,7 +422,7 @@ test("the output dialog opens as a sheet along a phone's bottom edge", { tag: "@
   );
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
-  await expect(page.locator(".task-command > caffold-task-command")).toHaveAttribute("data-command-terminal", "");
+  await expect(page.locator(".task-command > caffold-task-command")).toHaveAttribute("data-command-status", "completed");
 
   await activateActionHint(page, /View output$/);
   const dialog = page.locator("caffold-task-command-dialog > dialog");
@@ -501,38 +523,15 @@ async function emitTaskSync(page, threadId, detail, revision) {
   }, { threadId, detail, revision });
 }
 
-async function rememberCommandIdentity(command) {
-  await command.evaluate((element) => {
-    window.__commandIdentity = {
-      element,
-      details: element.shadowRoot.querySelector("details"),
-      summary: element.shadowRoot.querySelector("details > summary"),
-    };
-  });
-}
-
-async function expectCommandIdentity(page, { activeStructure }) {
-  expect(
-    await page.evaluate(({ activeStructure, current }) => {
-      const identity = window.__commandIdentity;
-      return (
-        current === identity.element &&
-        (activeStructure
-          ? current.shadowRoot.querySelector("details") === identity.details &&
-            current.shadowRoot.querySelector("details > summary") ===
-              identity.summary
-          : !identity.details.isConnected && !identity.summary.isConnected)
-      );
-    }, {
-      activeStructure,
-      current: await page.locator(".task-command > caffold-task-command").elementHandle(),
-    }),
-  ).toBe(true);
-}
-
-async function disclosureOffset(summary) {
-  return summary.evaluate((element, scroller) => (
-    element.getBoundingClientRect().top -
-    scroller.getBoundingClientRect().top
-  ), await summary.page().locator(".task-conversation-scroll").elementHandle());
+// Where a row stands on screen, and where the conversation holding it is
+// scrolled to.
+async function readingPlace(row, scroller) {
+  const { top, height } = await row.evaluate((element) =>
+    element.getBoundingClientRect().toJSON(),
+  );
+  const { scrollTop, scrollHeight } = await scroller.evaluate((element) => ({
+    scrollTop: element.scrollTop,
+    scrollHeight: element.scrollHeight,
+  }));
+  return { top, height, scrollTop, scrollHeight };
 }

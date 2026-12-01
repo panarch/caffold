@@ -56,6 +56,25 @@
   overflow: hidden;
 }
 
+/* Integrated Review and Git draw their list and file headings at one height:
+   a touch target, with room above and below it where a pointer aims. */
+.detail-review-slot,
+.detail-git-slot {
+  --review-header-padding-block: var(--interface-space-4);
+  --review-header-height: calc(
+    var(--interface-compact-hit-size) +
+    var(--review-header-padding-block) +
+    var(--review-header-padding-block)
+  );
+}
+
+@media (pointer: coarse), (max-width: 520px) {
+  .detail-review-slot,
+  .detail-git-slot {
+    --review-header-padding-block: 0px;
+  }
+}
+
 /* The floating conversation's sizes: its card opens at a third of the body's
    width and two thirds of its height, never smaller than these, until the
    person resizes it. The room the screens under it leave at their end

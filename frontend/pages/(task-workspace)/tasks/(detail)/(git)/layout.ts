@@ -1,38 +1,24 @@
-import { html, nothing } from "lit";
+import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import {
-  ACTION_HINT_ACTION,
-  ActionHints,
-  emptyActionHintScope,
-  mergeActionHintScopes,
-} from "#app/action-hints.js";
+import { emptyActionHintScope } from "#app/action-hints.js";
 import type { GitRepository } from "#app/api.js";
 import { routeMode } from "#app/navigation-routes.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { createRefreshCoordinator, subscribeToWatch } from "#app/watch.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
 import "./(log)/layout.js";
 import type { CaffoldGitLogLayout } from "./(log)/layout.js";
 import "./compare/page.js";
-import type { CaffoldGitComparePage } from "./compare/page.js";
-import "./components/controls.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { scopedStyle } from "#app/scoped-style.js";
+import type { ChangeCompareRefsDetail } from "#components/git-compare-browser.js";
 import type { OpenCompareDiffDetail } from "#components/git-compare-tree.js";
 import type { OpenCommitDiffDetail } from "./(log)/commit/components/changes-tree.js";
 import type {
   ChangeLogPageDetail,
   OpenGitCommitDetail,
 } from "./(log)/list/page.js";
-import {
-  type CaffoldGitReviewControls,
-  type ChangeCompareRefsDetail,
-  type GitControlsSnapshot,
-  IDLE_CONTROLS,
-} from "./components/controls.js";
+import type { CaffoldGitComparePage } from "./compare/page.js";
 
-import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./layout.css.js";
 
 export interface RequestGitRouteDetail {
@@ -58,56 +44,27 @@ interface RouteOptions {
   resolvePath?: (path: string) => string;
 }
 
-// What the header shows, and which route view is on screen.
-interface Chrome {
-  mode: GitMode | null;
-  title: string;
-  count: string;
-  primaryMeta: string;
-  secondaryMeta: string;
-  backShown: boolean;
-  controls: GitControlsSnapshot;
-}
-
+// Compare and Log draw their own headings in their lists; this layout keeps
+// the route, which mode is on screen, and the repository's refs watch, which
+// rereads the open mode whenever a ref moves.
 @customElement("caffold-task-git-layout")
 export class CaffoldTaskGitLayout extends CaffoldElement {
   @state()
-  private accessor chrome: Chrome = {
-    mode: null,
-    title: "Git",
-    count: "",
-    primaryMeta: "",
-    secondaryMeta: "",
-    backShown: false,
-    controls: IDLE_CONTROLS,
-  };
+  private accessor mode: GitMode | null = null;
 
-  static override styles = [
-    scopedStyle(compactIconButton, ".task-domain-back"),
-    styles,
-  ];
+  static override styles = styles;
 
   // Whether Detail has this layout on screen for a repository.
   active = false;
   private activationGeneration = 0;
-  private mode: GitMode | null = null;
   private currentPath = "";
   private repository: GitRepository | null = null;
   private pendingRefresh = false;
-  private watchUnavailable = false;
-  private refreshState: GitControlsSnapshot["refreshState"] = "idle";
   private liveUpdates: unknown = null;
   private watchScopePath: string | null = null;
   private watchUnsubscribe: (() => void) | null = null;
-  private readonly refreshCoordinator = createRefreshCoordinator(
-    () => this.performPendingRefresh(),
-    (state) => this.setRefreshState(state),
-  );
-  private readonly iconsReady = () => this.requestUpdate();
-  private readonly hints = new ActionHints(this);
-  private readonly body = new DrawnRef<HTMLDivElement>(this);
-  private readonly headerControls = new DrawnRef<CaffoldGitReviewControls>(
-    this,
+  private readonly refreshCoordinator = createRefreshCoordinator(() =>
+    this.performPendingRefresh(),
   );
   private readonly compare = new DrawnRef<CaffoldGitComparePage>(this);
   private readonly log = new DrawnRef<CaffoldGitLogLayout>(this);
@@ -115,8 +72,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
   override connectedCallback() {
     super.connectedCallback();
     this.performUpdate();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     if (this.active && this.watchScopePath) {
       this.subscribeWatchScope(this.watchScopePath);
     }
@@ -125,94 +80,35 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.deactivate();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   override render() {
-    const chrome = this.chrome;
-    const backIcon = inlineIcon(
-      "ArrowLeft",
-      "Back to log",
-      "task-domain-back-icon",
-    );
     return html`
-      <section
-        class="task-git-surface"
-        aria-label="Git"
-        @caffold:refresh-git-review=${this.refreshGitReview}
-      >
-        <header class="task-domain-header">
-          <button
-            ${this.hints.button({
-              id: "parent:log",
-              label: "Back to log",
-              action: ACTION_HINT_ACTION.PARENT,
-            })}
-            type="button"
-            class="task-domain-back"
-            data-action="domain-back"
-            aria-label="Back to log"
-            title="Back to log"
-            ?hidden=${!chrome.backShown}
-            @click=${this.backToLog}
-          >${backIcon}</button>
-          <div class="task-domain-title">
-            <div class="task-domain-title-row">
-              <h2>${chrome.title}</h2>
-              <span
-                class="task-domain-count"
-                ?hidden=${!chrome.count}
-                title=${chrome.count || nothing}
-              >${chrome.count}</span>
-            </div>
-            <div
-              class="task-domain-meta-row"
-              ?hidden=${!chrome.primaryMeta && !chrome.secondaryMeta}
-            >
-              <span
-                class="task-domain-primary-meta"
-                ?hidden=${!chrome.primaryMeta}
-                title=${chrome.primaryMeta || nothing}
-              >${chrome.primaryMeta}</span>
-              <span
-                class="task-domain-secondary-meta"
-                ?hidden=${!chrome.secondaryMeta}
-                title=${chrome.secondaryMeta || nothing}
-              >${chrome.secondaryMeta}</span>
-            </div>
-          </div>
-          <caffold-git-review-controls
-            ${drawn(this.headerControls)}
-            .snapshot=${chrome.controls}
+      <section class="task-git-surface" aria-label="Git">
+        <div
+          class="git-review-view git-mode-compare"
+          ?hidden=${this.mode !== "compare"}
+        >
+          <caffold-git-compare-page
+            ${drawn(this.compare)}
+            @caffold:git-compare-state-change=${this.followCompare}
             @caffold:change-compare-refs=${this.changeCompareRefs}
-            @caffold:fetch-git-remote=${this.fetchFromControls}
-          ></caffold-git-review-controls>
-        </header>
-        <div ${drawn(this.body)} class="task-domain-body">
-          <div
-            class="git-review-view git-mode-compare"
-            ?hidden=${chrome.mode !== "compare"}
-          >
-            <caffold-git-compare-page
-              ${drawn(this.compare)}
-              @caffold:git-compare-state-change=${this.followCompare}
-              @caffold:open-compare-diff=${this.openCompareDiff}
-              @caffold:close-file-viewer=${this.closeCompareFile}
-            ></caffold-git-compare-page>
-          </div>
-          <div
-            class="git-review-view git-mode-log"
-            ?hidden=${chrome.mode !== "log"}
-          >
-            <caffold-git-log-layout
-              ${drawn(this.log)}
-              @caffold:git-log-state-change=${this.followLog}
-              @caffold:open-git-commit=${this.openCommit}
-              @caffold:change-log-page=${this.changeLogPage}
-              @caffold:open-commit-diff=${this.openCommitDiff}
-              @caffold:close-file-viewer=${this.closeCommitFile}
-            ></caffold-git-log-layout>
-          </div>
+            @caffold:open-compare-diff=${this.openCompareDiff}
+            @caffold:close-file-viewer=${this.closeCompareFile}
+          ></caffold-git-compare-page>
+        </div>
+        <div
+          class="git-review-view git-mode-log"
+          ?hidden=${this.mode !== "log"}
+        >
+          <caffold-git-log-layout
+            ${drawn(this.log)}
+            @caffold:open-git-commit=${this.openCommit}
+            @caffold:close-git-commit=${this.backToLog}
+            @caffold:change-log-page=${this.changeLogPage}
+            @caffold:open-commit-diff=${this.openCommitDiff}
+            @caffold:close-file-viewer=${this.closeCommitFile}
+          ></caffold-git-log-layout>
         </div>
       </section>
     `;
@@ -265,19 +161,16 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     this.unsubscribeWatchScope();
     this.comparePage.invalidateRequests();
     this.logLayout.invalidateRequests();
-    this.setRefreshState("idle");
   }
 
   reset() {
     this.deactivate();
-    this.mode = null;
-    this.dataset.gitMode = "";
+    this.setMode(null);
     this.currentPath = "";
     this.repository = null;
     this.watchScopePath = null;
     this.comparePage.reset();
     this.logLayout.reset();
-    this.updateChrome();
   }
 
   prepareRoute(route: GitRoute) {
@@ -305,7 +198,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       });
       this.logLayout.prepareRoute(route);
     }
-    this.updateChrome();
   }
 
   sidePane() {
@@ -322,22 +214,16 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       return emptyActionHintScope();
     }
     const scopeId = this.scopeId();
-    const own = this.hints.scope({ scopeId, clipRoots: [this] });
-    const body = this.body.value;
-    const clipRoots = body ? [this, body] : [this];
-    return mergeActionHintScopes(
-      own,
-      this.controls.actionHintScope({ scopeId, clipRoots: [this] }),
-      this.mode === "compare"
-        ? this.comparePage.actionHintScope({
-            scopeId: `${scopeId}:compare`,
-            clipRoots,
-          })
-        : this.logLayout.actionHintScope({
-            scopeId: `${scopeId}:log`,
-            clipRoots,
-          }),
-    );
+    const clipRoots = [this];
+    return this.mode === "compare"
+      ? this.comparePage.actionHintScope({
+          scopeId: `${scopeId}:compare`,
+          clipRoots,
+        })
+      : this.logLayout.actionHintScope({
+          scopeId: `${scopeId}:log`,
+          clipRoots,
+        });
   }
 
   scrollSurfaceScope() {
@@ -345,8 +231,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       return emptyScrollSurfaceScope();
     }
     const scopeId = this.scopeId();
-    const body = this.body.value;
-    const clipRoots = body ? [this, body] : [this];
+    const clipRoots = [this];
     return this.mode === "compare"
       ? this.comparePage.scrollSurfaceScope({
           scopeId: `${scopeId}:compare`,
@@ -400,8 +285,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     }
     this.watchScopePath = path;
     this.unsubscribeWatchScope();
-    this.watchUnavailable = false;
-    this.setRefreshState("idle");
     if (path && this.active && this.isConnected) {
       this.subscribeWatchScope(path);
     }
@@ -413,8 +296,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     }
     this.watchUnsubscribe = subscribeToWatch(this.liveUpdates, path, {
       onReady: ({ recovered }) => {
-        this.watchUnavailable = false;
-        this.setRefreshState("idle");
         if (recovered) {
           void this.requestRefresh();
         }
@@ -425,28 +306,12 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
         }
       },
       onRecover: () => void this.requestRefresh(),
-      onError: () => {
-        this.watchUnavailable = true;
-        this.setRefreshState("unavailable");
-      },
     });
   }
 
   private unsubscribeWatchScope() {
     this.watchUnsubscribe?.();
     this.watchUnsubscribe = null;
-  }
-
-  private async fetchRemote() {
-    if (
-      !this.active ||
-      this.mode !== "log" ||
-      !this.logLayout.repository ||
-      this.logLayout.fetchState.status === "fetching"
-    ) {
-      return null;
-    }
-    return await this.logLayout.fetchRemote();
   }
 
   private requestRefresh() {
@@ -468,16 +333,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     } else if (this.mode === "log") {
       await this.logLayout.refresh();
     }
-  }
-
-  private setRefreshState(state: string) {
-    this.refreshState =
-      state === "refreshing"
-        ? "refreshing"
-        : this.watchUnavailable
-          ? "unavailable"
-          : "idle";
-    this.updateChrome();
   }
 
   private async openRoute(route: GitRoute, options: RouteOptions = {}) {
@@ -508,7 +363,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       if (!route.path) {
         this.comparePage.showList();
         this.comparePage.setSelectedPath("");
-        this.updateChrome();
         return compare;
       }
       const fullPath = this.resolveRoutePath(route.path, options);
@@ -532,7 +386,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       if (!this.isCurrentActivation(options.activationGeneration)) {
         return null;
       }
-      this.updateChrome();
       return log;
     }
     const commit = await this.logLayout.openCommit(route.sha, {
@@ -545,7 +398,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       return null;
     }
     if (!route.path) {
-      this.updateChrome();
       return commit;
     }
     const fullPath = this.resolveRoutePath(route.path, options);
@@ -570,11 +422,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     return options.resolvePath ? options.resolvePath(path) : path;
   }
 
-  private refreshGitReview(event: Event) {
-    event.stopPropagation();
-    void this.requestRefresh();
-  }
-
   private changeCompareRefs(event: CustomEvent<ChangeCompareRefsDetail>) {
     event.stopPropagation();
     const { baseRef, headRef } = event.detail;
@@ -584,12 +431,8 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     );
   }
 
-  private fetchFromControls(event: Event) {
+  private backToLog(event: Event) {
     event.stopPropagation();
-    void this.fetchRemote();
-  }
-
-  private backToLog() {
     if (this.mode === "log" && this.logLayout.view === "detail") {
       this.requestGitRoute({ kind: "log", page: this.logLayout.page });
     }
@@ -599,11 +442,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     if (this.comparePage.repository) {
       this.repository = this.comparePage.repository;
     }
-    this.updateChrome();
-  }
-
-  private followLog() {
-    this.updateChrome();
   }
 
   private openCompareDiff(event: CustomEvent<OpenCompareDiffDetail>) {
@@ -682,53 +520,18 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     );
   }
 
-  private setMode(mode: GitMode) {
+  private setMode(mode: GitMode | null) {
     if (this.mode === mode) {
       return;
     }
     if (mode === "compare") {
       this.logLayout.deactivate();
-    } else {
+    } else if (mode === "log") {
       this.comparePage.deactivate();
     }
     this.mode = mode;
-    this.dataset.gitMode = mode;
-  }
-
-  // Reads what the header shows from the open route's page and draws it
-  // before Detail reads the layout again.
-  private updateChrome() {
-    const mode = this.mode;
-    const compare = this.comparePage;
-    const log = this.logLayout;
-    const commit = mode === "log" && log.view === "detail";
-    const fileOpen =
-      (mode === "compare" && compare.detailView === "viewer") ||
-      (commit && log.detailView === "viewer");
-    const parts = mode === "log" && !commit ? log.logSubtitleParts() : null;
-    this.chrome = {
-      mode,
-      title: commit ? "Commit" : mode === "log" ? "Log" : "Compare",
-      count: parts?.count ?? "",
-      primaryMeta: commit
-        ? log.commitSubtitle()
-        : parts
-          ? parts.branch
-          : this.repository
-            ? `${this.repository.branch ?? "HEAD"}`
-            : "",
-      secondaryMeta: parts?.relationship ?? "",
-      backShown: commit && !fileOpen,
-      controls: {
-        mode,
-        action: mode === "log" && !commit ? "fetch" : "refresh",
-        fetchState: log.fetchState,
-        refs: mode === "compare" ? (compare.refsPayload?.refs ?? []) : [],
-        baseRef: mode === "compare" ? (compare.baseRef ?? "") : "",
-        headRef: mode === "compare" ? (compare.headRef ?? "") : "",
-        refreshState: this.refreshState,
-      },
-    };
+    this.dataset.gitMode = mode ?? "";
+    // Detail reads which mode is on screen right after a route opens.
     this.performUpdate();
   }
 
@@ -740,11 +543,6 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
 
   // The children are drawn the first time one is needed, which can be before
   // the layout is in the document.
-  private get controls() {
-    this.performUpdate();
-    return this.headerControls.value as CaffoldGitReviewControls;
-  }
-
   private get comparePage() {
     this.performUpdate();
     return this.compare.value as CaffoldGitComparePage;

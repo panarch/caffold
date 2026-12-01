@@ -10,7 +10,8 @@ Choose **Compare** or **Log** to inspect the repository.
 
 **Compare** shows the files that differ between any two refs, a **Base** and a
 **Head**, and the diff of each file. Neither ref has to be the Task's current
-branch. An image's change shows as **Visual**, as in
+branch. Choose them at the top of the file list, the Base first. An image's
+change shows as **Visual**, as in
 [Changes](changes.md#read-a-file); for an SVG, the top of the file switches
 between **Diff** and **Visual**.
 

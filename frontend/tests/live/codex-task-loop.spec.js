@@ -700,7 +700,7 @@ test("creates a real Codex task in Fast mode and restores the task setting", asy
   await expect(followUp.locator(".task-model-speed")).toHaveAttribute("title", "Fast");
 });
 
-test("creates and resumes a real Codex task through Caffold with Luna", async ({
+test("creates and resumes a real Codex task through Caffold with Luna", { tag: "@server-changes" }, async ({
   page,
 }) => {
   const cwd = liveCwd();
@@ -805,10 +805,9 @@ test("creates and resumes a real Codex task through Caffold with Luna", async ({
   await expect(activeTurn).toHaveCount(1, { timeout: 15_000 });
   await expect(activeTurn).toBeVisible({ timeout: 15_000 });
   await expect(activeTurn.locator(".task-turn-active-state")).not.toHaveText("");
-  const activeDuration = await activeTurn.locator(".task-turn-active-duration").textContent();
-  await expect
-    .poll(() => activeTurn.locator(".task-turn-active-duration").textContent())
-    .not.toBe(activeDuration);
+  const elapsedTime = activeTurn.getByText(/^Working for \d+[dhms](?: \d+[dhms])*$/);
+  const initialDuration = await elapsedTime.innerText({ timeout: 15_000 });
+  await expect.poll(() => elapsedTime.innerText({ timeout: 15_000 })).not.toBe(initialDuration);
 
   await followUpPrompt.fill(
     `Continue the current turn. After the running command finishes, reply with exactly ${steeredReply}. Do not modify files.`,
@@ -854,7 +853,7 @@ test("creates and resumes a real Codex task through Caffold with Luna", async ({
   await expect
     .poll(() =>
       finalResponse.evaluate((response) => {
-        const timeline = response.closest("caffold-task-conversation");
+        const timeline = response.closest("ol.task-conversation");
         const works = timeline?.querySelectorAll(".task-turn-work") ?? [];
         const work = works[works.length - 1];
         const position = work ? work.compareDocumentPosition(response) : 0;

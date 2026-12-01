@@ -157,7 +157,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     commandSurface(
       "timeline",
       tasksPage.locator(
-        ".task-command:has(> caffold-task-command[data-command-terminal])",
+        ".task-command:has(> caffold-task-command[data-command-status])",
       ),
       {
         action: ".task-command-summary-action",

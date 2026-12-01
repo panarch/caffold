@@ -216,22 +216,11 @@ test("color roles keep neutral chrome, interactions, and semantic feedback separ
     /--activity-fg:/,
     "Progress spinners must use neutral control color rather than a green activity role",
   );
-  for (const [path, spinner] of [
-    [
-      "pages/(task-workspace)/tasks/components/task-status-chip.css",
-      '\\[data-status="running"\\]',
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.css",
-      "task-active-turn-spinner",
-    ],
-  ]) {
-    assert.match(
-      readFrontend(path),
-      new RegExp(`${spinner}[\\s\\S]*color: var\\(--control-fg\\)`),
-      `${path} must keep progress spinners neutral`,
-    );
-  }
+  assert.match(
+    readFrontend("pages/(task-workspace)/tasks/components/task-status-chip.css"),
+    /\[data-status="running"\][\s\S]*color: var\(--control-fg\)/,
+    "Task status chips must keep progress spinners neutral",
+  );
   assert.doesNotMatch(
     root,
     /--accent(?:-strong|-soft|-border)?:/,
@@ -429,8 +418,7 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
   assert.deepEqual(declarations.sort(), [
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
     "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-refresh-icon",
-    "pages/(task-workspace)/tasks/(detail)/(git)/components/controls .git-review-refresh.is-refreshing > .git-review-refresh-icon",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn .task-active-turn-spinner",
+    "pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page .log-fetch-button.is-fetching > .log-fetch-icon",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions .task-detail-action-icon.is-busy",
     "pages/(task-workspace)/tasks/components/archived-task-list .task-archived-action-button.is-loading > .task-archived-action-icon",
     "pages/(task-workspace)/tasks/components/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
@@ -762,7 +750,7 @@ test("common chrome shares one icon slot and control geometry", () => {
       ".task-git-icon",
     ],
     ["components/file-viewer.css", ".viewer-info-icon"],
-    ["pages/(task-workspace)/tasks/(detail)/(git)/layout.css", ".task-domain-back-icon"],
+    ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.css", ".commit-tree-back-icon"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/layout.css", ".task-domain-back-icon"],
   ];
   for (const [path, selector] of owners) {
@@ -775,9 +763,9 @@ test("common chrome shares one icon slot and control geometry", () => {
 
 test("visible inline icons have explicit block geometry from their UI owner", () => {
   const owners = [
-    ["pages/(task-workspace)/tasks/(detail)/(git)/layout.css", ".task-domain-back-icon", "--interface-icon-size"],
+    ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.css", ".commit-tree-back-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/layout.css", ".task-domain-back-icon", "--interface-icon-size"],
-    ["pages/(task-workspace)/tasks/(detail)/(git)/components/controls.css", ".git-review-refresh-icon", "--interface-icon-size"],
+    ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.css", ".log-fetch-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.css", ".log-review-icon", "--interface-icon-small-size"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css", ".github-pull-files-icon", "--interface-icon-small-size"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/list/page.css", ".github-pull-icon", "--interface-icon-small-size"],
@@ -795,7 +783,6 @@ test("visible inline icons have explicit block geometry from their UI owner", ()
     ["pages/(task-workspace)/tasks/components/archived-task-list.css", ".task-archived-action-icon", "--interface-icon-size"],
     ["components/file-navigator/components/list.css", ".file-refresh-icon", "--interface-icon-size"],
     ["components/file-tree.css", ".entry-icon-svg", "--file-tree-icon-size"],
-    ["components/file-viewer.css", ".viewer-refresh-icon", "--interface-icon-size"],
     ["components/file-viewer.css", ".viewer-info-icon", "--interface-icon-size"],
     ["components/pagination/components/button.css", ".pagination-icon", "--interface-icon-small-size"],
   ];
@@ -962,7 +949,6 @@ test("compact icon controls declare shared styles at their own component boundar
     ["pages/(task-workspace)/layout", ".task-workspace-route-controls > .task-workspace-route-control"],
     ["components/pagination/components/button", ".pagination-button"],
     ["components/file-navigator/components/list", ".file-refresh-button"],
-    ["components/file-viewer", ".viewer-refresh-button"],
     ["components/file-viewer", ".viewer-close-button"],
     ["pages/(task-workspace)/notes/components/info", ".notes-info-button"],
     ["pages/(task-workspace)/notes/components/document", ".note-document-split"],
@@ -970,9 +956,9 @@ test("compact icon controls declare shared styles at their own component boundar
     ["pages/(task-workspace)/notes/components/navigator", ".notes-picker-back"],
     ["pages/(task-workspace)/notes/components/navigator", ".notes-picker-close"],
     ["pages/(task-workspace)/tasks/components/navigator", ".task-list-header-action"],
-    ["pages/(task-workspace)/tasks/(detail)/(git)/layout", ".task-domain-back"],
+    ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree", ".commit-tree-back"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/layout", ".task-domain-back"],
-    ["pages/(task-workspace)/tasks/(detail)/(git)/components/controls", ".git-review-refresh"],
+    ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page", ".log-fetch-button"],
     ["pages/(task-workspace)/tasks/(detail)/components/terminal-button", ".task-terminal-button"],
     ["pages/(task-workspace)/tasks/(detail)/components/git-menu", ".task-git-button"],
     ["pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info", ".task-detail-info-button"],

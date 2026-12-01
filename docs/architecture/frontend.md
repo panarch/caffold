@@ -451,7 +451,7 @@ opened window continues through normal bootstrap.
 All known routes are forwarded to `caffold-task-workspace`. Tasks resolves the
 active Task or Section subject; its common Detail owns shared child instances
 and context binding. Git and GitHub own repository reconciliation and
-domain-specific Back and Refresh behavior after activation.
+domain-specific Back behavior after activation.
 
 The Rust shell fallback serves only the known Tasks, Notes, and Settings
 frontend routes. Every other frontend path receives the general unknown-route
@@ -608,7 +608,8 @@ image-preview, and approval actions; Section Fork; Current Plan document openers
 and status Refresh; the terminal button and the terminal screen's input, bar,
 and state buttons; and direct Integrated Review, Git, GitHub, file-navigation,
 and file-viewer actions. Git
-declares Refresh, while GitHub detail declares Start Task and Pull Files.
+declares Log's Fetch and a commit's Back to log, while GitHub detail declares
+Start Task and Pull Files.
 Activation reuses each owner's existing native button click, form, or
 product-intent path.
 
@@ -647,13 +648,14 @@ non-current model radios, each model's API key textbox, and its Extra rules
 textbox; Name & Icon declares its Name textbox and its
 non-current icon radios; Claude declares its Config directory textbox;
 Keyboard declares its enabled On/Off switch;
-Git Compare declares its visible Base and Head selects; and the Branch Review
-Compare Tree declares its comparison-base select while the Review owner injects
-the action meaning. The Branch target remains available while its compared File
-Tree is loading, empty, or showing an error, provided the retained select and
-refs are still available. Its badge is anchored to the stable visible `vs
-<ref>` affordance, while the transparent native select keeps covering the full
-primary header. This keeps selected-value label updates on one frozen binding,
+and the Compare Tree declares its comparison-base select, and in Git Compare
+its head select too, while Review and Git Compare inject the action meaning. A
+ref target remains available while its compared File Tree is loading, empty,
+or showing an error, provided the retained select and refs are still
+available. Each badge is anchored to the stable visible ref, `vs <ref>` in
+Branch, while the transparent native select keeps covering its column of the
+heading: the whole heading in Branch, and Base's and Head's own columns in Git
+Compare. This keeps selected-value label updates on one frozen binding,
 while activation still uses the exact select. Radio and switch activation
 focuses and clicks the exact retained input after Hint cleanup. A select
 focuses and calls native `showPicker()` in the trusted key stack, with a
@@ -679,7 +681,6 @@ folder rows outside Git and its `..` row, and the New Task directory field for
 its folder rows.
 Work Details declares its root summary,
 Run Group declares its summary,
-active Command declares its summary while terminal Command keeps View output,
 Thinking declares its own summary, Git Log
 declares its commit-body toggle, and GitHub Markdown declares the `summary` of
 each `details` in the GitHub content it renders. Target identity stays stable
@@ -740,9 +741,8 @@ Integrated Review's `link.open` and `button.activate` actions.
 Custom children retain their own action knowledge. Work Details merges its own
 summary with its direct retained children. Run Group merges its summary
 with its command or tool call rows' scopes only while it is open, since a
-folded group's rows are not on screen. Command declares active disclosure
-or terminal View output from the same provider, Tool Call declares its View
-details, Assistant Message Copy declares
+folded group's rows are not on screen. Command declares its View output,
+Tool Call declares its View details, Assistant Message Copy declares
 its one button, Suggested Prompts declares one action per request that can be
 chosen, Message Attachments declares one Preview per picture it can
 open, and Code Block declares Wrap, Copy, and Preview. Thinking includes
@@ -956,7 +956,7 @@ their exact horizontal children without coordinator inspection. Pull detail
 merges each direct description, comment, and review Markdown child through that
 same public scope. Conversation merges its vertical transcript with direct
 retained Assistant Message,
-Thinking, active Command, expanded Work Details, tool-output, and approval
+Thinking, expanded Work Details, tool-output, and approval
 command scopes. Collapsed disclosures publish no inner surface.
 
 Seven registered product dialogs publish their exact parent surface:
@@ -1538,7 +1538,7 @@ Conversation owns the inline retry for a refresh failure while the selected
 Task is still readable. Each Thinking row owns its native summary, its Hint,
 and the Markdown beneath it. It reports the summary's position so the transcript
 can keep it in place when toggled. Approval owns its offered decisions, Command owns
-its active disclosure or terminal View output, Tool Call owns its View details,
+its View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
 disclosure, Message Attachments owns each picture's preview, and Code Block
@@ -1550,8 +1550,10 @@ or JSON result, labeled Plain text or JSON.
 Conversation mounts Command Output, Tool Call Details, Markdown preview, and
 Mermaid preview beside its transcript scroller. Each opens as a native modal
 over the whole app, including from the floating conversation. Conversation
-opens the selected command or tool call from its current events. An open Tool
-Call Details follows the same call as results arrive. For a `markdown`, `md`, or
+opens the selected command or tool call from its current events. An open
+Command Output or Tool Call Details follows the same command or call as it
+reports more, drawing into the blocks already open so the reader keeps their
+place; each opening starts at the top. For a `markdown`, `md`, or
 `mermaid` fence, the code block supplies its source and the Preview button to
 return focus to. The Markdown dialog uses the shared Markdown Preview to render
 that source. The dialogs stay mounted across updates to the same Task and
@@ -1772,6 +1774,8 @@ only once the card shows, so Task Detail places the conversation in a laid-out
 scrollport. WebKit drops the position of a scrollport that was hidden and
 reports the drop as a scroll when it shows again; told before the card showed,
 the conversation would keep that drop as the reader's place and open at its top.
+When returning to the full Conversation screen, the card applies its docked
+layout before Task Detail measures the reading position.
 Detail's snapshot folds it when the screen no longer shows a file or the subject
 changes, and Detail folds a phone's sheet when the route moves under it, as a
 file link in the conversation does. Between screens and files that show one, the
@@ -2063,8 +2067,8 @@ The shared file stack owns keyboard surfaces at the same boundaries. File List
 merges its Refresh button with the public file-tree selection and directory
 disclosure scope, File Navigator forwards caller semantics, and File Viewer
 publishes its current source, diff, Markdown, image, PDF, Word, PowerPoint,
-Excel, Hangul, or notice leaf plus its existing Back, Details, Source/Preview, and
-conditional Refresh actions, and the File details popover context with its
+Excel, Hangul, or notice leaf plus its existing Back, Details, and
+Source/Preview actions, and the File details popover context with its
 conditional Download.
 Integrated Review chooses the current navigator and viewer roles and merges
 those public scopes; it never queries a child's `.file-tree-scroll`,
@@ -2151,7 +2155,17 @@ not start that request, and Fetch does not alter the active watch lifetime.
 
 It does not own Working Tree status, current Task Branch comparison, or a Diff
 mode. Compare and Log leaves retain their own list, commit, file, diff, and
-source state.
+source state, and each list draws its own heading in the shape of Integrated
+Review's: Compare's names the range with its Base and Head selects, a commit's
+carries Back to log and the commit's hash and subject, and Log's carries the
+branch, its commit count, the Fetch relationship, and Fetch. A moved ref
+rereads the open mode, so neither Compare nor a commit offers a Refresh.
+Detail gives Integrated Review's and Git's slots one heading height,
+`--review-header-height`, a compact touch target with room above and below it
+only where a pointer aims. Git's file viewers draw the compact chrome
+Integrated Review's does, and every list and file heading ends its last
+control at the workspace's edge inset, as the Detail header does; Integrated
+Review alone widens that end to leave its axis room.
 
 ### GitHub
 
@@ -3086,26 +3100,27 @@ it; each owner places the box and draws its focus.
 `busy-spin.css` turns a busy element in place, one turn every 0.8 s, and stops
 it under reduced motion; the element's shape stays with its owner. Rings that
 appear only while their owner is busy name their own path: Task status
-chips, closed model and permission pickers, the conversation's working line,
-and the reconnect notice. Icons that stay while idle add the busy state class
-to the path: the Git and Settings refresh arrows, archived Task restore and
-delete, and the microphone. An owner may add its own animation properties; the
-Task list gives each running row's ring its own start delay so neighboring rows
-do not turn in step.
+chips, closed model and permission pickers, and the reconnect notice. Icons
+that stay while idle add the busy state class to the path: the Git and
+Settings refresh arrows, archived Task restore and delete, and the microphone.
+An owner may add its own animation properties; the Task list gives each
+running row's ring its own start delay so neighboring rows do not turn in step.
 
 Busy controls and waiting content use two presentations. A busy control or
 icon slot turns its ring or icon in place through `busy-spin.css`. A place
 where content is about to appear shows `caffold-loading-text` from
 `frontend/components/loading-text.ts`: a short muted phrase crossed by a moving
 highlight and announced as a status. It draws the text its owner gives it
-through a `<slot>`. It stays invisible for 180 ms and then
-fades in, so a load that finishes sooner never shows it; reduced motion keeps
-the delay and drops the highlight and the fade. Its one attribute,
-`immediate`, removes only the delay and the fade, for owners that already
-waited: File Tree loading rows, which their owners add after 180 ms so a quick
-load shifts nothing below them, and the File Viewer after it has kept the
-previous file for 180 ms. Button labels such as Sending or Refreshing change
-their text and use neither presentation.
+through a `<slot>`. The conversation's working line draws what the turn is
+doing with it, after the turn's duration, which changes every second and stays
+plain text. The phrase stays invisible for 180 ms and then fades in, so a load
+that finishes sooner never shows it; reduced motion keeps the delay and drops
+the highlight and the fade. Its one attribute, `immediate`, removes only the
+delay and the fade, for owners whose phrase has to show at once: File Tree
+loading rows, which their owners add after 180 ms so a quick load shifts
+nothing below them, the File Viewer after it has kept the previous file for
+180 ms, and the working line, which appears with the turn. Button labels such
+as Sending or Refreshing change their text and use neither presentation.
 
 The component has no appearance options. Its owner decides when to insert and
 remove it, its text, and its place: the first row's position in list and tree
@@ -3197,9 +3212,10 @@ its hover fill. The select stays in the owner's root, so its options, value,
 `<label for>`, Action Hint, and change handling stay with the owner, and the
 owner's rules on it, such as Fonts' Settings text size, override the
 component's. GitHub Task Start's Base branch, the conversation fork's Agent, and
-the Fonts choices are fields; Git Compare's Base and Head are text. The Branch
-Compare Tree's comparison base keeps its own transparent select over the whole
-heading, drawn with the same chevron.
+the Fonts choices are fields. The Compare Tree draws its refs as text with the
+same chevron over transparent selects of its own: Branch's comparison base
+over the whole heading, and Git Compare's Base and Head each over its own
+column.
 
 `caffold-pane-resizer` is the shared split separator and the only owner of the
 start pane width and of the person's choice to collapse the start pane. It

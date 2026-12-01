@@ -1,10 +1,9 @@
 import { html, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { scopedStyle } from "#app/scoped-style.js";
+import "#components/loading-text.js";
 import { activeTurnDuration } from "../active-turn.js";
 
-import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./active-turn.css.js";
 
 // The turn in progress: how long it has run and what it is doing. Its clock
@@ -20,10 +19,7 @@ export class CaffoldTaskActiveTurn extends CaffoldElement {
   @state()
   private accessor nowMs: number = Date.now();
 
-  static override styles = [
-    scopedStyle(busySpin, ".task-active-turn-spinner"),
-    styles,
-  ];
+  static override styles = styles;
 
   private clockTimer: number | null = null;
 
@@ -47,16 +43,15 @@ export class CaffoldTaskActiveTurn extends CaffoldElement {
 
   override render() {
     return html`
-      <span class="task-active-turn-spinner" aria-hidden="true"></span>
       <span class="task-turn-active-duration">${activeTurnDuration(
         this.startedMs,
         this.nowMs,
       )}</span>
-      <span
+      <caffold-loading-text
         class="task-turn-active-state"
-        aria-live="polite"
+        immediate
         title=${this.state}
-      >${this.state}</span>
+      >${this.state}</caffold-loading-text>
     `;
   }
 

@@ -33,11 +33,20 @@ import { diffViewerPresentation } from "./file-viewer-presentation.js";
 import "./git-compare-tree.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
-import type { CaffoldGitCompareTree } from "./git-compare-tree.js";
+import type {
+  CaffoldGitCompareTree,
+  SelectCompareBaseDetail,
+  SelectCompareHeadDetail,
+} from "./git-compare-tree.js";
 import "./split-view.js";
 import type { CaffoldSplitView } from "./split-view.js";
 
 import styles from "./git-compare-browser.css.js";
+
+export interface ChangeCompareRefsDetail {
+  baseRef: string;
+  headRef: string;
+}
 
 export interface GitCompareStateChangeDetail {
   detailView: DetailView;
@@ -95,12 +104,15 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
         <caffold-git-compare-tree
           ${drawn(this.tree)}
           slot="list"
+          range
           @caffold:open-compare-diff=${() => this.split.closeDrawer()}
+          @caffold:select-compare-base=${this.chooseBase}
+          @caffold:select-compare-head=${this.chooseHead}
         ></caffold-git-compare-tree>
         <caffold-review-file-viewer
           ${drawn(this.fileViewer)}
           slot="detail"
-          refresh-action="refresh-git-review"
+          compact-chrome
           @caffold:file-viewer-change-intent=${this.chooseChange}
           @caffold:file-viewer-open-adjacent=${this.openAdjacent}
         ></caffold-review-file-viewer>
@@ -110,6 +122,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
 
   override firstUpdated() {
     this.viewer.setCloseLabel("Back to compare");
+    this.viewer.setCloseMode("back");
     this.setView(this.detailView);
   }
 
@@ -334,7 +347,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
 
   // `actions` names what each kind of control does: `file`, `disclosure`,
   // and `select` in the compared files, `separator` on the resizer, and
-  // `parent`, `details`, `refresh`, and `link` in the viewer.
+  // `parent`, `details`, and `link` in the viewer.
   actionHintScope(pull: ActionHintPull = {}) {
     const split = this.split;
     const clipRoots = [this, ...(pull.clipRoots ?? [])];
@@ -437,7 +450,10 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     }
 
     const requestId = ++this.refsRequestId;
-    this.compareTree.setLoading(this.repository);
+    this.compareTree.setLoading(this.repository, {
+      baseRef: this.baseRef,
+      headRef: this.headRef,
+    });
     this.emitStateChange();
 
     try {
@@ -487,7 +503,10 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     const requestId = ++this.compareRequestId;
     this.baseRef = baseRef ?? null;
     this.headRef = headRef ?? null;
-    this.compareTree.setLoading(this.repository);
+    this.compareTree.setLoading(this.repository, {
+      baseRef: this.baseRef,
+      headRef: this.headRef,
+    });
     this.emitStateChange();
 
     const promise = (async () => {
@@ -616,6 +635,27 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     return diff;
   }
 
+  private chooseBase(event: CustomEvent<SelectCompareBaseDetail>) {
+    event.stopPropagation();
+    this.changeRefs(event.detail.baseRef, this.headRef ?? "");
+  }
+
+  private chooseHead(event: CustomEvent<SelectCompareHeadDetail>) {
+    event.stopPropagation();
+    this.changeRefs(this.baseRef ?? "", event.detail.headRef);
+  }
+
+  // The route owns the compared refs, so a choice asks for the route.
+  private changeRefs(baseRef: string, headRef: string) {
+    this.dispatchEvent(
+      new CustomEvent<ChangeCompareRefsDetail>("caffold:change-compare-refs", {
+        bubbles: true,
+        composed: true,
+        detail: { baseRef, headRef },
+      }),
+    );
+  }
+
   private chooseChange(event: CustomEvent<FileViewerChangeIntentDetail>) {
     const representation = event.detail?.representation;
     if (
@@ -711,6 +751,9 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
   }
 
   private emitStateChange() {
+    const refs = this.refsPayload?.refs ?? [];
+    this.compareTree.setBaseSelection({ refs, value: this.baseRef });
+    this.compareTree.setHeadSelection({ refs, value: this.headRef });
     this.split.setListName("Changes", this.compare?.files?.length ?? null);
     this.patchAdjacentFiles();
     this.dispatchEvent(
@@ -757,6 +800,7 @@ declare global {
   }
 
   interface HTMLElementEventMap {
+    "caffold:change-compare-refs": CustomEvent<ChangeCompareRefsDetail>;
     "caffold:git-compare-state-change": CustomEvent<GitCompareStateChangeDetail>;
   }
 }
