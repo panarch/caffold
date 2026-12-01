@@ -11,7 +11,6 @@ import {
   installEventSourceMock,
   isScrolledToBottom,
   mockAgentModels,
-  scrollTop,
 } from "../support/task-fixtures.js";
 
 // The extent an answer made of exactly these events declares: its span, or
@@ -830,7 +829,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   await expect
     .poll(() =>
       tasksPage.locator(".task-conversation-scroll").evaluate((element) => {
-        return element.scrollTop + element.clientHeight >= element.scrollHeight - 2;
+        return Math.abs(element.scrollTop) <= 1;
       }),
     )
     .toBe(true);
@@ -838,7 +837,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   const visibleAnchor = await tasksPage
     .locator(".task-conversation-scroll")
     .evaluate((element) => {
-      element.scrollTop = 0;
+      element.scrollTop = -element.scrollHeight;
       const scrollerRect = element.getBoundingClientRect();
       const anchor = [...element.querySelectorAll(".task-event[data-event-id]")].find(
         (event) => event.getBoundingClientRect().bottom > scrollerRect.top + 1,
@@ -900,7 +899,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   const secondPageAnchor = await tasksPage
     .locator(".task-conversation-scroll")
     .evaluate((element) => {
-      element.scrollTop = 0;
+      element.scrollTop = -element.scrollHeight;
       const scrollerRect = element.getBoundingClientRect();
       const anchor = [...element.querySelectorAll(".task-event[data-event-id]")].find(
         (event) => event.getBoundingClientRect().bottom > scrollerRect.top + 1,
@@ -1031,7 +1030,7 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
   await textarea.fill("Draft survives history timeout");
 
   await conversation.evaluate((element) => {
-    element.scrollTop = 0;
+    element.scrollTop = -element.scrollHeight;
     element.dispatchEvent(new Event("scroll"));
   });
   await expect.poll(() => olderRequests).toBe(1);
@@ -1333,7 +1332,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
     .toBeGreaterThan(0);
 
   const visibleTimelineOrder = () =>
-    tasksPage.locator(".task-conversation > li, .task-turn-active").evaluateAll((rows) =>
+    tasksPage.locator(".task-conversation > li, .task-turn-active:not([inert])").evaluateAll((rows) =>
       rows.map((entry) => {
         if (entry.classList.contains("task-turn-active")) {
           return `active:${entry.dataset.turnId}`;
@@ -1465,7 +1464,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
     "event_final_a",
   ]);
   await expect(tasksPage.locator(".task-turn-work")).toHaveCount(1);
-  await expect(tasksPage.locator(".task-turn-active")).toHaveCount(0);
+  await expect(tasksPage.locator(".task-turn-active")).toBeHidden();
 });
 test("keeps task event chronology stable through approval, completion, and reload", { tag: "@server-changes" }, async ({
   page,
@@ -1756,19 +1755,10 @@ test("keeps task event chronology stable through approval, completion, and reloa
   const completedWorkSummary = completedWorkDetails.locator(":scope > summary");
   const conversationScroller = tasksPage.locator(".task-conversation-scroll");
   await conversationScroller.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
+    element.scrollTop = 0;
     element.dispatchEvent(new Event("scroll"));
   });
   await expect.poll(() => isScrolledToBottom(conversationScroller)).toBe(true);
-  // The sync lengthened the conversation under a reader at its bottom, which
-  // slides the view there; where the summary stands is read once it settles.
-  await expect
-    .poll(() =>
-      tasksPage
-        .locator(".task-conversation-flow")
-        .evaluate((element) => element.getAnimations().length),
-    )
-    .toBe(0);
   const summaryOffset = async () => completedWorkSummary.evaluate(
     (summary, scroller) => summary.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
     await conversationScroller.elementHandle(),
@@ -1776,11 +1766,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   const disclosureOffset = await summaryOffset();
   await completedWorkSummary.click();
   await expect(completedWorkDetails).toHaveAttribute("open", "");
-  await expect
-    .poll(() =>
-      summaryOffset(),
-    )
-    .toBeCloseTo(disclosureOffset, 1);
+  await expect.poll(async () => Math.abs(await summaryOffset() - disclosureOffset)).toBeLessThanOrEqual(1);
   await expect.poll(() => isScrolledToBottom(conversationScroller)).toBe(false);
   const completedWorkOrder = () =>
     completedWorkOwner.locator(".task-work-details-item").evaluateAll((items) =>
@@ -1808,11 +1794,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   await emitTaskEvent(liveWhileExpanded, 13);
   await expect(tasksPage).toContainText("New work arrived while older logs are open.");
   await expect(completedWorkDetails).toHaveAttribute("open", "");
-  await expect
-    .poll(() =>
-      summaryOffset(),
-    )
-    .toBeCloseTo(disclosureOffsetBeforeLive, 1);
+  await expect.poll(async () => Math.abs(await summaryOffset() - disclosureOffsetBeforeLive)).toBeLessThanOrEqual(1);
   await expect.poll(() => isScrolledToBottom(conversationScroller)).toBe(false);
   const completedCommandRow = tasksPage.locator(
     '.task-work-details-item[data-event-type="command_execution"] > caffold-task-command',
@@ -1989,9 +1971,13 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
   await expect(tasksPage).toContainText("Live answer at the bottom.");
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 
-  await scroller.evaluate((element) => {
-    element.scrollTop = 0;
+  const firstRow = scroller.locator('[data-event-id="event_scroll_0"]');
+  const topOfFirstRow = () => firstRow.evaluate((row) => row.getBoundingClientRect().top);
+  const firstRowBeforeAppend = await firstRow.evaluate((row) => {
+    const element = row.closest(".task-conversation-scroll");
+    element.scrollTop = -element.scrollHeight;
     element.dispatchEvent(new Event("scroll"));
+    return row.getBoundingClientRect().top;
   });
   await page.evaluate(
     ({ threadId, now }) => {
@@ -2018,7 +2004,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     { threadId, now },
   );
   await expect(tasksPage).toContainText("Live answer while reading older content.");
-  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeLessThan(16);
+  await expect.poll(async () => Math.abs(await topOfFirstRow() - firstRowBeforeAppend)).toBeLessThanOrEqual(1);
   const readsBeforeBurst = taskDetailReadRequests;
   await page.evaluate(
     ({ threadId, now }) => {

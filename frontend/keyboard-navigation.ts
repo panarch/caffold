@@ -47,7 +47,7 @@ import {
   SCROLL_COMMAND,
   sameActiveScrollBinding,
   sameScrollSelectionSnapshot,
-  scrollCommandPosition,
+  scrollCommandDelta,
   visibleScrollSurfaceRect,
 } from "./keyboard-navigation/model.js";
 import {
@@ -597,14 +597,10 @@ export class KeyboardNavigationController {
       return;
     }
     const { scrollport } = session;
-    const next = scrollCommandPosition({
+    const next = scrollCommandDelta({
       command: key,
       availableAxes: session.availableAxes,
-      scrollTop: scrollport.scrollTop,
-      scrollHeight: scrollport.scrollHeight,
       clientHeight: scrollport.clientHeight,
-      scrollLeft: scrollport.scrollLeft,
-      scrollWidth: scrollport.scrollWidth,
       clientWidth: scrollport.clientWidth,
     });
     if (
@@ -616,9 +612,9 @@ export class KeyboardNavigationController {
     event.preventDefault();
     event.stopPropagation();
     if (next.axis === "vertical") {
-      scrollport.scrollTop = next.position;
+      scrollport.scrollTop += next.delta;
     } else {
-      scrollport.scrollLeft = next.position;
+      scrollport.scrollLeft += next.delta;
     }
   }
 

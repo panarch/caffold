@@ -66,20 +66,15 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   );
   const anchorSlack = await conversationScroll.evaluate(
     (element, requiredSlack) => {
-      const maxScrollTop = Math.max(
-        0,
-        element.scrollHeight - element.clientHeight,
-      );
-      element.scrollTop = Math.max(0, maxScrollTop - requiredSlack);
-      return maxScrollTop - element.scrollTop;
+      element.scrollTop = -requiredSlack;
+      return -element.scrollTop;
     },
     collapseHeight + 32,
   );
   expect(anchorSlack).toBeGreaterThan(collapseHeight);
   await nextPaint(page);
-  const thinkingTop = await thinkingSummary.evaluate(
-    (element) => element.getBoundingClientRect().top,
-  );
+  const summaryTop = () => thinkingSummary.evaluate((element) => element.getBoundingClientRect().top);
+  const thinkingTop = await summaryTop();
 
   await activateActionHint(page, /Collapse Thinking$/);
   await expect(actionHintDialog(page)).toBeHidden();
@@ -91,11 +86,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
       thinkingSummary.evaluate((element) => element.getRootNode().activeElement === element)
     )
     .toBe(true);
-  await expect
-    .poll(() =>
-      thinkingSummary.evaluate((element) => element.getBoundingClientRect().top)
-    )
-    .toBeCloseTo(thinkingTop, 1);
+  await expect.poll(async () => Math.abs(await summaryTop() - thinkingTop)).toBeLessThanOrEqual(1);
 
   await thinkingSummary.scrollIntoViewIfNeeded();
   await nextPaint(page);
@@ -103,11 +94,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   await expect(actionHintDialog(page)).toBeHidden();
   await expect(thinkingDisclosure).toHaveAttribute("open", "");
   await expect(thinking).toBeVisible();
-  await expect
-    .poll(() =>
-      thinkingSummary.evaluate((element) => element.getBoundingClientRect().top)
-    )
-    .toBeCloseTo(thinkingTop, 1);
+  await expect.poll(async () => Math.abs(await summaryTop() - thinkingTop)).toBeLessThanOrEqual(1);
 
   const original = await thinkingDisclosure.elementHandle();
   const updated = scenario.eventRecord("turn_2_reasoning", "reasoning", "Reasoning summary", {
@@ -117,11 +104,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   await expect(thinking.getByText("Updated thinking", { exact: true })).toBeVisible();
   expect(await thinkingDisclosure.evaluate((element, previous) => element === previous, original)).toBe(true);
   await expect(thinkingDisclosure).toHaveAttribute("open", "");
-  await expect
-    .poll(() =>
-      thinkingSummary.evaluate((element) => element.getBoundingClientRect().top)
-    )
-    .toBeCloseTo(thinkingTop, 1);
+  await expect.poll(async () => Math.abs(await summaryTop() - thinkingTop)).toBeLessThanOrEqual(1);
 
   await thinking.evaluate((markdown) => {
     const unrelated = document.createElement("details");

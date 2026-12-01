@@ -28,9 +28,11 @@
   color: var(--muted);
 }
 
-/* The rows inside read the column's width through this container, so a
-   row in a group changes with the rows around it. */
+/* The bottom is the native scroll origin. Keep the content in reading order
+   and let the conversation restore the visible row when reading back. */
 .task-conversation-scroll {
+  display: flex;
+  flex-direction: column-reverse;
   min-height: 0;
   overflow: auto;
   overflow-anchor: none;
@@ -43,15 +45,17 @@
   container: task-conversation / inline-size;
 }
 
-/* Content reaching the bottom edge fades into the surface instead of being
-   cut. Sticky offsets start inside the scroller's padding, and the negative
-   margin keeps the fade out of the scroll height. */
-.task-conversation-scroll::after {
-  display: block;
-  position: sticky;
-  bottom: calc(0px - var(--task-conversation-block-end-padding));
+/* A reader looking back can use the browser's visible anchor during a row's
+   expansion. At the end that anchor would compete with the bottom origin. */
+.task-conversation-scroll[data-reading-history] {
+  overflow-anchor: auto;
+}
+
+/* The fade sits on the viewport edge, outside the scrollable content. */
+:host::after {
+  position: absolute;
+  inset: auto 0 0;
   height: 1.5rem;
-  margin-bottom: -1.5rem;
   background: linear-gradient(to bottom, transparent, var(--surface));
   content: "";
   pointer-events: none;
@@ -59,18 +63,14 @@
 
 .task-conversation-column {
   --task-conversation-entry-gap: 1.375rem;
+  flex: none;
   width: min(100%, 980px);
   min-width: 0;
-  margin: 0 auto;
+  margin-inline: auto;
+  margin-block-end: auto;
 }
 
-/* Sliding entries stop above the current turn's status. Both use the same
-   scrollport, so the status scrolls away when the reader looks back. */
-.task-conversation-column[data-sliding] > .task-conversation-history {
-  overflow-y: clip;
-}
-
-.task-conversation-flow {
+.task-conversation-history {
   display: grid;
   gap: 1.25rem;
   min-width: 0;
@@ -249,14 +249,37 @@
   margin-block-start: var(--task-conversation-entry-gap);
 }
 
-:host(
-    :is(
-      [data-transport-state="reconnecting"],
-      [data-transport-state="unavailable"]
-    )
-  )
-  .task-turn-active {
-  display: none;
+.task-turn-active[inert] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-event[data-arriving-row] {
+    animation: conversation-row-fade 180ms ease-out;
+  }
+
+  .task-event[data-arriving-row]:has(> :only-child) {
+    display: grid;
+    overflow: clip;
+    animation-name: conversation-row-open;
+  }
+
+  @keyframes conversation-row-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes conversation-row-open {
+    from {
+      grid-template-rows: minmax(0, 0fr);
+      opacity: 0;
+    }
+    to {
+      grid-template-rows: minmax(0, 1fr);
+      opacity: 1;
+    }
+  }
 }
 
 .task-tool-card[data-tool-tone="danger"] {
@@ -270,6 +293,7 @@
 }
 
 :host {
+  position: relative;
   display: block;
   min-height: 0;
   height: 100%;

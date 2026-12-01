@@ -249,20 +249,17 @@ function composerReady(form) {
 function scrollPosition(scroller) {
   return scroller.evaluate((element) => ({
     overflow: element.scrollHeight > element.clientHeight,
-    atBottom:
-      element.scrollHeight - element.clientHeight - element.scrollTop <= 2,
+    atBottom: Math.abs(element.scrollTop) <= 1,
   }));
 }
 
 function scrollRangeBeyondContent(scroller) {
   return scroller.evaluate((element) => {
     const column = element.querySelector(".task-conversation-column");
-    const contentEnd =
-      column.getBoundingClientRect().bottom -
-      element.getBoundingClientRect().top +
-      element.scrollTop;
+    const beyondContent = element.getBoundingClientRect().bottom -
+      column.getBoundingClientRect().bottom - element.scrollTop;
     return {
-      beyondContent: element.scrollHeight - contentEnd,
+      beyondContent,
       paddingBottom: Number.parseFloat(getComputedStyle(element).paddingBottom),
     };
   });
@@ -290,7 +287,7 @@ async function bottomEdgeContrast(page, screenshot) {
     };
 
     const bottom = Math.floor(scroller.getBoundingClientRect().bottom) - 1;
-    const fadeHeight = Number.parseFloat(getComputedStyle(scroller, "::after").height);
+    const fadeHeight = Number.parseFloat(getComputedStyle(scroller.getRootNode().host, "::after").height);
     // The table's middle divider sits away from the panel's sides, where the
     // panel's shadow is even.
     const divider = Math.round(dividerCell.getBoundingClientRect().left);
@@ -326,11 +323,7 @@ async function composerLayout(form) {
     const lastEvent = events.at(-1);
     const textareaStyle = getComputedStyle(textarea);
     return {
-      atBottom:
-        conversation.scrollHeight -
-          conversation.clientHeight -
-          conversation.scrollTop <=
-        2,
+      atBottom: Math.abs(conversation.scrollTop) <= 1,
       conversationBottom: conversation.getBoundingClientRect().bottom,
       lastEventBottom: lastEvent.getBoundingClientRect().bottom,
       panelTop: panel.getBoundingClientRect().top,
@@ -360,10 +353,7 @@ async function rapidComposerLayoutTransitions(prompt) {
       return {
         lines,
         atBottom:
-          conversation.scrollHeight -
-            conversation.clientHeight -
-            conversation.scrollTop <=
-          2,
+          Math.abs(conversation.scrollTop) <= 1,
         conversationBottom: conversation.getBoundingClientRect().bottom,
         lastEventBottom: lastEvent.getBoundingClientRect().bottom,
       };
@@ -373,9 +363,7 @@ async function rapidComposerLayoutTransitions(prompt) {
 
 function captureUserScrollAnchor(scroller) {
   return scroller.evaluate((element) => {
-    element.scrollTop = Math.floor(
-      (element.scrollHeight - element.clientHeight) / 2,
-    );
+    element.scrollTop = -(element.scrollHeight - element.clientHeight) / 2;
     element.dispatchEvent(new Event("scroll"));
     const scrollerRect = element.getBoundingClientRect();
     const anchor = [...element.querySelectorAll(".task-event[data-event-id]")].find(

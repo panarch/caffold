@@ -141,7 +141,7 @@ test("starts a completed task follow-up clock only from canonical turn metadata"
   await promptRequested;
 
   const activeTurn = tasksPage.locator(".task-turn-active");
-  await expect(activeTurn).toHaveCount(0);
+  await expect(activeTurn).toBeHidden();
 
   releasePromptResponse();
   await expect(form).toHaveAttribute("aria-busy", "false");
@@ -330,7 +330,7 @@ test("submits completed task follow-ups and reloads canonical messages", { tag: 
 
   const conversation = tasksPage.locator(".task-conversation-scroll");
   await conversation.evaluate((element) => {
-    element.scrollTop = Math.max(0, element.scrollHeight - element.clientHeight - 40);
+    element.scrollTop = -40;
     element.dispatchEvent(new Event("scroll"));
   });
   const scrollBeforeSync = await conversation.evaluate((element) => element.scrollTop);
@@ -933,10 +933,10 @@ test("unlocks canonical follow-ups after switching tasks with a pending response
   await expect(form).toHaveAttribute("aria-busy", "false");
   const conversation = tasksPage.locator(".task-conversation-scroll");
   await conversation.evaluate((element) => {
-    element.scrollTop = Math.min(180, element.scrollHeight - element.clientHeight);
+    element.scrollTop = -180;
   });
   const savedScrollTop = await conversation.evaluate((element) => element.scrollTop);
-  expect(savedScrollTop).toBeGreaterThan(0);
+  expect(savedScrollTop).toBeLessThan(0);
 
   await taskNavigator.locator(`.task-row[data-thread-id="${taskA.threadId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskA.threadId));

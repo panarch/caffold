@@ -72,10 +72,10 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
   await page.evaluate(() => document.fonts.ready);
   const scroller = page.locator(".task-conversation-scroll");
   await scroller.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
+    element.scrollTop = 0;
     element.dispatchEvent(new Event("scroll"));
   });
-  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
   const running = await readingPlace(command, scroller);
   await command.evaluate((element) => {
     window.__commandRow = element;

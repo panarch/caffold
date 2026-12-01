@@ -1,6 +1,6 @@
 :host {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template: minmax(1lh, auto) / max-content minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
   width: 100%;
@@ -25,6 +25,6 @@
 /* In a narrow conversation column the state takes its own line. */
 @container task-conversation (max-width: 600px) {
   :host {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template: repeat(2, minmax(1lh, auto)) / minmax(0, 1fr);
   }
 }

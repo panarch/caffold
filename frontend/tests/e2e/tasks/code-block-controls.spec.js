@@ -158,14 +158,14 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
 
   const scroller = tasksPage.locator(".task-conversation-scroll");
   await scroller.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
+    element.scrollTop = 0;
   });
   const lastBlock = blocks.last();
   await lastBlock.getByRole("button", { name: "Wrap code lines" }).click();
   await expect
     .poll(() =>
       scroller.evaluate(
-        (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+        (element) => Math.abs(element.scrollTop),
       )
     )
     .toBeLessThanOrEqual(2);

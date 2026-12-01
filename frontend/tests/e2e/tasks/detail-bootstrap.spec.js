@@ -10,7 +10,6 @@ import {
   installEventSourceMock,
   isScrolledToBottom,
   mockAgentModels,
-  recordSlides,
 } from "../support/task-fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -230,7 +229,7 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
     });
 
   await tasksPage.locator(".task-conversation-scroll").evaluate((scroller) => {
-    scroller.scrollTop = 0;
+    scroller.scrollTop = -scroller.scrollHeight;
     scroller.dispatchEvent(new Event("scroll"));
   });
   await expect(tasksPage).toContainText("Older history loaded through REST.");
@@ -811,7 +810,6 @@ test("keeps a conversation on screen through its first message and takes the pag
 test("a Task whose page follows its first message opens at the newest entry", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const slides = await recordSlides(page);
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
   const threadId = "thread_page_after_first_message";
@@ -841,9 +839,9 @@ test("a Task whose page follows its first message opens at the newest entry", { 
   expect(await scroller.evaluate((element) =>
     element.scrollHeight > element.clientHeight)).toBe(true);
   // The page still opens the Task, so it stands at its end without sliding.
-  expect(await slides()).toEqual([]);
+  await expect(scroller.locator("[data-arriving-row]")).toHaveCount(0);
 
-  // The Task has opened: a message that follows slides in as it is followed.
+  // Live delivery follows the newly appended message.
   await page.evaluate(({ id, event }) => {
     window.__caffoldTaskSse.source(id).emit("task-event", {
       threadId: id,
@@ -853,14 +851,13 @@ test("a Task whose page follows its first message opens at the newest entry", { 
     });
   }, { id: threadId, event: assistantEvent(threadId, "Entry 41 arrives live.", 41) });
   await expect(tasksPage).toContainText("Entry 41 arrives live.");
-  expect((await slides()).length).toBeGreaterThan(0);
+  await expect(scroller.locator(".task-event").last()).toBeInViewport();
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 });
 
 test("a Task opened again at its end shows it there without sliding", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const slides = await recordSlides(page);
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
   const now = 1_767_400_700_000;
@@ -894,7 +891,6 @@ test("a Task opened again at its end shows it there without sliding", { tag: "@s
     taskDetail(other, "The conversation in between.", 2),
   );
   await expect(tasksPage).toContainText("The conversation in between.");
-  await slides();
 
   // The conversation comes back at the end it was left at, placed there at
   // once rather than slid in from where an empty conversation stood.
@@ -908,13 +904,12 @@ test("a Task opened again at its end shows it there without sliding", { tag: "@s
   );
   await expect(tasksPage).toContainText("Entry 40.");
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
-  expect(await slides()).toEqual([]);
+  await expect(scroller.locator("[data-arriving-row]")).toHaveCount(0);
 });
 
-test("a live answer that renames every entry slides only by what it adds", { tag: "@server-changes" }, async ({
+test("replacing all entry identities opens the new page at its end", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const slides = await recordSlides(page);
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
   const threadId = "thread_renamed_entries";
@@ -941,20 +936,13 @@ test("a live answer that renames every entry slides only by what it adds", { tag
     tasksPage.locator('caffold-task-markdown[data-render-state="loading"]'),
   ).toHaveCount(0);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
-  await slides();
-  const heightBefore = await scroller.evaluate((element) => element.scrollHeight);
 
-  // The agent's record comes back under new names with one entry more. Every
-  // entry is drawn anew, yet the view slides only by the one it adds.
   await emitDetailSync(page, threadId, "app-server-notification", {
     ...taskDetail(task, "", 22),
     events: entries("second", 21),
   });
   await expect(tasksPage).toContainText("Entry 21.");
-  const heightAfter = await scroller.evaluate((element) => element.scrollHeight);
-  const started = await slides();
-  expect(started).toHaveLength(1);
-  const distance = Number.parseFloat(started[0].from.match(/translateY\(([-\d.]+)px\)/)[1]);
-  expect(Math.abs(distance - (heightAfter - heightBefore))).toBeLessThan(1);
+  await expect(scroller.locator("[data-arriving-row]")).toHaveCount(0);
+  await expect(scroller.locator(".task-event").last()).toBeInViewport();
   expect(await isScrolledToBottom(scroller)).toBe(true);
 });

@@ -7,7 +7,6 @@ import {
   emitTaskDetailBootstrap,
   installEventSourceMock,
   mockAgentModels,
-  recordSlides,
 } from "../support/task-fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -139,11 +138,10 @@ test("fits the state phrase to its words and ends a long one in an ellipsis", { 
   expect(await fit()).toMatchObject({ clipped: true, insideRow: true });
 });
 
-test("keeps the working status in place while a new command slides in", { tag: ["@desktop", "@phone", "@webkit"] }, async ({
+test("keeps the working status in place as the new command row opens", { tag: ["@all-viewports", "@webkit"] }, async ({
   page,
 }, testInfo) => {
-  await recordSlides(page);
-  const threadId = "thread_working_status_during_slide";
+  const threadId = "thread_working_status_during_command";
   const turnId = "turn_running_commands";
   const startedAtMs = Date.now() - 61_000;
   const task = activeTask({
@@ -182,17 +180,13 @@ test("keeps the working status in place while a new command slides in", { tag: [
   await expect(state).toHaveText("Running command");
   await page.evaluate(() => document.fonts.ready);
   const scroller = page.locator(".task-conversation-scroll");
-  await scroller.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-    element.dispatchEvent(new Event("scroll"));
-  });
-  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await expect(status).toBeInViewport({ ratio: 1 });
   const before = await status.boundingBox();
-
-  // The first frame puts the incoming card farthest below its final position.
-  await page.evaluate(() => {
-    window.__holdSlides = true;
+  await scroller.evaluate((element) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(".task-event[data-arriving-row] { animation-play-state: paused; }");
+    element.getRootNode().adoptedStyleSheets.push(sheet);
   });
   const next = turnEvent({
     id: "next",
@@ -203,10 +197,17 @@ test("keeps the working status in place while a new command slides in", { tag: [
     payload: { itemId: "next", status: "inProgress", command: "pwd" },
   });
   await emitTaskEvent(page, threadId, next, 2);
-  await expect.poll(() => page.evaluate(() =>
-    window.__slides.some(({ animation }) => animation.playState === "paused"),
-  )).toBe(true);
-
+  const row = scroller.locator('[data-event-id="next"]');
+  const sizes = await row.evaluate((node) => {
+    const animation = node.getAnimations().find((effect) => effect.animationName === "conversation-row-open");
+    const start = node.getBoundingClientRect().height;
+    animation.currentTime = 90;
+    const middle = node.getBoundingClientRect().height;
+    animation.finish();
+    return { start, middle, end: node.getBoundingClientRect().height };
+  });
+  expect(sizes.middle).toBeGreaterThan(sizes.start);
+  expect(sizes.end).toBeGreaterThan(sizes.middle);
   await expect(status).toBeInViewport({ ratio: 1 });
   expect(Math.abs((await status.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
   expect(await state.evaluate((label) => {
@@ -215,7 +216,56 @@ test("keeps the working status in place while a new command slides in", { tag: [
     const { x, y, width, height } = text.getBoundingClientRect();
     return label.getRootNode().elementFromPoint(x + width / 2, y + height / 2) === label;
   })).toBe(true);
-  await captureReviewScreenshot(page, testInfo, "active-turn-during-command-slide", { animations: "allow" });
+  await captureReviewScreenshot(page, testInfo, "active-turn-during-command-arrival", { animations: "allow" });
+});
+
+test("reserves the working row while idle and reconnecting", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  const threadId = "thread_working_row_space";
+  const turnId = "turn_working_row_space";
+  const startedAtMs = Date.now();
+  const active = activeTask({ threadId, title: "Working row space", turnId, startedAtMs });
+  const idle = { ...active, ...canonicalTaskState("idle", { latestTurnStatus: "completed" }) };
+  const prompt = turnEvent({ id: "prompt", type: "user_message", threadId, turnId, anchorMs: startedAtMs,
+    payload: { text: "A prompt above the working row.\n".repeat(75) } });
+  const initial = taskDetail(idle, [prompt], 1);
+  await routeTaskList(page, [idle]);
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, initial);
+  const slot = page.locator(".task-turn-active");
+  await expect(slot).toHaveAttribute("inert", "");
+  await expect(slot).toBeHidden();
+  await page.evaluate(() => document.fonts.ready);
+  const layout = () => slot.evaluate((status) => {
+    const prompt = status.getRootNode().querySelector('[data-event-id="prompt"]');
+    return {
+      height: status.getBoundingClientRect().height,
+      promptBottom: prompt.getBoundingClientRect().bottom,
+    };
+  });
+  const atRest = await layout();
+  expect(atRest.height).toBeGreaterThan(0);
+
+  await emitTaskSync(page, threadId, taskDetail(active, [prompt], 2), 2);
+  await expect(slot).toBeVisible();
+  const working = await layout();
+  expect(working.height).toBe(atRest.height);
+  expect(Math.abs(working.promptBottom - atRest.promptBottom)).toBeLessThanOrEqual(1);
+
+  await slot.evaluate((status) => {
+    const conversation = status.getRootNode().host;
+    conversation.setSnapshot({ ...conversation.snapshot, transportState: "reconnecting" });
+  });
+  await expect(slot).toBeHidden();
+  await expect(slot).toHaveAttribute("inert", "");
+  const reconnecting = await layout();
+  expect(reconnecting.height).toBe(atRest.height);
+  expect(Math.abs(reconnecting.promptBottom - atRest.promptBottom)).toBeLessThanOrEqual(1);
+
+  await emitTaskSync(page, threadId, taskDetail(idle, [prompt], 3), 3);
+  await expect(slot).toBeHidden();
+  const finished = await layout();
+  expect(finished.height).toBe(atRest.height);
+  expect(Math.abs(finished.promptBottom - atRest.promptBottom)).toBeLessThanOrEqual(1);
 });
 
 test("preserves the active turn and its state phrase until the turn changes", { tag: "@server-changes" }, async ({
@@ -392,7 +442,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
     ),
     5,
   );
-  await expect(page.locator(".task-turn-active")).toHaveCount(0);
+  await expect(page.locator(".task-turn-active")).toBeHidden();
   await expectActiveTurnIdentity(page, false);
 
   const secondStartedAtMs = Date.now();
@@ -463,7 +513,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
     ),
     7,
   );
-  await expect(page.locator(".task-turn-active")).toHaveCount(0);
+  await expect(page.locator(".task-turn-active")).toBeHidden();
   await expectActiveTurnIdentity(page, false);
 });
 

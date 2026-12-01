@@ -602,10 +602,14 @@ test("active repeated commands move only the bound scrollport and consume bounda
   try {
     const controller = createController();
     const scrollport = {
-      scrollTop: 50,
+      top: 50,
+      get scrollTop() { return this.top; },
+      set scrollTop(value) { this.top = Math.min(400, Math.max(0, value)); },
       scrollHeight: 500,
       clientHeight: 100,
-      scrollLeft: 50,
+      left: 50,
+      get scrollLeft() { return this.left; },
+      set scrollLeft(value) { this.left = Math.min(400, Math.max(0, value)); },
       scrollWidth: 500,
       clientWidth: 100,
     };
