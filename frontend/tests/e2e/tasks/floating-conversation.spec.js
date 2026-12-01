@@ -5,6 +5,7 @@ import {
   enterActionHints,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { isScrolledToBottom } from "../support/task-fixtures.js";
 import {
   floatingConversationRoom,
@@ -287,6 +288,26 @@ test("opens at the end of the conversation, telling Task Detail once the card sh
     [true, true],
     [false, true],
   ]);
+});
+
+test("keeps the end of an open card when returning to the Conversation screen", { tag: ["@desktop", "@webkit"] }, async ({ page }) => {
+  const task = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "A paragraph in the final answer.\n\n".repeat(50),
+  });
+  await task.seedCompletedTask();
+  await page.goto(`/tasks/${task.threadId}/review?nav=files&view=source&file=planner.rs`);
+  await page.getByRole("button", { name: "Show the conversation" }).click();
+  const scroller = page.locator(".task-conversation-scroll");
+  await expect(page.locator(".floating-conversation-card")).toBeVisible();
+  const answer = scroller.locator(".task-assistant-message caffold-task-markdown");
+  await expect(answer).toHaveAttribute("data-render-state", "markdown");
+  await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
+
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  await expect(page).toHaveURL(`/tasks/${task.threadId}`);
+  await expect(page.locator("caffold-task-detail-floating-conversation")).toHaveAttribute("data-presentation", "docked");
+  expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
+  await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 });
 
 test("folds from its header and with Escape", { tag: "@server-steady" }, async ({ page }) => {

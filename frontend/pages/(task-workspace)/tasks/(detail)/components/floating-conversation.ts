@@ -140,12 +140,16 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
     unseen,
   }: FloatingConversationSnapshot) {
     const subjectChanged = subjectKey !== this.subjectKey;
+    const presentationChanged = presentation !== this.presentation;
     this.subjectKey = subjectKey;
     this.presentation = presentation;
     this.unseen = unseen;
     if (presentation !== "floating" || subjectChanged) {
       this.setOpen(false);
     }
+    // Detail reconciles the reading position as soon as this returns. Measure
+    // the docked pane after its card has taken on the new layout.
+    if (presentationChanged) this.performUpdate();
   }
 
   // Detail folds the card when the route moves under an open phone sheet,
