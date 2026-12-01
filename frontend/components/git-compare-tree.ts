@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyValues } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import {
   type ActionHintPull,
   ActionHints,
@@ -29,6 +29,10 @@ export interface SelectCompareBaseDetail {
   baseRef: string;
 }
 
+export interface SelectCompareHeadDetail {
+  headRef: string;
+}
+
 export interface OpenCompareDiffDetail {
   path: string;
   status: string | undefined;
@@ -50,22 +54,26 @@ interface CompareRef {
   kind: string;
 }
 
-interface BaseSelection {
+interface RefSelection {
   enabled: boolean;
   refs: CompareRef[];
   value: string;
 }
 
+const NO_SELECTION: RefSelection = { enabled: false, refs: [], value: "" };
+
 @customElement("caffold-git-compare-tree")
 export class CaffoldGitCompareTree extends CaffoldElement {
+  // Git Compare's range of two refs, both chosen in the heading, rather than
+  // Branch's files against one base.
+  @property({ type: Boolean, reflect: true })
+  accessor range = false;
   @state()
   private accessor state: CompareState = { status: "idle" };
   @state()
-  private accessor baseSelection: BaseSelection = {
-    enabled: false,
-    refs: [],
-    value: "",
-  };
+  private accessor baseSelection: RefSelection = NO_SELECTION;
+  @state()
+  private accessor headSelection: RefSelection = NO_SELECTION;
   @state()
   private accessor emptyMessage = "";
 
@@ -77,6 +85,8 @@ export class CaffoldGitCompareTree extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly compareBase = new DrawnRef<HTMLSpanElement>(this);
   private readonly baseRefSelect = new DrawnRef<HTMLSelectElement>(this);
+  private readonly compareHead = new DrawnRef<HTMLSpanElement>(this);
+  private readonly headRefSelect = new DrawnRef<HTMLSelectElement>(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
   private readonly iconsReady = () => this.requestUpdate();
 
@@ -107,19 +117,23 @@ export class CaffoldGitCompareTree extends CaffoldElement {
       state.status === "error"
         ? "compare-tree-panel error-panel"
         : "compare-tree-panel";
-    const selection = this.baseSelection;
-    const shownBaseRef =
-      state.status === "loading" ? state.baseRef : compare?.baseRef;
-    const baseRef = selection.enabled
-      ? selection.value
-      : `${shownBaseRef ?? ""}`;
-    const baseOptions = refGroups(selection.refs).map(
-      (group) => html`<optgroup label=${refKindLabel(group.kind)}>
-        ${group.refs.map(
-          (ref) => html`<option value=${ref.name}>${ref.name}</option>`,
-        )}
-      </optgroup>`,
-    );
+    const range = this.range;
+    const base = this.baseSelection;
+    const head = this.headSelection;
+    const baseRef = base.enabled
+      ? base.value
+      : `${(state.status === "loading" ? state.baseRef : compare?.baseRef) ?? ""}`;
+    const headRef = head.enabled
+      ? head.value
+      : `${(state.status === "loading" ? state.headRef : compare?.headRef) ?? ""}`;
+    let baseTitle = `Compare with ${baseRef}`;
+    let baseChoice = base.value
+      ? `Choose comparison base (current ${base.value})`
+      : "Choose comparison base";
+    if (range) {
+      baseTitle = `Base ${baseRef}`;
+      baseChoice = refChoiceLabel("Base", base.value);
+    }
     const fileCount = compare ? `${files.length} files` : "";
     const stats = formatLineStats(compare);
     return html`
@@ -130,41 +144,80 @@ export class CaffoldGitCompareTree extends CaffoldElement {
       >
         <header>
           <div class="compare-tree-primary">
-            <h2>Files</h2>
+            <h2>${range ? "Compare" : "Files"}</h2>
             <span
               ${drawn(this.compareBase)}
               class="compare-base"
-              title=${baseRef ? `Compare with ${baseRef}` : nothing}
+              title=${baseRef ? baseTitle : nothing}
             >
               <span class="compare-base-label" ?hidden=${!baseRef}
-                ><span>vs</span> <span class="compare-base-ref">${baseRef}</span></span
+                >${range ? nothing : html`<span>vs</span> `}<span
+                  class="compare-base-ref"
+                >${baseRef}</span></span
               >
               ${
-                selection.enabled
+                base.enabled
                   ? inlineIcon("ChevronDown", "", "compare-base-icon")
                   : nothing
               }
-              <select
-                ${drawn(this.baseRefSelect)}
-                ${this.hints.select({
-                  id: "base-ref",
-                  label: selection.value
-                    ? `Choose comparison base (current ${selection.value})`
-                    : "Choose comparison base",
-                  role: "select",
-                  when: selection.enabled,
-                  anchor: () => this.compareBase.value,
-                  clipRoots: () => [this],
-                })}
-                data-compare-base-ref
-                aria-label="Branch comparison base"
-                ?hidden=${!selection.enabled}
-                title=${selection.enabled && baseRef ? baseRef : nothing}
-                @change=${this.chooseBase}
-              >
-                ${baseOptions}
-              </select>
             </span>
+            <select
+              ${drawn(this.baseRefSelect)}
+              ${this.hints.select({
+                id: "base-ref",
+                label: baseChoice,
+                role: "select",
+                when: base.enabled,
+                anchor: () => this.compareBase.value,
+                clipRoots: () => [this],
+              })}
+              data-compare-base-ref
+              aria-label=${range ? "Base ref" : "Branch comparison base"}
+              ?hidden=${!base.enabled}
+              title=${base.enabled && baseRef ? baseRef : nothing}
+              @change=${this.chooseBase}
+            >
+              ${refOptions(base.refs)}
+            </select>
+            ${
+              range
+                ? html`<span class="compare-ref-separator" aria-hidden="true"
+                      >...</span
+                    >
+                    <span
+                      ${drawn(this.compareHead)}
+                      class="compare-head"
+                      title=${headRef ? `Head ${headRef}` : nothing}
+                    >
+                      <span class="compare-head-label" ?hidden=${!headRef}
+                        ><span class="compare-head-ref">${headRef}</span></span
+                      >
+                      ${
+                        head.enabled
+                          ? inlineIcon("ChevronDown", "", "compare-head-icon")
+                          : nothing
+                      }
+                    </span>
+                    <select
+                      ${drawn(this.headRefSelect)}
+                      ${this.hints.select({
+                        id: "head-ref",
+                        label: refChoiceLabel("Head", head.value),
+                        role: "select",
+                        when: head.enabled,
+                        anchor: () => this.compareHead.value,
+                        clipRoots: () => [this],
+                      })}
+                      data-compare-head-ref
+                      aria-label="Head ref"
+                      ?hidden=${!head.enabled}
+                      title=${head.enabled && headRef ? headRef : nothing}
+                      @change=${this.chooseHead}
+                    >
+                      ${refOptions(head.refs)}
+                    </select>`
+                : nothing
+            }
           </div>
           <div class="compare-tree-secondary">
             <span class="compare-file-count">${fileCount}</span>
@@ -196,10 +249,13 @@ export class CaffoldGitCompareTree extends CaffoldElement {
   // A `.value` binding would land before the options it names, and the tree
   // is handed the compared files once it is drawn.
   override updated(changed: PropertyValues) {
-    const select = this.baseRefSelect.value;
-    const { enabled, value } = this.baseSelection;
-    if (enabled && select && select.value !== value) {
-      select.value = value;
+    for (const [select, { enabled, value }] of [
+      [this.baseRefSelect.value, this.baseSelection],
+      [this.headRefSelect.value, this.headSelection],
+    ] as const) {
+      if (enabled && select && select.value !== value) {
+        select.value = value;
+      }
     }
     const state = this.state;
     const tree = this.fileTree();
@@ -247,18 +303,13 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     this.fileTree()?.setSelectedKey(this.selectedKey());
   }
 
-  setBaseSelection(
-    selection: {
-      refs?: Array<{ name?: string; kind?: string } | null> | null;
-      value?: string | null;
-    } = {},
-  ) {
-    const refs = normalizeRefs(selection.refs);
-    this.baseSelection = {
-      enabled: refs.length > 0,
-      refs,
-      value: `${selection.value ?? ""}`,
-    };
+  setBaseSelection(selection: RefSelectionInput = {}) {
+    this.baseSelection = refSelection(selection);
+  }
+
+  // Only a `range` tree draws the head's choice.
+  setHeadSelection(selection: RefSelectionInput = {}) {
+    this.headSelection = refSelection(selection);
   }
 
   setEmptyMessage(message: string | null | undefined) {
@@ -267,7 +318,8 @@ export class CaffoldGitCompareTree extends CaffoldElement {
 
   reset() {
     this.selectedPath = "";
-    this.baseSelection = { enabled: false, refs: [], value: "" };
+    this.baseSelection = NO_SELECTION;
+    this.headSelection = NO_SELECTION;
     this.state = { status: "idle" };
   }
 
@@ -293,8 +345,8 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     return this.tree.value ?? null;
   }
 
-  // `actions` names what choosing the base (`select`) does and, for the
-  // tree, what opening a `file` and toggling a `disclosure` do.
+  // `actions` names what choosing a ref (`select`) does and, for the tree,
+  // what opening a `file` and toggling a `disclosure` do.
   actionHintScope(pull: ActionHintPull = {}) {
     return mergeActionHintScopes(
       this.hints.scope(pull),
@@ -338,6 +390,21 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     );
   }
 
+  private chooseHead(event: Event) {
+    const headRef = (event.currentTarget as HTMLSelectElement).value;
+    if (!headRef || headRef === this.headSelection.value) {
+      return;
+    }
+    this.headSelection = { ...this.headSelection, value: headRef };
+    this.dispatchEvent(
+      new CustomEvent<SelectCompareHeadDetail>("caffold:select-compare-head", {
+        bubbles: true,
+        composed: true,
+        detail: { headRef },
+      }),
+    );
+  }
+
   // Opens a compared file as choosing its row does.
   openPath(path: string) {
     const files =
@@ -375,15 +442,37 @@ function comparedFile(node: FileTreeNode) {
   return node.source as GitCompareFile | undefined;
 }
 
-function normalizeRefs(
-  refs: Array<{ name?: string; kind?: string } | null> | null | undefined,
-): CompareRef[] {
-  return (Array.isArray(refs) ? refs : [])
+interface RefSelectionInput {
+  refs?: Array<{ name?: string; kind?: string } | null> | null;
+  value?: string | null;
+}
+
+function refSelection({ refs, value }: RefSelectionInput): RefSelection {
+  const choices = (Array.isArray(refs) ? refs : [])
     .map((ref) => ({
       name: `${ref?.name ?? ""}`,
       kind: `${ref?.kind ?? "local"}`,
     }))
     .filter((ref) => ref.name);
+  return {
+    enabled: choices.length > 0,
+    refs: choices,
+    value: `${value ?? ""}`,
+  };
+}
+
+function refChoiceLabel(name: string, ref: string) {
+  return ref ? `Choose ${name} ref (current ${ref})` : `Choose ${name} ref`;
+}
+
+function refOptions(refs: CompareRef[]) {
+  return refGroups(refs).map(
+    (group) => html`<optgroup label=${refKindLabel(group.kind)}>
+      ${group.refs.map(
+        (ref) => html`<option value=${ref.name}>${ref.name}</option>`,
+      )}
+    </optgroup>`,
+  );
 }
 
 // Consecutive refs of one kind share an option group.
@@ -450,5 +539,6 @@ declare global {
   interface HTMLElementEventMap {
     "caffold:open-compare-diff": CustomEvent<OpenCompareDiffDetail>;
     "caffold:select-compare-base": CustomEvent<SelectCompareBaseDetail>;
+    "caffold:select-compare-head": CustomEvent<SelectCompareHeadDetail>;
   }
 }

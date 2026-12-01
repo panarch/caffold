@@ -14,7 +14,7 @@ import "./commit/page.js";
 import type { CaffoldGitLogCommitPage } from "./commit/page.js";
 import "./list/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import type { CaffoldGitLogListPage } from "./list/page.js";
+import type { CaffoldGitLogListPage, LogListHeader } from "./list/page.js";
 
 import styles from "./layout.css.js";
 
@@ -25,7 +25,7 @@ type LogView = "list" | "detail";
 type ReadyFetch = { status: "ready"; result: GitFetchResult };
 
 // How far fetching the remote default branch has come. A fetch in flight
-// keeps the result it would replace so the header can still name it.
+// keeps the result it would replace so the list's header can still name it.
 export type FetchState =
   | { status: "idle" }
   | { status: "fetching"; previous: ReadyFetch | null }
@@ -44,11 +44,10 @@ export class CaffoldGitLogLayout extends CaffoldElement {
   static override styles = styles;
 
   // What the Git layout reads back.
-  repository: GitRepository | null = null;
-  fetchState: FetchState = { status: "idle" };
   page = 1;
   view: LogView = "list";
-  detailView: "list" | "viewer" = "list";
+  private repository: GitRepository | null = null;
+  private fetchState: FetchState = { status: "idle" };
   private currentPath = "";
   private log: GitLog | null = null;
   private logRequestId = 0;
@@ -59,10 +58,10 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     return html`
       <caffold-git-log-list-page
         ${drawn(this.listPage)}
+        @caffold:fetch-git-remote=${this.fetchFromList}
       ></caffold-git-log-list-page>
       <caffold-git-log-commit-page
         ${drawn(this.detailPage)}
-        @caffold:git-log-commit-state-change=${this.followCommitPage}
       ></caffold-git-log-commit-page>
     `;
   }
@@ -75,10 +74,10 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     this.log = null;
     this.page = 1;
     this.setView("list");
-    this.setDetailView("list");
+    this.commitPage.setDetailView("list");
     this.list.reset();
     this.commitPage.reset();
-    this.emitStateChange();
+    this.showHeader();
   }
 
   invalidateRequests() {
@@ -87,7 +86,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     this.commitPage.invalidateRequests();
   }
 
-  async fetchRemote() {
+  private async fetchRemote() {
     if (!this.repository) {
       return null;
     }
@@ -96,7 +95,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
       return null;
     }
     this.fetchState = pending;
-    this.emitStateChange();
+    this.showHeader();
     try {
       const result = await fetchGitRemote(this.currentPath);
       if (!this.settleFetch({ type: "resolve", pending, result })) {
@@ -122,9 +121,9 @@ export class CaffoldGitLogLayout extends CaffoldElement {
       this.page = normalizePage(options.page ?? this.page);
     }
     this.setView("list");
-    this.setDetailView("list");
+    this.commitPage.setDetailView("list");
     this.commitPage.prepareForList();
-    this.emitStateChange();
+    this.showHeader();
     if (options.skipReload) {
       return this.log;
     }
@@ -154,8 +153,6 @@ export class CaffoldGitLogLayout extends CaffoldElement {
       skipReload: options.skipReload,
       preserveViewer: options.preserveViewer,
     });
-    this.detailView = this.commitPage.detailView;
-    this.emitStateChange();
     return commit;
   }
 
@@ -170,8 +167,6 @@ export class CaffoldGitLogLayout extends CaffoldElement {
       path,
       status,
     });
-    this.detailView = this.commitPage.detailView;
-    this.emitStateChange();
     return diff;
   }
 
@@ -185,13 +180,12 @@ export class CaffoldGitLogLayout extends CaffoldElement {
         sha: route.sha,
         path: route.path,
       });
-      this.detailView = this.commitPage.detailView;
     } else {
       this.setView("list");
-      this.setDetailView("list");
+      this.commitPage.setDetailView("list");
       this.commitPage.prepareForList();
     }
-    this.emitStateChange();
+    this.showHeader();
   }
 
   setContext({
@@ -282,30 +276,9 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     return this.commitPage.findFile(path);
   }
 
-  commitSubtitle() {
-    return this.commitPage.commitSubtitle();
-  }
-
-  logSubtitleParts() {
-    const repository = this.log?.repository ?? this.repository;
-    if (!repository) {
-      return { branch: "", relationship: "", count: "" };
-    }
-    const count = this.log?.totalCommits;
-    return {
-      branch: repository.branch ?? "HEAD",
-      relationship: fetchRelationship(this.fetchState),
-      count:
-        count === undefined
-          ? ""
-          : `${count} ${count === 1 ? "commit" : "commits"}`,
-    };
-  }
-
-  private followCommitPage(event: Event) {
+  private fetchFromList(event: Event) {
     event.stopPropagation();
-    this.detailView = this.commitPage.detailView;
-    this.emitStateChange();
+    void this.fetchRemote();
   }
 
   private settleFetch(event: FetchEvent) {
@@ -314,7 +287,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
       return false;
     }
     this.fetchState = next;
-    this.emitStateChange();
+    this.showHeader();
     return true;
   }
 
@@ -352,14 +325,14 @@ export class CaffoldGitLogLayout extends CaffoldElement {
       } else {
         this.list.setLog(log);
       }
-      this.emitStateChange();
+      this.showHeader();
       return log;
     } catch (error) {
       if (requestId !== this.logRequestId) {
         return null;
       }
       this.list.setError(error as Error);
-      this.emitStateChange();
+      this.showHeader();
       return null;
     } finally {
       window.clearTimeout(loadingTimer);
@@ -371,15 +344,21 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     this.dataset.logView = view;
   }
 
-  private setDetailView(view: "list" | "viewer") {
-    this.commitPage.setDetailView(view);
-    this.detailView = this.commitPage.detailView;
-  }
-
-  private emitStateChange() {
-    this.dispatchEvent(
-      new CustomEvent("caffold:git-log-state-change", { bubbles: true }),
-    );
+  // The list's header names the branch, how many commits it has, and where it
+  // stands against the remote default branch after a Fetch.
+  private showHeader() {
+    const repository = this.log?.repository ?? this.repository;
+    const count = this.log?.totalCommits;
+    const header: LogListHeader = {
+      branch: repository ? (repository.branch ?? "HEAD") : "",
+      relationship: repository ? fetchRelationship(this.fetchState) : "",
+      count:
+        repository && count !== undefined
+          ? `${count} ${count === 1 ? "commit" : "commits"}`
+          : "",
+      fetchState: this.fetchState,
+    };
+    this.list.setHeader(header);
   }
 
   // The pages are drawn the first time one is needed, which can be before

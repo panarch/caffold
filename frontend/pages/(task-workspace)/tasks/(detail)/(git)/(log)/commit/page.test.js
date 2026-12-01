@@ -63,7 +63,8 @@ test("composes only active Commit tree/viewer leaves", () => {
     viewerTarget,
   ]);
   assert.equal(treeOptions.actions.disclosure, "disclosure.toggle");
-  assert.equal(viewerOptions.actions.refresh, "button.activate");
+  assert.equal(treeOptions.actions.parent, "navigation.parent");
+  assert.equal(viewerOptions.actions.parent, "navigation.parent");
   assert.equal(viewerOptions.actions.link, "link.open");
   assert.equal(resizerOptions.actionId, "control.separator.focus");
   assert.deepEqual(page.scrollSurfaceScope.call(owner).surfaces, [

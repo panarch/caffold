@@ -451,7 +451,7 @@ opened window continues through normal bootstrap.
 All known routes are forwarded to `caffold-task-workspace`. Tasks resolves the
 active Task or Section subject; its common Detail owns shared child instances
 and context binding. Git and GitHub own repository reconciliation and
-domain-specific Back and Refresh behavior after activation.
+domain-specific Back behavior after activation.
 
 The Rust shell fallback serves only the known Tasks, Notes, and Settings
 frontend routes. Every other frontend path receives the general unknown-route
@@ -608,7 +608,8 @@ image-preview, and approval actions; Section Fork; Current Plan document openers
 and status Refresh; the terminal button and the terminal screen's input, bar,
 and state buttons; and direct Integrated Review, Git, GitHub, file-navigation,
 and file-viewer actions. Git
-declares Refresh, while GitHub detail declares Start Task and Pull Files.
+declares Log's Fetch and a commit's Back to log, while GitHub detail declares
+Start Task and Pull Files.
 Activation reuses each owner's existing native button click, form, or
 product-intent path.
 
@@ -647,13 +648,14 @@ non-current model radios, each model's API key textbox, and its Extra rules
 textbox; Name & Icon declares its Name textbox and its
 non-current icon radios; Claude declares its Config directory textbox;
 Keyboard declares its enabled On/Off switch;
-Git Compare declares its visible Base and Head selects; and the Branch Review
-Compare Tree declares its comparison-base select while the Review owner injects
-the action meaning. The Branch target remains available while its compared File
-Tree is loading, empty, or showing an error, provided the retained select and
-refs are still available. Its badge is anchored to the stable visible `vs
-<ref>` affordance, while the transparent native select keeps covering the full
-primary header. This keeps selected-value label updates on one frozen binding,
+and the Compare Tree declares its comparison-base select, and in Git Compare
+its head select too, while Review and Git Compare inject the action meaning. A
+ref target remains available while its compared File Tree is loading, empty,
+or showing an error, provided the retained select and refs are still
+available. Each badge is anchored to the stable visible ref, `vs <ref>` in
+Branch, while the transparent native select keeps covering its column of the
+heading: the whole heading in Branch, and Base's and Head's own columns in Git
+Compare. This keeps selected-value label updates on one frozen binding,
 while activation still uses the exact select. Radio and switch activation
 focuses and clicks the exact retained input after Hint cleanup. A select
 focuses and calls native `showPicker()` in the trusted key stack, with a
@@ -2063,8 +2065,8 @@ The shared file stack owns keyboard surfaces at the same boundaries. File List
 merges its Refresh button with the public file-tree selection and directory
 disclosure scope, File Navigator forwards caller semantics, and File Viewer
 publishes its current source, diff, Markdown, image, PDF, Word, PowerPoint,
-Excel, Hangul, or notice leaf plus its existing Back, Details, Source/Preview, and
-conditional Refresh actions, and the File details popover context with its
+Excel, Hangul, or notice leaf plus its existing Back, Details, and
+Source/Preview actions, and the File details popover context with its
 conditional Download.
 Integrated Review chooses the current navigator and viewer roles and merges
 those public scopes; it never queries a child's `.file-tree-scroll`,
@@ -2151,7 +2153,17 @@ not start that request, and Fetch does not alter the active watch lifetime.
 
 It does not own Working Tree status, current Task Branch comparison, or a Diff
 mode. Compare and Log leaves retain their own list, commit, file, diff, and
-source state.
+source state, and each list draws its own heading in the shape of Integrated
+Review's: Compare's names the range with its Base and Head selects, a commit's
+carries Back to log and the commit's hash and subject, and Log's carries the
+branch, its commit count, the Fetch relationship, and Fetch. A moved ref
+rereads the open mode, so neither Compare nor a commit offers a Refresh.
+Detail gives Integrated Review's and Git's slots one heading height,
+`--review-header-height`, a compact touch target with room above and below it
+only where a pointer aims. Git's file viewers draw the compact chrome
+Integrated Review's does, and every list and file heading ends its last
+control at the workspace's edge inset, as the Detail header does; Integrated
+Review alone widens that end to leave its axis room.
 
 ### GitHub
 
@@ -3197,9 +3209,10 @@ its hover fill. The select stays in the owner's root, so its options, value,
 `<label for>`, Action Hint, and change handling stay with the owner, and the
 owner's rules on it, such as Fonts' Settings text size, override the
 component's. GitHub Task Start's Base branch, the conversation fork's Agent, and
-the Fonts choices are fields; Git Compare's Base and Head are text. The Branch
-Compare Tree's comparison base keeps its own transparent select over the whole
-heading, drawn with the same chevron.
+the Fonts choices are fields. The Compare Tree draws its refs as text with the
+same chevron over transparent selects of its own: Branch's comparison base
+over the whole heading, and Git Compare's Base and Head each over its own
+column.
 
 `caffold-pane-resizer` is the shared split separator and the only owner of the
 start pane width and of the person's choice to collapse the start pane. It

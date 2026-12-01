@@ -468,7 +468,6 @@ export class CaffoldTaskReview extends CaffoldElement {
               parent: ACTION_HINT_ACTION.PARENT,
               notice: ACTION_HINT_ACTION.REVIEW_AXIS,
               details: ACTION_HINT_ACTION.FILE_DETAILS_OPEN,
-              refresh: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               link: ACTION_HINT_ACTION.LINK_OPEN,
               button: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             },

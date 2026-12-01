@@ -88,7 +88,6 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.css", "caffold-git-log-layout"],
   ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.css", "caffold-git-log-list-page"],
   ["pages/(task-workspace)/tasks/(detail)/(git)/compare/page.css", "caffold-git-compare-page"],
-  ["pages/(task-workspace)/tasks/(detail)/(git)/components/controls.css", "caffold-git-review-controls"],
   ["pages/(task-workspace)/tasks/(detail)/(git)/layout.css", "caffold-task-git-layout"],
   ["pages/(task-workspace)/tasks/(detail)/(github)/(issues)/detail/page.css", "caffold-github-issue-detail-page"],
   ["pages/(task-workspace)/tasks/(detail)/(github)/(issues)/layout.css", "caffold-github-issues-layout"],

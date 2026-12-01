@@ -349,7 +349,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   };
 
   static override styles = [
-    scopedStyle(compactIconButton, ".viewer-refresh-button"),
     scopedStyle(compactIconButton, ".viewer-wrap-button"),
     scopedStyle(compactIconButton, ".viewer-zoom-button"),
     scopedStyle(compactIconButton, ".viewer-close-button"),
@@ -537,29 +536,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                       @caffold:segmented-control-intent=${this.chooseChange}
                     ></caffold-segmented-control>
                     ${wrapButton}${zoomButton}`
-                : nothing
-            }
-            ${
-              this.refreshEventName()
-                ? html`<button
-                    ${this.hints.button({
-                      id: "refresh",
-                      label: "Refresh file",
-                      role: "refresh",
-                    })}
-                    type="button"
-                    class="viewer-refresh-button"
-                    data-action="refresh-viewer"
-                    aria-label="Refresh file"
-                    title="Refresh file"
-                    @click=${this.requestRefresh}
-                  >
-                    ${inlineIcon(
-                      "RefreshCw",
-                      "Refresh file",
-                      "viewer-refresh-icon",
-                    )}
-                  </button>`
                 : nothing
             }
             ${
@@ -1140,8 +1116,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   }
 
   // `actions` names what each control does: Back or close (`parent`),
-  // `details`, `refresh`, and a `notice` button here, and a preview's `link`
-  // and `button`. Only the child the state draws has a ref.
+  // `details`, and a `notice` button here, and a preview's `link` and
+  // `button`. Only the child the state draws has a ref.
   actionHintScope(pull: ActionHintPull = {}) {
     const own = this.hints.scope(pull);
     const clipRoots = [this, ...(pull.clipRoots ?? [])];
@@ -1470,20 +1446,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         { detail: { representation: `${event.detail?.value ?? ""}` } },
       ),
     );
-  }
-
-  private requestRefresh() {
-    const eventName = this.refreshEventName();
-    if (eventName) {
-      this.dispatchEvent(
-        new CustomEvent(eventName, { bubbles: true, composed: true }),
-      );
-    }
-  }
-
-  private refreshEventName() {
-    const action = this.getAttribute("refresh-action");
-    return action ? `caffold:${action}` : "";
   }
 
   // A picture let go of for another file's may still finish loading. A newer

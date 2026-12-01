@@ -32,20 +32,12 @@ export class CaffoldGitComparePage extends CaffoldElement {
     return this.browser.repository;
   }
 
-  get refsPayload() {
-    return this.browser.refsPayload;
-  }
-
   get baseRef() {
     return this.browser.baseRef;
   }
 
   get headRef() {
     return this.browser.headRef;
-  }
-
-  get detailView() {
-    return this.browser.detailView;
   }
 
   reset() {
@@ -108,8 +100,8 @@ export class CaffoldGitComparePage extends CaffoldElement {
         disclosure: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
         parent: ACTION_HINT_ACTION.PARENT,
         details: ACTION_HINT_ACTION.FILE_DETAILS_OPEN,
-        refresh: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         link: ACTION_HINT_ACTION.LINK_OPEN,
+        select: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
         separator: ACTION_HINT_ACTION.CONTROL_SEPARATOR_FOCUS,
         axis: ACTION_HINT_ACTION.REVIEW_AXIS,
         button: ACTION_HINT_ACTION.BUTTON_ACTIVATE,

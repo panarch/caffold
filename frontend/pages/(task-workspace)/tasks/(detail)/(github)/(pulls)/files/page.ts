@@ -361,7 +361,6 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
             actions: {
               parent: ACTION_HINT_ACTION.PARENT,
               details: ACTION_HINT_ACTION.FILE_DETAILS_OPEN,
-              refresh: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               link: ACTION_HINT_ACTION.LINK_OPEN,
             },
             clipRoots: [this, ...clipRoots],

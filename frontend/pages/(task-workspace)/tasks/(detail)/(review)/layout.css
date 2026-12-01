@@ -1,5 +1,4 @@
 :host {
-  --review-header-padding-block: var(--interface-space-4);
   --review-navigator-header-padding-inline: var(--interface-space-6);
   /* Each pane's last control stands from the pane's end as the Detail
      header's last button stands from the screen's, the workspace's edge
@@ -19,11 +18,6 @@
   --review-pane-title-line-height: 1.05;
   --review-pane-meta-size: 0.74rem;
   --review-pane-meta-line-height: 1.1;
-  --review-header-height: calc(
-    var(--interface-compact-hit-size) +
-    var(--review-header-padding-block) +
-    var(--review-header-padding-block)
-  );
   display: block;
   min-width: 0;
   min-height: 0;
@@ -251,10 +245,4 @@ caffold-review-selected-file {
 .task-review-viewer-pane {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-}
-
-@media (pointer: coarse), (max-width: 520px) {
-  :host {
-    --review-header-padding-block: 0px;
-  }
 }

@@ -39,10 +39,19 @@
   background: var(--surface);
 }
 
+/* The last button's drawn square stands at the workspace's edge inset, as the
+   Detail header's last button does; Integrated Review sets the clearance to
+   leave its axis room. */
 .viewer-panel > header {
   display: grid;
   padding: 0.375rem 0.5rem 0.375rem 0.875rem;
-  padding-right: var(--review-pane-action-clearance, 0.5rem);
+  padding-right: var(
+    --review-pane-action-clearance,
+    calc(
+      var(--task-workspace-edge-inset, 0.5rem) -
+      var(--interface-compact-hit-outset)
+    )
+  );
   border-bottom: 1px solid var(--border);
   container: file-viewer-header / inline-size;
 }
@@ -172,7 +181,6 @@ h2 {
   cursor: pointer;
 }
 
-.viewer-refresh-button,
 .viewer-wrap-button,
 .viewer-zoom-button {
   margin-block: 0;
@@ -184,7 +192,10 @@ h2 {
    tall as the header. */
 caffold-visual-diff {
   --visual-bar-block-size: var(--review-header-height, 2.625rem);
-  --visual-bar-inline-end: var(--review-action-inline-end, 0.5rem);
+  --visual-bar-inline-end: var(
+    --review-action-inline-end,
+    var(--task-workspace-edge-inset, 0.5rem)
+  );
 }
 
 /* Commit and Compare offer Diff and Visual here. Each choice takes the width
@@ -242,7 +253,6 @@ caffold-visual-diff {
 }
 
 .viewer-info-button:focus-visible::after,
-.viewer-refresh-button:focus-visible::before,
 .viewer-wrap-button:focus-visible::before,
 .viewer-zoom-button:focus-visible::before {
   border-color: var(--control-hover-bg);
@@ -251,7 +261,6 @@ caffold-visual-diff {
 
 @media (hover: hover) {
   .viewer-info-button:hover::after,
-  .viewer-refresh-button:hover::before,
   .viewer-wrap-button:hover::before,
   .viewer-zoom-button:hover::before {
     border-color: var(--control-hover-bg);
@@ -265,17 +274,12 @@ caffold-visual-diff {
   background: var(--selection-bg);
 }
 
-.viewer-refresh-icon,
 .viewer-wrap-icon,
 .viewer-zoom-icon {
   position: relative;
   display: block;
   width: var(--interface-icon-size);
   height: var(--interface-icon-size);
-}
-
-.viewer-refresh-button {
-  display: none;
 }
 
 .viewer-info-button:not(:has(svg))::before {
@@ -556,10 +560,6 @@ dd {
     width: var(--interface-icon-size);
     height: var(--interface-icon-size);
     stroke-width: 2;
-  }
-
-  .viewer-refresh-button {
-    display: grid;
   }
 
   :host([compact-chrome]) .viewer-title-row {

@@ -13,17 +13,34 @@
   height: 100%;
 }
 
+/* Back, then the commit's name over its hash and subject, then its counts:
+   the rows Compare's list heading has. */
 .commit-tree-panel > header {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.125rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
   align-content: center;
+  align-items: center;
   height: var(--review-header-height, 2.625rem);
   min-height: 0;
   overflow: hidden;
-  padding: 0.3125rem 0.75rem;
+  padding: 0.25rem 0.75rem;
+  padding-right: var(--task-workspace-edge-inset, 0.75rem);
   border-bottom: 1px solid var(--border);
+}
+
+.commit-tree-back {
+  margin-inline: calc(0rem - var(--interface-compact-hit-outset));
+  color: var(--control-fg);
+}
+
+.commit-tree-back-icon {
+  position: relative;
+  display: block;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+  stroke-width: 2;
 }
 
 h2 {
@@ -36,17 +53,30 @@ h2 {
   white-space: nowrap;
 }
 
-.commit-tree-title-row {
+.commit-tree-primary,
+.commit-tree-secondary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.125rem;
   align-items: center;
-  width: 100%;
   min-width: 0;
 }
 
+.commit-tree-secondary {
+  justify-items: end;
+}
+
+.commit-tree-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .commit-file-count {
-  justify-self: end;
   color: var(--muted);
   font-size: 0.74rem;
   line-height: 1.1;
@@ -57,7 +87,6 @@ h2 {
   display: inline-grid;
   grid-auto-flow: column;
   gap: 0.375rem;
-  justify-self: end;
   font-size: 0.74rem;
   line-height: 1.1;
   white-space: nowrap;

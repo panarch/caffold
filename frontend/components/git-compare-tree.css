@@ -24,7 +24,10 @@
   overflow: hidden;
   padding: 0.25rem 0.75rem;
   padding-left: var(--review-navigator-header-padding-inline, 0.75rem);
-  padding-right: var(--review-pane-action-clearance, 0.75rem);
+  padding-right: var(
+    --review-pane-action-clearance,
+    var(--task-workspace-edge-inset, 0.75rem)
+  );
   border-bottom: 1px solid var(--border);
 }
 
@@ -38,6 +41,9 @@ h2 {
   white-space: nowrap;
 }
 
+/* The two lines take the height their text needs, as Integrated Review's
+   list heading does, so they keep clear of the heading's edges where it is
+   only a touch target tall. */
 .compare-tree-primary,
 .compare-tree-secondary {
   display: grid;
@@ -45,18 +51,33 @@ h2 {
   gap: 0.125rem;
   align-items: center;
   min-width: 0;
-  min-height: var(--interface-compact-hit-size);
 }
 
 .compare-tree-primary {
   position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Each ref takes the width its name needs and the two share what is left,
+   so a long name shortens before a short one does. */
+:host([range]) .compare-tree-primary {
+  grid-template-columns: minmax(0, max-content) auto minmax(0, max-content);
+  column-gap: var(--interface-space-2);
+  justify-content: start;
+}
+
+.compare-tree-primary > h2 {
+  grid-row: 1;
+  grid-column: 1 / -1;
 }
 
 .compare-tree-secondary {
   justify-items: end;
 }
 
-.compare-base {
+.compare-base,
+.compare-head {
+  grid-row: 2;
   display: inline-grid;
   grid-template-columns: minmax(0, max-content) auto;
   gap: var(--interface-space-2);
@@ -69,48 +90,110 @@ h2 {
   white-space: nowrap;
 }
 
-.compare-base-label {
+.compare-base {
+  grid-column: 1;
+}
+
+.compare-head {
+  grid-column: 3;
+}
+
+.compare-ref-separator {
+  grid-row: 2;
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: 1.1;
+}
+
+.compare-base-label,
+.compare-head-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.compare-base-ref {
+.compare-base-ref,
+.compare-head-ref {
   color: var(--text);
 }
 
-.compare-base-icon {
+.compare-base-icon,
+.compare-head-icon {
   display: block;
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
 }
 
-.compare-base select {
+/* A ref's transparent native select covers its column from the title down,
+   at least a touch target tall around the two lines; Branch's one column is
+   the whole heading. */
+.compare-tree-primary > select {
   position: absolute;
   z-index: 1;
-  inset: 0;
+  top: min(0px, calc((100% - var(--interface-compact-hit-size)) / 2));
+  left: 0;
+  grid-row: 1 / -1;
   width: 100%;
-  height: 100%;
+  height: max(100%, var(--interface-compact-hit-size));
   opacity: 0;
   font-size: 1rem;
   cursor: pointer;
 }
 
-.compare-tree-primary:has(.compare-base select:focus-visible) .compare-base {
+/* A positioned grid child's unnamed end line is the heading's edge, so
+   each select names both lines of its column. */
+.compare-tree-primary > [data-compare-base-ref] {
+  grid-column: 1 / 2;
+}
+
+.compare-tree-primary > [data-compare-head-ref] {
+  grid-column: 3 / 4;
+}
+
+.compare-tree-primary:has(> [data-compare-base-ref]:focus-visible)
+  .compare-base,
+.compare-tree-primary:has(> [data-compare-head-ref]:focus-visible)
+  .compare-head {
   color: var(--text);
 }
 
 @media (hover: hover) {
-  .compare-tree-primary:has(.compare-base select:hover) .compare-base {
+  .compare-tree-primary:has(> [data-compare-base-ref]:hover) .compare-base,
+  .compare-tree-primary:has(> [data-compare-head-ref]:hover) .compare-head {
     color: var(--text);
   }
 }
 
-.compare-tree-primary:has(.compare-base select:focus-visible) {
+/* Branch's one select covers the whole heading, so the heading shows its
+   focus. */
+:host(:not([range])) .compare-tree-primary:has(> select:focus-visible) {
   border-radius: 3px;
   outline: 2px solid var(--control-emphasis-border);
   outline-offset: 1px;
+}
+
+/* Git Compare's refs read as text side by side; each shows focus as it shows
+   hover, its name underlined. */
+:host([range])
+  .compare-tree-primary:has(> [data-compare-base-ref]:focus-visible)
+  .compare-base-ref,
+:host([range])
+  .compare-tree-primary:has(> [data-compare-head-ref]:focus-visible)
+  .compare-head-ref {
+  text-decoration-line: underline;
+}
+
+@media (hover: hover) {
+  :host([range])
+    .compare-tree-primary:has(> [data-compare-base-ref]:hover)
+    .compare-base-ref,
+  :host([range])
+    .compare-tree-primary:has(> [data-compare-head-ref]:hover)
+    .compare-head-ref {
+    text-decoration-line: underline;
+  }
 }
 
 .compare-file-count {
