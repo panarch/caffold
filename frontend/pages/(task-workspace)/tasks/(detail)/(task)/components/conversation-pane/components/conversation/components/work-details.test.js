@@ -63,7 +63,6 @@ test("offers its printed outputs and its items' Scroll surfaces only while open"
     },
   });
   const parts = {
-    "command:command-a": part("command-output"),
     "run-group:group-a": part("group"),
     "message:message-a": part("table"),
   };
@@ -71,7 +70,6 @@ test("offers its printed outputs and its items' Scroll surfaces only while open"
   const body = {};
   const owner = Object.assign(Object.create(workDetails), {
     items: [
-      { kind: "command", identity: "command-a" },
       { kind: "run-group", identity: "group-a" },
       { kind: "message", identity: "message-a" },
     ],
@@ -90,10 +88,10 @@ test("offers its printed outputs and its items' Scroll surfaces only while open"
   assert.deepEqual(pulls, []);
 
   details.open = true;
-  assert.deepEqual(ids(), ["raw:1", "command-output", "table"]);
+  assert.deepEqual(ids(), ["raw:1", "table"]);
   assert.deepEqual(
     pulls.map(({ scopeId }) => scopeId),
-    ["work:a:command:command-a", "work:a:message:message-a"],
+    ["work:a:message:message-a"],
   );
   assert.deepEqual(pulls[0].clipRoots, [owner, body, ...pull.clipRoots]);
 });

@@ -12,14 +12,16 @@ const CommandDialog = registry.element("caffold-task-command-dialog");
 const { ActionHints } = await import("#app/action-hints.js");
 const { KeyboardContexts } = await import("#app/keyboard-navigation.js");
 const { ScrollSurfaces } = await import("#app/scroll-scope.js");
+const { eventIdentityKey } = await import("#tasks/task-events.js");
 after(() => registry.restore());
 
 test("draws a failed command's details and output, and only the details it has", () => {
   const commandDialog = dialogHost({
     command: {
+      key: "item:thread-1::npm",
       command: "npm test",
       cwd: "",
-      failed: true,
+      status: "failed",
       output: "",
       exitCode: 1,
       durationMs: null,
@@ -39,9 +41,10 @@ test("draws a failed command's details and output, and only the details it has",
 
   const printed = html(dialogHost({
     command: {
+      key: "item:thread-1::npm",
       command: "npm test",
       cwd: "",
-      failed: true,
+      status: "failed",
       output: "FAIL src/app.test.js",
       exitCode: 1,
       durationMs: null,
@@ -58,6 +61,99 @@ test("draws a failed command's details and output, and only the details it has",
   assert.doesNotMatch(empty, /data-command-status="\w/);
   assert.match(empty, /<div class="task-command-dialog-body" data-command-dialog-body><\/div>/);
 });
+
+test("says a command is in progress until it ends, and that a declined one was declined", () => {
+  const command = commandEvent("cargo", { status: "inProgress" });
+  const running = html(dialogHost({ command: view(command) }));
+  assert.match(running, /data-command-status="inProgress"/);
+  assert.match(running, /<p data-command-dialog-status>In progress<\/p>/);
+  assert.match(running, /<dt>Status<\/dt><dd>In progress<\/dd>/);
+  assert.match(running, /<pre>\(No output yet\)<\/pre>/);
+
+  // The agent asked to run it and the person said no.
+  const open = dialogHost({
+    command: view(command),
+    dialog: { value: { open: true } },
+    requestUpdate() {},
+  });
+  open.follow([commandEvent("cargo", { status: "declined" })]);
+  const declined = html(dialogHost({ command: open.command }));
+  assert.match(declined, /data-command-status="declined"/);
+  assert.match(declined, /<p data-command-dialog-status>Declined<\/p>/);
+  assert.match(declined, /<pre>\(No output\)<\/pre>/);
+});
+
+test("follows the open command into what is already drawn", () => {
+  const running = commandEvent("cargo", { status: "inProgress" });
+  const ended = commandEvent("cargo", {
+    status: "completed",
+    exitCode: 0,
+    durationMs: 1_600,
+    output: "test result: ok",
+  });
+  const other = commandEvent("other", {
+    status: "failed",
+    exitCode: 1,
+    output: "other output",
+  });
+  const dialog = { open: true };
+  let updates = 0;
+  const host = dialogHost({
+    command: view(running),
+    openings: 3,
+    dialog: { value: dialog },
+    requestUpdate() {
+      updates += 1;
+    },
+  });
+
+  host.follow([other]);
+  assert.equal(host.command.status, "inProgress", "another command is not this one");
+  assert.equal(updates, 0);
+
+  host.follow([running, other, ended]);
+  assert.deepEqual(host.command, {
+    ...view(running),
+    status: "completed",
+    output: "test result: ok",
+    exitCode: 0,
+    durationMs: 1_600,
+  });
+  assert.equal(updates, 1);
+  assert.equal(host.openings, 3, "following draws into the open output block");
+  const drawn = html(dialogHost({ command: host.command, openings: 3 }));
+  assert.match(drawn, /<p data-command-dialog-status>Completed<\/p>/);
+  assert.match(drawn, /\.text="test result: ok"/);
+
+  dialog.open = false;
+  host.follow([{ ...ended, payload: { ...ended.payload, output: "later" } }]);
+  assert.equal(host.command.output, "test result: ok", "a closed dialog follows nothing");
+  assert.equal(updates, 1);
+});
+
+function commandEvent(itemId, payload) {
+  return {
+    id: `event_${itemId}`,
+    threadId: "thread-1",
+    type: "command_execution",
+    payload: { itemId, command: "cargo test", cwd: "src", ...payload },
+    position: { anchorMs: 1_767_450_000_000, index: 0 },
+  };
+}
+
+// What opening the command would show, before anything follows it.
+function view(event) {
+  return {
+    key: eventIdentityKey(event),
+    command: event.payload.command,
+    cwd: event.payload.cwd,
+    status: event.payload.status,
+    output: "",
+    exitCode: null,
+    durationMs: null,
+    createdMs: null,
+  };
+}
 
 function dialogHost(properties) {
   const host = Object.create(CommandDialog.prototype, {

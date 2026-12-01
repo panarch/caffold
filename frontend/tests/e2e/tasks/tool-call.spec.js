@@ -49,7 +49,7 @@ test("a tool call is one line that measures as a finished command's", { tag: "@a
 
   const conversation = page.locator("caffold-task-conversation");
   const command = conversation.locator(
-    ".task-command > caffold-task-command[data-command-terminal]",
+    '.task-command > caffold-task-command[data-command-status="completed"]',
   );
   const rows = conversation.locator(".task-tool-call > caffold-task-tool-call");
   await expect(rows).toHaveCount(4);

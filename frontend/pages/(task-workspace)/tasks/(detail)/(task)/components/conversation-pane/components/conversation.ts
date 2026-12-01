@@ -38,7 +38,6 @@ import type { SuggestedPromptIntentDetail } from "./conversation/components/assi
 import "./conversation/components/changed-files.js";
 import {
   CaffoldTaskCommand,
-  type CommandDisclosureIntentDetail,
   type CommandIntentDetail,
 } from "./conversation/components/command.js";
 import "./conversation/components/command-dialog.js";
@@ -119,7 +118,6 @@ export type ConversationIntent =
 type DisclosureTarget = { open: boolean } & (
   | { owner: "thinking"; row: DrawnRef<Element> }
   | { owner: "work-details"; identity: string; key: string }
-  | { owner: "command"; commandKey: string }
   | { owner: "run-group"; identity: string }
 );
 
@@ -264,6 +262,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
     }
     this.snapshot = nextSnapshot;
     this.draw(nextSnapshot.updateKind);
+    this.commandDialog.value?.follow(nextSnapshot.events);
     this.toolCallDialog.value?.follow(nextSnapshot.events);
     return true;
   }
@@ -365,7 +364,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
         @caffold:task-markdown-preview-intent=${this.previewMarkdown}
         @caffold:task-mermaid-preview-intent=${this.previewMermaid}
         @caffold:task-thinking-disclosure-intent=${this.rememberThinking}
-        @caffold:task-command-disclosure-intent=${this.holdCommandAnchor}
         @caffold:task-run-group-disclosure-intent=${this.holdGroupAnchor}
         @caffold:task-work-details-disclosure-intent=${this.holdWorkAnchor}
         @caffold:task-markdown-rendered=${this.handleMarkdownRendered}
@@ -975,25 +973,6 @@ export class CaffoldTaskConversation extends CaffoldElement {
     this.mermaidPreviewDialog.value?.dismiss();
   }
 
-  private holdCommandAnchor(event: CustomEvent<CommandDisclosureIntentDetail>) {
-    const owner = event.composedPath()[0];
-    if (
-      !(owner instanceof CaffoldTaskCommand) ||
-      !containsAcrossShadowRoots(this, owner)
-    ) {
-      return;
-    }
-    event.stopPropagation();
-    const { commandKey, open } = event.detail;
-    if (commandKey) {
-      this.holdDisclosureAnchor(
-        { owner: "command", commandKey, open },
-        owner.disclosureAnchorTop(),
-        owner,
-      );
-    }
-  }
-
   private holdGroupAnchor(event: CustomEvent<RunGroupDisclosureIntentDetail>) {
     const owner = event.composedPath()[0];
     if (
@@ -1118,14 +1097,6 @@ function disclosureState(scroller: HTMLElement, pending: DisclosureTarget) {
           open: owner.disclosureOpen(pending.key),
           top: owner.disclosureAnchorTop(pending.key),
         }
-      : null;
-  }
-  if (pending.owner === "command") {
-    const owner = componentsNamed(scroller, "caffold-task-command").find(
-      (entry) => entry.commandKey === pending.commandKey,
-    );
-    return owner
-      ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
       : null;
   }
   if (pending.owner === "run-group") {
