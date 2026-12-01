@@ -637,6 +637,88 @@ test("stands Compare's, a commit's, and Log's list headings as tall as the file'
   expect(await height(branchHeading)).toBe(listHeight);
 });
 
+test("lines Git's headings up with the Task header's last button, as Integrated Review's are", { tag: "@all-viewports" }, async ({
+  page,
+}) => {
+  await installTaskGitFixture(page);
+  // A button's box as it is drawn: the square its pseudo-element paints
+  // inside the touch target, or the element itself.
+  const drawn = (locator) =>
+    locator.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      for (const pseudo of ["::before", "::after"]) {
+        const style = getComputedStyle(element, pseudo);
+        if (style.content !== "none" && style.position === "absolute") {
+          const inset = (side) => Number.parseFloat(style[side]) || 0;
+          return {
+            left: rect.left + inset("left"),
+            right: rect.right - inset("right"),
+            top: rect.top + inset("top"),
+            bottom: rect.bottom - inset("bottom"),
+          };
+        }
+      }
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    });
+  const inner = (locator) =>
+    locator.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom - Number.parseFloat(getComputedStyle(element).borderBottomWidth),
+      };
+    });
+  const taskLast = () => drawn(page.locator(".task-detail-info-button"));
+  const taskGap = async () =>
+    (await taskLast()).left - (await drawn(page.locator(".task-terminal-button"))).right;
+  // The last button stands where the Task header's does, the one before it as
+  // far away as the Task header's buttons stand apart, both centered in the
+  // heading.
+  const expectFileHeading = async (owner) => {
+    const viewer = page.locator(`${owner} caffold-review-file-viewer:not([hidden])`);
+    const heading = await inner(viewer.locator(".viewer-panel > header"));
+    const details = await drawn(viewer.locator(".viewer-info-button"));
+    const wrap = await drawn(viewer.locator(".viewer-wrap-button"));
+    expect(Math.abs(wrap.right - (await taskLast()).right)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(wrap.left - details.right - (await taskGap()))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(wrap.top - heading.top - (heading.bottom - wrap.bottom))).toBeLessThanOrEqual(1);
+  };
+  const taskInset = async () =>
+    (await inner(page.locator(".detail-layout-summary"))).right - (await taskLast()).right;
+  const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
+
+  await page.goto(compare);
+  const compareHeading = page.locator("caffold-git-compare-tree .compare-tree-panel > header");
+  await expect(compareHeading.locator(".compare-file-count")).toHaveText("3 files");
+  const counts = await drawn(compareHeading.locator(".compare-tree-secondary"));
+  expect(Math.abs((await inner(compareHeading)).right - counts.right - (await taskInset())))
+    .toBeLessThanOrEqual(0.5);
+
+  await page.goto(`${compare}&file=example.rs`);
+  await expect(page.locator("caffold-git-compare-page caffold-diff-viewer")).toContainText("new compare");
+  await expectFileHeading("caffold-git-compare-page");
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
+  const commitHeading = page.locator("caffold-commit-changes-tree .commit-tree-panel > header");
+  await expect(commitHeading.locator(".commit-file-count")).toHaveText("3 files");
+  const commitCounts = await drawn(commitHeading.locator(".commit-tree-secondary"));
+  expect(Math.abs((await inner(commitHeading)).right - commitCounts.right - (await taskInset())))
+    .toBeLessThanOrEqual(0.5);
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
+  await expect(page.locator("caffold-git-log-commit-page caffold-diff-viewer")).toContainText("new commit");
+  await expectFileHeading("caffold-git-log-commit-page");
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log`);
+  const logHeading = page.locator("caffold-git-log-list-page .log-list-panel > header");
+  await expect(logHeading.locator(".log-list-count")).toHaveText("1 commit");
+  const fetch = await drawn(logHeading.locator(".log-fetch-button"));
+  const log = await inner(logHeading);
+  expect(Math.abs(fetch.right - (await taskLast()).right)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(fetch.top - log.top - (log.bottom - fetch.bottom))).toBeLessThanOrEqual(1);
+});
+
 test("hands Compare ref and separator Hints to their native controls", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {

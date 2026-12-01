@@ -112,6 +112,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
         <caffold-review-file-viewer
           ${drawn(this.fileViewer)}
           slot="detail"
+          compact-chrome
           @caffold:file-viewer-change-intent=${this.chooseChange}
           @caffold:file-viewer-open-adjacent=${this.openAdjacent}
         ></caffold-review-file-viewer>

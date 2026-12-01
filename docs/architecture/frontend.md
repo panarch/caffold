@@ -2160,7 +2160,10 @@ branch, its commit count, the Fetch relationship, and Fetch. A moved ref
 rereads the open mode, so neither Compare nor a commit offers a Refresh.
 Detail gives Integrated Review's and Git's slots one heading height,
 `--review-header-height`, a compact touch target with room above and below it
-only where a pointer aims.
+only where a pointer aims. Git's file viewers draw the compact chrome
+Integrated Review's does, and every list and file heading ends its last
+control at the workspace's edge inset, as the Detail header does; Integrated
+Review alone widens that end to leave its axis room.
 
 ### GitHub
 

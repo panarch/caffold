@@ -39,10 +39,19 @@
   background: var(--surface);
 }
 
+/* The last button's drawn square stands at the workspace's edge inset, as the
+   Detail header's last button does; Integrated Review sets the clearance to
+   leave its axis room. */
 .viewer-panel > header {
   display: grid;
   padding: 0.375rem 0.5rem 0.375rem 0.875rem;
-  padding-right: var(--review-pane-action-clearance, 0.5rem);
+  padding-right: var(
+    --review-pane-action-clearance,
+    calc(
+      var(--task-workspace-edge-inset, 0.5rem) -
+      var(--interface-compact-hit-outset)
+    )
+  );
   border-bottom: 1px solid var(--border);
   container: file-viewer-header / inline-size;
 }
@@ -183,7 +192,10 @@ h2 {
    tall as the header. */
 caffold-visual-diff {
   --visual-bar-block-size: var(--review-header-height, 2.625rem);
-  --visual-bar-inline-end: var(--review-action-inline-end, 0.5rem);
+  --visual-bar-inline-end: var(
+    --review-action-inline-end,
+    var(--task-workspace-edge-inset, 0.5rem)
+  );
 }
 
 /* Commit and Compare offer Diff and Visual here. Each choice takes the width
