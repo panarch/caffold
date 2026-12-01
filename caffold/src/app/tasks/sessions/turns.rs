@@ -360,13 +360,7 @@ pub(super) fn upsert_turn(page: &mut Option<SessionTurnPage>, turn: TurnState) {
         next_cursor: None,
         backwards_cursor: None,
     });
-    if let Some(existing) = page.turns.iter_mut().find(|item| item.id == turn.id) {
-        if existing.status == TurnStatus::InProgress || turn.status != TurnStatus::InProgress {
-            *existing = turn;
-        }
-    } else {
-        page.turns.push(turn);
-    }
+    merge_turn(&mut page.turns, turn, true);
     bound_latest_turns_page(page);
 }
 
@@ -397,7 +391,9 @@ pub(super) fn merge_stale_turns_page(
         next_cursor: None,
         backwards_cursor: None,
     });
-    merge_canonical_turns(&mut page.turns, incoming.turns);
+    for turn in incoming.turns {
+        merge_turn(&mut page.turns, turn, true);
+    }
     if page.next_cursor.is_none() && incoming.next_cursor.is_some() {
         page.next_cursor = incoming.next_cursor;
     }
@@ -412,22 +408,26 @@ pub(super) fn bound_latest_turns_page(page: &mut SessionTurnPage) {
     page.turns.truncate(INITIAL_TURNS_PAGE_SIZE);
 }
 
-pub(super) fn merge_canonical_turns(
+pub(super) fn merge_turn(
     target: &mut Vec<TurnState>,
-    incoming: impl IntoIterator<Item = TurnState>,
+    mut turn: TurnState,
+    preserve_terminal_status: bool,
 ) {
-    for turn in incoming {
-        if let Some(existing) = target.iter_mut().find(|existing| existing.id == turn.id) {
-            if existing.status == TurnStatus::InProgress || turn.status != TurnStatus::InProgress {
-                *existing = turn;
-            }
-        } else {
-            target.push(turn);
+    if let Some(existing) = target.iter_mut().find(|existing| existing.id == turn.id) {
+        if !preserve_terminal_status
+            || existing.status == TurnStatus::InProgress
+            || turn.status != TurnStatus::InProgress
+        {
+            // A start response can omit the time its notification already reported.
+            turn.started_at_ms = turn.started_at_ms.or(existing.started_at_ms);
+            *existing = turn;
         }
+    } else {
+        target.push(turn);
     }
 }
 
-pub(super) fn sort_turns_desc(turns: &mut [TurnState]) {
+fn sort_turns_desc(turns: &mut [TurnState]) {
     turns.sort_by(|left, right| {
         right
             .started_at_ms
@@ -1406,5 +1406,18 @@ mod tests {
         assert_eq!(recovered.turns_page, before.turns_page);
         assert_eq!(recovered.last_error, None);
         assert!(recovered.revision > failed.revision);
+    }
+
+    #[test]
+    fn an_accepted_turn_gets_its_start_time_from_a_later_notification() {
+        let mut page = None;
+        let mut accepted = turn("current", TurnStatus::InProgress);
+        accepted.started_at_ms = None;
+        upsert_turn(&mut page, accepted);
+        assert_eq!(page.as_ref().unwrap().turns[0].started_at_ms, None);
+
+        let started = turn("current", TurnStatus::InProgress);
+        upsert_turn(&mut page, started.clone());
+        assert_eq!(page.unwrap().turns, [started]);
     }
 }

@@ -4,15 +4,13 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::agent::{
-    Conversation, Driver, OpenedConversation, ThreadStatus, TurnPage, TurnState, TurnStatus,
-};
+use crate::agent::{Conversation, Driver, OpenedConversation, ThreadStatus, TurnPage, TurnStatus};
 
 use crate::agent::driver::REVIEWED_PERMISSION_MODE;
 
 use super::turns::{
     active_turn_id, bound_latest_turns_page, merge_latest_turns_page, merge_stale_turns_page,
-    replace_active_turn, sort_turns_desc, turn_is_in_progress, update_active_turn,
+    merge_turn, replace_active_turn, turn_is_in_progress, update_active_turn,
 };
 use super::{SessionState, SessionTurnPage, now_unix_ms};
 
@@ -181,26 +179,6 @@ pub(super) struct MetadataMergeOutcome {
     pub(super) name: bool,
 }
 
-fn merge_external_turns(
-    target: &mut Vec<TurnState>,
-    incoming: impl IntoIterator<Item = TurnState>,
-    preserve_existing_status: bool,
-) {
-    for turn in incoming {
-        if let Some(existing) = target.iter_mut().find(|existing| existing.id == turn.id) {
-            if !preserve_existing_status
-                || existing.status == TurnStatus::InProgress
-                || turn.status != TurnStatus::InProgress
-            {
-                *existing = turn;
-            }
-        } else {
-            target.push(turn);
-        }
-    }
-    sort_turns_desc(target);
-}
-
 fn merge_external_turns_page(
     target: &mut Option<SessionTurnPage>,
     incoming: SessionTurnPage,
@@ -211,7 +189,9 @@ fn merge_external_turns_page(
         next_cursor: None,
         backwards_cursor: None,
     });
-    merge_external_turns(&mut page.turns, incoming.turns, preserve_existing_status);
+    for turn in incoming.turns {
+        merge_turn(&mut page.turns, turn, preserve_existing_status);
+    }
     if page.next_cursor.is_none() {
         page.next_cursor = incoming.next_cursor;
     }
