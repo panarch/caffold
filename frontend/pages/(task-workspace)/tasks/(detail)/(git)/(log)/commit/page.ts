@@ -100,7 +100,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         <caffold-review-file-viewer
           ${drawn(this.viewer)}
           slot="detail"
-          refresh-action="refresh-git-review"
+          compact-chrome
           @caffold:file-viewer-change-intent=${this.chooseChange}
           @caffold:file-viewer-open-adjacent=${this.openAdjacent}
         ></caffold-review-file-viewer>
@@ -110,6 +110,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
 
   override firstUpdated() {
     this.fileViewer.setCloseLabel("Back to commit");
+    this.fileViewer.setCloseMode("back");
   }
 
   reset() {
@@ -124,7 +125,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     this.setDetailView("list");
     this.commitTree.reset();
     this.fileViewer.setEmpty();
-    this.emitStateChange();
+    this.showState();
   }
 
   invalidateRequests() {
@@ -140,7 +141,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     this.setDetailView("list");
     this.commitTree.setSelectedPath("");
     this.fileViewer.setEmpty();
-    this.emitStateChange();
+    this.showState();
   }
 
   prepareRoute(options: CommitContext & { path?: string } = {}) {
@@ -172,7 +173,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       this.viewerPresentation = null;
       this.fileViewer.setEmpty();
     }
-    this.emitStateChange();
+    this.showState();
   }
 
   async openCommit(
@@ -200,7 +201,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         this.viewerPresentation = null;
         this.fileViewer.setEmpty();
       }
-      this.emitStateChange();
+      this.showState();
       return this.commitPayload;
     }
 
@@ -220,7 +221,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       this.viewerPresentation = null;
       this.fileViewer.setEmpty();
     }
-    this.emitStateChange();
+    this.showState();
 
     try {
       const commit = await getGitCommit(this.currentPath, sha);
@@ -233,7 +234,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       if (!options.preserveViewer && viewerRequestId === this.fileRequestId) {
         this.fileViewer.setEmpty();
       }
-      this.emitStateChange();
+      this.showState();
       return commit;
     } catch (error) {
       if (requestId !== this.commitRequestId) {
@@ -247,7 +248,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       ) {
         this.fileViewer.setError(this.viewerPresentation, error as Error);
       }
-      this.emitStateChange();
+      this.showState();
       return null;
     }
   }
@@ -272,7 +273,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       this.commitTree.scroller()?.scrollTop ?? this.treeScrollTop;
     this.setDetailView("viewer");
     this.split.closeDrawer();
-    this.emitStateChange();
+    this.showState();
     const presentation = this.diffPresentation(path, sha, options.status);
     this.viewerPresentation = presentation;
     const loadingTimer = window.setTimeout(() => {
@@ -314,12 +315,12 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       this.selectedCommitSummary = commit.commit;
       this.commitTree.updateCommit(commit);
       await this.refreshSelectedDiff();
-      this.emitStateChange();
+      this.showState();
       return commit;
     } catch (error) {
       if (requestId === this.commitRequestId) {
         this.commitTree.setError(error as Error);
-        this.emitStateChange();
+        this.showState();
       }
       return null;
     }
@@ -346,12 +347,6 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     this.split.closeDrawer();
   }
 
-  commitSubtitle() {
-    const shortSha = this.selectedCommitSummary?.shortSha ?? "";
-    const subject = this.selectedCommitSummary?.subject ?? "";
-    return [shortSha, subject].filter(Boolean).join(" ");
-  }
-
   actionHintScope({
     scopeId = "git:commit",
     clipRoots = [],
@@ -374,6 +369,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         ? this.commitTree.actionHintScope({
             scopeId: `${prefix}:files`,
             actions: {
+              parent: ACTION_HINT_ACTION.PARENT,
               file: ACTION_HINT_ACTION.FILE_OPEN,
               disclosure: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
             },
@@ -387,7 +383,6 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
             actions: {
               parent: ACTION_HINT_ACTION.PARENT,
               details: ACTION_HINT_ACTION.FILE_DETAILS_OPEN,
-              refresh: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               link: ACTION_HINT_ACTION.LINK_OPEN,
               axis: ACTION_HINT_ACTION.REVIEW_AXIS,
               button: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
@@ -562,7 +557,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         });
       });
     }
-    this.emitStateChange();
+    this.showState();
   }
 
   private diffPresentation(
@@ -615,14 +610,17 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     });
   }
 
-  private emitStateChange() {
+  // The list's summary and count and the open file's neighbours follow what
+  // the page knows of the commit.
+  private showState() {
+    const summary = this.selectedCommitSummary;
+    this.commitTree.setSummary(
+      [summary?.shortSha, summary?.subject].filter(Boolean).join(" "),
+    );
     this.patchAdjacentFiles();
     this.split.setListName(
       "Changes",
       this.commitPayload?.files?.length ?? null,
-    );
-    this.dispatchEvent(
-      new CustomEvent("caffold:git-log-commit-state-change", { bubbles: true }),
     );
   }
 

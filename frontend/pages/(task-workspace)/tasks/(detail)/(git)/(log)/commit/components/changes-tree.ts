@@ -2,7 +2,8 @@ import { html, nothing, type PropertyValues } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
   type ActionHintPull,
-  emptyActionHintScope,
+  ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitCommit, GitCommitFile } from "#app/api.js";
 import {
@@ -16,9 +17,12 @@ import {
   type FileTreeNode,
   type FileTreeSelectDetail,
 } from "#components/file-tree.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./changes-tree.css.js";
 
 export interface OpenCommitDiffDetail {
@@ -37,12 +41,31 @@ type CommitState =
 export class CaffoldCommitChangesTree extends CaffoldElement {
   @state()
   private accessor state: CommitState = { status: "idle" };
+  // The commit's short hash and subject, known before its files are.
+  @state()
+  private accessor summary = "";
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(compactIconButton, ".commit-tree-back"),
+    styles,
+  ];
 
   private readonly treeElement = new DrawnRef<CaffoldFileTree>(this);
+  private readonly hints = new ActionHints(this);
+  private readonly iconsReady = () => this.requestUpdate();
   selectedPath = "";
   private fileKeyByPath = new Map<string, string>();
+
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
+  }
 
   override render() {
     const state = this.state;
@@ -69,18 +92,36 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
         aria-busy=${state.status === "loading" ? "true" : nothing}
       >
         <header>
-          <div class="commit-tree-title-row">
+          <button
+            ${this.hints.button({
+              id: "parent",
+              label: "Back to log",
+              role: "parent",
+            })}
+            type="button"
+            class="commit-tree-back"
+            aria-label="Back to log"
+            title="Back to log"
+            @click=${this.backToLog}
+          >${inlineIcon("ArrowLeft", "Back to log", "commit-tree-back-icon")}</button>
+          <div class="commit-tree-primary">
             <h2>Commit</h2>
-            <span class="commit-file-count">${countLabel}</span>
+            <span
+              class="commit-tree-summary"
+              title=${this.summary || nothing}
+            >${this.summary}</span>
           </div>
-          ${
-            stats
-              ? html`<span class="commit-line-stats" aria-label=${stats.label}>
-                  <span class="is-addition">+${stats.additions}</span>
-                  <span class="is-deletion">-${stats.deletions}</span>
-                </span>`
-              : nothing
-          }
+          <div class="commit-tree-secondary">
+            <span class="commit-file-count">${countLabel}</span>
+            ${
+              stats
+                ? html`<span class="commit-line-stats" aria-label=${stats.label}>
+                    <span class="is-addition">+${stats.additions}</span>
+                    <span class="is-deletion">-${stats.deletions}</span>
+                  </span>`
+                : nothing
+            }
+          </div>
         </header>
         ${
           message
@@ -135,16 +176,26 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
     this.fileTree()?.setSelectedKey(this.selectedKey());
   }
 
+  setSummary(summary: string) {
+    this.summary = summary;
+  }
+
   reset() {
     this.selectedPath = "";
+    this.summary = "";
     this.state = { status: "idle" };
   }
 
+  // `actions` names what Back to log (`parent`) does and, for the tree, what
+  // opening a `file` and toggling a `disclosure` do.
   actionHintScope({ clipRoots = [], ...pull }: ActionHintPull = {}) {
     const tree = this.fileTree();
-    return this.state.status === "ready" && tree
-      ? tree.actionHintScope({ ...pull, clipRoots: [this, ...clipRoots] })
-      : emptyActionHintScope();
+    return mergeActionHintScopes(
+      this.hints.scope({ ...pull, clipRoots: [this, ...clipRoots] }),
+      this.state.status === "ready" && tree
+        ? tree.actionHintScope({ ...pull, clipRoots: [this, ...clipRoots] })
+        : null,
+    );
   }
 
   scrollSurfaceScope({
@@ -175,6 +226,15 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
     if (file) {
       this.open(file);
     }
+  }
+
+  private backToLog() {
+    this.dispatchEvent(
+      new CustomEvent("caffold:close-git-commit", {
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private openFile(event: CustomEvent<FileTreeSelectDetail>) {

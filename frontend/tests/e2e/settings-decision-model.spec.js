@@ -109,7 +109,9 @@ test("chooses a model, keeps a key for each, and never shows a key again", { tag
   await expect(decisionModel.getByLabel("Extra rules")).toHaveValue(
     "Reading inside the worktree is allowed.",
   );
-  expect(requests).toEqual([
+  // The field held the rules before the click, so only the request itself
+  // says the save went out.
+  await expect.poll(() => requests).toEqual([
     ["provider", { provider: "openai" }],
     ["PUT", "openai", { key: "sk-e2e-secret" }],
     ["PUT", "jev", { key: "ts-e2e-secret" }],

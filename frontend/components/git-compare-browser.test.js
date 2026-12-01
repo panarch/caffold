@@ -54,7 +54,6 @@ test("composes only the Compare tree and viewer that are shown", () => {
     select: "control.select.open",
     parent: "navigation.parent",
     details: "file.details.open",
-    refresh: "button.activate",
     link: "link.open",
   };
   const pull = { scopeId: "git:compare", actions };

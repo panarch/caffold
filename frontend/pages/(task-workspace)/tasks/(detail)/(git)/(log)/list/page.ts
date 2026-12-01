@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyValues } from "lit";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import {
@@ -14,10 +14,22 @@ import { inlineIcon, warmIcons } from "#components/icons.js";
 import "#components/loading-text.js";
 import "#components/pagination.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import type { ChangePageDetail } from "#components/pagination/components/button.js";
 import type { CaffoldPagination } from "#components/pagination.js";
+import type { FetchState } from "../layout.js";
 
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./page.css.js";
+
+// What the list's header names besides its title.
+export interface LogListHeader {
+  branch: string;
+  relationship: string;
+  count: string;
+  fetchState: FetchState;
+}
 
 export interface OpenGitCommitDetail {
   sha: string;
@@ -39,8 +51,19 @@ export class CaffoldGitLogListPage extends CaffoldElement {
   private accessor state: LogState = { status: "idle" };
   @state()
   private accessor expandedShas: ReadonlySet<string> = new Set();
+  @state()
+  private accessor header: LogListHeader = {
+    branch: "",
+    relationship: "",
+    count: "",
+    fetchState: { status: "idle" },
+  };
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(compactIconButton, ".log-fetch-button"),
+    scopedStyle(busySpin, ".log-fetch-button.is-fetching > .log-fetch-icon"),
+    styles,
+  ];
 
   // A new log starts at its top; a refreshed one keeps its place.
   private scrollToTop = false;
@@ -48,7 +71,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly pagination = new DrawnRef<CaffoldPagination>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
-    clipRoots: () => [this, this.list.value],
+    clipRoots: () => [this],
   });
   private readonly surfaces = new ScrollSurfaces(this);
 
@@ -65,122 +88,159 @@ export class CaffoldGitLogListPage extends CaffoldElement {
 
   override render() {
     const state = this.state;
-    if (state.status === "idle") {
-      return html`
-        <section class="log-list-panel">
-          <ol class="log-list"></ol>
-        </section>
-      `;
-    }
+    const header = this.header;
+    const fetching = header.fetchState.status === "fetching";
+    const fetchTitle = fetchActionTitle(header.fetchState);
+    const fetchClass = [
+      "log-fetch-button",
+      fetching ? "is-fetching" : "",
+      header.fetchState.status === "error" ? "is-error" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    let panelClass = "log-list-panel";
+    let content: TemplateResult = html`<ol class="log-list"></ol>`;
+    let pagination: TemplateResult | typeof nothing = nothing;
     if (state.status === "loading") {
-      return html`
-        <section class="log-list-panel" aria-busy="true">
-          <p class="surface-message">
-            <caffold-loading-text>Loading log...</caffold-loading-text>
-          </p>
-        </section>
-      `;
+      content = html`<p class="surface-message">
+        <caffold-loading-text>Loading log...</caffold-loading-text>
+      </p>`;
+    } else if (state.status === "error") {
+      panelClass = "log-list-panel error-panel";
+      content = html`<p class="surface-message">${state.error.message}</p>`;
+    } else if (state.status === "ready" && !state.log.commits.length) {
+      content = html`<p class="surface-message">No commits.</p>`;
+    } else if (state.status === "ready") {
+      content = html`<ol
+        ${drawn(this.list)}
+        ${this.surfaces.surface({
+          id: "scroll",
+          clipRoots: () => [this, this.list.value],
+        })}
+        class="log-list"
+      >${repeat(
+        state.log.commits,
+        (commit) => commit.sha,
+        (commit) => {
+          const body = commit.body?.trim() ?? "";
+          const expanded = body.length > 0 && this.expandedShas.has(commit.sha);
+          const author = commit.authorName || commit.authorEmail || "";
+          const meta = [
+            commit.shortSha,
+            author,
+            formatDate(commit.authorTimeMs),
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const verb = expanded ? "Collapse" : "Expand";
+          const openLabel = `Open commit diff for ${commit.shortSha}`;
+          const summary = html`
+            <span class="log-subject">${commit.subject || "(no subject)"}</span>
+            <span class="log-meta">${meta}</span>
+          `;
+          return html`
+            <li class="log-entry" data-commit-sha=${commit.sha}>
+              ${
+                body
+                  ? html`<button
+                      ${this.hints.disclosure({
+                        id: `commit-body:${encodeURIComponent(commit.sha)}`,
+                        label: `${verb} commit body for ${commit.shortSha}`,
+                        action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
+                        clipRoots: () => [this.list.value],
+                      })}
+                      type="button"
+                      class="log-summary log-summary-toggle"
+                      data-action="toggle-commit-body"
+                      data-commit-sha=${commit.sha}
+                      aria-expanded=${expanded ? "true" : "false"}
+                      aria-label=${`${verb} commit body for ${commit.shortSha}`}
+                      title=${commit.subject}
+                      @click=${() => this.toggleCommitBody(commit.sha)}
+                    >${summary}</button>`
+                  : html`<div class="log-summary" title=${commit.subject}>
+                      ${summary}
+                    </div>`
+              }
+              <button
+                ${this.hints.button({
+                  id: `commit:${encodeURIComponent(commit.sha)}`,
+                  label: `${openLabel} ${commit.subject}`,
+                  action: ACTION_HINT_ACTION.COMMIT_OPEN,
+                  clipRoots: () => [this.list.value],
+                })}
+                type="button"
+                class="log-review-button"
+                data-action="open-commit"
+                data-commit-sha=${commit.sha}
+                aria-label=${`${openLabel} ${commit.subject}`}
+                title=${openLabel}
+                @click=${() => this.openCommit(commit.sha)}
+              >
+                ${inlineIcon("FileDiff", "Diff", "log-review-icon")}
+                <span class="log-review-label">Diff</span>
+              </button>
+              ${expanded ? html`<p class="log-body">${body}</p>` : nothing}
+            </li>
+          `;
+        },
+      )}</ol>`;
     }
-    if (state.status === "error") {
-      return html`
-        <section class="log-list-panel error-panel">
-          <p class="surface-message">${state.error.message}</p>
-        </section>
-      `;
+    if (state.status === "ready" && state.log.totalPages > 1) {
+      pagination = html`<caffold-pagination
+        ${drawn(this.pagination)}
+        aria-label="Log pagination"
+        page=${state.log.page}
+        total-pages=${state.log.totalPages}
+        ?has-previous=${state.log.hasPrevious}
+        ?has-next=${state.log.hasNext}
+        first-label="Newest page"
+        previous-label="Newer page"
+        next-label="Older page"
+        last-label="Oldest page"
+        @caffold:change-page=${this.changePage}
+      ></caffold-pagination>`;
     }
-    const log = state.log;
-    const entries = repeat(
-      log.commits,
-      (commit) => commit.sha,
-      (commit) => {
-        const body = commit.body?.trim() ?? "";
-        const expanded = body.length > 0 && this.expandedShas.has(commit.sha);
-        const author = commit.authorName || commit.authorEmail || "";
-        const meta = [commit.shortSha, author, formatDate(commit.authorTimeMs)]
-          .filter(Boolean)
-          .join(" ");
-        const verb = expanded ? "Collapse" : "Expand";
-        const openLabel = `Open commit diff for ${commit.shortSha}`;
-        const summary = html`
-        <span class="log-subject">${commit.subject || "(no subject)"}</span>
-        <span class="log-meta">${meta}</span>
-      `;
-        return html`
-        <li class="log-entry" data-commit-sha=${commit.sha}>
-          ${
-            body
-              ? html`<button
-                  ${this.hints.disclosure({
-                    id: `commit-body:${encodeURIComponent(commit.sha)}`,
-                    label: `${verb} commit body for ${commit.shortSha}`,
-                    action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
-                  })}
-                  type="button"
-                  class="log-summary log-summary-toggle"
-                  data-action="toggle-commit-body"
-                  data-commit-sha=${commit.sha}
-                  aria-expanded=${expanded ? "true" : "false"}
-                  aria-label=${`${verb} commit body for ${commit.shortSha}`}
-                  title=${commit.subject}
-                  @click=${() => this.toggleCommitBody(commit.sha)}
-                >${summary}</button>`
-              : html`<div class="log-summary" title=${commit.subject}>
-                  ${summary}
-                </div>`
-          }
+    return html`
+      <section
+        class=${panelClass}
+        aria-busy=${state.status === "loading" ? "true" : nothing}
+      >
+        <header>
+          <div class="log-list-primary">
+            <h2>Log</h2>
+            <span
+              class="log-list-branch"
+              title=${header.branch || nothing}
+              ?hidden=${!header.branch}
+            >${header.branch}</span>
+          </div>
+          <div class="log-list-secondary">
+            <span class="log-list-count" ?hidden=${!header.count}
+              >${header.count}</span
+            >
+            <span
+              class="log-list-relationship"
+              title=${header.relationship || nothing}
+              ?hidden=${!header.relationship}
+            >${header.relationship}</span>
+          </div>
           <button
             ${this.hints.button({
-              id: `commit:${encodeURIComponent(commit.sha)}`,
-              label: `${openLabel} ${commit.subject}`,
-              action: ACTION_HINT_ACTION.COMMIT_OPEN,
+              id: "fetch",
+              label: fetchTitle,
+              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             })}
             type="button"
-            class="log-review-button"
-            data-action="open-commit"
-            data-commit-sha=${commit.sha}
-            aria-label=${`${openLabel} ${commit.subject}`}
-            title=${openLabel}
-            @click=${() => this.openCommit(commit.sha)}
-          >
-            ${inlineIcon("FileDiff", "Diff", "log-review-icon")}
-            <span class="log-review-label">Diff</span>
-          </button>
-          ${expanded ? html`<p class="log-body">${body}</p>` : nothing}
-        </li>
-      `;
-      },
-    );
-    return html`
-      <section class="log-list-panel">
-        ${
-          log.commits.length
-            ? html`<ol
-                ${drawn(this.list)}
-                ${this.surfaces.surface({
-                  id: "scroll",
-                  clipRoots: () => [this, this.list.value],
-                })}
-                class="log-list"
-              >${entries}</ol>`
-            : html`<p class="surface-message">No commits.</p>`
-        }
-        ${
-          log.totalPages > 1
-            ? html`<caffold-pagination
-                ${drawn(this.pagination)}
-                aria-label="Log pagination"
-                page=${log.page}
-                total-pages=${log.totalPages}
-                ?has-previous=${log.hasPrevious}
-                ?has-next=${log.hasNext}
-                first-label="Newest page"
-                previous-label="Newer page"
-                next-label="Older page"
-                last-label="Oldest page"
-                @caffold:change-page=${this.changePage}
-              ></caffold-pagination>`
-            : nothing
-        }
+            class=${fetchClass}
+            aria-label=${fetchTitle}
+            title=${fetchTitle}
+            ?disabled=${fetching}
+            @click=${this.requestFetch}
+          >${inlineIcon("RefreshCw", "Fetch remote", "log-fetch-icon")}</button>
+        </header>
+        ${content}
+        ${pagination}
       </section>
     `;
   }
@@ -217,6 +277,10 @@ export class CaffoldGitLogListPage extends CaffoldElement {
 
   setError(error: Error) {
     this.state = { status: "error", error };
+  }
+
+  setHeader(header: LogListHeader) {
+    this.header = header;
   }
 
   reset() {
@@ -263,6 +327,15 @@ export class CaffoldGitLogListPage extends CaffoldElement {
     );
   }
 
+  private requestFetch() {
+    this.dispatchEvent(
+      new CustomEvent("caffold:fetch-git-remote", {
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private toggleCommitBody(sha: string) {
     const expanded = new Set(this.expandedShas);
     if (!expanded.delete(sha)) {
@@ -280,6 +353,20 @@ export class CaffoldGitLogListPage extends CaffoldElement {
       }),
     );
   }
+}
+
+function fetchActionTitle(state: FetchState) {
+  if (state.status === "fetching") {
+    return "Fetching remote default branch";
+  }
+  if (state.status === "error") {
+    return `Fetch failed. ${state.error?.message ?? "Try again."}`;
+  }
+  if (state.status === "ready") {
+    const { remote, branch } = state.result;
+    return remote && branch ? `Fetch ${remote}/${branch} again` : "Fetch again";
+  }
+  return "Fetch remote default branch";
 }
 
 function formatDate(ms: number) {

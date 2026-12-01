@@ -477,8 +477,6 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/components/task-status-chip.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(git)/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(git)/layout.js",
-  "/assets/pages/(task-workspace)/tasks/(detail)/(git)/components/controls.css.js",
-  "/assets/pages/(task-workspace)/tasks/(detail)/(git)/components/controls.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.css.js",

@@ -2332,18 +2332,6 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/layout.js"
         )))),
-        "pages/(task-workspace)/tasks/(detail)/(git)/components/controls.css.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/components/controls.css.js"
-            ))))
-        }
-        "pages/(task-workspace)/tasks/(detail)/(git)/components/controls.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/components/controls.js"
-            ))))
-        }
         "pages/(task-workspace)/tasks/(detail)/(git)/compare/page.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3514,19 +3502,6 @@ mod tests {
                 .body
                 .windows(b"caffold-task-git-layout".len())
                 .any(|window| window == b"caffold-task-git-layout")
-        );
-        let git_review_controls =
-            get("pages/(task-workspace)/tasks/(detail)/(git)/components/controls.js")
-                .expect("git review controls js");
-        assert_eq!(
-            git_review_controls.content_type,
-            "text/javascript; charset=utf-8"
-        );
-        assert!(
-            git_review_controls
-                .body
-                .windows(b"caffold-git-review-controls".len())
-                .any(|window| window == b"caffold-git-review-controls")
         );
         let pane_resizer = get("components/pane-resizer.js").expect("pane resizer js");
         assert_eq!(pane_resizer.content_type, "text/javascript; charset=utf-8");
