@@ -14,6 +14,29 @@ use crate::{
     },
 };
 
+pub(super) fn router() -> Router<WorkspaceState> {
+    Router::new()
+        .route("/api/git/status", get(git_status))
+        .route("/api/git/branch-changes", get(git_branch_changes))
+        .route("/api/git/diff", get(git_diff))
+        .route("/api/git/diff-versions", get(git_diff_versions))
+        .route("/api/git/log", get(git_log))
+        .route("/api/git/fetch", post(git_fetch))
+        .route("/api/git/commit", get(git_commit))
+        .route("/api/git/commit-diff", get(git_commit_diff))
+        .route(
+            "/api/git/commit-diff-versions",
+            get(git_commit_diff_versions),
+        )
+        .route("/api/git/compare", get(git_compare))
+        .route("/api/git/compare-diff", get(git_compare_diff))
+        .route(
+            "/api/git/compare-diff-versions",
+            get(git_compare_diff_versions),
+        )
+        .route("/api/git/refs", get(git_refs))
+}
+
 #[derive(Debug, Deserialize)]
 struct GitFetchRequest {
     #[serde(default)]
@@ -87,29 +110,6 @@ struct GitCompareDiffQuery {
     #[serde(default)]
     head: Option<String>,
     file: String,
-}
-
-pub(super) fn router() -> Router<WorkspaceState> {
-    Router::new()
-        .route("/api/git/status", get(git_status))
-        .route("/api/git/branch-changes", get(git_branch_changes))
-        .route("/api/git/diff", get(git_diff))
-        .route("/api/git/diff-versions", get(git_diff_versions))
-        .route("/api/git/log", get(git_log))
-        .route("/api/git/fetch", post(git_fetch))
-        .route("/api/git/commit", get(git_commit))
-        .route("/api/git/commit-diff", get(git_commit_diff))
-        .route(
-            "/api/git/commit-diff-versions",
-            get(git_commit_diff_versions),
-        )
-        .route("/api/git/compare", get(git_compare))
-        .route("/api/git/compare-diff", get(git_compare_diff))
-        .route(
-            "/api/git/compare-diff-versions",
-            get(git_compare_diff_versions),
-        )
-        .route("/api/git/refs", get(git_refs))
 }
 
 fn default_diff_base() -> String {
@@ -297,46 +297,38 @@ mod tests {
     use crate::fs::RootedFs;
 
     #[tokio::test]
-    async fn git_fetch_route_fetches_remote_default_without_changing_checkout_state() {
+    async fn branch_changes_route_lists_the_working_tree_since_the_base() {
         let root = tempfile::tempdir().unwrap();
-        let remote = create_remote_with_main(root.path(), "remote");
         let repo = root.path().join("repo");
-        git(
-            root.path(),
-            &["clone", remote.to_str().unwrap(), repo.to_str().unwrap()],
-        );
-        git(&repo, &["checkout", "-b", "feature/review"]);
-        std::fs::write(repo.join("feature.txt"), "feature\n").unwrap();
-        git(&repo, &["add", "feature.txt"]);
-        commit(&repo, "Add feature");
+        create_committed_repository(&repo);
+        git(&repo, &["checkout", "-b", "feature"]);
+        std::fs::write(repo.join("committed.txt"), "committed\n").unwrap();
+        git(&repo, &["add", "committed.txt"]);
+        commit(&repo, "Add committed");
+        std::fs::write(repo.join("untracked.txt"), "untracked\n").unwrap();
 
-        let seed = root.path().join("remote-seed");
-        std::fs::write(seed.join("remote.txt"), "remote\n").unwrap();
-        git(&seed, &["add", "remote.txt"]);
-        commit(&seed, "Advance main");
-        git(&seed, &["push", "origin", "main"]);
-
-        std::fs::write(repo.join("base.txt"), "dirty\n").unwrap();
-        let checkout_head = git_output(&repo, &["rev-parse", "HEAD"]);
-        let checkout_status = git_output(&repo, &["status", "--short"]);
-        let fetch_head = repo.join(".git/FETCH_HEAD");
-        std::fs::write(&fetch_head, "existing fetch state\n").unwrap();
-
-        let fetched = post_fetch(app(root.path()), json!({ "path": "repo" })).await;
-        assert_eq!(fetched.status(), StatusCode::OK);
-        let fetched = response_json(fetched).await;
-        assert_eq!(fetched["repository"]["rootPath"], "repo");
-        assert_eq!(fetched["repository"]["branch"], "feature/review");
-        assert_eq!(fetched["remote"], "origin");
-        assert_eq!(fetched["branch"], "main");
-        assert_eq!(fetched["reference"], "origin/main");
-        assert_eq!(fetched["ahead"], 1);
-        assert_eq!(fetched["behind"], 1);
-        assert_eq!(git_output(&repo, &["rev-parse", "HEAD"]), checkout_head);
-        assert_eq!(git_output(&repo, &["status", "--short"]), checkout_status);
+        let response = app(root.path())
+            .oneshot(
+                Request::get("/api/git/branch-changes?path=repo&base=main")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = response_json(response).await;
+        assert_eq!(response["baseRef"], "main");
+        assert_eq!(response["headRef"], "feature");
         assert_eq!(
-            std::fs::read_to_string(fetch_head).unwrap(),
-            "existing fetch state\n"
+            response["files"],
+            json!([
+                { "path": "repo/committed.txt", "repoRelativePath": "committed.txt", "status": "A" },
+                { "path": "repo/untracked.txt", "repoRelativePath": "untracked.txt", "status": "A" },
+            ])
+        );
+        assert_eq!(
+            (response["additions"].clone(), response["deletions"].clone()),
+            (json!(2), json!(0))
         );
     }
 
@@ -434,38 +426,46 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn branch_changes_route_lists_the_working_tree_since_the_base() {
+    async fn git_fetch_route_fetches_remote_default_without_changing_checkout_state() {
         let root = tempfile::tempdir().unwrap();
+        let remote = create_remote_with_main(root.path(), "remote");
         let repo = root.path().join("repo");
-        create_committed_repository(&repo);
-        git(&repo, &["checkout", "-b", "feature"]);
-        std::fs::write(repo.join("committed.txt"), "committed\n").unwrap();
-        git(&repo, &["add", "committed.txt"]);
-        commit(&repo, "Add committed");
-        std::fs::write(repo.join("untracked.txt"), "untracked\n").unwrap();
-
-        let response = app(root.path())
-            .oneshot(
-                Request::get("/api/git/branch-changes?path=repo&base=main")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let response = response_json(response).await;
-        assert_eq!(response["baseRef"], "main");
-        assert_eq!(response["headRef"], "feature");
-        assert_eq!(
-            response["files"],
-            json!([
-                { "path": "repo/committed.txt", "repoRelativePath": "committed.txt", "status": "A" },
-                { "path": "repo/untracked.txt", "repoRelativePath": "untracked.txt", "status": "A" },
-            ])
+        git(
+            root.path(),
+            &["clone", remote.to_str().unwrap(), repo.to_str().unwrap()],
         );
+        git(&repo, &["checkout", "-b", "feature/review"]);
+        std::fs::write(repo.join("feature.txt"), "feature\n").unwrap();
+        git(&repo, &["add", "feature.txt"]);
+        commit(&repo, "Add feature");
+
+        let seed = root.path().join("remote-seed");
+        std::fs::write(seed.join("remote.txt"), "remote\n").unwrap();
+        git(&seed, &["add", "remote.txt"]);
+        commit(&seed, "Advance main");
+        git(&seed, &["push", "origin", "main"]);
+
+        std::fs::write(repo.join("base.txt"), "dirty\n").unwrap();
+        let checkout_head = git_output(&repo, &["rev-parse", "HEAD"]);
+        let checkout_status = git_output(&repo, &["status", "--short"]);
+        let fetch_head = repo.join(".git/FETCH_HEAD");
+        std::fs::write(&fetch_head, "existing fetch state\n").unwrap();
+
+        let fetched = post_fetch(app(root.path()), json!({ "path": "repo" })).await;
+        assert_eq!(fetched.status(), StatusCode::OK);
+        let fetched = response_json(fetched).await;
+        assert_eq!(fetched["repository"]["rootPath"], "repo");
+        assert_eq!(fetched["repository"]["branch"], "feature/review");
+        assert_eq!(fetched["remote"], "origin");
+        assert_eq!(fetched["branch"], "main");
+        assert_eq!(fetched["reference"], "origin/main");
+        assert_eq!(fetched["ahead"], 1);
+        assert_eq!(fetched["behind"], 1);
+        assert_eq!(git_output(&repo, &["rev-parse", "HEAD"]), checkout_head);
+        assert_eq!(git_output(&repo, &["status", "--short"]), checkout_status);
         assert_eq!(
-            (response["additions"].clone(), response["deletions"].clone()),
-            (json!(2), json!(0))
+            std::fs::read_to_string(fetch_head).unwrap(),
+            "existing fetch state\n"
         );
     }
 

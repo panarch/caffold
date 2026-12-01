@@ -43,6 +43,75 @@ mod keys;
 mod openai;
 mod settings;
 
+pub(super) fn open(data_dir: &Path) -> (Router, PermissionReviewer) {
+    with_endpoints(data_dir, Endpoints::public())
+}
+
+fn with_endpoints(data_dir: &Path, endpoints: Endpoints) -> (Router, PermissionReviewer) {
+    let inner = DecisionModel::open(data_dir, endpoints);
+    let router = Router::new()
+        .route("/api/decision-model/settings", get(decision_model_settings))
+        .route(
+            "/api/decision-model/provider",
+            put(select_decision_model_provider),
+        )
+        .route(
+            "/api/decision-model/criteria",
+            put(save_decision_model_criteria),
+        )
+        .route(
+            "/api/decision-model/keys/{provider}",
+            put(store_decision_model_key).delete(remove_decision_model_key),
+        )
+        .with_state(DecisionModelService {
+            inner: inner.clone(),
+        });
+    (router, PermissionReviewer { inner })
+}
+
+async fn decision_model_settings(
+    State(service): State<DecisionModelService>,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    service.settings().map(Json)
+}
+
+async fn select_decision_model_provider(
+    State(service): State<DecisionModelService>,
+    headers: HeaderMap,
+    Json(request): Json<SelectProviderRequest>,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    require_same_origin(&headers)?;
+    service.select_provider(request.provider).map(Json)
+}
+
+async fn save_decision_model_criteria(
+    State(service): State<DecisionModelService>,
+    headers: HeaderMap,
+    Json(request): Json<SaveCriteriaRequest>,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    require_same_origin(&headers)?;
+    service.save_criteria(&request.criteria).map(Json)
+}
+
+async fn store_decision_model_key(
+    State(service): State<DecisionModelService>,
+    PathParam(provider): PathParam<DecisionModelProvider>,
+    headers: HeaderMap,
+    Json(request): Json<StoreKeyRequest>,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    require_same_origin(&headers)?;
+    service.store_key(provider, &request.key).await.map(Json)
+}
+
+async fn remove_decision_model_key(
+    State(service): State<DecisionModelService>,
+    PathParam(provider): PathParam<DecisionModelProvider>,
+    headers: HeaderMap,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    require_same_origin(&headers)?;
+    service.remove_key(provider).map(Json)
+}
+
 /// The decision models a person can choose between in Settings.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -587,6 +656,14 @@ impl DecisionModelService {
         self.settings()
     }
 
+    fn save_criteria(&self, criteria: &str) -> Result<SettingsResponse, ApiError> {
+        self.inner
+            .criteria
+            .save(criteria)
+            .map_err(ApiError::criteria)?;
+        self.settings()
+    }
+
     async fn store_key(
         &self,
         provider: DecisionModelProvider,
@@ -612,14 +689,6 @@ impl DecisionModelService {
             .write()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&provider);
-        self.settings()
-    }
-
-    fn save_criteria(&self, criteria: &str) -> Result<SettingsResponse, ApiError> {
-        self.inner
-            .criteria
-            .save(criteria)
-            .map_err(ApiError::criteria)?;
         self.settings()
     }
 
@@ -785,10 +854,6 @@ impl IntoResponse for ApiError {
     }
 }
 
-pub(super) fn open(data_dir: &Path) -> (Router, PermissionReviewer) {
-    with_endpoints(data_dir, Endpoints::public())
-}
-
 /// A reviewer that asks a stand-in for Jev, for tests that need one to have
 /// answered. Its key and extra rules are stored the same way as any other.
 #[cfg(test)]
@@ -816,71 +881,6 @@ pub(in crate::app) fn test_reviewer(
         .save(criteria)
         .expect("test rules are saved");
     reviewer
-}
-
-fn with_endpoints(data_dir: &Path, endpoints: Endpoints) -> (Router, PermissionReviewer) {
-    let inner = DecisionModel::open(data_dir, endpoints);
-    let router = Router::new()
-        .route("/api/decision-model/settings", get(decision_model_settings))
-        .route(
-            "/api/decision-model/provider",
-            put(select_decision_model_provider),
-        )
-        .route(
-            "/api/decision-model/criteria",
-            put(save_decision_model_criteria),
-        )
-        .route(
-            "/api/decision-model/keys/{provider}",
-            put(store_decision_model_key).delete(remove_decision_model_key),
-        )
-        .with_state(DecisionModelService {
-            inner: inner.clone(),
-        });
-    (router, PermissionReviewer { inner })
-}
-
-async fn decision_model_settings(
-    State(service): State<DecisionModelService>,
-) -> Result<Json<SettingsResponse>, ApiError> {
-    service.settings().map(Json)
-}
-
-async fn select_decision_model_provider(
-    State(service): State<DecisionModelService>,
-    headers: HeaderMap,
-    Json(request): Json<SelectProviderRequest>,
-) -> Result<Json<SettingsResponse>, ApiError> {
-    require_same_origin(&headers)?;
-    service.select_provider(request.provider).map(Json)
-}
-
-async fn store_decision_model_key(
-    State(service): State<DecisionModelService>,
-    PathParam(provider): PathParam<DecisionModelProvider>,
-    headers: HeaderMap,
-    Json(request): Json<StoreKeyRequest>,
-) -> Result<Json<SettingsResponse>, ApiError> {
-    require_same_origin(&headers)?;
-    service.store_key(provider, &request.key).await.map(Json)
-}
-
-async fn remove_decision_model_key(
-    State(service): State<DecisionModelService>,
-    PathParam(provider): PathParam<DecisionModelProvider>,
-    headers: HeaderMap,
-) -> Result<Json<SettingsResponse>, ApiError> {
-    require_same_origin(&headers)?;
-    service.remove_key(provider).map(Json)
-}
-
-async fn save_decision_model_criteria(
-    State(service): State<DecisionModelService>,
-    headers: HeaderMap,
-    Json(request): Json<SaveCriteriaRequest>,
-) -> Result<Json<SettingsResponse>, ApiError> {
-    require_same_origin(&headers)?;
-    service.save_criteria(&request.criteria).map(Json)
 }
 
 fn require_same_origin(headers: &HeaderMap) -> Result<(), ApiError> {

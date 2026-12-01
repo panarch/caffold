@@ -795,219 +795,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn task_approval_recognizes_the_browser_decisions() {
-        assert_eq!(
-            normalize_approval_decision("allow").unwrap(),
-            ApprovalDecision::Allow
-        );
-        assert_eq!(
-            normalize_approval_decision("allowForSession").unwrap(),
-            ApprovalDecision::AllowForSession
-        );
-        assert_eq!(
-            normalize_approval_decision("cancel").unwrap(),
-            ApprovalDecision::Cancel
-        );
-        assert_eq!(
-            normalize_approval_decision("allowAlways").unwrap(),
-            ApprovalDecision::AllowAlways
-        );
-        assert_eq!(
-            normalize_approval_decision("deny").unwrap(),
-            ApprovalDecision::Deny
-        );
-        assert_eq!(
-            normalize_approval_decision("denyAndStop").unwrap(),
-            ApprovalDecision::DenyAndStop
-        );
-    }
-
-    #[test]
-    fn a_decision_caffold_does_not_offer_is_refused() {
-        // A card from an older page, or an agent's own vocabulary leaking
-        // through, is a bad request rather than something to guess at.
-        for sent in ["accept", "acceptForSession", "decline", "unknown", ""] {
-            assert!(matches!(
-                normalize_approval_decision(sent),
-                Err(ApiError::BadRequest {
-                    code: "invalid_approval_decision",
-                    ..
-                })
-            ));
-        }
-    }
-
-    #[tokio::test]
-    async fn mcp_approval_http_route_validates_offered_scope_and_returns_exact_rpc_response() {
-        for (decision, expected) in [
-            ("allow", json!({"action":"accept","content":{}})),
-            (
-                "allowForSession",
-                json!({"action":"accept","content":{},"_meta":{"persist":"session"}}),
-            ),
-            (
-                "allowAlways",
-                json!({"action":"accept","content":{},"_meta":{"persist":"always"}}),
-            ),
-            ("deny", json!({"action":"decline","content":null})),
-            ("cancel", json!({"action":"cancel","content":null})),
-        ] {
-            let root = tempfile::tempdir().unwrap();
-            let thread_id = "thread-mcp-approval";
-            let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-                "thread/resume",
-                resumed_task(thread_id, root.path()),
-            )]);
-            let state =
-                task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone())
-                    .await;
-            manage_test_thread(&state, thread_id, root.path()).await;
-            manage_test_thread(&state, "other-thread", root.path()).await;
-            let mut events = state.task_events.subscribe();
-            state.task_runtime.spawn_test_bridge(client.clone(), 1);
-            let request = decode_server_request(json!("42"),"mcpServer/elicitation/request",json!({
-                "threadId":thread_id,"turnId":null,"serverName":"docs","message":"Read document?",
-                "mode":"form","requestedSchema":{"type":"object","properties":{}},
-                "_meta":{"codex_approval_kind":"mcp_tool_call","persist":["session","always"],
-                    "tool_params":{"id":42,"comments":false}},
-            })).unwrap();
-            client.mock_publish_event(CodexRuntimeEvent::ServerRequest(request));
-            let event = tokio::time::timeout(std::time::Duration::from_secs(1), events.recv())
-                .await
-                .unwrap()
-                .unwrap()
-                .event;
-            let payload = event.payload.unwrap();
-            assert_eq!(payload["approvalId"], "mcp:\"42\"");
-            assert_eq!(
-                payload["decisions"],
-                json!(["allow", "allowForSession", "allowAlways", "deny", "cancel"])
-            );
-            assert!(payload["itemId"].is_null());
-            assert_eq!(payload["tool"]["serverName"], "docs");
-            let app = router(state);
-            for (target, answer, status) in [
-                ("other-thread", "allow", axum::http::StatusCode::BAD_REQUEST),
-                (
-                    thread_id,
-                    "denyAndStop",
-                    axum::http::StatusCode::BAD_REQUEST,
-                ),
-                (thread_id, decision, axum::http::StatusCode::OK),
-            ] {
-                let response = app
-                    .clone()
-                    .oneshot(
-                        axum::http::Request::builder()
-                            .method("POST")
-                            .uri(format!("/api/tasks/{target}/approvals/mcp%3A%2242%22"))
-                            .header(axum::http::header::CONTENT_TYPE, "application/json")
-                            .body(Body::from(json!({"decision":answer}).to_string()))
-                            .unwrap(),
-                    )
-                    .await
-                    .unwrap();
-                assert_eq!(response.status(), status);
-                if status.is_success() {
-                    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-                        .await
-                        .unwrap();
-                    let detail: JsonValue = serde_json::from_slice(&bytes).unwrap();
-                    assert_eq!(detail["pendingApprovals"], json!([]));
-                } else {
-                    assert!(client.mock_server_responses().await.is_empty());
-                }
-            }
-            assert_eq!(
-                client.mock_server_responses().await,
-                vec![(json!("42"), expected)]
-            );
-            assert!(
-                client
-                    .mock_requests()
-                    .await
-                    .iter()
-                    .all(|(method, _)| method != "turn/interrupt")
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn permission_approval_http_route_grants_only_the_server_requested_profile() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-permission-approval";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "thread/resume",
-            resumed_task(thread_id, root.path()),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        publish_permission_approval(&state, &client, thread_id, 71).await;
-
-        let response = router(state)
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri(format!("/api/tasks/{thread_id}/approvals/71"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(r#"{"decision":"allowForSession"}"#))
-                    .unwrap(),
-            )
-            .await
-            .expect("permission approval response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::OK);
-        assert_eq!(
-            client.mock_server_responses().await,
-            [(
-                json!(71),
-                json!({
-                    "permissions": { "network": { "enabled": true } },
-                    "scope": "session"
-                })
-            )]
-        );
-        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .expect("permission approval body");
-        let body: JsonValue = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["pendingApprovals"], json!([]));
-    }
-
-    #[tokio::test]
-    async fn an_approval_refuses_a_decision_it_did_not_offer() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-permission-mismatch";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        publish_permission_approval(&state, &client, thread_id, 72).await;
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri(format!("/api/tasks/{thread_id}/approvals/72"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(r#"{"decision":"denyAndStop"}"#))
-                    .unwrap(),
-            )
-            .await
-            .expect("mismatched approval response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .unwrap();
-        let body: JsonValue = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["error"]["code"], "approval_resolution_mismatch");
-        assert!(client.mock_server_responses().await.is_empty());
-        assert_eq!(state.task_runtime.approval_events(thread_id).await.len(), 1);
-    }
-
     #[tokio::test]
     async fn canonical_readiness_blocks_task_creation_at_the_http_boundary() {
         let root = tempfile::tempdir().unwrap();
@@ -1145,6 +932,87 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn local_ledger_failure_rolls_back_a_new_thread_before_caffold_claims_it() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-section-setup-failure";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/inject_items", json!({})),
+            MockCodexResponse::ok(
+                "thread/start",
+                json!({
+                    "thread": {
+                        "id": thread_id,
+                        "preview": "Section setup rollback",
+                        "status": { "type": "idle" },
+                        "cwd": root.path().display().to_string(),
+                        "createdAt": 1.0,
+                        "updatedAt": 1.0,
+                        "turns": []
+                    }
+                }),
+            ),
+            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
+            MockCodexResponse::ok_for(
+                "thread/name/set",
+                json!({
+                    "threadId": thread_id,
+                    "name": "[REQ] Must not become managed",
+                }),
+                json!({}),
+            ),
+            MockCodexResponse::ok("thread/archive", json!({})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                1,
+            )
+            .unwrap();
+        state.task_store.archive(thread_id, 2).unwrap().unwrap();
+
+        let result = create_task(
+            State(state.clone()),
+            Json(CreateTaskRequest {
+                provider: None,
+                title_source: "Must not become managed".to_string(),
+                cwd: None,
+                model: None,
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+            }),
+        )
+        .await;
+
+        assert!(matches!(result, Err(ApiError::Internal(_))));
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            [
+                "thread/start",
+                "thread/name/set",
+                "thread/inject_items",
+                "thread/resume",
+                "thread/archive"
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn a_disconnected_creator_finishes_initialization_before_publishing_the_task() {
         let root = tempfile::tempdir().unwrap();
         let id = "thread-disconnected-creator";
@@ -1187,118 +1055,6 @@ mod tests {
         assert_eq!(diagnostics.request_leases, 0);
         assert_eq!(diagnostics.runtime_leases, 0);
         assert!(state.task_events.for_thread(id).is_empty());
-    }
-
-    #[tokio::test]
-    async fn rejected_prompt_options_release_the_request_and_subscription() {
-        let root = tempfile::tempdir().unwrap();
-        let id = "thread-rejected-options";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", initial_history(id, root.path())),
-            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        state
-            .task_store
-            .claim(ManagedThread::new(id, RunBy::Codex, Some(1), None, None), 1)
-            .unwrap();
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri(format!("/api/tasks/{id}/prompts"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({"prompt":"Rejected before submission", "model":"x".repeat(129)})
-                            .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
-        state.task_sessions.lapse_retention(id).await;
-        wait_for_mock_method(&client, "thread/unsubscribe").await;
-        let diagnostics = state.task_sessions.diagnostics().await;
-        assert_eq!(diagnostics.request_leases, 0);
-        assert_eq!(diagnostics.runtime_leases, 0);
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .iter()
-                .map(|(method, _)| method.as_str())
-                .collect::<Vec<_>>(),
-            ["thread/resume", "thread/unsubscribe"]
-        );
-    }
-
-    #[tokio::test]
-    async fn cancelling_the_http_prompt_keeps_ownership_until_provider_acceptance() {
-        let root = tempfile::tempdir().unwrap();
-        let id = "thread-cancelled-http";
-        let (start, release) = MockCodexResponse::gated_ok(
-            "turn/start",
-            json!({
-                "turn":{"id":"turn-accepted", "status":"inProgress", "items":[]}
-            }),
-        );
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", initial_history(id, root.path())),
-            start,
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        state
-            .task_store
-            .claim(ManagedThread::new(id, RunBy::Codex, Some(1), None, None), 1)
-            .unwrap();
-        let request = tokio::spawn(
-            router(state.clone()).oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri(format!("/api/tasks/{id}/prompts"))
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        r#"{"prompt":"Accepted despite a lost HTTP response"}"#,
-                    ))
-                    .unwrap(),
-            ),
-        );
-        wait_for_mock_method(&client, "turn/start").await;
-        request.abort();
-        assert!(request.await.unwrap_err().is_cancelled());
-        assert_eq!(state.task_sessions.diagnostics().await.request_leases, 1);
-        release.send(()).unwrap();
-        tokio::time::timeout(std::time::Duration::from_secs(1), async {
-            while state.task_sessions.diagnostics().await.request_leases != 0 {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the completed command releases its request ownership");
-        assert_eq!(state.task_sessions.diagnostics().await.runtime_leases, 1);
-        assert_eq!(
-            state
-                .task_sessions
-                .snapshot(id)
-                .await
-                .unwrap()
-                .active_turn_id
-                .as_deref(),
-            Some("turn-accepted")
-        );
-        assert!(!state.task_events.for_thread(id).is_empty());
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .iter()
-                .map(|(method, _)| method.as_str())
-                .collect::<Vec<_>>(),
-            ["thread/resume", "turn/start"]
-        );
     }
 
     #[tokio::test]
@@ -1522,188 +1278,6 @@ mod tests {
         assert_eq!(prompt.1["approvalsReviewer"], "auto_review");
     }
 
-    #[tokio::test]
-    async fn ordinary_first_prompt_persists_applied_composer_settings_for_task_and_section() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-model-settings";
-        let mut responses = vec![
-            MockCodexResponse::ok("model/list", current_model_list_response()),
-            MockCodexResponse::ok("thread/inject_items", json!({})),
-            MockCodexResponse::ok(
-                "thread/start",
-                json!({
-                    "thread": {
-                        "id": thread_id,
-                        "preview": "Model settings regression",
-                        "status": { "type": "idle" },
-                        "cwd": root.path().display().to_string(),
-                        "createdAt": 1.0,
-                        "updatedAt": 1.0,
-                        "turns": []
-                    },
-                    "model": "gpt-5.6-luna",
-                    "reasoningEffort": "medium"
-                }),
-            ),
-            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
-            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
-            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
-        ];
-        responses.push(MockCodexResponse::ok_for(
-            "thread/name/set",
-            json!({ "threadId": thread_id, "name": "[REQ] Use xhigh" }),
-            json!({}),
-        ));
-        responses.push(MockCodexResponse::ok(
-            "model/list",
-            current_model_list_response(),
-        ));
-        responses.push(MockCodexResponse::ok(
-            "turn/start",
-            json!({
-                "turn": {
-                    "id": "turn-model-settings",
-                    "items": [],
-                    "status": "inProgress"
-                }
-            }),
-        ));
-        let client = CodexThreadClient::mock(responses);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        seed_section(&state, "section-root", "");
-        let (_, mut list_updates) = state.task_list_events.subscribe();
-
-        let response = create_task(
-            State(state.clone()),
-            Json(CreateTaskRequest {
-                provider: None,
-                title_source: "Use xhigh".to_string(),
-                cwd: None,
-                model: Some("gpt-5.6-sol".to_string()),
-                effort: Some("xhigh".to_string()),
-                speed: "ultrafast".to_string(),
-                permission_mode: None,
-            }),
-        )
-        .await
-        .expect("task creation succeeds");
-
-        assert_eq!(response.0.detail.model.as_deref(), Some("gpt-5.6-sol"));
-        assert_eq!(response.0.detail.reasoning_effort.as_deref(), Some("xhigh"));
-        assert_eq!(response.0.detail.speed, "ultrafast");
-        let placement = &response.0.active_top_placement;
-        assert_eq!(placement.section.id, "section-root");
-        assert!(placement.before_thread_id.is_none());
-        match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
-            .await
-            .expect("placement list update was not published")
-            .expect("placement list update channel remains open")
-        {
-            TaskListUpdate::Placement(update) => {
-                assert_eq!(update.task, response.0.active_task);
-                assert_eq!(update.placement, *placement);
-            }
-            update => panic!("expected placement list update, got {update:?}"),
-        }
-        assert!(
-            matches!(
-                list_updates.try_recv(),
-                Err(tokio::sync::broadcast::error::TryRecvError::Empty)
-            ),
-            "Task creation must not publish turn-applied Section settings"
-        );
-        let stored_after_creation = task_store_get(&state, thread_id)
-            .await
-            .unwrap()
-            .expect("created Task settings");
-        assert_eq!(stored_after_creation.model.as_deref(), Some("gpt-5.6-sol"));
-        assert_eq!(
-            stored_after_creation.reasoning_effort.as_deref(),
-            Some("xhigh")
-        );
-        assert_eq!(stored_after_creation.speed, "ultrafast");
-
-        state.task_sessions.lapse_retention(thread_id).await;
-        wait_for_mock_method(&client, "thread/unsubscribe").await;
-        let prompt = task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: "Use xhigh".to_string(),
-                image_paths: Vec::new(),
-                model: Some("gpt-5.6-sol".to_string()),
-                effort: Some("xhigh".to_string()),
-                speed: "ultrafast".to_string(),
-                permission_mode: None,
-                active_turn_id: None,
-            }),
-        )
-        .await
-        .expect("ordinary first prompt succeeds");
-        assert!(!prompt.0.steered);
-
-        match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
-            .await
-            .expect("Section composer settings update was not published")
-            .expect("Section composer settings update channel remains open")
-        {
-            TaskListUpdate::SectionComposerSettings(update) => {
-                assert_eq!(update.section_id, "section-root");
-                assert_eq!(
-                    update.composer_settings,
-                    ActiveTaskComposerSettings {
-                        provider: TaskProvider::Codex,
-                        model: Some("gpt-5.6-sol".to_string()),
-                        effort: Some("xhigh".to_string()),
-                        speed: "ultrafast".to_string(),
-                        permission_mode: Some("askForApproval".to_string()),
-                    }
-                );
-            }
-            update => panic!("expected Section settings update, got {update:?}"),
-        }
-        let stored = task_store_get(&state, thread_id)
-            .await
-            .unwrap()
-            .expect("managed thread settings");
-        assert_eq!(stored.model.as_deref(), Some("gpt-5.6-sol"));
-        assert_eq!(stored.reasoning_effort.as_deref(), Some("xhigh"));
-        assert_eq!(stored.speed, "ultrafast");
-        assert_eq!(stored.permission_mode.as_deref(), Some("askForApproval"));
-        let section = state
-            .task_store
-            .read(|tables| tables.managed_sections())
-            .unwrap()
-            .into_iter()
-            .find(|section| section.section_id == "section-root")
-            .unwrap();
-        assert_eq!(
-            section.last_composer_settings,
-            Some(task_store::SectionComposerSettings {
-                provider: TaskProvider::Codex,
-                settings: task_store::ComposerSettings {
-                    model: Some("gpt-5.6-sol".to_string()),
-                    reasoning_effort: Some("xhigh".to_string()),
-                    speed: "ultrafast".to_string(),
-                    permission_mode: Some("askForApproval".to_string()),
-                },
-            })
-        );
-        assert_eq!(state.task_list_events.refresh_count(), 0);
-        let requests = client.mock_requests().await;
-        assert_eq!(requests[1].0, "thread/start");
-        assert_eq!(requests[1].1["serviceTier"], "ultrafast");
-        let prompt = requests
-            .iter()
-            .find(|(method, _)| method == "turn/start")
-            .unwrap();
-        assert_eq!(prompt.1["model"], "gpt-5.6-sol");
-        assert_eq!(prompt.1["serviceTier"], "ultrafast");
-        assert_eq!(prompt.1["effort"], "xhigh");
-    }
-
     fn initial_history(thread_id: &str, cwd: &std::path::Path) -> JsonValue {
         let mut response = created_thread(thread_id, cwd);
         response["cwd"] = json!(cwd.display().to_string());
@@ -1847,489 +1421,69 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejected_ordinary_first_prompt_leaves_the_created_task_empty() {
+    async fn cancelling_the_http_prompt_keeps_ownership_until_provider_acceptance() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-first-prompt-refused";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/inject_items", json!({})),
-            MockCodexResponse::ok("thread/start", created_thread(thread_id, root.path())),
-            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
-            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
-            MockCodexResponse::ok("thread/name/set", json!({})),
-            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
-            MockCodexResponse::error(
-                "turn/start",
-                CodexThreadError::Protocol("the agent could not be reached".to_string()),
-            ),
-            MockCodexResponse::ok("thread/unsubscribe", json!({ "status": "unsubscribed" })),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let detail = create_task(
-            State(state.clone()),
-            Json(CreateTaskRequest {
-                provider: None,
-                title_source: "Read the planner".to_string(),
-                cwd: None,
-                model: None,
-                effort: None,
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: None,
+        let id = "thread-cancelled-http";
+        let (start, release) = MockCodexResponse::gated_ok(
+            "turn/start",
+            json!({
+                "turn":{"id":"turn-accepted", "status":"inProgress", "items":[]}
             }),
-        )
-        .await
-        .expect("empty Task creation succeeds");
-        assert_eq!(detail.0.detail.thread_id, thread_id);
-
-        state.task_sessions.lapse_retention(thread_id).await;
-        wait_for_mock_method(&client, "thread/unsubscribe").await;
-        let error = task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: "Read the planner".to_string(),
-                image_paths: Vec::new(),
-                model: None,
-                effort: None,
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: None,
-                active_turn_id: None,
-            }),
-        )
-        .await
-        .expect_err("ordinary prompt failure is returned to its caller");
-        assert!(error.to_string().contains("the agent could not be reached"));
-        state.task_sessions.lapse_retention(thread_id).await;
-        wait_for_mock_method_count(&client, "thread/unsubscribe", 2).await;
-        assert!(
-            task_store_get(&state, thread_id).await.unwrap().is_some(),
-            "the valid empty Task remains managed after prompt rejection"
         );
-        let snapshot = state
-            .task_sessions
-            .snapshot(thread_id)
-            .await
-            .expect("empty Task session remains inspectable");
-        assert!(snapshot.active_turn_id.is_none());
-        assert!(
-            state
-                .task_events
-                .for_thread(thread_id)
-                .iter()
-                .all(
-                    |event| event.event_type != "task_failed" && event.event_type != "user_message"
-                )
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            [
-                "thread/start",
-                "thread/name/set",
-                "thread/inject_items",
-                "thread/resume",
-                "thread/unsubscribe",
-                "thread/resume",
-                "turn/start",
-                "thread/unsubscribe"
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn local_ledger_failure_rolls_back_a_new_thread_before_caffold_claims_it() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-section-setup-failure";
         let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/inject_items", json!({})),
-            MockCodexResponse::ok(
-                "thread/start",
-                json!({
-                    "thread": {
-                        "id": thread_id,
-                        "preview": "Section setup rollback",
-                        "status": { "type": "idle" },
-                        "cwd": root.path().display().to_string(),
-                        "createdAt": 1.0,
-                        "updatedAt": 1.0,
-                        "turns": []
-                    }
-                }),
-            ),
-            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
-            MockCodexResponse::ok_for(
-                "thread/name/set",
-                json!({
-                    "threadId": thread_id,
-                    "name": "[REQ] Must not become managed",
-                }),
-                json!({}),
-            ),
-            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::ok("thread/resume", initial_history(id, root.path())),
+            start,
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         state
             .task_store
-            .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
-                1,
-            )
+            .claim(ManagedThread::new(id, RunBy::Codex, Some(1), None, None), 1)
             .unwrap();
-        state.task_store.archive(thread_id, 2).unwrap().unwrap();
-
-        let result = create_task(
-            State(state.clone()),
-            Json(CreateTaskRequest {
-                provider: None,
-                title_source: "Must not become managed".to_string(),
-                cwd: None,
-                model: None,
-                effort: None,
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: None,
-            }),
-        )
-        .await;
-
-        assert!(matches!(result, Err(ApiError::Internal(_))));
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            [
-                "thread/start",
-                "thread/name/set",
-                "thread/inject_items",
-                "thread/resume",
-                "thread/archive"
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn task_prompt_persists_the_applied_composer_settings_for_the_task_and_section() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-follow-up-model-settings";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", resumed_task(thread_id, root.path())),
-            MockCodexResponse::ok("model/list", current_model_list_response()),
-            MockCodexResponse::ok(
-                "turn/start",
-                json!({
-                    "turn": {
-                        "id": "turn-follow-up-model-settings",
-                        "items": [],
-                        "status": "inProgress"
-                    }
-                }),
+        let request = tokio::spawn(
+            router(state.clone()).oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/tasks/{id}/prompts"))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"prompt":"Accepted despite a lost HTTP response"}"#,
+                    ))
+                    .unwrap(),
             ),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        claim_cached_active(
-            &state,
-            thread_id,
-            "Follow-up settings",
-            1,
-            "section-follow-up-settings",
-            "",
         );
-        task_store_update_composer_settings(
-            &state,
-            thread_id,
-            Some("gpt-5.6-luna"),
-            Some("medium"),
-            NORMAL_SPEED,
-            None,
-        )
-        .await
-        .unwrap();
-        let (_, mut list_updates) = state.task_list_events.subscribe();
-        let mut signals = state.task_runtime.subscribe();
-
-        let response = task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: "Continue with xhigh".to_string(),
-                image_paths: Vec::new(),
-                model: Some("gpt-5.6-sol".to_string()),
-                effort: Some("xhigh".to_string()),
-                speed: "priority".to_string(),
-                permission_mode: None,
-                active_turn_id: None,
-            }),
-        )
-        .await
-        .expect("follow-up prompt succeeds");
-
-        assert!(!response.0.steered);
-        let session = state.task_sessions.snapshot(thread_id).await.unwrap();
-        assert_eq!(response.0.revision, Some(session.revision));
-        assert_eq!(session.model.as_deref(), Some("gpt-5.6-sol"));
-        assert_eq!(session.reasoning_effort.as_deref(), Some("xhigh"));
-        assert_eq!(session.speed, "priority");
-        let announced = announced_task_state(&mut signals, thread_id)
-            .expect("the recorded settings reach viewers as Task state");
-        assert_eq!(Some(announced.revision), response.0.revision);
-        assert_eq!(announced.model.as_deref(), Some("gpt-5.6-sol"));
-        let stored = task_store_get(&state, thread_id).await.unwrap().unwrap();
-        assert_eq!(stored.model.as_deref(), Some("gpt-5.6-sol"));
-        assert_eq!(stored.reasoning_effort.as_deref(), Some("xhigh"));
-        assert_eq!(stored.speed, "priority");
-        assert_eq!(stored.permission_mode.as_deref(), Some("askForApproval"));
-        match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
-            .await
-            .expect("Section composer settings update was not published")
-            .expect("Section composer settings update channel remains open")
-        {
-            TaskListUpdate::SectionComposerSettings(update) => {
-                assert_eq!(update.section_id, stored.section_id().unwrap());
-                assert_eq!(
-                    update.composer_settings.model.as_deref(),
-                    Some("gpt-5.6-sol")
-                );
-                assert_eq!(update.composer_settings.effort.as_deref(), Some("xhigh"));
-                assert_eq!(update.composer_settings.speed, "priority");
+        wait_for_mock_method(&client, "turn/start").await;
+        request.abort();
+        assert!(request.await.unwrap_err().is_cancelled());
+        assert_eq!(state.task_sessions.diagnostics().await.request_leases, 1);
+        release.send(()).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            while state.task_sessions.diagnostics().await.request_leases != 0 {
+                tokio::task::yield_now().await;
             }
-            update => panic!("expected Section settings update, got {update:?}"),
-        }
-        let section_id = stored.section_id().unwrap();
-        let section = state
-            .task_store
-            .read(|tables| tables.managed_sections())
-            .unwrap()
-            .into_iter()
-            .find(|section| section.section_id == section_id)
-            .unwrap();
-        assert_eq!(
-            section.last_composer_settings,
-            Some(task_store::SectionComposerSettings {
-                provider: TaskProvider::Codex,
-                settings: task_store::ComposerSettings {
-                    model: Some("gpt-5.6-sol".to_string()),
-                    reasoning_effort: Some("xhigh".to_string()),
-                    speed: "priority".to_string(),
-                    permission_mode: Some("askForApproval".to_string()),
-                },
-            })
-        );
-        assert_eq!(state.task_list_events.refresh_count(), 0);
-        let requests = client.mock_requests().await;
-        assert_eq!(
-            requests
-                .iter()
-                .map(|(method, _)| method.as_str())
-                .collect::<Vec<_>>(),
-            ["thread/resume", "model/list", "turn/start"]
-        );
-        assert_eq!(requests[2].1["model"], "gpt-5.6-sol");
-        assert_eq!(requests[2].1["effort"], "xhigh");
-        assert_eq!(requests[2].1["serviceTier"], "priority");
-    }
-
-    #[tokio::test]
-    async fn task_prompt_announces_the_recorded_settings_when_the_turn_ended_first() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-turn-ended-first";
-        // The agent's report that the turn ended was taken before the prompt
-        // recorded the turn's start, so recording it publishes nothing itself.
-        let mut resumed = resumed_task(thread_id, root.path());
-        resumed["thread"]["turns"] = json!([{
-            "id": "turn-ended-first",
-            "items": [],
-            "status": "completed"
-        }]);
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", resumed),
-            MockCodexResponse::ok("model/list", current_model_list_response()),
-            MockCodexResponse::ok(
-                "turn/start",
-                json!({
-                    "turn": {
-                        "id": "turn-ended-first",
-                        "items": [],
-                        "status": "inProgress"
-                    }
-                }),
-            ),
-        ]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        claim_cached_active(
-            &state,
-            thread_id,
-            "Turn ended first",
-            1,
-            "section-turn-ended-first",
-            "",
-        );
-        let mut signals = state.task_runtime.subscribe();
-
-        let response = task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: "Continue".to_string(),
-                image_paths: Vec::new(),
-                model: Some("gpt-5.6-sol".to_string()),
-                effort: None,
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: None,
-                active_turn_id: None,
-            }),
-        )
+        })
         .await
-        .expect("follow-up prompt succeeds");
-
-        let session = state.task_sessions.snapshot(thread_id).await.unwrap();
-        assert_eq!(session.active_turn_id, None);
-        assert_eq!(response.0.revision, Some(session.revision));
-        let announced = announced_task_state(&mut signals, thread_id)
-            .expect("the recorded settings reach viewers as Task state");
-        assert_eq!(Some(announced.revision), response.0.revision);
-        assert_eq!(announced.model.as_deref(), Some("gpt-5.6-sol"));
-    }
-
-    /// The Task state viewers were told about for one Task, of what the
-    /// runtime has signalled so far.
-    fn announced_task_state(
-        signals: &mut broadcast::Receiver<TaskRuntimeSignal>,
-        thread_id: &str,
-    ) -> Option<Box<SessionSnapshot>> {
-        while let Ok(signal) = signals.try_recv() {
-            if let TaskRuntimeSignal::TaskStateChanged {
-                thread_id: signalled,
-                snapshot,
-            } = signal
-                && signalled == thread_id
-            {
-                return Some(snapshot);
-            }
-        }
-        None
-    }
-
-    #[tokio::test]
-    async fn task_prompt_continues_the_same_thread_after_a_ready_branch_switch_without_writes() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-managed-follow-up";
-        let managed_cwd = root
-            .path()
-            .canonicalize()
-            .unwrap()
-            .join(".caffold-test/worktrees/13f5b3f8-0020-4fe6-a86e-1d060748334f");
-        initialize_git_repository(root.path());
-        let checkout =
-            git::create_attached_worktree(root.path(), &managed_cwd, "caffold/review", None)
-                .unwrap();
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", resumed_task(thread_id, root.path())),
-            MockCodexResponse::ok("model/list", current_model_list_response()),
-            MockCodexResponse::ok(
-                "turn/start",
-                json!({
-                    "turn": {
-                        "id": "turn-managed-follow-up",
-                        "items": [],
-                        "status": "inProgress"
-                    }
-                }),
-            ),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        state
-            .task_store
-            .create_worktree(ManagedWorktree {
-                worktree_id: "13f5b3f8-0020-4fe6-a86e-1d060748334f".to_string(),
-                thread_id: Some(thread_id.to_string()),
-                repository_git_dir: checkout.common_dir.display().to_string(),
-                worktree_path: managed_cwd.display().to_string(),
-                state: ManagedWorktreeState::Ready,
-                checkout_anchor: None,
-                created_at_ms: 1,
-                updated_at_ms: 1,
-            })
-            .unwrap();
-        let stored_before = state
-            .task_store
-            .worktree("13f5b3f8-0020-4fe6-a86e-1d060748334f")
-            .unwrap()
-            .unwrap();
-        let switched = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&managed_cwd)
-            .args(["switch", "-c", "review/next"])
-            .output()
-            .unwrap();
-        assert!(
-            switched.status.success(),
-            "{}",
-            String::from_utf8_lossy(&switched.stderr)
-        );
-
-        let response = task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: "Review the issue now".to_string(),
-                image_paths: Vec::new(),
-                model: None,
-                effort: None,
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: None,
-                active_turn_id: None,
-            }),
-        )
-        .await
-        .expect("managed follow-up prompt succeeds");
-
-        assert!(!response.0.steered);
-        let requests = client.mock_requests().await;
-        let turn_start = requests.last().unwrap();
-        assert_eq!(turn_start.0, "turn/start");
-        assert_eq!(turn_start.1["threadId"], thread_id);
-        assert_eq!(turn_start.1["cwd"], managed_cwd.display().to_string());
+        .expect("the completed command releases its request ownership");
+        assert_eq!(state.task_sessions.diagnostics().await.runtime_leases, 1);
         assert_eq!(
             state
                 .task_sessions
-                .snapshot(thread_id)
+                .snapshot(id)
                 .await
                 .unwrap()
-                .conversation
-                .unwrap()
-                .cwd,
-            managed_cwd.display().to_string()
+                .active_turn_id
+                .as_deref(),
+            Some("turn-accepted")
         );
-
+        assert!(!state.task_events.for_thread(id).is_empty());
         assert_eq!(
-            state
-                .task_store
-                .worktree("13f5b3f8-0020-4fe6-a86e-1d060748334f")
-                .unwrap()
-                .unwrap(),
-            stored_before
+            client
+                .mock_requests()
+                .await
+                .iter()
+                .map(|(method, _)| method.as_str())
+                .collect::<Vec<_>>(),
+            ["thread/resume", "turn/start"]
         );
     }
 
@@ -2472,6 +1626,43 @@ mod tests {
             }
         ));
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[test]
+    fn task_input_needs_words_or_an_image() {
+        assert!(matches!(
+            normalize_task_input("   ", Vec::new()),
+            Err(ApiError::BadRequest {
+                code: "empty_task_prompt",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn task_input_limits_image_count() {
+        assert!(normalize_task_input("inspect", vec![SHOT.to_string(); MAX_TASK_IMAGES]).is_ok());
+        assert!(matches!(
+            normalize_task_input("inspect", vec![SHOT.to_string(); MAX_TASK_IMAGES + 1]),
+            Err(ApiError::BadRequest {
+                code: "too_many_task_images",
+                ..
+            })
+        ));
+    }
+
+    const SHOT: &str = ".caffold/uploads/20260926-153012-a1b2/shot.png";
+
+    #[test]
+    fn task_input_trims_the_words_and_keeps_the_image_paths() {
+        assert_eq!(
+            normalize_task_input("  inspect this  ", vec![SHOT.to_string()]).unwrap(),
+            ("inspect this".to_string(), vec![SHOT.to_string()])
+        );
+        assert_eq!(
+            normalize_task_input("", vec![SHOT.to_string()]).unwrap(),
+            (String::new(), vec![SHOT.to_string()])
+        );
     }
 
     #[tokio::test]
@@ -2661,118 +1852,431 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_codex_stop_answers_that_it_cancelled_nothing() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-codex-stop";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok(
-                "thread/resume",
-                active_thread_with_turn(thread_id, "turn-codex-stop", "inProgress", root.path()),
-            ),
-            MockCodexResponse::ok("turn/interrupt", json!({})),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-
-        let response = task_interrupt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-        )
-        .await
-        .expect("the stop reaches Codex");
-
-        assert!(response.0.cancelled_prompts.is_empty());
-        assert!(
-            client
-                .mock_requests()
-                .await
-                .iter()
-                .any(|(method, _)| method == "turn/interrupt")
-        );
+    /// The Task state viewers were told about for one Task, of what the
+    /// runtime has signalled so far.
+    fn announced_task_state(
+        signals: &mut broadcast::Receiver<TaskRuntimeSignal>,
+        thread_id: &str,
+    ) -> Option<Box<SessionSnapshot>> {
+        while let Ok(signal) = signals.try_recv() {
+            if let TaskRuntimeSignal::TaskStateChanged {
+                thread_id: signalled,
+                snapshot,
+            } = signal
+                && signalled == thread_id
+            {
+                return Some(snapshot);
+            }
+        }
+        None
     }
 
     #[tokio::test]
-    async fn a_codex_stop_with_no_turn_running_is_refused_without_reaching_codex() {
+    async fn task_prompt_continues_the_same_thread_after_a_ready_branch_switch_without_writes() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-codex-working";
+        let thread_id = "thread-managed-follow-up";
+        let managed_cwd = root
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join(".caffold-test/worktrees/13f5b3f8-0020-4fe6-a86e-1d060748334f");
+        initialize_git_repository(root.path());
+        let checkout =
+            git::create_attached_worktree(root.path(), &managed_cwd, "caffold/review", None)
+                .unwrap();
         let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task(thread_id, root.path())),
+            MockCodexResponse::ok("model/list", current_model_list_response()),
             MockCodexResponse::ok(
-                "thread/resume",
-                active_thread_with_turn(thread_id, "turn-finished", "completed", root.path()),
-            ),
-            MockCodexResponse::ok(
-                "thread/turns/list",
+                "turn/start",
                 json!({
-                    "data": [{ "id": "turn-finished", "items": [], "status": "completed", "startedAt": 3.0 }],
-                    "nextCursor": null,
-                    "backwardsCursor": null
+                    "turn": {
+                        "id": "turn-managed-follow-up",
+                        "items": [],
+                        "status": "inProgress"
+                    }
                 }),
             ),
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, root.path()).await;
+        state
+            .task_store
+            .create_worktree(ManagedWorktree {
+                worktree_id: "13f5b3f8-0020-4fe6-a86e-1d060748334f".to_string(),
+                thread_id: Some(thread_id.to_string()),
+                repository_git_dir: checkout.common_dir.display().to_string(),
+                worktree_path: managed_cwd.display().to_string(),
+                state: ManagedWorktreeState::Ready,
+                checkout_anchor: None,
+                created_at_ms: 1,
+                updated_at_ms: 1,
+            })
+            .unwrap();
+        let stored_before = state
+            .task_store
+            .worktree("13f5b3f8-0020-4fe6-a86e-1d060748334f")
+            .unwrap()
+            .unwrap();
+        let switched = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&managed_cwd)
+            .args(["switch", "-c", "review/next"])
+            .output()
+            .unwrap();
+        assert!(
+            switched.status.success(),
+            "{}",
+            String::from_utf8_lossy(&switched.stderr)
+        );
 
-        let refused = task_interrupt(
+        let response = task_prompt(
             State(state.clone()),
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: "Review the issue now".to_string(),
+                image_paths: Vec::new(),
+                model: None,
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+                active_turn_id: None,
+            }),
         )
-        .await;
+        .await
+        .expect("managed follow-up prompt succeeds");
 
-        assert!(
-            matches!(
-                refused,
-                Err(ApiError::BadRequest {
-                    code: "task_turn_missing",
-                    ..
-                })
-            ),
-            "{refused:?}"
-        );
-        assert!(
-            client
-                .mock_requests()
+        assert!(!response.0.steered);
+        let requests = client.mock_requests().await;
+        let turn_start = requests.last().unwrap();
+        assert_eq!(turn_start.0, "turn/start");
+        assert_eq!(turn_start.1["threadId"], thread_id);
+        assert_eq!(turn_start.1["cwd"], managed_cwd.display().to_string());
+        assert_eq!(
+            state
+                .task_sessions
+                .snapshot(thread_id)
                 .await
-                .iter()
-                .all(|(method, _)| method != "turn/interrupt")
+                .unwrap()
+                .conversation
+                .unwrap()
+                .cwd,
+            managed_cwd.display().to_string()
+        );
+
+        assert_eq!(
+            state
+                .task_store
+                .worktree("13f5b3f8-0020-4fe6-a86e-1d060748334f")
+                .unwrap()
+                .unwrap(),
+            stored_before
         );
     }
 
     #[tokio::test]
-    async fn a_codex_stop_that_fails_answers_with_the_failure() {
+    async fn the_working_directory_is_the_managed_worktree_before_the_conversation_cwd() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-codex-stop-refused";
+        let thread_id = "thread-working-directory";
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        assert!(matches!(
+            working_directory(None, state.task_sessions.snapshot(thread_id).await.as_ref()),
+            Err(ApiError::Conflict {
+                code: "task_directory_unavailable",
+                ..
+            })
+        ));
+
+        cache_and_manage_test_thread(&state, thread_id, root.path()).await;
+        let snapshot = state.task_sessions.snapshot(thread_id).await;
+
+        assert_eq!(
+            working_directory(None, snapshot.as_ref()).unwrap(),
+            root.path().display().to_string()
+        );
+        assert_eq!(
+            working_directory(Some("/worktrees/one"), snapshot.as_ref()).unwrap(),
+            "/worktrees/one"
+        );
+    }
+
+    #[test]
+    fn a_prompt_image_is_named_by_what_its_bytes_are() {
+        let root = tempfile::tempdir().unwrap();
+        let working_directory = root.path().display().to_string();
+        let folder = root.path().join(".caffold/uploads/20260926-153012-a1b2");
+        std::fs::create_dir_all(&folder).unwrap();
+        let cases: [(&str, &[u8], &str); 6] = [
+            ("a.png", b"\x89PNG\r\n\x1a\nrest", "image/png"),
+            ("b.jpg", b"\xff\xd8\xff\xe0rest", "image/jpeg"),
+            ("c.gif", b"GIF89arest", "image/gif"),
+            ("d.webp", b"RIFF\0\0\0\0WEBPrest", "image/webp"),
+            ("e.avif", b"\0\0\0\x1cftypavifrest", "image/avif"),
+            // The browser went by the name; the bytes decide.
+            ("f.jpg", b"\x89PNG\r\n\x1a\nrest", "image/png"),
+        ];
+        for (name, bytes, _) in &cases {
+            std::fs::write(folder.join(name), bytes).unwrap();
+        }
+        let paths = cases
+            .iter()
+            .map(|(name, _, _)| format!(".caffold/uploads/20260926-153012-a1b2/{name}"))
+            .collect::<Vec<_>>();
+
+        let images = prompt_images(root.path(), &working_directory, &paths).unwrap();
+
+        assert_eq!(
+            images
+                .iter()
+                .map(|image| image.media_type)
+                .collect::<Vec<_>>(),
+            cases
+                .iter()
+                .map(|(_, _, media_type)| *media_type)
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            images
+                .iter()
+                .all(|image| Path::new(&image.path).is_absolute())
+        );
+    }
+
+    #[test]
+    fn a_prompt_image_must_be_a_supported_raster_within_the_size_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let working_directory = root.path().display().to_string();
+        let folder = root.path().join(".caffold/uploads/20260926-153012-a1b2");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("vector.svg"), "<svg/>").unwrap();
+        std::fs::write(folder.join("empty.png"), "").unwrap();
+        let large = std::fs::File::create(folder.join("large.png")).unwrap();
+        large.set_len(MAX_IMAGE_BYTES + 1).unwrap();
+
+        for (name, code) in [
+            ("vector.svg", "invalid_task_image"),
+            ("empty.png", "invalid_task_image"),
+            ("large.png", "task_image_too_large"),
+        ] {
+            let Err(ApiError::BadRequest { code: actual, .. }) = prompt_images(
+                root.path(),
+                &working_directory,
+                &[format!(".caffold/uploads/20260926-153012-a1b2/{name}")],
+            ) else {
+                panic!("{name} was shown to the agent");
+            };
+            assert_eq!(actual, code, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_uploaded_picture_reaches_codex_as_a_file_it_opens_itself() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-uploaded-picture";
+        let resume = json!({
+            "thread": {
+                "id": thread_id,
+                "preview": "Uploaded picture",
+                "status": { "type": "idle" },
+                "cwd": root.path().display().to_string(),
+                "createdAt": 1.0,
+                "updatedAt": 2.0,
+                "turns": []
+            },
+            "cwd": root.path().display().to_string(),
+            "initialTurnsPage": { "data": [], "nextCursor": null, "backwardsCursor": null }
+        });
         let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resume),
             MockCodexResponse::ok(
-                "thread/resume",
-                active_thread_with_turn(
-                    thread_id,
-                    "turn-codex-stop-refused",
-                    "inProgress",
-                    root.path(),
-                ),
-            ),
-            MockCodexResponse::error(
-                "turn/interrupt",
-                CodexThreadError::ThreadUnavailable("the turn is gone".into()),
+                "turn/start",
+                json!({ "turn": { "id": "turn-picture", "items": [], "status": "inProgress" } }),
             ),
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
+        cache_and_manage_test_thread(&state, thread_id, root.path()).await;
+        let shot = ".caffold/uploads/20260926-153012-a1b2/shot.png";
+        let uploaded = router(state.clone())
+            .oneshot(
+                axum::http::Request::put(format!(
+                    "/api/tasks/{thread_id}/uploads/20260926-153012-a1b2/shot.png"
+                ))
+                .body(Body::from(b"\x89PNG\r\n\x1a\npicture".to_vec()))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(uploaded.status(), axum::http::StatusCode::CREATED);
 
-        let refused = task_interrupt(
+        let response = task_prompt(
+            State(state),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: format!("What is this?\n\nAttached files:\n- {shot}"),
+                image_paths: vec![shot.to_string()],
+                model: None,
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+                active_turn_id: None,
+            }),
+        )
+        .await
+        .expect("the prompt starts a turn");
+        assert!(!response.0.steered);
+
+        let (_, params) = client
+            .mock_requests()
+            .await
+            .into_iter()
+            .find(|(method, _)| method == "turn/start")
+            .expect("the turn is started");
+        assert_eq!(
+            params["input"][1],
+            json!({
+                "type": "localImage",
+                "path": root
+                    .path()
+                    .canonicalize()
+                    .unwrap()
+                    .join(shot)
+                    .display()
+                    .to_string(),
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn task_prompt_keeps_accepted_steer_visible_before_canonical_sync() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-running-prompt-reload";
+        let turn_id = "turn-active";
+        let prompt = "Keep this accepted steer visible after reload";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                json!({
+                    "thread": {
+                        "id": thread_id,
+                        "preview": "Running prompt reload regression",
+                        "status": { "type": "active", "activeFlags": [] },
+                        "cwd": root.path().display().to_string(),
+                        "createdAt": 1.0,
+                        "updatedAt": 2.0,
+                        "turns": [{
+                            "id": turn_id,
+                            "items": [],
+                            "status": "inProgress"
+                        }]
+                    },
+                    "cwd": root.path().display().to_string()
+                }),
+            ),
+            MockCodexResponse::ok("turn/steer", json!({ "turnId": turn_id })),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        claim_cached_active(
+            &state,
+            thread_id,
+            "Running prompt settings",
+            1,
+            "section-running-prompt",
+            "",
+        );
+        task_store_update_composer_settings(
+            &state,
+            thread_id,
+            Some("gpt-before-steer"),
+            Some("medium"),
+            NORMAL_SPEED,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let response = task_prompt(
             State(state.clone()),
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: prompt.to_string(),
+                image_paths: Vec::new(),
+                model: Some("gpt-not-applied-by-steer".to_string()),
+                effort: Some("xhigh".to_string()),
+                speed: "priority".to_string(),
+                permission_mode: None,
+                active_turn_id: Some(turn_id.to_string()),
+            }),
         )
-        .await;
+        .await
+        .expect("steering prompt succeeds");
 
-        assert!(refused.is_err(), "the failed stop is not answered as done");
+        assert!(response.0.steered);
+        let requested_user_message_id = client.mock_requests().await[1].1["clientUserMessageId"]
+            .as_str()
+            .expect("the adapter identifies the submitted user message")
+            .to_string();
+        assert_eq!(response.0.user_message_id, requested_user_message_id);
+        let (detail, _) = state
+            .detail
+            .cached(thread_id)
+            .await
+            .expect("cached detail remains available during the active turn");
+        assert!(detail.events.iter().any(|event| {
+            event.event_type == "user_message"
+                && event
+                    .payload
+                    .as_ref()
+                    .and_then(|payload| payload["text"].as_str())
+                    == Some(prompt)
+                && event
+                    .payload
+                    .as_ref()
+                    .and_then(|payload| payload["itemId"].as_str())
+                    == Some(requested_user_message_id.as_str())
+        }));
+        let stored = task_store_get(&state, thread_id).await.unwrap().unwrap();
+        assert_eq!(stored.model.as_deref(), Some("gpt-before-steer"));
+        assert_eq!(stored.reasoning_effort.as_deref(), Some("medium"));
+        assert_eq!(stored.speed, NORMAL_SPEED);
+        let section_id = stored.section_id().unwrap();
+        let section = state
+            .task_store
+            .read(|tables| tables.managed_sections())
+            .unwrap()
+            .into_iter()
+            .find(|section| section.section_id == section_id)
+            .unwrap();
+        assert_eq!(
+            section.last_composer_settings,
+            Some(task_store::SectionComposerSettings {
+                provider: TaskProvider::Codex,
+                settings: task_store::ComposerSettings {
+                    model: Some("gpt-before-steer".to_string()),
+                    reasoning_effort: Some("medium".to_string()),
+                    speed: NORMAL_SPEED.to_string(),
+                    permission_mode: None,
+                },
+            })
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/resume", "turn/steer"]
+        );
     }
 
     /// Codex resuming a thread it says is working, whose latest turn is
@@ -2967,52 +2471,95 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_uploaded_picture_reaches_codex_as_a_file_it_opens_itself() {
+    async fn rejected_prompt_options_release_the_request_and_subscription() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-uploaded-picture";
-        let resume = json!({
-            "thread": {
-                "id": thread_id,
-                "preview": "Uploaded picture",
-                "status": { "type": "idle" },
-                "cwd": root.path().display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 2.0,
-                "turns": []
-            },
-            "cwd": root.path().display().to_string(),
-            "initialTurnsPage": { "data": [], "nextCursor": null, "backwardsCursor": null }
-        });
+        let id = "thread-rejected-options";
         let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/resume", resume),
-            MockCodexResponse::ok(
-                "turn/start",
-                json!({ "turn": { "id": "turn-picture", "items": [], "status": "inProgress" } }),
-            ),
+            MockCodexResponse::ok("thread/resume", initial_history(id, root.path())),
+            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        cache_and_manage_test_thread(&state, thread_id, root.path()).await;
-        let shot = ".caffold/uploads/20260926-153012-a1b2/shot.png";
-        let uploaded = router(state.clone())
+        state
+            .task_store
+            .claim(ManagedThread::new(id, RunBy::Codex, Some(1), None, None), 1)
+            .unwrap();
+        let response = router(state.clone())
             .oneshot(
-                axum::http::Request::put(format!(
-                    "/api/tasks/{thread_id}/uploads/20260926-153012-a1b2/shot.png"
-                ))
-                .body(Body::from(b"\x89PNG\r\n\x1a\npicture".to_vec()))
-                .unwrap(),
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/tasks/{id}/prompts"))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({"prompt":"Rejected before submission", "model":"x".repeat(129)})
+                            .to_string(),
+                    ))
+                    .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(uploaded.status(), axum::http::StatusCode::CREATED);
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        state.task_sessions.lapse_retention(id).await;
+        wait_for_mock_method(&client, "thread/unsubscribe").await;
+        let diagnostics = state.task_sessions.diagnostics().await;
+        assert_eq!(diagnostics.request_leases, 0);
+        assert_eq!(diagnostics.runtime_leases, 0);
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .iter()
+                .map(|(method, _)| method.as_str())
+                .collect::<Vec<_>>(),
+            ["thread/resume", "thread/unsubscribe"]
+        );
+    }
 
-        let response = task_prompt(
-            State(state),
+    #[tokio::test]
+    async fn rejected_ordinary_first_prompt_leaves_the_created_task_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-first-prompt-refused";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/inject_items", json!({})),
+            MockCodexResponse::ok("thread/start", created_thread(thread_id, root.path())),
+            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
+            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
+            MockCodexResponse::ok("thread/name/set", json!({})),
+            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
+            MockCodexResponse::error(
+                "turn/start",
+                CodexThreadError::Protocol("the agent could not be reached".to_string()),
+            ),
+            MockCodexResponse::ok("thread/unsubscribe", json!({ "status": "unsubscribed" })),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let detail = create_task(
+            State(state.clone()),
+            Json(CreateTaskRequest {
+                provider: None,
+                title_source: "Read the planner".to_string(),
+                cwd: None,
+                model: None,
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+            }),
+        )
+        .await
+        .expect("empty Task creation succeeds");
+        assert_eq!(detail.0.detail.thread_id, thread_id);
+
+        state.task_sessions.lapse_retention(thread_id).await;
+        wait_for_mock_method(&client, "thread/unsubscribe").await;
+        let error = task_prompt(
+            State(state.clone()),
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
-                prompt: format!("What is this?\n\nAttached files:\n- {shot}"),
-                image_paths: vec![shot.to_string()],
+                prompt: "Read the planner".to_string(),
+                image_paths: Vec::new(),
                 model: None,
                 effort: None,
                 speed: NORMAL_SPEED.to_string(),
@@ -3021,239 +2568,28 @@ mod tests {
             }),
         )
         .await
-        .expect("the prompt starts a turn");
-        assert!(!response.0.steered);
-
-        let (_, params) = client
-            .mock_requests()
-            .await
-            .into_iter()
-            .find(|(method, _)| method == "turn/start")
-            .expect("the turn is started");
-        assert_eq!(
-            params["input"][1],
-            json!({
-                "type": "localImage",
-                "path": root
-                    .path()
-                    .canonicalize()
-                    .unwrap()
-                    .join(shot)
-                    .display()
-                    .to_string(),
-            })
-        );
-    }
-
-    #[tokio::test]
-    async fn task_prompt_dates_the_accepted_message_before_waiting_for_the_agent() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-prompt-observed-position";
-        let turn_id = "turn-active";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok(
-                "thread/resume",
-                json!({
-                    "thread": {
-                        "id": thread_id,
-                        "preview": "Prompt observation position",
-                        "status": { "type": "active", "activeFlags": [] },
-                        "cwd": root.path().display().to_string(),
-                        "createdAt": 1.0,
-                        "updatedAt": 2.0,
-                        "turns": [{
-                            "id": turn_id,
-                            "items": [],
-                            "status": "inProgress"
-                        }]
-                    },
-                    "cwd": root.path().display().to_string()
-                }),
-            ),
-            MockCodexResponse::delayed_ok(
-                "turn/steer",
-                json!({ "turnId": turn_id }),
-                std::time::Duration::from_millis(50),
-            ),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        claim_cached_active(
-            &state,
-            thread_id,
-            "Prompt observation position",
-            1,
-            "section-prompt-observed",
-            "",
-        );
-
-        let prompt = tokio::spawn(task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: "Keep the user before the answer".to_string(),
-                image_paths: Vec::new(),
-                model: None,
-                effort: None,
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: None,
-                active_turn_id: Some(turn_id.to_string()),
-            }),
-        ));
-        tokio::time::timeout(std::time::Duration::from_secs(1), async {
-            loop {
-                if client
-                    .mock_requests()
-                    .await
-                    .iter()
-                    .any(|(method, _)| method == "turn/steer")
-                {
-                    break;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the agent begins accepting the prompt");
-        let while_agent_is_accepting_ms = now_ms();
-
-        let response = prompt
-            .await
-            .expect("prompt request task finishes")
-            .expect("prompt request succeeds");
-        let accepted = state
-            .task_events
-            .for_thread(thread_id)
-            .into_iter()
-            .find(|event| {
-                event
-                    .payload
-                    .as_ref()
-                    .and_then(|payload| payload["itemId"].as_str())
-                    == Some(&response.0.user_message_id)
-            })
-            .expect("accepted user message is published");
-
+        .expect_err("ordinary prompt failure is returned to its caller");
+        assert!(error.to_string().contains("the agent could not be reached"));
+        state.task_sessions.lapse_retention(thread_id).await;
+        wait_for_mock_method_count(&client, "thread/unsubscribe", 2).await;
         assert!(
-            accepted.position.anchor_ms <= while_agent_is_accepting_ms,
-            "the accepted projection must keep when Caffold observed the submission, not when the agent eventually answered"
+            task_store_get(&state, thread_id).await.unwrap().is_some(),
+            "the valid empty Task remains managed after prompt rejection"
         );
-    }
-
-    #[tokio::test]
-    async fn task_prompt_keeps_accepted_steer_visible_before_canonical_sync() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-running-prompt-reload";
-        let turn_id = "turn-active";
-        let prompt = "Keep this accepted steer visible after reload";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok(
-                "thread/resume",
-                json!({
-                    "thread": {
-                        "id": thread_id,
-                        "preview": "Running prompt reload regression",
-                        "status": { "type": "active", "activeFlags": [] },
-                        "cwd": root.path().display().to_string(),
-                        "createdAt": 1.0,
-                        "updatedAt": 2.0,
-                        "turns": [{
-                            "id": turn_id,
-                            "items": [],
-                            "status": "inProgress"
-                        }]
-                    },
-                    "cwd": root.path().display().to_string()
-                }),
-            ),
-            MockCodexResponse::ok("turn/steer", json!({ "turnId": turn_id })),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        claim_cached_active(
-            &state,
-            thread_id,
-            "Running prompt settings",
-            1,
-            "section-running-prompt",
-            "",
-        );
-        task_store_update_composer_settings(
-            &state,
-            thread_id,
-            Some("gpt-before-steer"),
-            Some("medium"),
-            NORMAL_SPEED,
-            None,
-        )
-        .await
-        .unwrap();
-
-        let response = task_prompt(
-            State(state.clone()),
-            AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
-            Json(TaskPromptRequest {
-                prompt: prompt.to_string(),
-                image_paths: Vec::new(),
-                model: Some("gpt-not-applied-by-steer".to_string()),
-                effort: Some("xhigh".to_string()),
-                speed: "priority".to_string(),
-                permission_mode: None,
-                active_turn_id: Some(turn_id.to_string()),
-            }),
-        )
-        .await
-        .expect("steering prompt succeeds");
-
-        assert!(response.0.steered);
-        let requested_user_message_id = client.mock_requests().await[1].1["clientUserMessageId"]
-            .as_str()
-            .expect("the adapter identifies the submitted user message")
-            .to_string();
-        assert_eq!(response.0.user_message_id, requested_user_message_id);
-        let (detail, _) = state
-            .detail
-            .cached(thread_id)
+        let snapshot = state
+            .task_sessions
+            .snapshot(thread_id)
             .await
-            .expect("cached detail remains available during the active turn");
-        assert!(detail.events.iter().any(|event| {
-            event.event_type == "user_message"
-                && event
-                    .payload
-                    .as_ref()
-                    .and_then(|payload| payload["text"].as_str())
-                    == Some(prompt)
-                && event
-                    .payload
-                    .as_ref()
-                    .and_then(|payload| payload["itemId"].as_str())
-                    == Some(requested_user_message_id.as_str())
-        }));
-        let stored = task_store_get(&state, thread_id).await.unwrap().unwrap();
-        assert_eq!(stored.model.as_deref(), Some("gpt-before-steer"));
-        assert_eq!(stored.reasoning_effort.as_deref(), Some("medium"));
-        assert_eq!(stored.speed, NORMAL_SPEED);
-        let section_id = stored.section_id().unwrap();
-        let section = state
-            .task_store
-            .read(|tables| tables.managed_sections())
-            .unwrap()
-            .into_iter()
-            .find(|section| section.section_id == section_id)
-            .unwrap();
-        assert_eq!(
-            section.last_composer_settings,
-            Some(task_store::SectionComposerSettings {
-                provider: TaskProvider::Codex,
-                settings: task_store::ComposerSettings {
-                    model: Some("gpt-before-steer".to_string()),
-                    reasoning_effort: Some("medium".to_string()),
-                    speed: NORMAL_SPEED.to_string(),
-                    permission_mode: None,
-                },
-            })
+            .expect("empty Task session remains inspectable");
+        assert!(snapshot.active_turn_id.is_none());
+        assert!(
+            state
+                .task_events
+                .for_thread(thread_id)
+                .iter()
+                .all(
+                    |event| event.event_type != "task_failed" && event.event_type != "user_message"
+                )
         );
         assert_eq!(
             client
@@ -3262,7 +2598,16 @@ mod tests {
                 .into_iter()
                 .map(|(method, _)| method)
                 .collect::<Vec<_>>(),
-            ["thread/resume", "turn/steer"]
+            [
+                "thread/start",
+                "thread/name/set",
+                "thread/inject_items",
+                "thread/resume",
+                "thread/unsubscribe",
+                "thread/resume",
+                "turn/start",
+                "thread/unsubscribe"
+            ]
         );
     }
 
@@ -3377,140 +2722,795 @@ mod tests {
         );
     }
 
-    const SHOT: &str = ".caffold/uploads/20260926-153012-a1b2/shot.png";
-
-    #[test]
-    fn task_input_trims_the_words_and_keeps_the_image_paths() {
-        assert_eq!(
-            normalize_task_input("  inspect this  ", vec![SHOT.to_string()]).unwrap(),
-            ("inspect this".to_string(), vec![SHOT.to_string()])
+    #[tokio::test]
+    async fn task_prompt_dates_the_accepted_message_before_waiting_for_the_agent() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-prompt-observed-position";
+        let turn_id = "turn-active";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                json!({
+                    "thread": {
+                        "id": thread_id,
+                        "preview": "Prompt observation position",
+                        "status": { "type": "active", "activeFlags": [] },
+                        "cwd": root.path().display().to_string(),
+                        "createdAt": 1.0,
+                        "updatedAt": 2.0,
+                        "turns": [{
+                            "id": turn_id,
+                            "items": [],
+                            "status": "inProgress"
+                        }]
+                    },
+                    "cwd": root.path().display().to_string()
+                }),
+            ),
+            MockCodexResponse::delayed_ok(
+                "turn/steer",
+                json!({ "turnId": turn_id }),
+                std::time::Duration::from_millis(50),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        claim_cached_active(
+            &state,
+            thread_id,
+            "Prompt observation position",
+            1,
+            "section-prompt-observed",
+            "",
         );
-        assert_eq!(
-            normalize_task_input("", vec![SHOT.to_string()]).unwrap(),
-            (String::new(), vec![SHOT.to_string()])
+
+        let prompt = tokio::spawn(task_prompt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: "Keep the user before the answer".to_string(),
+                image_paths: Vec::new(),
+                model: None,
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+                active_turn_id: Some(turn_id.to_string()),
+            }),
+        ));
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            loop {
+                if client
+                    .mock_requests()
+                    .await
+                    .iter()
+                    .any(|(method, _)| method == "turn/steer")
+                {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the agent begins accepting the prompt");
+        let while_agent_is_accepting_ms = now_ms();
+
+        let response = prompt
+            .await
+            .expect("prompt request task finishes")
+            .expect("prompt request succeeds");
+        let accepted = state
+            .task_events
+            .for_thread(thread_id)
+            .into_iter()
+            .find(|event| {
+                event
+                    .payload
+                    .as_ref()
+                    .and_then(|payload| payload["itemId"].as_str())
+                    == Some(&response.0.user_message_id)
+            })
+            .expect("accepted user message is published");
+
+        assert!(
+            accepted.position.anchor_ms <= while_agent_is_accepting_ms,
+            "the accepted projection must keep when Caffold observed the submission, not when the agent eventually answered"
         );
-    }
-
-    #[test]
-    fn task_input_needs_words_or_an_image() {
-        assert!(matches!(
-            normalize_task_input("   ", Vec::new()),
-            Err(ApiError::BadRequest {
-                code: "empty_task_prompt",
-                ..
-            })
-        ));
-    }
-
-    #[test]
-    fn task_input_limits_image_count() {
-        assert!(normalize_task_input("inspect", vec![SHOT.to_string(); MAX_TASK_IMAGES]).is_ok());
-        assert!(matches!(
-            normalize_task_input("inspect", vec![SHOT.to_string(); MAX_TASK_IMAGES + 1]),
-            Err(ApiError::BadRequest {
-                code: "too_many_task_images",
-                ..
-            })
-        ));
     }
 
     #[tokio::test]
-    async fn the_working_directory_is_the_managed_worktree_before_the_conversation_cwd() {
+    async fn ordinary_first_prompt_persists_applied_composer_settings_for_task_and_section() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-working-directory";
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
+        let thread_id = "thread-model-settings";
+        let mut responses = vec![
+            MockCodexResponse::ok("model/list", current_model_list_response()),
+            MockCodexResponse::ok("thread/inject_items", json!({})),
+            MockCodexResponse::ok(
+                "thread/start",
+                json!({
+                    "thread": {
+                        "id": thread_id,
+                        "preview": "Model settings regression",
+                        "status": { "type": "idle" },
+                        "cwd": root.path().display().to_string(),
+                        "createdAt": 1.0,
+                        "updatedAt": 1.0,
+                        "turns": []
+                    },
+                    "model": "gpt-5.6-luna",
+                    "reasoningEffort": "medium"
+                }),
+            ),
+            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
+            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
+            MockCodexResponse::ok("thread/resume", initial_history(thread_id, root.path())),
+        ];
+        responses.push(MockCodexResponse::ok_for(
+            "thread/name/set",
+            json!({ "threadId": thread_id, "name": "[REQ] Use xhigh" }),
+            json!({}),
+        ));
+        responses.push(MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        ));
+        responses.push(MockCodexResponse::ok(
+            "turn/start",
+            json!({
+                "turn": {
+                    "id": "turn-model-settings",
+                    "items": [],
+                    "status": "inProgress"
+                }
+            }),
+        ));
+        let client = CodexThreadClient::mock(responses);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        seed_section(&state, "section-root", "");
+        let (_, mut list_updates) = state.task_list_events.subscribe();
+
+        let response = create_task(
+            State(state.clone()),
+            Json(CreateTaskRequest {
+                provider: None,
+                title_source: "Use xhigh".to_string(),
+                cwd: None,
+                model: Some("gpt-5.6-sol".to_string()),
+                effort: Some("xhigh".to_string()),
+                speed: "ultrafast".to_string(),
+                permission_mode: None,
+            }),
+        )
+        .await
+        .expect("task creation succeeds");
+
+        assert_eq!(response.0.detail.model.as_deref(), Some("gpt-5.6-sol"));
+        assert_eq!(response.0.detail.reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(response.0.detail.speed, "ultrafast");
+        let placement = &response.0.active_top_placement;
+        assert_eq!(placement.section.id, "section-root");
+        assert!(placement.before_thread_id.is_none());
+        match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
+            .await
+            .expect("placement list update was not published")
+            .expect("placement list update channel remains open")
+        {
+            TaskListUpdate::Placement(update) => {
+                assert_eq!(update.task, response.0.active_task);
+                assert_eq!(update.placement, *placement);
+            }
+            update => panic!("expected placement list update, got {update:?}"),
+        }
+        assert!(
+            matches!(
+                list_updates.try_recv(),
+                Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+            ),
+            "Task creation must not publish turn-applied Section settings"
+        );
+        let stored_after_creation = task_store_get(&state, thread_id)
+            .await
+            .unwrap()
+            .expect("created Task settings");
+        assert_eq!(stored_after_creation.model.as_deref(), Some("gpt-5.6-sol"));
+        assert_eq!(
+            stored_after_creation.reasoning_effort.as_deref(),
+            Some("xhigh")
+        );
+        assert_eq!(stored_after_creation.speed, "ultrafast");
+
+        state.task_sessions.lapse_retention(thread_id).await;
+        wait_for_mock_method(&client, "thread/unsubscribe").await;
+        let prompt = task_prompt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: "Use xhigh".to_string(),
+                image_paths: Vec::new(),
+                model: Some("gpt-5.6-sol".to_string()),
+                effort: Some("xhigh".to_string()),
+                speed: "ultrafast".to_string(),
+                permission_mode: None,
+                active_turn_id: None,
+            }),
+        )
+        .await
+        .expect("ordinary first prompt succeeds");
+        assert!(!prompt.0.steered);
+
+        match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
+            .await
+            .expect("Section composer settings update was not published")
+            .expect("Section composer settings update channel remains open")
+        {
+            TaskListUpdate::SectionComposerSettings(update) => {
+                assert_eq!(update.section_id, "section-root");
+                assert_eq!(
+                    update.composer_settings,
+                    ActiveTaskComposerSettings {
+                        provider: TaskProvider::Codex,
+                        model: Some("gpt-5.6-sol".to_string()),
+                        effort: Some("xhigh".to_string()),
+                        speed: "ultrafast".to_string(),
+                        permission_mode: Some("askForApproval".to_string()),
+                    }
+                );
+            }
+            update => panic!("expected Section settings update, got {update:?}"),
+        }
+        let stored = task_store_get(&state, thread_id)
+            .await
+            .unwrap()
+            .expect("managed thread settings");
+        assert_eq!(stored.model.as_deref(), Some("gpt-5.6-sol"));
+        assert_eq!(stored.reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(stored.speed, "ultrafast");
+        assert_eq!(stored.permission_mode.as_deref(), Some("askForApproval"));
+        let section = state
+            .task_store
+            .read(|tables| tables.managed_sections())
+            .unwrap()
+            .into_iter()
+            .find(|section| section.section_id == "section-root")
+            .unwrap();
+        assert_eq!(
+            section.last_composer_settings,
+            Some(task_store::SectionComposerSettings {
+                provider: TaskProvider::Codex,
+                settings: task_store::ComposerSettings {
+                    model: Some("gpt-5.6-sol".to_string()),
+                    reasoning_effort: Some("xhigh".to_string()),
+                    speed: "ultrafast".to_string(),
+                    permission_mode: Some("askForApproval".to_string()),
+                },
+            })
+        );
+        assert_eq!(state.task_list_events.refresh_count(), 0);
+        let requests = client.mock_requests().await;
+        assert_eq!(requests[1].0, "thread/start");
+        assert_eq!(requests[1].1["serviceTier"], "ultrafast");
+        let prompt = requests
+            .iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap();
+        assert_eq!(prompt.1["model"], "gpt-5.6-sol");
+        assert_eq!(prompt.1["serviceTier"], "ultrafast");
+        assert_eq!(prompt.1["effort"], "xhigh");
+    }
+
+    #[tokio::test]
+    async fn task_prompt_persists_the_applied_composer_settings_for_the_task_and_section() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-follow-up-model-settings";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task(thread_id, root.path())),
+            MockCodexResponse::ok("model/list", current_model_list_response()),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({
+                    "turn": {
+                        "id": "turn-follow-up-model-settings",
+                        "items": [],
+                        "status": "inProgress"
+                    }
+                }),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        claim_cached_active(
+            &state,
+            thread_id,
+            "Follow-up settings",
+            1,
+            "section-follow-up-settings",
+            "",
+        );
+        task_store_update_composer_settings(
+            &state,
+            thread_id,
+            Some("gpt-5.6-luna"),
+            Some("medium"),
+            NORMAL_SPEED,
+            None,
+        )
+        .await
+        .unwrap();
+        let (_, mut list_updates) = state.task_list_events.subscribe();
+        let mut signals = state.task_runtime.subscribe();
+
+        let response = task_prompt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: "Continue with xhigh".to_string(),
+                image_paths: Vec::new(),
+                model: Some("gpt-5.6-sol".to_string()),
+                effort: Some("xhigh".to_string()),
+                speed: "priority".to_string(),
+                permission_mode: None,
+                active_turn_id: None,
+            }),
+        )
+        .await
+        .expect("follow-up prompt succeeds");
+
+        assert!(!response.0.steered);
+        let session = state.task_sessions.snapshot(thread_id).await.unwrap();
+        assert_eq!(response.0.revision, Some(session.revision));
+        assert_eq!(session.model.as_deref(), Some("gpt-5.6-sol"));
+        assert_eq!(session.reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(session.speed, "priority");
+        let announced = announced_task_state(&mut signals, thread_id)
+            .expect("the recorded settings reach viewers as Task state");
+        assert_eq!(Some(announced.revision), response.0.revision);
+        assert_eq!(announced.model.as_deref(), Some("gpt-5.6-sol"));
+        let stored = task_store_get(&state, thread_id).await.unwrap().unwrap();
+        assert_eq!(stored.model.as_deref(), Some("gpt-5.6-sol"));
+        assert_eq!(stored.reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(stored.speed, "priority");
+        assert_eq!(stored.permission_mode.as_deref(), Some("askForApproval"));
+        match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
+            .await
+            .expect("Section composer settings update was not published")
+            .expect("Section composer settings update channel remains open")
+        {
+            TaskListUpdate::SectionComposerSettings(update) => {
+                assert_eq!(update.section_id, stored.section_id().unwrap());
+                assert_eq!(
+                    update.composer_settings.model.as_deref(),
+                    Some("gpt-5.6-sol")
+                );
+                assert_eq!(update.composer_settings.effort.as_deref(), Some("xhigh"));
+                assert_eq!(update.composer_settings.speed, "priority");
+            }
+            update => panic!("expected Section settings update, got {update:?}"),
+        }
+        let section_id = stored.section_id().unwrap();
+        let section = state
+            .task_store
+            .read(|tables| tables.managed_sections())
+            .unwrap()
+            .into_iter()
+            .find(|section| section.section_id == section_id)
+            .unwrap();
+        assert_eq!(
+            section.last_composer_settings,
+            Some(task_store::SectionComposerSettings {
+                provider: TaskProvider::Codex,
+                settings: task_store::ComposerSettings {
+                    model: Some("gpt-5.6-sol".to_string()),
+                    reasoning_effort: Some("xhigh".to_string()),
+                    speed: "priority".to_string(),
+                    permission_mode: Some("askForApproval".to_string()),
+                },
+            })
+        );
+        assert_eq!(state.task_list_events.refresh_count(), 0);
+        let requests = client.mock_requests().await;
+        assert_eq!(
+            requests
+                .iter()
+                .map(|(method, _)| method.as_str())
+                .collect::<Vec<_>>(),
+            ["thread/resume", "model/list", "turn/start"]
+        );
+        assert_eq!(requests[2].1["model"], "gpt-5.6-sol");
+        assert_eq!(requests[2].1["effort"], "xhigh");
+        assert_eq!(requests[2].1["serviceTier"], "priority");
+    }
+
+    #[tokio::test]
+    async fn task_prompt_announces_the_recorded_settings_when_the_turn_ended_first() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-turn-ended-first";
+        // The agent's report that the turn ended was taken before the prompt
+        // recorded the turn's start, so recording it publishes nothing itself.
+        let mut resumed = resumed_task(thread_id, root.path());
+        resumed["thread"]["turns"] = json!([{
+            "id": "turn-ended-first",
+            "items": [],
+            "status": "completed"
+        }]);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed),
+            MockCodexResponse::ok("model/list", current_model_list_response()),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({
+                    "turn": {
+                        "id": "turn-ended-first",
+                        "items": [],
+                        "status": "inProgress"
+                    }
+                }),
+            ),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        claim_cached_active(
+            &state,
+            thread_id,
+            "Turn ended first",
+            1,
+            "section-turn-ended-first",
+            "",
+        );
+        let mut signals = state.task_runtime.subscribe();
+
+        let response = task_prompt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                prompt: "Continue".to_string(),
+                image_paths: Vec::new(),
+                model: Some("gpt-5.6-sol".to_string()),
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+                active_turn_id: None,
+            }),
+        )
+        .await
+        .expect("follow-up prompt succeeds");
+
+        let session = state.task_sessions.snapshot(thread_id).await.unwrap();
+        assert_eq!(session.active_turn_id, None);
+        assert_eq!(response.0.revision, Some(session.revision));
+        let announced = announced_task_state(&mut signals, thread_id)
+            .expect("the recorded settings reach viewers as Task state");
+        assert_eq!(Some(announced.revision), response.0.revision);
+        assert_eq!(announced.model.as_deref(), Some("gpt-5.6-sol"));
+    }
+
+    #[tokio::test]
+    async fn a_codex_stop_with_no_turn_running_is_refused_without_reaching_codex() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-codex-working";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                active_thread_with_turn(thread_id, "turn-finished", "completed", root.path()),
+            ),
+            MockCodexResponse::ok(
+                "thread/turns/list",
+                json!({
+                    "data": [{ "id": "turn-finished", "items": [], "status": "completed", "startedAt": 3.0 }],
+                    "nextCursor": null,
+                    "backwardsCursor": null
+                }),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+
+        let refused = task_interrupt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
         )
         .await;
-        assert!(matches!(
-            working_directory(None, state.task_sessions.snapshot(thread_id).await.as_ref()),
-            Err(ApiError::Conflict {
-                code: "task_directory_unavailable",
-                ..
-            })
-        ));
 
-        cache_and_manage_test_thread(&state, thread_id, root.path()).await;
-        let snapshot = state.task_sessions.snapshot(thread_id).await;
-
-        assert_eq!(
-            working_directory(None, snapshot.as_ref()).unwrap(),
-            root.path().display().to_string()
-        );
-        assert_eq!(
-            working_directory(Some("/worktrees/one"), snapshot.as_ref()).unwrap(),
-            "/worktrees/one"
-        );
-    }
-
-    #[test]
-    fn a_prompt_image_is_named_by_what_its_bytes_are() {
-        let root = tempfile::tempdir().unwrap();
-        let working_directory = root.path().display().to_string();
-        let folder = root.path().join(".caffold/uploads/20260926-153012-a1b2");
-        std::fs::create_dir_all(&folder).unwrap();
-        let cases: [(&str, &[u8], &str); 6] = [
-            ("a.png", b"\x89PNG\r\n\x1a\nrest", "image/png"),
-            ("b.jpg", b"\xff\xd8\xff\xe0rest", "image/jpeg"),
-            ("c.gif", b"GIF89arest", "image/gif"),
-            ("d.webp", b"RIFF\0\0\0\0WEBPrest", "image/webp"),
-            ("e.avif", b"\0\0\0\x1cftypavifrest", "image/avif"),
-            // The browser went by the name; the bytes decide.
-            ("f.jpg", b"\x89PNG\r\n\x1a\nrest", "image/png"),
-        ];
-        for (name, bytes, _) in &cases {
-            std::fs::write(folder.join(name), bytes).unwrap();
-        }
-        let paths = cases
-            .iter()
-            .map(|(name, _, _)| format!(".caffold/uploads/20260926-153012-a1b2/{name}"))
-            .collect::<Vec<_>>();
-
-        let images = prompt_images(root.path(), &working_directory, &paths).unwrap();
-
-        assert_eq!(
-            images
-                .iter()
-                .map(|image| image.media_type)
-                .collect::<Vec<_>>(),
-            cases
-                .iter()
-                .map(|(_, _, media_type)| *media_type)
-                .collect::<Vec<_>>()
+        assert!(
+            matches!(
+                refused,
+                Err(ApiError::BadRequest {
+                    code: "task_turn_missing",
+                    ..
+                })
+            ),
+            "{refused:?}"
         );
         assert!(
-            images
+            client
+                .mock_requests()
+                .await
                 .iter()
-                .all(|image| Path::new(&image.path).is_absolute())
+                .all(|(method, _)| method != "turn/interrupt")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_codex_stop_that_fails_answers_with_the_failure() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-codex-stop-refused";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                active_thread_with_turn(
+                    thread_id,
+                    "turn-codex-stop-refused",
+                    "inProgress",
+                    root.path(),
+                ),
+            ),
+            MockCodexResponse::error(
+                "turn/interrupt",
+                CodexThreadError::ThreadUnavailable("the turn is gone".into()),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+
+        let refused = task_interrupt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+        )
+        .await;
+
+        assert!(refused.is_err(), "the failed stop is not answered as done");
+    }
+
+    #[tokio::test]
+    async fn a_codex_stop_answers_that_it_cancelled_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-codex-stop";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                active_thread_with_turn(thread_id, "turn-codex-stop", "inProgress", root.path()),
+            ),
+            MockCodexResponse::ok("turn/interrupt", json!({})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+
+        let response = task_interrupt(
+            State(state.clone()),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+        )
+        .await
+        .expect("the stop reaches Codex");
+
+        assert!(response.0.cancelled_prompts.is_empty());
+        assert!(
+            client
+                .mock_requests()
+                .await
+                .iter()
+                .any(|(method, _)| method == "turn/interrupt")
         );
     }
 
     #[test]
-    fn a_prompt_image_must_be_a_supported_raster_within_the_size_limit() {
-        let root = tempfile::tempdir().unwrap();
-        let working_directory = root.path().display().to_string();
-        let folder = root.path().join(".caffold/uploads/20260926-153012-a1b2");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("vector.svg"), "<svg/>").unwrap();
-        std::fs::write(folder.join("empty.png"), "").unwrap();
-        let large = std::fs::File::create(folder.join("large.png")).unwrap();
-        large.set_len(MAX_IMAGE_BYTES + 1).unwrap();
+    fn task_approval_recognizes_the_browser_decisions() {
+        assert_eq!(
+            normalize_approval_decision("allow").unwrap(),
+            ApprovalDecision::Allow
+        );
+        assert_eq!(
+            normalize_approval_decision("allowForSession").unwrap(),
+            ApprovalDecision::AllowForSession
+        );
+        assert_eq!(
+            normalize_approval_decision("cancel").unwrap(),
+            ApprovalDecision::Cancel
+        );
+        assert_eq!(
+            normalize_approval_decision("allowAlways").unwrap(),
+            ApprovalDecision::AllowAlways
+        );
+        assert_eq!(
+            normalize_approval_decision("deny").unwrap(),
+            ApprovalDecision::Deny
+        );
+        assert_eq!(
+            normalize_approval_decision("denyAndStop").unwrap(),
+            ApprovalDecision::DenyAndStop
+        );
+    }
 
-        for (name, code) in [
-            ("vector.svg", "invalid_task_image"),
-            ("empty.png", "invalid_task_image"),
-            ("large.png", "task_image_too_large"),
-        ] {
-            let Err(ApiError::BadRequest { code: actual, .. }) = prompt_images(
-                root.path(),
-                &working_directory,
-                &[format!(".caffold/uploads/20260926-153012-a1b2/{name}")],
-            ) else {
-                panic!("{name} was shown to the agent");
-            };
-            assert_eq!(actual, code, "{name}");
+    #[test]
+    fn a_decision_caffold_does_not_offer_is_refused() {
+        // A card from an older page, or an agent's own vocabulary leaking
+        // through, is a bad request rather than something to guess at.
+        for sent in ["accept", "acceptForSession", "decline", "unknown", ""] {
+            assert!(matches!(
+                normalize_approval_decision(sent),
+                Err(ApiError::BadRequest {
+                    code: "invalid_approval_decision",
+                    ..
+                })
+            ));
         }
+    }
+
+    #[tokio::test]
+    async fn mcp_approval_http_route_validates_offered_scope_and_returns_exact_rpc_response() {
+        for (decision, expected) in [
+            ("allow", json!({"action":"accept","content":{}})),
+            (
+                "allowForSession",
+                json!({"action":"accept","content":{},"_meta":{"persist":"session"}}),
+            ),
+            (
+                "allowAlways",
+                json!({"action":"accept","content":{},"_meta":{"persist":"always"}}),
+            ),
+            ("deny", json!({"action":"decline","content":null})),
+            ("cancel", json!({"action":"cancel","content":null})),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let thread_id = "thread-mcp-approval";
+            let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+                "thread/resume",
+                resumed_task(thread_id, root.path()),
+            )]);
+            let state =
+                task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone())
+                    .await;
+            manage_test_thread(&state, thread_id, root.path()).await;
+            manage_test_thread(&state, "other-thread", root.path()).await;
+            let mut events = state.task_events.subscribe();
+            state.task_runtime.spawn_test_bridge(client.clone(), 1);
+            let request = decode_server_request(json!("42"),"mcpServer/elicitation/request",json!({
+                "threadId":thread_id,"turnId":null,"serverName":"docs","message":"Read document?",
+                "mode":"form","requestedSchema":{"type":"object","properties":{}},
+                "_meta":{"codex_approval_kind":"mcp_tool_call","persist":["session","always"],
+                    "tool_params":{"id":42,"comments":false}},
+            })).unwrap();
+            client.mock_publish_event(CodexRuntimeEvent::ServerRequest(request));
+            let event = tokio::time::timeout(std::time::Duration::from_secs(1), events.recv())
+                .await
+                .unwrap()
+                .unwrap()
+                .event;
+            let payload = event.payload.unwrap();
+            assert_eq!(payload["approvalId"], "mcp:\"42\"");
+            assert_eq!(
+                payload["decisions"],
+                json!(["allow", "allowForSession", "allowAlways", "deny", "cancel"])
+            );
+            assert!(payload["itemId"].is_null());
+            assert_eq!(payload["tool"]["serverName"], "docs");
+            let app = router(state);
+            for (target, answer, status) in [
+                ("other-thread", "allow", axum::http::StatusCode::BAD_REQUEST),
+                (
+                    thread_id,
+                    "denyAndStop",
+                    axum::http::StatusCode::BAD_REQUEST,
+                ),
+                (thread_id, decision, axum::http::StatusCode::OK),
+            ] {
+                let response = app
+                    .clone()
+                    .oneshot(
+                        axum::http::Request::builder()
+                            .method("POST")
+                            .uri(format!("/api/tasks/{target}/approvals/mcp%3A%2242%22"))
+                            .header(axum::http::header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(json!({"decision":answer}).to_string()))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), status);
+                if status.is_success() {
+                    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+                        .await
+                        .unwrap();
+                    let detail: JsonValue = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(detail["pendingApprovals"], json!([]));
+                } else {
+                    assert!(client.mock_server_responses().await.is_empty());
+                }
+            }
+            assert_eq!(
+                client.mock_server_responses().await,
+                vec![(json!("42"), expected)]
+            );
+            assert!(
+                client
+                    .mock_requests()
+                    .await
+                    .iter()
+                    .all(|(method, _)| method != "turn/interrupt")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn permission_approval_http_route_grants_only_the_server_requested_profile() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-permission-approval";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resumed_task(thread_id, root.path()),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        publish_permission_approval(&state, &client, thread_id, 71).await;
+
+        let response = router(state)
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/tasks/{thread_id}/approvals/71"))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"decision":"allowForSession"}"#))
+                    .unwrap(),
+            )
+            .await
+            .expect("permission approval response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(
+                json!(71),
+                json!({
+                    "permissions": { "network": { "enabled": true } },
+                    "scope": "session"
+                })
+            )]
+        );
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .expect("permission approval body");
+        let body: JsonValue = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["pendingApprovals"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn an_approval_refuses_a_decision_it_did_not_offer() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-permission-mismatch";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        publish_permission_approval(&state, &client, thread_id, 72).await;
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/tasks/{thread_id}/approvals/72"))
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"decision":"denyAndStop"}"#))
+                    .unwrap(),
+            )
+            .await
+            .expect("mismatched approval response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let body: JsonValue = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["error"]["code"], "approval_resolution_mismatch");
+        assert!(client.mock_server_responses().await.is_empty());
+        assert_eq!(state.task_runtime.approval_events(thread_id).await.len(), 1);
     }
 }
 
@@ -3767,6 +3767,52 @@ mod grok_tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_grok_that_cannot_be_reached_is_named_without_hiding_the_other_agents() {
+        let root = tempfile::tempdir().unwrap();
+        let codex = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        )]);
+        let (state, _runner) =
+            task_state_with_agents(RootedFs::new(root.path()).unwrap(), codex).await;
+        let app = router(state);
+        let (status, models) = call(
+            &app,
+            Request::get("/api/agent/models")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{models}");
+        assert!(
+            models["models"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|model| model["provider"] == "codex")
+        );
+        assert!(
+            models["unavailable"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|agent| agent["provider"] == "grok"),
+            "{models}"
+        );
+        let (status, refused) = call(
+            &app,
+            post(
+                "/api/tasks",
+                json!({ "titleSource": "x", "provider": "grok" }),
+            ),
+        )
+        .await;
+        // An agent that cannot be reached answers as one, the way a lost
+        // Codex connection or Claude runner does.
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{refused}");
+    }
+
     /// A Grok Task created over HTTP, once the leader holds its session.
     async fn created_grok_task(app: &axum::Router, leader: &MockLeader) -> String {
         let (status, created) = call(
@@ -3946,79 +3992,6 @@ mod grok_tests {
     }
 
     #[tokio::test]
-    async fn a_grok_stop_answers_that_it_cancelled_nothing() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, leader, _memory, _host) = task_state_with_grok(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        let app = router(state);
-        let thread_id = created_grok_task(&app, &leader).await;
-        let (status, started) = call(
-            &app,
-            post(
-                &format!("/api/tasks/{thread_id}/prompts"),
-                json!({ "prompt": "List the files here." }),
-            ),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{started}");
-        leader.wait_for("session/prompt").await;
-
-        let (status, stopped) = call(
-            &app,
-            post(&format!("/api/tasks/{thread_id}/interrupt"), json!({})),
-        )
-        .await;
-
-        assert_eq!(status, StatusCode::OK, "{stopped}");
-        assert_eq!(stopped["cancelledPrompts"], json!([]));
-        leader.wait_for_notification("session/cancel").await;
-    }
-
-    #[tokio::test]
-    async fn a_grok_stop_while_it_works_without_a_turn_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, leader, _memory, _host) = task_state_with_grok(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        let sessions = state.task_sessions.clone();
-        let app = router(state);
-        let thread_id = created_grok_task(&app, &leader).await;
-        leader
-            .notify(
-                "_x.ai/sessions/changed",
-                json!({ "upserted": [{ "sessionId": thread_id, "activity": "working", "resident": true, "yolo": false }], "removed": [] }),
-            )
-            .await;
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !sessions
-            .snapshot(&thread_id)
-            .await
-            .and_then(|snapshot| snapshot.conversation)
-            .is_some_and(|thread| matches!(thread.status, ThreadStatus::Active { .. }))
-        {
-            assert!(
-                Instant::now() < deadline,
-                "the Task reads as working once the leader says so"
-            );
-            sleep(Duration::from_millis(10)).await;
-        }
-
-        let (status, refused) = call(
-            &app,
-            post(&format!("/api/tasks/{thread_id}/interrupt"), json!({})),
-        )
-        .await;
-
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-        assert_eq!(refused["error"]["code"], "task_turn_missing");
-    }
-
-    #[tokio::test]
     async fn a_prompt_while_grok_says_it_is_working_without_a_turn_starts_one() {
         let root = tempfile::tempdir().unwrap();
         let (state, leader, _memory, _host) = task_state_with_grok(
@@ -4067,6 +4040,79 @@ mod grok_tests {
         assert_eq!(prompted["steered"], false);
         let sent = leader.wait_for("session/prompt").await;
         assert_eq!(sent["_meta"]["promptId"], prompted["turnId"]);
+    }
+
+    #[tokio::test]
+    async fn a_grok_stop_while_it_works_without_a_turn_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        let sessions = state.task_sessions.clone();
+        let app = router(state);
+        let thread_id = created_grok_task(&app, &leader).await;
+        leader
+            .notify(
+                "_x.ai/sessions/changed",
+                json!({ "upserted": [{ "sessionId": thread_id, "activity": "working", "resident": true, "yolo": false }], "removed": [] }),
+            )
+            .await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sessions
+            .snapshot(&thread_id)
+            .await
+            .and_then(|snapshot| snapshot.conversation)
+            .is_some_and(|thread| matches!(thread.status, ThreadStatus::Active { .. }))
+        {
+            assert!(
+                Instant::now() < deadline,
+                "the Task reads as working once the leader says so"
+            );
+            sleep(Duration::from_millis(10)).await;
+        }
+
+        let (status, refused) = call(
+            &app,
+            post(&format!("/api/tasks/{thread_id}/interrupt"), json!({})),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"]["code"], "task_turn_missing");
+    }
+
+    #[tokio::test]
+    async fn a_grok_stop_answers_that_it_cancelled_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        let app = router(state);
+        let thread_id = created_grok_task(&app, &leader).await;
+        let (status, started) = call(
+            &app,
+            post(
+                &format!("/api/tasks/{thread_id}/prompts"),
+                json!({ "prompt": "List the files here." }),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        leader.wait_for("session/prompt").await;
+
+        let (status, stopped) = call(
+            &app,
+            post(&format!("/api/tasks/{thread_id}/interrupt"), json!({})),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK, "{stopped}");
+        assert_eq!(stopped["cancelledPrompts"], json!([]));
+        leader.wait_for_notification("session/cancel").await;
     }
 
     /// The approvals a Task is waiting on, once there are `count` of them.
@@ -4213,52 +4259,6 @@ mod grok_tests {
         assert_eq!(reply["result"]["outcome"]["optionId"], "allow-once");
         assert!(runtime.approval_events(&thread_id).await.is_empty());
     }
-
-    #[tokio::test]
-    async fn a_grok_that_cannot_be_reached_is_named_without_hiding_the_other_agents() {
-        let root = tempfile::tempdir().unwrap();
-        let codex = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "model/list",
-            current_model_list_response(),
-        )]);
-        let (state, _runner) =
-            task_state_with_agents(RootedFs::new(root.path()).unwrap(), codex).await;
-        let app = router(state);
-        let (status, models) = call(
-            &app,
-            Request::get("/api/agent/models")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{models}");
-        assert!(
-            models["models"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|model| model["provider"] == "codex")
-        );
-        assert!(
-            models["unavailable"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|agent| agent["provider"] == "grok"),
-            "{models}"
-        );
-        let (status, refused) = call(
-            &app,
-            post(
-                "/api/tasks",
-                json!({ "titleSource": "x", "provider": "grok" }),
-            ),
-        )
-        .await;
-        // An agent that cannot be reached answers as one, the way a lost
-        // Codex connection or Claude runner does.
-        assert_eq!(status, StatusCode::BAD_GATEWAY, "{refused}");
-    }
 }
 
 #[cfg(test)]
@@ -4296,6 +4296,54 @@ mod claude_tests {
 
     const SESSION: &str = "claude-thread-1";
     const WAIT: Duration = Duration::from_secs(5);
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claude_task_keeps_the_config_dir_it_was_created_under() {
+        let root = tempfile::tempdir().unwrap();
+        let config_dirs = tempfile::tempdir().unwrap();
+        let work = config_dirs.path().join("work").display().to_string();
+        let settings = config_dirs.path().join("settings").display().to_string();
+        let (state, runner) = claude_task_under(root.path(), Some(&work)).await;
+        let claude = state.task_runtime.claude();
+        let cwd = root.path().display().to_string();
+        let app = router(state.clone());
+
+        claude.run_new_tasks_under(&settings).await;
+        assert_eq!(
+            new_task_agent(&state, Some("claude"), &cwd)
+                .await
+                .unwrap()
+                .run_by(&cwd),
+            RunBy::Claude {
+                cwd: cwd.clone(),
+                config_dir: Some(settings.clone()),
+            },
+            "a new Task takes what Settings names"
+        );
+        let (status, started) = call(&app, prompt("Say hello.")).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+
+        claude
+            .restart_runtime()
+            .await
+            .expect("the runtime restarts");
+        until(&state, "the restart lets go of the Task", |snapshot| {
+            snapshot.lifecycle != SessionLifecycle::Subscribed
+        })
+        .await;
+        let (status, prompted) = call(&app, prompt("Are you still there?")).await;
+
+        assert_eq!(status, StatusCode::OK, "{prompted}");
+        let spawn = runner.spawned(SESSION).await.expect("a session again");
+        assert_eq!(
+            spawn.env.get("CLAUDE_CONFIG_DIR"),
+            Some(&work),
+            "the Task resumes where its conversation is kept, not where Settings points now"
+        );
+        let (status, read) = call(&app, detail()).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        assert_eq!(read["task"]["claudeConfigDir"], work.as_str());
+    }
 
     #[tokio::test(start_paused = true)]
     async fn an_uploaded_picture_reaches_claude_inside_the_prompt_that_names_it() {
@@ -4565,249 +4613,6 @@ mod claude_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_prompt_during_a_turn_claude_began_with_nothing_to_name_it_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = claude_task(root.path()).await;
-        let app = router(state.clone());
-        let (status, launched) = call(&app, prompt("Start the subagent.")).await;
-        assert_eq!(status, StatusCode::OK, "{launched}");
-        background_a_subagent(&runner).await;
-        until(
-            &state,
-            "the launching turn ends while Claude still says it is working",
-            ended_while_working,
-        )
-        .await;
-        runner.say(SESSION, init_frame()).await;
-        in_a_turn_of_its_own(&state).await;
-        // Speaking with nothing on disk to name the turn by is what leaves it
-        // unnamed, while the backgrounded subagent could still hand back.
-        runner
-            .say(
-                SESSION,
-                json!({ "type": "assistant", "uuid": "answer-1", "session_id": SESSION, "parent_tool_use_id": null, "message": { "id": "message-3", "role": "assistant", "content": [{ "type": "text", "text": "Checking." }] } }),
-            )
-            .await;
-
-        let (status, refused) = call(&app, prompt("Also list the files.")).await;
-
-        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-        assert!(
-            refused.to_string().contains("began on its own"),
-            "{refused}"
-        );
-        assert!(
-            !runner
-                .heard(SESSION)
-                .await
-                .iter()
-                .any(|frame| frame["message"]["content"][0]["text"] == "Also list the files."),
-            "nothing is sent beside Claude's turn"
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_prompt_while_claude_answers_a_message_that_missed_its_turn_joins_that_turn() {
-        let root = tempfile::tempdir().unwrap();
-        let cwd = root.path().display().to_string();
-        let (state, runner) = claude_task(root.path()).await;
-        let app = router(state.clone());
-        let (story, late) = steer_too_late(&state, &app, &runner).await;
-        runner.say(SESSION, init_frame()).await;
-        in_a_turn_of_its_own(&state).await;
-        state.task_runtime.claude().write_test_transcript(
-            &cwd,
-            SESSION,
-            &filed_late_message(&story, &late),
-        );
-
-        let (status, prompted) = call(&app, prompt("And list the files.")).await;
-
-        assert_eq!(status, StatusCode::OK, "{prompted}");
-        assert_eq!(prompted["steered"], true);
-        assert_eq!(prompted["turnId"], late.as_str());
-        assert!(
-            runner
-                .heard(SESSION)
-                .await
-                .iter()
-                .any(|frame| frame["message"]["content"][0]["text"] == "And list the files."),
-            "the message reaches Claude"
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn stopping_while_claude_answers_a_message_that_missed_its_turn_stops_that_turn() {
-        let root = tempfile::tempdir().unwrap();
-        let cwd = root.path().display().to_string();
-        let (state, runner) = claude_task(root.path()).await;
-        let app = router(state.clone());
-        let (story, late) = steer_too_late(&state, &app, &runner).await;
-        answer_the_late_message(&state, &runner, &cwd, &story, &late).await;
-        until(
-            &state,
-            "the turn Claude runs for the late message is the running turn",
-            |snapshot| snapshot.active_turn_id.as_deref() == Some(late.as_str()),
-        )
-        .await;
-
-        let (status, stopped) = stop_the_task(&app, &runner, &[]).await;
-
-        assert_eq!(status, StatusCode::OK, "{stopped}");
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stop_while_only_a_backgrounded_subagent_works_reaches_claude() {
-        // As Claude Code 2.1.274 takes it: with no turn open, a stop ends the
-        // subagent it sent to the background, and Claude goes idle.
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = claude_task(root.path()).await;
-        let app = router(state.clone());
-        let (status, launched) = call(&app, prompt("Start the subagent.")).await;
-        assert_eq!(status, StatusCode::OK, "{launched}");
-        background_a_subagent(&runner).await;
-        until(
-            &state,
-            "the launching turn ends while Claude still says it is working",
-            ended_while_working,
-        )
-        .await;
-
-        let (status, stopped) = stop_the_task(&app, &runner, &[]).await;
-
-        assert_eq!(status, StatusCode::OK, "{stopped}");
-        assert_eq!(stopped["cancelledPrompts"], json!([]));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stop_while_claude_is_idle_is_refused_without_reaching_it() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = claude_task(root.path()).await;
-        let app = router(state.clone());
-        let (status, started) = call(&app, prompt("Say hello.")).await;
-        assert_eq!(status, StatusCode::OK, "{started}");
-        for frame in [
-            running_frame(),
-            init_frame(),
-            json!({ "type": "result", "subtype": "success", "is_error": false, "stop_reason": "end_turn", "session_id": SESSION }),
-            json!({ "type": "system", "subtype": "session_state_changed", "state": "idle", "session_id": SESSION }),
-        ] {
-            runner.say(SESSION, frame).await;
-        }
-        until(&state, "the turn ends and Claude is idle", |snapshot| {
-            snapshot.active_turn_id.is_none()
-                && snapshot
-                    .conversation
-                    .as_ref()
-                    .is_some_and(|thread| !matches!(thread.status, ThreadStatus::Active { .. }))
-        })
-        .await;
-
-        let (status, refused) = call(
-            &app,
-            post(&format!("/api/tasks/{SESSION}/interrupt"), json!({})),
-        )
-        .await;
-
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-        assert_eq!(refused["error"]["code"], "task_turn_missing");
-        assert!(
-            runner
-                .heard(SESSION)
-                .await
-                .iter()
-                .all(|frame| frame["request"]["subtype"] != "interrupt")
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stop_answers_with_the_messages_it_cancelled_and_draws_them_no_more() {
-        // As Claude Code 2.1.274 answers a stop that cancels what waits behind
-        // the turn: by the uuids the cancelled messages went out with. The
-        // turn never takes them in, so its transcript holds nothing of them.
-        let root = tempfile::tempdir().unwrap();
-        let cwd = root.path().display().to_string();
-        let (state, runner) = claude_task(root.path()).await;
-        let app = router(state.clone());
-        let (status, started) = call(&app, prompt("Tell me a story.")).await;
-        assert_eq!(status, StatusCode::OK, "{started}");
-        let story = started["turnId"].as_str().unwrap().to_string();
-        runner.say(SESSION, running_frame()).await;
-        runner.say(SESSION, init_frame()).await;
-        until(&state, "the story turn is running", |snapshot| {
-            snapshot.active_turn_id.as_deref() == Some(story.as_str())
-        })
-        .await;
-        let (status, steered) = call(&app, prompt("Also say pong.")).await;
-        assert_eq!(status, StatusCode::OK, "{steered}");
-        let late = runner
-            .heard(SESSION)
-            .await
-            .into_iter()
-            .find(|frame| frame["message"]["content"][0]["text"] == "Also say pong.")
-            .expect("the message reaches Claude")["uuid"]
-            .as_str()
-            .unwrap()
-            .to_string();
-
-        let (status, stopped) = stop_the_task(&app, &runner, &[late.as_str()]).await;
-
-        assert_eq!(status, StatusCode::OK, "{stopped}");
-        let asked = runner
-            .heard(SESSION)
-            .await
-            .into_iter()
-            .find(|frame| frame["request"]["subtype"] == "interrupt")
-            .expect("the stop reaches Claude");
-        assert_eq!(
-            asked["request"]["cancel_queued"], true,
-            "nothing waiting behind the turn runs once it stops"
-        );
-        assert_eq!(
-            stopped["cancelledPrompts"],
-            json!([{ "prompt": "Also say pong." }])
-        );
-        state
-            .task_runtime
-            .claude()
-            .write_test_transcript(&cwd, SESSION, &filed_story(&story));
-        runner.say(SESSION, stopped_result_frame()).await;
-        let deadline = Instant::now() + WAIT;
-        loop {
-            let (status, detail) = call(
-                &app,
-                Request::get(format!("/api/tasks/{SESSION}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await;
-            assert_eq!(status, StatusCode::OK, "{detail}");
-            let messages = detail["events"]
-                .as_array()
-                .expect("the detail lists its events")
-                .iter()
-                .filter(|event| event["type"] == "user_message")
-                .map(|event| {
-                    event["payload"]["itemId"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string()
-                })
-                .collect::<Vec<_>>();
-            if messages == [format!("{story}:prompt")] && detail["eventsRange"].is_object() {
-                return;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "the cancelled message leaves the stopped turn, in a snapshot that claims its \
-                 extent: {messages:?} {}",
-                detail["eventsRange"]
-            );
-            sleep(Duration::from_millis(20)).await;
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn a_prompt_during_the_turn_a_report_opens_after_the_hand_back_turn_joins_it() {
         // As Claude Code 2.1.274 does it: the report comes while the turn
         // taking the subagent's hand-back is working and not yet named, and
@@ -4882,6 +4687,78 @@ mod claude_tests {
         assert_eq!(status, StatusCode::OK, "{prompted}");
         assert_eq!(prompted["steered"], true);
         assert_eq!(prompted["turnId"], "report-1");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_prompt_during_a_turn_claude_began_with_nothing_to_name_it_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, runner) = claude_task(root.path()).await;
+        let app = router(state.clone());
+        let (status, launched) = call(&app, prompt("Start the subagent.")).await;
+        assert_eq!(status, StatusCode::OK, "{launched}");
+        background_a_subagent(&runner).await;
+        until(
+            &state,
+            "the launching turn ends while Claude still says it is working",
+            ended_while_working,
+        )
+        .await;
+        runner.say(SESSION, init_frame()).await;
+        in_a_turn_of_its_own(&state).await;
+        // Speaking with nothing on disk to name the turn by is what leaves it
+        // unnamed, while the backgrounded subagent could still hand back.
+        runner
+            .say(
+                SESSION,
+                json!({ "type": "assistant", "uuid": "answer-1", "session_id": SESSION, "parent_tool_use_id": null, "message": { "id": "message-3", "role": "assistant", "content": [{ "type": "text", "text": "Checking." }] } }),
+            )
+            .await;
+
+        let (status, refused) = call(&app, prompt("Also list the files.")).await;
+
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert!(
+            refused.to_string().contains("began on its own"),
+            "{refused}"
+        );
+        assert!(
+            !runner
+                .heard(SESSION)
+                .await
+                .iter()
+                .any(|frame| frame["message"]["content"][0]["text"] == "Also list the files."),
+            "nothing is sent beside Claude's turn"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_prompt_while_claude_answers_a_message_that_missed_its_turn_joins_that_turn() {
+        let root = tempfile::tempdir().unwrap();
+        let cwd = root.path().display().to_string();
+        let (state, runner) = claude_task(root.path()).await;
+        let app = router(state.clone());
+        let (story, late) = steer_too_late(&state, &app, &runner).await;
+        runner.say(SESSION, init_frame()).await;
+        in_a_turn_of_its_own(&state).await;
+        state.task_runtime.claude().write_test_transcript(
+            &cwd,
+            SESSION,
+            &filed_late_message(&story, &late),
+        );
+
+        let (status, prompted) = call(&app, prompt("And list the files.")).await;
+
+        assert_eq!(status, StatusCode::OK, "{prompted}");
+        assert_eq!(prompted["steered"], true);
+        assert_eq!(prompted["turnId"], late.as_str());
+        assert!(
+            runner
+                .heard(SESSION)
+                .await
+                .iter()
+                .any(|frame| frame["message"]["content"][0]["text"] == "And list the files."),
+            "the message reaches Claude"
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -5022,54 +4899,6 @@ mod claude_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_claude_task_keeps_the_config_dir_it_was_created_under() {
-        let root = tempfile::tempdir().unwrap();
-        let config_dirs = tempfile::tempdir().unwrap();
-        let work = config_dirs.path().join("work").display().to_string();
-        let settings = config_dirs.path().join("settings").display().to_string();
-        let (state, runner) = claude_task_under(root.path(), Some(&work)).await;
-        let claude = state.task_runtime.claude();
-        let cwd = root.path().display().to_string();
-        let app = router(state.clone());
-
-        claude.run_new_tasks_under(&settings).await;
-        assert_eq!(
-            new_task_agent(&state, Some("claude"), &cwd)
-                .await
-                .unwrap()
-                .run_by(&cwd),
-            RunBy::Claude {
-                cwd: cwd.clone(),
-                config_dir: Some(settings.clone()),
-            },
-            "a new Task takes what Settings names"
-        );
-        let (status, started) = call(&app, prompt("Say hello.")).await;
-        assert_eq!(status, StatusCode::OK, "{started}");
-
-        claude
-            .restart_runtime()
-            .await
-            .expect("the runtime restarts");
-        until(&state, "the restart lets go of the Task", |snapshot| {
-            snapshot.lifecycle != SessionLifecycle::Subscribed
-        })
-        .await;
-        let (status, prompted) = call(&app, prompt("Are you still there?")).await;
-
-        assert_eq!(status, StatusCode::OK, "{prompted}");
-        let spawn = runner.spawned(SESSION).await.expect("a session again");
-        assert_eq!(
-            spawn.env.get("CLAUDE_CONFIG_DIR"),
-            Some(&work),
-            "the Task resumes where its conversation is kept, not where Settings points now"
-        );
-        let (status, read) = call(&app, detail()).await;
-        assert_eq!(status, StatusCode::OK, "{read}");
-        assert_eq!(read["task"]["claudeConfigDir"], work.as_str());
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn a_prompt_after_the_claude_runtime_restarted_resumes_the_task() {
         let root = tempfile::tempdir().unwrap();
         let (state, runner) = claude_task(root.path()).await;
@@ -5170,6 +4999,177 @@ mod claude_tests {
                 .any(|frame| frame["uuid"] == prompted["turnId"]),
             "the prompt reaches the resumed session"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_while_claude_is_idle_is_refused_without_reaching_it() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, runner) = claude_task(root.path()).await;
+        let app = router(state.clone());
+        let (status, started) = call(&app, prompt("Say hello.")).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        for frame in [
+            running_frame(),
+            init_frame(),
+            json!({ "type": "result", "subtype": "success", "is_error": false, "stop_reason": "end_turn", "session_id": SESSION }),
+            json!({ "type": "system", "subtype": "session_state_changed", "state": "idle", "session_id": SESSION }),
+        ] {
+            runner.say(SESSION, frame).await;
+        }
+        until(&state, "the turn ends and Claude is idle", |snapshot| {
+            snapshot.active_turn_id.is_none()
+                && snapshot
+                    .conversation
+                    .as_ref()
+                    .is_some_and(|thread| !matches!(thread.status, ThreadStatus::Active { .. }))
+        })
+        .await;
+
+        let (status, refused) = call(
+            &app,
+            post(&format!("/api/tasks/{SESSION}/interrupt"), json!({})),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"]["code"], "task_turn_missing");
+        assert!(
+            runner
+                .heard(SESSION)
+                .await
+                .iter()
+                .all(|frame| frame["request"]["subtype"] != "interrupt")
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_while_claude_answers_a_message_that_missed_its_turn_stops_that_turn() {
+        let root = tempfile::tempdir().unwrap();
+        let cwd = root.path().display().to_string();
+        let (state, runner) = claude_task(root.path()).await;
+        let app = router(state.clone());
+        let (story, late) = steer_too_late(&state, &app, &runner).await;
+        answer_the_late_message(&state, &runner, &cwd, &story, &late).await;
+        until(
+            &state,
+            "the turn Claude runs for the late message is the running turn",
+            |snapshot| snapshot.active_turn_id.as_deref() == Some(late.as_str()),
+        )
+        .await;
+
+        let (status, stopped) = stop_the_task(&app, &runner, &[]).await;
+
+        assert_eq!(status, StatusCode::OK, "{stopped}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_while_only_a_backgrounded_subagent_works_reaches_claude() {
+        // As Claude Code 2.1.274 takes it: with no turn open, a stop ends the
+        // subagent it sent to the background, and Claude goes idle.
+        let root = tempfile::tempdir().unwrap();
+        let (state, runner) = claude_task(root.path()).await;
+        let app = router(state.clone());
+        let (status, launched) = call(&app, prompt("Start the subagent.")).await;
+        assert_eq!(status, StatusCode::OK, "{launched}");
+        background_a_subagent(&runner).await;
+        until(
+            &state,
+            "the launching turn ends while Claude still says it is working",
+            ended_while_working,
+        )
+        .await;
+
+        let (status, stopped) = stop_the_task(&app, &runner, &[]).await;
+
+        assert_eq!(status, StatusCode::OK, "{stopped}");
+        assert_eq!(stopped["cancelledPrompts"], json!([]));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_answers_with_the_messages_it_cancelled_and_draws_them_no_more() {
+        // As Claude Code 2.1.274 answers a stop that cancels what waits behind
+        // the turn: by the uuids the cancelled messages went out with. The
+        // turn never takes them in, so its transcript holds nothing of them.
+        let root = tempfile::tempdir().unwrap();
+        let cwd = root.path().display().to_string();
+        let (state, runner) = claude_task(root.path()).await;
+        let app = router(state.clone());
+        let (status, started) = call(&app, prompt("Tell me a story.")).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let story = started["turnId"].as_str().unwrap().to_string();
+        runner.say(SESSION, running_frame()).await;
+        runner.say(SESSION, init_frame()).await;
+        until(&state, "the story turn is running", |snapshot| {
+            snapshot.active_turn_id.as_deref() == Some(story.as_str())
+        })
+        .await;
+        let (status, steered) = call(&app, prompt("Also say pong.")).await;
+        assert_eq!(status, StatusCode::OK, "{steered}");
+        let late = runner
+            .heard(SESSION)
+            .await
+            .into_iter()
+            .find(|frame| frame["message"]["content"][0]["text"] == "Also say pong.")
+            .expect("the message reaches Claude")["uuid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let (status, stopped) = stop_the_task(&app, &runner, &[late.as_str()]).await;
+
+        assert_eq!(status, StatusCode::OK, "{stopped}");
+        let asked = runner
+            .heard(SESSION)
+            .await
+            .into_iter()
+            .find(|frame| frame["request"]["subtype"] == "interrupt")
+            .expect("the stop reaches Claude");
+        assert_eq!(
+            asked["request"]["cancel_queued"], true,
+            "nothing waiting behind the turn runs once it stops"
+        );
+        assert_eq!(
+            stopped["cancelledPrompts"],
+            json!([{ "prompt": "Also say pong." }])
+        );
+        state
+            .task_runtime
+            .claude()
+            .write_test_transcript(&cwd, SESSION, &filed_story(&story));
+        runner.say(SESSION, stopped_result_frame()).await;
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let (status, detail) = call(
+                &app,
+                Request::get(format!("/api/tasks/{SESSION}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{detail}");
+            let messages = detail["events"]
+                .as_array()
+                .expect("the detail lists its events")
+                .iter()
+                .filter(|event| event["type"] == "user_message")
+                .map(|event| {
+                    event["payload"]["itemId"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string()
+                })
+                .collect::<Vec<_>>();
+            if messages == [format!("{story}:prompt")] && detail["eventsRange"].is_object() {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the cancelled message leaves the stopped turn, in a snapshot that claims its \
+                 extent: {messages:?} {}",
+                detail["eventsRange"]
+            );
+            sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// A Claude Task whose session startup has recovered from the stand-in runner.

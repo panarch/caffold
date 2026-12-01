@@ -24,6 +24,103 @@ mod openai;
 mod settings;
 mod whisper;
 
+pub(super) fn router(data_dir: &Path) -> Router {
+    router_with_service(VoiceService::new(data_dir))
+}
+
+fn router_with_service(service: VoiceService) -> Router {
+    Router::new()
+        .route("/api/voice/status", get(voice_status))
+        .route("/api/voice/settings", get(voice_settings))
+        .route("/api/voice/provider", put(select_voice_provider))
+        .route("/api/voice/model", delete(remove_voice_model))
+        .route("/api/voice/model/install", post(install_voice_model))
+        .route(
+            "/api/voice/keys/{provider}",
+            put(store_voice_key).delete(remove_voice_key),
+        )
+        .route(
+            "/api/voice/transcribe",
+            post(transcribe_voice).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES)),
+        )
+        .with_state(service)
+}
+
+async fn voice_status(
+    State(service): State<VoiceService>,
+) -> Result<Json<VoiceStatusResponse>, VoiceApiError> {
+    service.status().await.map(Json)
+}
+
+async fn voice_settings(
+    State(service): State<VoiceService>,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    service.settings().await.map(Json)
+}
+
+async fn select_voice_provider(
+    State(service): State<VoiceService>,
+    headers: HeaderMap,
+    Json(request): Json<SelectProviderRequest>,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    require_same_origin(&headers)?;
+    service.select_provider(request.provider).await.map(Json)
+}
+
+async fn remove_voice_model(
+    State(service): State<VoiceService>,
+    headers: HeaderMap,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    require_same_origin(&headers)?;
+    service.remove_model().await.map(Json)
+}
+
+async fn install_voice_model(
+    State(service): State<VoiceService>,
+    headers: HeaderMap,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    require_same_origin(&headers)?;
+    service.start_model_download().await.map(Json)
+}
+
+async fn store_voice_key(
+    State(service): State<VoiceService>,
+    PathParam(provider): PathParam<CloudProvider>,
+    headers: HeaderMap,
+    Json(request): Json<StoreKeyRequest>,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    require_same_origin(&headers)?;
+    service.store_key(provider, &request.key).await.map(Json)
+}
+
+async fn remove_voice_key(
+    State(service): State<VoiceService>,
+    PathParam(provider): PathParam<CloudProvider>,
+    headers: HeaderMap,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    require_same_origin(&headers)?;
+    service.remove_key(provider).await.map(Json)
+}
+
+async fn transcribe_voice(
+    State(service): State<VoiceService>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<VoiceTranscriptResponse>, VoiceApiError> {
+    if headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        != Some("audio/wav")
+    {
+        return Err(VoiceApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_voice_audio",
+            "Send the recording as audio/wav.",
+        ));
+    }
+    service.transcribe(body).await.map(Json)
+}
+
 const MAX_AUDIO_BYTES: usize = 10 * 1024 * 1024;
 const AUDIO_SAMPLE_RATE: u32 = 16_000;
 const MAX_AUDIO_SECONDS: usize = 5 * 60;
@@ -176,6 +273,16 @@ impl VoiceService {
         self.settings().await
     }
 
+    async fn remove_model(&self) -> Result<VoiceSettingsResponse, VoiceApiError> {
+        self.inner.whisper.remove_model().await?;
+        self.settings().await
+    }
+
+    async fn start_model_download(&self) -> Result<VoiceSettingsResponse, VoiceApiError> {
+        self.inner.whisper.start_download().await?;
+        self.settings().await
+    }
+
     async fn store_key(
         &self,
         provider: CloudProvider,
@@ -248,16 +355,6 @@ impl VoiceService {
             }
         };
         transcript.map_err(|failure| VoiceApiError::provider(provider, failure))
-    }
-
-    async fn start_model_download(&self) -> Result<VoiceSettingsResponse, VoiceApiError> {
-        self.inner.whisper.start_download().await?;
-        self.settings().await
-    }
-
-    async fn remove_model(&self) -> Result<VoiceSettingsResponse, VoiceApiError> {
-        self.inner.whisper.remove_model().await?;
-        self.settings().await
     }
 
     fn provider(&self) -> Result<VoiceProvider, VoiceApiError> {
@@ -478,103 +575,6 @@ impl IntoResponse for VoiceApiError {
     }
 }
 
-pub(super) fn router(data_dir: &Path) -> Router {
-    router_with_service(VoiceService::new(data_dir))
-}
-
-fn router_with_service(service: VoiceService) -> Router {
-    Router::new()
-        .route("/api/voice/status", get(voice_status))
-        .route("/api/voice/settings", get(voice_settings))
-        .route("/api/voice/provider", put(select_voice_provider))
-        .route("/api/voice/model", delete(remove_voice_model))
-        .route("/api/voice/model/install", post(install_voice_model))
-        .route(
-            "/api/voice/keys/{provider}",
-            put(store_voice_key).delete(remove_voice_key),
-        )
-        .route(
-            "/api/voice/transcribe",
-            post(transcribe_voice).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES)),
-        )
-        .with_state(service)
-}
-
-async fn voice_status(
-    State(service): State<VoiceService>,
-) -> Result<Json<VoiceStatusResponse>, VoiceApiError> {
-    service.status().await.map(Json)
-}
-
-async fn voice_settings(
-    State(service): State<VoiceService>,
-) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
-    service.settings().await.map(Json)
-}
-
-async fn select_voice_provider(
-    State(service): State<VoiceService>,
-    headers: HeaderMap,
-    Json(request): Json<SelectProviderRequest>,
-) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
-    require_same_origin(&headers)?;
-    service.select_provider(request.provider).await.map(Json)
-}
-
-async fn install_voice_model(
-    State(service): State<VoiceService>,
-    headers: HeaderMap,
-) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
-    require_same_origin(&headers)?;
-    service.start_model_download().await.map(Json)
-}
-
-async fn remove_voice_model(
-    State(service): State<VoiceService>,
-    headers: HeaderMap,
-) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
-    require_same_origin(&headers)?;
-    service.remove_model().await.map(Json)
-}
-
-async fn store_voice_key(
-    State(service): State<VoiceService>,
-    PathParam(provider): PathParam<CloudProvider>,
-    headers: HeaderMap,
-    Json(request): Json<StoreKeyRequest>,
-) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
-    require_same_origin(&headers)?;
-    service.store_key(provider, &request.key).await.map(Json)
-}
-
-async fn remove_voice_key(
-    State(service): State<VoiceService>,
-    PathParam(provider): PathParam<CloudProvider>,
-    headers: HeaderMap,
-) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
-    require_same_origin(&headers)?;
-    service.remove_key(provider).await.map(Json)
-}
-
-async fn transcribe_voice(
-    State(service): State<VoiceService>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<Json<VoiceTranscriptResponse>, VoiceApiError> {
-    if headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        != Some("audio/wav")
-    {
-        return Err(VoiceApiError::new(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "unsupported_voice_audio",
-            "Send the recording as audio/wav.",
-        ));
-    }
-    service.transcribe(body).await.map(Json)
-}
-
 fn require_same_origin(headers: &HeaderMap) -> Result<(), VoiceApiError> {
     let origin = headers
         .get(header::ORIGIN)
@@ -654,34 +654,6 @@ mod tests {
         Bytes::from(wav_bytes(&[0; 1_600], 16_000, 1))
     }
 
-    #[test]
-    fn decodes_exact_browser_wav_contract() {
-        let samples = decode_wav(&wav_bytes(&[i16::MIN, 0, i16::MAX], 16_000, 1)).unwrap();
-        assert_eq!(samples, [i16::MIN, 0, i16::MAX]);
-    }
-
-    #[test]
-    fn rejects_audio_outside_the_browser_wav_contract() {
-        let error = decode_wav(&wav_bytes(&[0, 0], 48_000, 1)).unwrap_err();
-        assert_eq!(error.code, "invalid_voice_audio");
-
-        let error = decode_wav(&wav_bytes(&[0, 0], 16_000, 2)).unwrap_err();
-        assert_eq!(error.code, "invalid_voice_audio");
-
-        let error = decode_wav(b"not wave audio").unwrap_err();
-        assert_eq!(error.code, "invalid_voice_audio");
-
-        let error = decode_wav(&wav_bytes(&vec![0; MAX_AUDIO_SAMPLES + 1], 16_000, 1)).unwrap_err();
-        assert_eq!(error.code, "voice_recording_too_long");
-
-        let error = decode_wav(&wav_bytes(&[], 16_000, 1)).unwrap_err();
-        assert_eq!(error.code, "invalid_voice_audio");
-        assert_eq!(
-            error.message,
-            "The recording did not contain any audio samples."
-        );
-    }
-
     pub(super) fn unreachable_endpoints() -> ProviderEndpoints {
         ProviderEndpoints {
             openai: "http://127.0.0.1:9".to_string(),
@@ -759,6 +731,263 @@ mod tests {
             .await
             .unwrap();
         assert!(service.status().await.unwrap().ready);
+    }
+
+    #[tokio::test]
+    async fn settings_report_the_model_each_provider_uses() {
+        let temp = TempDir::new().unwrap();
+        let app = router_with_service(uninstalled_service(&temp));
+
+        let (status, settings) = send(
+            &app,
+            Request::get("/api/voice/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(settings["whisper"]["model"], "test-small");
+        assert_eq!(settings["whisper"]["revision"], "test-revision");
+        assert_eq!(settings["openai"]["model"], "gpt-transcribe");
+        assert_eq!(settings["gemini"]["model"], "gemini-3.5-transcribe");
+        assert_eq!(settings["grok"]["model"], "grok-voice-transcribe-2.0");
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_key_file_is_reported_without_its_contents() {
+        let temp = TempDir::new().unwrap();
+        let voice_dir = temp.path().join("voice");
+        std::fs::create_dir_all(&voice_dir).unwrap();
+        std::fs::write(voice_dir.join("keys.json"), r#""sk-unreadable-secret""#).unwrap();
+        let app = router_with_service(uninstalled_service(&temp));
+
+        let (status, body) = send(
+            &app,
+            Request::get("/api/voice/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["error"]["code"], "voice_settings_unavailable");
+        assert!(!body.to_string().contains("sk-unreadable-secret"));
+    }
+
+    async fn send(app: &Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), MAX_AUDIO_BYTES)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    fn settings_change(method: &str, uri: &str, body: &str, same_origin: bool) -> Request<Body> {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, SAME_HOST)
+            .header(header::CONTENT_TYPE, "application/json");
+        if same_origin {
+            request = request.header(header::ORIGIN, SAME_ORIGIN);
+        }
+        request.body(Body::from(body.to_string())).unwrap()
+    }
+
+    #[tokio::test]
+    async fn setting_changes_require_a_same_origin_request() {
+        let temp = TempDir::new().unwrap();
+        let app = router_with_service(uninstalled_service(&temp));
+        let changes = [
+            ("PUT", "/api/voice/provider", r#"{"provider":"openai"}"#),
+            ("PUT", "/api/voice/keys/openai", r#"{"key":"sk-test"}"#),
+            ("DELETE", "/api/voice/keys/openai", ""),
+            ("POST", "/api/voice/model/install", ""),
+            ("DELETE", "/api/voice/model", ""),
+        ];
+
+        for (method, uri, body) in changes {
+            let (status, rejected) = send(&app, settings_change(method, uri, body, false)).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+            assert_eq!(rejected["error"]["code"], "voice_same_origin_required");
+        }
+        assert!(!temp.path().join("voice").exists());
+        assert!(!temp.path().join("models").exists());
+
+        for (method, uri, body) in changes {
+            let (status, _) = send(&app, settings_change(method, uri, body, true)).await;
+            assert_eq!(status, StatusCode::OK, "{method} {uri}");
+        }
+        let (_, settings) = send(
+            &app,
+            Request::get("/api/voice/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(settings["selected"], "openai");
+        assert_eq!(settings["whisper"]["downloading"], false);
+    }
+
+    #[test]
+    fn origin_validation_matches_host_and_rejects_cross_origin_inputs() {
+        assert!(same_origin_host("http://localhost:5178", "localhost:5178"));
+        assert!(same_origin_host("https://Example.test", "example.test"));
+        assert!(same_origin_host("http://[::1]:5178", "[::1]:5178"));
+        assert!(same_origin_host("https://example.test", "example.test:443"));
+        assert!(!same_origin_host("https://evil.test", "example.test"));
+        assert!(!same_origin_host("null", "example.test"));
+        assert!(!same_origin_host(
+            "https://example.test:8443",
+            "example.test:9443"
+        ));
+        assert!(!same_origin_host(
+            "https://example.test:8443",
+            "example.test"
+        ));
+        assert!(!same_origin_host(
+            "https://user@example.test",
+            "example.test"
+        ));
+        assert!(!same_origin_host(
+            "https://example.test/app",
+            "example.test"
+        ));
+        assert!(!same_origin_host("file://example.test", "example.test"));
+        assert!(!same_origin_host("https://example.test", "example test"));
+    }
+
+    #[tokio::test]
+    async fn a_stored_key_is_reported_as_configured_but_never_returned() {
+        let temp = TempDir::new().unwrap();
+        let app = router_with_service(uninstalled_service(&temp));
+        let secret = "sk-never-returned-0123456789";
+
+        let (status, stored) = send(
+            &app,
+            settings_change(
+                "PUT",
+                "/api/voice/keys/openai",
+                &format!(r#"{{"key":"{secret}"}}"#),
+                true,
+            ),
+        )
+        .await;
+        let (_, settings) = send(
+            &app,
+            Request::get("/api/voice/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(stored["openai"]["keyConfigured"], true);
+        assert_eq!(stored["gemini"]["keyConfigured"], false);
+        assert_eq!(stored["grok"]["keyConfigured"], false);
+        assert_eq!(settings["openai"]["keyConfigured"], true);
+        for body in [&stored, &settings] {
+            assert!(!body.to_string().contains(secret));
+        }
+
+        let (status, rejected) = send(
+            &app,
+            settings_change("PUT", "/api/voice/keys/gemini", r#"{"key":"  "}"#, true),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(rejected["error"]["code"], "invalid_voice_key");
+    }
+
+    #[tokio::test]
+    async fn voice_routes_enforce_content_type_and_body_limit() {
+        let temp = TempDir::new().unwrap();
+        let app = router_with_service(service_with(
+            &temp,
+            Whisper::installed_test_model(temp.path()),
+            unreachable_endpoints(),
+        ));
+
+        let (status, voice) = send(
+            &app,
+            Request::get("/api/voice/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            voice,
+            serde_json::json!({
+                "provider": "whisper",
+                "ready": true,
+                "maxRecordingSeconds": MAX_AUDIO_SECONDS,
+            })
+        );
+
+        let (status, transcript) = send(
+            &app,
+            Request::post("/api/voice/transcribe")
+                .header(header::CONTENT_TYPE, "audio/wav")
+                .body(Body::from(wav_bytes(&[0; 1_600], 16_000, 1)))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(transcript["text"], "테스트 transcript");
+        assert_eq!(transcript["provider"], "whisper");
+
+        let (status, _) = send(
+            &app,
+            Request::post("/api/voice/transcribe")
+                .body(Body::from("not audio"))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+        let (status, _) = send(
+            &app,
+            Request::post("/api/voice/transcribe")
+                .header(header::CONTENT_TYPE, "audio/wav")
+                .body(Body::from(vec![0; MAX_AUDIO_BYTES + 1]))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[test]
+    fn rejects_audio_outside_the_browser_wav_contract() {
+        let error = decode_wav(&wav_bytes(&[0, 0], 48_000, 1)).unwrap_err();
+        assert_eq!(error.code, "invalid_voice_audio");
+
+        let error = decode_wav(&wav_bytes(&[0, 0], 16_000, 2)).unwrap_err();
+        assert_eq!(error.code, "invalid_voice_audio");
+
+        let error = decode_wav(b"not wave audio").unwrap_err();
+        assert_eq!(error.code, "invalid_voice_audio");
+
+        let error = decode_wav(&wav_bytes(&vec![0; MAX_AUDIO_SAMPLES + 1], 16_000, 1)).unwrap_err();
+        assert_eq!(error.code, "voice_recording_too_long");
+
+        let error = decode_wav(&wav_bytes(&[], 16_000, 1)).unwrap_err();
+        assert_eq!(error.code, "invalid_voice_audio");
+        assert_eq!(
+            error.message,
+            "The recording did not contain any audio samples."
+        );
+    }
+
+    #[test]
+    fn decodes_exact_browser_wav_contract() {
+        let samples = decode_wav(&wav_bytes(&[i16::MIN, 0, i16::MAX], 16_000, 1)).unwrap();
+        assert_eq!(samples, [i16::MIN, 0, i16::MAX]);
     }
 
     #[tokio::test]
@@ -985,234 +1214,5 @@ mod tests {
             error.message,
             "Grok rejected the API key. Update it in Settings → Voice Input."
         );
-    }
-
-    async fn send(app: &Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
-        let response = app.clone().oneshot(request).await.unwrap();
-        let status = response.status();
-        let body = axum::body::to_bytes(response.into_body(), MAX_AUDIO_BYTES)
-            .await
-            .unwrap();
-        (
-            status,
-            serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
-        )
-    }
-
-    fn settings_change(method: &str, uri: &str, body: &str, same_origin: bool) -> Request<Body> {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(uri)
-            .header(header::HOST, SAME_HOST)
-            .header(header::CONTENT_TYPE, "application/json");
-        if same_origin {
-            request = request.header(header::ORIGIN, SAME_ORIGIN);
-        }
-        request.body(Body::from(body.to_string())).unwrap()
-    }
-
-    #[tokio::test]
-    async fn setting_changes_require_a_same_origin_request() {
-        let temp = TempDir::new().unwrap();
-        let app = router_with_service(uninstalled_service(&temp));
-        let changes = [
-            ("PUT", "/api/voice/provider", r#"{"provider":"openai"}"#),
-            ("PUT", "/api/voice/keys/openai", r#"{"key":"sk-test"}"#),
-            ("DELETE", "/api/voice/keys/openai", ""),
-            ("POST", "/api/voice/model/install", ""),
-            ("DELETE", "/api/voice/model", ""),
-        ];
-
-        for (method, uri, body) in changes {
-            let (status, rejected) = send(&app, settings_change(method, uri, body, false)).await;
-            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
-            assert_eq!(rejected["error"]["code"], "voice_same_origin_required");
-        }
-        assert!(!temp.path().join("voice").exists());
-        assert!(!temp.path().join("models").exists());
-
-        for (method, uri, body) in changes {
-            let (status, _) = send(&app, settings_change(method, uri, body, true)).await;
-            assert_eq!(status, StatusCode::OK, "{method} {uri}");
-        }
-        let (_, settings) = send(
-            &app,
-            Request::get("/api/voice/settings")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(settings["selected"], "openai");
-        assert_eq!(settings["whisper"]["downloading"], false);
-    }
-
-    #[test]
-    fn origin_validation_matches_host_and_rejects_cross_origin_inputs() {
-        assert!(same_origin_host("http://localhost:5178", "localhost:5178"));
-        assert!(same_origin_host("https://Example.test", "example.test"));
-        assert!(same_origin_host("http://[::1]:5178", "[::1]:5178"));
-        assert!(same_origin_host("https://example.test", "example.test:443"));
-        assert!(!same_origin_host("https://evil.test", "example.test"));
-        assert!(!same_origin_host("null", "example.test"));
-        assert!(!same_origin_host(
-            "https://example.test:8443",
-            "example.test:9443"
-        ));
-        assert!(!same_origin_host(
-            "https://example.test:8443",
-            "example.test"
-        ));
-        assert!(!same_origin_host(
-            "https://user@example.test",
-            "example.test"
-        ));
-        assert!(!same_origin_host(
-            "https://example.test/app",
-            "example.test"
-        ));
-        assert!(!same_origin_host("file://example.test", "example.test"));
-        assert!(!same_origin_host("https://example.test", "example test"));
-    }
-
-    #[tokio::test]
-    async fn an_unreadable_key_file_is_reported_without_its_contents() {
-        let temp = TempDir::new().unwrap();
-        let voice_dir = temp.path().join("voice");
-        std::fs::create_dir_all(&voice_dir).unwrap();
-        std::fs::write(voice_dir.join("keys.json"), r#""sk-unreadable-secret""#).unwrap();
-        let app = router_with_service(uninstalled_service(&temp));
-
-        let (status, body) = send(
-            &app,
-            Request::get("/api/voice/settings")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(body["error"]["code"], "voice_settings_unavailable");
-        assert!(!body.to_string().contains("sk-unreadable-secret"));
-    }
-
-    #[tokio::test]
-    async fn a_stored_key_is_reported_as_configured_but_never_returned() {
-        let temp = TempDir::new().unwrap();
-        let app = router_with_service(uninstalled_service(&temp));
-        let secret = "sk-never-returned-0123456789";
-
-        let (status, stored) = send(
-            &app,
-            settings_change(
-                "PUT",
-                "/api/voice/keys/openai",
-                &format!(r#"{{"key":"{secret}"}}"#),
-                true,
-            ),
-        )
-        .await;
-        let (_, settings) = send(
-            &app,
-            Request::get("/api/voice/settings")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(stored["openai"]["keyConfigured"], true);
-        assert_eq!(stored["gemini"]["keyConfigured"], false);
-        assert_eq!(stored["grok"]["keyConfigured"], false);
-        assert_eq!(settings["openai"]["keyConfigured"], true);
-        for body in [&stored, &settings] {
-            assert!(!body.to_string().contains(secret));
-        }
-
-        let (status, rejected) = send(
-            &app,
-            settings_change("PUT", "/api/voice/keys/gemini", r#"{"key":"  "}"#, true),
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(rejected["error"]["code"], "invalid_voice_key");
-    }
-
-    #[tokio::test]
-    async fn settings_report_the_model_each_provider_uses() {
-        let temp = TempDir::new().unwrap();
-        let app = router_with_service(uninstalled_service(&temp));
-
-        let (status, settings) = send(
-            &app,
-            Request::get("/api/voice/settings")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(settings["whisper"]["model"], "test-small");
-        assert_eq!(settings["whisper"]["revision"], "test-revision");
-        assert_eq!(settings["openai"]["model"], "gpt-transcribe");
-        assert_eq!(settings["gemini"]["model"], "gemini-3.5-transcribe");
-        assert_eq!(settings["grok"]["model"], "grok-voice-transcribe-2.0");
-    }
-
-    #[tokio::test]
-    async fn voice_routes_enforce_content_type_and_body_limit() {
-        let temp = TempDir::new().unwrap();
-        let app = router_with_service(service_with(
-            &temp,
-            Whisper::installed_test_model(temp.path()),
-            unreachable_endpoints(),
-        ));
-
-        let (status, voice) = send(
-            &app,
-            Request::get("/api/voice/status")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            voice,
-            serde_json::json!({
-                "provider": "whisper",
-                "ready": true,
-                "maxRecordingSeconds": MAX_AUDIO_SECONDS,
-            })
-        );
-
-        let (status, transcript) = send(
-            &app,
-            Request::post("/api/voice/transcribe")
-                .header(header::CONTENT_TYPE, "audio/wav")
-                .body(Body::from(wav_bytes(&[0; 1_600], 16_000, 1)))
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(transcript["text"], "테스트 transcript");
-        assert_eq!(transcript["provider"], "whisper");
-
-        let (status, _) = send(
-            &app,
-            Request::post("/api/voice/transcribe")
-                .body(Body::from("not audio"))
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-
-        let (status, _) = send(
-            &app,
-            Request::post("/api/voice/transcribe")
-                .header(header::CONTENT_TYPE, "audio/wav")
-                .body(Body::from(vec![0; MAX_AUDIO_BYTES + 1]))
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     }
 }

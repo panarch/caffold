@@ -24,6 +24,13 @@ use super::store::task_store_api_error;
 use crate::app::tasks::presence::moved_refusal;
 use crate::app::tasks::projection;
 
+pub(super) fn routes() -> Router<TaskState> {
+    Router::new()
+        .route("/api/task-forks/preview", post(preview_task_fork_source))
+        .route("/api/task-forks", post(create_task_fork))
+        .route("/api/tasks/{thread_id}/fork", post(fork_task))
+}
+
 const TASK_FORK_PREVIEW_MESSAGES: usize = 12;
 const CODEX_THREAD_URI_PREFIX: &str = "codex://threads/";
 
@@ -67,66 +74,6 @@ struct TaskForkSourcePreview {
 struct TaskForkPreviewMessage {
     role: &'static str,
     text: String,
-}
-
-pub(super) fn routes() -> Router<TaskState> {
-    Router::new()
-        .route("/api/task-forks/preview", post(preview_task_fork_source))
-        .route("/api/task-forks", post(create_task_fork))
-        .route("/api/tasks/{thread_id}/fork", post(fork_task))
-}
-
-async fn fork_task(
-    State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
-    Json(request): Json<ForkTaskRequest>,
-) -> Result<Json<CreatedTaskResponse>, ApiError> {
-    tokio::spawn(fork_task_owned(state, thread_id, request))
-        .await
-        .map_err(|error| ApiError::Internal(format!("Task fork failed: {error}")))?
-}
-
-async fn fork_task_owned(
-    state: TaskState,
-    thread_id: String,
-    request: ForkTaskRequest,
-) -> Result<Json<CreatedTaskResponse>, ApiError> {
-    let source = fork_source_task(&state, &thread_id).await?;
-    if matches!(source.run_by, RunBy::Antigravity { .. }) {
-        return Err(ApiError::BadRequest {
-            code: "task_fork_unsupported_provider",
-            message: "Antigravity conversation fork is not supported".to_string(),
-        });
-    }
-    let cwd = task_cwd(&state, Some(&request.cwd))?;
-    let agent = fork_agent(
-        &state,
-        source.run_by.provider().as_str(),
-        Some(&source),
-        &cwd,
-    )
-    .await?;
-    let created = state
-        .lifecycle
-        .fork_task(
-            &agent,
-            ForkTask {
-                source: ForkTaskSource::Managed(Box::new(source)),
-                target: ForkTarget::Directory,
-                cwd,
-            },
-        )
-        .await?;
-    let detail = state
-        .detail
-        .read(&agent, &created.task.thread_id, None)
-        .await
-        .map_err(|error| fork_created_but_unreadable(&created.task.thread_id, error))?;
-    Ok(Json(CreatedTaskResponse {
-        detail,
-        active_task: created.active_task,
-        active_top_placement: created.placement,
-    }))
 }
 
 async fn preview_task_fork_source(
@@ -181,6 +128,59 @@ async fn create_task_fork_owned(
             ForkTask {
                 source,
                 target: ForkTarget::Section(section),
+                cwd,
+            },
+        )
+        .await?;
+    let detail = state
+        .detail
+        .read(&agent, &created.task.thread_id, None)
+        .await
+        .map_err(|error| fork_created_but_unreadable(&created.task.thread_id, error))?;
+    Ok(Json(CreatedTaskResponse {
+        detail,
+        active_task: created.active_task,
+        active_top_placement: created.placement,
+    }))
+}
+
+async fn fork_task(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+    Json(request): Json<ForkTaskRequest>,
+) -> Result<Json<CreatedTaskResponse>, ApiError> {
+    tokio::spawn(fork_task_owned(state, thread_id, request))
+        .await
+        .map_err(|error| ApiError::Internal(format!("Task fork failed: {error}")))?
+}
+
+async fn fork_task_owned(
+    state: TaskState,
+    thread_id: String,
+    request: ForkTaskRequest,
+) -> Result<Json<CreatedTaskResponse>, ApiError> {
+    let source = fork_source_task(&state, &thread_id).await?;
+    if matches!(source.run_by, RunBy::Antigravity { .. }) {
+        return Err(ApiError::BadRequest {
+            code: "task_fork_unsupported_provider",
+            message: "Antigravity conversation fork is not supported".to_string(),
+        });
+    }
+    let cwd = task_cwd(&state, Some(&request.cwd))?;
+    let agent = fork_agent(
+        &state,
+        source.run_by.provider().as_str(),
+        Some(&source),
+        &cwd,
+    )
+    .await?;
+    let created = state
+        .lifecycle
+        .fork_task(
+            &agent,
+            ForkTask {
+                source: ForkTaskSource::Managed(Box::new(source)),
+                target: ForkTarget::Directory,
                 cwd,
             },
         )
@@ -525,6 +525,732 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn an_antigravity_source_is_refused_as_unsupported_rather_than_invalid() {
+        let error = task_fork_source_id("antigravity", "session-source").unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ApiError::BadRequest {
+                    code: "task_fork_unsupported_provider",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_preview_rejects_a_known_provider_mismatch_without_calling_codex() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "known-claude-session";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        seed_section(&state, "section-target", "");
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.claim_managed_thread_at_top(
+                    ManagedThread::new(
+                        source_thread_id,
+                        RunBy::Claude {
+                            cwd: root.path().display().to_string(),
+                            config_dir: None,
+                        },
+                        Some(1_000),
+                        None,
+                        None,
+                    ),
+                    "Claude source",
+                    "section-target",
+                    1_000,
+                )
+            })
+            .unwrap();
+
+        let response = router(state)
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks/preview")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("provider mismatch response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("provider mismatch body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("provider mismatch JSON");
+        assert_eq!(body["error"]["code"], "task_fork_source_provider_mismatch");
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn fork_preview_reports_an_unresolved_external_id_without_claiming_it() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "missing-external-thread";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+            "thread/read",
+            CodexThreadError::ThreadUnavailable(source_thread_id.to_string()),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks/preview")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("unresolved preview response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("unresolved preview body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("unresolved preview JSON");
+        assert_eq!(body["error"]["code"], "task_fork_source_unresolved");
+        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read"]
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_preview_rejects_a_different_returned_thread_without_claiming_it() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "thread-requested-preview";
+        let different_thread_id = "thread-different-preview";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
+            "thread/read",
+            json!({ "threadId": source_thread_id, "includeTurns": false }),
+            json!({
+                "thread": fork_thread(different_thread_id, root.path(), 2.0)
+            }),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks/preview")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("mismatched fork preview response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("mismatched fork preview body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("mismatched preview JSON");
+        assert_eq!(body["error"]["code"], "task_fork_source_mismatch");
+        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
+        assert!(state.task_store.get(different_thread_id).unwrap().is_none());
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read"]
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_preview_reads_a_not_loaded_external_thread_without_claiming_or_resuming_it() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "thread-external-preview";
+        let mut source = fork_thread(source_thread_id, root.path(), 2.0);
+        source["status"] = json!({ "type": "notLoaded" });
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok_for(
+                "thread/read",
+                json!({ "threadId": source_thread_id, "includeTurns": false }),
+                json!({ "thread": source }),
+            ),
+            MockCodexResponse::ok_for(
+                "thread/turns/list",
+                json!({
+                    "threadId": source_thread_id,
+                    "limit": 4,
+                    "sortDirection": "desc",
+                    "itemsView": "full"
+                }),
+                inherited_turns_page(),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks/preview")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("fork preview response");
+
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .expect("fork preview body");
+        let preview: JsonValue = serde_json::from_slice(&body).expect("fork preview JSON");
+        assert_eq!(status, axum::http::StatusCode::OK, "{preview}");
+        assert_eq!(preview["provider"], "codex");
+        assert_eq!(preview["sourceId"], source_thread_id);
+        assert_eq!(preview["displayName"], "Provider source name");
+        assert_eq!(preview["summary"], "Inherited conversation");
+        assert_eq!(preview["status"]["type"], "notLoaded");
+        assert_eq!(preview["cwd"], root.path().display().to_string());
+        assert_eq!(preview["lastActivityMs"], 2_000);
+        assert_eq!(
+            preview["recentHistory"],
+            json!([
+                { "role": "user", "text": "Inherited prompt" },
+                { "role": "assistant", "text": "Inherited answer" }
+            ])
+        );
+        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read", "thread/turns/list"]
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_from_id_rejects_a_missing_target_before_contacting_codex() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": "external-source",
+                            "sectionId": "missing-section"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("missing target response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("missing target body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("missing target JSON");
+        assert_eq!(body["error"]["code"], "task_fork_target_unresolved");
+        assert!(client.mock_requests().await.is_empty());
+        assert!(
+            state
+                .task_store
+                .read(|tables| tables.active_managed_threads())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_from_id_rejects_a_different_returned_source_before_creating_a_child() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "thread-requested-source";
+        let different_thread_id = "thread-different-source";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
+            "thread/read",
+            json!({ "threadId": source_thread_id, "includeTurns": false }),
+            json!({
+                "thread": fork_thread(different_thread_id, root.path(), 2.0)
+            }),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        seed_section(&state, "section-target", "");
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id,
+                            "sectionId": "section-target"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("mismatched fork response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("mismatched fork body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("mismatched fork JSON");
+        assert_eq!(body["error"]["code"], "task_fork_source_mismatch");
+        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
+        assert!(state.task_store.get(different_thread_id).unwrap().is_none());
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read"]
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_from_id_rejects_an_active_external_source_without_tracking_it() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "thread-external-active";
+        let mut source = fork_thread(source_thread_id, root.path(), 2.0);
+        source["status"] = json!({ "type": "active", "activeFlags": [] });
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
+            "thread/read",
+            json!({ "threadId": source_thread_id, "includeTurns": false }),
+            json!({ "thread": source }),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        seed_section(&state, "section-target", "");
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id,
+                            "sectionId": "section-target"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("active external fork response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("active external fork error body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("active fork error JSON");
+        assert_eq!(body["error"]["code"], "task_fork_source_not_idle");
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
+        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read"]
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_from_id_accepts_not_loaded_source_and_claims_child_in_selected_section() {
+        let root = tempfile::tempdir().unwrap();
+        let project_root = root.path().canonicalize().unwrap();
+        let source_thread_id = "thread-external-source";
+        let child_thread_id = "thread-external-child";
+        let cwd = project_root.display().to_string();
+        let mut source_before =
+            fork_thread(source_thread_id, &project_root.join("source-project"), 2.0);
+        source_before["status"] = json!({ "type": "notLoaded" });
+        let source_after = fork_thread(source_thread_id, &project_root.join("source-project"), 2.0);
+        let child = json!({
+            "id": child_thread_id,
+            "preview": "Inherited conversation",
+            "status": { "type": "idle" },
+            "cwd": cwd,
+            "forkedFromId": source_thread_id,
+            "createdAt": 3.0,
+            "updatedAt": 3.0,
+            "turns": []
+        });
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok_for(
+                "thread/read",
+                json!({ "threadId": source_thread_id, "includeTurns": false }),
+                json!({ "thread": source_before }),
+            ),
+            MockCodexResponse::ok_for(
+                "thread/fork",
+                json!({
+                    "threadId": source_thread_id,
+                    "cwd": cwd,
+                    "runtimeWorkspaceRoots": [cwd],
+                    "excludeTurns": true,
+                    "deferGoalContinuation": true
+                }),
+                json!({
+                    "thread": child,
+                    "cwd": cwd,
+                    "model": "gpt-5.6-sol",
+                    "reasoningEffort": "high",
+                    "serviceTier": "priority",
+                    "approvalPolicy": "on-request",
+                    "approvalsReviewer": "auto_review",
+                    "sandbox": { "type": "workspaceWrite" }
+                }),
+            ),
+            MockCodexResponse::ok_for(
+                "thread/read",
+                json!({ "threadId": source_thread_id, "includeTurns": false }),
+                json!({ "thread": source_after }),
+            ),
+            MockCodexResponse::ok_for(
+                "thread/turns/list",
+                json!({
+                    "threadId": child_thread_id,
+                    "limit": 8,
+                    "sortDirection": "desc",
+                    "itemsView": "full"
+                }),
+                inherited_turns_page(),
+            ),
+            MockCodexResponse::ok_for(
+                "thread/name/set",
+                json!({
+                    "threadId": child_thread_id,
+                    "name": "Fork of Provider source name"
+                }),
+                json!({}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        seed_section(&state, "section-target", "");
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/task-forks")
+                    .header(axum::http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "provider": "codex",
+                            "sourceId": source_thread_id,
+                            "sectionId": "section-target"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .expect("fork from ID response");
+
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .expect("fork from ID body");
+        let created: JsonValue = serde_json::from_slice(&body).expect("fork from ID JSON");
+        assert_eq!(status, axum::http::StatusCode::OK, "{created}");
+        let detail = &created["detail"];
+        assert_eq!(detail["threadId"], child_thread_id);
+        assert_eq!(detail["task"]["title"], "Fork of Provider source name");
+        assert_eq!(detail["task"]["cwdPath"], "");
+        assert_eq!(detail["task"]["worktree"], JsonValue::Null);
+        assert_eq!(created["activeTask"]["threadId"], child_thread_id);
+        assert_eq!(created["activeTask"]["worktree"], false);
+        assert_eq!(
+            created["activeTopPlacement"]["section"]["id"],
+            "section-target"
+        );
+        assert_eq!(
+            created["activeTopPlacement"]["beforeThreadId"],
+            JsonValue::Null
+        );
+        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
+        assert!(state.task_store.get(child_thread_id).unwrap().is_some());
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            [
+                "thread/read",
+                "thread/fork",
+                "thread/read",
+                "thread/turns/list",
+                "thread/name/set"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn fork_route_refuses_a_task_that_is_not_active_before_contacting_the_agent() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        claim_cached_active(
+            &state,
+            "thread-fork-archived",
+            "Archived task",
+            2_000,
+            "section-root",
+            "",
+        );
+        state
+            .task_store
+            .archive("thread-fork-archived", 3_000)
+            .unwrap()
+            .expect("archived source");
+
+        for (thread_id, status, code) in [
+            (
+                "thread-fork-archived",
+                axum::http::StatusCode::CONFLICT,
+                "task_archived",
+            ),
+            (
+                "thread-fork-unknown",
+                axum::http::StatusCode::NOT_FOUND,
+                "task_not_found",
+            ),
+        ] {
+            let response = router(state.clone())
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("POST")
+                        .uri(format!("/api/tasks/{thread_id}/fork"))
+                        .header(axum::http::header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(json!({ "cwd": "" }).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .expect("refused fork response");
+            assert_eq!(response.status(), status, "{thread_id}");
+            let body = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .expect("refused fork body");
+            let body: JsonValue = serde_json::from_slice(&body).expect("refused fork JSON");
+            assert_eq!(body["error"]["code"], code, "{thread_id}");
+        }
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn fork_rejects_an_antigravity_task_without_contacting_codex() {
+        let root = tempfile::tempdir().unwrap();
+        let source_thread_id = "agy-fork-source";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        seed_section(&state, "section-root", "");
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.claim_managed_thread_at_top(
+                    ManagedThread::new(
+                        source_thread_id,
+                        RunBy::Antigravity {
+                            cwd: root.path().display().to_string(),
+                        },
+                        Some(2_000),
+                        None,
+                        None,
+                    ),
+                    "Antigravity source",
+                    "section-root",
+                    2_000,
+                )
+            })
+            .unwrap();
+
+        let error = fork_task(
+            State(state),
+            AxumPath(source_thread_id.to_string()),
+            Json(ForkTaskRequest { cwd: String::new() }),
+        )
+        .await
+        .expect_err("Antigravity is excluded");
+
+        assert!(matches!(
+            error,
+            ApiError::BadRequest {
+                code: "task_fork_unsupported_provider",
+                ..
+            }
+        ));
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn fork_route_refuses_a_directory_it_cannot_start_in_before_contacting_the_agent() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("a-file"), "not a folder").unwrap();
+        let source_thread_id = "thread-fork-refused-directory";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        claim_cached_active(
+            &state,
+            source_thread_id,
+            "Source task",
+            2_000,
+            "section-root",
+            "",
+        );
+
+        for cwd in ["../outside", "missing-folder", "a-file"] {
+            let response = router(state.clone())
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("POST")
+                        .uri(format!("/api/tasks/{source_thread_id}/fork"))
+                        .header(axum::http::header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(json!({ "cwd": cwd }).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .expect("refused fork response");
+
+            let status = response.status();
+            assert!(status.is_client_error(), "{cwd}: {status}");
+            if cwd == "../outside" {
+                let body = axum::body::to_bytes(response.into_body(), 4096)
+                    .await
+                    .expect("refused fork body");
+                let body: JsonValue = serde_json::from_slice(&body).expect("refused fork JSON");
+                assert_eq!(body["error"]["code"], "invalid_task_cwd");
+            }
+        }
+        assert!(client.mock_requests().await.is_empty());
+        assert_eq!(
+            state
+                .task_store
+                .read(|tables| tables.active_managed_threads())
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_claude_fork_works_in_the_config_dir_its_source_is_kept_in() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        state
+            .task_runtime
+            .claude()
+            .run_new_tasks_under("/Volumes/settings/.claude")
+            .await;
+        let cwd = root.path().display().to_string();
+        let owner = ManagedThread {
+            run_by: RunBy::Claude {
+                cwd: cwd.clone(),
+                config_dir: Some("/Volumes/work/.claude".to_string()),
+            },
+            ..ManagedThread::new("source", RunBy::Codex, Some(1), None, None)
+        };
+
+        let owned = fork_agent(&state, "claude", Some(&owner), &cwd)
+            .await
+            .unwrap();
+        assert_eq!(
+            owned.run_by(&cwd),
+            RunBy::Claude {
+                cwd: cwd.clone(),
+                config_dir: Some("/Volumes/work/.claude".to_string()),
+            }
+        );
+        let unowned = fork_agent(&state, "claude", None, &cwd).await.unwrap();
+        assert_eq!(
+            unowned.run_by(&cwd),
+            RunBy::Claude {
+                cwd,
+                config_dir: Some("/Volumes/settings/.claude".to_string()),
+            },
+            "a conversation no Task owns is looked for where new Tasks run"
+        );
+    }
+
     #[tokio::test]
     async fn fork_route_claims_only_the_idle_codex_child_at_the_project_root() {
         let root = tempfile::tempdir().unwrap();
@@ -773,730 +1499,17 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn fork_route_refuses_a_directory_it_cannot_start_in_before_contacting_the_agent() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::write(root.path().join("a-file"), "not a folder").unwrap();
-        let source_thread_id = "thread-fork-refused-directory";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        claim_cached_active(
-            &state,
-            source_thread_id,
-            "Source task",
-            2_000,
-            "section-root",
-            "",
-        );
-
-        for cwd in ["../outside", "missing-folder", "a-file"] {
-            let response = router(state.clone())
-                .oneshot(
-                    axum::http::Request::builder()
-                        .method("POST")
-                        .uri(format!("/api/tasks/{source_thread_id}/fork"))
-                        .header(axum::http::header::CONTENT_TYPE, "application/json")
-                        .body(Body::from(json!({ "cwd": cwd }).to_string()))
-                        .unwrap(),
-                )
-                .await
-                .expect("refused fork response");
-
-            let status = response.status();
-            assert!(status.is_client_error(), "{cwd}: {status}");
-            if cwd == "../outside" {
-                let body = axum::body::to_bytes(response.into_body(), 4096)
-                    .await
-                    .expect("refused fork body");
-                let body: JsonValue = serde_json::from_slice(&body).expect("refused fork JSON");
-                assert_eq!(body["error"]["code"], "invalid_task_cwd");
-            }
-        }
-        assert!(client.mock_requests().await.is_empty());
-        assert_eq!(
-            state
-                .task_store
-                .read(|tables| tables.active_managed_threads())
-                .unwrap()
-                .len(),
-            1
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_route_refuses_a_task_that_is_not_active_before_contacting_the_agent() {
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        claim_cached_active(
-            &state,
-            "thread-fork-archived",
-            "Archived task",
-            2_000,
-            "section-root",
-            "",
-        );
-        state
-            .task_store
-            .archive("thread-fork-archived", 3_000)
-            .unwrap()
-            .expect("archived source");
-
-        for (thread_id, status, code) in [
-            (
-                "thread-fork-archived",
-                axum::http::StatusCode::CONFLICT,
-                "task_archived",
-            ),
-            (
-                "thread-fork-unknown",
-                axum::http::StatusCode::NOT_FOUND,
-                "task_not_found",
-            ),
-        ] {
-            let response = router(state.clone())
-                .oneshot(
-                    axum::http::Request::builder()
-                        .method("POST")
-                        .uri(format!("/api/tasks/{thread_id}/fork"))
-                        .header(axum::http::header::CONTENT_TYPE, "application/json")
-                        .body(Body::from(json!({ "cwd": "" }).to_string()))
-                        .unwrap(),
-                )
-                .await
-                .expect("refused fork response");
-            assert_eq!(response.status(), status, "{thread_id}");
-            let body = axum::body::to_bytes(response.into_body(), 4096)
-                .await
-                .expect("refused fork body");
-            let body: JsonValue = serde_json::from_slice(&body).expect("refused fork JSON");
-            assert_eq!(body["error"]["code"], code, "{thread_id}");
-        }
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn fork_preview_reads_a_not_loaded_external_thread_without_claiming_or_resuming_it() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "thread-external-preview";
-        let mut source = fork_thread(source_thread_id, root.path(), 2.0);
-        source["status"] = json!({ "type": "notLoaded" });
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok_for(
-                "thread/read",
-                json!({ "threadId": source_thread_id, "includeTurns": false }),
-                json!({ "thread": source }),
-            ),
-            MockCodexResponse::ok_for(
-                "thread/turns/list",
-                json!({
-                    "threadId": source_thread_id,
-                    "limit": 4,
-                    "sortDirection": "desc",
-                    "itemsView": "full"
-                }),
-                inherited_turns_page(),
-            ),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks/preview")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("fork preview response");
-
-        let status = response.status();
-        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .expect("fork preview body");
-        let preview: JsonValue = serde_json::from_slice(&body).expect("fork preview JSON");
-        assert_eq!(status, axum::http::StatusCode::OK, "{preview}");
-        assert_eq!(preview["provider"], "codex");
-        assert_eq!(preview["sourceId"], source_thread_id);
-        assert_eq!(preview["displayName"], "Provider source name");
-        assert_eq!(preview["summary"], "Inherited conversation");
-        assert_eq!(preview["status"]["type"], "notLoaded");
-        assert_eq!(preview["cwd"], root.path().display().to_string());
-        assert_eq!(preview["lastActivityMs"], 2_000);
-        assert_eq!(
-            preview["recentHistory"],
-            json!([
-                { "role": "user", "text": "Inherited prompt" },
-                { "role": "assistant", "text": "Inherited answer" }
-            ])
-        );
-        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read", "thread/turns/list"]
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_preview_rejects_a_different_returned_thread_without_claiming_it() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "thread-requested-preview";
-        let different_thread_id = "thread-different-preview";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
-            "thread/read",
-            json!({ "threadId": source_thread_id, "includeTurns": false }),
-            json!({
-                "thread": fork_thread(different_thread_id, root.path(), 2.0)
-            }),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks/preview")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("mismatched fork preview response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("mismatched fork preview body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("mismatched preview JSON");
-        assert_eq!(body["error"]["code"], "task_fork_source_mismatch");
-        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
-        assert!(state.task_store.get(different_thread_id).unwrap().is_none());
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read"]
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_from_id_accepts_not_loaded_source_and_claims_child_in_selected_section() {
-        let root = tempfile::tempdir().unwrap();
-        let project_root = root.path().canonicalize().unwrap();
-        let source_thread_id = "thread-external-source";
-        let child_thread_id = "thread-external-child";
-        let cwd = project_root.display().to_string();
-        let mut source_before =
-            fork_thread(source_thread_id, &project_root.join("source-project"), 2.0);
-        source_before["status"] = json!({ "type": "notLoaded" });
-        let source_after = fork_thread(source_thread_id, &project_root.join("source-project"), 2.0);
-        let child = json!({
-            "id": child_thread_id,
-            "preview": "Inherited conversation",
-            "status": { "type": "idle" },
-            "cwd": cwd,
-            "forkedFromId": source_thread_id,
-            "createdAt": 3.0,
-            "updatedAt": 3.0,
-            "turns": []
-        });
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok_for(
-                "thread/read",
-                json!({ "threadId": source_thread_id, "includeTurns": false }),
-                json!({ "thread": source_before }),
-            ),
-            MockCodexResponse::ok_for(
-                "thread/fork",
-                json!({
-                    "threadId": source_thread_id,
-                    "cwd": cwd,
-                    "runtimeWorkspaceRoots": [cwd],
-                    "excludeTurns": true,
-                    "deferGoalContinuation": true
-                }),
-                json!({
-                    "thread": child,
-                    "cwd": cwd,
-                    "model": "gpt-5.6-sol",
-                    "reasoningEffort": "high",
-                    "serviceTier": "priority",
-                    "approvalPolicy": "on-request",
-                    "approvalsReviewer": "auto_review",
-                    "sandbox": { "type": "workspaceWrite" }
-                }),
-            ),
-            MockCodexResponse::ok_for(
-                "thread/read",
-                json!({ "threadId": source_thread_id, "includeTurns": false }),
-                json!({ "thread": source_after }),
-            ),
-            MockCodexResponse::ok_for(
-                "thread/turns/list",
-                json!({
-                    "threadId": child_thread_id,
-                    "limit": 8,
-                    "sortDirection": "desc",
-                    "itemsView": "full"
-                }),
-                inherited_turns_page(),
-            ),
-            MockCodexResponse::ok_for(
-                "thread/name/set",
-                json!({
-                    "threadId": child_thread_id,
-                    "name": "Fork of Provider source name"
-                }),
-                json!({}),
-            ),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        seed_section(&state, "section-target", "");
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id,
-                            "sectionId": "section-target"
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("fork from ID response");
-
-        let status = response.status();
-        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
-            .await
-            .expect("fork from ID body");
-        let created: JsonValue = serde_json::from_slice(&body).expect("fork from ID JSON");
-        assert_eq!(status, axum::http::StatusCode::OK, "{created}");
-        let detail = &created["detail"];
-        assert_eq!(detail["threadId"], child_thread_id);
-        assert_eq!(detail["task"]["title"], "Fork of Provider source name");
-        assert_eq!(detail["task"]["cwdPath"], "");
-        assert_eq!(detail["task"]["worktree"], JsonValue::Null);
-        assert_eq!(created["activeTask"]["threadId"], child_thread_id);
-        assert_eq!(created["activeTask"]["worktree"], false);
-        assert_eq!(
-            created["activeTopPlacement"]["section"]["id"],
-            "section-target"
-        );
-        assert_eq!(
-            created["activeTopPlacement"]["beforeThreadId"],
-            JsonValue::Null
-        );
-        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
-        assert!(state.task_store.get(child_thread_id).unwrap().is_some());
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            [
-                "thread/read",
-                "thread/fork",
-                "thread/read",
-                "thread/turns/list",
-                "thread/name/set"
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_from_id_rejects_an_active_external_source_without_tracking_it() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "thread-external-active";
-        let mut source = fork_thread(source_thread_id, root.path(), 2.0);
-        source["status"] = json!({ "type": "active", "activeFlags": [] });
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
-            "thread/read",
-            json!({ "threadId": source_thread_id, "includeTurns": false }),
-            json!({ "thread": source }),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        seed_section(&state, "section-target", "");
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id,
-                            "sectionId": "section-target"
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("active external fork response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::CONFLICT);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("active external fork error body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("active fork error JSON");
-        assert_eq!(body["error"]["code"], "task_fork_source_not_idle");
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
-        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read"]
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_from_id_rejects_a_different_returned_source_before_creating_a_child() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "thread-requested-source";
-        let different_thread_id = "thread-different-source";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok_for(
-            "thread/read",
-            json!({ "threadId": source_thread_id, "includeTurns": false }),
-            json!({
-                "thread": fork_thread(different_thread_id, root.path(), 2.0)
-            }),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        seed_section(&state, "section-target", "");
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id,
-                            "sectionId": "section-target"
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("mismatched fork response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("mismatched fork body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("mismatched fork JSON");
-        assert_eq!(body["error"]["code"], "task_fork_source_mismatch");
-        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
-        assert!(state.task_store.get(different_thread_id).unwrap().is_none());
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read"]
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_preview_rejects_a_known_provider_mismatch_without_calling_codex() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "known-claude-session";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        seed_section(&state, "section-target", "");
-        state
-            .task_store
-            .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(
-                        source_thread_id,
-                        RunBy::Claude {
-                            cwd: root.path().display().to_string(),
-                            config_dir: None,
-                        },
-                        Some(1_000),
-                        None,
-                        None,
-                    ),
-                    "Claude source",
-                    "section-target",
-                    1_000,
-                )
-            })
-            .unwrap();
-
-        let response = router(state)
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks/preview")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("provider mismatch response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("provider mismatch body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("provider mismatch JSON");
-        assert_eq!(body["error"]["code"], "task_fork_source_provider_mismatch");
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn fork_preview_reports_an_unresolved_external_id_without_claiming_it() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "missing-external-thread";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/read",
-            CodexThreadError::ThreadUnavailable(source_thread_id.to_string()),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks/preview")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": source_thread_id
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("unresolved preview response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("unresolved preview body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("unresolved preview JSON");
-        assert_eq!(body["error"]["code"], "task_fork_source_unresolved");
-        assert!(state.task_store.get(source_thread_id).unwrap().is_none());
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read"]
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_from_id_rejects_a_missing_target_before_contacting_codex() {
-        let root = tempfile::tempdir().unwrap();
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("POST")
-                    .uri("/api/task-forks")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({
-                            "provider": "codex",
-                            "sourceId": "external-source",
-                            "sectionId": "missing-section"
-                        })
-                        .to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .expect("missing target response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("missing target body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("missing target JSON");
-        assert_eq!(body["error"]["code"], "task_fork_target_unresolved");
-        assert!(client.mock_requests().await.is_empty());
-        assert!(
-            state
-                .task_store
-                .read(|tables| tables.active_managed_threads())
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_claude_fork_works_in_the_config_dir_its_source_is_kept_in() {
-        let root = tempfile::tempdir().unwrap();
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        state
-            .task_runtime
-            .claude()
-            .run_new_tasks_under("/Volumes/settings/.claude")
-            .await;
-        let cwd = root.path().display().to_string();
-        let owner = ManagedThread {
-            run_by: RunBy::Claude {
-                cwd: cwd.clone(),
-                config_dir: Some("/Volumes/work/.claude".to_string()),
-            },
-            ..ManagedThread::new("source", RunBy::Codex, Some(1), None, None)
-        };
-
-        let owned = fork_agent(&state, "claude", Some(&owner), &cwd)
-            .await
-            .unwrap();
-        assert_eq!(
-            owned.run_by(&cwd),
-            RunBy::Claude {
-                cwd: cwd.clone(),
-                config_dir: Some("/Volumes/work/.claude".to_string()),
-            }
-        );
-        let unowned = fork_agent(&state, "claude", None, &cwd).await.unwrap();
-        assert_eq!(
-            unowned.run_by(&cwd),
-            RunBy::Claude {
-                cwd,
-                config_dir: Some("/Volumes/settings/.claude".to_string()),
-            },
-            "a conversation no Task owns is looked for where new Tasks run"
-        );
-    }
-
-    #[tokio::test]
-    async fn fork_rejects_an_antigravity_task_without_contacting_codex() {
-        let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "agy-fork-source";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        seed_section(&state, "section-root", "");
-        state
-            .task_store
-            .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(
-                        source_thread_id,
-                        RunBy::Antigravity {
-                            cwd: root.path().display().to_string(),
-                        },
-                        Some(2_000),
-                        None,
-                        None,
-                    ),
-                    "Antigravity source",
-                    "section-root",
-                    2_000,
-                )
-            })
-            .unwrap();
-
-        let error = fork_task(
-            State(state),
-            AxumPath(source_thread_id.to_string()),
-            Json(ForkTaskRequest { cwd: String::new() }),
-        )
-        .await
-        .expect_err("Antigravity is excluded");
-
-        assert!(matches!(
-            error,
-            ApiError::BadRequest {
-                code: "task_fork_unsupported_provider",
-                ..
-            }
-        ));
-        assert!(client.mock_requests().await.is_empty());
-    }
     #[test]
-    fn an_antigravity_source_is_refused_as_unsupported_rather_than_invalid() {
-        let error = task_fork_source_id("antigravity", "session-source").unwrap_err();
-        assert!(
-            matches!(
-                error,
-                ApiError::BadRequest {
-                    code: "task_fork_unsupported_provider",
-                    ..
-                }
-            ),
-            "{error:?}"
+    fn a_claimed_child_survives_a_detail_failure_as_an_openable_identity() {
+        let error = fork_created_but_unreadable(
+            "known-child",
+            ApiError::Internal("detail read failed".into()),
         );
+        let body = error.into_error_body();
+        assert_eq!(body.code, "task_fork_created");
+        assert_eq!(body.created_task_id.as_deref(), Some("known-child"));
     }
+
     #[tokio::test]
     async fn grok_forks_through_both_http_entry_points_with_child_mcp_and_separate_ownership() {
         for managed_source in [false, true] {
@@ -1607,16 +1620,5 @@ mod tests {
             assert!(memory.lock().unwrap().cwds.contains_key(&source.id));
             assert!(codex.mock_requests().await.is_empty());
         }
-    }
-
-    #[test]
-    fn a_claimed_child_survives_a_detail_failure_as_an_openable_identity() {
-        let error = fork_created_but_unreadable(
-            "known-child",
-            ApiError::Internal("detail read failed".into()),
-        );
-        let body = error.into_error_body();
-        assert_eq!(body.code, "task_fork_created");
-        assert_eq!(body.created_task_id.as_deref(), Some("known-child"));
     }
 }

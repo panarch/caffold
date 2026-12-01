@@ -25,123 +25,131 @@ use axum::Json;
 use axum::extract::Path as AxumPath;
 use axum::extract::State;
 
-pub(super) async fn task_reorder(
+pub(super) async fn task_delete(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
-    Json(request): Json<TaskReorderRequest>,
-) -> Result<Json<TaskReorderResponse>, ApiError> {
-    let before_thread_id = request
-        .before_thread_id
-        .map(|thread_id| thread_id.trim().to_string());
-    if before_thread_id.as_deref() == Some("") {
+    request: Option<Json<TaskDeleteRequest>>,
+) -> Result<Json<TaskDeleteResponse>, ApiError> {
+    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
+    let request = request.map(|Json(request)| request).unwrap_or_default();
+    if let Some(managed) = task_store_get(&state, &thread_id).await? {
+        if task_store_worktree_for_thread(&state, &thread_id)
+            .await?
+            .is_none()
+        {
+            return Err(refusal(Some(&managed)));
+        }
+        return delete_broken_task(&state, managed, request).await;
+    }
+    if request.confirm_broken_worktree_deletion || request.expected_worktree_id.is_some() {
+        return Err(ApiError::Conflict {
+            code: "broken_worktree_confirmation_stale",
+            message:
+                "the confirmed Task is no longer active; open its current state before deleting"
+                    .to_string(),
+        });
+    }
+    let archived = archived_record(&state.task_store, &thread_id).await?;
+    let worktree = task_store_worktree_for_thread(&state, &thread_id).await?;
+    if let Some(worktree) = &worktree
+        && worktree.state != ManagedWorktreeState::Archived
+    {
         return Err(ApiError::BadRequest {
-            code: "task_reorder_anchor_invalid",
-            message: "beforeThreadId must be a non-empty Thread ID or null".to_string(),
+            code: "task_not_archived",
+            message: "managed worktree is not archived".to_string(),
         });
     }
 
-    let store = state.task_store.clone();
-    let moved_thread_id = thread_id.clone();
-    let requested_anchor = before_thread_id.clone();
-    let changed = tokio::task::spawn_blocking(move || {
-        store.transaction(|tables| {
-            tables.move_managed_thread_before(&moved_thread_id, requested_anchor.as_deref())
-        })
-    })
-    .await
-    .map_err(task_store_join_error)?
-    .map_err(task_store_api_error)?;
-    if changed {
-        state.task_list_events.refresh();
+    let agent = state.task_runtime.agent_for(&archived).await?;
+    // The agent goes first and the row second, so that a delete which fails
+    // part way through leaves the Task still there to be deleted again.
+    // Removing a conversation is idempotent for both agents — one that is
+    // already gone is the outcome asked for — so the retry converges.
+    agent.driver().delete_conversation(&thread_id).await?;
+    let deleted = task_store_delete_task_rows(
+        &state,
+        &thread_id,
+        ManagedTaskMembership::Archived,
+        worktree
+            .as_ref()
+            .map(|worktree| worktree.worktree_id.as_str()),
+    )
+    .await?;
+    if !deleted {
+        return Err(moved_refusal(&state.task_store, &thread_id).await);
     }
-    Ok(Json(TaskReorderResponse {
-        thread_id,
-        before_thread_id,
-        changed,
-    }))
+    state.lifecycle.delete_task_resources(&thread_id).await;
+    notify_task_removed(&state, &thread_id, "deleted");
+
+    Ok(Json(TaskDeleteResponse { thread_id }))
 }
 
-pub(super) async fn task_pin(
-    State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
-) -> Result<Json<TaskPinResponse>, ApiError> {
-    change_pin(state, thread_id, true).await
-}
-
-pub(super) async fn task_unpin(
-    State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
-) -> Result<Json<TaskPinResponse>, ApiError> {
-    change_pin(state, thread_id, false).await
-}
-
-async fn change_pin(
-    state: TaskState,
-    thread_id: String,
-    pinned: bool,
-) -> Result<Json<TaskPinResponse>, ApiError> {
-    let store = state.task_store.clone();
-    let target_thread_id = thread_id.clone();
-    let changed = tokio::task::spawn_blocking(move || {
-        store.transaction(|tables| {
-            if pinned {
-                tables.pin_managed_thread(&target_thread_id)
-            } else {
-                tables.unpin_managed_thread(&target_thread_id)
-            }
-        })
-    })
-    .await
-    .map_err(task_store_join_error)?
-    .map_err(task_store_api_error)?;
-    if changed {
-        state.task_list_events.refresh();
-    }
-    Ok(Json(TaskPinResponse {
-        thread_id,
-        pinned,
-        changed,
-    }))
-}
-
-pub(super) async fn section_reorder(
-    State(state): State<TaskState>,
-    AxumPath(section_id): AxumPath<String>,
-    Json(request): Json<SectionReorderRequest>,
-) -> Result<Json<SectionReorderResponse>, ApiError> {
-    let before_section_id = request
-        .before_section_id
-        .map(|section_id| section_id.trim().to_string());
-    if before_section_id.as_deref() == Some("") {
+async fn delete_broken_task(
+    state: &TaskState,
+    managed: ManagedThread,
+    request: TaskDeleteRequest,
+) -> Result<Json<TaskDeleteResponse>, ApiError> {
+    let thread_id = managed.thread_id;
+    let Some(expected_id) = request
+        .expected_worktree_id
+        .filter(|_| request.confirm_broken_worktree_deletion)
+    else {
         return Err(ApiError::BadRequest {
-            code: "section_reorder_anchor_invalid",
-            message: "beforeSectionId must be a non-empty Section ID or null".to_string(),
+            code: "broken_worktree_confirmation_required",
+            message: "deleting a broken Task requires confirmation and expectedWorktreeId"
+                .to_string(),
         });
+    };
+    let worktree = state
+        .lifecycle
+        .preflight_broken_deletion(thread_id.clone(), expected_id.clone())
+        .await?;
+    let managed = active_record(&state.task_store, &thread_id).await?;
+    let driver = task_provider_driver(state, &managed)
+        .await?
+        .map_err(ApiError::from)?;
+    match driver.describe(&thread_id).await {
+        Ok(Some(conversation))
+            if matches!(conversation.status, agent::ThreadStatus::Active { .. }) =>
+        {
+            return Err(ApiError::BadRequest {
+                code: "task_active",
+                message: "active tasks cannot be deleted".to_string(),
+            });
+        }
+        Ok(_) | Err(agent::AgentError::ConversationGone(_)) => {}
+        Err(error) => return Err(error.into()),
     }
-
-    let store = state.task_store.clone();
-    let moved_section_id = section_id.clone();
-    let requested_anchor = before_section_id.clone();
-    let changed = tokio::task::spawn_blocking(move || {
-        store.transaction(|tables| {
-            tables.move_managed_section_before(&moved_section_id, requested_anchor.as_deref())
-        })
-    })
-    .await
-    .map_err(task_store_join_error)?
-    .map_err(task_store_api_error)?;
-    if changed {
-        state.task_list_events.refresh();
+    // Acquisition and description can wait on the provider. Confirmation is
+    // still scoped to a broken, owned slot after that wait.
+    state
+        .lifecycle
+        .preflight_broken_deletion(thread_id.clone(), expected_id.clone())
+        .await?;
+    state.lifecycle.close_terminal(&thread_id);
+    driver.delete_conversation_contents(&thread_id).await?;
+    state
+        .lifecycle
+        .delete_broken_files(thread_id.clone(), expected_id)
+        .await?;
+    if !task_store_delete_task_rows(
+        state,
+        &thread_id,
+        ManagedTaskMembership::Active,
+        Some(&worktree.worktree_id),
+    )
+    .await?
+    {
+        return Err(moved_refusal(&state.task_store, &thread_id).await);
     }
-    Ok(Json(SectionReorderResponse {
-        section_id,
-        before_section_id,
-        changed,
-    }))
-}
-
-pub(super) fn task_store_join_error(error: tokio::task::JoinError) -> ApiError {
-    ApiError::Internal(format!("task store worker failed: {error}"))
+    // The durable deletion is already committed. A private provider reference
+    // that could not be unlinked must not strand the UI on a deleted Task.
+    if let Err(error) = driver.forget_deleted_conversation(&thread_id).await {
+        eprintln!("failed to forget provider references for deleted Task {thread_id}: {error}");
+    }
+    state.lifecycle.delete_task_resources(&thread_id).await;
+    notify_task_removed(state, &thread_id, "deleted");
+    Ok(Json(TaskDeleteResponse { thread_id }))
 }
 
 pub(super) async fn task_archive(
@@ -445,6 +453,233 @@ pub(super) async fn described_task(
     Ok(task)
 }
 
+pub(super) async fn task_restore(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+) -> Result<Json<TaskRestoreResponse>, ApiError> {
+    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
+    let archived = archived_record(&state.task_store, &thread_id).await?;
+    let agent = state.task_runtime.agent_for(&archived).await?;
+    let driver = agent.driver();
+    let restored = driver.restore_conversation(&thread_id).await?;
+    let took_it_back_out = restored.is_some();
+    let worktree = match state.lifecycle.restore_worktree(thread_id.clone()).await {
+        Ok(worktree) => worktree,
+        Err(error) => {
+            rollback_restored_conversation(&driver, &thread_id, took_it_back_out).await;
+            return Err(error);
+        }
+    };
+    let task = match restored {
+        Some(conversation) => {
+            state
+                .task_sessions
+                .observe_thread_metadata(conversation.clone())
+                .await;
+            let mut task = state.detail.record_from_conversation(&conversation)?;
+            apply_managed_thread_metadata(&mut task, &archived);
+            task
+        }
+        // An agent that had nothing to take back out has nothing to describe
+        // either: the session resumes by name when the Task is next opened, and
+        // until then the row is all there is to say.
+        None => described_task(&state, &driver, &archived).await?,
+    };
+    let placement = match state.lifecycle.restore_active_task(&task).await {
+        Ok(Some(placement)) => placement,
+        Ok(None) => {
+            rollback_task_restore(&state, &driver, &thread_id, took_it_back_out, &worktree).await;
+            return Err(moved_refusal(&state.task_store, &thread_id).await);
+        }
+        Err(error) => {
+            rollback_task_restore(&state, &driver, &thread_id, took_it_back_out, &worktree).await;
+            return Err(error);
+        }
+    };
+    let isolated =
+        matches!(&worktree, worktrees::RestoreOutcome::Restored(record) if isolates_task(record));
+    let task = ActiveTask::of(&task, isolated);
+    state
+        .task_list_events
+        .place(task.clone(), placement.clone());
+    Ok(Json(TaskRestoreResponse {
+        task,
+        active_top_placement: placement,
+    }))
+}
+
+pub(super) async fn task_reorder(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+    Json(request): Json<TaskReorderRequest>,
+) -> Result<Json<TaskReorderResponse>, ApiError> {
+    let before_thread_id = request
+        .before_thread_id
+        .map(|thread_id| thread_id.trim().to_string());
+    if before_thread_id.as_deref() == Some("") {
+        return Err(ApiError::BadRequest {
+            code: "task_reorder_anchor_invalid",
+            message: "beforeThreadId must be a non-empty Thread ID or null".to_string(),
+        });
+    }
+
+    let store = state.task_store.clone();
+    let moved_thread_id = thread_id.clone();
+    let requested_anchor = before_thread_id.clone();
+    let changed = tokio::task::spawn_blocking(move || {
+        store.transaction(|tables| {
+            tables.move_managed_thread_before(&moved_thread_id, requested_anchor.as_deref())
+        })
+    })
+    .await
+    .map_err(task_store_join_error)?
+    .map_err(task_store_api_error)?;
+    if changed {
+        state.task_list_events.refresh();
+    }
+    Ok(Json(TaskReorderResponse {
+        thread_id,
+        before_thread_id,
+        changed,
+    }))
+}
+
+pub(super) async fn task_pin(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+) -> Result<Json<TaskPinResponse>, ApiError> {
+    change_pin(state, thread_id, true).await
+}
+
+pub(super) async fn task_unpin(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+) -> Result<Json<TaskPinResponse>, ApiError> {
+    change_pin(state, thread_id, false).await
+}
+
+async fn change_pin(
+    state: TaskState,
+    thread_id: String,
+    pinned: bool,
+) -> Result<Json<TaskPinResponse>, ApiError> {
+    let store = state.task_store.clone();
+    let target_thread_id = thread_id.clone();
+    let changed = tokio::task::spawn_blocking(move || {
+        store.transaction(|tables| {
+            if pinned {
+                tables.pin_managed_thread(&target_thread_id)
+            } else {
+                tables.unpin_managed_thread(&target_thread_id)
+            }
+        })
+    })
+    .await
+    .map_err(task_store_join_error)?
+    .map_err(task_store_api_error)?;
+    if changed {
+        state.task_list_events.refresh();
+    }
+    Ok(Json(TaskPinResponse {
+        thread_id,
+        pinned,
+        changed,
+    }))
+}
+
+pub(super) async fn section_reorder(
+    State(state): State<TaskState>,
+    AxumPath(section_id): AxumPath<String>,
+    Json(request): Json<SectionReorderRequest>,
+) -> Result<Json<SectionReorderResponse>, ApiError> {
+    let before_section_id = request
+        .before_section_id
+        .map(|section_id| section_id.trim().to_string());
+    if before_section_id.as_deref() == Some("") {
+        return Err(ApiError::BadRequest {
+            code: "section_reorder_anchor_invalid",
+            message: "beforeSectionId must be a non-empty Section ID or null".to_string(),
+        });
+    }
+
+    let store = state.task_store.clone();
+    let moved_section_id = section_id.clone();
+    let requested_anchor = before_section_id.clone();
+    let changed = tokio::task::spawn_blocking(move || {
+        store.transaction(|tables| {
+            tables.move_managed_section_before(&moved_section_id, requested_anchor.as_deref())
+        })
+    })
+    .await
+    .map_err(task_store_join_error)?
+    .map_err(task_store_api_error)?;
+    if changed {
+        state.task_list_events.refresh();
+    }
+    Ok(Json(SectionReorderResponse {
+        section_id,
+        before_section_id,
+        changed,
+    }))
+}
+
+pub(super) fn task_store_join_error(error: tokio::task::JoinError) -> ApiError {
+    ApiError::Internal(format!("task store worker failed: {error}"))
+}
+
+pub(super) async fn task_recovery_recheck(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+) -> Result<Json<ActiveTaskRecovery>, ApiError> {
+    let managed = active_record(&state.task_store, &thread_id).await?;
+    let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
+    let connection = require_codex_thread_connection(&state).await?;
+    let recovery = match recovery::locate_thread(&connection.client, &thread_id).await? {
+        ManagedCodexThreadLocation::Active(thread) => {
+            match state
+                .detail
+                .record_from_conversation(&Conversation::from(&thread))
+            {
+                Ok(mut task) => {
+                    apply_managed_thread_metadata(&mut task, &managed);
+                    ActiveTaskRecovery::new(
+                        ActiveTask::of(&task, worktree),
+                        ActiveTaskRecoveryReason::SectionPlacementPending,
+                    )
+                }
+                Err(_) => recovery::cached_recovery(
+                    &managed,
+                    ActiveTaskRecoveryReason::TemporarilyUnavailable,
+                    worktree,
+                ),
+            }
+        }
+        ManagedCodexThreadLocation::Archived(thread) => {
+            match state
+                .detail
+                .record_from_conversation(&Conversation::from(&thread))
+            {
+                Ok(mut task) => {
+                    apply_managed_thread_metadata(&mut task, &managed);
+                    ActiveTaskRecovery::new(
+                        ActiveTask::of(&task, worktree),
+                        ActiveTaskRecoveryReason::CodexArchived,
+                    )
+                }
+                Err(_) => recovery::cached_recovery(
+                    &managed,
+                    ActiveTaskRecoveryReason::TemporarilyUnavailable,
+                    worktree,
+                ),
+            }
+        }
+        ManagedCodexThreadLocation::Missing => {
+            recovery::cached_recovery(&managed, ActiveTaskRecoveryReason::ThreadMissing, worktree)
+        }
+    };
+    Ok(Json(recovery))
+}
+
 pub(super) async fn task_recovery_restore(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
@@ -500,59 +735,6 @@ pub(super) async fn task_recovery_restore(
         task,
         active_top_placement: placement,
     }))
-}
-
-pub(super) async fn task_recovery_recheck(
-    State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
-) -> Result<Json<ActiveTaskRecovery>, ApiError> {
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
-    let connection = require_codex_thread_connection(&state).await?;
-    let recovery = match recovery::locate_thread(&connection.client, &thread_id).await? {
-        ManagedCodexThreadLocation::Active(thread) => {
-            match state
-                .detail
-                .record_from_conversation(&Conversation::from(&thread))
-            {
-                Ok(mut task) => {
-                    apply_managed_thread_metadata(&mut task, &managed);
-                    ActiveTaskRecovery::new(
-                        ActiveTask::of(&task, worktree),
-                        ActiveTaskRecoveryReason::SectionPlacementPending,
-                    )
-                }
-                Err(_) => recovery::cached_recovery(
-                    &managed,
-                    ActiveTaskRecoveryReason::TemporarilyUnavailable,
-                    worktree,
-                ),
-            }
-        }
-        ManagedCodexThreadLocation::Archived(thread) => {
-            match state
-                .detail
-                .record_from_conversation(&Conversation::from(&thread))
-            {
-                Ok(mut task) => {
-                    apply_managed_thread_metadata(&mut task, &managed);
-                    ActiveTaskRecovery::new(
-                        ActiveTask::of(&task, worktree),
-                        ActiveTaskRecoveryReason::CodexArchived,
-                    )
-                }
-                Err(_) => recovery::cached_recovery(
-                    &managed,
-                    ActiveTaskRecoveryReason::TemporarilyUnavailable,
-                    worktree,
-                ),
-            }
-        }
-        ManagedCodexThreadLocation::Missing => {
-            recovery::cached_recovery(&managed, ActiveTaskRecoveryReason::ThreadMissing, worktree)
-        }
-    };
-    Ok(Json(recovery))
 }
 
 pub(super) async fn task_recovery_archive(
@@ -650,188 +832,6 @@ pub(super) async fn task_recovery_remove(
     }
     state.lifecycle.delete_task_resources(&thread_id).await;
     notify_task_removed(&state, &thread_id, "deleted");
-    Ok(Json(TaskDeleteResponse { thread_id }))
-}
-
-pub(super) async fn task_restore(
-    State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
-) -> Result<Json<TaskRestoreResponse>, ApiError> {
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let archived = archived_record(&state.task_store, &thread_id).await?;
-    let agent = state.task_runtime.agent_for(&archived).await?;
-    let driver = agent.driver();
-    let restored = driver.restore_conversation(&thread_id).await?;
-    let took_it_back_out = restored.is_some();
-    let worktree = match state.lifecycle.restore_worktree(thread_id.clone()).await {
-        Ok(worktree) => worktree,
-        Err(error) => {
-            rollback_restored_conversation(&driver, &thread_id, took_it_back_out).await;
-            return Err(error);
-        }
-    };
-    let task = match restored {
-        Some(conversation) => {
-            state
-                .task_sessions
-                .observe_thread_metadata(conversation.clone())
-                .await;
-            let mut task = state.detail.record_from_conversation(&conversation)?;
-            apply_managed_thread_metadata(&mut task, &archived);
-            task
-        }
-        // An agent that had nothing to take back out has nothing to describe
-        // either: the session resumes by name when the Task is next opened, and
-        // until then the row is all there is to say.
-        None => described_task(&state, &driver, &archived).await?,
-    };
-    let placement = match state.lifecycle.restore_active_task(&task).await {
-        Ok(Some(placement)) => placement,
-        Ok(None) => {
-            rollback_task_restore(&state, &driver, &thread_id, took_it_back_out, &worktree).await;
-            return Err(moved_refusal(&state.task_store, &thread_id).await);
-        }
-        Err(error) => {
-            rollback_task_restore(&state, &driver, &thread_id, took_it_back_out, &worktree).await;
-            return Err(error);
-        }
-    };
-    let isolated =
-        matches!(&worktree, worktrees::RestoreOutcome::Restored(record) if isolates_task(record));
-    let task = ActiveTask::of(&task, isolated);
-    state
-        .task_list_events
-        .place(task.clone(), placement.clone());
-    Ok(Json(TaskRestoreResponse {
-        task,
-        active_top_placement: placement,
-    }))
-}
-
-pub(super) async fn task_delete(
-    State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
-    request: Option<Json<TaskDeleteRequest>>,
-) -> Result<Json<TaskDeleteResponse>, ApiError> {
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let request = request.map(|Json(request)| request).unwrap_or_default();
-    if let Some(managed) = task_store_get(&state, &thread_id).await? {
-        if task_store_worktree_for_thread(&state, &thread_id)
-            .await?
-            .is_none()
-        {
-            return Err(refusal(Some(&managed)));
-        }
-        return delete_broken_task(&state, managed, request).await;
-    }
-    if request.confirm_broken_worktree_deletion || request.expected_worktree_id.is_some() {
-        return Err(ApiError::Conflict {
-            code: "broken_worktree_confirmation_stale",
-            message:
-                "the confirmed Task is no longer active; open its current state before deleting"
-                    .to_string(),
-        });
-    }
-    let archived = archived_record(&state.task_store, &thread_id).await?;
-    let worktree = task_store_worktree_for_thread(&state, &thread_id).await?;
-    if let Some(worktree) = &worktree
-        && worktree.state != ManagedWorktreeState::Archived
-    {
-        return Err(ApiError::BadRequest {
-            code: "task_not_archived",
-            message: "managed worktree is not archived".to_string(),
-        });
-    }
-
-    let agent = state.task_runtime.agent_for(&archived).await?;
-    // The agent goes first and the row second, so that a delete which fails
-    // part way through leaves the Task still there to be deleted again.
-    // Removing a conversation is idempotent for both agents — one that is
-    // already gone is the outcome asked for — so the retry converges.
-    agent.driver().delete_conversation(&thread_id).await?;
-    let deleted = task_store_delete_task_rows(
-        &state,
-        &thread_id,
-        ManagedTaskMembership::Archived,
-        worktree
-            .as_ref()
-            .map(|worktree| worktree.worktree_id.as_str()),
-    )
-    .await?;
-    if !deleted {
-        return Err(moved_refusal(&state.task_store, &thread_id).await);
-    }
-    state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "deleted");
-
-    Ok(Json(TaskDeleteResponse { thread_id }))
-}
-
-async fn delete_broken_task(
-    state: &TaskState,
-    managed: ManagedThread,
-    request: TaskDeleteRequest,
-) -> Result<Json<TaskDeleteResponse>, ApiError> {
-    let thread_id = managed.thread_id;
-    let Some(expected_id) = request
-        .expected_worktree_id
-        .filter(|_| request.confirm_broken_worktree_deletion)
-    else {
-        return Err(ApiError::BadRequest {
-            code: "broken_worktree_confirmation_required",
-            message: "deleting a broken Task requires confirmation and expectedWorktreeId"
-                .to_string(),
-        });
-    };
-    let worktree = state
-        .lifecycle
-        .preflight_broken_deletion(thread_id.clone(), expected_id.clone())
-        .await?;
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    let driver = task_provider_driver(state, &managed)
-        .await?
-        .map_err(ApiError::from)?;
-    match driver.describe(&thread_id).await {
-        Ok(Some(conversation))
-            if matches!(conversation.status, agent::ThreadStatus::Active { .. }) =>
-        {
-            return Err(ApiError::BadRequest {
-                code: "task_active",
-                message: "active tasks cannot be deleted".to_string(),
-            });
-        }
-        Ok(_) | Err(agent::AgentError::ConversationGone(_)) => {}
-        Err(error) => return Err(error.into()),
-    }
-    // Acquisition and description can wait on the provider. Confirmation is
-    // still scoped to a broken, owned slot after that wait.
-    state
-        .lifecycle
-        .preflight_broken_deletion(thread_id.clone(), expected_id.clone())
-        .await?;
-    state.lifecycle.close_terminal(&thread_id);
-    driver.delete_conversation_contents(&thread_id).await?;
-    state
-        .lifecycle
-        .delete_broken_files(thread_id.clone(), expected_id)
-        .await?;
-    if !task_store_delete_task_rows(
-        state,
-        &thread_id,
-        ManagedTaskMembership::Active,
-        Some(&worktree.worktree_id),
-    )
-    .await?
-    {
-        return Err(moved_refusal(&state.task_store, &thread_id).await);
-    }
-    // The durable deletion is already committed. A private provider reference
-    // that could not be unlinked must not strand the UI on a deleted Task.
-    if let Err(error) = driver.forget_deleted_conversation(&thread_id).await {
-        eprintln!("failed to forget provider references for deleted Task {thread_id}: {error}");
-    }
-    state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(state, &thread_id, "deleted");
     Ok(Json(TaskDeleteResponse { thread_id }))
 }
 
@@ -934,6 +934,38 @@ mod tests {
     };
 
     #[tokio::test]
+    async fn permanent_delete_rejects_tasks_outside_the_archived_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let active_id = "thread-active-delete";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, active_id, root.path()).await;
+
+        assert!(matches!(
+            task_delete(State(state.clone()), AxumPath(active_id.to_string()), None).await,
+            Err(ApiError::BadRequest {
+                code: "task_not_archived",
+                ..
+            })
+        ));
+        assert!(matches!(
+            task_delete(
+                State(state.clone()),
+                AxumPath("thread-unknown-delete".to_string()),
+                None
+            )
+            .await,
+            Err(ApiError::NotFound {
+                code: "task_not_found",
+                ..
+            })
+        ));
+        assert!(state.task_store.get(active_id).unwrap().is_some());
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
     async fn broken_task_http_and_live_diagnosis_do_not_need_a_provider_and_confirmed_delete_cleans_rows()
      {
         use futures_util::StreamExt;
@@ -1012,6 +1044,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["thread/read", "thread/delete"]
         );
+    }
+
+    fn broken_thread(id: &str, source: &Path, status: &str) -> JsonValue {
+        json!({"id": id, "preview": "Broken Task", "status": {"type": status, "activeFlags": []},
+            "cwd": source.display().to_string(), "createdAt": 1.0, "updatedAt": 1.0, "turns": []})
+    }
+
+    async fn isolate_broken_fixture(state: &TaskState, id: &str, source: &Path) -> ManagedWorktree {
+        state
+            .lifecycle
+            .isolate_current_task(
+                source.to_path_buf(),
+                id.to_string(),
+                "Broken Task".to_string(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        state.task_store.worktree_for_thread(id).unwrap().unwrap()
     }
 
     #[tokio::test]
@@ -1194,6 +1247,53 @@ mod tests {
         assert_eq!(client.mock_requests().await.len(), 4);
     }
 
+    /// Where the stand-in agent keeps a conversation for a Task in `cwd`.
+    fn written_down(root: &Path, thread_id: &str, cwd: &Path) -> PathBuf {
+        let slug: String = cwd
+            .display()
+            .to_string()
+            .chars()
+            .map(
+                |character| match character.is_ascii_alphanumeric() || character == '-' {
+                    true => character,
+                    false => '-',
+                },
+            )
+            .collect();
+        root.join(".caffold-test/projects")
+            .join(slug)
+            .join(format!("{thread_id}.jsonl"))
+    }
+
+    /// A Claude Task, claimed the way one really is, with the conversation the
+    /// agent would have written for it.
+    async fn manage_claude_task(state: &TaskState, thread_id: &str, cwd: &Path) {
+        let written = written_down(cwd, thread_id, cwd);
+        fs::create_dir_all(written.parent().expect("a project directory")).unwrap();
+        fs::write(&written, "{}\n").unwrap();
+        fs::create_dir_all(written.with_extension("").join("subagents")).unwrap();
+        state
+            .task_store
+            .claim(
+                task_store::ManagedThread {
+                    run_by: task_store::RunBy::Claude {
+                        cwd: cwd.display().to_string(),
+                        config_dir: None,
+                    },
+                    display_name: "A Claude Task".to_string(),
+                    ..task_store::ManagedThread::new(
+                        thread_id,
+                        task_store::RunBy::Codex,
+                        Some(1_000),
+                        None,
+                        None,
+                    )
+                },
+                1,
+            )
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn broken_claude_delete_uses_the_native_transcript_path_and_is_idempotent() {
         let root = tempfile::tempdir().unwrap();
@@ -1233,11 +1333,6 @@ mod tests {
         assert!(!checkout.path.exists());
         assert!(state.task_store.get(id).unwrap().is_none());
         assert!(client.mock_requests().await.is_empty());
-    }
-
-    fn broken_thread(id: &str, source: &Path, status: &str) -> JsonValue {
-        json!({"id": id, "preview": "Broken Task", "status": {"type": status, "activeFlags": []},
-            "cwd": source.display().to_string(), "createdAt": 1.0, "updatedAt": 1.0, "turns": []})
     }
 
     #[tokio::test]
@@ -1383,20 +1478,1426 @@ mod tests {
         assert!(client.mock_requests().await.is_empty());
     }
 
-    async fn isolate_broken_fixture(state: &TaskState, id: &str, source: &Path) -> ManagedWorktree {
+    #[tokio::test]
+    async fn managed_worktree_permanent_delete_preserves_the_local_branch() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let thread_id = "thread-delete-managed-worktree";
+        let thread = || {
+            json!({
+                "id": thread_id,
+                "preview": "Delete managed worktree task",
+                "status": { "type": "idle" },
+                "cwd": source.display().to_string(),
+                "createdAt": 1.0,
+                "updatedAt": 1.0,
+                "turns": []
+            })
+        };
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
+            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::ok("thread/delete", json!({})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, &source).await;
         state
             .lifecycle
             .isolate_current_task(
-                source.to_path_buf(),
-                id.to_string(),
-                "Broken Task".to_string(),
+                source.clone(),
+                thread_id.to_string(),
+                "Delete managed worktree task".to_string(),
                 None,
                 None,
                 false,
             )
             .await
             .unwrap();
-        state.task_store.worktree_for_thread(id).unwrap().unwrap()
+        let worktree = state
+            .task_store
+            .worktree_for_thread(thread_id)
+            .unwrap()
+            .unwrap();
+        let branch_name = inspect_ready_worktree(&worktree).unwrap().branch_name;
+
+        let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("archive succeeds");
+        assert!(git_branch_exists(&source, &branch_name));
+
+        let response = task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None)
+            .await
+            .expect("delete succeeds");
+
+        assert_eq!(response.0.thread_id, thread_id);
+        assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
+        assert!(
+            state
+                .task_store
+                .worktree_for_thread(thread_id)
+                .unwrap()
+                .is_none()
+        );
+        assert!(git_branch_exists(&source, &branch_name));
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read", "thread/archive", "thread/delete"]
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_claude_task_asks_no_server_to_forget_it() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "claude-delete";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_claude_task(&state, thread_id, root.path()).await;
+        let _archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("archived first, as deleting requires");
+
+        let deleted = task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None)
+            .await
+            .expect("a Claude Task can be deleted")
+            .0;
+
+        assert_eq!(deleted.thread_id, thread_id);
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_none(),
+            "the row is gone"
+        );
+        let written = written_down(root.path(), thread_id, root.path());
+        assert!(!written.exists(), "and so is what the agent wrote");
+        assert!(
+            !written.with_extension("").exists(),
+            "and what was filed beside it"
+        );
+    }
+
+    #[tokio::test]
+    async fn archived_delete_can_be_retried_after_codex_times_out_and_removes_the_rollout() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-unavailable-delete";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/delete",
+                CodexThreadError::RequestTimeout {
+                    method: "thread/delete",
+                    request_id: 1,
+                    timeout_ms: 30_000,
+                },
+            ),
+            MockCodexResponse::error(
+                "thread/read",
+                CodexThreadError::ThreadUnavailable(
+                    "no rollout found for thread id thread-unavailable-delete".to_string(),
+                ),
+            ),
+            MockCodexResponse::error(
+                "thread/delete",
+                CodexThreadError::MissingRollout(thread_id.to_string()),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        task_store_archive(&state, thread_id)
+            .await
+            .unwrap()
+            .unwrap();
+        state
+            .task_sessions
+            .restore_managed_composer_settings(thread_id, "default", None)
+            .await;
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 1);
+
+        assert!(matches!(
+            task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None).await,
+            Err(ApiError::Timeout { .. })
+        ));
+
+        let archived =
+            list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
+                .await
+                .expect("unavailable conversation remains listable");
+        assert_eq!(archived.0.tasks.len(), 1);
+        assert_eq!(archived.0.tasks[0].thread_id, thread_id);
+        assert!(!archived.0.tasks[0].conversation_available);
+
+        state.task_events.publish_local(TaskEventRecord {
+            id: "cached-event".to_string(),
+            thread_id: thread_id.to_string(),
+            event_type: "agent_message".to_string(),
+            summary: "cached".to_string(),
+            payload: None,
+            position: TaskEventPosition::at(1),
+            observed_ms: Some(1),
+            activity_status: None,
+            generated_image: None,
+        });
+        assert_eq!(state.task_events.for_thread(thread_id).len(), 1);
+
+        let response = router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/tasks/{thread_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("delete response");
+
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("delete body");
+        let body: JsonValue = serde_json::from_slice(&body).expect("delete response json");
+        assert_eq!(body["threadId"], thread_id);
+        assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
+        assert!(state.task_events.for_thread(thread_id).is_empty());
+        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/delete", "thread/read", "thread/delete"]
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_codex_delete_keeps_the_archived_membership_for_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-delete-failure";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+            "thread/delete",
+            CodexThreadError::ProcessUnavailable,
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        task_store_archive(&state, thread_id)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert!(matches!(
+            task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None).await,
+            Err(ApiError::Agent(_))
+        ));
+        assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/delete"]
+        );
+    }
+
+    #[tokio::test]
+    async fn archiving_a_task_that_is_already_archived_says_so() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-archived-twice";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        task_store_archive(&state, thread_id)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert!(matches!(
+            task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await,
+            Err(ApiError::Conflict {
+                code: "task_archived",
+                ..
+            })
+        ));
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn dirty_managed_worktree_blocks_the_task_archive_before_codex_changes_state() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let thread_id = "thread-dirty-managed-worktree";
+        let thread = || {
+            json!({
+                "id": thread_id,
+                "preview": "Dirty managed worktree task",
+                "status": { "type": "idle" },
+                "cwd": source.display().to_string(),
+                "createdAt": 1.0,
+                "updatedAt": 1.0,
+                "turns": []
+            })
+        };
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/read",
+            json!({ "thread": thread() }),
+        )]);
+        let (state, terminals) =
+            task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, &source).await;
+        state
+            .lifecycle
+            .isolate_current_task(
+                source,
+                thread_id.to_string(),
+                "Dirty managed worktree task".to_string(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        let worktree = state
+            .task_store
+            .worktree_for_thread(thread_id)
+            .unwrap()
+            .unwrap();
+        fs::write(
+            Path::new(&worktree.worktree_path).join("uncommitted.txt"),
+            "keep me\n",
+        )
+        .unwrap();
+        terminals
+            .open_for_test(thread_id, Path::new(&worktree.worktree_path))
+            .await;
+
+        let result = task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await;
+        let terminal_kept = terminals.is_open(thread_id);
+        terminals.close(thread_id);
+
+        assert!(matches!(
+            result,
+            Err(ApiError::Diagnostic(body)) if body.code == "managed_worktree_dirty"
+                && body.allowed_actions == Some(vec!["forceArchive"])
+        ));
+        assert_eq!(
+            state
+                .task_store
+                .worktree_for_thread(thread_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            task_store::ManagedWorktreeState::Ready
+        );
+        assert!(state.task_store.get(thread_id).unwrap().is_some());
+        assert!(Path::new(&worktree.worktree_path).is_dir());
+        assert!(terminal_kept, "a refused Archive leaves the terminal open");
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[tokio::test]
+    async fn unavailable_provider_acquisition_still_moves_caffold_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-provider-held-archive";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        state.task_runtime.hold_codex_readiness_for_tests().await;
+
+        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("provider acquisition failure does not block Caffold archive")
+            .0;
+
+        assert_eq!(archived.thread_id, thread_id);
+        assert!(!archived.conversation_available);
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn active_tasks_cannot_be_archived() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-active-archive";
+        let mut thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        thread["status"] = json!({ "type": "active", "activeFlags": [] });
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/read",
+            json!({ "thread": thread }),
+        )]);
+        let (state, terminals) =
+            task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        terminals.open_for_test(thread_id, root.path()).await;
+
+        let result = task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await;
+        let terminal_kept = terminals.is_open(thread_id);
+        terminals.close(thread_id);
+
+        assert!(matches!(
+            result,
+            Err(ApiError::BadRequest {
+                code: "task_active",
+                ..
+            })
+        ));
+        assert!(terminal_kept, "a refused Archive leaves the terminal open");
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read"]
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_read_and_archive_failures_return_the_cached_archived_task() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-provider-unavailable-archive";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/read",
+                CodexThreadError::ThreadUnavailable(format!(
+                    "no rollout found for thread id {thread_id}"
+                )),
+            ),
+            MockCodexResponse::error("thread/archive", CodexThreadError::ProcessUnavailable),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        state
+            .task_store
+            .update_display_name(thread_id, "Cached task name")
+            .unwrap();
+
+        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("provider failures do not block Caffold archive")
+            .0;
+
+        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.title, "Cached task name");
+        assert!(!archived.conversation_available);
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read", "thread/archive"]
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_archive_failure_still_moves_caffold_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-archive-failure";
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread })),
+            MockCodexResponse::error("thread/archive", CodexThreadError::ProcessUnavailable),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        let cached_title = task_store_get(&state, thread_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .display_name;
+
+        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("provider archive failure does not block Caffold archive")
+            .0;
+
+        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.title, cached_title);
+        assert!(archived.conversation_available);
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_provider_archive_still_archives_a_clean_managed_worktree() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let thread_id = "thread-failed-archive";
+        let thread = || {
+            json!({
+                "id": thread_id,
+                "preview": "Archive rollback",
+                "status": { "type": "idle" },
+                "cwd": source.display().to_string(),
+                "createdAt": 1.0,
+                "updatedAt": 1.0,
+                "turns": []
+            })
+        };
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
+            MockCodexResponse::error("thread/archive", CodexThreadError::ProcessUnavailable),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, &source).await;
+        state
+            .lifecycle
+            .isolate_current_task(
+                source,
+                thread_id.to_string(),
+                "Archive rollback".to_string(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        let worktree = state
+            .task_store
+            .worktree_for_thread(thread_id)
+            .unwrap()
+            .unwrap();
+
+        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("provider archive failure does not block Caffold archive")
+            .0;
+
+        assert_eq!(archived.thread_id, thread_id);
+        assert!(state.task_store.get(thread_id).unwrap().is_none());
+        assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
+        assert_eq!(
+            state
+                .task_store
+                .worktree_for_thread(thread_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            task_store::ManagedWorktreeState::Archived
+        );
+        assert!(!Path::new(&worktree.worktree_path).exists());
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/read", "thread/archive"]
+        );
+    }
+
+    #[tokio::test]
+    async fn antigravity_closure_failure_keeps_active_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let client = CodexThreadClient::mock(vec![]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        state
+            .task_store
+            .claim(
+                ManagedThread::new(
+                    &id,
+                    RunBy::Antigravity {
+                        cwd: root.path().display().to_string(),
+                    },
+                    Some(1_000),
+                    None,
+                    None,
+                ),
+                1,
+            )
+            .unwrap();
+
+        let error = task_archive(State(state.clone()), AxumPath(id.clone()))
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, ApiError::Agent(_)), "{error}");
+        assert!(state.task_store.get(&id).unwrap().is_some());
+        assert!(state.task_store.get_archived(&id).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn provider_rollback_runs_only_after_provider_archive_succeeds() {
+        let thread_id = "thread-provider-archive-rollback";
+        let failed_client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+            "thread/archive",
+            CodexThreadError::ProcessUnavailable,
+        )]);
+        let failed_driver = failed_client.driver();
+
+        let provider_archived = archive_provider(Some(&failed_driver), thread_id)
+            .await
+            .unwrap();
+        rollback_provider_archive(Some(&failed_driver), thread_id, provider_archived).await;
+
+        assert!(!provider_archived);
+        assert_eq!(
+            failed_client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/archive"],
+            "a failed provider archive has nothing to unarchive"
+        );
+
+        let root = tempfile::tempdir().unwrap();
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let successful_client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread })),
+        ]);
+        let successful_driver = successful_client.driver();
+
+        let provider_archived = archive_provider(Some(&successful_driver), thread_id)
+            .await
+            .unwrap();
+        rollback_provider_archive(Some(&successful_driver), thread_id, provider_archived).await;
+
+        assert!(provider_archived);
+        assert_eq!(
+            successful_client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/archive", "thread/unarchive"]
+        );
+    }
+
+    #[tokio::test]
+    async fn managed_worktree_archive_and_restore_follow_the_task_route_lifecycle() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let thread_id = "thread-managed-worktree";
+        let thread = || {
+            json!({
+                "id": thread_id,
+                "preview": "Managed worktree task",
+                "status": { "type": "idle" },
+                "cwd": source.display().to_string(),
+                "createdAt": 1.0,
+                "updatedAt": 1.0,
+                "turns": []
+            })
+        };
+        let responses = vec![
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
+            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread() })),
+        ];
+        let client = CodexThreadClient::mock(responses);
+        let (state, terminals) =
+            task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, &source).await;
+        terminals.open_for_test(thread_id, &source).await;
+        state
+            .lifecycle
+            .isolate_current_task(
+                source,
+                thread_id.to_string(),
+                "Managed worktree task".to_string(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        let worktree = state
+            .task_store
+            .worktree_for_thread(thread_id)
+            .unwrap()
+            .unwrap();
+        assert!(Path::new(&worktree.worktree_path).is_dir());
+        assert!(
+            !terminals.is_open(thread_id),
+            "the terminal started before the move closes with it"
+        );
+        terminals
+            .open_for_test(thread_id, Path::new(&worktree.worktree_path))
+            .await;
+
+        let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .unwrap();
+        assert!(!terminals.is_open(thread_id));
+        assert!(!Path::new(&worktree.worktree_path).exists());
+        assert_eq!(
+            state
+                .task_store
+                .worktree_for_thread(thread_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            task_store::ManagedWorktreeState::Archived
+        );
+
+        let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .unwrap()
+            .0;
+        assert!(
+            restored.task.worktree,
+            "the Active list shows the restored Task back in its managed worktree"
+        );
+        assert!(Path::new(&worktree.worktree_path).is_dir());
+        assert_eq!(
+            state
+                .task_store
+                .worktree_for_thread(thread_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            task_store::ManagedWorktreeState::Ready
+        );
+        assert!(state.task_store.get(thread_id).unwrap().is_some());
+        assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn interrupted_archive_is_reported_in_detail_and_finishes_through_normal_archive() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "interrupted-archive";
+        let (state, runner) = task_state_with_agents(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        manage_claude_task(&state, id, root.path()).await;
+        let worktree = isolate_broken_fixture(&state, id, &source).await;
+        let path = Path::new(&worktree.worktree_path);
+        let native = written_down(root.path(), id, path);
+        fs::create_dir_all(native.parent().unwrap()).unwrap();
+        fs::rename(written_down(root.path(), id, root.path()), &native).unwrap();
+        // The checkout removal committed before the Task's membership changed.
+        let ArchiveOutcome::Archived(removed) = state
+            .lifecycle
+            .archive_worktree(id.to_string())
+            .await
+            .unwrap()
+        else {
+            panic!("the fixture must remove its checkout");
+        };
+        assert!(!path.exists());
+        assert!(state.task_store.get(id).unwrap().is_some());
+
+        let app = router(state.clone());
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/tasks/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 8192)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["error"]["code"], "managed_worktree_archive_incomplete");
+        assert_eq!(body["error"]["allowedActions"], json!(["archiveTask"]));
+        let mut live = TaskLiveSource::new(&state).task_detail(id).await.unwrap();
+        let initial = serde_json::to_value(live.next().await.unwrap().unwrap()).unwrap();
+        assert_eq!(initial["type"], "task-sync");
+        assert_eq!(initial["payload"]["reason"], "stream-bootstrap");
+        assert_eq!(initial["payload"]["error"], body["error"]);
+        let bootstrap = tokio::time::timeout(Duration::from_secs(2), live.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let bootstrap = serde_json::to_value(bootstrap).unwrap();
+        assert_eq!(bootstrap["payload"]["error"], body["error"]);
+        assert!(runner.spawned(id).await.is_none());
+        drop(live);
+
+        let retry = state
+            .lifecycle
+            .archive_worktree(id.to_string())
+            .await
+            .unwrap();
+        assert_eq!(retry, ArchiveOutcome::AlreadyArchived);
+        state.lifecycle.rollback_archived_worktree(id, &retry).await;
+        assert!(!path.exists());
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post(format!("/api/tasks/{id}/archive"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 8192)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["threadId"], id);
+        assert_eq!(body["conversationAvailable"], true);
+        assert!(state.task_store.get(id).unwrap().is_none());
+        assert!(state.task_store.get_archived(id).unwrap().is_some());
+        let response = app
+            .oneshot(
+                Request::get(format!("/api/tasks/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 8192)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["error"]["code"], "task_archived");
+        assert_eq!(
+            state.task_store.worktree_for_thread(id).unwrap().unwrap(),
+            removed
+        );
+        assert!(!path.exists());
+        let anchor = removed.checkout_anchor.unwrap();
+        assert!(git_branch_exists(&source, &anchor.branch_name));
+        assert_eq!(fs::read_to_string(native).unwrap(), "{}\n");
+        assert!(runner.spawned(id).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn interrupted_archive_cannot_finish_when_its_path_is_occupied() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "interrupted-archive-occupied";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, &source).await;
+        let worktree = isolate_broken_fixture(&state, id, &source).await;
+        state
+            .lifecycle
+            .archive_worktree(id.to_string())
+            .await
+            .unwrap();
+        let app = router(state.clone());
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/tasks/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 8192)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["error"]["allowedActions"], json!(["archiveTask"]));
+
+        // The path can become occupied after the view has offered Archive.
+        let path = Path::new(&worktree.worktree_path);
+        fs::create_dir(path).unwrap();
+        let sentinel = path.join("keep.txt");
+        fs::write(&sentinel, "keep").unwrap();
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/tasks/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 8192)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["error"]["code"], "managed_worktree_archive_incomplete");
+        assert_eq!(
+            body["error"]["message"],
+            "The archived worktree path is occupied."
+        );
+        assert_eq!(body["error"]["allowedActions"], json!([]));
+
+        let response = app
+            .oneshot(
+                Request::post(format!("/api/tasks/{id}/archive"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 8192)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["error"]["code"], "managed_worktree_ownership_changed");
+        assert!(body["error"]["allowedActions"].is_null());
+        assert_eq!(fs::read_to_string(sentinel).unwrap(), "keep");
+        assert!(state.task_store.get(id).unwrap().is_some());
+        assert!(state.task_store.get_archived(id).unwrap().is_none());
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_claude_task_is_archived_and_restored_without_asking_codex_about_it() {
+        // Codex has never heard of a Claude conversation, so a mock with no
+        // answers in it is the assertion: any question put to Codex fails the
+        // test rather than being quietly answered.
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "claude-archive";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_claude_task(&state, thread_id, root.path()).await;
+
+        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("a Claude Task can be archived")
+            .0;
+
+        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.title, "A Claude Task");
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some(),
+            "the row is kept, which is what archiving a Claude Task is"
+        );
+
+        let listed = list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
+            .await
+            .expect("the archived list does not ask Codex either")
+            .0;
+        assert_eq!(listed.tasks.len(), 1);
+        assert_eq!(listed.tasks[0].thread_id, thread_id);
+
+        let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("a Claude Task can be restored")
+            .0;
+
+        assert_eq!(restored.task.thread_id, thread_id);
+        assert!(
+            task_store_get(&state, thread_id).await.unwrap().is_some(),
+            "and the row comes back to the active list"
+        );
+    }
+
+    #[tokio::test]
+    async fn archive_and_restore_keep_caffold_membership_in_separate_lists() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-archive-round-trip";
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let responses = vec![
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread.clone() })),
+            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread.clone() })),
+            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread.clone() })),
+        ];
+        let client = CodexThreadClient::mock(responses);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        claim_cached_active(&state, "other-thread", "Other Task", 2, "section-root", "");
+
+        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("archive succeeds")
+            .0;
+        assert_eq!(archived.thread_id, thread_id);
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+
+        let archived_page =
+            list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
+                .await
+                .expect("archived list succeeds");
+        assert_eq!(archived_page.0.tasks[0].thread_id, thread_id);
+
+        let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("restore succeeds")
+            .0;
+        assert_eq!(restored.task.thread_id, thread_id);
+        assert_eq!(restored.active_top_placement.section.id, "section-root");
+        assert_eq!(
+            restored.active_top_placement.before_thread_id.as_deref(),
+            Some("other-thread")
+        );
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let active_page = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
+            .await
+            .expect("active list succeeds");
+        assert_eq!(
+            projected_active_tasks(&active_page.0)[0].thread_id,
+            thread_id
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            [
+                "thread/read",
+                "thread/archive",
+                "thread/read",
+                "thread/unarchive",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn force_archive_http_discards_only_the_confirmed_checkout_and_keeps_the_task() {
+        for missing_repository in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let source = root.path().join("source");
+            initialize_git_repository(&source);
+            let id = "force-archive-http";
+            let client = CodexThreadClient::mock(vec![
+                MockCodexResponse::ok(
+                    "thread/read",
+                    json!({"thread": broken_thread(id, &source, "idle")}),
+                ),
+                MockCodexResponse::ok("thread/archive", json!({})),
+            ]);
+            let state =
+                task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone())
+                    .await;
+            manage_test_thread(&state, id, &source).await;
+            let worktree = isolate_broken_fixture(&state, id, &source).await;
+            fs::write(
+                Path::new(&worktree.worktree_path).join("untracked.txt"),
+                "discard",
+            )
+            .unwrap();
+            if missing_repository {
+                fs::rename(&source, root.path().join("moved")).unwrap();
+            }
+            let refused = router(state.clone())
+                .oneshot(
+                    axum::http::Request::post(format!("/api/tasks/{id}/archive"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
+            let body: JsonValue = serde_json::from_slice(
+                &axum::body::to_bytes(refused.into_body(), 8192)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap();
+            assert!(
+                body["error"]["allowedActions"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("forceArchive"))
+            );
+            assert_eq!(body["error"]["worktreeId"], worktree.worktree_id);
+            assert!(client.mock_requests().await.is_empty());
+
+            let stale = router(state.clone())
+                .oneshot(
+                    axum::http::Request::post(format!("/api/tasks/{id}/archive/force"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({"expectedWorktreeId": "not-the-worktree"}).to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert!(!stale.status().is_success());
+            assert!(Path::new(&worktree.worktree_path).exists());
+            assert!(client.mock_requests().await.is_empty());
+            let response = router(state.clone())
+                .oneshot(
+                    axum::http::Request::post(format!("/api/tasks/{id}/archive/force"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({"expectedWorktreeId": worktree.worktree_id}).to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), axum::http::StatusCode::OK);
+            let body: JsonValue = serde_json::from_slice(
+                &axum::body::to_bytes(response.into_body(), 8192)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(body["threadId"], id);
+            assert_eq!(body["conversationAvailable"], false);
+            assert_eq!(body.as_object().unwrap().len(), 12);
+            for key in [
+                "threadStatus",
+                "backgroundWork",
+                "activeTurn",
+                "latestTurnStatus",
+                "id",
+                "preview",
+                "lastEventSummary",
+                "unseen",
+            ] {
+                assert!(
+                    !body.as_object().unwrap().contains_key(key),
+                    "force Archive leaked {key}"
+                );
+            }
+            assert!(!Path::new(&worktree.worktree_path).exists());
+            assert!(state.task_store.get(id).unwrap().is_none());
+            let archived = state.task_store.get_archived(id).unwrap().unwrap();
+            assert_eq!(archived.thread_id, id);
+            assert_eq!(
+                state
+                    .task_store
+                    .worktree_for_thread(id)
+                    .unwrap()
+                    .unwrap()
+                    .state,
+                ManagedWorktreeState::Archived
+            );
+            assert_eq!(
+                client
+                    .mock_requests()
+                    .await
+                    .iter()
+                    .map(|(method, _)| method.as_str())
+                    .collect::<Vec<_>>(),
+                ["thread/read", "thread/archive"]
+            );
+            if missing_repository {
+                assert!(root.path().join("moved/.git").is_dir());
+            } else {
+                assert!(source.join(".git").is_dir());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn force_archive_refuses_a_running_task_and_an_unmanaged_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "force-archive-busy";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/read",
+            json!({"thread": broken_thread(id, &source, "active")}),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, &source).await;
+        let worktree = isolate_broken_fixture(&state, id, &source).await;
+        let result = task_force_archive(
+            State(state.clone()),
+            AxumPath(id.to_string()),
+            Json(TaskForceArchiveRequest {
+                expected_worktree_id: worktree.worktree_id,
+            }),
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(ApiError::BadRequest {
+                code: "task_active",
+                ..
+            })
+        ));
+        assert!(Path::new(&worktree.worktree_path).exists());
+        assert!(state.task_store.get(id).unwrap().is_some());
+        manage_test_thread(&state, "direct", &source).await;
+        let result = task_force_archive(
+            State(state.clone()),
+            AxumPath("direct".into()),
+            Json(TaskForceArchiveRequest {
+                expected_worktree_id: "anything".into(),
+            }),
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(source.join(".git").is_dir());
+        assert_eq!(client.mock_requests().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn restore_says_where_a_task_outside_the_archived_membership_is() {
+        let root = tempfile::tempdir().unwrap();
+        let active_id = "thread-active-restore";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, active_id, root.path()).await;
+
+        assert!(matches!(
+            task_restore(State(state.clone()), AxumPath(active_id.to_string())).await,
+            Err(ApiError::BadRequest {
+                code: "task_not_archived",
+                ..
+            })
+        ));
+        assert!(matches!(
+            task_restore(
+                State(state.clone()),
+                AxumPath("thread-unknown-restore".to_string())
+            )
+            .await,
+            Err(ApiError::NotFound {
+                code: "task_not_found",
+                ..
+            })
+        ));
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_claude_task_whose_conversation_is_gone_cannot_be_restored() {
+        // Codex refuses to take back out a thread it no longer has. A Task
+        // restored onto a conversation that is gone could never be opened.
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "claude-vanished";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_claude_task(&state, thread_id, root.path()).await;
+        let _archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("archived first");
+        fs::remove_file(written_down(root.path(), thread_id, root.path())).unwrap();
+
+        let refused = task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await;
+
+        assert!(matches!(refused, Err(ApiError::Agent(_))), "{refused:?}");
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some(),
+            "and the Task stays archived rather than coming back broken"
+        );
+    }
+
+    #[tokio::test]
+    async fn restore_failure_keeps_the_task_in_the_archived_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-restore-failure";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+            "thread/unarchive",
+            CodexThreadError::ProcessUnavailable,
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        task_store_archive(&state, thread_id)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let result = task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await;
+
+        assert!(matches!(result, Err(ApiError::Agent(_))));
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_codex_restore_removes_the_recreated_worktree_and_keeps_the_task_archived() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let thread_id = "thread-failed-restore";
+        let thread = || {
+            json!({
+                "id": thread_id,
+                "preview": "Restore rollback",
+                "status": { "type": "idle" },
+                "cwd": source.display().to_string(),
+                "createdAt": 1.0,
+                "updatedAt": 1.0,
+                "turns": []
+            })
+        };
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
+            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::error("thread/unarchive", CodexThreadError::ProcessUnavailable),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, &source).await;
+        state
+            .lifecycle
+            .isolate_current_task(
+                source,
+                thread_id.to_string(),
+                "Restore rollback".to_string(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        let worktree = state
+            .task_store
+            .worktree_for_thread(thread_id)
+            .unwrap()
+            .unwrap();
+        let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .unwrap();
+
+        assert!(matches!(
+            task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await,
+            Err(ApiError::Agent(_))
+        ));
+        assert!(state.task_store.get(thread_id).unwrap().is_none());
+        assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
+        assert_eq!(
+            state
+                .task_store
+                .worktree_for_thread(thread_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            task_store::ManagedWorktreeState::Archived
+        );
+        assert!(!Path::new(&worktree.worktree_path).exists());
+    }
+
+    #[tokio::test]
+    async fn local_ledger_failure_rolls_a_restore_back_to_archived_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-section-restore-failure";
+        let mut thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        thread["cwd"] = json!(root.path().join("missing").display().to_string());
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread })),
+            MockCodexResponse::ok("thread/archive", json!({})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        task_store_archive(&state, thread_id)
+            .await
+            .unwrap()
+            .expect("archived managed Thread");
+
+        let result = task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await;
+
+        assert!(matches!(result, Err(ApiError::Internal(_))));
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/unarchive", "thread/archive"]
+        );
     }
 
     #[tokio::test]
@@ -1742,1275 +3243,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn local_ledger_failure_rolls_a_restore_back_to_archived_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-section-restore-failure";
-        let mut thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        thread["cwd"] = json!(root.path().join("missing").display().to_string());
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread })),
-            MockCodexResponse::ok("thread/archive", json!({})),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        task_store_archive(&state, thread_id)
-            .await
-            .unwrap()
-            .expect("archived managed Thread");
-
-        let result = task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await;
-
-        assert!(matches!(result, Err(ApiError::Internal(_))));
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/unarchive", "thread/archive"]
-        );
-    }
-
-    #[tokio::test]
-    async fn managed_worktree_archive_and_restore_follow_the_task_route_lifecycle() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let thread_id = "thread-managed-worktree";
-        let thread = || {
-            json!({
-                "id": thread_id,
-                "preview": "Managed worktree task",
-                "status": { "type": "idle" },
-                "cwd": source.display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 1.0,
-                "turns": []
-            })
-        };
-        let responses = vec![
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
-            MockCodexResponse::ok("thread/archive", json!({})),
-            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread() })),
-        ];
-        let client = CodexThreadClient::mock(responses);
-        let (state, terminals) =
-            task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, &source).await;
-        terminals.open_for_test(thread_id, &source).await;
-        state
-            .lifecycle
-            .isolate_current_task(
-                source,
-                thread_id.to_string(),
-                "Managed worktree task".to_string(),
-                None,
-                None,
-                false,
-            )
-            .await
-            .unwrap();
-        let worktree = state
-            .task_store
-            .worktree_for_thread(thread_id)
-            .unwrap()
-            .unwrap();
-        assert!(Path::new(&worktree.worktree_path).is_dir());
-        assert!(
-            !terminals.is_open(thread_id),
-            "the terminal started before the move closes with it"
-        );
-        terminals
-            .open_for_test(thread_id, Path::new(&worktree.worktree_path))
-            .await;
-
-        let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .unwrap();
-        assert!(!terminals.is_open(thread_id));
-        assert!(!Path::new(&worktree.worktree_path).exists());
-        assert_eq!(
-            state
-                .task_store
-                .worktree_for_thread(thread_id)
-                .unwrap()
-                .unwrap()
-                .state,
-            task_store::ManagedWorktreeState::Archived
-        );
-
-        let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .unwrap()
-            .0;
-        assert!(
-            restored.task.worktree,
-            "the Active list shows the restored Task back in its managed worktree"
-        );
-        assert!(Path::new(&worktree.worktree_path).is_dir());
-        assert_eq!(
-            state
-                .task_store
-                .worktree_for_thread(thread_id)
-                .unwrap()
-                .unwrap()
-                .state,
-            task_store::ManagedWorktreeState::Ready
-        );
-        assert!(state.task_store.get(thread_id).unwrap().is_some());
-        assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn a_task_terminal_closes_only_when_isolation_moves_the_task() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let plain = root.path().join("plain");
-        fs::create_dir(&plain).unwrap();
-        let (state, terminals) = task_state_with_terminals(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        let isolate = |thread_id: &str, source: &Path| {
-            state.lifecycle.isolate_current_task(
-                source.to_path_buf(),
-                thread_id.to_string(),
-                "Isolated task".to_string(),
-                None,
-                None,
-                false,
-            )
-        };
-
-        // Outside a repository isolation fails, and the Task stays where it was.
-        manage_test_thread(&state, "thread-plain", &plain).await;
-        terminals.open_for_test("thread-plain", &plain).await;
-        assert!(isolate("thread-plain", &plain).await.is_err());
-        assert!(terminals.is_open("thread-plain"));
-        terminals.close("thread-plain");
-
-        manage_test_thread(&state, "thread-repository", &source).await;
-        terminals.open_for_test("thread-repository", &source).await;
-        let moved = isolate("thread-repository", &source).await.unwrap();
-        assert!(matches!(moved, IsolateOutcome::Isolated { .. }));
-        assert!(!terminals.is_open("thread-repository"));
-
-        // Asking again leaves the Task in the worktree it already has.
-        let IsolateOutcome::Isolated { worktree, .. } = moved else {
-            unreachable!();
-        };
-        let worktree_path = PathBuf::from(&worktree.worktree_path);
-        terminals
-            .open_for_test("thread-repository", &worktree_path)
-            .await;
-        let again = isolate("thread-repository", &worktree_path).await.unwrap();
-        let terminal_kept = terminals.is_open("thread-repository");
-        terminals.close("thread-repository");
-        assert!(matches!(again, IsolateOutcome::AlreadyReady { .. }));
-        assert!(terminal_kept);
-    }
-
-    #[tokio::test]
-    async fn isolating_a_task_marks_its_list_row_at_the_next_publication() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let thread_id = "thread-isolated-list-row";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "thread/list",
-            task_thread_list(thread_id, &source),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, &source).await;
-        state.task_runtime.spawn_test_bridge(client.clone(), 1);
-        let mut list = TaskLiveSource::new(&state).task_list().await.unwrap();
-        let snapshot = tokio::time::timeout(Duration::from_secs(1), list.next())
-            .await
-            .expect("the Task list sends its snapshot")
-            .expect("the Task list remains open");
-        let snapshot = serde_json::to_value(snapshot).unwrap();
-        assert_eq!(snapshot["payload"]["tasks"][0]["threadId"], thread_id);
-        assert_eq!(snapshot["payload"]["tasks"][0]["worktree"], false);
-
-        state
-            .lifecycle
-            .isolate_current_task(
-                source.clone(),
-                thread_id.to_string(),
-                "Isolated list row".to_string(),
-                None,
-                None,
-                false,
-            )
-            .await
-            .unwrap();
-        // Isolation publishes nothing itself. The turn that asked for it goes
-        // on, and its next event publishes the Task again.
-        let thread: CodexThread =
-            serde_json::from_value(task_thread_list(thread_id, &source)["data"][0].clone())
-                .unwrap();
-        let mut detail = loading_detail(thread_id, 2, None);
-        detail.task = Some(task_record_from_conversation(
-            &Conversation::from(&thread),
-            &[],
-            None,
-        ));
-        state
-            .task_sync
-            .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: thread_id.to_string(),
-                revision: 2,
-                detail,
-                reason: "app-server-notification",
-                error: None,
-            })));
-
-        let sync = tokio::time::timeout(Duration::from_secs(1), list.next())
-            .await
-            .expect("the Task list carries the publication")
-            .expect("the Task list remains open");
-        let sync = serde_json::to_value(sync).unwrap();
-        assert_eq!(sync["type"], "task-sync");
-        assert_eq!(sync["payload"]["task"]["worktree"], true);
-    }
-
-    #[tokio::test]
-    async fn managed_worktree_permanent_delete_preserves_the_local_branch() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let thread_id = "thread-delete-managed-worktree";
-        let thread = || {
-            json!({
-                "id": thread_id,
-                "preview": "Delete managed worktree task",
-                "status": { "type": "idle" },
-                "cwd": source.display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 1.0,
-                "turns": []
-            })
-        };
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
-            MockCodexResponse::ok("thread/archive", json!({})),
-            MockCodexResponse::ok("thread/delete", json!({})),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, &source).await;
-        state
-            .lifecycle
-            .isolate_current_task(
-                source.clone(),
-                thread_id.to_string(),
-                "Delete managed worktree task".to_string(),
-                None,
-                None,
-                false,
-            )
-            .await
-            .unwrap();
-        let worktree = state
-            .task_store
-            .worktree_for_thread(thread_id)
-            .unwrap()
-            .unwrap();
-        let branch_name = inspect_ready_worktree(&worktree).unwrap().branch_name;
-
-        let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("archive succeeds");
-        assert!(git_branch_exists(&source, &branch_name));
-
-        let response = task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None)
-            .await
-            .expect("delete succeeds");
-
-        assert_eq!(response.0.thread_id, thread_id);
-        assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
-        assert!(
-            state
-                .task_store
-                .worktree_for_thread(thread_id)
-                .unwrap()
-                .is_none()
-        );
-        assert!(git_branch_exists(&source, &branch_name));
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read", "thread/archive", "thread/delete"]
-        );
-    }
-
-    #[tokio::test]
-    async fn dirty_managed_worktree_blocks_the_task_archive_before_codex_changes_state() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let thread_id = "thread-dirty-managed-worktree";
-        let thread = || {
-            json!({
-                "id": thread_id,
-                "preview": "Dirty managed worktree task",
-                "status": { "type": "idle" },
-                "cwd": source.display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 1.0,
-                "turns": []
-            })
-        };
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "thread/read",
-            json!({ "thread": thread() }),
-        )]);
-        let (state, terminals) =
-            task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, &source).await;
-        state
-            .lifecycle
-            .isolate_current_task(
-                source,
-                thread_id.to_string(),
-                "Dirty managed worktree task".to_string(),
-                None,
-                None,
-                false,
-            )
-            .await
-            .unwrap();
-        let worktree = state
-            .task_store
-            .worktree_for_thread(thread_id)
-            .unwrap()
-            .unwrap();
-        fs::write(
-            Path::new(&worktree.worktree_path).join("uncommitted.txt"),
-            "keep me\n",
-        )
-        .unwrap();
-        terminals
-            .open_for_test(thread_id, Path::new(&worktree.worktree_path))
-            .await;
-
-        let result = task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await;
-        let terminal_kept = terminals.is_open(thread_id);
-        terminals.close(thread_id);
-
-        assert!(matches!(
-            result,
-            Err(ApiError::Diagnostic(body)) if body.code == "managed_worktree_dirty"
-                && body.allowed_actions == Some(vec!["forceArchive"])
-        ));
-        assert_eq!(
-            state
-                .task_store
-                .worktree_for_thread(thread_id)
-                .unwrap()
-                .unwrap()
-                .state,
-            task_store::ManagedWorktreeState::Ready
-        );
-        assert!(state.task_store.get(thread_id).unwrap().is_some());
-        assert!(Path::new(&worktree.worktree_path).is_dir());
-        assert!(terminal_kept, "a refused Archive leaves the terminal open");
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            Vec::<String>::new()
-        );
-    }
-
-    #[tokio::test]
-    async fn force_archive_http_discards_only_the_confirmed_checkout_and_keeps_the_task() {
-        for missing_repository in [false, true] {
-            let root = tempfile::tempdir().unwrap();
-            let source = root.path().join("source");
-            initialize_git_repository(&source);
-            let id = "force-archive-http";
-            let client = CodexThreadClient::mock(vec![
-                MockCodexResponse::ok(
-                    "thread/read",
-                    json!({"thread": broken_thread(id, &source, "idle")}),
-                ),
-                MockCodexResponse::ok("thread/archive", json!({})),
-            ]);
-            let state =
-                task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone())
-                    .await;
-            manage_test_thread(&state, id, &source).await;
-            let worktree = isolate_broken_fixture(&state, id, &source).await;
-            fs::write(
-                Path::new(&worktree.worktree_path).join("untracked.txt"),
-                "discard",
-            )
-            .unwrap();
-            if missing_repository {
-                fs::rename(&source, root.path().join("moved")).unwrap();
-            }
-            let refused = router(state.clone())
-                .oneshot(
-                    axum::http::Request::post(format!("/api/tasks/{id}/archive"))
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
-            let body: JsonValue = serde_json::from_slice(
-                &axum::body::to_bytes(refused.into_body(), 8192)
-                    .await
-                    .unwrap(),
-            )
-            .unwrap();
-            assert!(
-                body["error"]["allowedActions"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("forceArchive"))
-            );
-            assert_eq!(body["error"]["worktreeId"], worktree.worktree_id);
-            assert!(client.mock_requests().await.is_empty());
-
-            let stale = router(state.clone())
-                .oneshot(
-                    axum::http::Request::post(format!("/api/tasks/{id}/archive/force"))
-                        .header("content-type", "application/json")
-                        .body(Body::from(
-                            json!({"expectedWorktreeId": "not-the-worktree"}).to_string(),
-                        ))
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert!(!stale.status().is_success());
-            assert!(Path::new(&worktree.worktree_path).exists());
-            assert!(client.mock_requests().await.is_empty());
-            let response = router(state.clone())
-                .oneshot(
-                    axum::http::Request::post(format!("/api/tasks/{id}/archive/force"))
-                        .header("content-type", "application/json")
-                        .body(Body::from(
-                            json!({"expectedWorktreeId": worktree.worktree_id}).to_string(),
-                        ))
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), axum::http::StatusCode::OK);
-            let body: JsonValue = serde_json::from_slice(
-                &axum::body::to_bytes(response.into_body(), 8192)
-                    .await
-                    .unwrap(),
-            )
-            .unwrap();
-            assert_eq!(body["threadId"], id);
-            assert_eq!(body["conversationAvailable"], false);
-            assert_eq!(body.as_object().unwrap().len(), 12);
-            for key in [
-                "threadStatus",
-                "backgroundWork",
-                "activeTurn",
-                "latestTurnStatus",
-                "id",
-                "preview",
-                "lastEventSummary",
-                "unseen",
-            ] {
-                assert!(
-                    !body.as_object().unwrap().contains_key(key),
-                    "force Archive leaked {key}"
-                );
-            }
-            assert!(!Path::new(&worktree.worktree_path).exists());
-            assert!(state.task_store.get(id).unwrap().is_none());
-            let archived = state.task_store.get_archived(id).unwrap().unwrap();
-            assert_eq!(archived.thread_id, id);
-            assert_eq!(
-                state
-                    .task_store
-                    .worktree_for_thread(id)
-                    .unwrap()
-                    .unwrap()
-                    .state,
-                ManagedWorktreeState::Archived
-            );
-            assert_eq!(
-                client
-                    .mock_requests()
-                    .await
-                    .iter()
-                    .map(|(method, _)| method.as_str())
-                    .collect::<Vec<_>>(),
-                ["thread/read", "thread/archive"]
-            );
-            if missing_repository {
-                assert!(root.path().join("moved/.git").is_dir());
-            } else {
-                assert!(source.join(".git").is_dir());
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn force_archive_refuses_a_running_task_and_an_unmanaged_directory() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let id = "force-archive-busy";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "thread/read",
-            json!({"thread": broken_thread(id, &source, "active")}),
-        )]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, id, &source).await;
-        let worktree = isolate_broken_fixture(&state, id, &source).await;
-        let result = task_force_archive(
-            State(state.clone()),
-            AxumPath(id.to_string()),
-            Json(TaskForceArchiveRequest {
-                expected_worktree_id: worktree.worktree_id,
-            }),
-        )
-        .await;
-        assert!(matches!(
-            result,
-            Err(ApiError::BadRequest {
-                code: "task_active",
-                ..
-            })
-        ));
-        assert!(Path::new(&worktree.worktree_path).exists());
-        assert!(state.task_store.get(id).unwrap().is_some());
-        manage_test_thread(&state, "direct", &source).await;
-        let result = task_force_archive(
-            State(state.clone()),
-            AxumPath("direct".into()),
-            Json(TaskForceArchiveRequest {
-                expected_worktree_id: "anything".into(),
-            }),
-        )
-        .await;
-        assert!(result.is_err());
-        assert!(source.join(".git").is_dir());
-        assert_eq!(client.mock_requests().await.len(), 1);
-    }
-
-    #[tokio::test]
-    async fn failed_provider_archive_still_archives_a_clean_managed_worktree() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let thread_id = "thread-failed-archive";
-        let thread = || {
-            json!({
-                "id": thread_id,
-                "preview": "Archive rollback",
-                "status": { "type": "idle" },
-                "cwd": source.display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 1.0,
-                "turns": []
-            })
-        };
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
-            MockCodexResponse::error("thread/archive", CodexThreadError::ProcessUnavailable),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, &source).await;
-        state
-            .lifecycle
-            .isolate_current_task(
-                source,
-                thread_id.to_string(),
-                "Archive rollback".to_string(),
-                None,
-                None,
-                false,
-            )
-            .await
-            .unwrap();
-        let worktree = state
-            .task_store
-            .worktree_for_thread(thread_id)
-            .unwrap()
-            .unwrap();
-
-        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("provider archive failure does not block Caffold archive")
-            .0;
-
-        assert_eq!(archived.thread_id, thread_id);
-        assert!(state.task_store.get(thread_id).unwrap().is_none());
-        assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
-        assert_eq!(
-            state
-                .task_store
-                .worktree_for_thread(thread_id)
-                .unwrap()
-                .unwrap()
-                .state,
-            task_store::ManagedWorktreeState::Archived
-        );
-        assert!(!Path::new(&worktree.worktree_path).exists());
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read", "thread/archive"]
-        );
-    }
-
-    #[tokio::test]
-    async fn failed_codex_restore_removes_the_recreated_worktree_and_keeps_the_task_archived() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let thread_id = "thread-failed-restore";
-        let thread = || {
-            json!({
-                "id": thread_id,
-                "preview": "Restore rollback",
-                "status": { "type": "idle" },
-                "cwd": source.display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 1.0,
-                "turns": []
-            })
-        };
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread() })),
-            MockCodexResponse::ok("thread/archive", json!({})),
-            MockCodexResponse::error("thread/unarchive", CodexThreadError::ProcessUnavailable),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, &source).await;
-        state
-            .lifecycle
-            .isolate_current_task(
-                source,
-                thread_id.to_string(),
-                "Restore rollback".to_string(),
-                None,
-                None,
-                false,
-            )
-            .await
-            .unwrap();
-        let worktree = state
-            .task_store
-            .worktree_for_thread(thread_id)
-            .unwrap()
-            .unwrap();
-        let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .unwrap();
-
-        assert!(matches!(
-            task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await,
-            Err(ApiError::Agent(_))
-        ));
-        assert!(state.task_store.get(thread_id).unwrap().is_none());
-        assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
-        assert_eq!(
-            state
-                .task_store
-                .worktree_for_thread(thread_id)
-                .unwrap()
-                .unwrap()
-                .state,
-            task_store::ManagedWorktreeState::Archived
-        );
-        assert!(!Path::new(&worktree.worktree_path).exists());
-    }
-
-    /// Where the stand-in agent keeps a conversation for a Task in `cwd`.
-    fn written_down(root: &Path, thread_id: &str, cwd: &Path) -> PathBuf {
-        let slug: String = cwd
-            .display()
-            .to_string()
-            .chars()
-            .map(
-                |character| match character.is_ascii_alphanumeric() || character == '-' {
-                    true => character,
-                    false => '-',
-                },
-            )
-            .collect();
-        root.join(".caffold-test/projects")
-            .join(slug)
-            .join(format!("{thread_id}.jsonl"))
-    }
-
-    /// A Claude Task, claimed the way one really is, with the conversation the
-    /// agent would have written for it.
-    async fn manage_claude_task(state: &TaskState, thread_id: &str, cwd: &Path) {
-        let written = written_down(cwd, thread_id, cwd);
-        fs::create_dir_all(written.parent().expect("a project directory")).unwrap();
-        fs::write(&written, "{}\n").unwrap();
-        fs::create_dir_all(written.with_extension("").join("subagents")).unwrap();
-        state
-            .task_store
-            .claim(
-                task_store::ManagedThread {
-                    run_by: task_store::RunBy::Claude {
-                        cwd: cwd.display().to_string(),
-                        config_dir: None,
-                    },
-                    display_name: "A Claude Task".to_string(),
-                    ..task_store::ManagedThread::new(
-                        thread_id,
-                        task_store::RunBy::Codex,
-                        Some(1_000),
-                        None,
-                        None,
-                    )
-                },
-                1,
-            )
-            .unwrap();
-    }
-
-    #[tokio::test]
-    async fn interrupted_archive_is_reported_in_detail_and_finishes_through_normal_archive() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let id = "interrupted-archive";
-        let (state, runner) = task_state_with_agents(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        manage_claude_task(&state, id, root.path()).await;
-        let worktree = isolate_broken_fixture(&state, id, &source).await;
-        let path = Path::new(&worktree.worktree_path);
-        let native = written_down(root.path(), id, path);
-        fs::create_dir_all(native.parent().unwrap()).unwrap();
-        fs::rename(written_down(root.path(), id, root.path()), &native).unwrap();
-        // The checkout removal committed before the Task's membership changed.
-        let ArchiveOutcome::Archived(removed) = state
-            .lifecycle
-            .archive_worktree(id.to_string())
-            .await
-            .unwrap()
-        else {
-            panic!("the fixture must remove its checkout");
-        };
-        assert!(!path.exists());
-        assert!(state.task_store.get(id).unwrap().is_some());
-
-        let app = router(state.clone());
-        let response = app
-            .clone()
-            .oneshot(
-                Request::get(format!("/api/tasks/{id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        let body: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 8192)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(body["error"]["code"], "managed_worktree_archive_incomplete");
-        assert_eq!(body["error"]["allowedActions"], json!(["archiveTask"]));
-        let mut live = TaskLiveSource::new(&state).task_detail(id).await.unwrap();
-        let initial = serde_json::to_value(live.next().await.unwrap().unwrap()).unwrap();
-        assert_eq!(initial["type"], "task-sync");
-        assert_eq!(initial["payload"]["reason"], "stream-bootstrap");
-        assert_eq!(initial["payload"]["error"], body["error"]);
-        let bootstrap = tokio::time::timeout(Duration::from_secs(2), live.next())
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        let bootstrap = serde_json::to_value(bootstrap).unwrap();
-        assert_eq!(bootstrap["payload"]["error"], body["error"]);
-        assert!(runner.spawned(id).await.is_none());
-        drop(live);
-
-        let retry = state
-            .lifecycle
-            .archive_worktree(id.to_string())
-            .await
-            .unwrap();
-        assert_eq!(retry, ArchiveOutcome::AlreadyArchived);
-        state.lifecycle.rollback_archived_worktree(id, &retry).await;
-        assert!(!path.exists());
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::post(format!("/api/tasks/{id}/archive"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 8192)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(body["threadId"], id);
-        assert_eq!(body["conversationAvailable"], true);
-        assert!(state.task_store.get(id).unwrap().is_none());
-        assert!(state.task_store.get_archived(id).unwrap().is_some());
-        let response = app
-            .oneshot(
-                Request::get(format!("/api/tasks/{id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let body: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 8192)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(body["error"]["code"], "task_archived");
-        assert_eq!(
-            state.task_store.worktree_for_thread(id).unwrap().unwrap(),
-            removed
-        );
-        assert!(!path.exists());
-        let anchor = removed.checkout_anchor.unwrap();
-        assert!(git_branch_exists(&source, &anchor.branch_name));
-        assert_eq!(fs::read_to_string(native).unwrap(), "{}\n");
-        assert!(runner.spawned(id).await.is_none());
-    }
-
-    #[tokio::test]
-    async fn interrupted_archive_cannot_finish_when_its_path_is_occupied() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_git_repository(&source);
-        let id = "interrupted-archive-occupied";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, id, &source).await;
-        let worktree = isolate_broken_fixture(&state, id, &source).await;
-        state
-            .lifecycle
-            .archive_worktree(id.to_string())
-            .await
-            .unwrap();
-        let app = router(state.clone());
-        let response = app
-            .clone()
-            .oneshot(
-                Request::get(format!("/api/tasks/{id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let body: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 8192)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(body["error"]["allowedActions"], json!(["archiveTask"]));
-
-        // The path can become occupied after the view has offered Archive.
-        let path = Path::new(&worktree.worktree_path);
-        fs::create_dir(path).unwrap();
-        let sentinel = path.join("keep.txt");
-        fs::write(&sentinel, "keep").unwrap();
-
-        let response = app
-            .clone()
-            .oneshot(
-                Request::get(format!("/api/tasks/{id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        let body: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 8192)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(body["error"]["code"], "managed_worktree_archive_incomplete");
-        assert_eq!(
-            body["error"]["message"],
-            "The archived worktree path is occupied."
-        );
-        assert_eq!(body["error"]["allowedActions"], json!([]));
-
-        let response = app
-            .oneshot(
-                Request::post(format!("/api/tasks/{id}/archive"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        let body: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(response.into_body(), 8192)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(body["error"]["code"], "managed_worktree_ownership_changed");
-        assert!(body["error"]["allowedActions"].is_null());
-        assert_eq!(fs::read_to_string(sentinel).unwrap(), "keep");
-        assert!(state.task_store.get(id).unwrap().is_some());
-        assert!(state.task_store.get_archived(id).unwrap().is_none());
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_claude_task_is_archived_and_restored_without_asking_codex_about_it() {
-        // Codex has never heard of a Claude conversation, so a mock with no
-        // answers in it is the assertion: any question put to Codex fails the
-        // test rather than being quietly answered.
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "claude-archive";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        manage_claude_task(&state, thread_id, root.path()).await;
-
-        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("a Claude Task can be archived")
-            .0;
-
-        assert_eq!(archived.thread_id, thread_id);
-        assert_eq!(archived.title, "A Claude Task");
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some(),
-            "the row is kept, which is what archiving a Claude Task is"
-        );
-
-        let listed = list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
-            .await
-            .expect("the archived list does not ask Codex either")
-            .0;
-        assert_eq!(listed.tasks.len(), 1);
-        assert_eq!(listed.tasks[0].thread_id, thread_id);
-
-        let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("a Claude Task can be restored")
-            .0;
-
-        assert_eq!(restored.task.thread_id, thread_id);
-        assert!(
-            task_store_get(&state, thread_id).await.unwrap().is_some(),
-            "and the row comes back to the active list"
-        );
-    }
-
-    #[tokio::test]
-    async fn deleting_a_claude_task_asks_no_server_to_forget_it() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "claude-delete";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        manage_claude_task(&state, thread_id, root.path()).await;
-        let _archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("archived first, as deleting requires");
-
-        let deleted = task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None)
-            .await
-            .expect("a Claude Task can be deleted")
-            .0;
-
-        assert_eq!(deleted.thread_id, thread_id);
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_none(),
-            "the row is gone"
-        );
-        let written = written_down(root.path(), thread_id, root.path());
-        assert!(!written.exists(), "and so is what the agent wrote");
-        assert!(
-            !written.with_extension("").exists(),
-            "and what was filed beside it"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_claude_task_whose_conversation_is_gone_cannot_be_restored() {
-        // Codex refuses to take back out a thread it no longer has. A Task
-        // restored onto a conversation that is gone could never be opened.
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "claude-vanished";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        manage_claude_task(&state, thread_id, root.path()).await;
-        let _archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("archived first");
-        fs::remove_file(written_down(root.path(), thread_id, root.path())).unwrap();
-
-        let refused = task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await;
-
-        assert!(matches!(refused, Err(ApiError::Agent(_))), "{refused:?}");
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some(),
-            "and the Task stays archived rather than coming back broken"
-        );
-    }
-
-    #[tokio::test]
-    async fn archive_and_restore_keep_caffold_membership_in_separate_lists() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-archive-round-trip";
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let responses = vec![
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread.clone() })),
-            MockCodexResponse::ok("thread/archive", json!({})),
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread.clone() })),
-            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread.clone() })),
-        ];
-        let client = CodexThreadClient::mock(responses);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        claim_cached_active(&state, "other-thread", "Other Task", 2, "section-root", "");
-
-        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("archive succeeds")
-            .0;
-        assert_eq!(archived.thread_id, thread_id);
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-
-        let archived_page =
-            list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
-                .await
-                .expect("archived list succeeds");
-        assert_eq!(archived_page.0.tasks[0].thread_id, thread_id);
-
-        let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("restore succeeds")
-            .0;
-        assert_eq!(restored.task.thread_id, thread_id);
-        assert_eq!(restored.active_top_placement.section.id, "section-root");
-        assert_eq!(
-            restored.active_top_placement.before_thread_id.as_deref(),
-            Some("other-thread")
-        );
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_none()
-        );
-
-        let active_page = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
-            .await
-            .expect("active list succeeds");
-        assert_eq!(
-            projected_active_tasks(&active_page.0)[0].thread_id,
-            thread_id
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            [
-                "thread/read",
-                "thread/archive",
-                "thread/read",
-                "thread/unarchive",
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn recovery_restore_unarchives_places_at_top_and_keeps_active_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-recovery-restore";
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let mut responses = recovery_location_responses(vec![thread.clone()]);
-        responses.push(MockCodexResponse::ok(
-            "thread/unarchive",
-            json!({ "thread": thread }),
-        ));
-        let client = CodexThreadClient::mock(responses);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        claim_cached_active(&state, "other-thread", "Other Task", 2, "section-root", "");
-
-        let restored = task_recovery_restore(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("recovery restore succeeds")
-            .0;
-
-        assert_eq!(restored.task.thread_id, thread_id);
-        assert_eq!(restored.active_top_placement.section.id, "section-root");
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/list", "thread/list", "thread/unarchive",]
-        );
-    }
-
-    #[tokio::test]
-    async fn recovery_restore_places_an_active_unsectioned_task_in_the_existing_section() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-recovery-active-existing-section";
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let client = CodexThreadClient::mock(active_recovery_location_responses(vec![thread]));
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        state
-            .task_store
-            .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
-                1,
-            )
-            .unwrap();
-        seed_section(&state, "section-root", "");
-
-        let restored = task_recovery_restore(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("active unsectioned recovery restore succeeds")
-            .0;
-
-        assert_eq!(restored.active_top_placement.section.id, "section-root");
-        let (sections, threads) = cached_projection_rows(&state);
-        assert_eq!(sections.len(), 1);
-        assert_eq!(threads.len(), 1);
-        assert_eq!(threads[0].section_id(), Some("section-root"));
-        assert_eq!(threads[0].position_in_section(), Some(0));
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/list"]
-        );
-    }
-
-    #[tokio::test]
-    async fn recovery_restore_creates_a_section_for_an_active_unsectioned_task() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-recovery-active-new-section";
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let client = CodexThreadClient::mock(active_recovery_location_responses(vec![thread]));
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        state
-            .task_store
-            .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
-                1,
-            )
-            .unwrap();
-
-        let restored = task_recovery_restore(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("active unsectioned recovery restore succeeds")
-            .0;
-
-        let (sections, threads) = cached_projection_rows(&state);
-        assert_eq!(sections.len(), 1);
-        assert_eq!(sections[0].logical_path, "");
-        assert_eq!(
-            sections[0].section_id,
-            restored.active_top_placement.section.id
-        );
-        assert_eq!(threads.len(), 1);
-        assert_eq!(
-            threads[0].section_id(),
-            Some(restored.active_top_placement.section.id.as_str())
-        );
-        assert_eq!(threads[0].position_in_section(), Some(0));
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/list"]
-        );
-    }
-
-    #[tokio::test]
     async fn explicit_recovery_recheck_classifies_codex_archived_without_mutating_the_projection() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-recheck-archived";
@@ -3165,6 +3397,131 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn recovery_restore_unarchives_places_at_top_and_keeps_active_membership() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-recovery-restore";
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let mut responses = recovery_location_responses(vec![thread.clone()]);
+        responses.push(MockCodexResponse::ok(
+            "thread/unarchive",
+            json!({ "thread": thread }),
+        ));
+        let client = CodexThreadClient::mock(responses);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        claim_cached_active(&state, "other-thread", "Other Task", 2, "section-root", "");
+
+        let restored = task_recovery_restore(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("recovery restore succeeds")
+            .0;
+
+        assert_eq!(restored.task.thread_id, thread_id);
+        assert_eq!(restored.active_top_placement.section.id, "section-root");
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
+        assert!(
+            task_store_get_archived(&state, thread_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/list", "thread/list", "thread/unarchive",]
+        );
+    }
+
+    #[tokio::test]
+    async fn recovery_restore_places_an_active_unsectioned_task_in_the_existing_section() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-recovery-active-existing-section";
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let client = CodexThreadClient::mock(active_recovery_location_responses(vec![thread]));
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                1,
+            )
+            .unwrap();
+        seed_section(&state, "section-root", "");
+
+        let restored = task_recovery_restore(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("active unsectioned recovery restore succeeds")
+            .0;
+
+        assert_eq!(restored.active_top_placement.section.id, "section-root");
+        let (sections, threads) = cached_projection_rows(&state);
+        assert_eq!(sections.len(), 1);
+        assert_eq!(threads.len(), 1);
+        assert_eq!(threads[0].section_id(), Some("section-root"));
+        assert_eq!(threads[0].position_in_section(), Some(0));
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/list"]
+        );
+    }
+
+    #[tokio::test]
+    async fn recovery_restore_creates_a_section_for_an_active_unsectioned_task() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-recovery-active-new-section";
+        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
+        let client = CodexThreadClient::mock(active_recovery_location_responses(vec![thread]));
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                1,
+            )
+            .unwrap();
+
+        let restored = task_recovery_restore(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("active unsectioned recovery restore succeeds")
+            .0;
+
+        let (sections, threads) = cached_projection_rows(&state);
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].logical_path, "");
+        assert_eq!(
+            sections[0].section_id,
+            restored.active_top_placement.section.id
+        );
+        assert_eq!(threads.len(), 1);
+        assert_eq!(
+            threads[0].section_id(),
+            Some(restored.active_top_placement.section.id.as_str())
+        );
+        assert_eq!(threads[0].position_in_section(), Some(0));
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/list"]
+        );
+    }
+
+    #[tokio::test]
     async fn recovery_restore_rearchives_codex_when_local_placement_fails() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-recovery-restore-rollback";
@@ -3266,39 +3623,6 @@ mod tests {
                 .await
                 .iter()
                 .all(|(method, _)| method != "thread/archive")
-        );
-    }
-
-    #[tokio::test]
-    async fn recovery_remove_requires_codex_absence_and_deletes_active_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-recovery-remove";
-        let client = CodexThreadClient::mock(recovery_location_responses(Vec::new()));
-        let (state, terminals) =
-            task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        terminals.open_for_test(thread_id, root.path()).await;
-
-        let removed = task_recovery_remove(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("missing recovery removal succeeds")
-            .0;
-
-        assert!(!terminals.is_open(thread_id));
-        assert_eq!(removed.thread_id, thread_id);
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            client
-                .mock_requests()
-                .await
-                .iter()
-                .all(|(method, _)| method != "thread/delete")
         );
     }
 
@@ -3406,475 +3730,151 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn active_tasks_cannot_be_archived() {
+    async fn recovery_remove_requires_codex_absence_and_deletes_active_membership() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-active-archive";
-        let mut thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        thread["status"] = json!({ "type": "active", "activeFlags": [] });
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "thread/read",
-            json!({ "thread": thread }),
-        )]);
+        let thread_id = "thread-recovery-remove";
+        let client = CodexThreadClient::mock(recovery_location_responses(Vec::new()));
         let (state, terminals) =
             task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, root.path()).await;
         terminals.open_for_test(thread_id, root.path()).await;
 
-        let result = task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await;
-        let terminal_kept = terminals.is_open(thread_id);
-        terminals.close(thread_id);
+        let removed = task_recovery_remove(State(state.clone()), AxumPath(thread_id.to_string()))
+            .await
+            .expect("missing recovery removal succeeds")
+            .0;
 
-        assert!(matches!(
-            result,
-            Err(ApiError::BadRequest {
-                code: "task_active",
-                ..
-            })
-        ));
-        assert!(terminal_kept, "a refused Archive leaves the terminal open");
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
+        assert!(!terminals.is_open(thread_id));
+        assert_eq!(removed.thread_id, thread_id);
+        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
         assert!(
             task_store_get_archived(&state, thread_id)
                 .await
                 .unwrap()
                 .is_none()
         );
-        assert_eq!(
+        assert!(
             client
                 .mock_requests()
                 .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read"]
+                .iter()
+                .all(|(method, _)| method != "thread/delete")
         );
     }
 
     #[tokio::test]
-    async fn provider_archive_failure_still_moves_caffold_membership() {
+    async fn a_task_terminal_closes_only_when_isolation_moves_the_task() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-archive-failure";
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/read", json!({ "thread": thread })),
-            MockCodexResponse::error("thread/archive", CodexThreadError::ProcessUnavailable),
-        ]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        let cached_title = task_store_get(&state, thread_id)
-            .await
-            .unwrap()
-            .unwrap()
-            .display_name;
-
-        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("provider archive failure does not block Caffold archive")
-            .0;
-
-        assert_eq!(archived.thread_id, thread_id);
-        assert_eq!(archived.title, cached_title);
-        assert!(archived.conversation_available);
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-    }
-
-    #[tokio::test]
-    async fn antigravity_closure_failure_keeps_active_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        let client = CodexThreadClient::mock(vec![]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        state
-            .task_store
-            .claim(
-                ManagedThread::new(
-                    &id,
-                    RunBy::Antigravity {
-                        cwd: root.path().display().to_string(),
-                    },
-                    Some(1_000),
-                    None,
-                    None,
-                ),
-                1,
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let plain = root.path().join("plain");
+        fs::create_dir(&plain).unwrap();
+        let (state, terminals) = task_state_with_terminals(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        let isolate = |thread_id: &str, source: &Path| {
+            state.lifecycle.isolate_current_task(
+                source.to_path_buf(),
+                thread_id.to_string(),
+                "Isolated task".to_string(),
+                None,
+                None,
+                false,
             )
-            .unwrap();
+        };
 
-        let error = task_archive(State(state.clone()), AxumPath(id.clone()))
-            .await
-            .unwrap_err();
+        // Outside a repository isolation fails, and the Task stays where it was.
+        manage_test_thread(&state, "thread-plain", &plain).await;
+        terminals.open_for_test("thread-plain", &plain).await;
+        assert!(isolate("thread-plain", &plain).await.is_err());
+        assert!(terminals.is_open("thread-plain"));
+        terminals.close("thread-plain");
 
-        assert!(matches!(error, ApiError::Agent(_)), "{error}");
-        assert!(state.task_store.get(&id).unwrap().is_some());
-        assert!(state.task_store.get_archived(&id).unwrap().is_none());
-    }
+        manage_test_thread(&state, "thread-repository", &source).await;
+        terminals.open_for_test("thread-repository", &source).await;
+        let moved = isolate("thread-repository", &source).await.unwrap();
+        assert!(matches!(moved, IsolateOutcome::Isolated { .. }));
+        assert!(!terminals.is_open("thread-repository"));
 
-    #[tokio::test]
-    async fn provider_rollback_runs_only_after_provider_archive_succeeds() {
-        let thread_id = "thread-provider-archive-rollback";
-        let failed_client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/archive",
-            CodexThreadError::ProcessUnavailable,
-        )]);
-        let failed_driver = failed_client.driver();
-
-        let provider_archived = archive_provider(Some(&failed_driver), thread_id)
-            .await
-            .unwrap();
-        rollback_provider_archive(Some(&failed_driver), thread_id, provider_archived).await;
-
-        assert!(!provider_archived);
-        assert_eq!(
-            failed_client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/archive"],
-            "a failed provider archive has nothing to unarchive"
-        );
-
-        let root = tempfile::tempdir().unwrap();
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let successful_client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/archive", json!({})),
-            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread })),
-        ]);
-        let successful_driver = successful_client.driver();
-
-        let provider_archived = archive_provider(Some(&successful_driver), thread_id)
-            .await
-            .unwrap();
-        rollback_provider_archive(Some(&successful_driver), thread_id, provider_archived).await;
-
-        assert!(provider_archived);
-        assert_eq!(
-            successful_client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/archive", "thread/unarchive"]
-        );
-    }
-
-    #[tokio::test]
-    async fn provider_read_and_archive_failures_return_the_cached_archived_task() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-provider-unavailable-archive";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::error(
-                "thread/read",
-                CodexThreadError::ThreadUnavailable(format!(
-                    "no rollout found for thread id {thread_id}"
-                )),
-            ),
-            MockCodexResponse::error("thread/archive", CodexThreadError::ProcessUnavailable),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        state
-            .task_store
-            .update_display_name(thread_id, "Cached task name")
-            .unwrap();
-
-        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("provider failures do not block Caffold archive")
-            .0;
-
-        assert_eq!(archived.thread_id, thread_id);
-        assert_eq!(archived.title, "Cached task name");
-        assert!(!archived.conversation_available);
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/read", "thread/archive"]
-        );
-    }
-
-    #[tokio::test]
-    async fn unavailable_provider_acquisition_still_moves_caffold_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-provider-held-archive";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        state.task_runtime.hold_codex_readiness_for_tests().await;
-
-        let archived = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
-            .await
-            .expect("provider acquisition failure does not block Caffold archive")
-            .0;
-
-        assert_eq!(archived.thread_id, thread_id);
-        assert!(!archived.conversation_available);
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn restore_failure_keeps_the_task_in_the_archived_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-restore-failure";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/unarchive",
-            CodexThreadError::ProcessUnavailable,
-        )]);
-        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        task_store_archive(&state, thread_id)
-            .await
-            .unwrap()
-            .unwrap();
-
-        let result = task_restore(State(state.clone()), AxumPath(thread_id.to_string())).await;
-
-        assert!(matches!(result, Err(ApiError::Agent(_))));
-        assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
-        assert!(
-            task_store_get_archived(&state, thread_id)
-                .await
-                .unwrap()
-                .is_some()
-        );
-    }
-
-    #[tokio::test]
-    async fn permanent_delete_rejects_tasks_outside_the_archived_membership() {
-        let root = tempfile::tempdir().unwrap();
-        let active_id = "thread-active-delete";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, active_id, root.path()).await;
-
-        assert!(matches!(
-            task_delete(State(state.clone()), AxumPath(active_id.to_string()), None).await,
-            Err(ApiError::BadRequest {
-                code: "task_not_archived",
-                ..
-            })
-        ));
-        assert!(matches!(
-            task_delete(
-                State(state.clone()),
-                AxumPath("thread-unknown-delete".to_string()),
-                None
-            )
-            .await,
-            Err(ApiError::NotFound {
-                code: "task_not_found",
-                ..
-            })
-        ));
-        assert!(state.task_store.get(active_id).unwrap().is_some());
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn restore_says_where_a_task_outside_the_archived_membership_is() {
-        let root = tempfile::tempdir().unwrap();
-        let active_id = "thread-active-restore";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, active_id, root.path()).await;
-
-        assert!(matches!(
-            task_restore(State(state.clone()), AxumPath(active_id.to_string())).await,
-            Err(ApiError::BadRequest {
-                code: "task_not_archived",
-                ..
-            })
-        ));
-        assert!(matches!(
-            task_restore(
-                State(state.clone()),
-                AxumPath("thread-unknown-restore".to_string())
-            )
-            .await,
-            Err(ApiError::NotFound {
-                code: "task_not_found",
-                ..
-            })
-        ));
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn archiving_a_task_that_is_already_archived_says_so() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-archived-twice";
-        let client = CodexThreadClient::mock(Vec::new());
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        task_store_archive(&state, thread_id)
-            .await
-            .unwrap()
-            .unwrap();
-
-        assert!(matches!(
-            task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await,
-            Err(ApiError::Conflict {
-                code: "task_archived",
-                ..
-            })
-        ));
-        assert!(client.mock_requests().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn archived_delete_can_be_retried_after_codex_times_out_and_removes_the_rollout() {
-        let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-unavailable-delete";
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::error(
-                "thread/delete",
-                CodexThreadError::RequestTimeout {
-                    method: "thread/delete",
-                    request_id: 1,
-                    timeout_ms: 30_000,
-                },
-            ),
-            MockCodexResponse::error(
-                "thread/read",
-                CodexThreadError::ThreadUnavailable(
-                    "no rollout found for thread id thread-unavailable-delete".to_string(),
-                ),
-            ),
-            MockCodexResponse::error(
-                "thread/delete",
-                CodexThreadError::MissingRollout(thread_id.to_string()),
-            ),
-        ]);
-        let state =
-            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        task_store_archive(&state, thread_id)
-            .await
-            .unwrap()
-            .unwrap();
-        state
-            .task_sessions
-            .restore_managed_composer_settings(thread_id, "default", None)
+        // Asking again leaves the Task in the worktree it already has.
+        let IsolateOutcome::Isolated { worktree, .. } = moved else {
+            unreachable!();
+        };
+        let worktree_path = PathBuf::from(&worktree.worktree_path);
+        terminals
+            .open_for_test("thread-repository", &worktree_path)
             .await;
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 1);
-
-        assert!(matches!(
-            task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None).await,
-            Err(ApiError::Timeout { .. })
-        ));
-
-        let archived =
-            list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
-                .await
-                .expect("unavailable conversation remains listable");
-        assert_eq!(archived.0.tasks.len(), 1);
-        assert_eq!(archived.0.tasks[0].thread_id, thread_id);
-        assert!(!archived.0.tasks[0].conversation_available);
-
-        state.task_events.publish_local(TaskEventRecord {
-            id: "cached-event".to_string(),
-            thread_id: thread_id.to_string(),
-            event_type: "agent_message".to_string(),
-            summary: "cached".to_string(),
-            payload: None,
-            position: TaskEventPosition::at(1),
-            observed_ms: Some(1),
-            activity_status: None,
-            generated_image: None,
-        });
-        assert_eq!(state.task_events.for_thread(thread_id).len(), 1);
-
-        let response = router(state.clone())
-            .oneshot(
-                axum::http::Request::builder()
-                    .method("DELETE")
-                    .uri(format!("/api/tasks/{thread_id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("delete response");
-
-        assert_eq!(response.status(), axum::http::StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), 4096)
-            .await
-            .expect("delete body");
-        let body: JsonValue = serde_json::from_slice(&body).expect("delete response json");
-        assert_eq!(body["threadId"], thread_id);
-        assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
-        assert!(state.task_events.for_thread(thread_id).is_empty());
-        assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/delete", "thread/read", "thread/delete"]
-        );
+        let again = isolate("thread-repository", &worktree_path).await.unwrap();
+        let terminal_kept = terminals.is_open("thread-repository");
+        terminals.close("thread-repository");
+        assert!(matches!(again, IsolateOutcome::AlreadyReady { .. }));
+        assert!(terminal_kept);
     }
 
     #[tokio::test]
-    async fn failed_codex_delete_keeps_the_archived_membership_for_retry() {
+    async fn isolating_a_task_marks_its_list_row_at_the_next_publication() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-delete-failure";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/delete",
-            CodexThreadError::ProcessUnavailable,
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let thread_id = "thread-isolated-list-row";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/list",
+            task_thread_list(thread_id, &source),
         )]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        manage_test_thread(&state, thread_id, root.path()).await;
-        task_store_archive(&state, thread_id)
+        manage_test_thread(&state, thread_id, &source).await;
+        state.task_runtime.spawn_test_bridge(client.clone(), 1);
+        let mut list = TaskLiveSource::new(&state).task_list().await.unwrap();
+        let snapshot = tokio::time::timeout(Duration::from_secs(1), list.next())
             .await
-            .unwrap()
-            .unwrap();
+            .expect("the Task list sends its snapshot")
+            .expect("the Task list remains open");
+        let snapshot = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(snapshot["payload"]["tasks"][0]["threadId"], thread_id);
+        assert_eq!(snapshot["payload"]["tasks"][0]["worktree"], false);
 
-        assert!(matches!(
-            task_delete(State(state.clone()), AxumPath(thread_id.to_string()), None).await,
-            Err(ApiError::Agent(_))
+        state
+            .lifecycle
+            .isolate_current_task(
+                source.clone(),
+                thread_id.to_string(),
+                "Isolated list row".to_string(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        // Isolation publishes nothing itself. The turn that asked for it goes
+        // on, and its next event publishes the Task again.
+        let thread: CodexThread =
+            serde_json::from_value(task_thread_list(thread_id, &source)["data"][0].clone())
+                .unwrap();
+        let mut detail = loading_detail(thread_id, 2, None);
+        detail.task = Some(task_record_from_conversation(
+            &Conversation::from(&thread),
+            &[],
+            None,
         ));
-        assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/delete"]
-        );
+        state
+            .task_sync
+            .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
+                thread_id: thread_id.to_string(),
+                revision: 2,
+                detail,
+                reason: "app-server-notification",
+                error: None,
+            })));
+
+        let sync = tokio::time::timeout(Duration::from_secs(1), list.next())
+            .await
+            .expect("the Task list carries the publication")
+            .expect("the Task list remains open");
+        let sync = serde_json::to_value(sync).unwrap();
+        assert_eq!(sync["type"], "task-sync");
+        assert_eq!(sync["payload"]["task"]["worktree"], true);
     }
 }

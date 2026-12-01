@@ -54,6 +54,13 @@ pub(super) struct UpdateRoutes {
 }
 
 impl UpdateRoutes {
+    pub(super) fn router(&self) -> Router {
+        Router::new()
+            .route("/api/caffold/update", get(update_status))
+            .route("/api/caffold/update/check", post(check_for_update))
+            .with_state(self.service.clone())
+    }
+
     pub(super) fn new(fs: Arc<RootedFs>, config: UpdateConfig) -> Self {
         Self::with_sources(fs, config, Arc::new(SystemSources))
     }
@@ -77,13 +84,6 @@ impl UpdateRoutes {
                 release: Arc::new(Mutex::new(None)),
             },
         }
-    }
-
-    pub(super) fn router(&self) -> Router {
-        Router::new()
-            .route("/api/caffold/update", get(update_status))
-            .route("/api/caffold/update/check", post(check_for_update))
-            .with_state(self.service.clone())
     }
 
     /// Asks GitHub once when the server starts.
@@ -649,49 +649,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_check_asks_github_at_once_for_a_release_the_last_answer_missed() {
-        let current = env!("CARGO_PKG_VERSION");
-        let server = server(FakeSources::new(Ok(current)), Some(INSTALLATION));
-        assert_eq!(status(&server).await["updateAvailable"], false);
-
-        let newer = newer();
-        *server.sources.release.write().unwrap() = Ok(published(&newer));
-        assert_eq!(status(&server).await["updateAvailable"], false);
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
-
-        let checked = check(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
-        assert_eq!(checked["version"], current);
-        assert_eq!(checked["latestRelease"]["version"], newer);
-        assert_eq!(checked["updateAvailable"], true);
-        assert_eq!(checked["updateTask"]["cwd"], "data/caffold-updates");
-
-        // The check is the server's newest answer now.
-        assert_eq!(status(&server).await, checked);
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
-    }
-
-    #[tokio::test]
-    async fn a_check_takes_an_answer_that_ended_after_it_arrived() {
-        let server = server(FakeSources::new(Ok(&newer())), Some(INSTALLATION));
-        check(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
-
-        // As if a check this request waited for ended after it arrived.
-        server
-            .routes
-            .service
-            .release
-            .lock()
-            .await
-            .as_mut()
-            .unwrap()
-            .checked_at = Instant::now() + Duration::from_secs(1);
-        check(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
     async fn reports_the_latest_finished_and_the_running_attempt() {
         let server = server(
             FakeSources::new(Ok(env!("CARGO_PKG_VERSION"))),
@@ -739,6 +696,49 @@ mod tests {
 
         assert!(status.get("runningAttempt").is_none());
         assert!(status.get("lastAttempt").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_check_asks_github_at_once_for_a_release_the_last_answer_missed() {
+        let current = env!("CARGO_PKG_VERSION");
+        let server = server(FakeSources::new(Ok(current)), Some(INSTALLATION));
+        assert_eq!(status(&server).await["updateAvailable"], false);
+
+        let newer = newer();
+        *server.sources.release.write().unwrap() = Ok(published(&newer));
+        assert_eq!(status(&server).await["updateAvailable"], false);
+        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
+
+        let checked = check(&server).await;
+        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
+        assert_eq!(checked["version"], current);
+        assert_eq!(checked["latestRelease"]["version"], newer);
+        assert_eq!(checked["updateAvailable"], true);
+        assert_eq!(checked["updateTask"]["cwd"], "data/caffold-updates");
+
+        // The check is the server's newest answer now.
+        assert_eq!(status(&server).await, checked);
+        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_check_takes_an_answer_that_ended_after_it_arrived() {
+        let server = server(FakeSources::new(Ok(&newer())), Some(INSTALLATION));
+        check(&server).await;
+        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
+
+        // As if a check this request waited for ended after it arrived.
+        server
+            .routes
+            .service
+            .release
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .checked_at = Instant::now() + Duration::from_secs(1);
+        check(&server).await;
+        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
     }
 
     #[test]

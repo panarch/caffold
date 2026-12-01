@@ -31,6 +31,105 @@ use crate::{
     server_settings::ServerSettingsStore, watch::WatchHub,
 };
 
+#[allow(clippy::too_many_arguments)]
+fn router_with_states(
+    shell_router: Router,
+    workspace_router: Router,
+    tasks_router: Router,
+    voice_router: Router,
+    fonts_router: Router,
+    decision_model_router: Router,
+    tailscale_router: Router,
+    update_router: Router,
+    codex_mcp_router: Router,
+    grok_mcp_router: Router,
+    language_servers_router: Router,
+) -> Router {
+    shell_router
+        .merge(workspace_router)
+        .merge(tasks_router)
+        .merge(voice_router)
+        .merge(fonts_router)
+        .merge(decision_model_router)
+        .merge(tailscale_router)
+        .merge(update_router)
+        .merge(codex_mcp_router)
+        .merge(grok_mcp_router)
+        .merge(language_servers_router)
+}
+
+pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
+    let (shutdown, _) = broadcast::channel(16);
+    let fs = Arc::new(fs);
+    let shell_router = shell::router(
+        fs.clone(),
+        Arc::new(ServerSettingsStore::memory()),
+        String::new(),
+        None,
+    );
+    let workspace_router = workspace::router(fs.clone());
+    let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
+    let language_servers = LanguageServers::open(
+        &fs.root().join(".caffold-test"),
+        fs.clone(),
+        watch_hub.clone(),
+    );
+    let voice_router = voice::router(&fs.root().join(".caffold-test"));
+    let fonts_router = fonts::router(&fs.root().join(".caffold-test"));
+    let (decision_model_router, permission_reviewer) =
+        decision_model::open(&fs.root().join(".caffold-test"));
+    let tailscale_router = tailscale::router(5_178);
+    let update_router = update::UpdateRoutes::new(
+        fs.clone(),
+        update::UpdateConfig {
+            data_dir: fs.root().join(".caffold-test"),
+            #[cfg(target_os = "macos")]
+            app_bundle: None,
+            #[cfg(target_os = "linux")]
+            install_root: None,
+            port: 5_178,
+        },
+    )
+    .router();
+    let terminals = terminal::Terminals::new();
+    let origin = mcp_origin(SocketAddr::from((Ipv4Addr::LOCALHOST, 5_178)));
+    let mcp_signer = McpSessionSigner::memory();
+    let codex_mcp = tasks::CodexMcpHost::new(&origin, mcp_signer.clone());
+    let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
+    let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
+    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer);
+    let worktree_root = fs.root().join(".caffold-test/worktrees");
+    let tasks = tasks::TasksApp::memory(
+        fs,
+        String::new(),
+        shutdown,
+        worktree_root,
+        codex_mcp.clone(),
+        grok_mcp.clone(),
+        antigravity_mcp.clone(),
+        copilot_mcp.clone(),
+        watch_hub,
+        permission_reviewer,
+        terminals.for_tasks(),
+    )?;
+    Ok(router_with_states(
+        shell_router,
+        workspace_router,
+        tasks.router(),
+        voice_router,
+        fonts_router,
+        decision_model_router,
+        tailscale_router,
+        update_router,
+        codex_mcp.router(),
+        grok_mcp
+            .router()
+            .merge(antigravity_mcp.router())
+            .merge(copilot_mcp.router()),
+        language_servers::router(language_servers),
+    ))
+}
+
 #[derive(Debug, Clone)]
 pub struct ServeConfig {
     pub host: IpAddr,
@@ -171,105 +270,6 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     result?;
 
     Ok(())
-}
-
-pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
-    let (shutdown, _) = broadcast::channel(16);
-    let fs = Arc::new(fs);
-    let shell_router = shell::router(
-        fs.clone(),
-        Arc::new(ServerSettingsStore::memory()),
-        String::new(),
-        None,
-    );
-    let workspace_router = workspace::router(fs.clone());
-    let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
-    let language_servers = LanguageServers::open(
-        &fs.root().join(".caffold-test"),
-        fs.clone(),
-        watch_hub.clone(),
-    );
-    let voice_router = voice::router(&fs.root().join(".caffold-test"));
-    let fonts_router = fonts::router(&fs.root().join(".caffold-test"));
-    let (decision_model_router, permission_reviewer) =
-        decision_model::open(&fs.root().join(".caffold-test"));
-    let tailscale_router = tailscale::router(5_178);
-    let update_router = update::UpdateRoutes::new(
-        fs.clone(),
-        update::UpdateConfig {
-            data_dir: fs.root().join(".caffold-test"),
-            #[cfg(target_os = "macos")]
-            app_bundle: None,
-            #[cfg(target_os = "linux")]
-            install_root: None,
-            port: 5_178,
-        },
-    )
-    .router();
-    let terminals = terminal::Terminals::new();
-    let origin = mcp_origin(SocketAddr::from((Ipv4Addr::LOCALHOST, 5_178)));
-    let mcp_signer = McpSessionSigner::memory();
-    let codex_mcp = tasks::CodexMcpHost::new(&origin, mcp_signer.clone());
-    let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
-    let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
-    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer);
-    let worktree_root = fs.root().join(".caffold-test/worktrees");
-    let tasks = tasks::TasksApp::memory(
-        fs,
-        String::new(),
-        shutdown,
-        worktree_root,
-        codex_mcp.clone(),
-        grok_mcp.clone(),
-        antigravity_mcp.clone(),
-        copilot_mcp.clone(),
-        watch_hub,
-        permission_reviewer,
-        terminals.for_tasks(),
-    )?;
-    Ok(router_with_states(
-        shell_router,
-        workspace_router,
-        tasks.router(),
-        voice_router,
-        fonts_router,
-        decision_model_router,
-        tailscale_router,
-        update_router,
-        codex_mcp.router(),
-        grok_mcp
-            .router()
-            .merge(antigravity_mcp.router())
-            .merge(copilot_mcp.router()),
-        language_servers::router(language_servers),
-    ))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn router_with_states(
-    shell_router: Router,
-    workspace_router: Router,
-    tasks_router: Router,
-    voice_router: Router,
-    fonts_router: Router,
-    decision_model_router: Router,
-    tailscale_router: Router,
-    update_router: Router,
-    codex_mcp_router: Router,
-    grok_mcp_router: Router,
-    language_servers_router: Router,
-) -> Router {
-    shell_router
-        .merge(workspace_router)
-        .merge(tasks_router)
-        .merge(voice_router)
-        .merge(fonts_router)
-        .merge(decision_model_router)
-        .merge(tailscale_router)
-        .merge(update_router)
-        .merge(codex_mcp_router)
-        .merge(grok_mcp_router)
-        .merge(language_servers_router)
 }
 
 /// The address agents on this machine reach the Caffold server at.

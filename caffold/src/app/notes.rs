@@ -797,6 +797,208 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_browser_reads_the_tree_and_one_note_with_the_tasks_that_wrote_it() {
+        let store = TaskStore::memory().unwrap();
+        let mut writer = ManagedThread::new("task-writer", RunBy::Codex, None, None, None);
+        writer.display_name = "Write storage notes".to_string();
+        store.claim(writer, 100).unwrap();
+        let directory = directory_id(&apply(
+            &store,
+            "task-writer",
+            create_directory_call("Decisions", None),
+            1_000,
+        ));
+        let note_id = apply(
+            &store,
+            "task-writer",
+            NotesToolCall::CreateNote {
+                name: "Storage".to_string(),
+                content: "# Storage\n".to_string().into(),
+                directory_id: Some(directory.clone()),
+            },
+            2_000,
+        )["noteId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        apply(
+            &store,
+            "task-deleted",
+            NotesToolCall::RenameNote {
+                note_id: note_id.clone(),
+                name: "Storage decision".to_string(),
+            },
+            3_000,
+        );
+        let app = router(store.clone());
+
+        let top = get_json(&app, "/api/notes").await;
+        assert_eq!(
+            top,
+            json!({
+                "directories": [{
+                    "id": directory,
+                    "name": "Decisions",
+                    "updatedAtMs": 1_000,
+                    "directoryCount": 0,
+                    "noteCount": 1,
+                }],
+                "notes": [],
+            })
+        );
+        let inside = get_json(&app, &format!("/api/notes?directoryId={directory}")).await;
+        assert_eq!(
+            inside,
+            json!({
+                "directories": [],
+                "notes": [{
+                    "id": note_id,
+                    "name": "Storage decision",
+                    "updatedAtMs": 3_000,
+                }],
+            })
+        );
+
+        let note = get_json(&app, &format!("/api/notes/{note_id}")).await;
+        assert_eq!(
+            note,
+            json!({
+                "id": note_id,
+                "name": "Storage decision",
+                "content": "# Storage\n",
+                "location": [{ "id": directory, "name": "Decisions" }],
+                "createdAtMs": 2_000,
+                "updatedAtMs": 3_000,
+                "createdBy": {
+                    "threadId": "task-writer",
+                    "state": "active",
+                    "displayName": "Write storage notes",
+                },
+                "updatedBy": { "threadId": "task-deleted", "state": "deleted" },
+            })
+        );
+
+        store.archive("task-writer", 4_000).unwrap();
+        let after_archive = get_json(&app, &format!("/api/notes/{note_id}")).await;
+        assert_eq!(
+            after_archive["createdBy"],
+            json!({
+                "threadId": "task-writer",
+                "state": "archived",
+                "displayName": "Write storage notes",
+            })
+        );
+
+        for (uri, code) in [
+            ("/api/notes/gone", "note_not_found"),
+            ("/api/notes/gone/download", "note_not_found"),
+            ("/api/notes?directoryId=gone", "note_directory_not_found"),
+        ] {
+            let missing = app
+                .clone()
+                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(missing.status(), StatusCode::NOT_FOUND, "{uri}");
+            let body: Value =
+                serde_json::from_slice(&to_bytes(missing.into_body(), usize::MAX).await.unwrap())
+                    .unwrap();
+            assert_eq!(body["error"]["code"], code, "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_note_downloads_as_its_markdown_in_a_file_named_after_it() {
+        let store = TaskStore::memory().unwrap();
+        let content = "# 설계\n\nKeep **one** copy.\n";
+        let note_id = apply(
+            &store,
+            "task-writer",
+            NotesToolCall::CreateNote {
+                name: "설계/결정".to_string(),
+                content: content.to_string().into(),
+                directory_id: None,
+            },
+            1_000,
+        )["noteId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let response = router(store)
+            .oneshot(
+                Request::get(format!("/api/notes/{note_id}/download"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(
+            headers[header::CONTENT_TYPE],
+            "text/markdown; charset=utf-8"
+        );
+        assert_eq!(headers[header::CONTENT_LENGTH], content.len().to_string());
+        assert_eq!(
+            headers[header::CONTENT_DISPOSITION],
+            "attachment; filename=\"_____.md\"; \
+             filename*=UTF-8''%EC%84%A4%EA%B3%84_%EA%B2%B0%EC%A0%95.md"
+        );
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(body, content.as_bytes());
+    }
+
+    #[test]
+    fn a_download_file_name_is_the_note_name_with_md_added_and_slashes_replaced() {
+        assert_eq!(
+            download_file_name("Storage decision"),
+            "Storage decision.md"
+        );
+        assert_eq!(
+            download_file_name("Copy/Wrap/Preview"),
+            "Copy_Wrap_Preview.md"
+        );
+        assert_eq!(download_file_name("PLAN.md"), "PLAN.md.md");
+    }
+
+    #[test]
+    fn a_location_names_the_directories_from_the_top_and_ends_on_a_broken_chain() {
+        let directory = |id: &str, parent: Option<&str>| NoteDirectory {
+            directory_id: id.to_string(),
+            parent_directory_id: parent.map(str::to_string),
+            name: format!("Directory {id}"),
+            created_at_ms: 1_000,
+            updated_at_ms: 1_000,
+        };
+        let ids = |location: Vec<LocationResponse>| {
+            location
+                .into_iter()
+                .map(|entry| entry.id)
+                .collect::<Vec<_>>()
+        };
+        let tree = [
+            directory("top", None),
+            directory("middle", Some("top")),
+            directory("deep", Some("middle")),
+        ];
+        assert_eq!(
+            ids(note_location(&tree, Some("deep"))),
+            ["top", "middle", "deep"]
+        );
+        assert_eq!(ids(note_location(&tree, None)), Vec::<String>::new());
+        assert_eq!(
+            ids(note_location(&tree, Some("gone"))),
+            Vec::<String>::new()
+        );
+
+        let looped = [directory("a", Some("b")), directory("b", Some("a"))];
+        assert_eq!(ids(note_location(&looped, Some("a"))).len(), 2);
+    }
+
+    #[tokio::test]
     async fn file_input_round_trips_through_the_store_and_failures_preserve_persisted_notes() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("root");
@@ -1435,208 +1637,6 @@ mod tests {
         assert_eq!(parent_of(&top), None);
         assert_eq!(parent_of(&child), Some(other.clone()));
         assert_eq!(parent_of(&grandchild), Some(child.clone()));
-    }
-
-    #[tokio::test]
-    async fn the_browser_reads_the_tree_and_one_note_with_the_tasks_that_wrote_it() {
-        let store = TaskStore::memory().unwrap();
-        let mut writer = ManagedThread::new("task-writer", RunBy::Codex, None, None, None);
-        writer.display_name = "Write storage notes".to_string();
-        store.claim(writer, 100).unwrap();
-        let directory = directory_id(&apply(
-            &store,
-            "task-writer",
-            create_directory_call("Decisions", None),
-            1_000,
-        ));
-        let note_id = apply(
-            &store,
-            "task-writer",
-            NotesToolCall::CreateNote {
-                name: "Storage".to_string(),
-                content: "# Storage\n".to_string().into(),
-                directory_id: Some(directory.clone()),
-            },
-            2_000,
-        )["noteId"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        apply(
-            &store,
-            "task-deleted",
-            NotesToolCall::RenameNote {
-                note_id: note_id.clone(),
-                name: "Storage decision".to_string(),
-            },
-            3_000,
-        );
-        let app = router(store.clone());
-
-        let top = get_json(&app, "/api/notes").await;
-        assert_eq!(
-            top,
-            json!({
-                "directories": [{
-                    "id": directory,
-                    "name": "Decisions",
-                    "updatedAtMs": 1_000,
-                    "directoryCount": 0,
-                    "noteCount": 1,
-                }],
-                "notes": [],
-            })
-        );
-        let inside = get_json(&app, &format!("/api/notes?directoryId={directory}")).await;
-        assert_eq!(
-            inside,
-            json!({
-                "directories": [],
-                "notes": [{
-                    "id": note_id,
-                    "name": "Storage decision",
-                    "updatedAtMs": 3_000,
-                }],
-            })
-        );
-
-        let note = get_json(&app, &format!("/api/notes/{note_id}")).await;
-        assert_eq!(
-            note,
-            json!({
-                "id": note_id,
-                "name": "Storage decision",
-                "content": "# Storage\n",
-                "location": [{ "id": directory, "name": "Decisions" }],
-                "createdAtMs": 2_000,
-                "updatedAtMs": 3_000,
-                "createdBy": {
-                    "threadId": "task-writer",
-                    "state": "active",
-                    "displayName": "Write storage notes",
-                },
-                "updatedBy": { "threadId": "task-deleted", "state": "deleted" },
-            })
-        );
-
-        store.archive("task-writer", 4_000).unwrap();
-        let after_archive = get_json(&app, &format!("/api/notes/{note_id}")).await;
-        assert_eq!(
-            after_archive["createdBy"],
-            json!({
-                "threadId": "task-writer",
-                "state": "archived",
-                "displayName": "Write storage notes",
-            })
-        );
-
-        for (uri, code) in [
-            ("/api/notes/gone", "note_not_found"),
-            ("/api/notes/gone/download", "note_not_found"),
-            ("/api/notes?directoryId=gone", "note_directory_not_found"),
-        ] {
-            let missing = app
-                .clone()
-                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(missing.status(), StatusCode::NOT_FOUND, "{uri}");
-            let body: Value =
-                serde_json::from_slice(&to_bytes(missing.into_body(), usize::MAX).await.unwrap())
-                    .unwrap();
-            assert_eq!(body["error"]["code"], code, "{uri}");
-        }
-    }
-
-    #[tokio::test]
-    async fn a_note_downloads_as_its_markdown_in_a_file_named_after_it() {
-        let store = TaskStore::memory().unwrap();
-        let content = "# 설계\n\nKeep **one** copy.\n";
-        let note_id = apply(
-            &store,
-            "task-writer",
-            NotesToolCall::CreateNote {
-                name: "설계/결정".to_string(),
-                content: content.to_string().into(),
-                directory_id: None,
-            },
-            1_000,
-        )["noteId"]
-            .as_str()
-            .unwrap()
-            .to_string();
-
-        let response = router(store)
-            .oneshot(
-                Request::get(format!("/api/notes/{note_id}/download"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let headers = response.headers();
-        assert_eq!(
-            headers[header::CONTENT_TYPE],
-            "text/markdown; charset=utf-8"
-        );
-        assert_eq!(headers[header::CONTENT_LENGTH], content.len().to_string());
-        assert_eq!(
-            headers[header::CONTENT_DISPOSITION],
-            "attachment; filename=\"_____.md\"; \
-             filename*=UTF-8''%EC%84%A4%EA%B3%84_%EA%B2%B0%EC%A0%95.md"
-        );
-        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        assert_eq!(body, content.as_bytes());
-    }
-
-    #[test]
-    fn a_download_file_name_is_the_note_name_with_md_added_and_slashes_replaced() {
-        assert_eq!(
-            download_file_name("Storage decision"),
-            "Storage decision.md"
-        );
-        assert_eq!(
-            download_file_name("Copy/Wrap/Preview"),
-            "Copy_Wrap_Preview.md"
-        );
-        assert_eq!(download_file_name("PLAN.md"), "PLAN.md.md");
-    }
-
-    #[test]
-    fn a_location_names_the_directories_from_the_top_and_ends_on_a_broken_chain() {
-        let directory = |id: &str, parent: Option<&str>| NoteDirectory {
-            directory_id: id.to_string(),
-            parent_directory_id: parent.map(str::to_string),
-            name: format!("Directory {id}"),
-            created_at_ms: 1_000,
-            updated_at_ms: 1_000,
-        };
-        let ids = |location: Vec<LocationResponse>| {
-            location
-                .into_iter()
-                .map(|entry| entry.id)
-                .collect::<Vec<_>>()
-        };
-        let tree = [
-            directory("top", None),
-            directory("middle", Some("top")),
-            directory("deep", Some("middle")),
-        ];
-        assert_eq!(
-            ids(note_location(&tree, Some("deep"))),
-            ["top", "middle", "deep"]
-        );
-        assert_eq!(ids(note_location(&tree, None)), Vec::<String>::new());
-        assert_eq!(
-            ids(note_location(&tree, Some("gone"))),
-            Vec::<String>::new()
-        );
-
-        let looped = [directory("a", Some("b")), directory("b", Some("a"))];
-        assert_eq!(ids(note_location(&looped, Some("a"))).len(), 2);
     }
 
     async fn get_json(app: &Router, uri: &str) -> Value {

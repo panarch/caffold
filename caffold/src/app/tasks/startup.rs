@@ -24,12 +24,39 @@ use crate::{
 use super::{CodexMcpHost, HttpMcpHost};
 use crate::app::{decision_model::PermissionReviewer, terminal::TaskTerminals};
 
+/// Every Task request reaches this router until the store is ready. Only the
+/// store's own status and retry answer; everything else is refused.
+fn startup_router(state: StartupTaskState) -> Router {
+    Router::new()
+        .route(TASK_STORE_STATUS_PATH, get(startup_task_store_status))
+        .route(
+            "/api/task-store/migration/retry",
+            post(retry_startup_migration),
+        )
+        .fallback(any(startup_task_blocked))
+        .with_state(state)
+}
+
+/// The Task router as the gateway serves it once the store is ready, still
+/// answering the store's status at the same path.
+fn with_ready_task_store(router: Router) -> Router {
+    router.route(TASK_STORE_STATUS_PATH, get(ready_task_store_status))
+}
+
 #[derive(Clone)]
 struct TaskRouterGateway {
     router: Arc<RwLock<Router>>,
 }
 
 impl TaskRouterGateway {
+    fn router(&self) -> Router {
+        let gateway = self.clone();
+        Router::new().fallback(any(move |request| {
+            let gateway = gateway.clone();
+            async move { gateway.dispatch(request).await }
+        }))
+    }
+
     async fn replace(&self, router: Router) {
         *self.router.write().await = router;
     }
@@ -40,14 +67,6 @@ impl TaskRouterGateway {
             Ok(response) => response,
             Err(error) => match error {},
         }
-    }
-
-    fn router(&self) -> Router {
-        let gateway = self.clone();
-        Router::new().fallback(any(move |request| {
-            let gateway = gateway.clone();
-            async move { gateway.dispatch(request).await }
-        }))
     }
 }
 
@@ -112,6 +131,10 @@ pub(in crate::app) struct PersistentTasksGateway {
 }
 
 impl PersistentTasksGateway {
+    pub(in crate::app) fn router(&self) -> Router {
+        self.router.clone()
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(in crate::app) fn new(
         fs: Arc<RootedFs>,
@@ -163,10 +186,6 @@ impl PersistentTasksGateway {
             permission_reviewer,
             terminals,
         }
-    }
-
-    pub(in crate::app) fn router(&self) -> Router {
-        self.router.clone()
     }
 
     pub(in crate::app) async fn run_startup(&self) {
@@ -233,33 +252,10 @@ impl PersistentTasksGateway {
     }
 }
 
-/// Every Task request reaches this router until the store is ready. Only the
-/// store's own status and retry answer; everything else is refused.
-fn startup_router(state: StartupTaskState) -> Router {
-    Router::new()
-        .route(TASK_STORE_STATUS_PATH, get(startup_task_store_status))
-        .route(
-            "/api/task-store/migration/retry",
-            post(retry_startup_migration),
-        )
-        .fallback(any(startup_task_blocked))
-        .with_state(state)
-}
-
-/// The Task router as the gateway serves it once the store is ready, still
-/// answering the store's status at the same path.
-fn with_ready_task_store(router: Router) -> Router {
-    router.route(TASK_STORE_STATUS_PATH, get(ready_task_store_status))
-}
-
 async fn startup_task_store_status(
     axum::extract::State(state): axum::extract::State<StartupTaskState>,
 ) -> Json<TaskStoreReadiness> {
     Json(state.status.read().await.task_store.clone())
-}
-
-async fn ready_task_store_status() -> Json<TaskStoreReadiness> {
-    Json(TaskStoreReadiness::ready())
 }
 
 async fn retry_startup_migration(
@@ -297,6 +293,10 @@ async fn startup_task_blocked(
         .into_response()
 }
 
+async fn ready_task_store_status() -> Json<TaskStoreReadiness> {
+    Json(TaskStoreReadiness::ready())
+}
+
 #[derive(Debug, thiserror::Error)]
 enum StartupMigrationError {
     #[error(transparent)]
@@ -331,6 +331,156 @@ mod tests {
 
     use super::*;
     use crate::task_store::TaskStore;
+
+    fn startup_test_state(state: TaskStoreReadinessState) -> StartupTaskState {
+        StartupTaskState {
+            status: Arc::new(tokio::sync::RwLock::new(StartupTaskStatus {
+                task_store: TaskStoreReadiness {
+                    state,
+                    blocks_task_operations: true,
+                    diagnostic_message: "startup test state".to_string(),
+                },
+                error_code: "startup_test",
+            })),
+            retry: Arc::new(tokio::sync::Notify::new()),
+        }
+    }
+
+    async fn get_json(router: &Router, uri: &str) -> (StatusCode, serde_json::Value) {
+        let response = router
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn startup_status_get_is_observational_and_does_not_retry_migration() {
+        let state = startup_test_state(TaskStoreReadinessState::Failed);
+
+        let response = startup_task_store_status(axum::extract::State(state.clone())).await;
+
+        assert!(matches!(response.0.state, TaskStoreReadinessState::Failed));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), state.retry.notified())
+                .await
+                .is_err(),
+            "status GET must not schedule a migration retry"
+        );
+    }
+
+    #[tokio::test]
+    async fn explicit_startup_retry_immediately_reports_migrating_and_notifies_the_owner() {
+        let state = startup_test_state(TaskStoreReadinessState::Failed);
+
+        let (status, _) = retry_startup_migration(axum::extract::State(state.clone())).await;
+
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert!(matches!(
+            state.status.read().await.task_store.state,
+            TaskStoreReadinessState::Migrating
+        ));
+        tokio::time::timeout(Duration::from_millis(10), state.retry.notified())
+            .await
+            .expect("explicit retry notifies the startup coordinator");
+    }
+
+    #[tokio::test]
+    async fn while_preparing_only_the_store_answers_and_codex_status_is_refused_like_any_task_request()
+     {
+        let router = startup_router(startup_test_state(TaskStoreReadinessState::Migrating));
+
+        let (status, store) = get_json(&router, TASK_STORE_STATUS_PATH).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            store,
+            serde_json::json!({
+                "state": "migrating",
+                "blocksTaskOperations": true,
+                "diagnosticMessage": "startup test state",
+            })
+        );
+
+        let refused = serde_json::json!({
+            "error": { "code": "startup_test", "message": "startup test state" }
+        });
+        for uri in ["/api/codex/status", "/api/claude/status", "/api/tasks"] {
+            assert_eq!(
+                get_json(&router, uri).await,
+                (StatusCode::SERVICE_UNAVAILABLE, refused.clone()),
+                "{uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_activated_task_router_reports_a_ready_store_and_keeps_its_own_routes() {
+        let router = with_ready_task_store(
+            Router::new().route("/api/tasks", get(|| async { Json(serde_json::json!([])) })),
+        );
+
+        assert_eq!(
+            get_json(&router, TASK_STORE_STATUS_PATH).await,
+            (
+                StatusCode::OK,
+                serde_json::json!({
+                    "state": "ready",
+                    "blocksTaskOperations": false,
+                    "diagnosticMessage": "",
+                })
+            )
+        );
+        assert_eq!(
+            get_json(&router, "/api/tasks").await,
+            (StatusCode::OK, serde_json::json!([]))
+        );
+    }
+
+    #[tokio::test]
+    async fn task_router_gateway_can_activate_the_current_task_router_without_restart() {
+        use axum::{body::Body, http::Request, routing::get};
+        use tower::ServiceExt;
+
+        let state = startup_test_state(TaskStoreReadinessState::Migrating);
+        let startup = Router::new()
+            .fallback(any(startup_task_blocked))
+            .with_state(state);
+        let gateway = TaskRouterGateway {
+            router: Arc::new(tokio::sync::RwLock::new(startup)),
+        };
+        let shell = gateway.router();
+
+        let blocked = shell
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tasks")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(blocked.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        gateway
+            .replace(Router::new().route("/api/tasks", get(|| async { StatusCode::OK })))
+            .await;
+        let ready = shell
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tasks")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ready.status(), StatusCode::OK);
+    }
 
     #[tokio::test]
     async fn a_missing_database_is_left_for_fresh_schema_initialization() {
@@ -389,155 +539,5 @@ mod tests {
             ))
         ));
         assert_eq!(std::fs::read(&path).unwrap(), before);
-    }
-
-    fn startup_test_state(state: TaskStoreReadinessState) -> StartupTaskState {
-        StartupTaskState {
-            status: Arc::new(tokio::sync::RwLock::new(StartupTaskStatus {
-                task_store: TaskStoreReadiness {
-                    state,
-                    blocks_task_operations: true,
-                    diagnostic_message: "startup test state".to_string(),
-                },
-                error_code: "startup_test",
-            })),
-            retry: Arc::new(tokio::sync::Notify::new()),
-        }
-    }
-
-    async fn get_json(router: &Router, uri: &str) -> (StatusCode, serde_json::Value) {
-        let response = router
-            .clone()
-            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        let status = response.status();
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        (status, serde_json::from_slice(&body).unwrap())
-    }
-
-    #[tokio::test]
-    async fn startup_status_get_is_observational_and_does_not_retry_migration() {
-        let state = startup_test_state(TaskStoreReadinessState::Failed);
-
-        let response = startup_task_store_status(axum::extract::State(state.clone())).await;
-
-        assert!(matches!(response.0.state, TaskStoreReadinessState::Failed));
-        assert!(
-            tokio::time::timeout(Duration::from_millis(10), state.retry.notified())
-                .await
-                .is_err(),
-            "status GET must not schedule a migration retry"
-        );
-    }
-
-    #[tokio::test]
-    async fn while_preparing_only_the_store_answers_and_codex_status_is_refused_like_any_task_request()
-     {
-        let router = startup_router(startup_test_state(TaskStoreReadinessState::Migrating));
-
-        let (status, store) = get_json(&router, TASK_STORE_STATUS_PATH).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            store,
-            serde_json::json!({
-                "state": "migrating",
-                "blocksTaskOperations": true,
-                "diagnosticMessage": "startup test state",
-            })
-        );
-
-        let refused = serde_json::json!({
-            "error": { "code": "startup_test", "message": "startup test state" }
-        });
-        for uri in ["/api/codex/status", "/api/claude/status", "/api/tasks"] {
-            assert_eq!(
-                get_json(&router, uri).await,
-                (StatusCode::SERVICE_UNAVAILABLE, refused.clone()),
-                "{uri}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn the_activated_task_router_reports_a_ready_store_and_keeps_its_own_routes() {
-        let router = with_ready_task_store(
-            Router::new().route("/api/tasks", get(|| async { Json(serde_json::json!([])) })),
-        );
-
-        assert_eq!(
-            get_json(&router, TASK_STORE_STATUS_PATH).await,
-            (
-                StatusCode::OK,
-                serde_json::json!({
-                    "state": "ready",
-                    "blocksTaskOperations": false,
-                    "diagnosticMessage": "",
-                })
-            )
-        );
-        assert_eq!(
-            get_json(&router, "/api/tasks").await,
-            (StatusCode::OK, serde_json::json!([]))
-        );
-    }
-
-    #[tokio::test]
-    async fn explicit_startup_retry_immediately_reports_migrating_and_notifies_the_owner() {
-        let state = startup_test_state(TaskStoreReadinessState::Failed);
-
-        let (status, _) = retry_startup_migration(axum::extract::State(state.clone())).await;
-
-        assert_eq!(status, StatusCode::ACCEPTED);
-        assert!(matches!(
-            state.status.read().await.task_store.state,
-            TaskStoreReadinessState::Migrating
-        ));
-        tokio::time::timeout(Duration::from_millis(10), state.retry.notified())
-            .await
-            .expect("explicit retry notifies the startup coordinator");
-    }
-
-    #[tokio::test]
-    async fn task_router_gateway_can_activate_the_current_task_router_without_restart() {
-        use axum::{body::Body, http::Request, routing::get};
-        use tower::ServiceExt;
-
-        let state = startup_test_state(TaskStoreReadinessState::Migrating);
-        let startup = Router::new()
-            .fallback(any(startup_task_blocked))
-            .with_state(state);
-        let gateway = TaskRouterGateway {
-            router: Arc::new(tokio::sync::RwLock::new(startup)),
-        };
-        let shell = gateway.router();
-
-        let blocked = shell
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/tasks")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(blocked.status(), StatusCode::SERVICE_UNAVAILABLE);
-
-        gateway
-            .replace(Router::new().route("/api/tasks", get(|| async { StatusCode::OK })))
-            .await;
-        let ready = shell
-            .oneshot(
-                Request::builder()
-                    .uri("/api/tasks")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(ready.status(), StatusCode::OK);
     }
 }

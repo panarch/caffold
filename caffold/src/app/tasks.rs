@@ -202,6 +202,10 @@ pub(in crate::app) struct TasksApp {
 }
 
 impl TasksApp {
+    pub(in crate::app) fn router(&self) -> Router {
+        self.router.clone()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn new(
         fs: Arc<RootedFs>,
@@ -344,10 +348,6 @@ impl TasksApp {
             permission_reviewer,
             terminals,
         )
-    }
-
-    pub(in crate::app) fn router(&self) -> Router {
-        self.router.clone()
     }
 
     pub(in crate::app::tasks) async fn shutdown(self) {

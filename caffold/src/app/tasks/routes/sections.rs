@@ -511,6 +511,194 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconnect_section_preflight_refusals_leave_git_and_store_unchanged() {
+        use super::super::test_support::seed_section;
+        for case in [
+            "original-exists",
+            "occupied",
+            "in-progress",
+            "escape",
+            "plain-folder",
+        ] {
+            let (_temp, state, source, records) = fixture("idle").await;
+            let marker = PathBuf::from(&records[0].worktree_path).join(".git");
+            let before_marker = fs::read(&marker).unwrap();
+            if case != "original-exists" {
+                fs::rename(&source, state.fs.root().join("moved")).unwrap();
+            }
+            let (candidate, expected_status) = match case {
+                "original-exists" => ("source", 409),
+                "occupied" => {
+                    seed_section(&state, "occupied", "moved");
+                    ("moved", 409)
+                }
+                "in-progress" => {
+                    state
+                        .task_store
+                        .transition_worktree(
+                            &records[2].worktree_id,
+                            ManagedWorktreeState::Archived,
+                            ManagedWorktreeState::Restoring,
+                            records[2].checkout_anchor.clone(),
+                            3,
+                        )
+                        .unwrap();
+                    ("moved", 409)
+                }
+                "escape" => ("../outside", 400),
+                "plain-folder" => {
+                    fs::create_dir(state.fs.root().join("plain")).unwrap();
+                    ("plain", 400)
+                }
+                _ => unreachable!(),
+            };
+            let before_records = state.task_store.managed_worktrees().unwrap();
+            let before_sections = state
+                .task_store
+                .read(|tables| tables.managed_sections())
+                .unwrap();
+            let (status, body) = post(&state, "source", candidate).await;
+            assert_eq!(status, expected_status, "{case}: {body}");
+            assert_eq!(fs::read(&marker).unwrap(), before_marker, "{case}");
+            assert_eq!(
+                state.task_store.managed_worktrees().unwrap(),
+                before_records,
+                "{case}"
+            );
+            assert_eq!(
+                state
+                    .task_store
+                    .read(|tables| tables.managed_sections())
+                    .unwrap(),
+                before_sections,
+                "{case}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn reconnect_section_rejects_other_repository_and_busy_tasks_without_writes() {
+        let (_temp, state, source, records) = fixture("active").await;
+        let moved = state.fs.root().join("moved");
+        let other = state.fs.root().join("other");
+        initialize_git_repository(&other);
+        fs::rename(&source, &moved).unwrap();
+        let marker = fs::read(PathBuf::from(&records[0].worktree_path).join(".git")).unwrap();
+        assert_eq!(post(&state, "source", "other").await.0, 400);
+        let (status, body) = post(&state, "source", "moved").await;
+        assert_eq!(status, 409, "{body}");
+        assert_eq!(body["error"]["code"], "section_reconnect_busy");
+        assert_eq!(
+            fs::read(PathBuf::from(&records[0].worktree_path).join(".git")).unwrap(),
+            marker
+        );
+        assert_eq!(state.task_store.managed_worktrees().unwrap(), records);
+    }
+
+    #[tokio::test]
+    async fn reconnect_section_reserves_task_mutations_and_serializes_duplicate_requests() {
+        use futures_util::FutureExt;
+        let (_temp, state, source, _) = fixture("idle").await;
+        let moved = state.fs.root().join("moved");
+        fs::rename(source, moved).unwrap();
+        let conversation = |id: &str| {
+            json!({ "thread": {
+                "id": id, "preview": id, "status": { "type": "idle" },
+                "cwd": "unused", "createdAt": 1.0, "updatedAt": 1.0, "turns": []
+            }})
+        };
+        let (first, release) = MockCodexResponse::gated_ok("thread/read", conversation("one"));
+        let client = CodexThreadClient::mock(vec![
+            first,
+            MockCodexResponse::ok("thread/read", conversation("two")),
+        ]);
+        state
+            .task_runtime
+            .install_test_client(2, client.clone())
+            .await;
+        let first_state = state.clone();
+        let first_request =
+            tokio::spawn(async move { post(&first_state, "source", "moved").await });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while client.mock_requests().await.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(
+            state
+                .task_sessions
+                .reserve_mutation("two")
+                .now_or_never()
+                .is_none(),
+            "the provider check holds every affected Task's mutation reservation"
+        );
+        let duplicate_state = state.clone();
+        let duplicate =
+            tokio::spawn(async move { post(&duplicate_state, "source", "moved").await });
+        release.send(()).unwrap();
+        assert_eq!(first_request.await.unwrap().0, 200);
+        assert_eq!(duplicate.await.unwrap().0, 200);
+        assert_eq!(
+            client.mock_requests().await.len(),
+            2,
+            "a duplicate does not run another provider operation"
+        );
+        assert!(
+            state
+                .task_sessions
+                .reserve_mutation("two")
+                .now_or_never()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn reconnect_refuses_an_unresolvable_direct_directory_without_opening_it() {
+        use crate::app::tasks::test_support::resumed_task;
+
+        let (_temp, state, source, records) = fixture("idle").await;
+        let id = "aaa-unresolved";
+        claim_cached_active(&state, id, "Unresolved directory", 1, "section", "source");
+        let moved = state.fs.root().join("moved");
+        fs::rename(&source, &moved).unwrap();
+        let alias = moved.join("loop");
+        std::os::unix::fs::symlink(&alias, &alias).unwrap();
+        let mut cold = resumed_task(id, &alias);
+        cold["thread"]["status"] = json!({"type": "notLoaded"});
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/read", cold)]);
+        state
+            .task_runtime
+            .install_test_client(2, client.clone())
+            .await;
+
+        let (status, body) = post(&state, "source", "moved").await;
+        assert_eq!(status, 409, "{body}");
+        assert_eq!(body["error"]["code"], "section_directory_unavailable");
+        let calls = client.mock_requests().await;
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "thread/read");
+        assert!(
+            state
+                .task_sessions
+                .snapshot(id)
+                .await
+                .unwrap()
+                .conversation
+                .is_none()
+        );
+        assert_eq!(
+            state.section_directories.read("section").unwrap().path,
+            "source"
+        );
+        assert_eq!(
+            state.task_store.worktree_for_thread("one").unwrap(),
+            Some(records[0].clone())
+        );
+    }
+
+    #[tokio::test]
     async fn reconnect_keeps_a_handed_off_codex_source_closed_and_repairs_its_owner() {
         use crate::app::tasks::{test_support::resumed_task, workspace_access::WorkspaceAccess};
 
@@ -583,50 +771,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconnect_refuses_an_unresolvable_direct_directory_without_opening_it() {
-        use crate::app::tasks::test_support::resumed_task;
-
-        let (_temp, state, source, records) = fixture("idle").await;
-        let id = "aaa-unresolved";
-        claim_cached_active(&state, id, "Unresolved directory", 1, "section", "source");
-        let moved = state.fs.root().join("moved");
-        fs::rename(&source, &moved).unwrap();
-        let alias = moved.join("loop");
-        std::os::unix::fs::symlink(&alias, &alias).unwrap();
-        let mut cold = resumed_task(id, &alias);
-        cold["thread"]["status"] = json!({"type": "notLoaded"});
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/read", cold)]);
-        state
-            .task_runtime
-            .install_test_client(2, client.clone())
-            .await;
-
-        let (status, body) = post(&state, "source", "moved").await;
-        assert_eq!(status, 409, "{body}");
-        assert_eq!(body["error"]["code"], "section_directory_unavailable");
-        let calls = client.mock_requests().await;
-        assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].0, "thread/read");
-        assert!(
-            state
-                .task_sessions
-                .snapshot(id)
-                .await
-                .unwrap()
-                .conversation
-                .is_none()
-        );
-        assert_eq!(
-            state.section_directories.read("section").unwrap().path,
-            "source"
-        );
-        assert_eq!(
-            state.task_store.worktree_for_thread("one").unwrap(),
-            Some(records[0].clone())
-        );
-    }
-
-    #[tokio::test]
     async fn reconnect_keeps_a_cold_claude_source_history_only() {
         use crate::{app::tasks::test_support::resumed_task, task_store::RunBy};
         let (_temp, state, source, records) = fixture("idle").await;
@@ -686,246 +830,6 @@ mod tests {
             state.task_store.get(id).unwrap().unwrap().run_by.cwd(),
             cwd.to_str()
         );
-    }
-
-    #[tokio::test]
-    async fn reconnect_keeps_successful_active_repairs_when_a_later_task_fails_and_can_retry() {
-        use crate::app::tasks::test_support::resumed_task;
-
-        let (_temp, state, source, records) = fixture("idle").await;
-        let moved = state.fs.root().join("moved");
-        fs::rename(&source, &moved).unwrap();
-        let response = |id: &str, status: &str| {
-            let mut value = resumed_task(id, &PathBuf::from(&records[0].worktree_path));
-            value["thread"]["status"] = json!({"type": status});
-            MockCodexResponse::ok("thread/read", value)
-        };
-        state
-            .task_runtime
-            .install_test_client(
-                2,
-                CodexThreadClient::mock(vec![
-                    response("one", "idle"),
-                    response("two", "active"),
-                    response("one", "idle"),
-                    response("two", "idle"),
-                ]),
-            )
-            .await;
-        let second_marker =
-            fs::read(PathBuf::from(&records[1].worktree_path).join(".git")).unwrap();
-
-        let (status, body) = post(&state, "source", "moved").await;
-        assert_eq!(status, 409, "{body}");
-        assert!(
-            body["error"]["message"]
-                .as_str()
-                .unwrap()
-                .starts_with("two:")
-        );
-        assert_eq!(
-            state.section_directories.read("section").unwrap().path,
-            "source"
-        );
-        let repaired = state
-            .task_store
-            .worktree_for_thread("one")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            repaired.repository_git_dir,
-            moved.join(".git").to_string_lossy()
-        );
-        git::inspect_attached_worktree(
-            PathBuf::from(&repaired.worktree_path).as_path(),
-            &moved.join(".git"),
-            None,
-        )
-        .unwrap();
-        assert_eq!(
-            state.task_store.worktree_for_thread("two").unwrap(),
-            Some(records[1].clone())
-        );
-        assert_eq!(
-            fs::read(PathBuf::from(&records[1].worktree_path).join(".git")).unwrap(),
-            second_marker
-        );
-
-        let (status, body) = post(&state, "source", "moved").await;
-        assert_eq!(status, 200, "{body}");
-        assert_eq!(
-            state.section_directories.read("section").unwrap().path,
-            "moved"
-        );
-    }
-
-    #[tokio::test]
-    async fn reconnect_archived_direct_codex_tasks_preserves_membership_without_blocking() {
-        use crate::{
-            agent::codex::CodexThreadError,
-            app::tasks::{routes::test_support::seed_section, test_support::resumed_task},
-        };
-
-        for fails in [false, true] {
-            let temporary = tempfile::tempdir().unwrap();
-            let root = temporary.path().canonicalize().unwrap();
-            let source = root.join("source");
-            let moved = root.join("moved");
-            fs::create_dir(&source).unwrap();
-            let mut responses = vec![
-                MockCodexResponse::ok("thread/read", resumed_task("archived", &source)),
-                MockCodexResponse::ok("thread/unarchive", resumed_task("archived", &source)),
-                MockCodexResponse::ok("thread/resume", resumed_task("archived", &source)),
-            ];
-            if fails {
-                responses.push(MockCodexResponse::error(
-                    "thread/settings/update",
-                    CodexThreadError::Protocol("settings unavailable".into()),
-                ));
-            } else {
-                responses.push(MockCodexResponse::ok("thread/settings/update", json!({})));
-                responses.push(MockCodexResponse::ok(
-                    "thread/resume",
-                    resumed_task("archived", &moved),
-                ));
-            }
-            responses.push(MockCodexResponse::ok("thread/archive", json!({})));
-            let client = CodexThreadClient::mock(responses);
-            let state =
-                task_state_with_codex_client(RootedFs::new(&root).unwrap(), client.clone()).await;
-            seed_section(&state, "section", "source");
-            claim_cached_active(
-                &state,
-                "archived",
-                "Archived direct Task",
-                1,
-                "section",
-                "source",
-            );
-            let archived = state.task_store.archive("archived", 2).unwrap().unwrap();
-            fs::rename(&source, &moved).unwrap();
-
-            let (status, body) = post(&state, "source", "moved").await;
-            assert_eq!(status, 200, "fails={fails}: {body}");
-            assert_eq!(body["path"], "moved");
-            assert_eq!(
-                state.task_store.get_archived("archived").unwrap(),
-                Some(archived)
-            );
-            assert!(state.task_store.get("archived").unwrap().is_none());
-            assert!(body.get("archivedWarnings").is_none());
-            let methods = client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>();
-            assert_eq!(
-                methods.last().unwrap(),
-                "thread/archive",
-                "native archive is restored even when moving fails"
-            );
-            assert!(
-                !methods
-                    .iter()
-                    .any(|method| method == "thread/list" || method == "thread/start")
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn reconnect_archived_only_worktree_failure_does_not_block_a_plain_folder() {
-        let (_temp, state, source, records) = fixture("idle").await;
-        for record in &records[..2] {
-            let id = record.thread_id.as_ref().unwrap();
-            state
-                .lifecycle
-                .force_archive_worktree(id.clone(), record.worktree_id.clone())
-                .await
-                .unwrap();
-            state.task_store.archive(id, 2).unwrap();
-        }
-        fs::rename(&source, state.fs.root().join("old-repository")).unwrap();
-        fs::create_dir(state.fs.root().join("moved")).unwrap();
-        let (status, body) = post(&state, "source", "moved").await;
-        assert_eq!(status, 200, "{body}");
-        assert!(body.get("archivedWarnings").is_none());
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok(
-                "thread/unarchive",
-                crate::app::tasks::test_support::resumed_task("archived", &source),
-            ),
-            MockCodexResponse::ok("thread/archive", json!({})),
-        ]);
-        state
-            .task_runtime
-            .install_test_client(2, client.clone())
-            .await;
-        let response = router(state.clone())
-            .oneshot(
-                Request::post("/api/tasks/archived/restore")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert!(!response.status().is_success());
-        let error: Value =
-            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
-                .unwrap();
-        assert!(
-            error["error"]["message"].as_str().unwrap().contains("Git"),
-            "{error}"
-        );
-        assert_eq!(
-            client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/unarchive", "thread/archive"]
-        );
-        assert!(state.task_store.get_archived("archived").unwrap().is_some());
-        assert!(state.task_store.get("archived").unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn reconnect_section_without_worktrees_accepts_plain_and_git_directories() {
-        use super::super::test_support::seed_section;
-
-        for repository in [false, true] {
-            let temporary = tempfile::tempdir().unwrap();
-            let root = temporary.path().canonicalize().unwrap();
-            let source = root.join("source");
-            if repository {
-                initialize_git_repository(&source);
-            } else {
-                fs::create_dir(&source).unwrap();
-            }
-            fs::write(source.join("keep.txt"), "unchanged").unwrap();
-            let state = task_state_with_codex_client(
-                RootedFs::new(&root).unwrap(),
-                CodexThreadClient::mock(Vec::new()),
-            )
-            .await;
-            seed_section(&state, "section", "source");
-            fs::rename(source, root.join("moved")).unwrap();
-
-            let observation = state.section_directories.read("section").unwrap();
-            assert!(observation.reconnect_unavailable_reason.is_none());
-            let (status, body) = post(&state, "source", "moved").await;
-            assert_eq!(status, 200, "repository={repository}: {body}");
-            assert_eq!(body["sectionId"], "section");
-            assert_eq!(body["path"], "moved");
-            assert_eq!(body["directory"]["status"], "available");
-            assert_eq!(
-                fs::read_to_string(root.join("moved/keep.txt")).unwrap(),
-                "unchanged"
-            );
-            assert_eq!(post(&state, "source", "moved").await.0, 200);
-            assert!(!root.join("source").exists());
-        }
     }
 
     #[tokio::test]
@@ -1238,6 +1142,269 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconnect_section_opens_unloaded_state_and_next_prompt_uses_the_same_worktree() {
+        use super::super::test_support::current_model_list_response;
+        use crate::app::tasks::test_support::resumed_task;
+        let (_temp, state, source, records) = fixture("idle").await;
+        let moved = state.fs.root().join("moved");
+        fs::rename(&source, &moved).unwrap();
+        let mut responses = Vec::new();
+        for (thread, record) in ["one", "two"].into_iter().zip(&records) {
+            responses.push(MockCodexResponse::ok(
+                "thread/read",
+                json!({ "thread": {
+                    "id": thread, "preview": thread, "status": { "type": "notLoaded" },
+                    "cwd": record.worktree_path, "createdAt": 1.0, "updatedAt": 1.0, "turns": []
+                }}),
+            ));
+            responses.push(MockCodexResponse::ok(
+                "thread/resume",
+                resumed_task(thread, PathBuf::from(&record.worktree_path).as_path()),
+            ));
+        }
+        responses.push(MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        ));
+        responses.push(MockCodexResponse::ok(
+            "turn/start",
+            json!({
+                "turn": { "id": "continued", "items": [], "status": "inProgress" }
+            }),
+        ));
+        let client = CodexThreadClient::mock(responses);
+        state
+            .task_runtime
+            .install_test_client(2, client.clone())
+            .await;
+        assert_eq!(post(&state, "source", "moved").await.0, 200);
+        let response = router(state)
+            .oneshot(
+                Request::post("/api/tasks/one/prompts")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"prompt": "Continue after reconnection"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert!(status.is_success(), "{}", String::from_utf8_lossy(&body));
+        let requests = client.mock_requests().await;
+        let (_, start) = requests
+            .iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap();
+        assert_eq!(start["threadId"], "one");
+        assert_eq!(start["cwd"], records[0].worktree_path);
+        assert_ne!(start["cwd"], moved.display().to_string());
+    }
+
+    #[tokio::test]
+    async fn reconnect_keeps_successful_active_repairs_when_a_later_task_fails_and_can_retry() {
+        use crate::app::tasks::test_support::resumed_task;
+
+        let (_temp, state, source, records) = fixture("idle").await;
+        let moved = state.fs.root().join("moved");
+        fs::rename(&source, &moved).unwrap();
+        let response = |id: &str, status: &str| {
+            let mut value = resumed_task(id, &PathBuf::from(&records[0].worktree_path));
+            value["thread"]["status"] = json!({"type": status});
+            MockCodexResponse::ok("thread/read", value)
+        };
+        state
+            .task_runtime
+            .install_test_client(
+                2,
+                CodexThreadClient::mock(vec![
+                    response("one", "idle"),
+                    response("two", "active"),
+                    response("one", "idle"),
+                    response("two", "idle"),
+                ]),
+            )
+            .await;
+        let second_marker =
+            fs::read(PathBuf::from(&records[1].worktree_path).join(".git")).unwrap();
+
+        let (status, body) = post(&state, "source", "moved").await;
+        assert_eq!(status, 409, "{body}");
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("two:")
+        );
+        assert_eq!(
+            state.section_directories.read("section").unwrap().path,
+            "source"
+        );
+        let repaired = state
+            .task_store
+            .worktree_for_thread("one")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            repaired.repository_git_dir,
+            moved.join(".git").to_string_lossy()
+        );
+        git::inspect_attached_worktree(
+            PathBuf::from(&repaired.worktree_path).as_path(),
+            &moved.join(".git"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            state.task_store.worktree_for_thread("two").unwrap(),
+            Some(records[1].clone())
+        );
+        assert_eq!(
+            fs::read(PathBuf::from(&records[1].worktree_path).join(".git")).unwrap(),
+            second_marker
+        );
+
+        let (status, body) = post(&state, "source", "moved").await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(
+            state.section_directories.read("section").unwrap().path,
+            "moved"
+        );
+    }
+
+    #[tokio::test]
+    async fn reconnect_archived_direct_codex_tasks_preserves_membership_without_blocking() {
+        use crate::{
+            agent::codex::CodexThreadError,
+            app::tasks::{routes::test_support::seed_section, test_support::resumed_task},
+        };
+
+        for fails in [false, true] {
+            let temporary = tempfile::tempdir().unwrap();
+            let root = temporary.path().canonicalize().unwrap();
+            let source = root.join("source");
+            let moved = root.join("moved");
+            fs::create_dir(&source).unwrap();
+            let mut responses = vec![
+                MockCodexResponse::ok("thread/read", resumed_task("archived", &source)),
+                MockCodexResponse::ok("thread/unarchive", resumed_task("archived", &source)),
+                MockCodexResponse::ok("thread/resume", resumed_task("archived", &source)),
+            ];
+            if fails {
+                responses.push(MockCodexResponse::error(
+                    "thread/settings/update",
+                    CodexThreadError::Protocol("settings unavailable".into()),
+                ));
+            } else {
+                responses.push(MockCodexResponse::ok("thread/settings/update", json!({})));
+                responses.push(MockCodexResponse::ok(
+                    "thread/resume",
+                    resumed_task("archived", &moved),
+                ));
+            }
+            responses.push(MockCodexResponse::ok("thread/archive", json!({})));
+            let client = CodexThreadClient::mock(responses);
+            let state =
+                task_state_with_codex_client(RootedFs::new(&root).unwrap(), client.clone()).await;
+            seed_section(&state, "section", "source");
+            claim_cached_active(
+                &state,
+                "archived",
+                "Archived direct Task",
+                1,
+                "section",
+                "source",
+            );
+            let archived = state.task_store.archive("archived", 2).unwrap().unwrap();
+            fs::rename(&source, &moved).unwrap();
+
+            let (status, body) = post(&state, "source", "moved").await;
+            assert_eq!(status, 200, "fails={fails}: {body}");
+            assert_eq!(body["path"], "moved");
+            assert_eq!(
+                state.task_store.get_archived("archived").unwrap(),
+                Some(archived)
+            );
+            assert!(state.task_store.get("archived").unwrap().is_none());
+            assert!(body.get("archivedWarnings").is_none());
+            let methods = client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                methods.last().unwrap(),
+                "thread/archive",
+                "native archive is restored even when moving fails"
+            );
+            assert!(
+                !methods
+                    .iter()
+                    .any(|method| method == "thread/list" || method == "thread/start")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn reconnect_archived_only_worktree_failure_does_not_block_a_plain_folder() {
+        let (_temp, state, source, records) = fixture("idle").await;
+        for record in &records[..2] {
+            let id = record.thread_id.as_ref().unwrap();
+            state
+                .lifecycle
+                .force_archive_worktree(id.clone(), record.worktree_id.clone())
+                .await
+                .unwrap();
+            state.task_store.archive(id, 2).unwrap();
+        }
+        fs::rename(&source, state.fs.root().join("old-repository")).unwrap();
+        fs::create_dir(state.fs.root().join("moved")).unwrap();
+        let (status, body) = post(&state, "source", "moved").await;
+        assert_eq!(status, 200, "{body}");
+        assert!(body.get("archivedWarnings").is_none());
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/unarchive",
+                crate::app::tasks::test_support::resumed_task("archived", &source),
+            ),
+            MockCodexResponse::ok("thread/archive", json!({})),
+        ]);
+        state
+            .task_runtime
+            .install_test_client(2, client.clone())
+            .await;
+        let response = router(state.clone())
+            .oneshot(
+                Request::post("/api/tasks/archived/restore")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(!response.status().is_success());
+        let error: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert!(
+            error["error"]["message"].as_str().unwrap().contains("Git"),
+            "{error}"
+        );
+        assert_eq!(
+            client
+                .mock_requests()
+                .await
+                .into_iter()
+                .map(|(method, _)| method)
+                .collect::<Vec<_>>(),
+            ["thread/unarchive", "thread/archive"]
+        );
+        assert!(state.task_store.get_archived("archived").unwrap().is_some());
+        assert!(state.task_store.get("archived").unwrap().is_none());
+    }
+
+    #[tokio::test]
     async fn reconnect_section_keeps_identity_and_archived_paths_and_restore() {
         let (_temp, state, source, records) = fixture("idle").await;
         let external = state.fs.root().join("external");
@@ -1324,22 +1491,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconnect_section_rejects_other_repository_and_busy_tasks_without_writes() {
-        let (_temp, state, source, records) = fixture("active").await;
-        let moved = state.fs.root().join("moved");
-        let other = state.fs.root().join("other");
-        initialize_git_repository(&other);
-        fs::rename(&source, &moved).unwrap();
-        let marker = fs::read(PathBuf::from(&records[0].worktree_path).join(".git")).unwrap();
-        assert_eq!(post(&state, "source", "other").await.0, 400);
+    async fn reconnect_section_does_not_recreate_a_missing_individual_worktree() {
+        let (_temp, state, source, records) = fixture("idle").await;
+        fs::remove_dir_all(&records[0].worktree_path).unwrap();
+        fs::rename(&source, state.fs.root().join("moved")).unwrap();
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/read",
+            json!({ "thread": {
+                "id": "two", "preview": "two", "status": { "type": "idle" },
+                "cwd": records[1].worktree_path, "createdAt": 1.0, "updatedAt": 1.0, "turns": []
+            }}),
+        )]);
+        state.task_runtime.install_test_client(2, client).await;
         let (status, body) = post(&state, "source", "moved").await;
-        assert_eq!(status, 409, "{body}");
-        assert_eq!(body["error"]["code"], "section_reconnect_busy");
-        assert_eq!(
-            fs::read(PathBuf::from(&records[0].worktree_path).join(".git")).unwrap(),
-            marker
+        assert_eq!(status, 200, "{body}");
+        assert!(!PathBuf::from(&records[0].worktree_path).exists());
+        let error = state.detail.get("one", None).await.unwrap_err();
+        assert!(
+            matches!(error, ApiError::Diagnostic(body) if body.code == "managed_worktree_missing")
         );
-        assert_eq!(state.task_store.managed_worktrees().unwrap(), records);
     }
 
     #[tokio::test]
@@ -1369,210 +1539,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconnect_section_reserves_task_mutations_and_serializes_duplicate_requests() {
-        use futures_util::FutureExt;
-        let (_temp, state, source, _) = fixture("idle").await;
-        let moved = state.fs.root().join("moved");
-        fs::rename(source, moved).unwrap();
-        let conversation = |id: &str| {
-            json!({ "thread": {
-                "id": id, "preview": id, "status": { "type": "idle" },
-                "cwd": "unused", "createdAt": 1.0, "updatedAt": 1.0, "turns": []
-            }})
-        };
-        let (first, release) = MockCodexResponse::gated_ok("thread/read", conversation("one"));
-        let client = CodexThreadClient::mock(vec![
-            first,
-            MockCodexResponse::ok("thread/read", conversation("two")),
-        ]);
-        state
-            .task_runtime
-            .install_test_client(2, client.clone())
-            .await;
-        let first_state = state.clone();
-        let first_request =
-            tokio::spawn(async move { post(&first_state, "source", "moved").await });
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            while client.mock_requests().await.is_empty() {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
-        assert!(
-            state
-                .task_sessions
-                .reserve_mutation("two")
-                .now_or_never()
-                .is_none(),
-            "the provider check holds every affected Task's mutation reservation"
-        );
-        let duplicate_state = state.clone();
-        let duplicate =
-            tokio::spawn(async move { post(&duplicate_state, "source", "moved").await });
-        release.send(()).unwrap();
-        assert_eq!(first_request.await.unwrap().0, 200);
-        assert_eq!(duplicate.await.unwrap().0, 200);
-        assert_eq!(
-            client.mock_requests().await.len(),
-            2,
-            "a duplicate does not run another provider operation"
-        );
-        assert!(
-            state
-                .task_sessions
-                .reserve_mutation("two")
-                .now_or_never()
-                .is_some()
-        );
-    }
-
-    #[tokio::test]
-    async fn reconnect_section_opens_unloaded_state_and_next_prompt_uses_the_same_worktree() {
-        use super::super::test_support::current_model_list_response;
-        use crate::app::tasks::test_support::resumed_task;
-        let (_temp, state, source, records) = fixture("idle").await;
-        let moved = state.fs.root().join("moved");
-        fs::rename(&source, &moved).unwrap();
-        let mut responses = Vec::new();
-        for (thread, record) in ["one", "two"].into_iter().zip(&records) {
-            responses.push(MockCodexResponse::ok(
-                "thread/read",
-                json!({ "thread": {
-                    "id": thread, "preview": thread, "status": { "type": "notLoaded" },
-                    "cwd": record.worktree_path, "createdAt": 1.0, "updatedAt": 1.0, "turns": []
-                }}),
-            ));
-            responses.push(MockCodexResponse::ok(
-                "thread/resume",
-                resumed_task(thread, PathBuf::from(&record.worktree_path).as_path()),
-            ));
-        }
-        responses.push(MockCodexResponse::ok(
-            "model/list",
-            current_model_list_response(),
-        ));
-        responses.push(MockCodexResponse::ok(
-            "turn/start",
-            json!({
-                "turn": { "id": "continued", "items": [], "status": "inProgress" }
-            }),
-        ));
-        let client = CodexThreadClient::mock(responses);
-        state
-            .task_runtime
-            .install_test_client(2, client.clone())
-            .await;
-        assert_eq!(post(&state, "source", "moved").await.0, 200);
-        let response = router(state)
-            .oneshot(
-                Request::post("/api/tasks/one/prompts")
-                    .header("content-type", "application/json")
-                    .body(Body::from(
-                        json!({"prompt": "Continue after reconnection"}).to_string(),
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let status = response.status();
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        assert!(status.is_success(), "{}", String::from_utf8_lossy(&body));
-        let requests = client.mock_requests().await;
-        let (_, start) = requests
-            .iter()
-            .find(|(method, _)| method == "turn/start")
-            .unwrap();
-        assert_eq!(start["threadId"], "one");
-        assert_eq!(start["cwd"], records[0].worktree_path);
-        assert_ne!(start["cwd"], moved.display().to_string());
-    }
-
-    #[tokio::test]
-    async fn reconnect_section_preflight_refusals_leave_git_and_store_unchanged() {
+    async fn reconnect_section_without_worktrees_accepts_plain_and_git_directories() {
         use super::super::test_support::seed_section;
-        for case in [
-            "original-exists",
-            "occupied",
-            "in-progress",
-            "escape",
-            "plain-folder",
-        ] {
-            let (_temp, state, source, records) = fixture("idle").await;
-            let marker = PathBuf::from(&records[0].worktree_path).join(".git");
-            let before_marker = fs::read(&marker).unwrap();
-            if case != "original-exists" {
-                fs::rename(&source, state.fs.root().join("moved")).unwrap();
-            }
-            let (candidate, expected_status) = match case {
-                "original-exists" => ("source", 409),
-                "occupied" => {
-                    seed_section(&state, "occupied", "moved");
-                    ("moved", 409)
-                }
-                "in-progress" => {
-                    state
-                        .task_store
-                        .transition_worktree(
-                            &records[2].worktree_id,
-                            ManagedWorktreeState::Archived,
-                            ManagedWorktreeState::Restoring,
-                            records[2].checkout_anchor.clone(),
-                            3,
-                        )
-                        .unwrap();
-                    ("moved", 409)
-                }
-                "escape" => ("../outside", 400),
-                "plain-folder" => {
-                    fs::create_dir(state.fs.root().join("plain")).unwrap();
-                    ("plain", 400)
-                }
-                _ => unreachable!(),
-            };
-            let before_records = state.task_store.managed_worktrees().unwrap();
-            let before_sections = state
-                .task_store
-                .read(|tables| tables.managed_sections())
-                .unwrap();
-            let (status, body) = post(&state, "source", candidate).await;
-            assert_eq!(status, expected_status, "{case}: {body}");
-            assert_eq!(fs::read(&marker).unwrap(), before_marker, "{case}");
-            assert_eq!(
-                state.task_store.managed_worktrees().unwrap(),
-                before_records,
-                "{case}"
-            );
-            assert_eq!(
-                state
-                    .task_store
-                    .read(|tables| tables.managed_sections())
-                    .unwrap(),
-                before_sections,
-                "{case}"
-            );
-        }
-    }
 
-    #[tokio::test]
-    async fn reconnect_section_does_not_recreate_a_missing_individual_worktree() {
-        let (_temp, state, source, records) = fixture("idle").await;
-        fs::remove_dir_all(&records[0].worktree_path).unwrap();
-        fs::rename(&source, state.fs.root().join("moved")).unwrap();
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
-            "thread/read",
-            json!({ "thread": {
-                "id": "two", "preview": "two", "status": { "type": "idle" },
-                "cwd": records[1].worktree_path, "createdAt": 1.0, "updatedAt": 1.0, "turns": []
-            }}),
-        )]);
-        state.task_runtime.install_test_client(2, client).await;
-        let (status, body) = post(&state, "source", "moved").await;
-        assert_eq!(status, 200, "{body}");
-        assert!(!PathBuf::from(&records[0].worktree_path).exists());
-        let error = state.detail.get("one", None).await.unwrap_err();
-        assert!(
-            matches!(error, ApiError::Diagnostic(body) if body.code == "managed_worktree_missing")
-        );
+        for repository in [false, true] {
+            let temporary = tempfile::tempdir().unwrap();
+            let root = temporary.path().canonicalize().unwrap();
+            let source = root.join("source");
+            if repository {
+                initialize_git_repository(&source);
+            } else {
+                fs::create_dir(&source).unwrap();
+            }
+            fs::write(source.join("keep.txt"), "unchanged").unwrap();
+            let state = task_state_with_codex_client(
+                RootedFs::new(&root).unwrap(),
+                CodexThreadClient::mock(Vec::new()),
+            )
+            .await;
+            seed_section(&state, "section", "source");
+            fs::rename(source, root.join("moved")).unwrap();
+
+            let observation = state.section_directories.read("section").unwrap();
+            assert!(observation.reconnect_unavailable_reason.is_none());
+            let (status, body) = post(&state, "source", "moved").await;
+            assert_eq!(status, 200, "repository={repository}: {body}");
+            assert_eq!(body["sectionId"], "section");
+            assert_eq!(body["path"], "moved");
+            assert_eq!(body["directory"]["status"], "available");
+            assert_eq!(
+                fs::read_to_string(root.join("moved/keep.txt")).unwrap(),
+                "unchanged"
+            );
+            assert_eq!(post(&state, "source", "moved").await.0, 200);
+            assert!(!root.join("source").exists());
+        }
     }
 }

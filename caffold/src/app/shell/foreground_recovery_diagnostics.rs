@@ -254,20 +254,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_recovery_record_is_accepted_without_content() {
-        assert_eq!(
-            post(json!({ "records": [stalled_recovery()] })).await,
-            StatusCode::NO_CONTENT
-        );
-    }
-
-    #[tokio::test]
-    async fn a_record_naming_a_path_outside_the_api_is_refused() {
-        let mut record = stalled_recovery();
-        record["requests"][0]["path"] = json!("https://example.com/");
+    async fn too_many_records_at_once_are_refused() {
+        let records = vec![stalled_recovery(); RECORD_LIMIT + 1];
 
         assert_eq!(
-            post(json!({ "records": [record] })).await,
+            post(json!({ "records": records })).await,
             StatusCode::BAD_REQUEST
         );
     }
@@ -290,12 +281,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn too_many_records_at_once_are_refused() {
-        let records = vec![stalled_recovery(); RECORD_LIMIT + 1];
+    async fn a_record_naming_a_path_outside_the_api_is_refused() {
+        let mut record = stalled_recovery();
+        record["requests"][0]["path"] = json!("https://example.com/");
 
         assert_eq!(
-            post(json!({ "records": records })).await,
+            post(json!({ "records": [record] })).await,
             StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[tokio::test]
+    async fn a_recovery_record_is_accepted_without_content() {
+        assert_eq!(
+            post(json!({ "records": [stalled_recovery()] })).await,
+            StatusCode::NO_CONTENT
         );
     }
 

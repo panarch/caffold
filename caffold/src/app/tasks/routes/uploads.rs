@@ -38,6 +38,26 @@ pub(super) struct UploadedFileResponse {
     path: String,
 }
 
+/// Remove one send's files, for a send the agent never received.
+pub(super) async fn task_upload_discard(
+    State(state): State<TaskState>,
+    AxumPath((thread_id, folder)): AxumPath<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    validate_folder(&folder)?;
+    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
+    let base = task_working_directory(&state, &thread_id).await?;
+    let Some(uploads) = uploads_directory(&base, false)? else {
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    let folder_path = uploads.join(&folder);
+    if real_directory(&folder_path)? {
+        std::fs::remove_dir_all(&folder_path).map_err(|error| {
+            ApiError::Internal(format!("could not remove upload folder {folder}: {error}"))
+        })?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Keep one file of a send, as its bytes arrive.
 ///
 /// A file is never replaced: the browser names each send's folder and numbers
@@ -86,26 +106,6 @@ pub(super) async fn task_upload(
             path: relative_upload_path(&folder, &name),
         }),
     ))
-}
-
-/// Remove one send's files, for a send the agent never received.
-pub(super) async fn task_upload_discard(
-    State(state): State<TaskState>,
-    AxumPath((thread_id, folder)): AxumPath<(String, String)>,
-) -> Result<StatusCode, ApiError> {
-    validate_folder(&folder)?;
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let base = task_working_directory(&state, &thread_id).await?;
-    let Some(uploads) = uploads_directory(&base, false)? else {
-        return Ok(StatusCode::NO_CONTENT);
-    };
-    let folder_path = uploads.join(&folder);
-    if real_directory(&folder_path)? {
-        std::fs::remove_dir_all(&folder_path).map_err(|error| {
-            ApiError::Internal(format!("could not remove upload folder {folder}: {error}"))
-        })?;
-    }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The file a prompt names by its upload path, as an absolute path inside the
@@ -505,28 +505,251 @@ mod tests {
             .unwrap()
     }
 
+    // Uploads and discards take PUT and DELETE, which a browser never sends to
+    // another site without asking first; Caffold grants no such request.
     #[tokio::test]
-    async fn an_upload_is_kept_under_the_working_directory_and_named_by_its_path() {
+    async fn a_cross_site_request_to_upload_is_never_granted() {
         let root = tempfile::tempdir().unwrap();
         let app = task_in(root.path()).await;
 
-        let (status, uploaded) = send(&app, put(FOLDER, "server%20log.txt", "line one\n")).await;
+        for method in ["PUT", "DELETE"] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::options(format!("/api/tasks/{THREAD}/uploads/{FOLDER}/log.txt"))
+                        .header(header::ORIGIN, "https://elsewhere.example")
+                        .header(header::ACCESS_CONTROL_REQUEST_METHOD, method)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
 
-        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
-        assert_eq!(
-            uploaded["path"],
-            format!(".caffold/uploads/{FOLDER}/server log.txt")
+            assert!(
+                !response.status().is_success(),
+                "{method}: {}",
+                response.status()
+            );
+            assert!(
+                response
+                    .headers()
+                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .is_none(),
+                "{method}"
+            );
+        }
+        assert!(!root.path().join(".caffold").exists());
+    }
+
+    #[tokio::test]
+    async fn discarding_a_send_with_nothing_uploaded_succeeds() {
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+
+        let (status, _) = send(&app, discard(FOLDER)).await;
+
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn discarding_a_linked_folder_leaves_its_target_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+        let target = root.path().join("keep-me");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("precious.txt"), "x").unwrap();
+        let uploads = root.path().join(".caffold/uploads");
+        std::fs::create_dir_all(&uploads).unwrap();
+        std::os::unix::fs::symlink(&target, uploads.join(FOLDER)).unwrap();
+
+        let (status, refused) = send(&app, discard(FOLDER)).await;
+
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+        assert!(target.join("precious.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_send_that_cannot_be_removed_is_reported() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+        send(&app, put(FOLDER, "log.txt", "x")).await;
+        let uploads = root.path().join(".caffold/uploads");
+        std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let (status, _) = send(&app, discard(FOLDER)).await;
+
+        std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(uploads.join(FOLDER).exists());
+    }
+
+    #[tokio::test]
+    async fn discarding_a_send_removes_its_folder_and_nothing_else() {
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+        let kept = "20260926-153000-zzzz";
+        send(&app, put(FOLDER, "a.txt", "a")).await;
+        send(&app, put(FOLDER, "b.txt", "b")).await;
+        send(&app, put(kept, "c.txt", "c")).await;
+
+        let (status, _) = send(&app, discard(FOLDER)).await;
+
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let uploads = root.path().join(".caffold/uploads");
+        assert!(!uploads.join(FOLDER).exists());
+        assert!(uploads.join(kept).join("c.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn folders_and_names_outside_the_upload_grammar_are_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+
+        for (folder, name, code) in [
+            ("latest", "log.txt", "invalid_upload_folder"),
+            ("20260926-153012-A1B2", "log.txt", "invalid_upload_folder"),
+            (FOLDER, "..", "invalid_upload_name"),
+            (FOLDER, "nested%2Flog.txt", "invalid_upload_name"),
+            (FOLDER, "back%5Cslash.txt", "invalid_upload_name"),
+            (FOLDER, "line%0Abreak.txt", "invalid_upload_name"),
+        ] {
+            let (status, refused) = send(&app, put(folder, name, "x")).await;
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "{folder}/{name}: {refused}"
+            );
+            assert_eq!(refused["error"]["code"], code, "{folder}/{name}");
+        }
+        assert!(!root.path().join(".caffold").exists());
+    }
+
+    #[tokio::test]
+    async fn a_body_declared_over_the_limit_is_refused_before_anything_is_written() {
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+        let mut request = put(FOLDER, "huge.bin", "x");
+        request.headers_mut().insert(
+            header::CONTENT_LENGTH,
+            (MAX_UPLOAD_BYTES + 1).to_string().parse().unwrap(),
         );
-        assert_eq!(
-            std::fs::read_to_string(
-                root.path()
-                    .join(".caffold/uploads")
-                    .join(FOLDER)
-                    .join("server log.txt")
-            )
-            .unwrap(),
-            "line one\n"
-        );
+
+        let (status, refused) = send(&app, request).await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"]["code"], "upload_too_large");
+        assert!(!root.path().join(".caffold").exists());
+    }
+
+    #[tokio::test]
+    async fn an_unknown_task_takes_no_uploads() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        let app = router(state);
+
+        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
+
+        assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+        assert_eq!(refused["error"]["code"], "task_not_found");
+    }
+
+    #[tokio::test]
+    async fn a_task_whose_conversation_is_not_open_says_where_it_works_is_unknown() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        manage_test_thread(&state, THREAD, root.path()).await;
+        let app = router(state);
+
+        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
+
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"]["code"], "task_directory_unavailable");
+        assert!(!root.path().join(".caffold").exists());
+    }
+
+    #[tokio::test]
+    async fn a_working_directory_that_is_gone_takes_no_uploads() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        cache_and_manage_test_thread(&state, THREAD, &root.path().join("removed")).await;
+        let app = router(state);
+
+        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
+
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"]["code"], "task_directory_unavailable");
+    }
+
+    #[tokio::test]
+    async fn a_working_directory_outside_the_server_root_takes_no_uploads() {
+        let root = tempfile::tempdir().unwrap();
+        let served = root.path().join("served");
+        let outside = root.path().join("outside");
+        std::fs::create_dir_all(&served).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(&served).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        cache_and_manage_test_thread(&state, THREAD, &outside).await;
+        let app = router(state);
+
+        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
+
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+        assert_eq!(refused["error"]["code"], "task_directory_outside_root");
+        assert!(!outside.join(".caffold").exists());
+    }
+
+    #[test]
+    fn an_upload_must_leave_ten_gigabytes_free() {
+        assert!(leaves_room(KEEP_FREE_BYTES + 100, Some(100)));
+        assert!(!leaves_room(KEEP_FREE_BYTES + 99, Some(100)));
+        assert!(!leaves_room(50, Some(100)));
+        assert!(leaves_room(KEEP_FREE_BYTES, Some(0)));
+        assert!(leaves_room(KEEP_FREE_BYTES + MAX_UPLOAD_BYTES, None));
+        assert!(!leaves_room(KEEP_FREE_BYTES + MAX_UPLOAD_BYTES - 1, None));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_linked_caffold_directory_is_not_followed() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("project");
+        let elsewhere = root.path().join("elsewhere");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(elsewhere.join("uploads")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, project.join(".caffold")).unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        cache_and_manage_test_thread(&state, THREAD, &project).await;
+        let app = router(state);
+
+        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
+
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+        assert_eq!(refused["error"]["code"], "upload_path_not_plain");
+        assert!(!elsewhere.join("uploads").join(FOLDER).exists());
     }
 
     #[tokio::test]
@@ -590,14 +813,34 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "mine\n");
     }
 
-    #[test]
-    fn an_upload_must_leave_ten_gigabytes_free() {
-        assert!(leaves_room(KEEP_FREE_BYTES + 100, Some(100)));
-        assert!(!leaves_room(KEEP_FREE_BYTES + 99, Some(100)));
-        assert!(!leaves_room(50, Some(100)));
-        assert!(leaves_room(KEEP_FREE_BYTES, Some(0)));
-        assert!(leaves_room(KEEP_FREE_BYTES + MAX_UPLOAD_BYTES, None));
-        assert!(!leaves_room(KEEP_FREE_BYTES + MAX_UPLOAD_BYTES - 1, None));
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_directory_that_cannot_be_written_is_reported() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let app = task_in(root.path()).await;
+        let caffold = root.path().join(".caffold");
+        std::fs::create_dir(&caffold).unwrap();
+        let read_only = |path: &Path| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o555)).unwrap()
+        };
+        let writable = |path: &Path| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap()
+        };
+
+        read_only(&caffold);
+        let (no_uploads, _) = send(&app, put(FOLDER, "log.txt", "x")).await;
+        writable(&caffold);
+        let folder = caffold.join("uploads").join(FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        read_only(&folder);
+        let (no_file, _) = send(&app, put(FOLDER, "log.txt", "x")).await;
+        writable(&folder);
+
+        assert_eq!(no_uploads, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(no_file, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(!folder.join("log.txt").exists());
     }
 
     #[tokio::test]
@@ -620,68 +863,6 @@ mod tests {
             .unwrap(),
             "first"
         );
-    }
-
-    #[tokio::test]
-    async fn folders_and_names_outside_the_upload_grammar_are_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-
-        for (folder, name, code) in [
-            ("latest", "log.txt", "invalid_upload_folder"),
-            ("20260926-153012-A1B2", "log.txt", "invalid_upload_folder"),
-            (FOLDER, "..", "invalid_upload_name"),
-            (FOLDER, "nested%2Flog.txt", "invalid_upload_name"),
-            (FOLDER, "back%5Cslash.txt", "invalid_upload_name"),
-            (FOLDER, "line%0Abreak.txt", "invalid_upload_name"),
-        ] {
-            let (status, refused) = send(&app, put(folder, name, "x")).await;
-            assert_eq!(
-                status,
-                StatusCode::BAD_REQUEST,
-                "{folder}/{name}: {refused}"
-            );
-            assert_eq!(refused["error"]["code"], code, "{folder}/{name}");
-        }
-        assert!(!root.path().join(".caffold").exists());
-    }
-
-    #[tokio::test]
-    async fn a_body_declared_over_the_limit_is_refused_before_anything_is_written() {
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-        let mut request = put(FOLDER, "huge.bin", "x");
-        request.headers_mut().insert(
-            header::CONTENT_LENGTH,
-            (MAX_UPLOAD_BYTES + 1).to_string().parse().unwrap(),
-        );
-
-        let (status, refused) = send(&app, request).await;
-
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-        assert_eq!(refused["error"]["code"], "upload_too_large");
-        assert!(!root.path().join(".caffold").exists());
-    }
-
-    #[tokio::test]
-    async fn a_body_that_outgrows_the_limit_is_stopped_and_removed() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("growing.bin");
-        let file = tokio::fs::File::create(&path).await.unwrap();
-        let partial = PartialUpload::new(path.clone());
-        let (_running, stopping) = broadcast::channel(1);
-
-        let result = write_body(file, Body::from("12345"), "growing.bin", 4, stopping).await;
-        drop(partial);
-
-        assert!(matches!(
-            result,
-            Err(ApiError::BadRequest {
-                code: "upload_too_large",
-                ..
-            })
-        ));
-        assert!(!path.exists());
     }
 
     #[tokio::test]
@@ -750,260 +931,49 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[tokio::test]
-    async fn a_linked_caffold_directory_is_not_followed() {
+    async fn a_body_that_outgrows_the_limit_is_stopped_and_removed() {
         let root = tempfile::tempdir().unwrap();
-        let project = root.path().join("project");
-        let elsewhere = root.path().join("elsewhere");
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::create_dir_all(elsewhere.join("uploads")).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, project.join(".caffold")).unwrap();
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        cache_and_manage_test_thread(&state, THREAD, &project).await;
-        let app = router(state);
+        let path = root.path().join("growing.bin");
+        let file = tokio::fs::File::create(&path).await.unwrap();
+        let partial = PartialUpload::new(path.clone());
+        let (_running, stopping) = broadcast::channel(1);
 
-        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
+        let result = write_body(file, Body::from("12345"), "growing.bin", 4, stopping).await;
+        drop(partial);
 
-        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-        assert_eq!(refused["error"]["code"], "upload_path_not_plain");
-        assert!(!elsewhere.join("uploads").join(FOLDER).exists());
+        assert!(matches!(
+            result,
+            Err(ApiError::BadRequest {
+                code: "upload_too_large",
+                ..
+            })
+        ));
+        assert!(!path.exists());
     }
 
-    // Uploads and discards take PUT and DELETE, which a browser never sends to
-    // another site without asking first; Caffold grants no such request.
     #[tokio::test]
-    async fn a_cross_site_request_to_upload_is_never_granted() {
+    async fn an_upload_is_kept_under_the_working_directory_and_named_by_its_path() {
         let root = tempfile::tempdir().unwrap();
         let app = task_in(root.path()).await;
 
-        for method in ["PUT", "DELETE"] {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::options(format!("/api/tasks/{THREAD}/uploads/{FOLDER}/log.txt"))
-                        .header(header::ORIGIN, "https://elsewhere.example")
-                        .header(header::ACCESS_CONTROL_REQUEST_METHOD, method)
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
+        let (status, uploaded) = send(&app, put(FOLDER, "server%20log.txt", "line one\n")).await;
 
-            assert!(
-                !response.status().is_success(),
-                "{method}: {}",
-                response.status()
-            );
-            assert!(
-                response
-                    .headers()
-                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-                    .is_none(),
-                "{method}"
-            );
-        }
-        assert!(!root.path().join(".caffold").exists());
-    }
-
-    #[tokio::test]
-    async fn a_working_directory_that_is_gone_takes_no_uploads() {
-        let root = tempfile::tempdir().unwrap();
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        cache_and_manage_test_thread(&state, THREAD, &root.path().join("removed")).await;
-        let app = router(state);
-
-        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
-
-        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-        assert_eq!(refused["error"]["code"], "task_directory_unavailable");
-    }
-
-    #[tokio::test]
-    async fn a_working_directory_outside_the_server_root_takes_no_uploads() {
-        let root = tempfile::tempdir().unwrap();
-        let served = root.path().join("served");
-        let outside = root.path().join("outside");
-        std::fs::create_dir_all(&served).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
-        let state = task_state_with_codex_client(
-            RootedFs::new(&served).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        cache_and_manage_test_thread(&state, THREAD, &outside).await;
-        let app = router(state);
-
-        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
-
-        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-        assert_eq!(refused["error"]["code"], "task_directory_outside_root");
-        assert!(!outside.join(".caffold").exists());
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_directory_that_cannot_be_written_is_reported() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-        let caffold = root.path().join(".caffold");
-        std::fs::create_dir(&caffold).unwrap();
-        let read_only = |path: &Path| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o555)).unwrap()
-        };
-        let writable = |path: &Path| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap()
-        };
-
-        read_only(&caffold);
-        let (no_uploads, _) = send(&app, put(FOLDER, "log.txt", "x")).await;
-        writable(&caffold);
-        let folder = caffold.join("uploads").join(FOLDER);
-        std::fs::create_dir_all(&folder).unwrap();
-        read_only(&folder);
-        let (no_file, _) = send(&app, put(FOLDER, "log.txt", "x")).await;
-        writable(&folder);
-
-        assert_eq!(no_uploads, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(no_file, StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(!folder.join("log.txt").exists());
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_send_that_cannot_be_removed_is_reported() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-        send(&app, put(FOLDER, "log.txt", "x")).await;
-        let uploads = root.path().join(".caffold/uploads");
-        std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o555)).unwrap();
-
-        let (status, _) = send(&app, discard(FOLDER)).await;
-
-        std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(uploads.join(FOLDER).exists());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_upload_that_cannot_be_looked_at_is_reported() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let root = tempfile::tempdir().unwrap();
-        let working_directory = root.path().display().to_string();
-        let caffold = root.path().join(".caffold");
-        let folder = caffold.join("uploads").join(FOLDER);
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("shot.png"), "png").unwrap();
-        let relative = format!(".caffold/uploads/{FOLDER}/shot.png");
-        let closed = |path: &Path| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap()
-        };
-        let open = |path: &Path| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap()
-        };
-
-        closed(&folder);
-        let inside_folder = uploaded_file(root.path(), &working_directory, &relative);
-        open(&folder);
-        closed(&caffold);
-        let inside_caffold = uploaded_file(root.path(), &working_directory, &relative);
-        open(&caffold);
-
-        assert!(matches!(inside_folder, Err(ApiError::Internal(_))));
-        assert!(matches!(inside_caffold, Err(ApiError::Internal(_))));
-    }
-
-    #[tokio::test]
-    async fn discarding_a_send_removes_its_folder_and_nothing_else() {
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-        let kept = "20260926-153000-zzzz";
-        send(&app, put(FOLDER, "a.txt", "a")).await;
-        send(&app, put(FOLDER, "b.txt", "b")).await;
-        send(&app, put(kept, "c.txt", "c")).await;
-
-        let (status, _) = send(&app, discard(FOLDER)).await;
-
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        let uploads = root.path().join(".caffold/uploads");
-        assert!(!uploads.join(FOLDER).exists());
-        assert!(uploads.join(kept).join("c.txt").exists());
-    }
-
-    #[tokio::test]
-    async fn discarding_a_send_with_nothing_uploaded_succeeds() {
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-
-        let (status, _) = send(&app, discard(FOLDER)).await;
-
-        assert_eq!(status, StatusCode::NO_CONTENT);
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn discarding_a_linked_folder_leaves_its_target_alone() {
-        let root = tempfile::tempdir().unwrap();
-        let app = task_in(root.path()).await;
-        let target = root.path().join("keep-me");
-        std::fs::create_dir_all(&target).unwrap();
-        std::fs::write(target.join("precious.txt"), "x").unwrap();
-        let uploads = root.path().join(".caffold/uploads");
-        std::fs::create_dir_all(&uploads).unwrap();
-        std::os::unix::fs::symlink(&target, uploads.join(FOLDER)).unwrap();
-
-        let (status, refused) = send(&app, discard(FOLDER)).await;
-
-        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-        assert!(target.join("precious.txt").exists());
-    }
-
-    #[tokio::test]
-    async fn an_unknown_task_takes_no_uploads() {
-        let root = tempfile::tempdir().unwrap();
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        let app = router(state);
-
-        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
-
-        assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
-        assert_eq!(refused["error"]["code"], "task_not_found");
-    }
-
-    #[tokio::test]
-    async fn a_task_whose_conversation_is_not_open_says_where_it_works_is_unknown() {
-        let root = tempfile::tempdir().unwrap();
-        let state = task_state_with_codex_client(
-            RootedFs::new(root.path()).unwrap(),
-            CodexThreadClient::mock(Vec::new()),
-        )
-        .await;
-        manage_test_thread(&state, THREAD, root.path()).await;
-        let app = router(state);
-
-        let (status, refused) = send(&app, put(FOLDER, "log.txt", "x")).await;
-
-        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-        assert_eq!(refused["error"]["code"], "task_directory_unavailable");
-        assert!(!root.path().join(".caffold").exists());
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        assert_eq!(
+            uploaded["path"],
+            format!(".caffold/uploads/{FOLDER}/server log.txt")
+        );
+        assert_eq!(
+            std::fs::read_to_string(
+                root.path()
+                    .join(".caffold/uploads")
+                    .join(FOLDER)
+                    .join("server log.txt")
+            )
+            .unwrap(),
+            "line one\n"
+        );
     }
 
     #[test]
@@ -1071,5 +1041,35 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_upload_that_cannot_be_looked_at_is_reported() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let working_directory = root.path().display().to_string();
+        let caffold = root.path().join(".caffold");
+        let folder = caffold.join("uploads").join(FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("shot.png"), "png").unwrap();
+        let relative = format!(".caffold/uploads/{FOLDER}/shot.png");
+        let closed = |path: &Path| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap()
+        };
+        let open = |path: &Path| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap()
+        };
+
+        closed(&folder);
+        let inside_folder = uploaded_file(root.path(), &working_directory, &relative);
+        open(&folder);
+        closed(&caffold);
+        let inside_caffold = uploaded_file(root.path(), &working_directory, &relative);
+        open(&caffold);
+
+        assert!(matches!(inside_folder, Err(ApiError::Internal(_))));
+        assert!(matches!(inside_caffold, Err(ApiError::Internal(_))));
     }
 }

@@ -592,6 +592,20 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_shell_that_cannot_start_is_reported() {
+        let server = Server::start_with(ShellCommand::new("/nonexistent/shell", &[])).await;
+        let origin = server.origin();
+
+        let (status, error) = server
+            .post(&open_body(json!({ "task": "thread-1" })), Some(&origin))
+            .await;
+
+        assert_eq!(status, 503);
+        assert_eq!(error["error"]["code"], "terminal_start_failed");
+        server.expect_no_terminal("task=thread-1").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn viewers_attach_type_and_hand_the_terminal_over() {
         let server = Server::start().await;
         let origin = Some(server.origin());
@@ -694,20 +708,6 @@ mod tests {
             socket.next().await,
             Some(Ok(tungstenite::Message::Binary(_)))
         ));
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_shell_that_cannot_start_is_reported() {
-        let server = Server::start_with(ShellCommand::new("/nonexistent/shell", &[])).await;
-        let origin = server.origin();
-
-        let (status, error) = server
-            .post(&open_body(json!({ "task": "thread-1" })), Some(&origin))
-            .await;
-
-        assert_eq!(status, 503);
-        assert_eq!(error["error"]["code"], "terminal_start_failed");
-        server.expect_no_terminal("task=thread-1").await;
     }
 
     /// A terminal that is held up delays only its own screens. With a single

@@ -530,40 +530,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_failure_says_which_check_failed_and_what_installing_takes() {
-        let not_installed = failure_response(Failure::NotInstalled(MissingServer {
-            toolchain: Some("1.94-aarch64-apple-darwin".to_string()),
-            install_command:
-                "rustup component add rust-analyzer rust-src --toolchain 1.94-aarch64-apple-darwin"
-                    .to_string(),
-            check_command: "rustup run 1.94-aarch64-apple-darwin rust-analyzer --version"
-                .to_string(),
-        }));
-        let could_not_start = failure_response(Failure::CouldNotStart {
-            reason: "could not load the sysroot".to_string(),
-        });
-        let stopped = failure_response(Failure::Stopped);
-
-        assert_eq!(
-            serde_json::to_value(not_installed).unwrap(),
-            json!({
-                "kind": "notInstalled",
-                "toolchain": "1.94-aarch64-apple-darwin",
-                "installCommand": "rustup component add rust-analyzer rust-src --toolchain 1.94-aarch64-apple-darwin",
-                "checkCommand": "rustup run 1.94-aarch64-apple-darwin rust-analyzer --version",
-            })
-        );
-        assert_eq!(
-            serde_json::to_value(could_not_start).unwrap(),
-            json!({ "kind": "couldNotStart", "reason": "could not load the sysroot" })
-        );
-        assert_eq!(
-            serde_json::to_value(stopped).unwrap(),
-            json!({ "kind": "stopped" })
-        );
-    }
-
     #[tokio::test]
     async fn turning_things_on_requires_the_same_origin() {
         let root = project();
@@ -602,6 +568,25 @@ mod tests {
                 .path()
                 .join("data/language-servers/settings.json")
                 .exists()
+        );
+    }
+
+    #[tokio::test]
+    async fn nothing_runs_while_nothing_is_on() {
+        let root = project();
+
+        let response = send(
+            app(root.path()),
+            "GET",
+            "/api/language-servers/running",
+            None,
+            false,
+        )
+        .await;
+
+        assert_eq!(
+            json_body(response).await,
+            json!({ "servers": [], "totalMemoryBytes": 0 })
         );
     }
 
@@ -791,22 +776,37 @@ mod tests {
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
     }
 
-    #[tokio::test]
-    async fn nothing_runs_while_nothing_is_on() {
-        let root = project();
-
-        let response = send(
-            app(root.path()),
-            "GET",
-            "/api/language-servers/running",
-            None,
-            false,
-        )
-        .await;
+    #[test]
+    fn a_failure_says_which_check_failed_and_what_installing_takes() {
+        let not_installed = failure_response(Failure::NotInstalled(MissingServer {
+            toolchain: Some("1.94-aarch64-apple-darwin".to_string()),
+            install_command:
+                "rustup component add rust-analyzer rust-src --toolchain 1.94-aarch64-apple-darwin"
+                    .to_string(),
+            check_command: "rustup run 1.94-aarch64-apple-darwin rust-analyzer --version"
+                .to_string(),
+        }));
+        let could_not_start = failure_response(Failure::CouldNotStart {
+            reason: "could not load the sysroot".to_string(),
+        });
+        let stopped = failure_response(Failure::Stopped);
 
         assert_eq!(
-            json_body(response).await,
-            json!({ "servers": [], "totalMemoryBytes": 0 })
+            serde_json::to_value(not_installed).unwrap(),
+            json!({
+                "kind": "notInstalled",
+                "toolchain": "1.94-aarch64-apple-darwin",
+                "installCommand": "rustup component add rust-analyzer rust-src --toolchain 1.94-aarch64-apple-darwin",
+                "checkCommand": "rustup run 1.94-aarch64-apple-darwin rust-analyzer --version",
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(could_not_start).unwrap(),
+            json!({ "kind": "couldNotStart", "reason": "could not load the sysroot" })
+        );
+        assert_eq!(
+            serde_json::to_value(stopped).unwrap(),
+            json!({ "kind": "stopped" })
         );
     }
 }

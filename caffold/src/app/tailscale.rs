@@ -35,9 +35,6 @@ use status::{
     canonical_tailnet_url_value, classify_serve_status, command_failed_status, describe_node,
 };
 
-const STATUS_COMMAND: &[&str] = &["status", "--json"];
-const SERVE_STATUS_COMMAND: &[&str] = &["serve", "status", "--json"];
-
 pub(super) fn router(port: u16) -> Router {
     router_with_service(TailscaleService::new(
         format!("http://127.0.0.1:{port}"),
@@ -55,6 +52,9 @@ fn router_with_service(service: TailscaleService) -> Router {
         .route("/api/tailscale/qr.svg", get(tailscale_qr))
         .with_state(service)
 }
+
+const STATUS_COMMAND: &[&str] = &["status", "--json"];
+const SERVE_STATUS_COMMAND: &[&str] = &["serve", "status", "--json"];
 
 async fn tailscale_status(
     State(service): State<TailscaleService>,
@@ -547,6 +547,186 @@ mod tests {
     const APP_CLI: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 
     #[tokio::test]
+    async fn exposes_status_remotely_but_restricts_serve_changes_to_local_origin() {
+        let remote_runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, serve_status("http://127.0.0.1:5178")),
+        ]);
+        let remote = router_with_service(service(remote_runner));
+        let response = remote
+            .oneshot(
+                Request::get("/api/tailscale/status")
+                    .header(HOST, "studio.example.ts.net")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(body["state"], "ready");
+        assert_eq!(body["canManage"], false);
+
+        let denied_runner = MockTailscaleRunner::with_responses([]);
+        let denied = router_with_service(service(denied_runner.clone()));
+        let response = denied
+            .oneshot(
+                Request::put("/api/tailscale/serve")
+                    .header(HOST, "studio.example.ts.net")
+                    .header("origin", "https://studio.example.ts.net")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":false}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(denied_runner.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn accepts_local_same_origin_control_and_rejects_foreign_origins() {
+        let foreign_runner = MockTailscaleRunner::with_responses([]);
+        let foreign = router_with_service(service(foreign_runner.clone()));
+        let foreign_response = foreign
+            .oneshot(
+                Request::put("/api/tailscale/serve")
+                    .header(HOST, "127.0.0.1:5178")
+                    .header("origin", "https://example.test")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":true}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(foreign_response.status(), StatusCode::FORBIDDEN);
+        assert!(foreign_runner.calls().is_empty());
+
+        let local_runner =
+            MockTailscaleRunner::with_responses([response(true, node_status("Stopped"))]);
+        let local = router_with_service(service(local_runner.clone()));
+        let local_response = local
+            .oneshot(
+                Request::put("/api/tailscale/serve")
+                    .header(HOST, "127.0.0.1:5178")
+                    .header("origin", "http://127.0.0.1:5178")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"enabled":true}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(local_response.status(), StatusCode::OK);
+        assert_eq!(local_runner.calls(), [["status", "--json"]]);
+
+        let expanded_runner = MockTailscaleRunner::with_responses([]);
+        let expanded = router_with_service(service(expanded_runner.clone()));
+        let expanded_response = expanded
+            .oneshot(
+                Request::put("/api/tailscale/serve")
+                    .header(HOST, "127.0.0.1:5178")
+                    .header("origin", "http://127.0.0.1:5178")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"enabled":true,"target":"http://127.0.0.1:9999"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(expanded_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(expanded_runner.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn answers_with_the_failure_as_logged_wherever_the_request_comes_from() {
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, r#"{"Web":{}}"#),
+            response(false, "Access denied: serve config denied"),
+            response(true, node_status("Running")),
+            response(false, "failed to connect"),
+        ]);
+        let service = service(runner);
+        let app = router_with_service(service.clone());
+        let body = |response: axum::response::Response| async {
+            serde_json::from_slice::<Value>(&to_bytes(response.into_body(), 8192).await.unwrap())
+                .unwrap()
+        };
+
+        let local = body(
+            app.clone()
+                .oneshot(
+                    Request::put("/api/tailscale/serve")
+                        .header(HOST, "127.0.0.1:5178")
+                        .header("origin", "http://127.0.0.1:5178")
+                        .header("content-type", "application/json")
+                        .body(Body::from(r#"{"enabled":true}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let (_, enable_failure) = logged_failure(&service).await.unwrap();
+        assert_eq!(local["state"], "failed");
+        assert!(enable_failure.contains("exited with code 1: Access denied: serve config denied"));
+        assert_eq!(local["failureDetail"], enable_failure.as_str());
+
+        let remote = body(
+            app.oneshot(
+                Request::get("/api/tailscale/status")
+                    .header(HOST, "studio.example.ts.net")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+        )
+        .await;
+        let (_, status_failure) = logged_failure(&service).await.unwrap();
+        assert_eq!(remote["state"], "failed");
+        assert!(status_failure.contains("exited with code 1: failed to connect"));
+        assert_eq!(remote["failureDetail"], status_failure.as_str());
+    }
+
+    #[tokio::test]
+    async fn renders_qr_svg_only_for_a_canonical_private_tailnet_url() {
+        let app = router_with_service(service(MockTailscaleRunner::with_responses([])));
+        let response = app
+            .oneshot(
+                Request::get("/api/tailscale/qr.svg?url=https%3A%2F%2Fstudio.example.ts.net%2F")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[CONTENT_TYPE],
+            "image/svg+xml; charset=utf-8"
+        );
+        assert_eq!(response.headers()[X_CONTENT_TYPE_OPTIONS], "nosniff");
+        let body = to_bytes(response.into_body(), 65_536).await.unwrap();
+        let svg = std::str::from_utf8(&body).unwrap();
+        assert!(svg.starts_with("<?xml"));
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("<path"));
+
+        let invalid = router_with_service(service(MockTailscaleRunner::with_responses([])));
+        let response = invalid
+            .oneshot(
+                Request::get("/api/tailscale/qr.svg?url=https%3A%2F%2Fexample.com%2F")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
     async fn classifies_installation_connection_serve_and_failure_states() {
         let missing = service(MockTailscaleRunner::missing()).refresh().await;
         assert_eq!(missing.state, TailscaleState::NotInstalled);
@@ -937,186 +1117,6 @@ mod tests {
                 )
             ))
         );
-    }
-
-    #[tokio::test]
-    async fn renders_qr_svg_only_for_a_canonical_private_tailnet_url() {
-        let app = router_with_service(service(MockTailscaleRunner::with_responses([])));
-        let response = app
-            .oneshot(
-                Request::get("/api/tailscale/qr.svg?url=https%3A%2F%2Fstudio.example.ts.net%2F")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response.headers()[CONTENT_TYPE],
-            "image/svg+xml; charset=utf-8"
-        );
-        assert_eq!(response.headers()[X_CONTENT_TYPE_OPTIONS], "nosniff");
-        let body = to_bytes(response.into_body(), 65_536).await.unwrap();
-        let svg = std::str::from_utf8(&body).unwrap();
-        assert!(svg.starts_with("<?xml"));
-        assert!(svg.contains("<svg"));
-        assert!(svg.contains("<path"));
-
-        let invalid = router_with_service(service(MockTailscaleRunner::with_responses([])));
-        let response = invalid
-            .oneshot(
-                Request::get("/api/tailscale/qr.svg?url=https%3A%2F%2Fexample.com%2F")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    }
-
-    #[tokio::test]
-    async fn exposes_status_remotely_but_restricts_serve_changes_to_local_origin() {
-        let remote_runner = MockTailscaleRunner::with_responses([
-            response(true, node_status("Running")),
-            response(true, serve_status("http://127.0.0.1:5178")),
-        ]);
-        let remote = router_with_service(service(remote_runner));
-        let response = remote
-            .oneshot(
-                Request::get("/api/tailscale/status")
-                    .header(HOST, "studio.example.ts.net")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body: Value =
-            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(body["state"], "ready");
-        assert_eq!(body["canManage"], false);
-
-        let denied_runner = MockTailscaleRunner::with_responses([]);
-        let denied = router_with_service(service(denied_runner.clone()));
-        let response = denied
-            .oneshot(
-                Request::put("/api/tailscale/serve")
-                    .header(HOST, "studio.example.ts.net")
-                    .header("origin", "https://studio.example.ts.net")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"enabled":false}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        assert!(denied_runner.calls().is_empty());
-    }
-
-    #[tokio::test]
-    async fn accepts_local_same_origin_control_and_rejects_foreign_origins() {
-        let foreign_runner = MockTailscaleRunner::with_responses([]);
-        let foreign = router_with_service(service(foreign_runner.clone()));
-        let foreign_response = foreign
-            .oneshot(
-                Request::put("/api/tailscale/serve")
-                    .header(HOST, "127.0.0.1:5178")
-                    .header("origin", "https://example.test")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"enabled":true}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(foreign_response.status(), StatusCode::FORBIDDEN);
-        assert!(foreign_runner.calls().is_empty());
-
-        let local_runner =
-            MockTailscaleRunner::with_responses([response(true, node_status("Stopped"))]);
-        let local = router_with_service(service(local_runner.clone()));
-        let local_response = local
-            .oneshot(
-                Request::put("/api/tailscale/serve")
-                    .header(HOST, "127.0.0.1:5178")
-                    .header("origin", "http://127.0.0.1:5178")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"enabled":true}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(local_response.status(), StatusCode::OK);
-        assert_eq!(local_runner.calls(), [["status", "--json"]]);
-
-        let expanded_runner = MockTailscaleRunner::with_responses([]);
-        let expanded = router_with_service(service(expanded_runner.clone()));
-        let expanded_response = expanded
-            .oneshot(
-                Request::put("/api/tailscale/serve")
-                    .header(HOST, "127.0.0.1:5178")
-                    .header("origin", "http://127.0.0.1:5178")
-                    .header("content-type", "application/json")
-                    .body(Body::from(
-                        r#"{"enabled":true,"target":"http://127.0.0.1:9999"}"#,
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(expanded_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(expanded_runner.calls().is_empty());
-    }
-
-    #[tokio::test]
-    async fn answers_with_the_failure_as_logged_wherever_the_request_comes_from() {
-        let runner = MockTailscaleRunner::with_responses([
-            response(true, node_status("Running")),
-            response(true, r#"{"Web":{}}"#),
-            response(false, "Access denied: serve config denied"),
-            response(true, node_status("Running")),
-            response(false, "failed to connect"),
-        ]);
-        let service = service(runner);
-        let app = router_with_service(service.clone());
-        let body = |response: axum::response::Response| async {
-            serde_json::from_slice::<Value>(&to_bytes(response.into_body(), 8192).await.unwrap())
-                .unwrap()
-        };
-
-        let local = body(
-            app.clone()
-                .oneshot(
-                    Request::put("/api/tailscale/serve")
-                        .header(HOST, "127.0.0.1:5178")
-                        .header("origin", "http://127.0.0.1:5178")
-                        .header("content-type", "application/json")
-                        .body(Body::from(r#"{"enabled":true}"#))
-                        .unwrap(),
-                )
-                .await
-                .unwrap(),
-        )
-        .await;
-        let (_, enable_failure) = logged_failure(&service).await.unwrap();
-        assert_eq!(local["state"], "failed");
-        assert!(enable_failure.contains("exited with code 1: Access denied: serve config denied"));
-        assert_eq!(local["failureDetail"], enable_failure.as_str());
-
-        let remote = body(
-            app.oneshot(
-                Request::get("/api/tailscale/status")
-                    .header(HOST, "studio.example.ts.net")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap(),
-        )
-        .await;
-        let (_, status_failure) = logged_failure(&service).await.unwrap();
-        assert_eq!(remote["state"], "failed");
-        assert!(status_failure.contains("exited with code 1: failed to connect"));
-        assert_eq!(remote["failureDetail"], status_failure.as_str());
     }
 
     fn service(runner: MockTailscaleRunner) -> TailscaleService {

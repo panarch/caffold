@@ -13,6 +13,10 @@ use crate::{
     fs::{FileResponse, FsError, RootedFs},
 };
 
+pub(super) fn router() -> Router<WorkspaceState> {
+    Router::new().route("/api/current-plan", get(current_plan))
+}
+
 const PLAN_RELATIVE_PATH: &str = ".caffold/plans/current/PLAN.md";
 const CHECKLIST_RELATIVE_PATH: &str = ".caffold/plans/current/CHECKLIST.md";
 const WATCH_RELATIVE_PATHS: [&str; 3] = [".caffold", ".caffold/plans", ".caffold/plans/current"];
@@ -85,10 +89,6 @@ struct ParsedPlanDocuments {
     title: String,
     completed: usize,
     total: usize,
-}
-
-pub(super) fn router() -> Router<WorkspaceState> {
-    Router::new().route("/api/current-plan", get(current_plan))
 }
 
 async fn current_plan(
@@ -286,6 +286,40 @@ mod tests {
         fs::write(current.join("CHECKLIST.md"), checklist).unwrap();
     }
 
+    #[tokio::test]
+    async fn route_serializes_the_workspace_projection_contract() {
+        let (root, rooted) = fixture();
+        write_current(&root, b"# API plan\n", b"- [x] done\n- [ ] next\n");
+        let app = router().with_state(WorkspaceState::new(std::sync::Arc::new(rooted)));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/current-plan?path=task")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["status"], "ready");
+        assert_eq!(body["watchPath"], "task/.caffold/plans/current");
+        assert_eq!(body["plan"]["title"], "API plan");
+        assert_eq!(body["plan"]["completed"], 1);
+        assert_eq!(body["plan"]["total"], 2);
+        assert!(body["plan"].get("content").is_none());
+    }
+
+    #[test]
+    fn rejects_task_paths_outside_the_root() {
+        let (_root, rooted) = fixture();
+        assert!(matches!(
+            current_plan_projection(&rooted, "../task"),
+            Err(FsError::PathEscapesRoot)
+        ));
+    }
+
     #[test]
     fn projects_absent_partial_and_ready_current_plan_states() {
         let (root, rooted) = fixture();
@@ -343,33 +377,6 @@ mod tests {
             assert_eq!(projection.watch_path, ".caffold/plans/current");
             assert_eq!(projection.plan.unwrap().title, "Root plan");
         }
-    }
-
-    #[test]
-    fn parses_only_the_first_h1_and_gfm_task_list_markers() {
-        let parsed = parse_plan_documents(
-            "## Intro\n# Ship `current` plan\n# Ignore this\n",
-            "plain [x]\n```md\n- [x] example\n```\n- [X] done\n- [ ] pending\n  - [x] nested\n",
-        );
-        assert_eq!(parsed.title, "Ship current plan");
-        assert_eq!((parsed.completed, parsed.total), (2, 3));
-
-        let empty = parse_plan_documents("#   \n# Later title\n", "No tasks yet.");
-        assert_eq!(empty.title, DEFAULT_PLAN_TITLE);
-        assert_eq!((empty.completed, empty.total), (0, 0));
-
-        let complete = parse_plan_documents("No heading", "- [x] one\n- [X] two\n");
-        assert_eq!(complete.title, DEFAULT_PLAN_TITLE);
-        assert_eq!((complete.completed, complete.total), (2, 2));
-
-        let multiline = parse_plan_documents(
-            "Coordinate plan documents\nacross agent harnesses\n======================\n",
-            "- [ ] review\n",
-        );
-        assert_eq!(
-            multiline.title,
-            "Coordinate plan documents across agent harnesses"
-        );
     }
 
     #[test]
@@ -431,69 +438,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn maps_document_read_failures_to_stable_problem_codes() {
-        let cases = [
-            (
-                FsError::NotDirectory {
-                    path: "task/.caffold".to_string(),
-                },
-                "not_directory",
-            ),
-            (
-                FsError::NotFile {
-                    path: "task/.caffold/plans/current/PLAN.md".to_string(),
-                },
-                "not_file",
-            ),
-            (
-                FsError::Io {
-                    action: "read file",
-                    path: "task/.caffold/plans/current/PLAN.md".to_string(),
-                    source: std::io::Error::other("unavailable"),
-                },
-                "io_error",
-            ),
-        ];
-
-        for (error, expected) in cases {
-            assert_eq!(
-                current_plan_problem(CurrentPlanDocumentKind::Plan, error).code,
-                expected
-            );
-        }
-    }
-
-    #[test]
-    fn watch_path_tracks_the_deepest_existing_directory() {
-        let (root, rooted) = fixture();
-        assert_eq!(deepest_watch_path(&rooted, "task"), "task");
-
-        fs::create_dir(root.path().join("task/.caffold")).unwrap();
-        assert_eq!(deepest_watch_path(&rooted, "task"), "task/.caffold");
-
-        fs::create_dir(root.path().join("task/.caffold/plans")).unwrap();
-        assert_eq!(deepest_watch_path(&rooted, "task"), "task/.caffold/plans");
-
-        fs::create_dir(root.path().join("task/.caffold/plans/current")).unwrap();
-        assert_eq!(
-            deepest_watch_path(&rooted, "task"),
-            "task/.caffold/plans/current"
-        );
-
-        fs::remove_dir(root.path().join("task/.caffold/plans/current")).unwrap();
-        assert_eq!(deepest_watch_path(&rooted, "task"), "task/.caffold/plans");
-    }
-
-    #[test]
-    fn rejects_task_paths_outside_the_root() {
-        let (_root, rooted) = fixture();
-        assert!(matches!(
-            current_plan_projection(&rooted, "../task"),
-            Err(FsError::PathEscapesRoot)
-        ));
-    }
-
     #[cfg(unix)]
     #[test]
     fn reports_a_current_document_symlink_that_escapes_the_root() {
@@ -533,28 +477,84 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn route_serializes_the_workspace_projection_contract() {
+    #[test]
+    fn watch_path_tracks_the_deepest_existing_directory() {
         let (root, rooted) = fixture();
-        write_current(&root, b"# API plan\n", b"- [x] done\n- [ ] next\n");
-        let app = router().with_state(WorkspaceState::new(std::sync::Arc::new(rooted)));
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/current-plan?path=task")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-        let body: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["status"], "ready");
-        assert_eq!(body["watchPath"], "task/.caffold/plans/current");
-        assert_eq!(body["plan"]["title"], "API plan");
-        assert_eq!(body["plan"]["completed"], 1);
-        assert_eq!(body["plan"]["total"], 2);
-        assert!(body["plan"].get("content").is_none());
+        assert_eq!(deepest_watch_path(&rooted, "task"), "task");
+
+        fs::create_dir(root.path().join("task/.caffold")).unwrap();
+        assert_eq!(deepest_watch_path(&rooted, "task"), "task/.caffold");
+
+        fs::create_dir(root.path().join("task/.caffold/plans")).unwrap();
+        assert_eq!(deepest_watch_path(&rooted, "task"), "task/.caffold/plans");
+
+        fs::create_dir(root.path().join("task/.caffold/plans/current")).unwrap();
+        assert_eq!(
+            deepest_watch_path(&rooted, "task"),
+            "task/.caffold/plans/current"
+        );
+
+        fs::remove_dir(root.path().join("task/.caffold/plans/current")).unwrap();
+        assert_eq!(deepest_watch_path(&rooted, "task"), "task/.caffold/plans");
+    }
+
+    #[test]
+    fn maps_document_read_failures_to_stable_problem_codes() {
+        let cases = [
+            (
+                FsError::NotDirectory {
+                    path: "task/.caffold".to_string(),
+                },
+                "not_directory",
+            ),
+            (
+                FsError::NotFile {
+                    path: "task/.caffold/plans/current/PLAN.md".to_string(),
+                },
+                "not_file",
+            ),
+            (
+                FsError::Io {
+                    action: "read file",
+                    path: "task/.caffold/plans/current/PLAN.md".to_string(),
+                    source: std::io::Error::other("unavailable"),
+                },
+                "io_error",
+            ),
+        ];
+
+        for (error, expected) in cases {
+            assert_eq!(
+                current_plan_problem(CurrentPlanDocumentKind::Plan, error).code,
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn parses_only_the_first_h1_and_gfm_task_list_markers() {
+        let parsed = parse_plan_documents(
+            "## Intro\n# Ship `current` plan\n# Ignore this\n",
+            "plain [x]\n```md\n- [x] example\n```\n- [X] done\n- [ ] pending\n  - [x] nested\n",
+        );
+        assert_eq!(parsed.title, "Ship current plan");
+        assert_eq!((parsed.completed, parsed.total), (2, 3));
+
+        let empty = parse_plan_documents("#   \n# Later title\n", "No tasks yet.");
+        assert_eq!(empty.title, DEFAULT_PLAN_TITLE);
+        assert_eq!((empty.completed, empty.total), (0, 0));
+
+        let complete = parse_plan_documents("No heading", "- [x] one\n- [X] two\n");
+        assert_eq!(complete.title, DEFAULT_PLAN_TITLE);
+        assert_eq!((complete.completed, complete.total), (2, 2));
+
+        let multiline = parse_plan_documents(
+            "Coordinate plan documents\nacross agent harnesses\n======================\n",
+            "- [ ] review\n",
+        );
+        assert_eq!(
+            multiline.title,
+            "Coordinate plan documents across agent harnesses"
+        );
     }
 }

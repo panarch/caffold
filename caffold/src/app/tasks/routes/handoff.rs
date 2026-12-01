@@ -116,21 +116,6 @@ mod tests {
     use super::*;
     use crate::agent::NORMAL_SPEED;
 
-    #[test]
-    fn the_first_prompt_reads_history_and_stops_after_a_summary() {
-        for tool in [
-            "the Caffold MCP server's read_task_history tool",
-            "mcp__caffold__read_task_history",
-            "caffold__read_task_history",
-        ] {
-            let prompt = handoff_prompt("source", "/work tree", tool);
-            assert!(prompt.contains("taskId exactly \"source\""));
-            assert!(prompt.contains("read_task_history"));
-            assert!(prompt.contains("git status/diff"));
-            assert!(prompt.contains("Do not modify files, implement changes, run tests"));
-            assert!(prompt.contains("wait for the user's next request"));
-        }
-    }
     #[tokio::test]
     async fn a_claude_task_hands_the_same_dirty_worktree_to_codex_and_remains_readable() {
         use crate::{
@@ -531,5 +516,21 @@ mod tests {
         assert_eq!(requests.len(), 2);
         assert_eq!(requests[0].0, "thread/read");
         assert_eq!(requests[1].0, "thread/start");
+    }
+
+    #[test]
+    fn the_first_prompt_reads_history_and_stops_after_a_summary() {
+        for tool in [
+            "the Caffold MCP server's read_task_history tool",
+            "mcp__caffold__read_task_history",
+            "caffold__read_task_history",
+        ] {
+            let prompt = handoff_prompt("source", "/work tree", tool);
+            assert!(prompt.contains("taskId exactly \"source\""));
+            assert!(prompt.contains("read_task_history"));
+            assert!(prompt.contains("git status/diff"));
+            assert!(prompt.contains("Do not modify files, implement changes, run tests"));
+            assert!(prompt.contains("wait for the user's next request"));
+        }
     }
 }

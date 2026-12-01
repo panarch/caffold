@@ -33,6 +33,80 @@ use crate::{
     task_store::{PushInstallation, PushInstallationSummary, PushSubscriptionInput, TaskStore},
 };
 
+pub(super) fn router() -> Router<TaskState> {
+    Router::new()
+        .route("/api/push/config", get(push_config))
+        .route("/api/push/installations", get(list_installations))
+        .route(
+            "/api/push/installations/{client_id}",
+            put(upsert_installation)
+                .delete(delete_installation)
+                .layer(DefaultBodyLimit::max(MAX_PUSH_REQUEST_BYTES)),
+        )
+}
+
+async fn push_config(State(state): State<TaskState>) -> impl IntoResponse {
+    Json(PushConfigResponse {
+        public_key: state.push.public_key().to_owned(),
+    })
+}
+
+async fn list_installations(
+    State(state): State<TaskState>,
+    Query(query): Query<InstallationsQuery>,
+) -> Result<Json<InstallationsResponse>, ApiError> {
+    validate_client_id(&query.client_id)?;
+    let current_state = match state
+        .task_store
+        .push_installation(&query.client_id)
+        .map_err(push_store_error)?
+    {
+        Some(installation) if installation.is_active() => ClientInstallationState::Subscribed,
+        Some(_) => ClientInstallationState::Revoked,
+        None => ClientInstallationState::Unknown,
+    };
+    let installations = state
+        .task_store
+        .push_installation_summaries()
+        .map_err(push_store_error)?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    Ok(Json(InstallationsResponse {
+        current_state,
+        installations,
+    }))
+}
+
+async fn upsert_installation(
+    State(state): State<TaskState>,
+    Path(client_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<UpsertSubscriptionRequest>,
+) -> Result<Json<InstallationResponse>, ApiError> {
+    require_same_origin(&headers)?;
+    let input = validate_subscription(client_id, request)?;
+    let installation = state
+        .task_store
+        .upsert_push_installation(input, now_ms())
+        .map_err(push_store_error)?;
+    Ok(Json(summary_from_active(installation)?.into()))
+}
+
+async fn delete_installation(
+    State(state): State<TaskState>,
+    Path(client_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
+    require_same_origin(&headers)?;
+    validate_client_id(&client_id)?;
+    state
+        .task_store
+        .revoke_push_installation(&client_id, now_ms())
+        .map_err(push_store_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 const MAX_PUSH_REQUEST_BYTES: usize = 16 * 1024;
 const MAX_CLIENT_ID_BYTES: usize = 64;
 const MAX_INSTALLATION_LABEL_CHARS: usize = 120;
@@ -634,80 +708,6 @@ struct SubscriptionKeys {
     auth: String,
 }
 
-pub(super) fn router() -> Router<TaskState> {
-    Router::new()
-        .route("/api/push/config", get(push_config))
-        .route("/api/push/installations", get(list_installations))
-        .route(
-            "/api/push/installations/{client_id}",
-            put(upsert_installation)
-                .delete(delete_installation)
-                .layer(DefaultBodyLimit::max(MAX_PUSH_REQUEST_BYTES)),
-        )
-}
-
-async fn push_config(State(state): State<TaskState>) -> impl IntoResponse {
-    Json(PushConfigResponse {
-        public_key: state.push.public_key().to_owned(),
-    })
-}
-
-async fn list_installations(
-    State(state): State<TaskState>,
-    Query(query): Query<InstallationsQuery>,
-) -> Result<Json<InstallationsResponse>, ApiError> {
-    validate_client_id(&query.client_id)?;
-    let current_state = match state
-        .task_store
-        .push_installation(&query.client_id)
-        .map_err(push_store_error)?
-    {
-        Some(installation) if installation.is_active() => ClientInstallationState::Subscribed,
-        Some(_) => ClientInstallationState::Revoked,
-        None => ClientInstallationState::Unknown,
-    };
-    let installations = state
-        .task_store
-        .push_installation_summaries()
-        .map_err(push_store_error)?
-        .into_iter()
-        .map(Into::into)
-        .collect();
-    Ok(Json(InstallationsResponse {
-        current_state,
-        installations,
-    }))
-}
-
-async fn upsert_installation(
-    State(state): State<TaskState>,
-    Path(client_id): Path<String>,
-    headers: HeaderMap,
-    Json(request): Json<UpsertSubscriptionRequest>,
-) -> Result<Json<InstallationResponse>, ApiError> {
-    require_same_origin(&headers)?;
-    let input = validate_subscription(client_id, request)?;
-    let installation = state
-        .task_store
-        .upsert_push_installation(input, now_ms())
-        .map_err(push_store_error)?;
-    Ok(Json(summary_from_active(installation)?.into()))
-}
-
-async fn delete_installation(
-    State(state): State<TaskState>,
-    Path(client_id): Path<String>,
-    headers: HeaderMap,
-) -> Result<StatusCode, ApiError> {
-    require_same_origin(&headers)?;
-    validate_client_id(&client_id)?;
-    state
-        .task_store
-        .revoke_push_installation(&client_id, now_ms())
-        .map_err(push_store_error)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 fn validate_subscription(
     client_id: String,
     request: UpsertSubscriptionRequest,
@@ -906,6 +906,185 @@ mod tests {
             self.sent.lock().unwrap().push(job.client_id);
             Box::pin(async move { outcome })
         }
+    }
+
+    #[tokio::test]
+    async fn api_requires_same_origin_and_round_trips_subscription_without_exposing_secrets() {
+        let root = tempfile::tempdir().unwrap();
+        let store = TaskStore::memory().unwrap();
+        let (shutdown, _) = broadcast::channel(1);
+        let push_runtime = PushRuntime::new(store.clone()).unwrap();
+        let state = TaskState::new_with_push(
+            Arc::new(RootedFs::new(root.path()).unwrap()),
+            String::new(),
+            shutdown,
+            store.clone(),
+            root.path().join("worktrees"),
+            push_runtime.service(),
+            AgentRuntimeDependencies {
+                copilot: crate::agent::copilot::CopilotClient::uninstalled(),
+                antigravity: AntigravityClient::uninstalled(),
+                claude: agent::claude::ClaudeClient::mock().0,
+                grok: agent::grok::GrokClient::unreachable(),
+                codex_mcp: None,
+            },
+            None,
+            TaskTerminals::for_tests(),
+        )
+        .unwrap();
+        let app = router().with_state(state);
+        let client_id = "00000000-0000-4000-8000-000000000001";
+        let source = subscription(client_id, "https://push.example.test/subscription");
+        let body = json!({
+            "installationLabel": source.installation_label,
+            "endpoint": source.endpoint,
+            "expirationTime": null,
+            "keys": { "p256dh": source.p256dh, "auth": source.auth },
+        })
+        .to_string();
+
+        let config = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/push/config")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(config.status(), StatusCode::OK);
+        let config: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(config.into_body(), 1024)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            URL_SAFE_NO_PAD
+                .decode(config["publicKey"].as_str().unwrap())
+                .unwrap()
+                .len(),
+            65
+        );
+
+        let oversized = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/push/installations/{client_id}"))
+                    .header(HOST, "localhost:5178")
+                    .header("origin", "http://localhost:5178")
+                    .header("content-type", "application/json")
+                    .body(Body::from(vec![b' '; MAX_PUSH_REQUEST_BYTES + 1]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(oversized.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(store.push_installation(client_id).unwrap().is_none());
+
+        let missing_origin = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/push/installations/{client_id}"))
+                    .header(HOST, "localhost:5178")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing_origin.status(), StatusCode::BAD_REQUEST);
+        assert!(store.push_installation(client_id).unwrap().is_none());
+
+        let registered = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/push/installations/{client_id}"))
+                    .header(HOST, "localhost:5178")
+                    .header("origin", "http://localhost:5178")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(registered.status(), StatusCode::OK);
+        assert!(
+            store
+                .push_installation(client_id)
+                .unwrap()
+                .unwrap()
+                .is_active()
+        );
+
+        let listed = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/push/installations?clientId={client_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed.status(), StatusCode::OK);
+        let listed: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(listed.into_body(), 16 * 1024)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(listed["currentState"], "subscribed");
+        assert_eq!(listed["installations"].as_array().unwrap().len(), 1);
+        let encoded = listed.to_string();
+        assert!(!encoded.contains("endpoint"));
+        assert!(!encoded.contains("p256dh"));
+        assert!(!encoded.contains("auth"));
+
+        let deleted = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/push/installations/{client_id}"))
+                    .header(HOST, "localhost:5178")
+                    .header("origin", "http://localhost:5178")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+        let tombstone = store.push_installation(client_id).unwrap().unwrap();
+        assert_eq!(tombstone.endpoint, None);
+        assert!(tombstone.revoked_at_ms.is_some());
+
+        let listed = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/push/installations?clientId={client_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let listed: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(listed.into_body(), 16 * 1024)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(listed["currentState"], "revoked");
+        assert!(listed["installations"].as_array().unwrap().is_empty());
+
+        push_runtime.shutdown().await;
     }
 
     #[test]
@@ -1306,184 +1485,5 @@ mod tests {
         let second = PushRuntime::new(reopened).unwrap();
         assert_eq!(second.service().public_key(), public_key);
         second.shutdown().await;
-    }
-
-    #[tokio::test]
-    async fn api_requires_same_origin_and_round_trips_subscription_without_exposing_secrets() {
-        let root = tempfile::tempdir().unwrap();
-        let store = TaskStore::memory().unwrap();
-        let (shutdown, _) = broadcast::channel(1);
-        let push_runtime = PushRuntime::new(store.clone()).unwrap();
-        let state = TaskState::new_with_push(
-            Arc::new(RootedFs::new(root.path()).unwrap()),
-            String::new(),
-            shutdown,
-            store.clone(),
-            root.path().join("worktrees"),
-            push_runtime.service(),
-            AgentRuntimeDependencies {
-                copilot: crate::agent::copilot::CopilotClient::uninstalled(),
-                antigravity: AntigravityClient::uninstalled(),
-                claude: agent::claude::ClaudeClient::mock().0,
-                grok: agent::grok::GrokClient::unreachable(),
-                codex_mcp: None,
-            },
-            None,
-            TaskTerminals::for_tests(),
-        )
-        .unwrap();
-        let app = router().with_state(state);
-        let client_id = "00000000-0000-4000-8000-000000000001";
-        let source = subscription(client_id, "https://push.example.test/subscription");
-        let body = json!({
-            "installationLabel": source.installation_label,
-            "endpoint": source.endpoint,
-            "expirationTime": null,
-            "keys": { "p256dh": source.p256dh, "auth": source.auth },
-        })
-        .to_string();
-
-        let config = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/push/config")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(config.status(), StatusCode::OK);
-        let config: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(config.into_body(), 1024)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            URL_SAFE_NO_PAD
-                .decode(config["publicKey"].as_str().unwrap())
-                .unwrap()
-                .len(),
-            65
-        );
-
-        let oversized = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri(format!("/api/push/installations/{client_id}"))
-                    .header(HOST, "localhost:5178")
-                    .header("origin", "http://localhost:5178")
-                    .header("content-type", "application/json")
-                    .body(Body::from(vec![b' '; MAX_PUSH_REQUEST_BYTES + 1]))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(oversized.status(), StatusCode::PAYLOAD_TOO_LARGE);
-        assert!(store.push_installation(client_id).unwrap().is_none());
-
-        let missing_origin = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri(format!("/api/push/installations/{client_id}"))
-                    .header(HOST, "localhost:5178")
-                    .header("content-type", "application/json")
-                    .body(Body::from(body.clone()))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(missing_origin.status(), StatusCode::BAD_REQUEST);
-        assert!(store.push_installation(client_id).unwrap().is_none());
-
-        let registered = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("PUT")
-                    .uri(format!("/api/push/installations/{client_id}"))
-                    .header(HOST, "localhost:5178")
-                    .header("origin", "http://localhost:5178")
-                    .header("content-type", "application/json")
-                    .body(Body::from(body.clone()))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(registered.status(), StatusCode::OK);
-        assert!(
-            store
-                .push_installation(client_id)
-                .unwrap()
-                .unwrap()
-                .is_active()
-        );
-
-        let listed = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/api/push/installations?clientId={client_id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(listed.status(), StatusCode::OK);
-        let listed: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(listed.into_body(), 16 * 1024)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(listed["currentState"], "subscribed");
-        assert_eq!(listed["installations"].as_array().unwrap().len(), 1);
-        let encoded = listed.to_string();
-        assert!(!encoded.contains("endpoint"));
-        assert!(!encoded.contains("p256dh"));
-        assert!(!encoded.contains("auth"));
-
-        let deleted = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("DELETE")
-                    .uri(format!("/api/push/installations/{client_id}"))
-                    .header(HOST, "localhost:5178")
-                    .header("origin", "http://localhost:5178")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
-        let tombstone = store.push_installation(client_id).unwrap().unwrap();
-        assert_eq!(tombstone.endpoint, None);
-        assert!(tombstone.revoked_at_ms.is_some());
-
-        let listed = app
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/api/push/installations?clientId={client_id}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let listed: JsonValue = serde_json::from_slice(
-            &axum::body::to_bytes(listed.into_body(), 16 * 1024)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(listed["currentState"], "revoked");
-        assert!(listed["installations"].as_array().unwrap().is_empty());
-
-        push_runtime.shutdown().await;
     }
 }
