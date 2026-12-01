@@ -1974,8 +1974,10 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     },
     { threadId, now },
   );
-  await expect(tasksPage).toContainText("Live answer at the bottom.");
+  const liveAnswer = scroller.locator('[data-event-id="event_live_bottom"]');
+  await expect(liveAnswer).toContainText("Live answer at the bottom.");
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
+  await expect(liveAnswer).not.toHaveAttribute("data-arriving-row");
 
   const firstRow = scroller.locator('[data-event-id="event_scroll_0"]');
   const topOfFirstRow = () => firstRow.evaluate((row) => row.getBoundingClientRect().top);
