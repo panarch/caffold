@@ -294,10 +294,6 @@ test("a Task working without a turn ID keeps Stop pending through older history 
   await expect(stop).toBeEnabled();
   const active = page.locator(".task-turn-active");
   await expect(active).toBeVisible();
-  await expect(active.locator(".task-active-turn-spinner")).toHaveCSS(
-    "color",
-    "rgb(74, 74, 74)",
-  );
   await expect(active).not.toHaveAttribute("data-active-turn-started-ms");
   await expect(active.locator(".task-turn-active-duration")).toHaveText("Working");
 

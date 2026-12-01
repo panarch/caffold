@@ -88,6 +88,57 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
   ).toHaveCount(0);
 });
 
+test("fits the state phrase to its words and ends a long one in an ellipsis", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const threadId = "thread_working_state_width";
+  const turnId = "turn_working_state_width";
+  const startedAtMs = Date.now() - 1_000;
+  const task = activeTask({ threadId, title: "Working state width", turnId, startedAtMs });
+  const detail = taskDetail(task, [], 1);
+  await routeTaskList(page, [task]);
+  await page.route(
+    new RegExp(`/api/tasks/${threadId}(?:\\?|$)`),
+    (route) => route.fulfill({ json: detail }),
+  );
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const activeTurn = page.locator(".task-turn-active");
+  const state = activeTurn.locator(".task-turn-active-state");
+  await expect(state).toHaveText("Thinking");
+  const fit = () => state.evaluate((phrase) => {
+    const words = document.createRange();
+    words.selectNodeContents(phrase);
+    const box = phrase.getBoundingClientRect();
+    const row = phrase.getRootNode().host.getBoundingClientRect();
+    return {
+      // The highlight spans the phrase's box, so the box is its words.
+      wordsWidth: Math.abs(box.width - words.getBoundingClientRect().width) <= 1,
+      clipped: phrase.scrollWidth > phrase.clientWidth,
+      insideRow: box.right <= row.right + 0.5,
+      textOverflow: getComputedStyle(phrase).textOverflow,
+    };
+  });
+  expect(await fit()).toEqual({
+    wordsWidth: true,
+    clipped: false,
+    insideRow: true,
+    textOverflow: "ellipsis",
+  });
+
+  const name = "Reading every archived Task history in this workspace ".repeat(6).trim();
+  await emitTaskEvent(page, threadId, turnEvent({
+    id: "long_tool_call",
+    threadId,
+    turnId,
+    type: "tool_call",
+    anchorMs: startedAtMs + 500,
+    payload: { itemId: "long_tool_call", name, status: "inProgress" },
+  }), 2);
+  await expect(state).toHaveText(`${name}…`);
+  expect(await fit()).toMatchObject({ clipped: true, insideRow: true });
+});
+
 test("keeps the working status in place while a new command slides in", { tag: ["@desktop", "@phone", "@webkit"] }, async ({
   page,
 }, testInfo) => {
@@ -167,7 +218,7 @@ test("keeps the working status in place while a new command slides in", { tag: [
   await captureReviewScreenshot(page, testInfo, "active-turn-during-command-slide", { animations: "allow" });
 });
 
-test("preserves active-turn and spinner identity until the turn changes", { tag: "@server-changes" }, async ({
+test("preserves the active turn and its state phrase until the turn changes", { tag: "@server-changes" }, async ({
   page,
 }) => {
   const threadId = "thread_active_turn_identity";
@@ -208,7 +259,7 @@ test("preserves active-turn and spinner identity until the turn changes", { tag:
   const state = activeTurn.locator(".task-turn-active-state");
   await expect(activeTurn).toBeVisible();
   await expect(state).toHaveText("Thinking");
-  await expect(state).toHaveAttribute("aria-live", "polite");
+  await expect(state).toHaveAttribute("role", "status");
   await rememberActiveTurnIdentity(page);
 
   expect(
@@ -309,12 +360,10 @@ test("preserves active-turn and spinner identity until the turn changes", { tag:
   );
   await expectActiveTurnIdentity(page, true);
   await expectActiveTurnAttachment(page);
-  await expect(activeTurn.locator(".task-active-turn-spinner")).toHaveCSS("animation-name", "caffold-busy-spin");
+  await expect(state).toHaveCSS("animation-name", "caffold-loading-text-sweep");
+  await expect(duration).toHaveCSS("animation-name", "none");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(activeTurn.locator(".task-active-turn-spinner")).toHaveCSS(
-    "animation-name",
-    "none",
-  );
+  await expect(state).toHaveCSS("animation-name", "none");
   await expectActiveTurnIdentity(page, true);
   await expectActiveTurnAttachment(page);
   await forgetActiveTurnAttachment(page);
@@ -384,8 +433,8 @@ test("preserves active-turn and spinner identity until the turn changes", { tag:
     await secondActiveTurn.evaluate(
       (element) =>
         element !== window.__activeTurnIdentity.element &&
-        element.shadowRoot.querySelector(".task-active-turn-spinner") !==
-          window.__activeTurnIdentity.spinner,
+        element.shadowRoot.querySelector(".task-turn-active-state") !==
+          window.__activeTurnIdentity.state,
     ),
   ).toBe(true);
 
@@ -508,8 +557,8 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
     await secondActiveTurn.evaluate(
       (element) =>
         element !== window.__activeTurnIdentity.element &&
-        element.shadowRoot.querySelector(".task-active-turn-spinner") !==
-          window.__activeTurnIdentity.spinner,
+        element.shadowRoot.querySelector(".task-turn-active-state") !==
+          window.__activeTurnIdentity.state,
     ),
   ).toBe(true);
 });
@@ -581,7 +630,6 @@ async function rememberActiveTurnIdentity(page) {
     const turn = element.shadowRoot;
     window.__activeTurnIdentity = {
       element,
-      spinner: turn.querySelector(".task-active-turn-spinner"),
       state: turn.querySelector(".task-turn-active-state"),
     };
   });
@@ -598,12 +646,11 @@ async function expectActiveTurnIdentity(page, connected) {
         return false;
       }
       if (!connected) {
-        return !identity.element.isConnected && !identity.spinner.isConnected;
+        return !identity.element.isConnected && !identity.state.isConnected;
       }
       const turn = current.shadowRoot;
       return (
         current === identity.element &&
-        turn.querySelector(".task-active-turn-spinner") === identity.spinner &&
         turn.querySelector(".task-turn-active-state") === identity.state
       );
     }, { connected, current }),

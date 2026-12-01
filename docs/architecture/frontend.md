@@ -3098,26 +3098,27 @@ it; each owner places the box and draws its focus.
 `busy-spin.css` turns a busy element in place, one turn every 0.8 s, and stops
 it under reduced motion; the element's shape stays with its owner. Rings that
 appear only while their owner is busy name their own path: Task status
-chips, closed model and permission pickers, the conversation's working line,
-and the reconnect notice. Icons that stay while idle add the busy state class
-to the path: the Git and Settings refresh arrows, archived Task restore and
-delete, and the microphone. An owner may add its own animation properties; the
-Task list gives each running row's ring its own start delay so neighboring rows
-do not turn in step.
+chips, closed model and permission pickers, and the reconnect notice. Icons
+that stay while idle add the busy state class to the path: the Git and
+Settings refresh arrows, archived Task restore and delete, and the microphone.
+An owner may add its own animation properties; the Task list gives each
+running row's ring its own start delay so neighboring rows do not turn in step.
 
 Busy controls and waiting content use two presentations. A busy control or
 icon slot turns its ring or icon in place through `busy-spin.css`. A place
 where content is about to appear shows `caffold-loading-text` from
 `frontend/components/loading-text.ts`: a short muted phrase crossed by a moving
 highlight and announced as a status. It draws the text its owner gives it
-through a `<slot>`. It stays invisible for 180 ms and then
-fades in, so a load that finishes sooner never shows it; reduced motion keeps
-the delay and drops the highlight and the fade. Its one attribute,
-`immediate`, removes only the delay and the fade, for owners that already
-waited: File Tree loading rows, which their owners add after 180 ms so a quick
-load shifts nothing below them, and the File Viewer after it has kept the
-previous file for 180 ms. Button labels such as Sending or Refreshing change
-their text and use neither presentation.
+through a `<slot>`. The conversation's working line draws what the turn is
+doing with it, after the turn's duration, which changes every second and stays
+plain text. The phrase stays invisible for 180 ms and then fades in, so a load
+that finishes sooner never shows it; reduced motion keeps the delay and drops
+the highlight and the fade. Its one attribute, `immediate`, removes only the
+delay and the fade, for owners whose phrase has to show at once: File Tree
+loading rows, which their owners add after 180 ms so a quick load shifts
+nothing below them, the File Viewer after it has kept the previous file for
+180 ms, and the working line, which appears with the turn. Button labels such
+as Sending or Refreshing change their text and use neither presentation.
 
 The component has no appearance options. Its owner decides when to insert and
 remove it, its text, and its place: the first row's position in list and tree
