@@ -1,27 +1,56 @@
-use crate::agent;
-use crate::agent::claude::{ConfigDirRefusal, ConfigDirSaveError};
+use crate::agent::claude::{ConfigDirRefusal, ConfigDirSaveError, status::ClaudeStatus};
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
-use axum::Json;
-use axum::extract::State;
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
+use caffold_runner::protocol::DaemonStatus;
 use serde::{Deserialize, Serialize};
 
-/// The config directory new Claude Tasks run under, and where an empty one
-/// leads.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct ClaudeSettingsResponse {
-    config_dir: Option<String>,
-    default_config_dir: Option<String>,
+pub(super) fn router() -> Router<TaskState> {
+    Router::new()
+        .route("/api/claude/status", get(status))
+        .route("/api/claude/restart", post(restart))
+        .route("/api/claude/settings", get(settings).patch(update_settings))
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct UpdateClaudeSettingsRequest {
-    config_dir: Option<String>,
+/// What the Claude installation is right now, for showing in Settings.
+///
+/// Four blocks — the binary, the account, the plan's usage windows, the
+/// runner — each from its own source and each allowed to be missing, with
+/// why under `problems`. Always 200: the report is the answer, and a source
+/// that could not answer is part of it. Nothing reads this to decide whether
+/// anything is allowed; a broken installation still says what is wrong at
+/// the moment a turn tries it.
+async fn status(State(state): State<TaskState>) -> Json<ClaudeStatus> {
+    Json(state.task_runtime.claude().introspect().await)
 }
 
-pub(super) async fn claude_settings(
+/// Restart the Claude runtime, on a person's explicit say-so.
+///
+/// The runner is stopped, ending every session it holds, and a fresh one
+/// is started running whatever
+/// binary is installed now. Conversations resume from their files as their
+/// Tasks are opened. Nothing calls this on the backend's own behalf: quitting
+/// is covered by the runner's idle timeout, and this route exists for the one
+/// case only a person can mean — put the Claude runtime down and up again.
+async fn restart(State(state): State<TaskState>) -> Result<Json<DaemonStatus>, ApiError> {
+    state
+        .task_runtime
+        .claude()
+        .restart_runtime()
+        .await
+        .map(Json)
+        // In the runtime's own name: nothing about this failure is Codex's.
+        .map_err(|error| ApiError::Unavailable {
+            code: "claude_runtime_unavailable",
+            message: error.to_string(),
+        })
+}
+
+async fn settings(
     State(state): State<TaskState>,
 ) -> Result<Json<ClaudeSettingsResponse>, ApiError> {
     let claude = state.task_runtime.claude();
@@ -38,7 +67,7 @@ pub(super) async fn claude_settings(
 /// Make the typed directory the one new Claude Tasks run under, once Claude
 /// shows it is signed in there. Empty, or the default however it is spelled,
 /// is the default. A refused directory leaves the setting as it was.
-pub(super) async fn update_claude_settings(
+async fn update_settings(
     State(state): State<TaskState>,
     Json(request): Json<UpdateClaudeSettingsRequest>,
 ) -> Result<Json<ClaudeSettingsResponse>, ApiError> {
@@ -51,6 +80,21 @@ pub(super) async fn update_claude_settings(
         config_dir,
         default_config_dir: claude.default_config_dir(),
     }))
+}
+
+/// The config directory new Claude Tasks run under, and where an empty one
+/// leads.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClaudeSettingsResponse {
+    config_dir: Option<String>,
+    default_config_dir: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateClaudeSettingsRequest {
+    config_dir: Option<String>,
 }
 
 fn config_dir_error(error: ConfigDirSaveError) -> ApiError {
@@ -69,44 +113,6 @@ fn config_dir_error(error: ConfigDirSaveError) -> ApiError {
         },
         ConfigDirSaveError::Unsaved(_) => ApiError::Internal(error.to_string()),
     }
-}
-
-/// What the Claude installation is right now, for showing in Settings.
-///
-/// Four blocks — the binary, the account, the plan's usage windows, the
-/// runner — each from its own source and each allowed to be missing, with
-/// why under `problems`. Always 200: the report is the answer, and a source
-/// that could not answer is part of it. Nothing reads this to decide whether
-/// anything is allowed; a broken installation still says what is wrong at
-/// the moment a turn tries it.
-pub(super) async fn claude_status(
-    State(state): State<TaskState>,
-) -> Json<agent::claude::status::ClaudeStatus> {
-    Json(state.task_runtime.claude().introspect().await)
-}
-
-/// Restart the Claude runtime, on a person's explicit say-so.
-///
-/// The runner is stopped, ending every session it holds, and a fresh one
-/// is started running whatever
-/// binary is installed now. Conversations resume from their files as their
-/// Tasks are opened. Nothing calls this on the backend's own behalf: quitting
-/// is covered by the runner's idle timeout, and this route exists for the one
-/// case only a person can mean — put the Claude runtime down and up again.
-pub(super) async fn claude_restart(
-    State(state): State<TaskState>,
-) -> Result<Json<caffold_runner::protocol::DaemonStatus>, ApiError> {
-    state
-        .task_runtime
-        .claude()
-        .restart_runtime()
-        .await
-        .map(Json)
-        // In the runtime's own name: nothing about this failure is Codex's.
-        .map_err(|error| ApiError::Unavailable {
-            code: "claude_runtime_unavailable",
-            message: error.to_string(),
-        })
 }
 
 #[cfg(test)]

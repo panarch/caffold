@@ -1,10 +1,19 @@
 use crate::agent::{AgentError, copilot::CopilotStatus, runner::RunnerStatus};
 use crate::app::{error::ApiError, tasks::TaskState};
-use axum::{Json, extract::State};
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
 
-pub(super) async fn status(
-    State(state): State<TaskState>,
-) -> Result<Json<CopilotStatus>, ApiError> {
+pub(super) fn router() -> Router<TaskState> {
+    Router::new()
+        .route("/api/copilot/status", get(status))
+        .route("/api/copilot/runtime", get(runtime))
+        .route("/api/copilot/restart", post(restart))
+}
+
+async fn status(State(state): State<TaskState>) -> Result<Json<CopilotStatus>, ApiError> {
     // Finish closing the temporary SDK session even when the browser navigates away.
     let client = state.task_runtime.copilot().clone();
     tokio::spawn(async move { Json(client.status().await) })
@@ -12,13 +21,11 @@ pub(super) async fn status(
         .map_err(|_| ApiError::Internal("Copilot status worker failed.".into()))
 }
 
-pub(super) async fn runtime(State(state): State<TaskState>) -> Json<RunnerStatus> {
+async fn runtime(State(state): State<TaskState>) -> Json<RunnerStatus> {
     Json(state.task_runtime.copilot().runtime_status().await)
 }
 
-pub(super) async fn restart(
-    State(state): State<TaskState>,
-) -> Result<Json<CopilotStatus>, ApiError> {
+async fn restart(State(state): State<TaskState>) -> Result<Json<CopilotStatus>, ApiError> {
     let client = state.task_runtime.copilot().clone();
     // Once confirmed, the server finishes retiring writers even if the browser leaves.
     tokio::spawn(async move {
