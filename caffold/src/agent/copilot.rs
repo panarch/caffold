@@ -552,6 +552,15 @@ async fn connect(program: &Path) -> Result<Client, AgentError> {
     })
 }
 
+/// The CLI probes a registered MCP server before its first initialize.
+pub(crate) fn accepts_mcp_discovery(
+    bindings: &TaskMcpBindings,
+    binding: &str,
+    method: &str,
+) -> bool {
+    method == "server/discover" && bindings.is_bound(binding)
+}
+
 fn sdk_error(error: copilot_sdk::Error) -> AgentError {
     AgentError::Failed(format!("Copilot SDK: {error}"))
 }

@@ -288,6 +288,7 @@ fn installed_codex_app_server_keeps_the_required_caffold_contract() {
         &[
             "\"type\": \"userMessage\"",
             "clientId: string | null",
+            "\"type\": \"dynamicToolCall\"",
             "\"type\": \"imageGeneration\"",
         ],
     );
@@ -366,7 +367,8 @@ fn installed_codex_app_server_keeps_the_required_caffold_contract() {
 
     let server_requests = schema.read("ServerRequest.ts");
     for (method, description) in [
-        ("item/tool/call", "dynamic tool"),
+        ("item/commandExecution/requestApproval", "command approval"),
+        ("item/fileChange/requestApproval", "file change approval"),
         ("item/permissions/requestApproval", "permission approval"),
         ("mcpServer/elicitation/request", "MCP tool approval"),
         ("item/tool/requestUserInput", "clarification question"),
@@ -432,14 +434,6 @@ fn installed_codex_app_server_keeps_the_required_caffold_contract() {
         ],
     );
     schema.assert_declares("v2/PermissionGrantScope.ts", &["\"turn\" | \"session\""]);
-    schema.assert_declares(
-        "v2/DynamicToolCallParams.ts",
-        &["threadId: string", "tool: string", "arguments"],
-    );
-    schema.assert_declares(
-        "v2/DynamicToolCallResponse.ts",
-        &["contentItems", "success: boolean"],
-    );
     schema.assert_declares(
         "v2/ThreadNameUpdatedNotification.ts",
         &["threadId: string", "threadName"],

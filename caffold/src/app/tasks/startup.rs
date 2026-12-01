@@ -14,15 +14,14 @@ use serde::Serialize;
 use tokio::sync::{Notify, RwLock, broadcast};
 use tower::ServiceExt;
 
-use super::TasksApp;
+use super::{HttpMcpHost, TasksApp};
 use crate::{
+    agent::codex::CodexMcpBindings,
+    app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
     fs::RootedFs,
     task_store::{TaskStoreError, migrate_task_store},
     watch::WatchHub,
 };
-
-use super::{CodexMcpHost, HttpMcpHost};
-use crate::app::{decision_model::PermissionReviewer, terminal::TaskTerminals};
 
 /// Every Task request reaches this router until the store is ready. Only the
 /// store's own status and retry answer; everything else is refused.
@@ -121,7 +120,7 @@ pub(in crate::app) struct PersistentTasksGateway {
     shutdown: broadcast::Sender<()>,
     database_path: PathBuf,
     worktree_root: PathBuf,
-    codex_mcp: CodexMcpHost,
+    codex_mcp: HttpMcpHost<CodexMcpBindings>,
     grok_mcp: HttpMcpHost,
     antigravity_mcp: HttpMcpHost,
     copilot_mcp: HttpMcpHost,
@@ -142,7 +141,7 @@ impl PersistentTasksGateway {
         shutdown: broadcast::Sender<()>,
         database_path: PathBuf,
         worktree_root: PathBuf,
-        codex_mcp: CodexMcpHost,
+        codex_mcp: HttpMcpHost<CodexMcpBindings>,
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,

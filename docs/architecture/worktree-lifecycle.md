@@ -58,9 +58,8 @@ directories, where there is no persistent handoff idempotency record.
 ## Isolation Preparation
 
 The `isolate_current_task` tool is available only inside a Task already managed
-by Caffold. Codex receives Caffold's HTTP MCP server on thread start and resume;
-Caffold also answers calls from dynamic tool definitions already persisted on
-pre-MCP threads. Claude receives the `mcp__caffold__isolate_current_task` tool
+by Caffold. Codex receives Caffold's HTTP MCP server on thread start and resume.
+Claude receives the `mcp__caffold__isolate_current_task` tool
 from its in-process MCP server. Grok receives `caffold__isolate_current_task`
 from Caffold's HTTP MCP server, declared with a Task-bound header whenever its
 session is started or loaded.

@@ -1,28 +1,14 @@
 use std::{
     collections::{HashMap, HashSet},
-    fmt::Display,
-    path::PathBuf,
     sync::Arc,
 };
-
-use serde::{Deserialize, Serialize};
-use serde_json::{Value as JsonValue, json};
 
 use super::{ApprovalResolveError, TaskAgent, TaskRuntime};
 use crate::agent;
 use crate::agent::approval::ApprovalSource;
-use crate::agent::codex::{
-    ApprovalKind, CodexServerRequest, CodexThreadClient, LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-    approval_request, approval_response,
-};
+use crate::agent::codex::{CodexApproval, CodexApprovalError, CodexThreadClient};
 use crate::agent::copilot::ApprovalReply;
 use crate::agent::driver::REVIEWED_PERMISSION_MODE;
-use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
-use crate::agent::http_mcp::{
-    ISOLATE_CURRENT_TASK_TOOL_NAME, READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
-    READ_CURRENT_TASK_NAME_TOOL_NAME, RENAME_CURRENT_TASK_TOOL_NAME,
-};
-use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
 use crate::agent::{
     ApprovalDecision, ApprovalOutcome, ApprovalRequest, SessionEvent, SessionEventKind,
     ThreadStatus, TurnStatus,
@@ -30,17 +16,10 @@ use crate::agent::{
 use crate::app::decision_model::{
     Judgement, RequestedAccess, ReviewedPrompt, ReviewedRequest, ReviewedTool,
 };
-use crate::app::notes;
-use crate::app::tasks::{
-    events::{
-        TaskEventPosition, TaskEventRecord, approval_requested_event, approval_resolved_event,
-        now_ms,
-    },
-    worktrees::{IsolateOutcome, inspect_ready_worktree},
+use crate::app::tasks::events::{
+    TaskEventPosition, TaskEventRecord, approval_requested_event, approval_resolved_event, now_ms,
 };
-use crate::task_store::{
-    ManagedThread, ManagedWorktreeState, RecentPrompt, RunBy, TaskProvider, TaskStoreError,
-};
+use crate::task_store::{RecentPrompt, TaskStoreError};
 
 /// An approval waiting for an answer.
 ///
@@ -92,11 +71,6 @@ enum ApprovalPhase {
 pub(super) enum AskedBy {
     Codex {
         generation: u64,
-        /// Which approval method asked.
-        kind: ApprovalKind,
-        /// The request Codex sent, retained to answer with its proposed
-        /// permission profile or the scope metadata it offered.
-        params: JsonValue,
     },
     /// Claude keeps what it proposed itself, so nothing is needed here.
     Claude,
@@ -166,160 +140,6 @@ fn reviewed_request(
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RenameCurrentTaskArguments {
-    name: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct IsolateCurrentTaskArguments {
-    branch_name: Option<String>,
-    base_ref: Option<String>,
-    #[serde(default)]
-    include_changes: bool,
-}
-
-impl RenameCurrentTaskArguments {
-    /// The name asked for, trimmed.
-    fn parse(arguments: JsonValue) -> Result<String, String> {
-        let Self { name } = serde_json::from_value(arguments)
-            .map_err(|_| "The new task name must be a non-empty string.".to_string())?;
-        let name = name.trim();
-        if name.is_empty() {
-            return Err("The new task name must be a non-empty string.".to_string());
-        }
-        Ok(name.to_string())
-    }
-}
-
-impl IsolateCurrentTaskArguments {
-    fn parse(arguments: JsonValue) -> Result<Self, String> {
-        let Self {
-            branch_name,
-            base_ref,
-            include_changes,
-        } = serde_json::from_value(arguments).map_err(|_| {
-            "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`."
-                .to_string()
-        })?;
-        let branch_name = branch_name
-            .map(|branch| {
-                let branch = branch.trim().to_string();
-                if branch.is_empty() {
-                    Err("`branchName` must be a non-empty string when provided.".to_string())
-                } else {
-                    Ok(branch)
-                }
-            })
-            .transpose()?;
-        let base_ref = base_ref
-            .map(|base_ref| {
-                let base_ref = base_ref.trim().to_string();
-                if base_ref.is_empty() {
-                    Err("`baseRef` must be a non-empty string when provided.".to_string())
-                } else {
-                    Ok(base_ref)
-                }
-            })
-            .transpose()?;
-        if base_ref.is_some() && include_changes {
-            return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
-        }
-        Ok(Self {
-            branch_name,
-            base_ref,
-            include_changes,
-        })
-    }
-}
-
-fn unmanaged_task_error(tool: CaffoldTaskTool) -> String {
-    match tool {
-        CaffoldTaskTool::RenameCurrentTask => {
-            "Caffold can only rename tasks that it manages.".to_string()
-        }
-        CaffoldTaskTool::IsolateCurrentTask => {
-            "Caffold can only isolate a task that it manages.".to_string()
-        }
-    }
-}
-
-/// What the agent is told once its Task stands in a worktree.
-fn isolated_answer(isolated: IsolateOutcome, include_changes: bool) -> String {
-    match isolated {
-        IsolateOutcome::AlreadyReady { worktree, checkout } => format!(
-            "The current Caffold task is already isolated on branch `{}` at `{}`. End this turn; the user's next request will continue there.",
-            checkout.branch_name, worktree.worktree_path
-        ),
-        IsolateOutcome::Isolated {
-            worktree,
-            checkout,
-            source_warning,
-        } => {
-            let warning = source_warning
-                .map(|warning| format!(" The original checkout could not be switched to its default branch and remains detached: {warning}"))
-                .unwrap_or_default();
-            let result = if include_changes {
-                format!(
-                    "Moved the current Caffold task to branch `{}` at `{}` and preserved its tracked and untracked changes.",
-                    checkout.branch_name, worktree.worktree_path
-                )
-            } else {
-                format!(
-                    "Prepared the current Caffold task on branch `{}` at `{}`. Source checkout changes were left in place.",
-                    checkout.branch_name, worktree.worktree_path
-                )
-            };
-            format!("{result} End this turn; the user's next request will continue there.{warning}")
-        }
-    }
-}
-
-struct DynamicToolInvocation {
-    request_id: JsonValue,
-    thread_id: String,
-    tool: String,
-    namespace: Option<String>,
-    arguments: JsonValue,
-}
-
-#[derive(Clone, Copy)]
-enum CaffoldTaskTool {
-    RenameCurrentTask,
-    IsolateCurrentTask,
-}
-
-fn unsupported_caffold_tool(tool: &str, namespace: Option<&str>) -> String {
-    let qualified_tool = namespace
-        .map(|namespace| format!("{namespace}.{tool}"))
-        .unwrap_or_else(|| tool.to_string());
-    format!("Caffold does not serve the tool `{qualified_tool}`.")
-}
-
-fn legacy_dynamic_task_tool(
-    tool: &str,
-    namespace: Option<&str>,
-) -> Result<CaffoldTaskTool, String> {
-    if namespace.is_some() {
-        return Err(unsupported_caffold_tool(tool, namespace));
-    }
-    match tool {
-        LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME => Ok(CaffoldTaskTool::RenameCurrentTask),
-        ISOLATE_CURRENT_TASK_TOOL_NAME => Ok(CaffoldTaskTool::IsolateCurrentTask),
-        _ => Err(unsupported_caffold_tool(tool, None)),
-    }
-}
-
-fn mcp_task_tool(tool: &str) -> Result<CaffoldTaskTool, String> {
-    match tool {
-        RENAME_CURRENT_TASK_TOOL_NAME => Ok(CaffoldTaskTool::RenameCurrentTask),
-        ISOLATE_CURRENT_TASK_TOOL_NAME => Ok(CaffoldTaskTool::IsolateCurrentTask),
-        _ => Err(unsupported_caffold_tool(tool, None)),
-    }
-}
-
 impl TaskRuntime {
     pub(in crate::app::tasks) async fn approval_events(
         &self,
@@ -362,7 +182,7 @@ impl TaskRuntime {
                 return Err(ApprovalResolveError::ResolutionMismatch);
             }
             match (&pending.asked_by, agent) {
-                (AskedBy::Codex { generation, .. }, TaskAgent::Codex(connection)) => {
+                (AskedBy::Codex { generation }, TaskAgent::Codex(connection)) => {
                     if *generation != connection.generation {
                         return Err(ApprovalResolveError::NotFound);
                     }
@@ -449,20 +269,21 @@ impl TaskRuntime {
         let approval_id = pending.request.id.as_str();
         let thread_id = pending.thread_id.as_str();
         match (&pending.asked_by, agent) {
-            (AskedBy::Codex { kind, params, .. }, TaskAgent::Codex(connection)) => {
-                match approval_response(*kind, params, decision) {
-                    Some(response) => {
-                        match connection.client.take_approval_request(approval_id).await {
-                            Some(request_id) => connection
-                                .client
-                                .respond_to_server_request(request_id, response)
-                                .await
-                                .map_err(ApprovalResolveError::from),
-                            None => Err(ApprovalResolveError::NotFound),
-                        }
-                    }
-                    None => Err(ApprovalResolveError::ResolutionMismatch),
+            (AskedBy::Codex { generation }, TaskAgent::Codex(connection)) => {
+                if *generation != connection.generation {
+                    return Err(ApprovalResolveError::Withdrawn);
                 }
+                connection
+                    .client
+                    .resolve_approval(approval_id, decision)
+                    .await
+                    .map_err(|error| match error {
+                        CodexApprovalError::NotFound => ApprovalResolveError::NotFound,
+                        CodexApprovalError::InvalidDecision => {
+                            ApprovalResolveError::ResolutionMismatch
+                        }
+                        CodexApprovalError::Transport(error) => error.into(),
+                    })
             }
             (AskedBy::Claude, TaskAgent::Claude { .. }) => self
                 .claude()
@@ -498,97 +319,31 @@ impl TaskRuntime {
         }
     }
 
-    pub(super) async fn handle_server_request(
+    pub(super) async fn record_codex_approval(
         &self,
         client: &CodexThreadClient,
         generation: u64,
-        request: CodexServerRequest,
+        approval: CodexApproval,
     ) {
-        let (request_id, thread_id, params, kind) = match request {
-            CodexServerRequest::UserInput { id, params } => {
-                if let Err(error) = client.redirect_user_input(id, &params).await {
-                    eprintln!("Failed to redirect Codex clarification to chat: {error}");
-                }
-                return;
-            }
-            CodexServerRequest::DynamicToolCall {
-                id,
-                thread_id,
-                tool,
-                namespace,
-                arguments,
-                ..
-            } => {
-                self.handle_dynamic_tool_call(
-                    client,
-                    generation,
-                    DynamicToolInvocation {
-                        request_id: id,
-                        thread_id,
-                        tool,
-                        namespace,
-                        arguments,
-                    },
-                )
-                .await;
-                return;
-            }
-            CodexServerRequest::CommandExecutionApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::Command),
-            CodexServerRequest::FileChangeApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::FileChange),
-            CodexServerRequest::PermissionsApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::Permission),
-            CodexServerRequest::McpToolApproval {
-                id,
-                thread_id,
-                params,
-            } => (id, thread_id, params, ApprovalKind::McpToolCall),
-            CodexServerRequest::UnsupportedMcpElicitation { id, reason } => {
-                eprintln!("Unsupported Codex MCP elicitation: {reason}");
-                if let Err(error) = client.reject_server_request(id, &reason).await {
-                    eprintln!("Failed to reject Codex MCP elicitation: {error}");
-                }
-                return;
-            }
-            CodexServerRequest::Unknown { .. } => return,
-        };
-        let approval_id = if kind == ApprovalKind::McpToolCall {
-            // Preserve the distinction between string and numeric RPC IDs.
-            format!("mcp:{request_id}")
-        } else {
-            approval_id_from_request(&request_id, &params)
-        };
+        let approval_id = approval.id().to_owned();
         let mut approvals = self.approvals.lock().await;
-        if approvals.get(&approval_id).is_some_and(|pending| matches!(
-            pending.asked_by, AskedBy::Codex { generation: existing, .. } if existing >= generation
-        )) { return; }
-        client.track_approval(&approval_id, request_id).await;
-        let anchor_ms = params
-            .get("startedAtMs")
-            .and_then(JsonValue::as_u64)
-            .filter(|started_at_ms| *started_at_ms > 0)
-            .unwrap_or_else(now_ms);
-        let request = approval_request(approval_id.clone(), kind, &params);
+        if approvals.get(&approval_id).is_some_and(|pending| {
+            matches!(
+                pending.asked_by, AskedBy::Codex { generation: existing } if existing >= generation
+            )
+        }) {
+            return;
+        }
+
+        // A replay can replace an older connection's request. Register the reply
+        // on the admitted connection before either a reviewer or a person can answer.
+        let (thread_id, request, started_at_ms) = approval.register(client).await;
         let staged = self.stage_approval(
             &mut approvals,
             &thread_id,
             request,
-            anchor_ms,
-            AskedBy::Codex {
-                generation,
-                kind,
-                params,
-            },
+            started_at_ms.unwrap_or_else(now_ms),
+            AskedBy::Codex { generation },
         );
         drop(approvals);
         self.settle_in_background(approval_id, staged);
@@ -892,597 +647,31 @@ impl TaskRuntime {
         }
     }
 
-    async fn handle_dynamic_tool_call(
-        &self,
-        client: &CodexThreadClient,
-        generation: u64,
-        invocation: DynamicToolInvocation,
-    ) {
-        let DynamicToolInvocation {
-            request_id,
-            thread_id,
-            tool,
-            namespace,
-            arguments,
-        } = invocation;
-        let result = match legacy_dynamic_task_tool(&tool, namespace.as_deref()) {
-            Ok(tool) => match self.managed_thread(&thread_id).await {
-                Ok(Some(managed)) => {
-                    self.execute_caffold_tool(client, generation, &managed, tool, arguments)
-                        .await
-                }
-                Ok(None) => Err(unmanaged_task_error(tool)),
-                Err(error) => Err(error),
-            },
-            Err(error) => Err(error),
-        };
-        let (success, text) = match result {
-            Ok(text) => (true, text),
-            Err(message) => (false, message),
-        };
-        if let Err(error) = client
-            .respond_to_server_request(
-                request_id,
-                json!({
-                    "contentItems": [{
-                        "type": "inputText",
-                        "text": text
-                    }],
-                    "success": success
-                }),
-            )
-            .await
-        {
-            eprintln!("failed to respond to Codex dynamic tool call: {error}");
-        }
-    }
-
-    /// Do what a session asked of Caffold at Codex's or Grok's HTTP MCP
-    /// address, for the Task its signed session names. The Task says which
-    /// agent runs it, so the answer is carried out against that agent.
-    pub(in crate::app::tasks) async fn execute_mcp_tool(
-        &self,
-        thread_id: &str,
-        tool: &str,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        if tool == READ_TASK_HISTORY_TOOL_NAME {
-            return self
-                .read_task_history(thread_id, &HistoryArguments::parse(arguments)?)
-                .await;
-        }
-        if let Some(call) = notes_tool_call(tool, &arguments) {
-            return self.execute_notes_tool(thread_id, call?).await;
-        }
-        if tool == READ_CURRENT_TASK_NAME_TOOL_NAME {
-            takes_no_arguments(tool, &arguments)?;
-            return self.current_task_name(thread_id).await;
-        }
-        if tool == READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME {
-            takes_no_arguments(tool, &arguments)?;
-            return self.current_task_agent_settings(thread_id).await;
-        }
-        let tool = mcp_task_tool(tool)?;
-        let Some(managed) = self.managed_thread(thread_id).await? else {
-            return Err(unmanaged_task_error(tool));
-        };
-        match &managed.run_by {
-            RunBy::Codex => {
-                let connection = self
-                    .connection()
-                    .await
-                    .map_err(|error| format!("Caffold could not reach Codex: {error}"))?;
-                self.execute_caffold_tool(
-                    &connection.client,
-                    connection.generation,
-                    &managed,
-                    tool,
-                    arguments,
-                )
-                .await
-            }
-            RunBy::Grok { .. } => self.execute_grok_tool(&managed, tool, arguments).await,
-            RunBy::Copilot { .. } => self.execute_copilot_tool(&managed, tool, arguments).await,
-            RunBy::Antigravity { .. } => {
-                self.execute_antigravity_tool(&managed, tool, arguments)
-                    .await
-            }
-            RunBy::Claude { .. } => Err(
-                "Claude Tasks reach Caffold's tools through their own session, not this endpoint."
-                    .to_string(),
-            ),
-        }
-    }
-
-    async fn execute_caffold_tool(
-        &self,
-        client: &CodexThreadClient,
-        _generation: u64,
-        managed: &ManagedThread,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        let thread_id = managed.thread_id.as_str();
-        if matches!(tool, CaffoldTaskTool::RenameCurrentTask) {
-            let name = RenameCurrentTaskArguments::parse(arguments)?;
-            client
-                .set_thread_name(thread_id, &name)
-                .await
-                .map_err(|error| format!("Caffold could not rename the current task: {error}"))?;
-            if let Err(error) = self.persist_display_name(thread_id, &name).await {
-                if let Err(rollback_error) = client
-                    .set_thread_name(thread_id, &managed.display_name)
-                    .await
-                {
-                    eprintln!(
-                        "failed to roll back Codex Task rename after local projection failure: {rollback_error}"
-                    );
-                }
-                return Err(format!(
-                    "Caffold renamed Codex but could not persist the Task name: {error}"
-                ));
-            }
-            if let Some(lifecycle) = &self.lifecycle {
-                lifecycle.refresh_task_list();
-            }
-            return Ok(format!("Renamed the current Caffold task to `{name}`."));
-        }
-
-        let IsolateCurrentTaskArguments {
-            branch_name,
-            base_ref,
-            include_changes,
-        } = IsolateCurrentTaskArguments::parse(arguments)?;
-        let thread = client
-            .read_thread(thread_id)
-            .await
-            .map_err(|error| format!("Caffold could not read the current task: {error}"))?;
-        let task_name = thread
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .or_else(|| {
-                let preview = thread.preview.trim();
-                (!preview.is_empty()).then_some(preview)
-            })
-            .unwrap_or("task")
-            .to_string();
-        let lifecycle = self
-            .lifecycle
-            .as_ref()
-            .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-        let isolated = lifecycle
-            .isolate_current_task(
-                thread.cwd.into(),
-                thread_id.to_string(),
-                task_name,
-                branch_name,
-                base_ref,
-                include_changes,
-            )
-            .await
-            .map_err(|error| format!("Caffold could not isolate the current task: {error}"))?;
-        Ok(isolated_answer(isolated, include_changes))
-    }
-
-    /// The Grok half of the same two tools.
-    ///
-    /// A Task's name is kept in Caffold's store and on the leader's session
-    /// both, so a rename lands on both or on neither. Isolation prepares the
-    /// worktree the way every agent's does; the session follows by being
-    /// forked there once the turn that asked has ended, and that intent is
-    /// what gets written down here.
-    async fn execute_grok_tool(
-        &self,
-        managed: &ManagedThread,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        let thread_id = managed.thread_id.as_str();
-        match tool {
-            CaffoldTaskTool::RenameCurrentTask => {
-                let name = RenameCurrentTaskArguments::parse(arguments)?;
-                self.grok
-                    .rename_conversation(thread_id, &name)
-                    .await
-                    .map_err(|error| {
-                        format!("Caffold could not rename the current task: {error}")
-                    })?;
-                if let Err(error) = self.persist_display_name(thread_id, &name).await {
-                    if let Err(rollback_error) = self
-                        .grok
-                        .rename_conversation(thread_id, &managed.display_name)
-                        .await
-                    {
-                        eprintln!(
-                            "failed to roll back Grok Task rename after local projection failure: {rollback_error}"
-                        );
-                    }
-                    return Err(format!(
-                        "Caffold renamed Grok but could not persist the Task name: {error}"
-                    ));
-                }
-                if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_task_list();
-                }
-                Ok(format!("Renamed the current Caffold task to `{name}`."))
-            }
-            CaffoldTaskTool::IsolateCurrentTask => {
-                let IsolateCurrentTaskArguments {
-                    branch_name,
-                    base_ref,
-                    include_changes,
-                } = IsolateCurrentTaskArguments::parse(arguments)?;
-                let source = self
-                    .grok
-                    .working_directory(thread_id)
-                    .await
-                    .map_err(|error| format!("Caffold could not read the current task: {error}"))?;
-                let task_name = {
-                    let name = managed.display_name.trim();
-                    if name.is_empty() { "task" } else { name }.to_string()
-                };
-                let lifecycle = self
-                    .lifecycle
-                    .as_ref()
-                    .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-                let isolated = lifecycle
-                    .isolate_current_task(
-                        source.into(),
-                        thread_id.to_string(),
-                        task_name,
-                        branch_name,
-                        base_ref,
-                        include_changes,
-                    )
-                    .await
-                    .map_err(|error| {
-                        format!("Caffold could not isolate the current task: {error}")
-                    })?;
-                let worktree_path = match &isolated {
-                    IsolateOutcome::AlreadyReady { worktree, .. }
-                    | IsolateOutcome::Isolated { worktree, .. } => worktree.worktree_path.clone(),
-                };
-                self.grok
-                    .plan_switch(thread_id, &worktree_path)
-                    .await
-                    .map_err(|error| {
-                        format!(
-                            "Caffold prepared the worktree at `{worktree_path}` but could not \
-                             write down the move there: {error} Reopen the Task to continue in \
-                             the worktree."
-                        )
-                    })?;
-                Ok(isolated_answer(isolated, include_changes))
-            }
-        }
-    }
-
-    async fn execute_copilot_tool(
-        &self,
-        managed: &ManagedThread,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        let id = &managed.thread_id;
-        match tool {
-            CaffoldTaskTool::RenameCurrentTask => {
-                let name = RenameCurrentTaskArguments::parse(arguments)?;
-                self.copilot
-                    .rename(id, &name)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                self.persist_display_name(id, &name).await?;
-                if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_task_list();
-                }
-                Ok(format!("Renamed the current Caffold task to `{name}`."))
-            }
-            CaffoldTaskTool::IsolateCurrentTask => {
-                let args = IsolateCurrentTaskArguments::parse(arguments)?;
-                let lifecycle = self
-                    .lifecycle
-                    .clone()
-                    .ok_or_else(|| "Caffold Task lifecycle is unavailable".to_string())?;
-                let copilot = self.copilot.clone();
-                let id = id.clone();
-                let title = managed.display_name.clone();
-                // Finish the SDK queue handoff even if the MCP caller loses its HTTP connection.
-                tokio::spawn(async move {
-                    let source = copilot
-                        .working_directory(&id)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    copilot
-                        .prepare_isolation(&id)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    let result = lifecycle
-                        .isolate_current_task(
-                            source.into(),
-                            id.clone(),
-                            title,
-                            args.branch_name,
-                            args.base_ref,
-                            args.include_changes,
-                        )
-                        .await;
-                    let destination = result.as_ref().ok().map(|result| match result {
-                        IsolateOutcome::AlreadyReady { worktree, .. }
-                        | IsolateOutcome::Isolated { worktree, .. } => {
-                            worktree.worktree_path.clone()
-                        }
-                    });
-                    copilot
-                        .finish_isolation(&id, destination)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    result
-                        .map(|outcome| isolated_answer(outcome, args.include_changes))
-                        .map_err(|e| e.to_string())
-                })
-                .await
-                .map_err(|e| e.to_string())?
-            }
-        }
-    }
-
-    async fn execute_antigravity_tool(
-        &self,
-        managed: &ManagedThread,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        let task = &managed.thread_id;
-        match tool {
-            CaffoldTaskTool::RenameCurrentTask => {
-                let name = RenameCurrentTaskArguments::parse(arguments)?;
-                // ACP has no native rename operation. The Task display name
-                // is Caffold metadata and stays with its existing owner.
-                self.persist_display_name(task, &name).await?;
-                if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_task_list();
-                }
-                Ok(format!("Renamed the current Caffold task to `{name}`."))
-            }
-            CaffoldTaskTool::IsolateCurrentTask => {
-                let IsolateCurrentTaskArguments {
-                    branch_name,
-                    base_ref,
-                    include_changes,
-                } = IsolateCurrentTaskArguments::parse(arguments)?;
-                let source = self
-                    .antigravity
-                    .working_directory(task)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let lifecycle = self
-                    .lifecycle
-                    .as_ref()
-                    .ok_or_else(|| "Caffold Task lifecycle is unavailable".to_string())?;
-                let isolated = lifecycle
-                    .isolate_current_task(
-                        source.into(),
-                        task.clone(),
-                        managed.display_name.clone(),
-                        branch_name,
-                        base_ref,
-                        include_changes,
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                Ok(isolated_answer(isolated, include_changes))
-            }
-        }
-    }
-
-    pub(in crate::app::tasks) async fn execute_http_mcp_tool(
-        &self,
-        provider: TaskProvider,
-        task: &str,
-        tool: &str,
-        arguments: JsonValue,
-    ) -> Result<String, String> {
-        let managed = self
-            .managed_thread(task)
-            .await?
-            .ok_or_else(|| "Caffold does not manage this Task".to_string())?;
-        if managed.run_by.provider() != provider {
-            return Err("This MCP endpoint belongs to another agent".into());
-        }
-        self.execute_mcp_tool(task, tool, arguments).await
-    }
-
-    async fn persist_display_name(&self, thread_id: &str, name: &str) -> Result<(), String> {
-        let store = self.task_store.clone();
-        let thread_id = thread_id.to_string();
-        let name = name.to_string();
-        tokio::task::spawn_blocking(move || store.update_display_name(&thread_id, &name))
-            .await
-            .map_err(|error| format!("Task-store worker failed: {error}"))
-            .and_then(|result| result.map_err(|error| error.to_string()))
-            .and_then(|thread| {
-                thread.ok_or_else(|| "renamed Task is no longer managed".to_string())
-            })
-            .map(|_| ())
-    }
-
-    /// The name Caffold keeps for the Task that asked. The name is Caffold's
-    /// own, so every agent is answered from the same row and none is asked.
-    pub(super) async fn current_task_name(&self, thread_id: &str) -> Result<String, String> {
-        match self.managed_thread(thread_id).await? {
-            Some(managed) => Ok(managed.display_name),
-            None => Err("Caffold can only read the name of a task that it manages.".to_string()),
-        }
-    }
-
-    /// The agent and the settings Caffold recorded for the Task that asked,
-    /// as its latest started turn left them. Like the name, they are Caffold's
-    /// own record, so no agent is asked and an unreachable one changes nothing.
-    pub(super) async fn current_task_agent_settings(
-        &self,
-        thread_id: &str,
-    ) -> Result<String, String> {
-        let Some(managed) = self.managed_thread(thread_id).await? else {
-            return Err(
-                "Caffold can only read the agent settings of a task that it manages.".to_string(),
-            );
-        };
-        serde_json::to_string(&TaskAgentSettings {
-            agent: managed.run_by.provider().as_str(),
-            model: managed.model,
-            reasoning_effort: managed.reasoning_effort,
-            speed: managed.speed,
-            permission_mode: managed.permission_mode,
-        })
-        .map_err(|error| error.to_string())
-    }
-
-    /// Read the requested managed source, without opening its conversation.
-    pub(super) async fn read_task_history(
-        &self,
-        caller: &str,
-        arguments: &HistoryArguments,
-    ) -> Result<String, String> {
-        if self.managed_thread(caller).await?.is_none() {
-            return Err("Caffold only serves history to a Task it manages.".into());
-        }
-        let store = self.task_store.clone();
-        let source = arguments.task_id.clone();
-        let managed = tokio::task::spawn_blocking(move || store.find(&source))
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "Caffold does not manage the requested source Task.".to_string())?;
-        let agent = self
-            .agent_for(&managed)
-            .await
-            .map_err(|error| error.to_string())?;
-        let history = agent
-            .driver()
-            .read_history(arguments)
-            .await
-            .map_err(|error| error.to_string())?;
-        serde_json::to_string(&history).map_err(|error| error.to_string())
-    }
-
-    /// Carry out a Notes tool call. Notes belong to no agent, so every agent's
-    /// call is answered the same way, as long as a Task Caffold manages made it.
-    pub(super) async fn execute_notes_tool(
-        &self,
-        thread_id: &str,
-        call: NotesToolCall,
-    ) -> Result<String, String> {
-        let Some(managed) = self.managed_thread(thread_id).await? else {
-            return Err("Caffold only serves Notes to a task that it manages.".to_string());
-        };
-        let cwd = if call.needs_working_directory() {
-            Some(self.notes_working_directory(&managed).await?)
-        } else {
-            None
-        };
-        notes::execute_tool(
-            self.task_store.clone(),
-            thread_id.to_string(),
-            call,
-            self.notes_fs.clone(),
-            cwd,
-        )
-        .await
-    }
-
-    /// Relative Note input follows the Task's effective cwd, while RootedFs
-    /// separately owns the server-wide file access boundary.
-    async fn notes_working_directory(&self, managed: &ManagedThread) -> Result<PathBuf, String> {
-        let store = self.task_store.clone();
-        let thread_id = managed.thread_id.clone();
-        let worktree = tokio::task::spawn_blocking(move || {
-            let Some(worktree) = store
-                .worktree_for_thread(&thread_id)
-                .map_err(|error| error.to_string())?
-            else {
-                return Ok(None);
-            };
-            if worktree.state != ManagedWorktreeState::Ready {
-                return Err("the managed worktree is not ready".to_string());
-            }
-            inspect_ready_worktree(&worktree)
-                .map(|checkout| Some(checkout.path))
-                .map_err(|error| error.to_string())
-        })
-        .await
-        .map_err(notes_cwd_unavailable)?
-        .map_err(notes_cwd_unavailable)?;
-        if let Some(path) = worktree {
-            return Ok(path);
-        }
-        let cwd = match &managed.run_by {
-            RunBy::Codex => {
-                let connection = self.connection().await.map_err(notes_cwd_unavailable)?;
-                connection
-                    .client
-                    .read_thread(&managed.thread_id)
-                    .await
-                    .map(|thread| thread.cwd)
-                    .map_err(|error| error.to_string())
-            }
-            RunBy::Claude { .. } => self
-                .claude
-                .working_directory(&managed.thread_id)
-                .await
-                .ok_or_else(|| "the Claude session's directory is unavailable".to_string()),
-            RunBy::Grok { .. } => self
-                .grok
-                .working_directory(&managed.thread_id)
-                .await
-                .map_err(|error| error.to_string()),
-            RunBy::Copilot { .. } => self
-                .copilot
-                .working_directory(&managed.thread_id)
-                .await
-                .map_err(|e| e.to_string()),
-            RunBy::Antigravity { .. } => self
-                .antigravity
-                .working_directory(&managed.thread_id)
-                .await
-                .map_err(|e| e.to_string()),
-        }
-        .map_err(notes_cwd_unavailable)?;
-        let cwd = PathBuf::from(cwd);
-        tokio::task::spawn_blocking(move || {
-            if cwd.is_absolute() && cwd.is_dir() {
-                Ok(cwd)
-            } else {
-                Err(notes_cwd_unavailable(
-                    "the Task directory is not an available absolute directory",
-                ))
-            }
-        })
-        .await
-        .map_err(notes_cwd_unavailable)?
-    }
-
-    async fn managed_thread(&self, thread_id: &str) -> Result<Option<ManagedThread>, String> {
-        let store = self.task_store.clone();
-        let thread_id = thread_id.to_string();
-        tokio::task::spawn_blocking(move || store.get(&thread_id))
-            .await
-            .map_err(|error| format!("Caffold could not verify the current task: {error}"))?
-            .map_err(|error| format!("Caffold could not verify the current task: {error}"))
-    }
-
     /// Retire the approvals this event left unanswerable.
-    pub(super) async fn withdraw_unanswerable_approvals(&self, event: &SessionEvent) {
+    pub(super) async fn withdraw_unanswerable_approvals(
+        &self,
+        generation: u64,
+        event: &SessionEvent,
+    ) {
         let mut approvals = self.approvals.lock().await;
         let withdrawn = approvals
             .iter()
             .filter_map(|(id, pending)| {
+                if matches!(pending.asked_by, AskedBy::Codex { generation: owner } if owner != generation) {
+                    return None;
+                }
                 withdrawn_approval_outcome(pending, event).map(|outcome| (id.clone(), outcome))
             })
             .collect::<Vec<_>>();
         for (id, outcome) in withdrawn {
             if let Some(pending) = approvals.remove(&id) {
+                if matches!(pending.asked_by, AskedBy::Codex { .. })
+                    && outcome == ApprovalOutcome::Expired
+                    && let Some(connection) = self.codex.existing_connection().await
+                    && connection.generation == generation
+                {
+                    connection.client.forget_approval(&id).await;
+                }
                 self.retire_without_asking(&pending, outcome);
             }
         }
@@ -1586,18 +775,12 @@ impl TaskRuntime {
     pub(super) async fn withdraw_codex_approvals(&self, generation: u64) {
         let mut approvals = self.approvals.lock().await;
         approvals.retain(|_, pending| {
-            if matches!(pending.asked_by, AskedBy::Codex { generation: owner, .. } if owner == generation) {
+            if matches!(pending.asked_by, AskedBy::Codex { generation: owner } if owner == generation) {
                 self.retire_without_asking(pending, ApprovalOutcome::Unavailable);
                 false
             } else { true }
         });
     }
-}
-
-fn notes_cwd_unavailable(reason: impl Display) -> String {
-    format!(
-        "Caffold could not determine this Task's working directory for `contentPath`: {reason}. Restore the Task directory or use an absolute path inside the server's filesystem root."
-    )
 }
 
 /// Why an approval stopped being answerable, when nobody answered it here.
@@ -1646,112 +829,25 @@ fn withdrawn_approval_outcome(
     }
 }
 
-/// What `read_current_task_agent_settings` answers, in the order an agent
-/// reads it.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TaskAgentSettings {
-    agent: &'static str,
-    model: Option<String>,
-    reasoning_effort: Option<String>,
-    /// `default`, or the agent's own name for the faster speed it ran at.
-    speed: String,
-    permission_mode: Option<String>,
-}
-
-fn takes_no_arguments(tool: &str, arguments: &JsonValue) -> Result<(), String> {
-    match arguments {
-        JsonValue::Null => Ok(()),
-        JsonValue::Object(given) if given.is_empty() => Ok(()),
-        _ => Err(format!("`{tool}` takes no arguments.")),
-    }
-}
-
-fn approval_id_from_request(request_id: &JsonValue, params: &JsonValue) -> String {
-    params
-        .get("approvalId")
-        .and_then(JsonValue::as_str)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| match request_id {
-            JsonValue::String(value) => value.clone(),
-            JsonValue::Number(value) => value.to_string(),
-            _ => request_id.to_string(),
-        })
-}
-
 #[cfg(test)]
 mod tests {
-    use crate::agent::antigravity::AntigravityClient;
-    use crate::app::decision_model::{self, PermissionReviewer};
-    use std::{fs, path::Path, process::Command, sync::Arc, sync::Mutex as StdMutex};
+    use std::sync::{Arc, Mutex as StdMutex};
 
-    use tokio::sync::broadcast;
+    use serde_json::{Value as JsonValue, json};
 
     use super::*;
-    use crate::{
-        agent::codex::{
-            self, CodexConnection, CodexThreadError, MockCodexResponse, session_events,
-        },
-        app::tasks::push::PushService,
-        app::tasks::sessions::TaskSessions,
-        app::tasks::worktrees::inspect_ready_worktree,
-        app::tasks::{
-            events::TaskEvents, lifecycle::TaskLifecycle, routes::TaskListEvents,
-            worktrees::ManagedWorktrees,
-        },
-        app::terminal::TaskTerminals,
-        fs::RootedFs,
-        task_store::{
-            CheckoutAnchor, ManagedThread, ManagedWorktree, PushSubscriptionInput, RunBy, TaskStore,
-        },
+    use crate::agent::codex::{
+        self, CodexConnection, CodexServerRequest, CodexThreadError, MockCodexResponse,
+        session_events,
     };
-
-    fn initialize_repository(path: &Path) {
-        std::fs::create_dir(path).unwrap();
-        for arguments in [
-            &["init"][..],
-            &["config", "user.email", "test@example.com"],
-            &["config", "user.name", "Caffold Test"],
-        ] {
-            let output = Command::new("git")
-                .arg("-C")
-                .arg(path)
-                .args(arguments)
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-        }
-        std::fs::write(path.join("README.md"), "initial\n").unwrap();
-        for arguments in [&["add", "README.md"][..], &["commit", "-m", "Initial"]] {
-            let output = Command::new("git")
-                .arg("-C")
-                .arg(path)
-                .args(arguments)
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-        }
-    }
-
-    fn dynamic_tool_request(
-        thread_id: &str,
-        tool: &str,
-        arguments: JsonValue,
-    ) -> CodexServerRequest {
-        codex::decode_server_request(
-            json!(31),
-            "item/tool/call",
-            json!({
-                "threadId": thread_id,
-                "turnId": "turn_1",
-                "callId": "call_1",
-                "tool": tool,
-                "arguments": arguments
-            }),
-        )
-        .unwrap()
-    }
+    use crate::app::decision_model::{self, PermissionReviewer};
+    use crate::app::tasks::{
+        events::TaskEvents,
+        push::PushService,
+        runtime::{test_runtime, test_runtime_with_store},
+    };
+    use crate::fs::RootedFs;
+    use crate::task_store::{ManagedThread, PushSubscriptionInput, RunBy, TaskStore};
 
     fn permission_approval_request(request_id: i64) -> CodexServerRequest {
         codex::decode_server_request(
@@ -1806,7 +902,7 @@ mod tests {
         request: CodexServerRequest,
     ) {
         runtime
-            .handle_server_request(client, generation, request)
+            .handle_codex_request(client, generation, request)
             .await;
         settled(runtime).await;
     }
@@ -1830,165 +926,6 @@ mod tests {
 
     fn runtime_with_events(events: TaskEvents) -> TaskRuntime {
         test_runtime_with_store(events, TaskStore::memory().unwrap())
-    }
-
-    fn test_runtime(store: TaskStore) -> TaskRuntime {
-        test_runtime_with_store(TaskEvents::default(), store)
-    }
-
-    fn test_runtime_with_store(events: TaskEvents, store: TaskStore) -> TaskRuntime {
-        let (shutdown, _) = broadcast::channel(1);
-        TaskRuntime::for_tests(
-            agent::claude::ClaudeClient::mock().0,
-            agent::grok::GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            TaskSessions::default(),
-            events,
-            store,
-            shutdown,
-        )
-    }
-
-    #[tokio::test]
-    async fn notes_relative_paths_use_the_codex_task_cwd_and_allow_server_root_siblings() {
-        let root = tempfile::tempdir().unwrap();
-        let project = root.path().join("project");
-        initialize_repository(&project);
-        let cwd = project.join("backend");
-        fs::create_dir(&cwd).unwrap();
-        fs::write(project.join("result.md"), "wrong Git root").unwrap();
-        fs::write(cwd.join("result.md"), "Task cwd").unwrap();
-        fs::write(root.path().join("shared.md"), "server sibling").unwrap();
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new("notes-codex", RunBy::Codex, None, None, None),
-                1,
-            )
-            .unwrap();
-        let thread = json!({"thread": {"id": "notes-codex", "preview": "Notes", "status": {"type": "idle"}, "cwd": cwd, "createdAt": 1.0, "updatedAt": 1.0, "turns": []}});
-        let mut missing_cwd = thread.clone();
-        missing_cwd["thread"]["cwd"] = json!(root.path().join("missing-directory"));
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/read", thread.clone()),
-            MockCodexResponse::ok("thread/read", thread),
-            MockCodexResponse::ok("thread/read", missing_cwd),
-        ]);
-        let runtime = test_runtime(store.clone())
-            .with_notes_fs(Arc::new(RootedFs::new(root.path()).unwrap()));
-        runtime.install_test_client(1, client.clone()).await;
-        for (path, expected) in [
-            ("result.md", "Task cwd"),
-            ("../../shared.md", "server sibling"),
-        ] {
-            let answer = runtime
-                .execute_mcp_tool(
-                    "notes-codex",
-                    "create_note",
-                    json!({"name": "Result", "contentPath": path}),
-                )
-                .await
-                .unwrap();
-            let answer: JsonValue = serde_json::from_str(&answer).unwrap();
-            let note = store
-                .read(|tables| tables.note(answer["noteId"].as_str().unwrap()))
-                .unwrap()
-                .unwrap();
-            assert_eq!(note.content, expected);
-        }
-        let refused = runtime
-            .execute_mcp_tool(
-                "notes-codex",
-                "create_note",
-                json!({"name": "Unavailable cwd", "contentPath": "shared.md"}),
-            )
-            .await
-            .unwrap_err();
-        assert!(refused.contains("working directory"), "{refused}");
-        assert_eq!(
-            store.read(|tables| tables.note_summaries()).unwrap().len(),
-            2
-        );
-        assert_eq!(client.mock_requests().await.len(), 3);
-    }
-
-    #[tokio::test]
-    async fn notes_refuse_an_unknown_relative_cwd_but_absolute_input_needs_no_session() {
-        let root = tempfile::tempdir().unwrap();
-        let file = root.path().join("result.md");
-        fs::write(&file, "absolute file").unwrap();
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new(
-                    "notes-claude",
-                    RunBy::Claude {
-                        cwd: root.path().display().to_string(),
-                        config_dir: None,
-                    },
-                    None,
-                    None,
-                    None,
-                ),
-                1,
-            )
-            .unwrap();
-        let runtime = test_runtime(store.clone())
-            .with_notes_fs(Arc::new(RootedFs::new(root.path()).unwrap()));
-        let error = runtime
-            .execute_mcp_tool(
-                "notes-claude",
-                "create_note",
-                json!({"name": "Relative", "contentPath": "result.md"}),
-            )
-            .await
-            .unwrap_err();
-        assert!(error.contains("working directory"), "{error}");
-        assert!(
-            store
-                .read(|tables| tables.note_summaries())
-                .unwrap()
-                .is_empty()
-        );
-        store
-            .create_worktree(ManagedWorktree {
-                worktree_id: "not-ready".to_string(),
-                thread_id: Some("notes-claude".to_string()),
-                repository_git_dir: root.path().join(".git").display().to_string(),
-                worktree_path: root.path().join("worktree").display().to_string(),
-                state: ManagedWorktreeState::Creating,
-                checkout_anchor: Some(CheckoutAnchor {
-                    branch_name: "feat/notes".to_string(),
-                    head_sha: "fixture-head".to_string(),
-                }),
-                created_at_ms: 1,
-                updated_at_ms: 1,
-            })
-            .unwrap();
-        let refused = runtime
-            .execute_mcp_tool(
-                "notes-claude",
-                "create_note",
-                json!({"name": "Not ready", "contentPath": "result.md"}),
-            )
-            .await
-            .unwrap_err();
-        assert!(
-            refused.contains("managed worktree is not ready"),
-            "{refused}"
-        );
-        runtime
-            .execute_mcp_tool(
-                "notes-claude",
-                "create_note",
-                json!({"name": "Absolute", "contentPath": file}),
-            )
-            .await
-            .unwrap();
-        assert_eq!(
-            store.read(|tables| tables.note_summaries()).unwrap().len(),
-            1
-        );
     }
 
     #[tokio::test]
@@ -2398,12 +1335,15 @@ mod tests {
             .await;
         runtime.restore_copilot_approvals(&task, vec![]).await;
         runtime
-            .withdraw_unanswerable_approvals(&SessionEvent {
-                thread_id: task.clone(),
-                kind: SessionEventKind::StatusChanged {
-                    status: ThreadStatus::Idle,
+            .withdraw_unanswerable_approvals(
+                1,
+                &SessionEvent {
+                    thread_id: task.clone(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Idle,
+                    },
                 },
-            })
+            )
             .await;
         assert_eq!(
             runtime.approvals.lock().await[&id].phase,
@@ -2917,6 +1857,204 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_reviewed_codex_approval_answers_the_wire_request_that_asked() {
+        let root = tempfile::tempdir().unwrap();
+        let (base, _) = jev_answering(0.01).await;
+        let reviewer = decision_model::test_reviewer(
+            root.path(),
+            base,
+            "ts-test-key",
+            "Allow the project's tests.",
+        );
+        let store = TaskStore::memory().unwrap();
+        let mut task = ManagedThread::new("thread_1", RunBy::Codex, None, None, None);
+        task.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
+        store.claim(task, now_ms()).unwrap();
+        let runtime = test_runtime(store).with_permission_reviewer(reviewer);
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
+        let mut events = runtime.events.subscribe();
+
+        runtime
+            .handle_codex_request(&client, 1, command_approval_request(87))
+            .await;
+        let resolved = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let event = events.recv().await.unwrap().event;
+                if event.event_type == "approval_resolved" {
+                    return event;
+                }
+            }
+        })
+        .await
+        .expect("reviewer resolved the native request");
+
+        assert_eq!(resolved.payload.unwrap()["reviewed"]["allows"], true);
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(87), json!({"decision":"accept"}))]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_automatic_allowance_leaves_a_decline_only_codex_request_for_the_person() {
+        let root = tempfile::tempdir().unwrap();
+        let (base, _) = jev_answering(0.01).await;
+        let reviewer = decision_model::test_reviewer(
+            root.path(),
+            base,
+            "ts-test-key",
+            "Allow the project's tests.",
+        );
+        let store = TaskStore::memory().unwrap();
+        let mut task = ManagedThread::new("thread_1", RunBy::Codex, None, None, None);
+        task.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
+        store.claim(task, now_ms()).unwrap();
+        let runtime = test_runtime(store).with_permission_reviewer(reviewer);
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
+        let mut events = runtime.events.subscribe();
+        let request = codex::decode_server_request(
+            json!(88),
+            "item/commandExecution/requestApproval",
+            json!({"threadId":"thread_1","command":"cargo test","availableDecisions":["decline"]}),
+        )
+        .unwrap();
+
+        runtime.handle_codex_request(&client, 1, request).await;
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), events.recv())
+            .await
+            .expect("reviewer settled the request")
+            .unwrap()
+            .event;
+        assert_eq!(event.event_type, "approval_requested");
+        let payload = event.payload.unwrap();
+        assert_eq!(payload["reviewed"]["allows"], true);
+        assert_eq!(payload["decisions"], json!(["deny"]));
+        assert!(client.mock_server_responses().await.is_empty());
+
+        let agent = runtime.task_agent("thread_1").await.unwrap();
+        runtime
+            .resolve_approval(&agent, "thread_1", "88", ApprovalDecision::Deny)
+            .await
+            .unwrap();
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(88), json!({"decision":"decline"}))]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_automatic_allowance_retires_its_replaced_connection_request() {
+        let events = TaskEvents::default();
+        let runtime = runtime_with_events(events.clone());
+        let old = CodexThreadClient::mock(Vec::new());
+        let approval = old
+            .handle_server_request(command_approval_request(87))
+            .await
+            .unwrap()
+            .unwrap();
+        let (thread_id, request, _) = approval.register(&old).await;
+        let staged = {
+            let mut approvals = runtime.approvals.lock().await;
+            runtime.stage_approval(
+                &mut approvals,
+                &thread_id,
+                request,
+                now_ms(),
+                AskedBy::Codex { generation: 1 },
+            )
+        };
+        let current = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(2, current.clone()).await;
+        let allowance = Judgement {
+            provider: decision_model::DecisionModelProvider::Jev,
+            concern: 0.01,
+            allows: true,
+        };
+
+        assert!(
+            runtime
+                .answer_staged_approval("87", &staged, allowance)
+                .await
+        );
+        assert!(old.mock_server_responses().await.is_empty());
+        assert!(current.mock_server_responses().await.is_empty());
+        assert!(runtime.approvals.lock().await.is_empty());
+        assert!(events.for_thread(&thread_id).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_duplicate_approval_id_keeps_the_first_wire_request_on_its_connection() {
+        let runtime = runtime_with_events(TaskEvents::default());
+        let client = CodexThreadClient::mock(Vec::new());
+        let params = json!({"threadId":"thread_1","approvalId":"approval-1","command":"pwd"});
+        let original = codex::decode_server_request(
+            json!(10),
+            "item/commandExecution/requestApproval",
+            params.clone(),
+        )
+        .unwrap();
+        deliver(&runtime, &client, 1, original).await;
+        let duplicate = codex::decode_server_request(
+            json!(11),
+            "item/commandExecution/requestApproval",
+            params,
+        )
+        .unwrap();
+        deliver(&runtime, &client, 1, duplicate).await;
+
+        runtime
+            .resolve_approval(
+                &TaskAgent::Codex(CodexConnection {
+                    client: client.clone(),
+                    generation: 1,
+                }),
+                "thread_1",
+                "approval-1",
+                ApprovalDecision::Deny,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            client.mock_server_responses().await,
+            [(json!(10), json!({"decision":"decline"}))]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_resolution_on_the_old_connection_keeps_the_replayed_approval() {
+        let runtime = runtime_with_events(TaskEvents::default());
+        let old = CodexThreadClient::mock(Vec::new());
+        deliver(&runtime, &old, 1, mcp_approval_request(json!(42))).await;
+        let current = CodexThreadClient::mock(Vec::new());
+        deliver(&runtime, &current, 2, mcp_approval_request(json!(42))).await;
+
+        let resolved = codex::decode_notification(
+            "serverRequest/resolved",
+            json!({"threadId":"thread_1","requestId":42}),
+        )
+        .unwrap();
+        let event = session_events(&resolved, &old).await.pop().unwrap();
+        runtime.withdraw_unanswerable_approvals(1, &event).await;
+        assert_eq!(runtime.approval_events("thread_1").await.len(), 1);
+        let reply = runtime
+            .resolve_approval(
+                &TaskAgent::Codex(CodexConnection {
+                    client: current.clone(),
+                    generation: 2,
+                }),
+                "thread_1",
+                "mcp:42",
+                ApprovalDecision::Allow,
+            )
+            .await;
+        assert!(reply.is_ok());
+        assert_eq!(current.mock_server_responses().await[0].0, json!(42));
+        assert!(old.mock_server_responses().await.is_empty());
+    }
+
+    #[tokio::test]
     async fn mcp_approval_claims_one_reply_and_cannot_retire_a_replayed_request() {
         let events = TaskEvents::default();
         let runtime = runtime_with_events(events.clone());
@@ -2943,7 +2081,7 @@ mod tests {
         started.await.unwrap();
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
         assert_eq!(events.for_thread("thread_1").len(), 1);
-        assert!(client.take_approval_request("mcp:42").await.is_none());
+        assert!(client.mock_server_responses().await.is_empty());
         assert!(matches!(
             runtime
                 .resolve_approval(
@@ -3051,12 +2189,15 @@ mod tests {
         };
         started.await.unwrap();
         runtime
-            .withdraw_unanswerable_approvals(&SessionEvent {
-                thread_id: "thread_1".into(),
-                kind: SessionEventKind::StatusChanged {
-                    status: ThreadStatus::Idle,
+            .withdraw_unanswerable_approvals(
+                1,
+                &SessionEvent {
+                    thread_id: "thread_1".into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Idle,
+                    },
                 },
-            })
+            )
             .await;
         release.send(()).unwrap();
         waiter.await.unwrap().unwrap();
@@ -3304,10 +2445,12 @@ mod tests {
         let runtime = runtime_with_events(TaskEvents::default());
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, permission_approval_request(47)).await;
-        client
-            .take_approval_request("47")
-            .await
-            .expect("the request was tracked");
+        let resolved = codex::decode_notification(
+            "serverRequest/resolved",
+            json!({"threadId":"thread_1","requestId":47}),
+        )
+        .unwrap();
+        assert_eq!(session_events(&resolved, &client).await.len(), 1);
 
         let result = runtime
             .resolve_approval(
@@ -3346,8 +2489,8 @@ mod tests {
             session_events(&resolved, &client).await.pop().is_none(),
             "the same resolution has nothing left to withdraw"
         );
-        runtime.withdraw_unanswerable_approvals(&answered).await;
-        runtime.withdraw_unanswerable_approvals(&answered).await;
+        runtime.withdraw_unanswerable_approvals(1, &answered).await;
+        runtime.withdraw_unanswerable_approvals(1, &answered).await;
 
         assert!(runtime.approval_events("thread_1").await.is_empty());
         let task_events = events.for_thread("thread_1");
@@ -3360,271 +2503,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rename_dynamic_tool_updates_only_the_current_managed_thread() {
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
-                1_750_000_000_000,
-            )
-            .unwrap();
-        let runtime = test_runtime(store);
-        let client =
-            CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/name/set", json!({}))]);
-
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
-                "thread_1",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "  Whisper voice input  " }),
-            ),
-        )
-        .await;
-
-        assert_eq!(
-            client.mock_requests().await,
-            [(
-                "thread/name/set".to_string(),
-                json!({
-                    "threadId": "thread_1",
-                    "name": "Whisper voice input"
-                })
-            )]
-        );
-        assert_eq!(
-            client.mock_server_responses().await,
-            [(
-                json!(31),
-                json!({
-                    "contentItems": [{
-                        "type": "inputText",
-                        "text": "Renamed the current Caffold task to `Whisper voice input`."
-                    }],
-                    "success": true
-                })
-            )]
-        );
-        assert_eq!(
-            runtime
-                .task_store
-                .get("thread_1")
-                .unwrap()
-                .unwrap()
-                .display_name,
-            "Whisper voice input"
-        );
-    }
-
-    #[tokio::test]
-    async fn rename_dynamic_tool_rejects_threads_outside_caffold_management() {
-        let client = CodexThreadClient::mock(Vec::new());
-        let runtime = test_runtime(TaskStore::memory().unwrap());
-
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
-                "external_thread",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "Must not change" }),
-            ),
-        )
-        .await;
-
-        assert!(client.mock_requests().await.is_empty());
-        assert_eq!(
-            client.mock_server_responses().await[0].1,
-            json!({
-                "contentItems": [{
-                    "type": "inputText",
-                    "text": "Caffold can only rename tasks that it manages."
-                }],
-                "success": false
-            })
-        );
-    }
-
-    #[tokio::test]
-    async fn rename_dynamic_tool_rolls_codex_back_when_the_local_row_disappears() {
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
-                1,
-            )
-            .unwrap();
-        store
-            .update_display_name("thread_1", "Previous stable name")
-            .unwrap();
-        let runtime = test_runtime(store.clone());
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::delayed_ok(
-                "thread/name/set",
-                json!({}),
-                std::time::Duration::from_millis(100),
-            ),
-            MockCodexResponse::ok_for(
-                "thread/name/set",
-                json!({
-                    "threadId": "thread_1",
-                    "name": "Previous stable name",
-                }),
-                json!({}),
-            ),
-        ]);
-        let task_runtime = runtime.clone();
-        let task_client = client.clone();
-        let request = tokio::spawn(async move {
-            task_runtime
-                .handle_server_request(
-                    &task_client,
-                    1,
-                    dynamic_tool_request(
-                        "thread_1",
-                        LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                        json!({ "name": "New name" }),
-                    ),
-                )
-                .await;
-        });
-        for _ in 0..100 {
-            if !client.mock_requests().await.is_empty() {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-        assert_eq!(client.mock_requests().await.len(), 1);
-        assert!(store.delete("thread_1").unwrap());
-
-        request.await.unwrap();
-
-        assert_eq!(
-            client.mock_requests().await,
-            [
-                (
-                    "thread/name/set".to_string(),
-                    json!({"threadId": "thread_1", "name": "New name"}),
-                ),
-                (
-                    "thread/name/set".to_string(),
-                    json!({"threadId": "thread_1", "name": "Previous stable name"}),
-                ),
-            ]
-        );
-        assert_eq!(client.mock_server_responses().await[0].1["success"], false);
-    }
-
-    #[tokio::test]
-    async fn rename_dynamic_tool_rejects_invalid_names_and_unknown_tools() {
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
-                1,
-            )
-            .unwrap();
-        let runtime = test_runtime(store);
-        let client = CodexThreadClient::mock(Vec::new());
-
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
-                "thread_1",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "   " }),
-            ),
-        )
-        .await;
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request("thread_1", "future_tool", json!({})),
-        )
-        .await;
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
-                "thread_1",
-                RENAME_CURRENT_TASK_TOOL_NAME,
-                json!({ "name": "Wrong ingress" }),
-            ),
-        )
-        .await;
-
-        assert!(client.mock_requests().await.is_empty());
-        let responses = client.mock_server_responses().await;
-        assert_eq!(responses.len(), 3);
-        assert_eq!(responses[0].1["success"], false);
-        assert_eq!(
-            responses[0].1["contentItems"][0]["text"],
-            "The new task name must be a non-empty string."
-        );
-        assert_eq!(responses[1].1["success"], false);
-        assert_eq!(
-            responses[1].1["contentItems"][0]["text"],
-            "Caffold does not serve the tool `future_tool`."
-        );
-        assert_eq!(responses[2].1["success"], false);
-        assert_eq!(
-            responses[2].1["contentItems"][0]["text"],
-            "Caffold does not serve the tool `rename_current_task`."
-        );
-    }
-
-    #[tokio::test]
-    async fn rename_dynamic_tool_returns_a_failed_result_when_app_server_rejects_the_name() {
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
-                1,
-            )
-            .unwrap();
-        let runtime = test_runtime(store);
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/name/set",
-            CodexThreadError::InvalidParams("name rejected".to_string()),
-        )]);
-
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request(
-                "thread_1",
-                LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
-                json!({ "name": "Rejected name" }),
-            ),
-        )
-        .await;
-
-        assert_eq!(client.mock_requests().await.len(), 1);
-        let response = &client.mock_server_responses().await[0].1;
-        assert_eq!(response["success"], false);
-        assert_eq!(
-            response["contentItems"][0]["text"],
-            "Caffold could not rename the current task: Codex app-server rejected invalid parameters: name rejected"
-        );
-    }
-
-    #[tokio::test]
     async fn completed_turn_expires_live_pending_approval() {
         let events = TaskEvents::default();
         let mut receiver = events.subscribe();
         let runtime = runtime_with_events(events.clone());
 
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
         deliver(
             &runtime,
-            &CodexThreadClient::mock(Vec::new()),
+            &client,
             1,
             codex::decode_server_request(
                 json!(11),
@@ -3656,7 +2544,8 @@ mod tests {
         .unwrap();
         runtime
             .withdraw_unanswerable_approvals(
-                &session_events(&completed, &CodexThreadClient::mock(Vec::new()))
+                1,
+                &session_events(&completed, &client)
                     .await
                     .pop()
                     .expect("a completed turn is something Caffold acts on"),
@@ -3664,6 +2553,10 @@ mod tests {
             .await;
 
         assert!(runtime.approval_events("thread_1").await.is_empty());
+        assert!(matches!(
+            client.resolve_approval("11", ApprovalDecision::Allow).await,
+            Err(CodexApprovalError::NotFound)
+        ));
         let resolved = receiver.recv().await.unwrap().event;
         assert_eq!(resolved.event_type, "approval_resolved");
         assert_eq!(resolved.payload.as_ref().unwrap()["approvalId"], "11");
@@ -3675,263 +2568,6 @@ mod tests {
                 .map(|event| event.event_type.as_str())
                 .collect::<Vec<_>>(),
             ["approval_requested", "approval_resolved"]
-        );
-    }
-
-    #[tokio::test]
-    async fn isolate_tool_prepares_the_same_task_and_notes_follow_its_worktree() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("source");
-        initialize_repository(&source);
-
-        let fs = Arc::new(RootedFs::new(root.path()).unwrap());
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new(
-                    "thread_source",
-                    RunBy::Codex,
-                    None,
-                    Some("gpt-test".to_string()),
-                    Some("high".to_string()),
-                ),
-                1,
-            )
-            .unwrap();
-        let sessions = TaskSessions::default();
-        let events = TaskEvents::default();
-        let worktrees = ManagedWorktrees::new(
-            fs.clone(),
-            store.clone(),
-            root.path().join("managed-worktrees"),
-        )
-        .unwrap();
-        let (claude, _runner) = agent::claude::ClaudeClient::mock();
-        let lifecycle = TaskLifecycle::new(
-            fs.clone(),
-            sessions.clone(),
-            TaskListEvents::new(),
-            store.clone(),
-            worktrees,
-            claude.clone(),
-            agent::grok::GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            crate::agent::copilot::CopilotClient::uninstalled(),
-            TaskTerminals::for_tests(),
-        );
-        let (shutdown, _) = broadcast::channel(1);
-        let runtime = TaskRuntime::for_tests(
-            claude,
-            agent::grok::GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            sessions,
-            events,
-            store.clone(),
-            shutdown,
-        )
-        .with_lifecycle(lifecycle)
-        .with_notes_fs(fs.clone());
-        let thread_read = json!({
-            "thread": {
-                "id": "thread_source",
-                "name": "Review issue 42",
-                "preview": "Source task",
-                "status": { "type": "idle" },
-                "cwd": source.display().to_string(),
-                "createdAt": 1.0,
-                "updatedAt": 1.0,
-                "turns": []
-            }
-        });
-        let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/read", thread_read.clone()),
-            MockCodexResponse::ok("thread/read", thread_read),
-        ]);
-
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request("thread_source", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({})),
-        )
-        .await;
-
-        let records = store.managed_worktrees().unwrap();
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].thread_id.as_deref(), Some("thread_source"));
-        let live_branch = inspect_ready_worktree(&records[0]).unwrap().branch_name;
-        assert!(live_branch.starts_with("caffold/review-issue-42-"));
-        assert!(Path::new(&records[0].worktree_path).is_dir());
-        let requests = client.mock_requests().await;
-        assert_eq!(
-            requests
-                .iter()
-                .map(|(method, _)| method.as_str())
-                .collect::<Vec<_>>(),
-            ["thread/read"]
-        );
-        let response = &client.mock_server_responses().await[0].1;
-        assert_eq!(response["success"], true);
-        assert_eq!(
-            response["contentItems"][0]["text"],
-            format!(
-                "Prepared the current Caffold task on branch `{}` at `{}`. Source checkout changes were left in place. End this turn; the user's next request will continue there.",
-                live_branch, records[0].worktree_path
-            )
-        );
-
-        fs::write(source.join("result.md"), "old source cwd").unwrap();
-        fs::write(
-            Path::new(&records[0].worktree_path).join("result.md"),
-            "managed worktree",
-        )
-        .unwrap();
-        let created = runtime
-            .execute_mcp_tool(
-                "thread_source",
-                "create_note",
-                json!({"name": "Worktree", "contentPath": "result.md"}),
-            )
-            .await
-            .unwrap();
-        let created: JsonValue = serde_json::from_str(&created).unwrap();
-        let note = store
-            .read(|tables| tables.note(created["noteId"].as_str().unwrap()))
-            .unwrap()
-            .unwrap();
-        assert_eq!(note.content, "managed worktree");
-
-        let stored_before_switch = records[0].clone();
-        let switched = Command::new("git")
-            .arg("-C")
-            .arg(&records[0].worktree_path)
-            .args(["switch", "-c", "review/next"])
-            .output()
-            .unwrap();
-        assert!(
-            switched.status.success(),
-            "{}",
-            String::from_utf8_lossy(&switched.stderr)
-        );
-        deliver(
-            &runtime,
-            &client,
-            2,
-            dynamic_tool_request("thread_source", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({})),
-        )
-        .await;
-
-        let responses = client.mock_server_responses().await;
-        assert_eq!(responses[1].1["success"], true);
-        assert_eq!(
-            responses[1].1["contentItems"][0]["text"],
-            format!(
-                "The current Caffold task is already isolated on branch `review/next` at `{}`. End this turn; the user's next request will continue there.",
-                records[0].worktree_path
-            )
-        );
-        assert_eq!(
-            store.worktree(&records[0].worktree_id).unwrap().unwrap(),
-            stored_before_switch
-        );
-        fs::rename(&records[0].worktree_path, root.path().join("held-worktree")).unwrap();
-        let refused = runtime
-            .execute_mcp_tool(
-                "thread_source",
-                "create_note",
-                json!({"name": "Missing worktree", "contentPath": "result.md"}),
-            )
-            .await
-            .unwrap_err();
-        assert!(refused.contains("managed worktree"), "{refused}");
-        assert_eq!(
-            store.read(|tables| tables.note_summaries()).unwrap().len(),
-            1
-        );
-    }
-
-    #[test]
-    fn isolate_tool_defaults_change_transfer_to_false_and_accepts_selected_base() {
-        let default = serde_json::from_value::<IsolateCurrentTaskArguments>(json!({})).unwrap();
-        assert!(!default.include_changes);
-        assert!(default.base_ref.is_none());
-        let explicit = serde_json::from_value::<IsolateCurrentTaskArguments>(
-            json!({ "baseRef": "origin/release", "includeChanges": false }),
-        )
-        .unwrap();
-        assert_eq!(explicit.base_ref.as_deref(), Some("origin/release"));
-        assert!(!explicit.include_changes);
-    }
-
-    #[tokio::test]
-    async fn isolate_tool_rejects_threads_outside_caffold_management() {
-        let runtime = test_runtime(TaskStore::memory().unwrap());
-        let client = CodexThreadClient::mock(Vec::new());
-
-        deliver(
-            &runtime,
-            &client,
-            1,
-            dynamic_tool_request("external_thread", ISOLATE_CURRENT_TASK_TOOL_NAME, json!({})),
-        )
-        .await;
-
-        assert!(client.mock_requests().await.is_empty());
-        assert_eq!(
-            client.mock_server_responses().await[0].1,
-            json!({
-                "contentItems": [{
-                    "type": "inputText",
-                    "text": "Caffold can only isolate a task that it manages."
-                }],
-                "success": false
-            })
-        );
-    }
-
-    #[tokio::test]
-    async fn isolate_tool_rejects_invalid_arguments_before_reading_the_thread() {
-        let store = TaskStore::memory().unwrap();
-        store
-            .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
-                1,
-            )
-            .unwrap();
-        let runtime = test_runtime(store);
-        let client = CodexThreadClient::mock(Vec::new());
-
-        for arguments in [
-            json!({ "branchName": " " }),
-            json!({ "baseRef": " " }),
-            json!({ "baseRef": "main", "includeChanges": true }),
-            json!({ "prompt": "unexpected" }),
-            json!({ "includeChanges": "yes" }),
-        ] {
-            runtime
-                .handle_server_request(
-                    &client,
-                    1,
-                    dynamic_tool_request("thread_1", ISOLATE_CURRENT_TASK_TOOL_NAME, arguments),
-                )
-                .await;
-        }
-
-        assert!(client.mock_requests().await.is_empty());
-        let responses = client.mock_server_responses().await;
-        assert_eq!(responses.len(), 5);
-        assert_eq!(
-            responses
-                .iter()
-                .map(|(_, response)| response["contentItems"][0]["text"].as_str().unwrap())
-                .collect::<Vec<_>>(),
-            [
-                "`branchName` must be a non-empty string when provided.",
-                "`baseRef` must be a non-empty string when provided.",
-                "`baseRef` cannot be combined with `includeChanges: true`.",
-                "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`.",
-                "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`.",
-            ]
         );
     }
 }

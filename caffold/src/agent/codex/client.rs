@@ -231,8 +231,8 @@ impl CodexClient {
         (status, process.generation, process.client.is_some())
     }
 
-    /// Observe the existing proxy without making a diagnostic request start one.
-    pub(crate) async fn diagnostic_connection(&self) -> Option<CodexConnection> {
+    /// Return the current proxy and its generation without starting a connection.
+    pub(crate) async fn existing_connection(&self) -> Option<CodexConnection> {
         let process = self.process.state.lock().await;
         process.client.clone().map(|client| CodexConnection {
             client,
@@ -534,7 +534,7 @@ mod tests {
     async fn codex_diagnostic_connection_does_not_start_a_codex_proxy() {
         let codex = CodexClient::default();
 
-        assert!(codex.diagnostic_connection().await.is_none());
+        assert!(codex.existing_connection().await.is_none());
         assert_eq!(codex.diagnostics().await, (0, false));
     }
 

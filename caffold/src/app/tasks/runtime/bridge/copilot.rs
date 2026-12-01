@@ -1,13 +1,18 @@
 //! Route the Copilot SDK's Task observations and recover surviving Copilot sessions.
 
-use super::{COPILOT_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy};
+use crate::app::tasks::runtime::{
+    COPILOT_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy,
+};
 use crate::{
     agent::copilot::CopilotRuntimeEvent, app::tasks::events::now_ms, task_store::TaskProvider,
 };
 use tokio::sync::broadcast;
 
 impl TaskRuntime {
-    pub(super) fn spawn_copilot_bridge(&self, mut shutdown: broadcast::Receiver<()>) {
+    pub(in crate::app::tasks::runtime) fn spawn_copilot_bridge(
+        &self,
+        mut shutdown: broadcast::Receiver<()>,
+    ) {
         let runtime = self.clone();
         let mut events = self.copilot.subscribe();
         tokio::spawn(async move {
@@ -98,7 +103,7 @@ impl TaskRuntime {
             .send(TaskRuntimeSignal::SessionUnavailable { thread_id, message });
     }
 
-    pub(super) fn take_up_copilot(&self) {
+    pub(in crate::app::tasks::runtime) fn take_up_copilot(&self) {
         let runtime = self.clone();
         tokio::spawn(async move {
             let live = runtime.copilot.live_conversations().await;

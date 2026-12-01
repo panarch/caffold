@@ -1,5 +1,7 @@
 //! Route normalized ACP control and native-record observations into Task owners.
-use super::{ANTIGRAVITY_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy};
+use crate::app::tasks::runtime::{
+    ANTIGRAVITY_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy,
+};
 use crate::{
     agent::antigravity::AntigravityRuntimeEvent, app::tasks::events::now_ms,
     task_store::TaskProvider,
@@ -7,7 +9,10 @@ use crate::{
 use tokio::sync::broadcast;
 
 impl TaskRuntime {
-    pub(super) fn spawn_antigravity_bridge(&self, mut shutdown: broadcast::Receiver<()>) {
+    pub(in crate::app::tasks::runtime) fn spawn_antigravity_bridge(
+        &self,
+        mut shutdown: broadcast::Receiver<()>,
+    ) {
         let runtime = self.clone();
         let mut events = self.antigravity.subscribe();
         tokio::spawn(async move {
@@ -106,7 +111,7 @@ impl TaskRuntime {
         });
     }
 
-    pub(super) fn take_up_antigravity(&self) {
+    pub(in crate::app::tasks::runtime) fn take_up_antigravity(&self) {
         let runtime = self.clone();
         tokio::spawn(async move {
             let live = runtime.antigravity.live_conversations().await;

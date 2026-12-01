@@ -1133,6 +1133,7 @@ mod tests {
     use crate::agent;
     use crate::agent::codex::{CodexThread, conversation_item, response_item};
     use crate::agent::{CommandExecution, ThreadStatus};
+    use crate::app::tasks::test_support::codex_report;
 
     /// A conversation decoded the way the adapter decodes a real response, so a
     /// test cannot assert against a shape the adapter would have rejected.
@@ -1194,6 +1195,175 @@ mod tests {
             session_revision: None,
             source: TaskEventObservationSource::AcceptedSubmission,
         }
+    }
+
+    #[tokio::test]
+    async fn codex_notifications_publish_live_task_status() {
+        let events = TaskEvents::default();
+        let mut receiver = events.subscribe();
+
+        events.publish_session_event(
+            &codex_report(
+                "turn/started",
+                json!({
+                    "threadId": "thread_1",
+                    "turn": {
+                        "id": "turn_1",
+                        "status": "inProgress",
+                        "startedAt": 1_750_000_000.25
+                    }
+                }),
+            )
+            .await,
+            2,
+        );
+        let started = receiver.try_recv().unwrap().event;
+        assert_eq!(started.thread_id, "thread_1");
+        assert_eq!(started.event_type, "turn_started");
+        assert_eq!(started.position.anchor_ms, 1_750_000_000_250);
+        assert_eq!(started.payload.as_ref().unwrap()["turnId"], "turn_1");
+
+        events.publish_session_event(
+            &codex_report(
+                "item/started",
+                json!({
+                    "threadId": "thread_1",
+                    "turnId": "turn_1",
+                    "startedAtMs": 1_750_000_001_000_u64,
+                    "item": {
+                        "id": "command_1",
+                        "type": "commandExecution",
+                        "command": "cargo test",
+                        "cwd": "/tmp/project",
+                        "status": "inProgress"
+                    }
+                }),
+            )
+            .await,
+            3,
+        );
+        let command_started = receiver.try_recv().unwrap().event;
+        assert_eq!(command_started.event_type, "command_execution");
+        assert_eq!(command_started.position.anchor_ms, 1_750_000_000_250);
+        assert_eq!(command_started.observed_ms, Some(1_750_000_001_000));
+        assert_eq!(
+            command_started.payload.as_ref().unwrap()["status"],
+            "inProgress"
+        );
+        let cached_command = events
+            .for_thread("thread_1")
+            .into_iter()
+            .find(|event| event.id == command_started.id)
+            .expect("published commands are cached without an SSE consumer");
+        assert_eq!(cached_command.event_type, "command_execution");
+
+        events.publish_session_event(
+            &codex_report(
+                "item/started",
+                json!({
+                    "threadId": "thread_1",
+                    "turnId": "turn_1",
+                    "startedAtMs": 1_750_000_002_000_u64,
+                    "item": {
+                        "id": "reasoning_1",
+                        "type": "reasoning",
+                        "summary": [],
+                        "content": []
+                    }
+                }),
+            )
+            .await,
+            4,
+        );
+        // Codex announces reasoning before writing any of it, and an empty
+        // bubble is worse than waiting for the words.
+        assert!(receiver.try_recv().is_err());
+
+        events.publish_session_event(
+            &codex_report(
+                "item/completed",
+                json!({
+                    "threadId": "thread_1",
+                    "turnId": "turn_1",
+                    "completedAtMs": 1_750_000_003_000_u64,
+                    "item": {
+                        "id": "reasoning_1",
+                        "type": "reasoning",
+                        "summary": ["Checked the current behavior."],
+                        "content": []
+                    }
+                }),
+            )
+            .await,
+            5,
+        );
+        let reasoning_completed = receiver.try_recv().unwrap().event;
+        assert_eq!(reasoning_completed.event_type, "reasoning");
+        // The entry still belongs where the item started, not where it ended.
+        assert_eq!(reasoning_completed.position.anchor_ms, 1_750_000_000_250);
+        assert_eq!(reasoning_completed.observed_ms, Some(1_750_000_003_000));
+        assert_eq!(
+            reasoning_completed.payload.as_ref().unwrap()["status"],
+            "completed"
+        );
+
+        events.publish_session_event(
+            &codex_report(
+                "thread/status/changed",
+                json!({
+                    "threadId": "thread_1",
+                    "status": { "type": "active", "activeFlags": [] }
+                }),
+            )
+            .await,
+            6,
+        );
+        let status = receiver.try_recv().unwrap().event;
+        assert_eq!(status.thread_id, "thread_1");
+        assert_eq!(status.event_type, "thread_status_changed");
+        assert_eq!(status.payload.as_ref().unwrap()["status"], "running");
+
+        events.publish_session_event(
+            &codex_report(
+                "turn/completed",
+                json!({
+                    "threadId": "thread_1",
+                    "turn": {
+                        "id": "turn_1",
+                        "status": "completed",
+                        "completedAt": 1_750_000_004.5
+                    }
+                }),
+            )
+            .await,
+            7,
+        );
+        let completed = receiver.try_recv().unwrap().event;
+        assert_eq!(completed.event_type, "turn_completed");
+        assert_eq!(completed.position.anchor_ms, 1_750_000_004_500);
+    }
+
+    #[test]
+    fn independent_activity_publishes_the_existing_task_status_event() {
+        let events = TaskEvents::default();
+        let mut receiver = events.subscribe();
+
+        events.publish_session_event(
+            &SessionEvent {
+                thread_id: "claude-thread".to_string(),
+                kind: SessionEventKind::ActivityChanged {
+                    status: ThreadStatus::Active {
+                        active_flags: Vec::new(),
+                    },
+                },
+            },
+            1,
+        );
+
+        let status = receiver.try_recv().expect("published status").event;
+        assert_eq!(status.thread_id, "claude-thread");
+        assert_eq!(status.event_type, "thread_status_changed");
+        assert_eq!(status.payload.expect("status payload")["status"], "running");
     }
 
     #[test]

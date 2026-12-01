@@ -41,8 +41,7 @@ fn router_with_states(
     decision_model_router: Router,
     tailscale_router: Router,
     update_router: Router,
-    codex_mcp_router: Router,
-    grok_mcp_router: Router,
+    http_mcp_router: Router,
     language_servers_router: Router,
 ) -> Router {
     shell_router
@@ -53,8 +52,7 @@ fn router_with_states(
         .merge(decision_model_router)
         .merge(tailscale_router)
         .merge(update_router)
-        .merge(codex_mcp_router)
-        .merge(grok_mcp_router)
+        .merge(http_mcp_router)
         .merge(language_servers_router)
 }
 
@@ -94,7 +92,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
     let terminals = terminal::Terminals::new();
     let origin = mcp_origin(SocketAddr::from((Ipv4Addr::LOCALHOST, 5_178)));
     let mcp_signer = McpSessionSigner::memory();
-    let codex_mcp = tasks::CodexMcpHost::new(&origin, mcp_signer.clone());
+    let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
     let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
     let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
     let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer);
@@ -121,9 +119,9 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         decision_model_router,
         tailscale_router,
         update_router,
-        codex_mcp.router(),
-        grok_mcp
+        codex_mcp
             .router()
+            .merge(grok_mcp.router())
             .merge(antigravity_mcp.router())
             .merge(copilot_mcp.router()),
         language_servers::router(language_servers),
@@ -175,10 +173,9 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let addr = listener.local_addr()?;
     let origin = mcp_origin(addr);
-    // Running agents hold sessions signed with the key in this directory, so
-    // both agents' addresses sign with it.
+    // Running sessions keep using this installation key across backend replacement.
     let mcp_signer = McpSessionSigner::persistent(data_dir.join("codex-mcp"));
-    let codex_mcp = tasks::CodexMcpHost::new(&origin, mcp_signer.clone());
+    let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
     let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
     let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
     let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer);
@@ -223,9 +220,9 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         decision_model_router,
         tailscale_router,
         updates.router(),
-        codex_mcp.router(),
-        grok_mcp
+        codex_mcp
             .router()
+            .merge(grok_mcp.router())
             .merge(antigravity_mcp.router())
             .merge(copilot_mcp.router()),
         language_servers::router(language_servers.clone()),

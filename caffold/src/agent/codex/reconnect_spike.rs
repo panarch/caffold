@@ -18,14 +18,13 @@ use tokio::{
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
 use super::{
-    CodexPermissionMode, CodexTurnOptions, NORMAL_SERVICE_TIER_ID, inspect_codex_installation,
+    CodexDaemonInfo, CodexNotification, CodexPermissionMode, CodexRuntimeEvent, CodexServerRequest,
+    CodexThreadClient, CodexTurnOptions, NORMAL_SERVICE_TIER_ID, inspect_codex_installation,
     protocol::{
-        INITIALIZE, INITIALIZED, THREAD_ARCHIVE, THREAD_NAME_SET, THREAD_READ, THREAD_RESUME,
-        THREAD_START, TURN_INTERRUPT, TURN_START, thread_archive_params, thread_read_params,
-        thread_resume_params, thread_set_name_params, thread_start_params,
-        thread_start_params_with_legacy_dynamic_tools, turn_interrupt_params, turn_start_params,
+        INITIALIZE, INITIALIZED, THREAD_ARCHIVE, THREAD_NAME_SET, THREAD_RESUME, THREAD_START,
+        TURN_INTERRUPT, TURN_START, TurnStatus, thread_archive_params, thread_resume_params,
+        thread_set_name_params, thread_start_params, turn_interrupt_params, turn_start_params,
     },
-    served_tools::LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME,
 };
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(30);
@@ -348,26 +347,32 @@ struct SpikeIds {
     turn_id: Option<String>,
 }
 
-async fn run_reconnect_spike(socket_path: &Path, ids: &mut SpikeIds) -> Result<()> {
-    let cwd = std::env::current_dir().context("read spike cwd")?;
-    let cwd = cwd.to_str().context("spike cwd must be valid UTF-8")?;
-    let marker = uuid::Uuid::new_v4().simple().to_string();
-    let requested_name = format!("Caffold reconnect spike {}", &marker[..8]);
-    let final_reply = format!("caffold-reconnect-complete-{}", &marker[..8]);
+async fn run_legacy_tool_reconnect(socket_path: &Path, ids: &mut SpikeIds) -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let cwd = project
+        .path()
+        .to_str()
+        .context("project path must be valid UTF-8")?;
+    let original_name = "Caffold legacy tool replay";
+    let requested_name = "Unexpected legacy rename";
 
     let mut first = RpcClient::connect(socket_path).await?;
-    let started = first
-        .request(
-            THREAD_START,
-            serde_json::to_value(thread_start_params_with_legacy_dynamic_tools(
-                cwd,
-                None,
-                Some(NORMAL_SERVICE_TIER_ID),
-                None,
-            ))
-            .context("serialize thread/start params")?,
-        )
-        .await?;
+    let mut params = serde_json::to_value(thread_start_params(
+        cwd,
+        None,
+        Some(NORMAL_SERVICE_TIER_ID),
+        None,
+    ))?;
+    // Recreate only the persisted tool this old thread will call.
+    params["dynamicTools"] = json!([{
+        "type": "function",
+        "name": "rename_current_thread",
+        "description": "Rename this Caffold task.",
+        "inputSchema": {
+            "type":"object", "properties":{"name":{"type":"string"}}, "required":["name"]
+        }
+    }]);
+    let started = first.request(THREAD_START, params).await?;
     let thread_id = started
         .pointer("/thread/id")
         .and_then(Value::as_str)
@@ -377,7 +382,7 @@ async fn run_reconnect_spike(socket_path: &Path, ids: &mut SpikeIds) -> Result<(
     eprintln!("SPIKE thread_id={thread_id}");
 
     let prompt = format!(
-        "Rename the current Caffold task to exactly \"{requested_name}\" using the rename_current_thread tool. You must call the tool; do not merely say it was renamed. After the tool succeeds, reply with exactly {final_reply}. Do not modify files or run commands."
+        "Use rename_current_thread exactly once to rename this task to {requested_name}. After you get the tool result, report it and finish the turn, even if the call failed. Do not retry or use other tools."
     );
     let turn = first
         .request(
@@ -429,94 +434,115 @@ async fn run_reconnect_spike(socket_path: &Path, ids: &mut SpikeIds) -> Result<(
         original_request
             .pointer("/params/tool")
             .and_then(Value::as_str)
-            == Some(LEGACY_RENAME_CURRENT_THREAD_TOOL_NAME),
+            == Some("rename_current_thread"),
         "unexpected dynamic tool request: {original_request}"
     );
     eprintln!("SPIKE pending_request_id={original_request_id}");
+    first
+        .request(
+            THREAD_NAME_SET,
+            serde_json::to_value(thread_set_name_params(&thread_id, original_name))?,
+        )
+        .await?;
 
     // Simulate replacing Caffold while app-server is blocked on a server request.
     drop(first);
-    sleep(Duration::from_millis(250)).await;
-
-    let mut second = RpcClient::connect(socket_path).await?;
-    let resumed = second
-        .request(
-            THREAD_RESUME,
-            serde_json::to_value(thread_resume_params(
-                &thread_id,
-                true,
-                Some(NORMAL_SERVICE_TIER_ID),
-            ))
-            .context("serialize thread/resume params")?,
-        )
-        .await?;
-    let resumed_status = resumed
-        .pointer("/thread/status/type")
-        .and_then(Value::as_str)
-        .context("thread/resume response did not include thread.status.type")?;
-    ensure!(
-        resumed_status == "active",
-        "resumed thread was not active: {resumed}"
-    );
-    eprintln!("SPIKE resumed_status={resumed_status}");
-
-    let replayed_request = second
-        .wait_for_method("item/tool/call", RPC_TIMEOUT)
-        .await?;
-    ensure!(
-        replayed_request.get("id") == Some(&original_request_id),
-        "resume did not replay the same pending request: original={original_request}, replayed={replayed_request}"
-    );
-    eprintln!("SPIKE replayed_request_id={original_request_id}");
-
-    second
-        .request(
-            THREAD_NAME_SET,
-            serde_json::to_value(thread_set_name_params(&thread_id, &requested_name))
-                .context("serialize thread/name/set params")?,
-        )
-        .await?;
-    second
-        .respond(
-            original_request_id,
-            json!({
-                "contentItems": [{
-                    "type": "inputText",
-                    "text": format!("Renamed the current Caffold task to `{requested_name}`.")
-                }],
-                "success": true
-            }),
-        )
-        .await?;
-
-    let completed = second
-        .wait_for_method("turn/completed", TURN_TIMEOUT)
-        .await?;
-    ensure!(
-        completed
-            .pointer("/params/threadId")
-            .and_then(Value::as_str)
-            == Some(thread_id.as_str()),
-        "completed notification belonged to another thread: {completed}"
-    );
-    ensure!(
-        completed.pointer("/params/turn/id").and_then(Value::as_str) == Some(turn_id.as_str()),
-        "completed notification belonged to another turn: {completed}"
-    );
-
-    let read = second
-        .request(
-            THREAD_READ,
-            serde_json::to_value(thread_read_params(&thread_id))
-                .context("serialize thread/read params")?,
-        )
-        .await?;
-    ensure!(
-        read.pointer("/thread/name").and_then(Value::as_str) == Some(requested_name.as_str()),
-        "renamed thread name did not persist: {read}"
-    );
-    eprintln!("SPIKE completed_turn_id={turn_id} persisted_name={requested_name:?}");
-    Ok(())
+    let second = CodexThreadClient::start_with_proxy(
+        &eligible_codex_executable().await?,
+        Some(socket_path),
+        CodexDaemonInfo {
+            status: "isolatedTestRuntime".into(),
+            backend: None,
+            pid: None,
+            managed_codex_path: None,
+            managed_codex_version: None,
+            socket_path: Some(socket_path.display().to_string()),
+            cli_version: None,
+            app_server_version: None,
+        },
+        None,
+    )
+    .await?;
+    let mut events = second.subscribe();
+    let verification = async {
+        let resumed = second
+            .request_value(
+                THREAD_RESUME,
+                serde_json::to_value(thread_resume_params(
+                    &thread_id,
+                    true,
+                    Some(NORMAL_SERVICE_TIER_ID),
+                ))?,
+            )
+            .await?;
+        ensure!(
+            resumed.pointer("/thread/status/type") == Some(&json!("active")),
+            "thread did not resume active: {resumed}"
+        );
+        let mut replayed = false;
+        let mut failed = false;
+        loop {
+            match events.recv().await? {
+                CodexRuntimeEvent::ServerRequest(request) => {
+                    ensure!(
+                        matches!(&request, CodexServerRequest::Unknown { id, method, .. }
+                        if *id == original_request_id && method == "item/tool/call"),
+                        "unexpected replay: {request:?}"
+                    );
+                    ensure!(
+                        !replayed,
+                        "the call was delivered twice to the same connection"
+                    );
+                    ensure!(
+                        second.handle_server_request(request).await?.is_none(),
+                        "unexpected approval"
+                    );
+                    replayed = true;
+                }
+                CodexRuntimeEvent::Notification(CodexNotification::ItemCompleted {
+                    item,
+                    thread_id: owner,
+                    turn_id: turn,
+                    ..
+                }) if owner == thread_id
+                    && turn == turn_id
+                    && item["type"] == "dynamicToolCall"
+                    && item["tool"] == "rename_current_thread" =>
+                {
+                    ensure!(
+                        item["status"] == "failed",
+                        "legacy call did not fail: {item}"
+                    );
+                    failed = true;
+                }
+                CodexRuntimeEvent::Notification(CodexNotification::TurnCompleted {
+                    thread_id: owner,
+                    turn,
+                }) if owner == thread_id && turn.id == turn_id => {
+                    ensure!(
+                        replayed && failed,
+                        "turn ended without the replayed tool failure"
+                    );
+                    ensure!(
+                        turn.status == TurnStatus::Completed,
+                        "turn failed: {:?}",
+                        turn.error
+                    );
+                    break;
+                }
+                CodexRuntimeEvent::Error { message } => bail!("{message}"),
+                _ => {}
+            }
+        }
+        ensure!(
+            second.read_thread(&thread_id).await?.name.as_deref() == Some(original_name),
+            "the rejected legacy call changed the thread name"
+        );
+        Ok(())
+    };
+    let result = timeout(TURN_TIMEOUT, verification).await;
+    second.shutdown().await;
+    result.context("wait for replay, tool failure, and turn completion")?
 }
 
 async fn run_approval_reconnect_spike(socket_path: &Path, ids: &mut SpikeIds) -> Result<()> {
@@ -681,12 +707,12 @@ async fn cleanup_spike(socket_path: &Path, ids: &SpikeIds) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires an authenticated Codex CLI and makes a real model request"]
-async fn live_proxy_replays_pending_legacy_dynamic_tool_after_reconnect() {
+async fn live_proxy_rejects_a_replayed_legacy_tool_after_reconnect() {
     let mut server = SocketAppServer::start()
         .await
         .expect("start isolated socket app-server");
     let mut ids = SpikeIds::default();
-    let result = run_reconnect_spike(&server.socket_path, &mut ids).await;
+    let result = run_legacy_tool_reconnect(&server.socket_path, &mut ids).await;
     cleanup_spike(&server.socket_path, &ids).await;
     server.stop().await;
     result.expect("validate app-server WebSocket reconnect and pending request replay");

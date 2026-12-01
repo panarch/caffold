@@ -47,28 +47,18 @@ The adapter owns:
 The rest of Caffold should not depend directly on app-server protocol details.
 
 `caffold/src/agent/codex/protocol.rs` is the maintained protocol boundary.
-It owns the method names, request and response DTOs, notification decoding, and
-JSON-RPC error shape used by Caffold. The modules under
-`caffold/src/app/tasks/runtime/` consume the typed adapter operations and
-bridge session events and server requests into the Tasks application. Neither
-the application composition root nor the browser projection modules inspect raw
-method names or protocol JSON paths.
+It owns method names, request and response DTOs, and notification decoding.
+`caffold/src/agent/codex/server_requests.rs` handles incoming server requests
+and writes their responses. The Tasks bridge receives normalized approvals for
+review. Clarification and protocol errors are answered by the driver.
 
-`caffold/src/agent/http_mcp.rs` owns what Caffold's HTTP MCP server keeps the
-same at Codex's and Grok's addresses: MCP request and response framing, the
-current Task-named tool catalog, and the installation-local signer that binds a
-session to one thread across backend generations. The MCP surface uses
-`rename_current_task`; a definition persisted by an older thread may still call
-`rename_current_thread`, but that alias is neither advertised nor accepted by
-the MCP route. `caffold/src/agent/codex/served_tools.rs` owns that historical
-name and the test-only fixture that reconstructs a pre-MCP thread without
-putting its catalog back into production `thread/start` requests.
+`caffold/src/agent/http_mcp.rs` owns the MCP framing, Task tool catalog, and
+installation-local signer shared by the HTTP MCP endpoints.
 `caffold/src/agent/codex/mcp.rs` owns Codex's bindings and bootstrap promotion,
 request-scoped app-server configuration, the session-readiness resource, and
 the redaction of transport values from provider diagnostics.
-`caffold/src/app/tasks/codex_mcp.rs` owns only Codex's authenticated HTTP route
-and hands a verified, bound tool call to the narrow Task runtime operation that
-performs it.
+`caffold/src/app/tasks/http_mcp.rs` serves the HTTP requests. It uses the
+Codex binding's session decision before passing a tool call to the Task runtime.
 
 `caffold/src/agent/codex/contract.rs` is where Codex stops. It reads a thread,
 its turns, and its items into the vocabulary in `caffold/src/agent/`; it says
@@ -177,15 +167,14 @@ runtime shutdown lifecycle to `caffold/src/app.rs`.
   framing or `TaskState`. The application-level `live_updates.rs` owns the one
   SSE gateway, logical subscription control, per-channel generations, and
   framing shared with filesystem Watch.
-- `runtime.rs` owns per-Task driver routing and holds Codex's, Claude's, and
-  Grok's clients side by side. Its `bridge.rs` and `server_requests.rs`
-  children own what a Codex connection change means for Tasks, connection
-  recovery, the Codex event/server-request bridge, and the pending approval
-  lifecycle. Pending approvals remain JSON-RPC/card state and never become a
-  thread-status writer.
-- `codex_mcp.rs` owns Codex's authenticated HTTP MCP route. MCP framing and
-  Codex's bindings stay in the agent layer; the route receives only the Task
-  runtime operation needed to execute a verified call.
+- `runtime.rs` owns per-Task driver routing. `runtime/bridge/codex.rs`
+  subscribes to app-server events and uses the Codex driver to translate
+  notifications. It forwards session events to `runtime/bridge.rs`, records
+  pending approvals through `runtime/server_requests.rs`, and recovers
+  managed sessions after reconnect. `runtime/task_tools.rs` executes
+  Task-scoped tools.
+- `http_mcp.rs` serves the agents' HTTP MCP routes and dispatches authorized
+  tool calls to the Task runtime.
 - `sync.rs` owns the revisioned Task Detail publication channel that REST
   bootstrap, notification snapshots, Task state updates, and live viewers
   share. It does not read Codex threads or construct browser details.
@@ -256,9 +245,9 @@ persist a second task ledger.
   `turn/start`. A request lease covers initialization, local claim, session
   registration, publication, and response assembly. After detachment, the next
   viewer or ordinary prompt safely resumes the prepared thread.
-- New threads receive Caffold tools only through the authenticated HTTP MCP
+- Managed threads receive Caffold tools through the authenticated HTTP MCP
   entry supplied in request-scoped config for `thread/start` and
-  `thread/resume`. Caffold does not advertise `dynamicTools` on new threads.
+  `thread/resume`.
   The MCP catalog uses the same Task-owned base names as Claude and Grok:
   `rename_current_task`, `isolate_current_task`, `read_current_task_name`, and
   `read_current_task_agent_settings`.
@@ -269,11 +258,8 @@ persist a second task ledger.
   `developer_instructions`, send `collaborationMode`, or enable Codex native
   Plan mode. The cross-agent carrier boundary is defined in
   [Agent Runtimes](agent-runtimes.md#session-instructions).
-  App-server may still restore definitions persisted on pre-MCP threads, so
-  Caffold continues to answer their historical `rename_current_thread` calls
-  through the same rename operation. That alias is confined to the dynamic
-  request handler. A managed thread created before the MCP path receives the
-  MCP entry when Caffold next resumes it. For an existing thread, the supported
+  Resuming a managed thread created with dynamic tool definitions also supplies
+  the current MCP entry. For an existing thread, the supported
   MCP catalog refresh boundary is a replacement app-server proxy connection
   followed by `thread/resume`, not active-thread hot reload.
 - Each MCP config carries a private opaque binding header. Initial MCP
@@ -310,9 +296,8 @@ persist a second task ledger.
   the readiness request receives HTTP 404. That compatibility behavior is
   covered by authenticated live tests for a new thread, same-endpoint backend
   replacement, overlapping reattachment, and a test-owned app-server restart.
-- Legacy dynamic and current MCP calls execute the same Task operation after
-  their distinct ingress names have been validated. For rename, Caffold calls
-  `thread/name/set` and returns the tool result. The resulting
+- For the `rename_current_task` MCP tool, Caffold calls `thread/name/set`
+  and returns the tool result. The resulting
   `thread/name/updated` notification updates the canonical session and browser
   title; the successful command also updates the stable Redb display name.
   Codex config remains the source of truth for project
@@ -382,15 +367,25 @@ its next ordinary prompt opens the managed thread on demand. Task existence,
 elapsed time, content, and position are never treated as evidence that a
 message was delivered.
 
+## Server requests
+
+A request with an unrecognized method receives JSON-RPC error `-32601`
+(`Method not found`) on its original request ID. This includes `item/tool/call`
+from tool definitions persisted on older threads. Such a call ends as a failed
+tool invocation. Recorded `dynamicToolCall` items remain readable in history.
+Unrecognized notifications have no request ID and receive no response.
+When app-server delivers the same request to multiple clients, the first
+response it accepts settles the request for all of them.
+
 ## Approval Requests
 
 Caffold handles `item/commandExecution/requestApproval`,
 `item/fileChange/requestApproval`, `item/permissions/requestApproval`, and the
 MCP tool approval subtype of `mcpServer/elicitation/request` as app-server-owned
-requests. The client keeps the original JSON-RPC ID; the runtime retains the
-normalized request, response parameters, and its current reply phase and
-connection generation. This state is ephemeral and never becomes a
-thread-status or persistence writer.
+requests. Each connection holds the original JSON-RPC ID, approval kind, and
+parameters needed for its reply. The Tasks runtime owns the normalized
+approval, review and reply phase, and the connection generation. Replayed
+requests from a newer connection replace the older approval instance.
 
 Command and file-change requests return one of the standard decisions offered
 by app-server. A permission grant returns the complete permission profile from
@@ -615,18 +610,14 @@ They keep an isolated `codex app-server --listen unix://...` process alive,
 connect through disposable `codex app-server proxy --sock ...` children, and
 replace the proxy connection while a turn is blocked on a server request.
 
-The tests require `thread/resume` on the replacement connection to replay a
-pending `item/tool/call` and a pending
-`item/commandExecution/requestApproval` with their original request IDs. The
-replacement connection answers each request and observes the original turn
-complete; the dynamic-tool case also verifies the requested thread name. Each
-test archives its created thread and stops only its isolated app-server.
+On the replacement connection, `thread/resume` replays each pending request
+with its original ID. The command approval test answers the replayed request.
+The legacy tool test uses the production driver to return an error, observes
+the failed tool item and completed turn, and checks the thread's original name.
+Each test archives its own thread and stops its isolated app-server.
 
-The last direct verification of this reconnect behavior used Codex CLI
-`0.147.0`, below the current minimum supported baseline, `0.155.1`. The tests
-are ignored by default because they require local authentication and make real
-model requests; rerun them when changing the baseline or daemon/proxy
-lifecycle.
+These tests require local Codex authentication and make real model requests.
+Run them when changing the supported CLI baseline or daemon/proxy lifecycle.
 
 ## Active Navigator Projection and Archived Pagination
 
@@ -999,7 +990,7 @@ connection can both call the same Task-scoped catalog:
 
 ```sh
 cargo test -p caffold \
-  app::tasks::codex_mcp::tests::live_codex_mcp_survives_backend_replacement_and_runtime_reattachment \
+  app::tasks::http_mcp::tests::live_codex_mcp_survives_backend_replacement_and_runtime_reattachment \
   -- --ignored --exact
 ```
 
@@ -1009,7 +1000,7 @@ reconnects, resumes the same thread, and calls Caffold MCP again:
 
 ```sh
 cargo test -p caffold \
-  app::tasks::codex_mcp::tests::live_codex_mcp_survives_an_isolated_app_server_restart \
+  app::tasks::http_mcp::tests::live_codex_mcp_survives_an_isolated_app_server_restart \
   -- --ignored --exact
 ```
 

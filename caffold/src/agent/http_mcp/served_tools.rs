@@ -39,7 +39,7 @@ fn listed_tool(name: &str, description: &str, input_schema: Value) -> Value {
     })
 }
 
-pub(in crate::agent) fn caffold_mcp_tool_specs() -> [McpToolSpec; 4] {
+fn caffold_mcp_tool_specs() -> [McpToolSpec; 4] {
     [
         rename_current_task_tool(),
         isolate_current_task_tool(),

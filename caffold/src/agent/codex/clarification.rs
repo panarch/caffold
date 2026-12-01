@@ -11,7 +11,7 @@ impl CodexThreadClient {
     /// A requestUserInput RPC error alone loses its message inside app-server.
     /// Injecting a developer item preserves authorship; the empty answers map
     /// settles the original request without inventing a choice for any question.
-    pub(crate) async fn redirect_user_input(
+    pub(super) async fn redirect_user_input(
         &self,
         request_id: Value,
         params: &Value,
@@ -24,7 +24,7 @@ impl CodexThreadClient {
         .await;
         if let Err(error) = feedback {
             let reason = format!("Caffold could not deliver clarification guidance: {error}");
-            self.reject_server_request(request_id, &reason)
+            self.reject_server_request(request_id, -32602, &reason)
                 .await
                 .map_err(|settlement| {
                     CodexThreadError::Protocol(format!(
@@ -211,10 +211,10 @@ mod tests {
                 let mut chat = String::new();
                 loop {
                     match events.recv().await? {
-                        CodexRuntimeEvent::ServerRequest(CodexServerRequest::UserInput {id, params}) => {
+                        CodexRuntimeEvent::ServerRequest(request @ CodexServerRequest::UserInput { .. }) => {
                             redirects += 1;
                             ensure!(redirects == 1, "the model repeated the structured question");
-                            client.redirect_user_input(id, &params).await?;
+                            ensure!(client.handle_server_request(request).await?.is_none(), "clarification staged an approval");
                         }
                         CodexRuntimeEvent::ServerRequest(other) => bail!("unexpected request: {other:?}"),
                         CodexRuntimeEvent::Notification(CodexNotification::ItemCompleted {item, ..})

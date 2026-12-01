@@ -99,19 +99,19 @@ the Notes tools. An unknown tool or an unmanaged conversation is refused.
 Caffold keeps no Note history, so a Notes tool that replaces or deletes content
 cannot be undone.
 
-Codex, Grok, Antigravity, and GitHub Copilot reach this surface through HTTP MCP addresses on the Caffold
-server at `/api/codex/mcp`, `/api/grok/mcp`, `/api/antigravity/mcp`, and `/api/copilot/mcp`. Each address has its own handler
-and its own bindings, and the bound Task's recorded agent decides which driver
-carries a call out. Each request-scoped Codex app-server config carries a
-private opaque binding header, and Grok, Antigravity, and Copilot session declarations carry one as
-an HTTP header.
-A Task-scoped call is authorized only by that header together with its signed
-MCP session. The session authenticates the provider thread ID and a digest of
-the binding header under one installation-local HMAC key that these addresses use, so neither the model nor tool arguments can choose another Task. An
-address issues sessions only for the bindings its own agent was given; a signed
-pair is then verified with that key wherever it arrives, and the Grok/Antigravity handlers also check the Task's recorded provider. The
-bootstrap and Codex reinitialization sequence that establishes Codex's pair
-belongs to
+Codex, Grok, Antigravity, and GitHub Copilot reach Caffold at
+`/api/codex/mcp`, `/api/grok/mcp`, `/api/antigravity/mcp`, and
+`/api/copilot/mcp`. Codex's request-scoped app-server configuration and the
+other agents' session declarations supply a private binding header. Each
+address issues sessions only for bindings registered with that address.
+
+A Task tool call requires the binding header and its signed MCP session.
+The session authenticates the provider thread ID and a digest of the header
+with the installation's HMAC key. The shared handler verifies the pair with
+the same key at every address. The signed identity determines the Task, and
+its recorded agent determines which driver carries out the operation. Grok,
+Antigravity, and Copilot also require the recorded agent to match the address.
+Codex's bootstrap and reinitialization sequence is described in
 [Codex app-server integration](codex-app-server.md#thread-subscription-lifecycle).
 A Grok Task's identifier is known before its session exists, so its binding is
 bound to the Task before `session/new` and the first `initialize` already
@@ -157,10 +157,7 @@ All five supported agents expose the same MCP base names: the Task-owned
 `read_current_task_agent_settings`, plus the Notes tools listed in
 [Agent Runtimes](agent-runtimes.md#caffold-served-tools-and-worktrees).
 Claude's provider transport qualifies those names as `mcp__caffold__...` and
-Grok's as `caffold__...`;
-Codex's does not. The historical Codex
-`rename_current_thread` name is accepted only for a dynamic-tool definition
-already persisted on a pre-MCP thread, never through the current MCP endpoint.
+Grok's as `caffold__...`. Codex exposes the base names directly.
 
 ## The Mode a Turn Runs Under
 

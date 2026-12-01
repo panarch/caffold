@@ -2,24 +2,30 @@ use tokio::sync::broadcast;
 
 use futures_util::{StreamExt, stream};
 
-use super::{TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy};
 use crate::agent;
 use crate::agent::SessionEventKind;
 use crate::agent::claude::{AskedTool, ClaudeRuntimeEvent, ToolAsk, WorkingDirectoryMove};
 use crate::app::tasks::events::now_ms;
+use crate::app::tasks::runtime::{
+    CLAUDE_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy,
+};
 use crate::app::tasks::worktrees::IsolateOutcome;
 use crate::task_store::RunBy;
 
 impl TaskRuntime {
-    /// Carry what Claude sessions say into the Task application.
-    ///
-    /// The Codex bridge translates notifications first and reports second,
-    /// because app-server speaks in Codex's own vocabulary. Claude's driver has
-    /// already done its translating by the time anything reaches here, so this
-    /// bridge only routes: a conversation report goes where every agent's
-    /// conversation reports go, and an approval joins the same waiting list a
-    /// Codex approval joins.
-    pub(super) fn spawn_claude_bridge(&self, mut shutdown: broadcast::Receiver<()>) {
+    /// Subscribe at startup so the first report from a Claude session is observed.
+    pub(in crate::app::tasks) fn watch_claude(&self) {
+        self.spawn_claude_bridge(self.shutdown.subscribe());
+        self.take_up_live_conversations();
+    }
+
+    /// Start any deferred worktree move when a turn ends, then pass the session
+    /// report to the common handler. Track Claude's transcript, approvals, and
+    /// tool calls on the same subscription.
+    pub(in crate::app::tasks::runtime) fn spawn_claude_bridge(
+        &self,
+        mut shutdown: broadcast::Receiver<()>,
+    ) {
         let runtime = self.clone();
         let mut events = self.claude.subscribe();
         tokio::spawn(async move {
@@ -34,7 +40,7 @@ impl TaskRuntime {
                             runtime.finish_pending_claude_move(&reported.thread_id);
                         }
                         runtime
-                            .handle_session_event(super::CLAUDE_GENERATION, *reported)
+                            .handle_session_event(CLAUDE_GENERATION, *reported)
                             .await;
                     }
                     Ok(ClaudeRuntimeEvent::TranscriptChanged { conversation_id }) => {
@@ -114,7 +120,7 @@ impl TaskRuntime {
     async fn refresh_claude_transcript(&self, thread_id: &str) {
         match self
             .sessions
-            .refresh_latest_turns(super::CLAUDE_GENERATION, thread_id)
+            .refresh_latest_turns(CLAUDE_GENERATION, thread_id)
             .await
         {
             Ok(Some(snapshot)) => {
@@ -146,7 +152,7 @@ impl TaskRuntime {
     /// A runner that has just started answers with nothing, and rightly: it
     /// ended whatever the last one left, so there is nothing to take up. Every
     /// other Task waits to be opened by somebody.
-    pub(super) fn take_up_live_conversations(&self) {
+    fn take_up_live_conversations(&self) {
         let runtime = self.clone();
         tokio::spawn(async move {
             let live = runtime.claude.live_conversations().await;
@@ -211,11 +217,7 @@ impl TaskRuntime {
                         let thread_id = managed.thread_id;
                         match runtime
                             .sessions
-                            .recover_live_claude_session(
-                                &driver,
-                                super::CLAUDE_GENERATION,
-                                &thread_id,
-                            )
+                            .recover_live_claude_session(&driver, CLAUDE_GENERATION, &thread_id)
                             .await
                         {
                             Ok(Some(snapshot)) => {
@@ -245,19 +247,13 @@ impl TaskRuntime {
     async fn lost_claude_session(&self, thread_id: &str, message: &str) {
         self.events.invalidate_continuity(thread_id);
         self.sessions.session_needs_opening_again(thread_id).await;
-        let _ = self
-            .signals
-            .send(super::TaskRuntimeSignal::SessionUnavailable {
-                thread_id: thread_id.to_string(),
-                message: message.to_string(),
-            });
+        let _ = self.signals.send(TaskRuntimeSignal::SessionUnavailable {
+            thread_id: thread_id.to_string(),
+            message: message.to_string(),
+        });
     }
 
-    /// Do what the agent asked of Caffold, and answer it.
-    ///
-    /// The Claude twin of the Codex dynamic-tool handler, under the same
-    /// contract: the agent is blocked mid-turn until an answer goes back, so
-    /// every path answers, the failures included.
+    /// Send the tool result or error back to the Claude session waiting for it.
     async fn answer_claude_tool_ask(&self, thread_id: &str, ask: ToolAsk) {
         let outcome = match &ask.asked {
             AskedTool::RenameTask { name } => self.rename_claude_task(thread_id, name).await,
