@@ -53,5 +53,4 @@ Pinned Tasks move among themselves, and Pinned stays at the top. The order is
 kept on the host, so every screen shows the same list.
 
 The [Task Switcher](../keyboard.md#switch-tasks-t) lists the same
-Tasks, pinned ones first, by when they last finished instead, without changing
-this order.
+Tasks, pinned ones first, in its own order, without changing this one.

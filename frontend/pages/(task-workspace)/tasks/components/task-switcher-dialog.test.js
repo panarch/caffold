@@ -43,7 +43,6 @@ test("orders by when a Task last finished, not by when it was last looked at", (
         // Task nobody ran to the top.
         entry("looked-at", { recencyMs: 400, lastCompletedMs: 1 }),
         entry("finished-last", { lastCompletedMs: 3 }),
-        entry("never-finished", { updatedMs: 2 }),
       ],
     }),
     true,
@@ -51,12 +50,31 @@ test("orders by when a Task last finished, not by when it was last looked at", (
 
   assert.equal(switcher.dialog.open, true);
   assert.equal(switcher.scrollport.value.scrollTop, 0);
-  assert.deepEqual(threadIds(switcher), [
-    "finished-last",
-    "never-finished",
-    "looked-at",
-  ]);
+  assert.deepEqual(threadIds(switcher), ["finished-last", "looked-at"]);
   assert.equal(switcher.open({ rows: [] }), false, "an open dialog stays as it is");
+});
+
+test("leads each part with the Tasks that have not finished a turn", () => {
+  const switcher = openedSwitcher();
+  switcher.dialog.open = false;
+
+  switcher.open({
+    rows: [
+      entry("finished-last", { lastCompletedMs: 5 }),
+      entry("started-earlier", { recencyMs: 1 }),
+      entry("started-later", { recencyMs: 2 }),
+      entry("pinned-finished", { lastCompletedMs: 4 }, true),
+      entry("pinned-started", { recencyMs: 3 }, true),
+    ],
+  });
+
+  assert.deepEqual(threadIds(switcher), [
+    "pinned-started",
+    "pinned-finished",
+    "started-later",
+    "started-earlier",
+    "finished-last",
+  ]);
 });
 
 test("puts the pinned Tasks first, each part by when it last finished", () => {

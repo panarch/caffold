@@ -39,7 +39,7 @@ for (const theme of ["light", "dark"]) {
       await captureReviewScreenshot(page, testInfo, `action-hints-${theme}`);
     });
 
-    test("T opens the Task Switcher, most recently finished first", { tag: "@desktop" }, async ({ page }, testInfo) => {
+    test("T opens the Task Switcher, unfinished Tasks first", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
       await expect(page.locator("caffold-task-conversation")).toContainText(
         "Dark theme is ready to review",
@@ -50,9 +50,9 @@ for (const theme of ["light", "dark"]) {
       await page.keyboard.press("t");
       const dialog = page.locator("caffold-task-switcher-dialog > dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.locator(".task-switcher-row-title").first()).toHaveText(
-        MANUAL_TASKS.darkTheme.title,
-      );
+      const titles = dialog.locator(".task-switcher-row-title");
+      await expect(titles.nth(0)).toHaveText(MANUAL_TASKS.flakyCheckout.title);
+      await expect(titles.nth(1)).toHaveText(MANUAL_TASKS.darkTheme.title);
       await expect(
         dialog.locator("caffold-action-hint-dialog button[data-action-hint-code]").first(),
       ).toBeVisible();

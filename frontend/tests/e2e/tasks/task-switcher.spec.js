@@ -504,6 +504,33 @@ test("lists pinned Tasks first, above a divider, each part by when it finished",
   ]);
 });
 
+test("keeps Tasks on their first turn above the Tasks that finish meanwhile", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await installSwitcherFixture(page, [
+    switcherTask("finished_just_now", "Finished just now", {
+      recencyMs: NOW,
+      lastCompletedMs: NOW,
+    }),
+    switcherTask("first_turn_earlier", "First turn, started earlier", {
+      recencyMs: NOW - 20 * 60 * 1000,
+      state: canonicalTaskState("active"),
+    }),
+    switcherTask("first_turn_later", "First turn, started later", {
+      recencyMs: NOW - 10 * 60 * 1000,
+      state: canonicalTaskState("active"),
+    }),
+  ]);
+  await page.goto("/tasks");
+
+  const dialog = await openSwitcher(page);
+  await expect(dialog.locator(".task-switcher-row-title")).toHaveText([
+    "First turn, started later",
+    "First turn, started earlier",
+    "Finished just now",
+  ]);
+});
+
 test("opens from the Task list header by pointer and closes with its X", { tag: "@server-steady" }, async ({
   page,
 }) => {
