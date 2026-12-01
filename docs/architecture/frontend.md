@@ -3110,8 +3110,9 @@ the `component-styles` layer; unlayered owner rules retain local overrides.
 Git/GitHub Back controls, terminal and file viewer controls, pagination, and
 Task/Notes Info. At 520px and narrower it draws no square, and an owner's
 pressed state keeps only its fill. Local colors, margins, visibility and
-native-state appearance remain with each owner. Regular-size Back controls and
-controls with different surfaces keep their existing styles.
+native-state appearance remain with each owner. The regular-size Backs of a
+Note and a Settings page draw their own squares and drop them at 520px and
+narrower too; controls with different surfaces keep their existing styles.
 
 `switch.css` draws the track on a `role="switch"` checkbox and the knob on its
 `::before`, and moves the knob once the box is checked. Settings → Keyboard,

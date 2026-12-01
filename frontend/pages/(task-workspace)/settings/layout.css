@@ -143,6 +143,13 @@
   .settings-workspace-detail-header {
     padding-inline: var(--interface-space-5);
   }
+
+  /* A phone draws Back as its icon alone, as it draws a Note's; focus and
+     hover still show the square. */
+  .settings-workspace-detail-header button::before {
+    border-color: transparent;
+    background: transparent;
+  }
 }
 
 :host([hidden]) {

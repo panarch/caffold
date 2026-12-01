@@ -158,6 +158,26 @@ test("leaving a Settings page rewinds its entry instead of stacking one", { tag:
   await expect(page).toHaveURL("/settings/appearance");
 });
 
+test("a phone draws a Settings page's Back as its icon alone and its square on focus", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await page.goto("/settings/appearance");
+  const back = page.locator("caffold-settings-workspace").getByRole("button", { name: "Back to settings" });
+  await expect(back).toBeVisible();
+  const square = () =>
+    back.evaluate((button) => {
+      const surface = getComputedStyle(button, "::before");
+      return [surface.borderTopColor, surface.backgroundColor];
+    });
+  expect(await square()).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+
+  await back.focus();
+  await page.keyboard.press("Shift");
+  const focused = await square();
+  expect(focused[0]).not.toBe("rgba(0, 0, 0, 0)");
+  expect(focused[1]).not.toBe("rgba(0, 0, 0, 0)");
+});
+
 test("choosing the Settings tab again brings its list back to the top", { tag: "@phone" }, async ({
   page,
 }) => {
