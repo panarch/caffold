@@ -1,7 +1,9 @@
 :host {
+  --file-tree-status-column-width: 0rem;
   --file-tree-guide-origin: calc(
     0.1875rem +
     var(--file-tree-padding-left) +
+    var(--file-tree-status-column-width) +
     var(--file-tree-icon-slot-size) /
     2
   );
@@ -60,15 +62,16 @@
   text-align: left;
 }
 
-:host([data-status-column="true"]) .file-tree-entry {
-  --file-tree-guide-origin: calc(
-    0.1875rem +
-    var(--file-tree-padding-left) +
+/* Every row, a loading or error message's included, leaves the column's
+   width before its icon. */
+:host([data-status-column="true"]) {
+  --file-tree-status-column-width: calc(
     var(--file-tree-status-slot-size) +
-    var(--file-tree-status-gap) +
-    var(--file-tree-icon-slot-size) /
-    2
+    var(--file-tree-status-gap)
   );
+}
+
+:host([data-status-column="true"]) .file-tree-entry {
   grid-template-columns: var(--file-tree-status-slot-size) minmax(
       0,
       max-content
@@ -269,13 +272,21 @@
     calc(
       0.1875rem +
       var(--file-tree-padding-left) +
+      var(--file-tree-status-column-width) +
       var(--file-tree-icon-slot-size) +
       var(--file-tree-column-gap) +
       var(--file-tree-status-name-depth) *
       var(--file-tree-indent)
     );
   color: var(--muted);
+  /* The status column is a letter of the code font wide, so the row measures
+     in that font as the rows above do; its message keeps the interface's. */
+  font-family: var(--font-code);
   font-size: var(--file-tree-font-size);
+}
+
+.file-tree-status-message {
+  font-family: var(--font-ui);
 }
 
 /* A message under a folder starts below the folder's name, a short step

@@ -16,6 +16,7 @@ import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 import type {
   CaffoldFileList,
+  FileChange,
   OpenEntryDetail,
   RefreshButtonState,
 } from "./file-navigator/components/list.js";
@@ -182,6 +183,10 @@ export class CaffoldFileNavigator extends CaffoldElement {
 
   clearSelectedPath() {
     this.setSelectedPath("");
+  }
+
+  setChanges(changes: Iterable<FileChange>) {
+    this.fileList.setChanges(changes);
   }
 
   async revealPath(path: string) {
