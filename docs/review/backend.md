@@ -13,6 +13,9 @@ explicitly introduces a mutation.
   route owner.
 - Keep a route module's private state, HTTP DTOs, validation, handlers, and
   route registration together.
+- Put route registration functions first in their owning module or `impl` block.
+  Define handlers in the order the route table first names them, including the
+  order of HTTP methods on the same path.
 - Lower application modules must receive the narrow capability they need. They
   must not accept Axum extractors or a complete route state merely because the
   handler already has it.
@@ -115,6 +118,9 @@ coverage in one place.
 - Put tests for private functions, schemas, queries, conversions, and error
   paths in an inline `#[cfg(test)] mod tests` in the implementation file that
   owns that behavior.
+- Keep each unit test focused on one behavior. Order tests as those behaviors
+  appear in the implementation. For cases of the same behavior, follow the
+  order of its branches.
 - Do not use file-backed unit-test modules: no `#[cfg(test)] mod tests;`
   declarations, `caffold/src/**/tests.rs` files, or `caffold/src/**/tests/`
   hierarchies.
