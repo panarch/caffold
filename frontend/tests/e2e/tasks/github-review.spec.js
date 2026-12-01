@@ -1488,7 +1488,7 @@ test("retains the same Task GitHub DOM and refreshes lists when reactivated", { 
 
 test("keeps loaded GitHub routes stable across unrelated Task stream updates", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   const fixture = await installLinkedWorktreeGithubFixture(page);
   await page.goto(`/tasks/${THREAD_ID}`);
   await chooseLinkedWorktreeGithubList(page, "Issues");
@@ -1509,6 +1509,7 @@ test("keeps loaded GitHub routes stable across unrelated Task stream updates", {
       "caffold-task-github-layout > .task-github-surface > .task-domain-header",
     ),
     "Back to issues",
+    { square: testInfo.project.name !== "phone" },
   );
   expect(fixture.counts.issue).toBe(1);
   await emitGithubTaskEvent(page, 3);
@@ -2482,6 +2483,30 @@ test("folds the PR file tree into the drawer strip while a diff is open", { tag:
   await expect(tree).toBeHidden();
   await expect(files.locator("caffold-diff-viewer")).toContainText("new Task-owned review");
   await expect(strip).toBeFocused();
+});
+
+test("keeps a phone's Task header and GitHub row over an open PR file, its heading in one row", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await installLinkedWorktreeGithubFixture(page);
+  const files = page.locator("caffold-github-pull-files-page");
+  await page.goto(`/tasks/${THREAD_ID}/github/pulls/1983/files?file=src%2Freview.rs`);
+  await expect(page.locator("caffold-diff-viewer")).toContainText("new Task-owned review");
+  await expect(page.locator("caffold-detail-layout")).not.toHaveAttribute("data-file-open", "");
+  await expect(page.locator(".detail-layout-summary")).toBeVisible();
+  await expect(
+    page.locator("caffold-task-github-layout > .task-github-surface > .task-domain-header"),
+  ).toBeVisible();
+  const fileBack = files.getByRole("button", { name: "Back to PR files" });
+  await expect(fileBack).toBeVisible();
+  // One row: Back, the path, and the file's buttons, shorter than two touch
+  // targets.
+  const heading = await files
+    .locator("caffold-review-file-viewer .viewer-panel > header")
+    .boundingBox();
+  expect(heading.height).toBeLessThan(2 * (await fileBack.boundingBox()).height);
+  await fileBack.click();
+  await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls/1983/files`);
 });
 
 test("collapses the PR file tree from the corner toggle only while a diff is open", { tag: "@desktop" }, async ({

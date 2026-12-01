@@ -215,12 +215,16 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     taskDetailView: "conversation",
     taskDetailPresentation: "reading",
     taskDetailHeaderHidden: false,
+    taskDetailFileOpen: false,
     notesView: "list",
     notesPicker: "",
     settingsView: "list",
   };
   private taskStoreTakeover = false;
   private showBack = false;
+  // A commit's Back goes to its Log; every other screen the corner Back shows
+  // on sits under the Task list.
+  private backToLog = false;
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -740,6 +744,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const flags: Record<string, boolean> = {
       "data-workspace-route-control-visible": this.showBack,
       "data-task-detail-header-hidden": presentation.taskDetailHeaderHidden,
+      "data-task-detail-file-open": presentation.taskDetailFileOpen,
       "data-task-store-takeover": this.taskStoreTakeover,
       "data-workspace-detail-open": this.detailOpen,
       "data-side-pane-collapsed": this.navigationPaneCollapsed,
@@ -754,6 +759,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   override render() {
     const toggle = this.sidePaneToggleState;
     const mode = this.mode;
+    const backLabel = this.backToLog ? "Back to log" : "Back to tasks";
     return html`
       <div
         ${drawn(this.parts.of("route-controls"))}
@@ -781,22 +787,18 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         }</button>
         <button
           ${this.hints.button({
-            id: "parent:tasks",
-            label: "Back to tasks",
+            id: this.backToLog ? "parent:log" : "parent:tasks",
+            label: backLabel,
             action: ACTION_HINT_ACTION.PARENT,
             owner: () => this.parts.get("route-controls"),
           })}
           type="button"
           class="task-workspace-route-control task-workspace-back"
-          aria-label="Back to tasks"
-          title="Back to tasks"
+          aria-label=${backLabel}
+          title=${backLabel}
           ?hidden=${!this.showBack}
-          @click=${this.requestTasksHome}
-        >${inlineIcon(
-          "ArrowLeft",
-          "Back to tasks",
-          ROUTE_CONTROL_ICON,
-        )}</button>
+          @click=${this.requestParent}
+        >${inlineIcon("ArrowLeft", backLabel, ROUTE_CONTROL_ICON)}</button>
         <button
           ${this.hints.button({
             id: "task-switcher:open",
@@ -915,12 +917,12 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     `;
   }
 
-  private requestTasksHome() {
+  private requestParent() {
     this.dispatchEvent(
       new CustomEvent<RequestTasksRouteDetail>("caffold:request-tasks-route", {
         bubbles: true,
         composed: true,
-        detail: { route: { kind: "tasks" } },
+        detail: { route: parentRoute(this.route) ?? { kind: "tasks" } },
       }),
     );
   }
@@ -1173,11 +1175,16 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const taskRoute = this.mode === "tasks" ? this.route : null;
     const target = taskRoute ? routeTarget(taskRoute) : null;
     const domain = routeDomain(taskRoute);
+    // One Back stands at the top while the Task list is out of sight: a
+    // commit's heading leaves its own to this one.
+    this.backToLog = domain === "git" && target === "commit";
     this.showBack =
       target === "new" ||
       Boolean(
         (taskRoute?.threadId || taskRoute?.sectionId) &&
-          (domain ? target === "list" : target !== "review-file"),
+          (domain
+            ? target === "list" || this.backToLog
+            : target !== "review-file"),
       );
     this.syncPresentationState();
     this.navigation.setMode(this.mode);
@@ -1194,6 +1201,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       taskDetailHeaderHidden: tasks.hasAttribute(
         "data-task-detail-header-hidden",
       ),
+      taskDetailFileOpen: tasks.hasAttribute("data-task-detail-file-open"),
       notesView: notes.notesView ?? "list",
       notesPicker: notes.notesPicker ?? "",
       settingsView: this.settingsWorkspace.dataset.settingsView ?? "list",

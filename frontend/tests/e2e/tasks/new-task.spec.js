@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 
 test("opens home and New Task without focusing the prompt", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   const scenario = await installTaskLoopFixture(page);
   await page.goto("/");
 
@@ -95,20 +95,27 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
   ]));
   expect(guideAlignment.guideLeft).toBeCloseTo(guideAlignment.composerLeft, 1);
   expect(guideAlignment.guideRight).toBeCloseTo(guideAlignment.composerRight, 1);
-  expect(
-    Math.abs(
-      guideAlignment.guideContentLeft -
-        guideAlignment.textareaContentLeft -
-        guideAlignment.composerBorderLeft,
-    ),
-  ).toBeLessThanOrEqual(0.25);
-  expect(
-    Math.abs(
-      guideAlignment.guideContentRight -
-        guideAlignment.textareaContentRight +
-        guideAlignment.composerBorderRight,
-    ),
-  ).toBeLessThanOrEqual(0.25);
+  if (testInfo.project.name === "phone") {
+    // A phone stands the guide's text on the workspace's edge line, where the
+    // Composer's card stands.
+    expect(guideAlignment.guideContentLeft).toBeCloseTo(guideAlignment.composerLeft, 1);
+    expect(guideAlignment.guideContentRight).toBeCloseTo(guideAlignment.composerRight, 1);
+  } else {
+    expect(
+      Math.abs(
+        guideAlignment.guideContentLeft -
+          guideAlignment.textareaContentLeft -
+          guideAlignment.composerBorderLeft,
+      ),
+    ).toBeLessThanOrEqual(0.25);
+    expect(
+      Math.abs(
+        guideAlignment.guideContentRight -
+          guideAlignment.textareaContentRight +
+          guideAlignment.composerBorderRight,
+      ),
+    ).toBeLessThanOrEqual(0.25);
+  }
   await expect(homePrompt).not.toBeFocused();
 
   await expect(tasksPage.locator(".tasks-header")).toHaveCount(0);
@@ -173,19 +180,25 @@ test("puts the compact Back to Tasks in the New Task header", { tag: "@phone" },
     const header = headerElement.getBoundingClientRect();
     const title = titleElement.getBoundingClientRect();
     const scroller = scrollerElement.getBoundingClientRect();
-    const controls = [".task-workspace-back", ".task-workspace-switcher"]
-      .map((selector) => workspace.shadowRoot.querySelector(selector))
-      .filter((control) => control.getClientRects().length)
-      .map((control) => control.getBoundingClientRect());
+    const control = (selector) => {
+      const element = workspace.shadowRoot.querySelector(selector);
+      return element.getClientRects().length ? element.getBoundingClientRect() : null;
+    };
+    const back = control(".task-workspace-back");
+    const switcher = control(".task-workspace-switcher");
     return {
       headerSize,
       headerTop: header.top - pane.top,
       headerHeight: header.height,
       scrollerGap: scroller.top - header.bottom,
       titleLeft: title.left,
+      titleRight: title.right,
       titleMiddle: title.top + title.height / 2,
-      controlsRight: Math.max(pane.left, ...controls.map(({ right }) => right)),
-      controlMiddles: controls.map(({ top, height }) => top + height / 2),
+      backRight: back?.right,
+      switcherLeft: switcher?.left,
+      controlMiddles: [back, switcher]
+        .filter(Boolean)
+        .map(({ top, height }) => top + height / 2),
     };
   }, await elementHandles(page, [
     "caffold-tasks-page .tasks-detail-pane",
@@ -215,7 +228,9 @@ test("puts the compact Back to Tasks in the New Task header", { tag: "@phone" },
   const layout = await newTaskLayout();
   expectHeaderOnTop(layout);
   expect(layout.controlMiddles).toHaveLength(2);
-  expect(layout.titleLeft).toBeGreaterThanOrEqual(layout.controlsRight);
+  // Back before the title, Switch task after it.
+  expect(layout.titleLeft).toBeGreaterThanOrEqual(layout.backRight);
+  expect(layout.titleRight).toBeLessThanOrEqual(layout.switcherLeft);
   for (const middle of layout.controlMiddles) {
     expect(Math.abs(middle - layout.titleMiddle)).toBeLessThanOrEqual(2);
   }

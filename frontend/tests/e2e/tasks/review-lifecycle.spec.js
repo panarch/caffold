@@ -213,6 +213,9 @@ test("reopens the selected Review scope at its last semantic route", { tag: "@al
   await taskReview
     .locator('caffold-git-diff-changes-tree button[data-file-tree-relative-path="planner.rs"]')
     .click();
+  await expect(taskReview.locator("caffold-review-file-viewer")).toContainText(
+    "new planner behavior",
+  );
   await selectTaskReviewScope(tasksPage, "branch");
   await taskReview.getByRole("button", { name: "Source", exact: true }).click();
   if (testInfo.project.name !== "desktop") {
@@ -224,12 +227,24 @@ test("reopens the selected Review scope at its last semantic route", { tag: "@al
     `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
   );
 
+  // A phone's open file leads the screen; its Back returns to the files and
+  // the Detail header with them.
+  if (testInfo.project.name === "phone") {
+    await taskReview.getByRole("button", { name: "Back to navigator" }).click();
+  }
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
 
   await tasksPage.locator(
     'caffold-segmented-control[data-detail-view-switch] button[data-segmented-value="branch"]',
   ).click();
+  // A phone left the file through its Back, so Branch returns to its files.
+  if (testInfo.project.name === "phone") {
+    await expect(page).toHaveURL(
+      `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&base=origin%2Fmain`,
+    );
+    return;
+  }
   await expect(page).toHaveURL(
     `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
   );

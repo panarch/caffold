@@ -69,6 +69,28 @@ test("a Section Review file and name search round trip through the Section addre
   assert.equal(routeUrl(routeForView(subject, "new", cached)), "/?section=alpha");
 });
 
+test("a Section outside Git opens Review on its folder's files while the folder is there", () => {
+  const subject = new DetailSubject();
+  subject.selectSection({ id: "alpha", name: "notes" });
+  assert.equal(subject.reviewAvailable, true);
+  assert.equal(
+    routeUrl(routeForView(subject, "review")),
+    "/?section=alpha&surface=review&nav=files&view=source",
+  );
+  // A Review it left keeps its place.
+  const saved = {
+    kind: "tasks", threadId: "section:alpha", review: true,
+    reviewNavigator: "files", reviewViewer: "preview", path: "README.md",
+  };
+  assert.equal(
+    routeUrl(routeForView(subject, "review", saved)),
+    "/?section=alpha&surface=review&nav=files&view=preview&file=README.md",
+  );
+
+  subject.selectSection({ id: "alpha", name: "notes", directory: { status: "missing" } });
+  assert.equal(subject.reviewAvailable, false);
+});
+
 test("a Task PR file uses its own checkout once in each direction", () => {
   const subject = new DetailSubject();
   subject.selectTask("alpha");

@@ -302,3 +302,18 @@
 :host([hidden]) {
   display: none;
 }
+
+/* On a phone the change letters and group names start on the workspace's
+   edge line. */
+@media (max-width: 520px) {
+  :host {
+    --file-tree-padding-left: calc(
+      var(--task-workspace-edge-line, 0.5625rem) -
+      0.1875rem
+    );
+  }
+
+  .file-tree-group {
+    padding-left: var(--task-workspace-edge-line, 0.75rem);
+  }
+}

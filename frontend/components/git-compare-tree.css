@@ -232,6 +232,21 @@ h2 {
   }
 }
 
+/* On a phone the heading stands on the workspace's edge line, or where
+   Integrated Review's Branch sets its own. */
+@media (max-width: 520px) {
+  .compare-tree-panel > header {
+    padding-left: var(
+      --review-navigator-header-padding-inline,
+      var(--task-workspace-edge-line)
+    );
+    padding-right: var(
+      --review-pane-action-clearance,
+      var(--task-workspace-edge-line)
+    );
+  }
+}
+
 .compare-line-stats[hidden] {
   display: none;
 }

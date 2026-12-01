@@ -95,23 +95,39 @@ caffold-segmented-control[data-detail-view-switch] {
     );
   }
 
-  /* The title row keeps the terminal and Task details buttons; the view and
-     repository actions take the second row. */
+  /* The title row holds the title between the corner controls, starting on
+     the edge line when no back arrow stands before it. The second row holds
+     what the screen offers: the view switch at its start, then Git, the
+     terminal, and Task details at its end, as far apart as the actions are. */
   .detail-layout-summary {
+    --detail-layout-start: max(
+      var(--task-workspace-edge-line),
+      calc(
+        var(--task-detail-header-padding-inline) +
+        var(--task-header-leading-space, 0rem)
+      )
+    );
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-rows: minmax(var(--interface-compact-visual-size), auto);
     align-items: center;
     min-height: max(3rem, var(--interface-target-floor));
     padding-block: 0.4375rem;
+    padding-left: var(--detail-layout-start);
   }
 
   .detail-layout-summary[data-subject="section"] {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  .detail-layout-summary > caffold-section-detail-summary {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    margin-inline-end: var(--task-header-trailing-space, 0rem);
+  }
+
   .detail-layout-actions {
     grid-row: 2;
-    grid-column: 1 / -1;
+    grid-column: 1;
   }
 
   /* The Task view switch waits for the Task's details; its row does not. */
@@ -119,7 +135,21 @@ caffold-segmented-control[data-detail-view-switch] {
     min-height: var(--interface-compact-visual-size);
   }
 
+  /* Its frame starts on the edge line, under the back arrow. */
+  caffold-segmented-control[data-detail-view-switch] {
+    margin-inline-start: calc(
+      var(--task-workspace-edge-line) -
+      var(--detail-layout-start)
+    );
+    margin-inline-end: auto;
+  }
+
   .detail-layout-summary > caffold-task-detail-terminal {
+    grid-row: 2;
     grid-column: 2;
+    margin-inline-start: calc(
+      var(--detail-layout-control-gap) -
+      var(--detail-layout-summary-gap)
+    );
   }
 }

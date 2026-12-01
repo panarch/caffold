@@ -23,7 +23,7 @@ function present(snapshot) {
 
 test("the Task view switch selects Review outside Git and the requested scope in a checkout", () => {
   const summary = { task: { title: "Notes" }, canonicalTaskAvailable: true };
-  const outside = present({ kind: "task", surface: "review", summary, repositoryAvailable: false, terminalAvailable: true });
+  const outside = present({ kind: "task", surface: "review", summary, repositoryAvailable: false, reviewAvailable: true, terminalAvailable: true });
   assert.equal(outside.task, summary);
   assert.equal(outside.views.label, "Task view");
   assert.deepEqual(outside.views.choices.map(({ value }) => value), ["conversation", "review"]);
@@ -31,7 +31,7 @@ test("the Task view switch selects Review outside Git and the requested scope in
   assert.deepEqual(outside.git, { available: false });
   assert.deepEqual(outside.terminal, { available: true, pressed: false });
 
-  const checkout = { kind: "task", surface: "review", summary, repositoryAvailable: true };
+  const checkout = { kind: "task", surface: "review", summary, repositoryAvailable: true, reviewAvailable: true };
   const working = present(checkout);
   assert.deepEqual(working.views.choices.map(({ value }) => value), ["conversation", "working", "branch"]);
   assert.equal(working.views.selected, "working");
@@ -43,16 +43,20 @@ test("the Task view switch selects Review outside Git and the requested scope in
   assert.equal(branch.views.choices[2].title, "Compare with main");
 });
 
-test("a Section offers New Task and adds the two repository views when available", () => {
+test("a Section offers New Task, Review on its folder outside Git, and the two repository views in Git", () => {
   const section = { id: "notes", name: "Documents/notes" };
-  const plain = present({ kind: "section", section, surface: "terminal", terminalAvailable: true, repositoryAvailable: false });
+  const plain = present({ kind: "section", section, surface: "terminal", terminalAvailable: true, repositoryAvailable: false, reviewAvailable: true });
   assert.equal(plain.section.section, section);
   assert.equal(plain.views.label, "Section view");
-  assert.deepEqual(plain.views.choices.map(({ value }) => value), ["new"]);
+  assert.deepEqual(plain.views.choices.map(({ value }) => value), ["new", "review"]);
   assert.equal(plain.views.selected, "terminal");
   assert.deepEqual(plain.terminal, { available: true, pressed: true });
 
-  const repo = present({ kind: "section", section: { ...section, repository: true }, surface: "review", repositoryAvailable: true, reviewScope: "branch" });
+  // A folder that is not there has nothing to review.
+  const missing = present({ kind: "section", section, surface: "new", terminalAvailable: false, repositoryAvailable: false, reviewAvailable: false });
+  assert.deepEqual(missing.views.choices.map(({ value }) => value), ["new"]);
+
+  const repo = present({ kind: "section", section: { ...section, repository: true }, surface: "review", repositoryAvailable: true, reviewAvailable: true, reviewScope: "branch" });
   assert.deepEqual(repo.views.choices.map(({ value }) => value), ["new", "working", "branch"]);
   assert.equal(repo.views.selected, "branch");
 });

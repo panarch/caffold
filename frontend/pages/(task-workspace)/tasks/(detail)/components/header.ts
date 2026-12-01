@@ -37,6 +37,7 @@ export type DetailHeaderSnapshot = (
   reviewScope?: string;
   baseRef?: string;
   repositoryAvailable: boolean;
+  reviewAvailable: boolean;
   terminalAvailable: boolean;
 };
 
@@ -96,7 +97,7 @@ export class CaffoldDetailHeader extends CaffoldElement {
     const section = snapshot?.kind === "section" ? snapshot.section : null;
     const showViews = task
       ? task.summary.canonicalTaskAvailable
-      : section?.repository;
+      : section?.repository || snapshot?.reviewAvailable;
     // The listed Section reserves the Git button's place while a Task loads.
     const showGit =
       snapshot?.repositoryAvailable ||
@@ -178,7 +179,7 @@ function viewChoices(snapshot: DetailHeaderSnapshot) {
     if (selected === "review") {
       selected = snapshot.reviewScope === "branch" ? "branch" : "working";
     }
-  } else if (task) {
+  } else if (snapshot.reviewAvailable) {
     choices.push({ value: "review", label: "Review", icon: "FolderSearch" });
   }
   return {

@@ -246,3 +246,25 @@ caffold-review-selected-file {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
 }
+
+/* On a phone the panes start and end on the workspace's edge line, and an
+   open file's heading takes two rows; its view switch starts the second,
+   under Back, and leaves the first row's end to the path. What the viewer
+   puts under the heading starts on the same line. */
+@media (max-width: 520px) {
+  :host {
+    --review-navigator-header-padding-inline: var(--task-workspace-edge-line);
+    --review-action-inline-start: var(--task-workspace-edge-line);
+    --review-action-inline-end: var(--task-workspace-edge-line);
+  }
+
+  .task-review-viewer-pane {
+    --review-pane-action-clearance: initial;
+  }
+
+  .task-review-viewer-axis {
+    top: var(--review-header-height);
+    right: auto;
+    left: var(--review-action-inline-start);
+  }
+}

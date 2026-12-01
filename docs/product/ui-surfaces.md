@@ -34,7 +34,9 @@ available.
 Desktop reading surfaces may keep the Task navigator visible. Code surfaces
 use the available detail width. Foldable and phone layouts use the same
 master-detail system and show one contextual Back appropriate to the deepest
-visible route.
+visible route. On a phone, a button that shows only an icon draws no square
+around it, and headers, list rows, the conversation, and boxes start and end
+on the line where the first and last of those icons stand.
 
 Split panes remember the width the user last chose in this browser, one width
 for each kind of pane: the navigation pane shared by Tasks, Notes, and Settings,
@@ -55,7 +57,12 @@ Settings.
 
 The review file screens, Integrated Review, Git Compare, a Git Log commit, and
 GitHub Pull Request files, place their list by window width. Up to 560 px
-wide, the list and the open file take turns. Up to 1,060 px, an open file takes
+wide, the list and the open file take turns. There an open file of Integrated
+Review, Git Compare, or a commit leads the screen: its heading replaces the
+Task's header, and its Back is the only one. On a phone that heading takes two
+rows, Back and the path over its change summary, then the file's view choice
+at the start and its buttons at the end. A Pull Request file keeps the Task's
+header and the GitHub header above its own. Up to 1,060 px, an open file takes
 the width and the list folds into a strip at its left edge, as wide as the
 corner button's column, naming the list and how many files it holds. The strip
 or the corner button opens the list over the file as a drawer, between 320 px
@@ -152,12 +159,14 @@ held.
 `T` opens it from the keyboard, and a Switch task button opens it by pointer.
 That button stands with whatever holds the Task list's place: the Task
 navigator header while the list is on screen, and the compact Back when a
-Task, Section, or New Task has replaced the list, so no screen shows two. Wide
-code surfaces show neither the navigator nor that Back, and compact file and
-domain screens show a deeper Back instead, so there the Task Switcher opens
-with `T` or from the Conversation. The X in its header closes it, as do Escape
-and a click or tap outside it. It opens with the focus on the list rather than
-on a row, so no Task looks chosen before one is.
+Task, Section, New Task, or a Git commit has replaced the list, so no screen
+shows two. That Back goes up one level, to the Task list or to a commit's Log.
+On a phone it keeps the header's start and the Switch task button its end.
+Wide code surfaces show neither the navigator nor that Back, and compact file
+and GitHub screens show a deeper Back instead, so there the Task Switcher
+opens with `T` or from the Conversation. The X in its header closes it, as do
+Escape and a click or tap outside it. It opens with the focus on the list
+rather than on a row, so no Task looks chosen before one is.
 
 It takes that order from the first loaded Task list and keeps it until it
 closes, so a Task that finishes while the list is open does not move the row
@@ -308,15 +317,19 @@ the person to check the Task list before retrying.
 
 Detail provides Summary actions, the subject-aware view switch, a terminal,
 Integrated Review, Git, and GitHub. A Task adds Conversation; a Section adds
-fixed-context New Task. The view switch shows an icon before each view's name,
+fixed-context New Task. Outside Git, a Task or Section offers Review on its
+folder's files beside them. The view switch shows an icon before each view's name,
 and only the icons in a narrow window, such as a phone, a foldable, or a small
 desktop window; it keeps the same look on every view. The header names the
 subject: a Task by its title, a Section by its directory's name, with the full
-path on hover. For a Task or Section in a Git repository, the Git logo button
-opens one menu: Compare and Log, then, past a divider, Pull Requests and
-Issues. Switching Task or Section context reloads repository data, while safe
-local state may survive surface switches within one context. If a Section loses
-repository capability, it returns to New Task.
+path on hover. On a phone the header takes two rows: the title between Back
+and Switch task, then the view switch at the start and the Git logo button,
+the terminal button, and Task details at the end. For a Task or Section in a
+Git repository, the Git logo button opens one menu: Compare and Log, then,
+past a divider, Pull Requests and Issues. Switching Task or Section context
+reloads repository data, while safe local state may survive surface switches
+within one context. If a Section loses repository capability, Git and GitHub
+return to New Task and an open Review stays on its files.
 
 On a Task screen that shows a file (Working Tree, Branch, a Git commit, Git
 Compare, and GitHub Pull Files) the Task's conversation is a round button with
@@ -685,8 +698,9 @@ does not own Working Tree status or the Integrated Review selected path.
 
 Compare's and a commit's file lists head themselves as Integrated Review's do:
 Compare's names the range as its Base and Head refs, each chosen where it
-reads, and a commit's carries Back to log beside the commit's hash and
-subject.
+reads, and a commit's names the commit by its hash and subject. In windows
+900 px and wider Back to log stands before them; in narrower ones the Back at
+the top of the screen leads to the Log instead.
 
 ### GitHub
 

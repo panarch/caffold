@@ -10,6 +10,7 @@ import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   type ParsedRoute,
   routeDomain,
+  routeTarget,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -214,11 +215,14 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!this.prepareSection(section, route) || !this.subject.section) {
       return null;
     }
+    // Outside Git a Section keeps New Task, its terminal, and Review on its
+    // files; Git and GitHub return to New Task.
     const surface = this.subject.route?.sectionSurface;
     if (
       !this.subject.section.repository &&
       surface !== "new" &&
-      surface !== "terminal"
+      surface !== "terminal" &&
+      surface !== "review"
     ) {
       this.requestRoute(routeForView(this.subject, "new"), {
         correction: true,
@@ -595,6 +599,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return this.hasAttribute("data-header-hidden");
   }
 
+  // Whether Integrated Review or Git shows an open file, whose heading takes
+  // the top of a phone in place of this header.
+  get fileOpen() {
+    return this.hasAttribute("data-file-open");
+  }
+
   protected override firstUpdated() {
     this.taskDetail.value?.setLiveUpdates(this.liveUpdates);
   }
@@ -700,6 +710,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       surface,
       reviewScope: route?.reviewScope,
       baseRef: route?.baseRef,
+      reviewAvailable: this.subject.reviewAvailable,
       terminalAvailable: Boolean(this.subject.terminalDirectory),
     };
     if (this.subject.section) {
@@ -823,15 +834,22 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return null;
   }
 
-  // The terminal screen may give the header's height to the terminal. Tasks
-  // hears of each change, because the corner controls stand on this header.
+  // The terminal screen may give the header's height to the terminal, and a
+  // phone gives it to an open Integrated Review or Git file's heading; CSS
+  // decides the width. Tasks hears of each change, because the corner
+  // controls stand on this header.
   private syncHeaderVisibility(surface: string) {
     const hidden =
       surface === "terminal" && Boolean(this.terminalPage.value?.headerHidden);
-    if (hidden === this.headerHidden) {
+    const target = routeTarget(this.subject.route);
+    const fileOpen =
+      (surface === "review" || surface === "git") &&
+      (target === "review-file" || target === "file");
+    if (hidden === this.headerHidden && fileOpen === this.fileOpen) {
       return;
     }
     this.toggleAttribute("data-header-hidden", hidden);
+    this.toggleAttribute("data-file-open", fileOpen);
     this.dispatchEvent(
       new CustomEvent("caffold:detail-header-change", { bubbles: true }),
     );

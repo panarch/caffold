@@ -130,15 +130,17 @@ determines whether Working Tree, Branch, Git, and GitHub controls are available.
 ## Section Detail routes
 
 `/?section=<id>` selects fixed-context New Task. Every Section also exposes its
-terminal, and repository Sections expose the same shared Integrated Review, Git,
-and GitHub implementations used by Task Detail. `surface` selects `terminal`,
+terminal and the shared Integrated Review, on its folder's files outside Git,
+and repository Sections expose the same Git and GitHub implementations used by
+Task Detail. `surface` selects `terminal`,
 `review`, `git`, or `github`; `tool` selects the Git or GitHub domain mode.
 Review and domain query fields retain the same meaning and normalization as
 their Task counterparts. The terminal surface carries no further fields.
 
-After the local projection resolves, a repository surface for a Section without
-repository capability replaces the route with that Section's fixed-context New
-Task surface. A capability change for the selected Section follows the same
+After the local projection resolves, a Git or GitHub surface for a Section
+without repository capability replaces the route with that Section's
+fixed-context New Task surface, and Review canonicalizes its fields to the
+folder's files. A capability change for the selected Section follows the same
 rule and clears retained repository context before navigation settles.
 
 The root query carries durable semantic state because Managed Section IDs and
@@ -341,8 +343,8 @@ A correction replaces the current entry because it only refines where the
 person already is: the subject the route named is gone (a Task that resolves
 to archived or removed, or an absent Managed Section ID), a Task is sent to or
 back from its recovery route, the New Task the person was on becomes the Task
-it started, or a Section without repository capability returns to its
-fixed-context New Task. Canonicalizing an address, such as `/tasks` or Review
+it started, or a Section without repository capability returns from Git or
+GitHub to its fixed-context New Task. Canonicalizing an address, such as `/tasks` or Review
 fields for the bound Task, replaces the entry the same way.
 
 An arrival from outside, an address the browser loaded or a notification

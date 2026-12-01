@@ -595,7 +595,7 @@ test("names the Compare range in its file list's heading, shortening a long ref"
 
 test("stands Compare's, a commit's, and Log's list headings as tall as the file's heading", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   await installTaskGitFixture(page);
   const height = (locator) =>
     locator.evaluate((element) => Math.round(element.getBoundingClientRect().height));
@@ -607,10 +607,13 @@ test("stands Compare's, a commit's, and Log's list headings as tall as the file'
   const compareHeading = page.locator("caffold-git-compare-tree .compare-tree-panel > header");
   await expect(compareHeading).toBeVisible();
   const listHeight = await height(compareHeading);
+  // A phone's file heading takes a second row for the file's choices: two
+  // touch targets, the list heading's height there, over its border.
+  const fileHeight = testInfo.project.name === "phone" ? 2 * listHeight + 1 : listHeight;
 
   await page.goto(`${compare}&file=example.rs`);
   await expect(page.locator("caffold-git-compare-page caffold-diff-viewer")).toContainText("new compare");
-  expect(await height(fileHeading("caffold-git-compare-page"))).toBe(listHeight);
+  expect(await height(fileHeading("caffold-git-compare-page"))).toBe(fileHeight);
 
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
   const commitHeading = page.locator("caffold-commit-changes-tree .commit-tree-panel > header");
@@ -621,7 +624,7 @@ test("stands Compare's, a commit's, and Log's list headings as tall as the file'
 
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
   await expect(page.locator("caffold-git-log-commit-page caffold-diff-viewer")).toContainText("new commit");
-  expect(await height(fileHeading("caffold-git-log-commit-page"))).toBe(listHeight);
+  expect(await height(fileHeading("caffold-git-log-commit-page"))).toBe(fileHeight);
 
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
   const logHeading = page.locator("caffold-git-log-list-page .log-list-panel > header");
@@ -639,16 +642,21 @@ test("stands Compare's, a commit's, and Log's list headings as tall as the file'
 
 test("lines Git's headings up with the Task header's last button, as Integrated Review's are", { tag: "@all-viewports" }, async ({
   page,
-}) => {
+}, testInfo) => {
   await installTaskGitFixture(page);
   // A button's box as it is drawn: the square its pseudo-element paints
-  // inside the touch target, or the element itself.
+  // inside the touch target, its icon where a phone paints no square, or the
+  // element itself.
   const drawn = (locator) =>
     locator.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       for (const pseudo of ["::before", "::after"]) {
         const style = getComputedStyle(element, pseudo);
         if (style.content !== "none" && style.position === "absolute") {
+          const clear = "rgba(0, 0, 0, 0)";
+          if (style.backgroundColor === clear && style.borderTopColor === clear) {
+            return element.querySelector("svg").getBoundingClientRect();
+          }
           const inset = (side) => Number.parseFloat(style[side]) || 0;
           return {
             left: rect.left + inset("left"),
@@ -669,30 +677,31 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
         bottom: rect.bottom - Number.parseFloat(getComputedStyle(element).borderBottomWidth),
       };
     });
-  const taskLast = () => drawn(page.locator(".task-detail-info-button"));
-  const taskGap = async () =>
-    (await taskLast()).left - (await drawn(page.locator(".task-terminal-button"))).right;
-  // The last button stands where the Task header's does, the one before it as
-  // far away as the Task header's buttons stand apart, both centered in the
-  // heading.
-  const expectFileHeading = async (owner) => {
-    const viewer = page.locator(`${owner} caffold-review-file-viewer:not([hidden])`);
-    const heading = await inner(viewer.locator(".viewer-panel > header"));
-    const details = await drawn(viewer.locator(".viewer-info-button"));
-    const wrap = await drawn(viewer.locator(".viewer-wrap-button"));
-    expect(Math.abs(wrap.right - (await taskLast()).right)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(wrap.left - details.right - (await taskGap()))).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(wrap.top - heading.top - (heading.bottom - wrap.bottom))).toBeLessThanOrEqual(1);
-  };
-  const taskInset = async () =>
-    (await inner(page.locator(".detail-layout-summary"))).right - (await taskLast()).right;
   const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
 
   await page.goto(compare);
   const compareHeading = page.locator("caffold-git-compare-tree .compare-tree-panel > header");
   await expect(compareHeading.locator(".compare-file-count")).toHaveText("3 files");
+  // A phone's open file takes the Task header's place, so the header is read
+  // once, where every Git screen draws it alike.
+  const taskLast = await drawn(page.locator(".task-detail-info-button"));
+  const taskGap = taskLast.left - (await drawn(page.locator(".task-terminal-button"))).right;
+  const taskInset = (await inner(page.locator(".detail-layout-summary"))).right - taskLast.right;
+  // The last button stands where the Task header's does, the one before it as
+  // far away as the Task header's buttons stand apart, both centered in the
+  // heading's row: a phone's second.
+  const expectFileHeading = async (owner) => {
+    const viewer = page.locator(`${owner} caffold-review-file-viewer:not([hidden])`);
+    const heading = await inner(viewer.locator(".viewer-panel > header"));
+    const top = testInfo.project.name === "phone" ? (heading.top + heading.bottom) / 2 : heading.top;
+    const details = await drawn(viewer.locator(".viewer-info-button"));
+    const wrap = await drawn(viewer.locator(".viewer-wrap-button"));
+    expect(Math.abs(wrap.right - taskLast.right)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(wrap.left - details.right - taskGap)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(wrap.top - top - (heading.bottom - wrap.bottom))).toBeLessThanOrEqual(1);
+  };
   const counts = await drawn(compareHeading.locator(".compare-tree-secondary"));
-  expect(Math.abs((await inner(compareHeading)).right - counts.right - (await taskInset())))
+  expect(Math.abs((await inner(compareHeading)).right - counts.right - taskInset))
     .toBeLessThanOrEqual(0.5);
 
   await page.goto(`${compare}&file=example.rs`);
@@ -703,7 +712,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
   const commitHeading = page.locator("caffold-commit-changes-tree .commit-tree-panel > header");
   await expect(commitHeading.locator(".commit-file-count")).toHaveText("3 files");
   const commitCounts = await drawn(commitHeading.locator(".commit-tree-secondary"));
-  expect(Math.abs((await inner(commitHeading)).right - commitCounts.right - (await taskInset())))
+  expect(Math.abs((await inner(commitHeading)).right - commitCounts.right - taskInset))
     .toBeLessThanOrEqual(0.5);
 
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
@@ -715,8 +724,99 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
   await expect(logHeading.locator(".log-list-count")).toHaveText("1 commit");
   const fetch = await drawn(logHeading.locator(".log-fetch-button"));
   const log = await inner(logHeading);
-  expect(Math.abs(fetch.right - (await taskLast()).right)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(fetch.right - taskLast.right)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(fetch.top - log.top - (log.bottom - fetch.bottom))).toBeLessThanOrEqual(1);
+});
+
+test("stands Git's headings, rows, and buttons on a phone's edge line, an open file's heading leading the screen", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await installTaskGitFixture(page);
+  const width = page.viewportSize().width;
+  // Where a box's text starts.
+  const textLeft = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().left;
+    });
+  const expectOnLine = async (left, line) =>
+    expect(Math.abs(left - line)).toBeLessThanOrEqual(0.5);
+  const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
+
+  await page.goto(compare);
+  const compareTree = page.locator("caffold-git-compare-tree");
+  await expect(compareTree.locator(".compare-file-count")).toHaveText("3 files");
+  // The edge line, where the workspace's Back draws its icon.
+  const line = await page
+    .locator(".task-workspace-back svg")
+    .evaluate((icon) => icon.getBoundingClientRect().left);
+  await expectOnLine(await textLeft(compareTree.locator(".compare-tree-panel > header h2")), line);
+  await expectOnLine(await textLeft(compareTree.locator("[data-file-tree-status] .file-tree-status-code").first()), line);
+
+  await page.goto(`${compare}&file=example.rs`);
+  await expect(page.locator("caffold-git-compare-page caffold-diff-viewer")).toContainText("new compare");
+  await expect(page.locator(".detail-layout-summary")).toBeHidden();
+  await expect(page.locator(".task-workspace-back")).toBeHidden();
+  await expect(page.locator(".task-workspace-switcher")).toBeHidden();
+  const fileBack = page.getByRole("button", { name: "Back to compare" });
+  await expectOnLine(
+    await fileBack.locator("svg").evaluate((icon) => icon.getBoundingClientRect().left),
+    line,
+  );
+  await fileBack.click();
+  await expect(page).toHaveURL(compare);
+  await expect(page.locator(".detail-layout-summary")).toBeVisible();
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log`);
+  const log = page.locator("caffold-git-log-list-page");
+  await expect(log.locator(".log-list-count")).toHaveText("1 commit");
+  await expectOnLine(await textLeft(log.locator(".log-list-panel > header h2")), line);
+  await expectOnLine(await textLeft(log.locator(".log-subject").first()), line);
+  const diff = await log.locator(".log-review-button").first().boundingBox();
+  await expectOnLine(width - (diff.x + diff.width), line);
+
+  // The commit's own Back leaves; the workspace's at the top leads to the Log.
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
+  const commitTree = page.locator("caffold-commit-changes-tree");
+  await expect(commitTree.locator(".commit-file-count")).toHaveText("3 files");
+  await expect(commitTree.locator(".commit-tree-back")).toBeHidden();
+  await expectOnLine(await textLeft(commitTree.locator(".commit-tree-panel > header h2")), line);
+  await expectOnLine(await textLeft(commitTree.locator("[data-file-tree-status] .file-tree-status-code").first()), line);
+  const back = page.locator(".task-workspace-back");
+  await expect(back).toHaveAttribute("aria-label", "Back to log");
+  await back.click();
+  await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log`);
+  await expect(back).toHaveAttribute("aria-label", "Back to tasks");
+});
+
+test("leads a commit's Back to the Log from the top while the Task list is out of sight", { tag: "@desktop" }, async ({
+  page,
+}) => {
+  await installTaskGitFixture(page);
+  const back = page.locator(".task-workspace-back");
+  const commitBack = page.locator("caffold-commit-changes-tree .commit-tree-back");
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
+  await expect(page.locator("caffold-commit-changes-tree .commit-file-count")).toHaveText("3 files");
+  await expect(back).toHaveAttribute("aria-label", "Back to log");
+  await expect(back).toBeVisible();
+  await expect(commitBack).toBeHidden();
+  // A file keeps the list toggle at the top, with no Back there.
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
+  await expect(page.locator("caffold-git-log-commit-page caffold-diff-viewer")).toContainText("new commit");
+  await expect(back).toBeHidden();
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log`);
+
+  // Beside the Task list the commit's own Back leads there.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
+  await expect(commitBack).toBeVisible();
+  await expect(back).toBeHidden();
 });
 
 test("hands Compare ref and separator Hints to their native controls", { tag: "@all-viewports" }, async ({
@@ -1652,7 +1752,7 @@ test("rereads an open commit file at the same commit when a ref moves", { tag: "
   await expect(page).toHaveURL(url);
 });
 
-test("navigates Compare files and Log commits with deterministic domain Back", { tag: "@all-viewports" }, async ({ page }) => {
+test("navigates Compare files and Log commits with deterministic domain Back", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installTaskGitFixture(page, [taskRecord()], { logTotalPages: 2 });
   await page.goto(
     `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`,
@@ -1675,6 +1775,14 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await page.reload();
   await expect(page.locator("caffold-diff-viewer")).toContainText("new compare");
 
+  // A phone's open file leads the screen without the Task header; its Back
+  // returns to the list, under the header again.
+  if (testInfo.project.name === "phone") {
+    await page.getByRole("button", { name: "Back to compare" }).click();
+    await expect(page).toHaveURL(
+      `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`,
+    );
+  }
   await chooseGitTool(page, "Log");
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log`);
   await page.reload();
@@ -1741,9 +1849,16 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await expect(
     page.locator("caffold-task-git-layout").getByRole("heading", { name: "Commit", exact: true }),
   ).toHaveCount(1);
-  const backToLog = commitHeader.getByRole("button", { name: "Back to log" });
+  // The screen has one Back to log: the commit heading's beside the Task
+  // list, the workspace's at the top without it.
+  const backToLog = page.getByRole("button", { name: "Back to log" });
+  await expect(backToLog).toHaveCount(1);
   await expect(backToLog).toBeVisible();
-  await expect(backToLog.locator(".commit-tree-back-icon")).toBeVisible();
+  if (testInfo.project.name === "phone") {
+    await expect(backToLog).toHaveClass(/task-workspace-back/);
+  } else {
+    await expect(commitHeader.locator(".commit-tree-back-icon")).toBeVisible();
+  }
   const commitFile = page.getByRole("button", {
     name: "Show commit diff for example.rs",
   });
@@ -1768,15 +1883,21 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await page.keyboard.press("f");
   await expect(actionHintDialog(page)).toBeHidden();
   await expect(detailsPopover).toBeVisible();
-  await page.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
-  await expect(detailsPopover).toBeHidden();
-  // Conversation is another screen, so Back returns to the file it left.
-  await page.goBack();
-  await expect(page).toHaveURL(
-    `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`,
-  );
-  await expect(commitDiff).toContainText("new commit");
+  // A phone's open file leads the screen, with no Conversation in sight.
+  if (testInfo.project.name === "phone") {
+    await page.keyboard.press("Escape");
+    await expect(detailsPopover).toBeHidden();
+  } else {
+    await page.getByRole("button", { name: "Conversation", exact: true }).click();
+    await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
+    await expect(detailsPopover).toBeHidden();
+    // Conversation is another screen, so Back returns to the file it left.
+    await page.goBack();
+    await expect(page).toHaveURL(
+      `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`,
+    );
+    await expect(commitDiff).toContainText("new commit");
+  }
 
   const fileBack = page.getByRole("button", { name: "Back to commit" });
   if (await fileBack.isVisible()) {

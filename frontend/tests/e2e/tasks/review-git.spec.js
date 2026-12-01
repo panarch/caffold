@@ -461,6 +461,7 @@ test("supports every scope navigator and viewer combination", { tag: "@all-viewp
   const fileNavigator = taskReview.locator("caffold-file-navigator");
   const viewer = taskReview.locator("caffold-review-file-viewer");
   await workingTree.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+  await expect(viewer).toContainText("new planner behavior");
 
   const combinations = [
     ["working", "changes", "diff"],
@@ -1507,11 +1508,15 @@ test("keeps compact review controls and available panes inside the workspace", {
     const controlsRect = controls.getBoundingClientRect();
     const rootStyle = getComputedStyle(document.documentElement);
     const info = summaryInfo.getBoundingClientRect();
+    const square = getComputedStyle(summaryInfo, "::before");
     return {
-      // The Detail header's last button stands this far from its end.
+      // The Detail header's last button stands this far from its end: its
+      // square, or its icon where a phone draws no square.
       detailRightInset:
         summary.getBoundingClientRect().right -
-        (info.right - Number.parseFloat(getComputedStyle(summaryInfo, "::before").right)),
+        (square.backgroundColor === "rgba(0, 0, 0, 0)"
+          ? summaryInfo.querySelector("svg").getBoundingClientRect().right
+          : info.right - Number.parseFloat(square.right)),
       controlRightInset: paneRect.right - controlsRect.right,
       labelGap: controlsRect.left - count.getBoundingClientRect().right,
       expectedLabelGap:

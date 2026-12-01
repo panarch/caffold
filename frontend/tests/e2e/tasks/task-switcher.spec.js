@@ -687,24 +687,10 @@ test("opens beside Back by tap, closes with its X, and jumps to the chosen Task"
   await expect(page.locator("caffold-task-detail")).toBeVisible();
 });
 
-test("stands beside Back the way the Task list header spaces its own buttons", { tag: "@phone" }, async ({
+test("stands at the end of Back's row, as far from it as Back from the start", { tag: "@phone" }, async ({
   page,
 }, testInfo) => {
   await installSwitcherFixture(page, switcherTasks());
-  await page.goto("/tasks");
-  await expect(listSwitcherOpener(page)).toBeVisible();
-  const headerGap = await page
-    .locator("caffold-task-navigator .task-list-primary-actions")
-    .evaluate((actions) => {
-      const switcher = actions
-        .querySelector(":scope > .task-list-switcher")
-        .getBoundingClientRect();
-      const menu = actions
-        .querySelector(":scope > .task-list-actions")
-        .getBoundingClientRect();
-      return menu.left - switcher.right;
-    });
-
   await page.goto("/tasks/switcher_oldest");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(routeSwitcherOpener(page)).toBeVisible();
@@ -719,21 +705,23 @@ test("stands beside Back the way the Task list header spaces its own buttons", {
       const title = titleElement.getBoundingClientRect();
       const center = (box) => box.top + box.height / 2;
       return {
-        gap: switcher.left - back.right,
+        insets: [back.left, workspace.getBoundingClientRect().right - switcher.right],
         sizes: [back.width, back.height, switcher.width, switcher.height],
         controlCenterDelta: Math.abs(center(back) - center(switcher)),
         titleCenterDelta: Math.abs(center(switcher) - center(title)),
-        titleClearance: title.left - switcher.right,
+        titleClearance: [title.left - back.right, switcher.left - title.right],
       };
     },
     await page.locator("caffold-task-detail-summary .task-detail-heading > h2").elementHandle(),
   );
 
-  expect(layout.gap).toBeCloseTo(headerGap, 1);
+  expect(layout.insets[1]).toBeCloseTo(layout.insets[0], 1);
   expect(new Set(layout.sizes).size).toBe(1);
   expect(layout.controlCenterDelta).toBeLessThanOrEqual(0.5);
   expect(layout.titleCenterDelta).toBeLessThanOrEqual(2);
-  expect(layout.titleClearance).toBeGreaterThan(0);
+  for (const clearance of layout.titleClearance) {
+    expect(clearance).toBeGreaterThan(0);
+  }
   await captureReviewScreenshot(page, testInfo, "task-switcher-route-control");
 });
 

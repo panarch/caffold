@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { installTaskLoopFixture } from "./task-loop-fixture.js";
 import { installTaskReviewFixture } from "./task-review-fixture.js";
 
@@ -16,7 +16,20 @@ export async function openCompletedTaskForReview(page, options = {}) {
   };
 }
 
+// A phone's open file leads the screen without the Detail header, so there
+// the scope changes through Review's route, the file kept. Open the file and
+// wait for it before switching.
 export async function selectTaskReviewScope(tasksPage, scope) {
+  const fileLeads = test.info().project.name === "phone" &&
+    await tasksPage.locator("caffold-detail-layout").evaluate((layout) =>
+      layout.hasAttribute("data-file-open"));
+  if (fileLeads) {
+    await tasksPage.locator("caffold-task-review").evaluate(
+      (review, nextScope) => review.updateRoute({ scope: nextScope }),
+      scope,
+    );
+    return;
+  }
   const option = tasksPage.locator(
     `caffold-segmented-control[data-detail-view-switch] button[data-segmented-value="${scope}"]`,
   );
