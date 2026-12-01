@@ -141,11 +141,13 @@ without requiring the Task to appear in the currently loaded navigator page.
 ## Task Switcher
 
 The Task Switcher is a modal list of the active Tasks: the pinned ones first,
-then a divider and the rest, each part ordered by when each Task last finished a
-turn, newest first. That is also the time a row shows when it has nothing else
-to report, so the column reads in order within each part. Merely opening a Task
-does not carry it up the list. It is offered on the Tasks surface, which is
-where the active Task list is held.
+then a divider and the rest. Each part starts with the Tasks that have not
+finished a turn yet, newest activity first, so a Task on its first turn stays
+above the Tasks that finish while it works. The other Tasks follow by
+when each last finished a turn, newest first; merely opening one does not carry
+it up the list. A row with nothing else to report shows the time it is ordered
+by. It is offered on the Tasks surface, which is where the active Task list is
+held.
 
 `T` opens it from the keyboard, and a Switch task button opens it by pointer.
 That button stands with whatever holds the Task list's place: the Task

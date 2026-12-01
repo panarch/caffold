@@ -100,8 +100,8 @@ for (const theme of ["light", "dark"]) {
       await page.keyboard.press("t");
       const dialog = page.locator("caffold-task-switcher-dialog > dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.locator(".task-switcher-row-title").first()).toHaveText(MANUAL_TASKS.darkTheme.title);
-      await expect(dialog).toContainText(MANUAL_TASKS.flakyCheckout.title);
+      await expect(dialog.locator(".task-switcher-row-title").first()).toHaveText(MANUAL_TASKS.flakyCheckout.title);
+      await expect(dialog).toContainText(MANUAL_TASKS.darkTheme.title);
       await page.evaluate(() => document.fonts.ready);
       await captureReviewScreenshot(page, testInfo, `landing-tasks-${theme}`);
     });

@@ -33,8 +33,9 @@ export interface TaskSwitcherSnapshot {
 }
 
 /**
- * A modal list of the active Tasks: the pinned ones first, then the rest, each
- * in most-recent-activity order.
+ * A modal list of the active Tasks: the pinned ones first, then the rest. Each
+ * part starts with the Tasks that have not finished a turn yet, then the most
+ * recently finished.
  *
  * The Task navigator's order is the one a person arranged by hand, so it
  * cannot also answer "which Task moved last". This dialog is that second
@@ -74,7 +75,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
     window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
-  /** Show the given Tasks, pinned first, each part most recently finished first. */
+  /** Show the given Tasks, pinned first, each part in finishing order. */
   open({
     rows = [],
     loaded = true,
@@ -274,8 +275,8 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
 
   private takeOrder(rows: TaskWithSection[]) {
     this.entries = byThread(rows);
-    const entries = [...this.entries.values()].sort(
-      (left, right) => taskCompletedMs(right.task) - taskCompletedMs(left.task),
+    const entries = [...this.entries.values()].sort((left, right) =>
+      finishingOrder(left.task, right.task),
     );
     const pinned = entries.filter((entry) => entry.pinned);
     this.pinnedAtOpen = new Set(pinned.map(({ task }) => taskThreadId(task)));
@@ -298,12 +299,29 @@ function byThread(rows: TaskWithSection[]) {
 }
 
 /**
- * When a Task last finished a turn.
+ * Tasks that have not finished a turn first, then the most recently finished.
  *
- * This is the one value the list is both ordered and labelled by, so the
- * column reads in order. A Task's recency is not it: a Claude session sets
- * its moved time to the moment it opens, so merely looking at a Task would
- * carry it to the top saying `now`.
+ * A Task on its first turn has no finish to be placed by. Placed by when it
+ * started, it would fall behind every Task that finishes while it works.
+ */
+function finishingOrder(left: ListedTask, right: ListedTask) {
+  const leftFinished = left.lastCompletedMs !== null;
+  const rightFinished = right.lastCompletedMs !== null;
+  if (leftFinished !== rightFinished) {
+    return leftFinished ? 1 : -1;
+  }
+  return taskCompletedMs(right) - taskCompletedMs(left);
+}
+
+/**
+ * When a Task last finished a turn, or when it last moved if it has not
+ * finished one.
+ *
+ * The list is ordered by this value within the finished and the unfinished
+ * Tasks, and a row with nothing else to report shows it, so the column reads
+ * in order within each. A finished Task is not placed by its recency: a
+ * Claude session sets its moved time to the moment it opens, so merely
+ * looking at a Task would carry it to the top saying `now`.
  */
 function taskCompletedMs(task: ListedTask) {
   const ms = Number(task.lastCompletedMs ?? task.recencyMs ?? task.updatedMs);
