@@ -940,12 +940,15 @@ test("rereads Compare when a ref moves and scrolls the exact visible Compare tre
   await expect.poll(() => diffScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
-  // An open file is reread with its comparison; the file's heading offers no
-  // Refresh of its own.
+  // Opening the file went through its route, which reread the comparison
+  // before drawing the diff, so the counts start here. An open file is reread
+  // with its comparison; the file's heading offers no Refresh of its own.
+  const refsRequests = counts.refs;
+  const compareRequests = counts.compare;
   const compareDiffRequests = counts.compareDiff;
   await emitRefsChanged(page, 3);
-  await expect.poll(() => counts.refs).toBe(3);
-  await expect.poll(() => counts.compare).toBe(3);
+  await expect.poll(() => counts.refs).toBe(refsRequests + 1);
+  await expect.poll(() => counts.compare).toBe(compareRequests + 1);
   await expect.poll(() => counts.compareDiff).toBe(compareDiffRequests + 1);
   await expect(
     page.locator("caffold-git-compare-page").getByRole("button", { name: /^Refresh/ }),
