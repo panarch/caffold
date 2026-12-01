@@ -64,7 +64,7 @@ test("composes active PR tree/viewer actions and Scroll leaves", () => {
     viewerTarget,
   ]);
   assert.equal(treeActionOptions.actions.disclosure, "disclosure.toggle");
-  assert.equal(viewerActionOptions.actions.refresh, "button.activate");
+  assert.equal(viewerActionOptions.actions.details, "navigation.file-details.open");
   assert.equal(viewerActionOptions.actions.link, "link.open");
   assert.equal(resizerOptions.actionId, "control.separator.focus");
   assert.deepEqual(

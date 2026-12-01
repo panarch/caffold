@@ -7,9 +7,97 @@
 
 .log-list-panel {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   height: 100%;
+}
+
+/* The heading reads as Compare's and a commit's list headings do: the
+   title over the branch, the counts at the end, then Fetch. The counts take
+   at most half, so a long relationship shortens before the branch does. */
+.log-list-panel > header {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%) auto;
+  gap: 0.5rem;
+  align-content: center;
+  align-items: center;
+  height: var(--review-header-height, 2.625rem);
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--review-pane-title-size, 0.82rem);
+  font-weight: 600;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-list-primary,
+.log-list-secondary {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.125rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.log-list-secondary {
+  justify-items: end;
+}
+
+.log-list-branch,
+.log-list-count,
+.log-list-relationship {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-list-branch {
+  grid-row: 2;
+  font-size: var(--interface-meta-font-size);
+}
+
+.log-list-count,
+.log-list-relationship {
+  font-size: 0.74rem;
+}
+
+/* The relationship keeps the second line even before the count is known. */
+.log-list-relationship {
+  grid-row: 2;
+}
+
+.log-fetch-button {
+  margin-inline: calc(0rem - var(--interface-compact-hit-outset));
+  color: var(--control-fg);
+}
+
+.log-fetch-button.is-error {
+  color: var(--warning);
+}
+
+.log-fetch-button:disabled {
+  opacity: 1;
+  cursor: wait;
+}
+
+.log-fetch-icon {
+  position: relative;
+  display: block;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
 }
 
 .log-list {

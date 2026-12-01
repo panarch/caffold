@@ -16,8 +16,6 @@ import {
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { pngBytes } from "../support/png-fixture.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
-import { expectDomainBackChrome } from "../support/domain-header.js";
-import { elementHandles } from "../support/element-handles.js";
 import {
   activeTaskProjection,
   activeWatchSubscriptionId,
@@ -530,7 +528,7 @@ test("opens and reloads a Section compare file relative to its repository", { ta
   }
 });
 
-test("shortens a long ref in the Compare header before the row leaves its line", { tag: "@phone" }, async ({ page }) => {
+test("names the Compare range in its file list's heading, shortening a long ref", { tag: ["@desktop", "@phone"] }, async ({ page }) => {
   await installTaskGitFixture(page);
   const longRef = "origin/release/2026-11-quarterly-maintenance-and-header-checks";
   await page.route(/\/api\/git\/refs(?:\?|$)/, (route) =>
@@ -553,24 +551,90 @@ test("shortens a long ref in the Compare header before the row leaves its line",
     `/tasks/${THREAD_ID}/git/compare?base=${encodeURIComponent(longRef)}&head=feature%2Freview`,
   );
 
-  const base = page.locator("caffold-task-git-layout").getByRole("combobox", { name: "Base ref" });
-  await expect(base).toHaveValue(longRef);
-  const row = await base.evaluate((select) => {
-    const style = getComputedStyle(select);
-    const box = select.getBoundingClientRect();
-    const refresh = select.getRootNode().querySelector(".git-review-refresh").getBoundingClientRect();
-    const context = document.createElement("canvas").getContext("2d");
-    context.font = style.font;
-    const content =
-      select.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+  const layout = page.locator("caffold-task-git-layout");
+  const tree = page.locator("caffold-git-compare-tree");
+  await expect(tree.getByRole("combobox", { name: "Base ref" })).toHaveValue(longRef);
+  await expect(tree.getByRole("combobox", { name: "Head ref" })).toHaveValue("feature/review");
+  await expect(layout.locator(".task-git-surface > header")).toHaveCount(0);
+  await expect(tree.locator("h2")).toHaveText("Compare");
+  await expect(tree.locator(".compare-base-ref")).toHaveText(longRef);
+  await expect(tree.locator(".compare-head-ref")).toHaveText("feature/review");
+  // The long base shortens and the short head stays whole, both on the
+  // line under the title, before the counts; the two lines keep clear of the
+  // heading's edges, which stand only a touch target apart on a phone.
+  const heading = await tree.locator(".compare-tree-panel > header").evaluate((header) => {
+    const box = (selector) => header.querySelector(selector).getBoundingClientRect();
+    const base = header.querySelector(".compare-base-label");
+    const head = header.querySelector(".compare-head-label");
+    const bounds = header.getBoundingClientRect();
+    const inner = bounds.bottom - Number.parseFloat(getComputedStyle(header).borderBottomWidth);
     return {
-      shortened: content < context.measureText(select.selectedOptions[0].text).width,
-      ellipsis: style.textOverflow,
-      refreshInside: refresh.right <= window.innerWidth,
-      sameRow: Math.abs(refresh.top + refresh.height / 2 - (box.top + box.height / 2)) <= 1,
+      clearOfEdges: box("h2").top - bounds.top >= 2.5 && inner - box(".compare-base-label").bottom >= 2.5,
+      baseShortened: base.scrollWidth > base.clientWidth,
+      ellipsis: getComputedStyle(base).textOverflow,
+      headWhole: head.scrollWidth <= head.clientWidth,
+      oneLine: Math.abs(box(".compare-base").top - box(".compare-head").top) <= 1,
+      belowTitle: box(".compare-base").top >= box("h2").bottom - 1,
+      beforeCounts: box(".compare-head").right <= box(".compare-tree-secondary").left + 1,
+      clippedVertically: base.scrollHeight > base.clientHeight + 1,
+      overflows: header.scrollWidth > header.clientWidth,
     };
   });
-  expect(row).toEqual({ shortened: true, ellipsis: "ellipsis", refreshInside: true, sameRow: true });
+  expect(heading).toEqual({
+    clearOfEdges: true,
+    baseShortened: true,
+    ellipsis: "ellipsis",
+    headWhole: true,
+    oneLine: true,
+    belowTitle: true,
+    beforeCounts: true,
+    clippedVertically: false,
+    overflows: false,
+  });
+});
+
+test("stands Compare's, a commit's, and Log's list headings as tall as the file's heading", { tag: "@all-viewports" }, async ({
+  page,
+}) => {
+  await installTaskGitFixture(page);
+  const height = (locator) =>
+    locator.evaluate((element) => Math.round(element.getBoundingClientRect().height));
+  const fileHeading = (owner) =>
+    page.locator(`${owner} caffold-review-file-viewer:not([hidden]) .viewer-panel > header`);
+  const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
+
+  await page.goto(compare);
+  const compareHeading = page.locator("caffold-git-compare-tree .compare-tree-panel > header");
+  await expect(compareHeading).toBeVisible();
+  const listHeight = await height(compareHeading);
+
+  await page.goto(`${compare}&file=example.rs`);
+  await expect(page.locator("caffold-git-compare-page caffold-diff-viewer")).toContainText("new compare");
+  expect(await height(fileHeading("caffold-git-compare-page"))).toBe(listHeight);
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
+  const commitHeading = page.locator("caffold-commit-changes-tree .commit-tree-panel > header");
+  await expect(commitHeading.locator(".commit-tree-summary")).toHaveText(
+    `${COMMIT.shortSha} ${COMMIT.subject}`,
+  );
+  expect(await height(commitHeading)).toBe(listHeight);
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
+  await expect(page.locator("caffold-git-log-commit-page caffold-diff-viewer")).toContainText("new commit");
+  expect(await height(fileHeading("caffold-git-log-commit-page"))).toBe(listHeight);
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log`);
+  const logHeading = page.locator("caffold-git-log-list-page .log-list-panel > header");
+  await expect(logHeading.locator(".log-list-count")).toHaveText("1 commit");
+  expect(await height(logHeading)).toBe(listHeight);
+
+  // Integrated Review's Branch list heads its files the same way.
+  await page.getByRole("button", { name: "Branch", exact: true }).click();
+  const branchHeading = page.locator(
+    "caffold-task-review caffold-git-compare-tree .compare-tree-panel > header",
+  );
+  await expect(branchHeading.locator(".compare-base-ref")).toHaveText("origin/main");
+  expect(await height(branchHeading)).toBe(listHeight);
 });
 
 test("hands Compare ref and separator Hints to their native controls", { tag: "@all-viewports" }, async ({
@@ -581,10 +645,11 @@ test("hands Compare ref and separator Hints to their native controls", { tag: "@
     `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`,
   );
 
-  const gitLayout = page.locator("caffold-task-git-layout");
   const comparePage = page.locator("caffold-git-compare-page");
-  const base = gitLayout.getByRole("combobox", { name: "Base ref" });
-  const head = gitLayout.getByRole("combobox", { name: "Head ref" });
+  const tree = comparePage.locator("caffold-git-compare-tree");
+  const primary = tree.locator(".compare-tree-primary");
+  const base = tree.getByRole("combobox", { name: "Base ref" });
+  const head = tree.getByRole("combobox", { name: "Head ref" });
   const separator = comparePage.getByRole("separator", {
     name: "Resize review side panel",
   });
@@ -592,44 +657,53 @@ test("hands Compare ref and separator Hints to their native controls", { tag: "@
   await expect(head).toHaveValue("feature/review");
   await page.mouse.move(0, 0);
   await base.evaluate((element) => element.blur());
-  const resting = await focusLook(base);
-  // Base and Head read as their refs in full, without a box, on the row of
-  // the refresh button, with a press area of the compact control height.
-  const look = await base.evaluate((select) => {
-    const style = getComputedStyle(select);
-    const box = select.getBoundingClientRect();
-    const label = select.parentElement.querySelector('[slot="label"]');
-    const refresh = select.getRootNode().querySelector(".git-review-refresh").getBoundingClientRect();
-    const context = document.createElement("canvas").getContext("2d");
-    context.font = style.font;
-    const content =
-      select.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+  const resting = await focusLook(primary, ".compare-base-ref");
+  // Base and Head read as their refs in full, without a box, under the
+  // title; each one's transparent select covers its column of the heading,
+  // the title included, at least a compact touch target tall.
+  const look = await primary.evaluate((element) => {
+    const box = (selector) => element.querySelector(selector).getBoundingClientRect();
+    const covers = (select, face) =>
+      select.top <= box("h2").top + 1 &&
+      select.bottom >= face.bottom - 1 &&
+      select.left <= face.left + 1 &&
+      select.right >= face.right - 1;
+    const baseSelect = box("[data-compare-base-ref]");
+    const headSelect = box("[data-compare-head-ref]");
+    const baseLabel = element.querySelector(".compare-base-label");
+    const headLabel = element.querySelector(".compare-head-label");
     return {
-      text: select.parentElement.hasAttribute("text"),
-      border: style.borderTopWidth,
-      background: style.backgroundColor,
-      fullValue: content >= context.measureText(select.selectedOptions[0].text).width - 0.5,
-      labelMuted: getComputedStyle(label).color !== style.color,
-      sameRow: Math.abs(refresh.top + refresh.height / 2 - (box.top + box.height / 2)) <= 1,
-      pressHeight: Math.round(box.height),
+      opacity: getComputedStyle(element.querySelector("[data-compare-base-ref]")).opacity,
+      border: getComputedStyle(element.querySelector(".compare-base")).borderTopWidth,
+      fullValues:
+        baseLabel.scrollWidth <= baseLabel.clientWidth &&
+        headLabel.scrollWidth <= headLabel.clientWidth,
+      separatorBetween:
+        box(".compare-base").right <= box(".compare-ref-separator").left + 1 &&
+        box(".compare-ref-separator").right <= box(".compare-head").left + 1,
+      baseCovered: covers(baseSelect, box(".compare-base")),
+      headCovered: covers(headSelect, box(".compare-head")),
+      apart: baseSelect.right <= headSelect.left + 1,
+      pressHeight: Math.round(baseSelect.height),
     };
   });
   expect(look).toEqual({
-    text: true,
+    opacity: "0",
     border: "0px",
-    background: "rgba(0, 0, 0, 0)",
-    fullValue: true,
-    labelMuted: true,
-    sameRow: true,
+    fullValues: true,
+    separatorBetween: true,
+    baseCovered: true,
+    headCovered: true,
+    apart: true,
     pressHeight: testInfo.project.name === "desktop" ? 30 : 40,
   });
   await base.hover();
-  const hovered = await focusLook(base);
+  const hovered = await focusLook(primary, ".compare-base-ref");
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift");
   await base.evaluate((element) => element.focus());
   expect(await base.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
-  const focused = await focusLook(base);
+  const focused = await focusLook(primary, ".compare-base-ref");
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
 
@@ -731,7 +805,7 @@ test("clamps the Compare tree when the window narrows so the viewer keeps its mi
   expect(Math.round(split.viewerWidth)).toBeGreaterThanOrEqual(320);
 });
 
-test("refreshes Git and scrolls the exact visible Compare tree and diff from the root", { tag: "@all-viewports" }, async ({
+test("rereads Compare when a ref moves and scrolls the exact visible Compare tree and diff from the root", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
   const viewport = page.viewportSize();
@@ -755,7 +829,7 @@ test("refreshes Git and scrolls the exact visible Compare tree and diff from the
   await expect.poll(() => treeScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
-  await activateActionHint(page, /Refresh compare$/);
+  await emitRefsChanged(page, 2);
   await expect.poll(() => counts.refs).toBe(2);
   await expect.poll(() => counts.compare).toBe(2);
 
@@ -784,15 +858,16 @@ test("refreshes Git and scrolls the exact visible Compare tree and diff from the
   await expect.poll(() => diffScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
-  if (testInfo.project.name === "phone") {
-    const refsBeforeFileRefresh = counts.refs;
-    const compareBeforeFileRefresh = counts.compare;
-    const compareDiffRequests = counts.compareDiff;
-    await activateActionHint(page, /Refresh file$/);
-    await expect.poll(() => counts.refs).toBe(refsBeforeFileRefresh + 1);
-    await expect.poll(() => counts.compare).toBe(compareBeforeFileRefresh + 1);
-    await expect.poll(() => counts.compareDiff).toBe(compareDiffRequests + 1);
-  }
+  // An open file is reread with its comparison; the file's heading offers no
+  // Refresh of its own.
+  const compareDiffRequests = counts.compareDiff;
+  await emitRefsChanged(page, 3);
+  await expect.poll(() => counts.refs).toBe(3);
+  await expect.poll(() => counts.compare).toBe(3);
+  await expect.poll(() => counts.compareDiff).toBe(compareDiffRequests + 1);
+  await expect(
+    page.locator("caffold-git-compare-page").getByRole("button", { name: /^Refresh/ }),
+  ).toHaveCount(0);
 
   await workspace.focus();
   await page.keyboard.press("s");
@@ -1086,108 +1161,7 @@ test("reloads Task-scoped Compare and releases its refs watch while inactive", {
   const layout = page.locator("caffold-task-git-layout");
   await expect(layout).toBeVisible();
   await expect(page.locator("caffold-git-compare-page")).toContainText("example.rs");
-  const compareHeaderGeometry = await layout
-    .locator(":scope > .task-git-surface > .task-domain-header")
-    .evaluate((header, [taskHeader, taskTitle]) => {
-      const title = header.querySelector(".task-domain-title").getBoundingClientRect();
-      const titleStyle = getComputedStyle(
-        header.querySelector(".task-domain-title"),
-      );
-      const controls = header
-        .querySelector("caffold-git-review-controls")
-        .getBoundingClientRect();
-      const bounds = header.getBoundingClientRect();
-      const headerStyle = getComputedStyle(header);
-      const paddingLeft = Number.parseFloat(headerStyle.paddingLeft);
-      const paddingRight = Number.parseFloat(headerStyle.paddingRight);
-      const taskHeaderStyle = getComputedStyle(taskHeader);
-      const domainTitleStyle = getComputedStyle(
-        header.querySelector(".task-domain-title h2"),
-      );
-      const taskTitleStyle = getComputedStyle(taskTitle);
-      const visibleControlRects = [
-        ...header.querySelector("caffold-git-review-controls").shadowRoot.querySelectorAll(
-          ".review-compare-ref-controls label, .review-compare-ref-controls select, .review-compare-ref-separator, .git-review-refresh",
-        ),
-      ]
-        .filter((element) => {
-          const style = getComputedStyle(element);
-          const rect = element.getBoundingClientRect();
-          return style.display !== "none" && rect.width > 0 && rect.height > 0;
-        })
-        .map((element) => element.getBoundingClientRect())
-        .sort((left, right) => left.left - right.left);
-      return {
-        height: bounds.height,
-        minimumHeight: Number.parseFloat(headerStyle.minHeight),
-        overflow: header.scrollWidth > header.clientWidth,
-        paddingMatchesTask:
-          Math.abs(paddingRight - Number.parseFloat(taskHeaderStyle.paddingRight)) <= 1,
-        // Back, or the controls without it, and the last control's drawn
-        // square stand equally far from the header's edges.
-        symmetricEdges: (() => {
-          const drawn = (element) => {
-            const rect = element.getBoundingClientRect();
-            const before = getComputedStyle(element, "::before");
-            const inset =
-              before.content !== "none" && before.position === "absolute"
-                ? Number.parseFloat(before.left)
-                : 0;
-            return { left: rect.left + inset, right: rect.right - inset };
-          };
-          const back = header.querySelector(".task-domain-back");
-          const lead = back.checkVisibility()
-            ? drawn(back).left
-            : window.innerWidth <= 520
-              ? controls.left
-              : title.left;
-          const refresh = header
-            .querySelector("caffold-git-review-controls")
-            .shadowRoot.querySelector(".git-review-refresh");
-          return (
-            Math.abs(lead - bounds.left - (bounds.right - drawn(refresh).right)) <=
-            0.1
-          );
-        })(),
-        titleSizeMatchesTask:
-          Math.abs(
-            Number.parseFloat(domainTitleStyle.fontSize) -
-              Number.parseFloat(taskTitleStyle.fontSize),
-          ) <= 0.1,
-        responsiveTitle:
-          window.innerWidth > 520 ||
-          (titleStyle.position === "absolute" && titleStyle.overflow === "hidden"),
-        titleBeforeControls:
-          window.innerWidth <= 520 || title.right <= controls.left + 1,
-        visibleControlsDoNotOverlap: visibleControlRects.every(
-          (rect, index) =>
-            index === 0 || visibleControlRects[index - 1].right <= rect.left + 1,
-        ),
-        controlsWithinHeader:
-          controls.left >= bounds.left + paddingLeft - 1 &&
-          controls.right <= bounds.right - paddingRight + 1,
-        controlsAtTrailingEdge:
-          Math.abs(bounds.right - paddingRight - controls.right) <= 1,
-      };
-    }, await elementHandles(page.locator("caffold-detail-layout"), [
-      ".detail-layout-summary",
-      ".task-detail-heading > h2",
-    ]));
-  expect(compareHeaderGeometry.height).toBeCloseTo(
-    compareHeaderGeometry.minimumHeight,
-    0,
-  );
-  expect(compareHeaderGeometry).toMatchObject({
-    overflow: false,
-    paddingMatchesTask: true,
-    symmetricEdges: true,
-    titleSizeMatchesTask: true,
-    responsiveTitle: true,
-    titleBeforeControls: true,
-    visibleControlsDoNotOverlap: true,
-    controlsWithinHeader: true,
-    controlsAtTrailingEdge: true,
-  });
+  await expect(layout.locator(".task-git-surface > header")).toHaveCount(0);
   await expect.poll(() => counts.compare).toBe(1);
   await expect.poll(() => counts.refs).toBe(1);
   await emitGitTaskEvent(page, 2);
@@ -1268,11 +1242,9 @@ test("reloads Section-scoped Log from the Section repository context", { tag: "@
   ).toBe(ROOT_PATH);
   expect(counts.fetch).toBe(0);
   await layout.getByRole("button", { name: "Fetch remote default branch" }).click();
-  await expect(layout.locator(".task-domain-count")).toHaveText("1 commit");
-  await expect(layout.locator(".task-domain-primary-meta")).toHaveText(
-    "feature/review",
-  );
-  await expect(layout.locator(".task-domain-secondary-meta")).toHaveText(
+  await expect(layout.locator(".log-list-count")).toHaveText("1 commit");
+  await expect(layout.locator(".log-list-branch")).toHaveText("feature/review");
+  await expect(layout.locator(".log-list-relationship")).toHaveText(
     "3 ahead, 2 behind main",
   );
   expect(counts.fetch).toBe(1);
@@ -1432,7 +1404,7 @@ test("folds the Commit tree when the shade or the open file is selected", { tag:
   await expect(commitStrip).toBeFocused();
 });
 
-test("ends a compared file and a commit's file with the files around them", { tag: "@server-steady" }, async ({
+test("ends a compared file and a commit's file with the files around them", { tag: "@server-changes" }, async ({
   page,
 }) => {
   const counts = await installTaskGitFixture(page, [taskRecord()]);
@@ -1470,7 +1442,7 @@ test("ends a compared file and a commit's file with the files around them", { ta
     status: "A",
   });
   const compareRequests = counts.compare;
-  await activateActionHint(page, /Refresh compare$/);
+  await emitRefsChanged(page, 2);
   await expect.poll(() => counts.compare).toBe(compareRequests + 1);
   await expect(next).toContainText("extra.rs");
 
@@ -1506,6 +1478,8 @@ test("shows the Compare tree and file in turn only up to 560px", { tag: "@deskto
   await expect(compareTree).toBeHidden();
   await expect(viewer).toBeVisible();
   await expect(back).toBeVisible();
+  // Back from the file points back, as Integrated Review's does.
+  await expect(back).toHaveAttribute("data-close-mode", "back");
   await back.click();
   await expect(compareTree).toBeVisible();
   await expect(viewer).toBeHidden();
@@ -1574,17 +1548,18 @@ test("collapses the Compare and Commit trees from the corner toggle, each rememb
   expect(await stored("git-log-commit")).toBe("true");
 });
 
-test("refreshing an open commit file rereads the same commit and diff", { tag: "@phone" }, async ({ page }) => {
+test("rereads an open commit file at the same commit when a ref moves", { tag: "@server-changes" }, async ({ page }) => {
   const counts = await installTaskGitFixture(page);
   const url = `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`;
   await page.goto(url);
   const commit = page.locator("caffold-git-log-commit-page");
   await expect(commit.locator("caffold-diff-viewer")).toContainText("new commit");
+  await expect(commit.getByRole("button", { name: /^Refresh/ })).toHaveCount(0);
   const previousReads = counts.commit;
 
-  const refreshedDiff = page.waitForResponse("**/api/git/commit-diff?*");
-  await commit.getByRole("button", { name: "Refresh file" }).click();
-  const response = await refreshedDiff;
+  const rereadDiff = page.waitForResponse("**/api/git/commit-diff?*");
+  await emitRefsChanged(page, 2);
+  const response = await rereadDiff;
 
   expect(new URL(response.url()).searchParams.get("sha")).toBe(COMMIT.sha);
   expect(counts.commit).toBe(previousReads + 1);
@@ -1619,62 +1594,45 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log`);
   await page.reload();
   const logPage = page.locator("caffold-git-log-list-page");
-  const logHeader = page.locator(
-    "caffold-task-git-layout > .task-git-surface > .task-domain-header",
-  );
+  const logHeader = logPage.locator(".log-list-panel > header");
   await expect(logPage).toContainText(COMMIT.subject);
-  await expect(logPage.locator(".log-list-panel > header")).toHaveCount(0);
+  await expect(page.locator("caffold-task-git-layout .task-git-surface > header")).toHaveCount(0);
   await expect(logHeader.locator("h2")).toHaveText("Log");
-  const logCount = logHeader.locator(".task-domain-count");
-  const logBranch = logHeader.locator(".task-domain-primary-meta");
-  const logRelationship = logHeader.locator(".task-domain-secondary-meta");
+  const logCount = logHeader.locator(".log-list-count");
+  const logBranch = logHeader.locator(".log-list-branch");
+  const logRelationship = logHeader.locator(".log-list-relationship");
   await expect(logCount).toHaveText("2 commits");
   await expect(logBranch).toHaveText("feature/review");
   await expect(logBranch).toHaveAttribute("title", "feature/review");
   await expect(logRelationship).toBeHidden();
   await expect(
     logHeader.getByRole("button", { name: "Fetch remote default branch" }),
-  ).toHaveClass(/git-review-refresh/);
+  ).toHaveClass(/log-fetch-button/);
+  // The title over the branch, the count at the end of the title's line, and
+  // Fetch's drawn square at the heading's end, as Compare's heading stands.
   const logHeaderGeometry = await logHeader.evaluate((header) => {
-    const titleRow = header.querySelector(".task-domain-title-row");
-    const metaRow = header.querySelector(".task-domain-meta-row");
-    const count = header.querySelector(".task-domain-count");
-    const branch = header.querySelector(".task-domain-primary-meta");
-    const titleRowBounds = titleRow.getBoundingClientRect();
-    const metaRowBounds = metaRow.getBoundingClientRect();
-    const countBounds = count.getBoundingClientRect();
-    const branchBounds = branch.getBoundingClientRect();
-    const refreshBounds = header
-      .querySelector("caffold-git-review-controls")
-      .shadowRoot.querySelector(".git-review-refresh")
-      .getBoundingClientRect();
+    const box = (selector) => header.querySelector(selector).getBoundingClientRect();
+    const fetch = header.querySelector(".log-fetch-button");
+    const fetchBox = fetch.getBoundingClientRect();
+    const drawnRight = fetchBox.right - Number.parseFloat(getComputedStyle(fetch, "::before").right);
     const bounds = header.getBoundingClientRect();
     const paddingRight = Number.parseFloat(getComputedStyle(header).paddingRight);
     return {
-      height: bounds.height,
-      minimumHeight: Number.parseFloat(getComputedStyle(header).minHeight),
-      branchClipped: branch.scrollWidth > branch.clientWidth,
-      rowsSeparated: metaRowBounds.top >= titleRowBounds.bottom - 1,
-      countOnTitleRow:
-        countBounds.top >= titleRowBounds.top - 1 &&
-        countBounds.bottom <= titleRowBounds.bottom + 1,
-      branchOnMetaRow:
-        branchBounds.top >= metaRowBounds.top - 1 &&
-        branchBounds.bottom <= metaRowBounds.bottom + 1,
-      refreshAfterTitle: refreshBounds.left >= titleRowBounds.right,
-      refreshAtTrailingEdge:
-        Math.abs(bounds.right - paddingRight - refreshBounds.right) <= 1,
+      branchClipped: header.querySelector(".log-list-branch").scrollWidth >
+        header.querySelector(".log-list-branch").clientWidth,
+      branchBelowTitle: box(".log-list-branch").top >= box("h2").bottom - 1,
+      countBesideTitle: Math.abs(box(".log-list-count").top - box("h2").top) <= 2,
+      fetchAfterCount: fetchBox.left >= box(".log-list-count").right,
+      fetchAtTrailingEdge: Math.abs(bounds.right - paddingRight - drawnRight) <= 1,
       noHorizontalOverflow: header.scrollWidth <= header.clientWidth,
     };
   });
-  expect(logHeaderGeometry.height).toBeCloseTo(logHeaderGeometry.minimumHeight, 0);
-  expect(logHeaderGeometry).toMatchObject({
+  expect(logHeaderGeometry).toEqual({
     branchClipped: false,
-    rowsSeparated: true,
-    countOnTitleRow: true,
-    branchOnMetaRow: true,
-    refreshAfterTitle: true,
-    refreshAtTrailingEdge: true,
+    branchBelowTitle: true,
+    countBesideTitle: true,
+    fetchAfterCount: true,
+    fetchAtTrailingEdge: true,
     noHorizontalOverflow: true,
   });
   await activateActionHint(page, /Older page$/);
@@ -1690,10 +1648,17 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   );
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
   await page.reload();
-  await expect(page.locator("caffold-task-git-layout .task-domain-title h2")).toHaveText(
-    "Commit",
+  const commitHeader = page.locator("caffold-commit-changes-tree .commit-tree-panel > header");
+  await expect(commitHeader.locator("h2")).toHaveText("Commit");
+  await expect(commitHeader.locator(".commit-tree-summary")).toHaveText(
+    `${COMMIT.shortSha} ${COMMIT.subject}`,
   );
-  await expectDomainBackChrome(logHeader, "Back to log");
+  await expect(
+    page.locator("caffold-task-git-layout").getByRole("heading", { name: "Commit", exact: true }),
+  ).toHaveCount(1);
+  const backToLog = commitHeader.getByRole("button", { name: "Back to log" });
+  await expect(backToLog).toBeVisible();
+  await expect(backToLog.locator(".commit-tree-back-icon")).toBeVisible();
   const commitFile = page.getByRole("button", {
     name: "Show commit diff for example.rs",
   });
@@ -1730,6 +1695,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
 
   const fileBack = page.getByRole("button", { name: "Back to commit" });
   if (await fileBack.isVisible()) {
+    await expect(fileBack).toHaveAttribute("data-close-mode", "back");
     await activateActionHint(page, /Back to commit$/);
   } else {
     await page.goBack();
@@ -1752,11 +1718,9 @@ test("keeps long Log metadata inside the two-row header", { tag: "@all-viewports
   counts.fetchBranch = longRemoteBranch;
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
 
-  const header = page.locator(
-    "caffold-task-git-layout > .task-git-surface > .task-domain-header",
-  );
-  const branch = header.locator(".task-domain-primary-meta");
-  const relationship = header.locator(".task-domain-secondary-meta");
+  const header = page.locator("caffold-git-log-list-page .log-list-panel > header");
+  const branch = header.locator(".log-list-branch");
+  const relationship = header.locator(".log-list-relationship");
   await expect(branch).toHaveText(longBranch);
   await expect(branch).toHaveAttribute("title", longBranch);
   await header.getByRole("button", { name: "Fetch remote default branch" }).click();
@@ -1764,27 +1728,35 @@ test("keeps long Log metadata inside the two-row header", { tag: "@all-viewports
     `3 ahead, 2 behind ${longRemoteBranch}`,
   );
 
+  // Both shorten on the line under the title and count, and neither takes
+  // the other's half.
   const geometry = await header.evaluate((element) => {
-    const title = element.querySelector(".task-domain-title").getBoundingClientRect();
-    const titleRow = element.querySelector(".task-domain-title-row").getBoundingClientRect();
-    const metaRow = element.querySelector(".task-domain-meta-row").getBoundingClientRect();
-    const branch = element.querySelector(".task-domain-primary-meta").getBoundingClientRect();
-    const relationship = element
-      .querySelector(".task-domain-secondary-meta")
-      .getBoundingClientRect();
+    const box = (selector) => element.querySelector(selector).getBoundingClientRect();
+    const shortened = (selector) => {
+      const text = element.querySelector(selector);
+      return text.scrollWidth > text.clientWidth;
+    };
+    const bounds = element.getBoundingClientRect();
     return {
       noHorizontalOverflow: element.scrollWidth <= element.clientWidth,
-      rowsSeparated: metaRow.top >= titleRow.bottom - 1,
+      rowsSeparated:
+        box(".log-list-branch").top >= box("h2").bottom - 1 &&
+        box(".log-list-relationship").top >= box(".log-list-count").bottom - 1,
       metadataWithinHeader:
-        branch.left >= title.left &&
-        relationship.right <= title.right &&
-        branch.right <= relationship.left + 1,
+        box(".log-list-branch").right <= box(".log-list-relationship").left + 1 &&
+        box(".log-list-relationship").right <= box(".log-fetch-button").left + 1,
+      branchShortened: shortened(".log-list-branch"),
+      relationshipShortened: shortened(".log-list-relationship"),
+      branchKeepsHalf: box(".log-list-branch").width >= bounds.width / 3,
     };
   });
   expect(geometry).toEqual({
     noHorizontalOverflow: true,
     rowsSeparated: true,
     metadataWithinHeader: true,
+    branchShortened: true,
+    relationshipShortened: true,
+    branchKeepsHalf: true,
   });
 });
 
@@ -1795,10 +1767,10 @@ test("fetches remote Log status only on explicit request and retains settled sta
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
 
   const layout = page.locator("caffold-task-git-layout");
-  const count = layout.locator(".task-domain-count");
-  const branch = layout.locator(".task-domain-primary-meta");
-  const relationship = layout.locator(".task-domain-secondary-meta");
-  const fetch = layout.locator(".git-review-refresh");
+  const count = layout.locator(".log-list-count");
+  const branch = layout.locator(".log-list-branch");
+  const relationship = layout.locator(".log-list-relationship");
+  const fetch = layout.locator(".log-fetch-button");
   await expect(count).toHaveText("1 commit");
   await expect(branch).toHaveText("feature/review");
   await expect(relationship).toBeHidden();
@@ -1834,8 +1806,8 @@ test("keeps an in-flight Fetch isolated across Git route re-entry", { tag: "@all
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
 
   const layout = page.locator("caffold-task-git-layout");
-  const fetch = layout.locator(".git-review-refresh");
-  const relationship = layout.locator(".task-domain-secondary-meta");
+  const fetch = layout.locator(".log-fetch-button");
+  const relationship = layout.locator(".log-list-relationship");
   await fetch.click();
   await expect(relationship).toHaveText("3 ahead, 2 behind main");
 
@@ -1843,12 +1815,7 @@ test("keeps an in-flight Fetch isolated across Git route re-entry", { tag: "@all
   counts.fetchWait = new Promise((resolve) => {
     releaseFetch = resolve;
   });
-  await layout.evaluate((element) => {
-    window.__gitFetchSettlementComplete = false;
-    void element.fetchRemote().finally(() => {
-      window.__gitFetchSettlementComplete = true;
-    });
-  });
+  await layout.getByRole("button", { name: "Fetch origin/main again" }).click();
   await expect(
     layout.getByRole("button", { name: "Fetching remote default branch" }),
   ).toBeDisabled();
@@ -1859,10 +1826,10 @@ test("keeps an in-flight Fetch isolated across Git route re-entry", { tag: "@all
       ).length
     )
   ).toBe(1);
-  await expect(fetch).toHaveClass(/is-refreshing/);
-  const refreshIcon = fetch.locator(".git-review-refresh-icon");
-  await expect(refreshIcon).toBeVisible();
-  const animation = await refreshIcon.evaluate(async (icon) => {
+  await expect(fetch).toHaveClass(/is-fetching/);
+  const fetchIcon = fetch.locator(".log-fetch-icon");
+  await expect(fetchIcon).toBeVisible();
+  const animation = await fetchIcon.evaluate(async (icon) => {
     const style = getComputedStyle(icon);
     const animationName = style.animationName;
     const before = style.transform;
@@ -1878,9 +1845,6 @@ test("keeps an in-flight Fetch isolated across Git route re-entry", { tag: "@all
   await expect(relationship).toHaveText("3 ahead, 2 behind main");
   releaseFetch();
   await expect.poll(() => counts.fetchCompleted).toBe(2);
-  await expect.poll(() =>
-    page.evaluate(() => window.__gitFetchSettlementComplete)
-  ).toBe(true);
   await expect.poll(() =>
     page.evaluate(() =>
       window.__taskGitWatchSources.filter(
@@ -1899,14 +1863,14 @@ test("clears fetched relationship when the local branch changes", { tag: "@serve
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
 
   const layout = page.locator("caffold-task-git-layout");
-  const fetch = layout.locator(".git-review-refresh");
-  const branch = layout.locator(".task-domain-primary-meta");
-  const relationship = layout.locator(".task-domain-secondary-meta");
+  const fetch = layout.locator(".log-fetch-button");
+  const branch = layout.locator(".log-list-branch");
+  const relationship = layout.locator(".log-list-relationship");
   await fetch.click();
   await expect(relationship).toHaveText("3 ahead, 2 behind main");
 
   counts.repository.branch = "feature/next";
-  await layout.evaluate((element) => element.logLayout.refresh());
+  await emitRefsChanged(page, 2);
   await expect(branch).toHaveText("feature/next");
   await expect(relationship).toBeHidden();
   await expect(fetch).toHaveAccessibleName("Fetch remote default branch");
@@ -1930,7 +1894,7 @@ test("connects the Fetch control to the actual backend Git boundary", { tag: "@a
 
     const layout = page.locator("caffold-task-git-layout");
     await layout.getByRole("button", { name: "Fetch remote default branch" }).click();
-    await expect(layout.locator(".task-domain-secondary-meta")).toHaveText(
+    await expect(layout.locator(".log-list-relationship")).toHaveText(
       "1 ahead, 1 behind main",
     );
     await expect(
@@ -2052,8 +2016,8 @@ test("exposes every Git fetch failure through the native Fetch tooltip", { tag: 
   await page.goto(`/tasks/${THREAD_ID}/git/log`);
 
   const layout = page.locator("caffold-task-git-layout");
-  const fetch = layout.locator(".git-review-refresh");
-  const relationship = layout.locator(".task-domain-secondary-meta");
+  const fetch = layout.locator(".log-fetch-button");
+  const relationship = layout.locator(".log-list-relationship");
   for (const failure of FETCH_FAILURES) {
     counts.fetchError = failure;
     await fetch.click();
@@ -2135,6 +2099,25 @@ function singleCommitLog(rootPath, subject) {
     hasPrevious: false,
     hasNext: false,
   };
+}
+
+// Git rereads the open mode when a ref moves, which its refs watch reports.
+async function emitRefsChanged(page, revision) {
+  await page.evaluate(({ key, revision }) => {
+    const source = window[key].find(
+      (candidate) => candidate.channel === "watch" && candidate.readyState !== 2,
+    );
+    if (!source) {
+      throw new Error("Missing the Git refs watch");
+    }
+    source.emit("change", {
+      revision,
+      paths: [],
+      gitStatusChanged: false,
+      gitRefsChanged: true,
+      overflow: false,
+    });
+  }, { key: GIT_WATCH_REGISTRY_KEY, revision });
 }
 
 async function emitGitTaskEvent(page, revision) {

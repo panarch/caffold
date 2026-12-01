@@ -679,8 +679,14 @@ Git is non-authoring. Log exposes an explicit Fetch action that updates the
 selected repository's remote-tracking default branch and reports its
 relationship to the current checkout; it never fetches automatically. Git does
 not expose stage, commit, checkout, reset, merge, rebase, stash, or publication
-controls. Its active repository watch reacts to ref-derived invalidation only;
-it does not own Working Tree status or the Integrated Review selected path.
+controls. Its active repository watch reacts to ref-derived invalidation only,
+rereading Compare or Log whenever a ref moves, so neither offers a Refresh; it
+does not own Working Tree status or the Integrated Review selected path.
+
+Compare's and a commit's file lists head themselves as Integrated Review's do:
+Compare's names the range as its Base and Head refs, each chosen where it
+reads, and a commit's carries Back to log beside the commit's hash and
+subject.
 
 ### GitHub
 
