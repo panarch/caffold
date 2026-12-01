@@ -1774,6 +1774,8 @@ only once the card shows, so Task Detail places the conversation in a laid-out
 scrollport. WebKit drops the position of a scrollport that was hidden and
 reports the drop as a scroll when it shows again; told before the card showed,
 the conversation would keep that drop as the reader's place and open at its top.
+When returning to the full Conversation screen, the card applies its docked
+layout before Task Detail measures the reading position.
 Detail's snapshot folds it when the screen no longer shows a file or the subject
 changes, and Detail folds a phone's sheet when the route moves under it, as a
 file link in the conversation does. Between screens and files that show one, the

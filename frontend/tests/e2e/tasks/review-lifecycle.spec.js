@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { copyFile, rm } from "node:fs/promises";
+import { repositoryPath } from "../../repository-paths.mjs";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
@@ -72,6 +74,41 @@ test("preserves conversation and thread-local Review state while lifecycles deac
 
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await expect(review).toHaveAttribute("data-persist-probe", "kept");
+});
+
+test("returns from a linked PNG to the same passage in the conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const name = `conversation-return-${testInfo.project.name}.png`;
+  const path = repositoryPath("frontend/tests/e2e/fixtures/home/src", name);
+  await copyFile(repositoryPath("frontend/assets/icons/favicon-32.png"), path);
+  try {
+    await installTaskReviewFixture(page);
+    const paragraphs = "A paragraph of the completed answer.\n\n".repeat(40);
+    const task = await installTaskLoopFixture(page, {
+      completedAssistantResponse: `${paragraphs}[View drawing](${name})\n\n${paragraphs}`,
+      fileLinks: [{
+        eventId: "item-10", linkId: 0, status: "resolved",
+        target: name, path: `src/${name}`, taskRelativePath: name,
+      }],
+    });
+    await task.seedCompletedTask();
+    await page.goto(`/tasks/${task.threadId}`);
+    const link = page.getByRole("link", { name: "View drawing" });
+    await link.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const scroller = page.locator(".task-conversation-scroll");
+    expect(await scrollTop(scroller)).toBeGreaterThan(100);
+    const offset = () => link.evaluate((element) => element.getBoundingClientRect().top);
+    const before = await offset();
+
+    await link.click();
+    const image = page.locator("caffold-review-file-viewer img.image-preview");
+    await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBe(32);
+    await page.goBack();
+    await expect(page).toHaveURL(`/tasks/${task.threadId}`);
+    await expect(link).toBeInViewport();
+    await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThanOrEqual(2);
+  } finally {
+    await rm(path, { force: true });
+  }
 });
 
 test("restores separate file selections for a Task and Section with the same ID and directory", { tag: "@server-steady" }, async ({ page }) => {
