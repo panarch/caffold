@@ -36,7 +36,11 @@ use the available detail width. Foldable and phone layouts use the same
 master-detail system and show one contextual Back appropriate to the deepest
 visible route. On a phone, a button that shows only an icon draws no square
 around it, and headers, list rows, the conversation, and boxes start and end
-on the line where the first and last of those icons stand.
+on the line where the first and last of those icons stand. Every header's
+title starts on one line too: behind Back, or on the Tasks, Notes, and
+Settings lists behind the host's meerkat, which stands on the header's bottom
+edge where Back would be. A Note's or a Settings page's header is as tall as
+its list's.
 
 Split panes remember the width the user last chose in this browser, one width
 for each kind of pane: the navigation pane shared by Tasks, Notes, and Settings,
@@ -863,10 +867,11 @@ Settings includes:
 - Name & Icon, which sets the host's name and its icon: the gray meerkat
   (**Default**) or that meerkat in one of eleven colors of the same lightness,
   shown as a grid of twelve. Browser tabs, the name and icon a browser installs
-  Caffold with, notifications, and About show them. Any browser that reaches
-  the host can change them: an icon is saved when it is picked and a name with
-  **Save**. An app installed earlier
-  keeps the name and icon it was installed with;
+  Caffold with, notifications, and About show them, and a phone shows the icon
+  at the start of the Tasks, Notes, and Settings headers. Any browser that
+  reaches the host can change them: an icon is saved when it is picked and a
+  name with **Save**. An app installed earlier keeps the name and icon it was
+  installed with;
 - Remote Access status and constrained Tailscale Serve controls, with the ready
   private Tailnet URL, copy/open actions, QR handoff, and same-tailnet guidance;
 - Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, with

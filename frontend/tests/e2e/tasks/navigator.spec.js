@@ -1651,6 +1651,97 @@ test("lays the Section header on the columns its rows keep", { tag: ["@desktop",
   expect(Math.abs(pinnedMark - alpha.timeCenter)).toBeLessThanOrEqual(1);
 });
 
+test("stands a phone's Task list on the edge line, with this host's meerkat where a Task shows Back", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const tasks = await installFoldFixture(page);
+  const archived = initialNavigatorTask("thread_fold_archived", "Archived work");
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({ json: { tasks: [archivedListTask(archived)], nextCursor: null } }),
+  );
+  const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+  const textLeft = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().left;
+    });
+  const width = page.viewportSize().width;
+
+  // A Task's Back draws its icon on the edge line, Switch task ends its icon
+  // there, and the title starts on the line every screen's title shares.
+  await page.goto(`/tasks/${tasks.alphaIdle.threadId}`);
+  const back = page.locator(".task-workspace-back");
+  await expect(back).toBeVisible();
+  const line = (await box(back.locator("svg"))).left;
+  const end = width - (await box(page.locator(".task-workspace-switcher svg"))).right;
+  const titleLine = await textLeft(page.locator("caffold-task-detail-summary .task-detail-heading h2"));
+  expect(end).toBeCloseTo(line, 1);
+
+  await back.click();
+  const navigator = page.locator("caffold-task-navigator");
+  await expect(navigator.getByText("Archived work", { exact: true })).toBeVisible();
+  const header = navigator.locator(".task-list-primary-header");
+  const mark = header.locator("caffold-server-mark");
+  await expect(mark.locator("img")).toHaveAttribute("src", "/icons/default/caffold.png");
+  const headerBox = await box(header);
+  const markBox = await box(mark);
+  const { border, room } = await header.evaluate((element) => ({
+    border: Number.parseFloat(getComputedStyle(element).borderBottomWidth),
+    room:
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--interface-space-3"),
+      ) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  }));
+  // The meerkat stands on the header's bottom border where Back stands, with
+  // room above its head, and the title starts where the Task's did.
+  expect(markBox.left).toBeCloseTo(line, 1);
+  expect(markBox.bottom).toBeCloseTo(headerBox.bottom - border, 1);
+  expect(markBox.top - headerBox.top).toBeCloseTo(room, 1);
+  expect(await textLeft(header.locator(".task-list-title"))).toBeCloseTo(titleLine, 1);
+  expect(width - (await box(navigator.locator(".task-list-actions svg"))).right).toBeCloseTo(end, 1);
+
+  // Section icons, row titles, and the Archived list start on the line; New
+  // Task's icon and an archived Task's last action end on it, and the time
+  // column's marks share New Task's center.
+  const onLine = (left) => expect(left).toBeCloseTo(line, 1);
+  const onEnd = async (locator) => expect(width - (await box(locator)).right).toBeCloseTo(end, 1);
+  const center = (bounds) => bounds.left + bounds.width / 2;
+  const alpha = foldGroup(page, "section-alpha");
+  onLine((await box(alpha.locator(".task-repository-icon"))).left);
+  for (const key of ["section-alpha", "section-beta"]) {
+    for (const title of await foldGroup(page, key).locator(".task-row-title").all()) {
+      onLine(await textLeft(title));
+    }
+  }
+  onLine(await textLeft(navigator.getByText("Needs recovery", { exact: true })));
+  // The pin leans; it turns about the center the upright icons share.
+  expect(center(await box(foldGroup(page, "pinned").locator(".task-repository-pin-icon"))))
+    .toBeCloseTo(center(await box(alpha.locator(".task-repository-icon"))), 1);
+  const open = alpha.locator(".section-open-icon");
+  await onEnd(open);
+  expect(center(await box(alpha.locator("caffold-task-status-chip"))))
+    .toBeCloseTo(center(await box(open)), 1);
+  const archivedList = navigator.locator("caffold-archived-task-list");
+  onLine(await textLeft(archivedList.locator(".task-list-section-header > h2")));
+  onLine((await box(archivedList.locator(".task-repository-icon"))).left);
+  await onEnd(archivedList.locator(".task-repository-header .task-archived-action-icon"));
+  await onEnd(
+    archivedList.getByRole("button", { name: "Delete Archived work" }).locator("svg"),
+  );
+});
+
+test("keeps the meerkat off a wide Task list", { tag: "@desktop" }, async ({
+  page,
+}) => {
+  await installFoldFixture(page);
+  await page.goto("/tasks");
+  const navigator = page.locator("caffold-task-navigator");
+  await expect(navigator.getByText("Alpha idle", { exact: true })).toBeVisible();
+  await expect(navigator.locator(".task-list-title")).toBeVisible();
+  await expect(navigator.locator("caffold-server-mark")).toHaveCSS("display", "none");
+});
+
 test("lets groups that show only their header sit close together", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -4698,10 +4789,15 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
     0.6,
   );
   expect(treeLayout.rowBorderBottom).toBe("0px");
-  expect(treeLayout.rowTitleInset).toBeCloseTo(treeLayout.rootFontSize, 1);
-  expect(treeLayout.rowTitleOffsetFromIcon).toBeGreaterThan(0);
-  expect(treeLayout.rowTitleOffsetFromIcon).toBeLessThanOrEqual(5);
-  expect(treeLayout.titleIsIndentedPastIcon).toBe(true);
+  if (testInfo.project.name === "phone") {
+    // A phone stands the Section's icon and its rows' titles on one edge line.
+    expect(treeLayout.rowTitleOffsetFromIcon).toBeCloseTo(0, 1);
+  } else {
+    expect(treeLayout.rowTitleInset).toBeCloseTo(treeLayout.rootFontSize, 1);
+    expect(treeLayout.rowTitleOffsetFromIcon).toBeGreaterThan(0);
+    expect(treeLayout.rowTitleOffsetFromIcon).toBeLessThanOrEqual(5);
+    expect(treeLayout.titleIsIndentedPastIcon).toBe(true);
+  }
   expect(treeLayout.betweenGroupTextGap).toBeGreaterThan(
     treeLayout.withinGroupTextGap + treeLayout.rootFontSize * 0.5,
   );

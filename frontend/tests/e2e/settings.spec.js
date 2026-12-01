@@ -178,6 +178,51 @@ test("a phone draws a Settings page's Back as its icon alone and its square on f
   expect(focused[1]).not.toBe("rgba(0, 0, 0, 0)");
 });
 
+test("stands a phone's Settings on the edge line, with this host's meerkat over the list and Back in its place on a page", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+  const textLeft = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().left;
+    });
+
+  await page.goto("/settings");
+  const navigator = page.locator("caffold-settings-navigator");
+  const header = navigator.locator(".settings-navigator-header");
+  const mark = header.locator("caffold-server-mark");
+  await expect(mark).toBeVisible();
+  const headerBox = await box(header);
+  const markBox = await box(mark);
+  const border = await header.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).borderBottomWidth));
+  const line = markBox.left;
+  const titleLine = await textLeft(header.locator(".settings-navigator-title"));
+  // The meerkat stands on the header's bottom border, and the group names and
+  // page icons start on its line.
+  expect(markBox.bottom).toBeCloseTo(headerBox.bottom - border, 1);
+  for (const label of await navigator.locator(".settings-navigator-group-label").all()) {
+    expect(await textLeft(label)).toBeCloseTo(line, 1);
+  }
+  for (const icon of await navigator.locator("button[data-settings-section] .settings-navigator-item-icon-slot").all()) {
+    expect((await box(icon)).left).toBeCloseTo(line, 1);
+  }
+
+  // A page's header is as tall, its Back stands where the meerkat does, and
+  // its title starts where the list's does.
+  await navigator.getByRole("button", { name: "Appearance" }).click();
+  const workspace = page.locator("caffold-settings-workspace");
+  const pageHeader = workspace.locator(".settings-workspace-detail-header");
+  await expect(pageHeader.locator("h1")).toHaveText("Appearance");
+  expect((await box(pageHeader)).height).toBeCloseTo(headerBox.height, 1);
+  expect(
+    (await box(workspace.getByRole("button", { name: "Back to settings" }).locator("svg"))).left,
+  ).toBeCloseTo(line, 1);
+  expect(await textLeft(pageHeader.locator("h1"))).toBeCloseTo(titleLine, 1);
+});
+
 test("choosing the Settings tab again brings its list back to the top", { tag: "@phone" }, async ({
   page,
 }) => {

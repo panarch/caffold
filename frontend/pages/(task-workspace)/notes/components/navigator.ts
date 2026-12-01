@@ -21,6 +21,7 @@ import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import type { FileTreeLoadChildrenDetail } from "#components/file-tree.js";
+import "../../components/server-mark.js";
 import type { NotesPicker } from "../layout/selection.js";
 import { moveIntoPane } from "../move-into-pane.js";
 import {
@@ -150,6 +151,7 @@ export class CaffoldNotesNavigator extends CaffoldElement {
     const closeIcon = inlineIcon("X", "Close side by side", ICON);
     return html`
       <header class="notes-navigator-header">
+        <caffold-server-mark></caffold-server-mark>
         <h2 class="notes-navigator-title" ?hidden=${Boolean(picker)}>Notes</h2>
         <button
           ${this.hints.button({

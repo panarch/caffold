@@ -204,6 +204,22 @@ button.task-row {
   height: var(--task-list-icon-size);
 }
 
+/* On a phone the title starts on the workspace's edge line, and an icon in
+   the time column, centered there, ends on it. */
+@media (max-width: 520px) {
+  .task-row {
+    padding-inline: var(--task-workspace-edge-line)
+      calc(
+        var(--task-workspace-edge-line) -
+        (
+          max(var(--interface-icon-slot-size), 3ch) -
+          var(--interface-icon-size)
+        ) /
+        2
+      );
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .task-row-indicators:not(.task-row-reorder-slot),
   .task-reorder-handle-icon {

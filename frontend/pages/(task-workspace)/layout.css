@@ -446,6 +446,14 @@
       (var(--interface-compact-hit-size) - var(--interface-icon-size)) /
       2
     );
+    /* Where a header's title starts behind Back: the Detail header's start
+       and the room it leaves for Back. A header with no Back starts its
+       title here too, so every screen's title shares one line. */
+    --task-workspace-title-line: calc(
+      var(--interface-space-4) +
+      var(--interface-compact-hit-size) +
+      0.5rem
+    );
   }
 
   /* Back keeps the title row's start and Switch task takes its end. */

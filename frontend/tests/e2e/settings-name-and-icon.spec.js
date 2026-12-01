@@ -144,6 +144,33 @@ test("names this host and picks its icon, and this window shows both", { tag: "@
   await expect(page).toHaveTitle("Caffold Studio");
 });
 
+test("a phone's list headers draw the meerkat in the icon just picked", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await installServerSettings(page);
+
+  await page.goto("/settings/name-and-icon");
+  const settingsPage = page.locator("caffold-settings-name-and-icon-page");
+  await expect(iconChoices(page)).toHaveCount(12);
+  await settingsPage.locator('label:has(input[value="blue"])').click();
+  await expect(settingsPage.getByRole("radio", { name: "Blue" })).toBeChecked();
+
+  await page
+    .locator("caffold-settings-workspace")
+    .getByRole("button", { name: "Back to settings" })
+    .click();
+  await expect(
+    page.locator("caffold-settings-navigator caffold-server-mark img"),
+  ).toHaveAttribute("src", "/icons/blue/caffold.png");
+  await page
+    .locator("caffold-task-workspace-navigation")
+    .getByRole("button", { name: "Tasks" })
+    .click();
+  await expect(
+    page.locator("caffold-task-navigator caffold-server-mark img"),
+  ).toHaveAttribute("src", "/icons/blue/caffold.png");
+});
+
 test("a name the server refuses is reported and stays as typed", { tag: "@server-steady" }, async ({
   page,
 }) => {

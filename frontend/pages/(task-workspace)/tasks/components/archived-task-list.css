@@ -297,3 +297,26 @@
   cursor: wait;
   opacity: 0.65;
 }
+
+/* On a phone the heading, messages, and each group's icon start on the
+   workspace's edge line, and the last action of a group or a row draws its
+   icon ending on it. */
+@media (max-width: 520px) {
+  .task-list-section-header,
+  .task-section-message {
+    padding-inline: var(--task-workspace-edge-line);
+  }
+
+  .task-repository-groups {
+    --group-padding: var(--task-workspace-edge-line);
+  }
+
+  .task-repository-header,
+  .task-archived-row {
+    padding-inline-end: calc(
+      var(--task-workspace-edge-line) -
+      (var(--task-list-row-height) - var(--interface-icon-size)) /
+      2
+    );
+  }
+}

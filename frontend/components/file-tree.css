@@ -304,12 +304,21 @@
 }
 
 /* On a phone the change letters and group names start on the workspace's
-   edge line. */
+   edge line, and so does the icon of a row that has no letter column. */
 @media (max-width: 520px) {
   :host {
     --file-tree-padding-left: calc(
       var(--task-workspace-edge-line, 0.5625rem) -
       0.1875rem
+    );
+  }
+
+  :host(:not([data-status-column="true"])) {
+    --file-tree-padding-left: calc(
+      var(--task-workspace-edge-line, 0.5625rem) -
+      0.1875rem -
+      (var(--file-tree-icon-slot-size) - var(--file-tree-icon-size)) /
+      2
     );
   }
 

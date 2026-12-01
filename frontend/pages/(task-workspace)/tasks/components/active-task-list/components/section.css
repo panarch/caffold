@@ -299,6 +299,22 @@ button.task-repository-select:focus-visible,
   }
 }
 
+/* On a phone the header's icon starts on the workspace's edge line, and New
+   Task's icon ends on it, centered in the time column as a row's marks are. */
+@media (max-width: 520px) {
+  .task-repository-header {
+    padding-inline-end: calc(
+      var(--task-workspace-edge-line) -
+      (max(var(--interface-icon-slot-size), 3ch) - var(--interface-icon-size)) /
+      2
+    );
+  }
+
+  .task-repository-select {
+    padding-left: var(--task-workspace-edge-line);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .task-repository-end {
     transition: none;

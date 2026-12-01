@@ -385,8 +385,12 @@ already carries both, but the shell cache keeps the document a build first
 loaded, so every health answer the app shell reads and every answer of
 Settings → Name & Icon is applied to the head. An answer equal to what the head
 shows changes nothing. A changed one dispatches
-`caffold:server-identity-change` on `window`, which About follows through
-`ServerIdentityController`, reading the head again when it connects. Other
+`caffold:server-identity-change` on `window`, which About and
+`caffold-server-mark` follow through `ServerIdentityController`, reading the
+head again when they connect. The mark
+(`pages/(task-workspace)/components/server-mark.ts`), which the Tasks, Notes,
+and Settings navigators place in their headers on a phone, shows only the part
+of `caffold.png` the meerkat is drawn in, at the height its owner gives it. Other
 windows show a change the next time they read health. The server draws each
 icon file at
 `/icons/<icon>/<file>` from the gray meerkat: black stays black, white stays
@@ -537,7 +541,17 @@ route's `parentRoute()`: the Task list, or a Git commit's Log, the one deeper
 screen that shows it so the commit's own Back can step aside. On a phone the
 Task switcher opener stands at the title row's end, and the workspace
 publishes the room both controls take as `--task-header-leading-space` and
-`--task-header-trailing-space` for the Tasks headers under them.
+`--task-header-trailing-space` for the Tasks headers under them, and
+`--task-workspace-title-line`, where a title behind that Back starts. The
+Tasks, Notes, and Settings navigator headers show no Back on a phone; each
+lays out `caffold-server-mark` and its title in grid columns, the mark on the
+[edge line](#git) and standing on the header's bottom border, the title on the
+title line or half a rem past a wider mark. A Note's and a Settings page's
+header stand their own Back's icon on the edge line, start the title on the
+title line, and take the navigator header's height. The navigators' rows,
+Section headers, the Archived list, the Note's breadcrumb, and a File Tree
+without a change-letter column, whose icons stand there, start and end on the
+edge line too.
 
 The App Shell keyboard-navigation coordinator is the only document-level key
 owner. It derives normal versus editing state from focus and composition,

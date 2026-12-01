@@ -50,6 +50,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/codex-status/components/runtime-restart-dialog.css", "caffold-codex-runtime-restart-dialog"],
   ["pages/(task-workspace)/codex-status/components/runtime-update-dialog.css", "caffold-codex-runtime-update-dialog"],
   ["pages/(task-workspace)/components/navigation.css", "caffold-task-workspace-navigation"],
+  ["pages/(task-workspace)/components/server-mark.css", "caffold-server-mark"],
   ["pages/(task-workspace)/components/language-server-install-dialog.css", "caffold-language-server-install-dialog"],
   ["pages/(task-workspace)/components/update-task-dialog.css", "caffold-update-task-dialog"],
   ["pages/(task-workspace)/layout.css", "caffold-task-workspace"],
