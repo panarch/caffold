@@ -216,22 +216,11 @@ test("color roles keep neutral chrome, interactions, and semantic feedback separ
     /--activity-fg:/,
     "Progress spinners must use neutral control color rather than a green activity role",
   );
-  for (const [path, spinner] of [
-    [
-      "pages/(task-workspace)/tasks/components/task-status-chip.css",
-      '\\[data-status="running"\\]',
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.css",
-      "task-active-turn-spinner",
-    ],
-  ]) {
-    assert.match(
-      readFrontend(path),
-      new RegExp(`${spinner}[\\s\\S]*color: var\\(--control-fg\\)`),
-      `${path} must keep progress spinners neutral`,
-    );
-  }
+  assert.match(
+    readFrontend("pages/(task-workspace)/tasks/components/task-status-chip.css"),
+    /\[data-status="running"\][\s\S]*color: var\(--control-fg\)/,
+    "Task status chips must keep progress spinners neutral",
+  );
   assert.doesNotMatch(
     root,
     /--accent(?:-strong|-soft|-border)?:/,
@@ -430,7 +419,6 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
     "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-refresh-icon",
     "pages/(task-workspace)/tasks/(detail)/(git)/components/controls .git-review-refresh.is-refreshing > .git-review-refresh-icon",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn .task-active-turn-spinner",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions .task-detail-action-icon.is-busy",
     "pages/(task-workspace)/tasks/components/archived-task-list .task-archived-action-button.is-loading > .task-archived-action-icon",
     "pages/(task-workspace)/tasks/components/composer .task-primary-action-button.is-busy > .task-primary-action-icon",

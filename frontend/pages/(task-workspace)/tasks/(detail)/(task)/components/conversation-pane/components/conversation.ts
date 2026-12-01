@@ -123,6 +123,7 @@ type DisclosureTarget = { open: boolean } & (
 
 // The transcript components whose rendered sizes determine the reader's place.
 const CONVERSATION_COMPONENTS = [
+  "caffold-loading-text",
   "caffold-task-active-turn",
   "caffold-task-approval",
   "caffold-task-assistant-message",

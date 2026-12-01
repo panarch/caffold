@@ -1,9 +1,6 @@
 :host {
   display: grid;
-  grid-template-columns: var(--interface-icon-small-size) max-content minmax(
-      0,
-      1fr
-    );
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
   width: 100%;
@@ -13,22 +10,14 @@
   line-height: var(--interface-line-height);
 }
 
-.task-active-turn-spinner {
-  width: var(--interface-icon-small-size);
-  height: var(--interface-icon-small-size);
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 999px;
-  color: var(--control-fg);
-}
-
 .task-turn-active-duration {
   white-space: nowrap;
 }
 
+/* As wide as its words, so the highlight crosses them, not the empty row. */
 .task-turn-active-state {
+  justify-self: start;
   overflow: hidden;
-  color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -36,10 +25,6 @@
 /* In a narrow conversation column the state takes its own line. */
 @container task-conversation (max-width: 600px) {
   :host {
-    grid-template-columns: var(--interface-icon-small-size) minmax(0, 1fr);
-  }
-
-  .task-turn-active-state {
-    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
