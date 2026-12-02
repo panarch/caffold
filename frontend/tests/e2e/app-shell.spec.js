@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { waitForActionHintTarget } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { taskDetailFixture } from "./support/task-api-fixture.js";
+import { activeTaskProjection, emitTaskDetailBootstrap } from "./support/task-fixtures.js";
+import { seedNoteLinkTask } from "./support/task-note-link-fixture.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
 
 test.beforeEach(async ({ page }) => {
@@ -172,11 +175,75 @@ test("returns a workspace tab to the screen it last showed", { tag: "@server-ste
   await tab("settings").click();
   await expect(page).toHaveURL("/settings/appearance");
 
-  // Choosing a tab is one move: Back returns to where it was chosen.
+  // Back from the reopened Settings page returns to Tasks.
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
   await expect(page).toHaveURL("/settings/appearance");
+});
+
+test("Back from a linked Note returns to its Task and Back from the Notes tab returns to the list", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  const source = await seedNoteLinkTask(page, "thread_note_reentry");
+  const other = taskDetailFixture();
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([source.task, other.task]) }),
+  );
+  await page.route(`**/api/tasks/${other.threadId}`, (route) => route.fulfill({ json: other }));
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto(`/tasks/${source.threadId}`);
+
+  const pair = page.locator("caffold-task-conversation")
+    .getByRole("link", { name: "Storage beside Inbox" });
+  const note = page.locator('caffold-note-document[data-note-side="primary"]');
+  const heading = note.locator("caffold-markdown-preview h1");
+  const address = "/notes/storage?beside=inbox";
+  await pair.click();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toHaveText("Storage");
+  await page.goBack();
+  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(pair).toBeVisible();
+
+  const phone = testInfo.project.name === "phone";
+  const backToTasks = page.getByRole("button", { name: "Back to tasks" });
+  if (phone) {
+    await backToTasks.click();
+    await expect(page).toHaveURL("/");
+  }
+  await page.locator(`.task-row[data-thread-id="${other.threadId}"]`).click();
+  await emitTaskDetailBootstrap(page, other);
+  await expect(page).toHaveURL(`/tasks/${other.threadId}`);
+  await expect(page.locator(".task-detail-heading h2")).toHaveText(other.task.title);
+  if (phone) {
+    await backToTasks.click();
+    await expect(page).toHaveURL("/");
+  }
+  await page.getByRole("navigation", { name: "Workspace" })
+    .getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toHaveText("Storage");
+  await page.reload();
+  await expect(heading).toHaveText("Storage");
+
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+  const tree = page.locator("caffold-notes-navigator");
+  await expect(tree.getByRole("button", { name: "Storage decision", exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toHaveText("Storage");
+  if (phone) {
+    await note.getByRole("button", { name: "Back to notes" }).click();
+  } else {
+    const companion = page.locator('caffold-note-document[data-note-side="secondary"]');
+    await expect(companion.locator("caffold-markdown-preview h1")).toHaveText("Inbox");
+    await page.goBack();
+  }
+  await expect(page).toHaveURL("/notes");
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
 });
 
 test("opens another tab's page from a request as one move", { tag: "@server-changes" }, async ({
@@ -190,7 +257,7 @@ test("opens another tab's page from a request as one move", { tag: "@server-chan
     await route.continue();
   });
   // Opening Voice Input setup from a Task names a Settings page directly, and
-  // Back returns to where it was opened from, as after a tab change.
+  // Back returns to where it was opened from.
   try {
     await page.goto("/");
     await healthRequested.promise;
@@ -222,7 +289,7 @@ test("opens another tab's page from a request as one move", { tag: "@server-chan
 });
 
 // Exercise the History fallback even when the browser has a Navigation API.
-test("keeps tab depth and Back on the History fallback path", { tag: ["@server-steady", "@webkit"] }, async ({
+test("keeps tab depth and Back on the History fallback path", { tag: ["@server-changes", "@webkit"] }, async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -255,6 +322,20 @@ test("keeps tab depth and Back on the History fallback path", { tag: ["@server-s
 
   await page.goBack();
   await expect(page).toHaveURL("/");
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
+  await page.goForward();
+  await expect(page).toHaveURL("/");
+  await tab("notes").click();
+  await expect(page).toHaveURL("/notes/linked");
+  await page.reload();
+  await waitForAppShellBootstrap(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/linked");
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
   await page.goBack();
   await expect(page).toHaveTitle("Before Caffold");
 });

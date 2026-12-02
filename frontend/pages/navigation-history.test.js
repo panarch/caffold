@@ -84,9 +84,9 @@ function browser(start = "/") {
     get length() {
       return entries.length;
     },
-    go(url, switchedTask = false) {
+    go(url, source) {
       const route = parseRoute(url);
-      const chain = history.resolve(current, route, switchedTask);
+      const chain = history.resolve(current, route, source);
       if (chain[0].action === TRAVERSE) {
         const [first, ...then] = chain;
         index -= first.steps ?? 1;
@@ -118,7 +118,8 @@ function browser(start = "/") {
       current = route;
     },
     tab(name, fallback) {
-      this.go(routeUrl(history.routeForTab(name, parseRoute(fallback))));
+      const route = history.routeForTab(name, parseRoute(fallback));
+      this.go(routeUrl(route), "workspace-tab");
     },
     back() {
       if (index === 0) {
@@ -253,7 +254,7 @@ test("takes the entry's place going up when the entry under shows another screen
   assert.equal(toReview.action, REPLACE);
 });
 
-test("opens another tab's last screen as one entry", () => {
+test("opens the last Settings page as one entry when choosing its tab", () => {
   const { history, current } = walk([
     "/tasks/thread/review",
     "/tasks/thread/review?file=src%2Flib.rs",
@@ -267,7 +268,7 @@ test("opens another tab's last screen as one entry", () => {
     "/tasks/thread/review?file=src%2Flib.rs",
   );
   assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-1");
-  const toSettings = history.resolve(current, history.routeForTab("settings"));
+  const toSettings = history.resolve(current, history.routeForTab("settings"), "workspace-tab");
   assert.deepEqual(toSettings.map((entry) => routeUrl(entry.route)), [
     "/settings/voice",
   ]);
@@ -469,7 +470,20 @@ test("Back returns to the screen just left", () => {
   );
 });
 
-test("Back after a tab or a link returns to where it was chosen", () => {
+test("choosing Notes opens only the list on a first visit or when the tab remembers the list", () => {
+  const visit = browser("/tasks/one");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes");
+  assert.equal(visit.back(), null);
+
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/tasks/one");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes");
+  assert.equal(visit.back(), null);
+});
+
+test("Back after choosing a remembered Settings or Task detail returns to the previous tab", () => {
   const settings = browser();
   settings.tab("settings", "/settings");
   settings.go("/settings/voice");
@@ -488,9 +502,9 @@ test("Back after a tab or a link returns to where it was chosen", () => {
   assert.equal(notes.back(), "/notes/note-1");
   assert.equal(notes.back(), "/notes");
   assert.equal(notes.back(), null);
+});
 
-  // The Note a link opened is where Notes reopens after Back, not the one
-  // Notes showed before the link.
+test("a Note link returns to its Task and the Notes tab reopens that Note above the list", () => {
   const link = browser();
   link.tab("notes", "/notes");
   link.go("/notes/note-0");
@@ -498,10 +512,14 @@ test("Back after a tab or a link returns to where it was chosen", () => {
   link.go("/tasks/one");
   link.follow("/notes/note-1");
   assert.equal(link.back(), "/tasks/one");
+  link.go("/tasks/two");
   link.tab("notes", "/notes");
   assert.equal(link.url, "/notes/note-1");
+  assert.equal(link.back(), "/notes");
+  assert.equal(link.back(), null);
+});
 
-  // A Note reached by Back is the one Notes last showed.
+test("the Notes tab reopens the last Note reached by Back", () => {
   const walkedBack = browser();
   walkedBack.tab("notes", "/notes");
   walkedBack.go("/notes/note-1");
@@ -510,6 +528,29 @@ test("Back after a tab or a link returns to where it was chosen", () => {
   walkedBack.tab("tasks", "/");
   walkedBack.tab("notes", "/notes");
   assert.equal(walkedBack.url, "/notes/note-1");
+});
+
+test("reopens a Note pair from the Tasks list and restores both Notes on Forward", () => {
+  const visit = browser("/notes/one?beside=two");
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes/one?beside=two");
+  assert.equal(visit.back(), "/notes");
+  assert.equal(visit.forward(), "/notes/one?beside=two");
+  assert.equal(visit.back(), "/notes");
+  assert.equal(visit.back(), null);
+});
+
+test("reopens a Note from a nested Settings visit with the Notes list at its start", () => {
+  const visit = browser("/settings/appearance");
+  visit.follow("/notes/one");
+  assert.equal(visit.back(), "/settings/appearance");
+  visit.go("/settings/voice");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes/one");
+  assert.equal(visit.back(), "/notes");
+  assert.equal(visit.back(), null);
 });
 
 test("going up never adds an entry, whatever is under the screen", () => {
@@ -548,10 +589,10 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
   const switched = browser("/notes/note-1");
   switched.go("/tasks/one");
   switched.go("/tasks/one/review?file=a.rs");
-  switched.go("/tasks/two", true);
+  switched.go("/tasks/two", "task-switcher");
   switched.go("/tasks/two/review?file=old.rs");
   assert.equal(switched.back(), "/tasks/two");
-  switched.go("/tasks/three", true);
+  switched.go("/tasks/three", "task-switcher");
   assert.equal(switched.forward(), null);
   switched.go("/tasks/three/review?file=b.rs");
   assert.equal(switched.back(), "/tasks/three");
@@ -564,7 +605,7 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
 test("choosing the same Task in the switcher keeps its existing Back destination", () => {
   const current = browser("/notes/note-1");
   current.go("/tasks/one");
-  current.go("/tasks/one", true);
+  current.go("/tasks/one", "task-switcher");
   assert.equal(current.back(), "/notes/note-1");
 });
 

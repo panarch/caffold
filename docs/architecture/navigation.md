@@ -317,7 +317,10 @@ matches applies:
    its Conversation immediately above the Tasks list. Back returns to the
    list after any number of switches. A file opened after switching still
    has the chosen Task screen beneath it.
-4. A route that shows the same screen another way replaces the current entry.
+4. Choosing the Notes tab from another tab reopens the remembered Note
+   directly above the Notes list. Back opens the list, and Forward restores
+   the full Note route, including its side-by-side companion.
+5. A route that shows the same screen another way replaces the current entry.
    Two routes show the same screen when `routeSamePlace` holds: they differ at
    most in query fields that only change how a screen is shown. Those fields
    are Integrated Review's `scope`, `nav`, `view`, `base`, `find`, and `at`;
@@ -326,17 +329,17 @@ matches applies:
    routes alike. A find lists its places in the navigator's place, so like
    `nav` it keeps the place; where Review shows one pane at a time, its list
    takes the file's place, which closes the file, so there it adds an entry.
-5. A route the current one sits under, as Visible Back requests, never adds an
+6. A route the current one sits under, as Visible Back requests, never adds an
    entry. It rewinds one entry when the entry under the current one shows that
    screen, so Forward returns to the screen left. The rewind opens the
    requested route on the entry it reaches, so a field such as Review's `view`
    that the person changed after coming down stays as they left it. When the
    entry underneath shows another screen, the requested parent takes the
    current entry's place.
-6. Every other route adds an entry: a screen below the current one, another
+7. Every other route adds an entry: a screen below the current one, another
    surface of the same Task or Section, another Task, Section, Note, or
-   Settings page, another file, line, commit, Issue, or Pull Request, and any
-   detail in another tab. Choosing a tab that remembers a detail adds that
+   Settings page, or another file, line, commit, Issue, or Pull Request.
+   Choosing the Tasks or Settings tab when it remembers a detail adds that
    detail directly.
 
 Two kinds of request are exempt because they are not moves from where the
@@ -372,8 +375,10 @@ and canonical Task or domain APIs.
 An entry the browser created itself, following a native link, arrives without a
 record and is given one once it is committed, which it is not yet while the
 navigation is being intercepted. An internal link to a detail records the
-screen the link was followed from, including across tabs. On the History API
-path, the shell handles same-window app links in the current document.
+screen the link was followed from, including across tabs. For example, Back
+from a Note opened by a Task conversation link returns to that conversation.
+On the History API path, the shell handles same-window app links in the
+current document.
 
 Writing an entry reports an arrival at it, so while a chain is being written
 those reports are held off rather than read back as a person navigating. While
@@ -382,8 +387,9 @@ a rewind the App Shell asked for is arriving, it ignores new route requests.
 Entries are written through the History API on both paths. A chain of entries
 has to be written synchronously and repeatedly, and state written that way is
 not readable through `navigation.currentEntry`, so one writer keeps the record
-in one place. The shell observes navigation through `currententrychange` or,
-on the History API path, `popstate`.
+in one place. The shell handles Back and Forward at `popstate`, when
+`history.state` belongs to the reached entry. It observes other Navigation
+API entry changes through `currententrychange`.
 
 ## Server fallback and tests
 

@@ -66,6 +66,7 @@ import {
   type HistoryEntry,
   NAVIGATION_HISTORY_ACTION,
   NavigationHistory,
+  type NavigationSource,
 } from "./navigation-history.js";
 import { PwaUpdateLifecycle } from "./pwa-update-lifecycle.js";
 
@@ -273,7 +274,7 @@ export class CaffoldAppShell extends CaffoldElement {
       const request = event.detail;
       this.navigateToRoute(request?.route, {
         correction: Boolean(request?.correction),
-        switchedTask: request?.switchedTask,
+        source: request?.switchedTask ? "task-switcher" : undefined,
       });
     });
     this.addEventListener("caffold:request-settings-route", (event) => {
@@ -289,6 +290,7 @@ export class CaffoldAppShell extends CaffoldElement {
           request?.tab,
           request?.fallbackRoute,
         ),
+        { source: "workspace-tab" },
       );
     });
     this.addEventListener(CAFFOLD_UPDATE_RELOAD_EVENT, (event) => {
@@ -349,7 +351,7 @@ export class CaffoldAppShell extends CaffoldElement {
   // subject that turned out to be unreachable.
   navigateToRoute(
     route: ParsedRoute | null | undefined,
-    options: { correction?: boolean; switchedTask?: boolean } = {},
+    options: { correction?: boolean; source?: NavigationSource } = {},
   ) {
     if (!route || this.rewindingTo) {
       return false;
@@ -361,7 +363,7 @@ export class CaffoldAppShell extends CaffoldElement {
         : this.navigationHistory.resolve(
             this.currentRoute,
             route,
-            options.switchedTask,
+            options.source,
           );
     this.keyboardNavigation.routeWillChange();
 
@@ -644,6 +646,9 @@ export class CaffoldAppShell extends CaffoldElement {
   }
 
   private installNavigationHandlers() {
+    // On traversal, WebKit updates history.state after currententrychange.
+    // popstate exposes the reached entry's record before a rewind continues.
+    window.addEventListener("popstate", () => this.arriveAtHistoryEntry());
     const navigation = window.navigation;
     if (navigation?.addEventListener) {
       navigation.addEventListener("navigate", (navigate) => {
@@ -676,16 +681,18 @@ export class CaffoldAppShell extends CaffoldElement {
           this.navigateToRoute(route);
           return;
         }
-        // Keep this document. currententrychange observes the committed entry.
+        // Keep the current document when the browser commits this navigation.
         event.intercept({});
       });
-      navigation.addEventListener("currententrychange", () =>
-        this.arriveAtHistoryEntry(),
-      );
+      navigation.addEventListener("currententrychange", (event) => {
+        if ("navigationType" in event && event.navigationType === "traverse") {
+          return;
+        }
+        this.arriveAtHistoryEntry();
+      });
       return;
     }
 
-    window.addEventListener("popstate", () => this.arriveAtHistoryEntry());
     window.addEventListener("click", (event) => this.followHistoryLink(event));
   }
 

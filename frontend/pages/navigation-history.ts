@@ -21,6 +21,8 @@ const WORKSPACE_TABS = ["tasks", "notes", "settings"] as const;
 
 type WorkspaceTab = (typeof WORKSPACE_TABS)[number];
 
+export type NavigationSource = "task-switcher" | "workspace-tab";
+
 // A route to write or traverse to, and the preceding route for a new entry.
 export interface HistoryEntry {
   route: ParsedRoute | null | undefined;
@@ -39,7 +41,8 @@ export interface HistoryRecord {
 
 // The browser owns Back and Forward. A workspace list opens
 // on the first Caffold entry, where the browser's next Back leaves the app.
-// A Task chosen in the switcher sits directly above the Tasks list.
+// A Task chosen in the switcher and a Note reopened from its tab each sit
+// directly above their workspace list.
 // Other moves to another screen add an entry. Changing only
 // how the same screen is shown replaces the current entry. A request for a
 // screen the current one sits under, which is what a visible Back asks for,
@@ -65,7 +68,7 @@ export class NavigationHistory {
   resolve(
     currentRoute: ParsedRoute | null | undefined,
     route: ParsedRoute | null | undefined,
-    switchedTask = false,
+    source?: NavigationSource,
   ): HistoryEntry[] {
     if (!route || (currentRoute && routeEquals(currentRoute, route))) {
       return [noChange(route, this.beneath)];
@@ -75,11 +78,12 @@ export class NavigationHistory {
       return [this.workspaceListEntry(route)];
     }
 
-    if (
-      switchedTask &&
+    const switchedTask =
+      source === "task-switcher" &&
       currentRoute?.threadId &&
-      currentRoute.threadId !== route.threadId
-    ) {
+      currentRoute.threadId !== route.threadId;
+    const reopenedNote = source === "workspace-tab" && route.kind === "notes";
+    if (switchedTask || reopenedNote) {
       const list = parentRoute(route);
       if (list && isWorkspaceList(list)) {
         return [this.workspaceListEntry(list), step(route, list)];

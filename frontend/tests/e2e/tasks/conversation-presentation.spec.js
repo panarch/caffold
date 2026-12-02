@@ -3,6 +3,7 @@ import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
+import { seedNoteLinkTask } from "../support/task-note-link-fixture.js";
 import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
 import {
@@ -329,8 +330,8 @@ test("opens resolved Markdown file links through Task Review with native link se
 test("opens a Note an agent message links in place, in the Notes tab", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  await stubLinkedNotes(page);
   const scenario = await seedNoteLinkTask(page, "thread_note_links");
+  await page.goto(`/tasks/${scenario.threadId}`);
   const markdown = noteLinkMarkdown(page);
   const note = markdown.getByRole("link", { name: "Storage decision" });
   const pair = markdown.getByRole("link", { name: "Storage beside Inbox" });
@@ -371,10 +372,9 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
 test("returns from a linked Note to the Notes list and leaves Caffold on Back", { tag: "@phone" }, async ({
   page,
 }) => {
-  await stubLinkedNotes(page);
-  const scenario = await seedNoteLinkTask(page, "thread_note_links_phone", {
-    enterFrom: "data:text/html,<title>Before Caffold</title>",
-  });
+  const scenario = await seedNoteLinkTask(page, "thread_note_links_phone");
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto(`/tasks/${scenario.threadId}`);
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
 
   await noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" }).click();
@@ -669,48 +669,9 @@ function sourceLineIsVisible(row) {
   return rowRect.top >= scrollerRect.top && rowRect.bottom <= scrollerRect.bottom;
 }
 
-async function seedNoteLinkTask(page, threadId, { enterFrom } = {}) {
-  const scenario = await installTaskLoopFixture(page, {
-    completedAssistantResponse: [
-      "Saved it as [Storage decision](/notes/storage).",
-      "Compare it with [Storage beside Inbox](/notes/storage?beside=inbox).",
-      "[Settings](/settings)",
-    ].join("\n\n"),
-    threadId,
-  });
-  await scenario.seedCompletedTask();
-  if (enterFrom) {
-    await page.goto(enterFrom);
-  }
-  await page.goto(`/tasks/${scenario.threadId}`);
-  await expect(noteLinkMarkdown(page)).toHaveAttribute("data-render-state", "markdown");
-  return scenario;
-}
-
 function noteLinkMarkdown(page) {
   return page.locator(".task-assistant-message caffold-task-markdown").filter({
     hasText: "Saved it as",
-  });
-}
-
-async function stubLinkedNotes(page) {
-  const writer = { threadId: "task-writer", state: "active", displayName: "Write storage notes" };
-  const notes = {
-    storage: { id: "storage", name: "Storage decision", content: "# Storage\n\nKeep one copy.\n" },
-    inbox: { id: "inbox", name: "Inbox", content: "# Inbox\n" },
-  };
-  await page.route(/\/api\/notes\/[^/?]+(?:\?|$)/, (route) => {
-    const noteId = new URL(route.request().url()).pathname.split("/").pop();
-    return route.fulfill({
-      json: {
-        ...notes[noteId],
-        location: [],
-        createdAtMs: 1_000,
-        updatedAtMs: 2_000,
-        createdBy: writer,
-        updatedBy: writer,
-      },
-    });
   });
 }
 
