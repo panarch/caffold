@@ -633,9 +633,9 @@ view's where Review is narrow, whether or not a file is open.
 This is also the product path for general file/source inspection through the
 reusable file navigator, source viewer, text viewer, supported image viewer, PDF
 viewer, Word document viewer, PowerPoint viewer, Excel viewer, and Hangul
-document viewer. In Source and Preview, the file's details show its size and
-offer Download, including for large or binary files that no viewer can show.
-The details of a diff or Visual offer no Download.
+document viewer. In Source and Preview, the file's details offer Download,
+which saves the file itself, including a large or binary file
+that no viewer can show. The details of a diff or Visual offer no Download.
 A Markdown file's Preview leaves out a leading YAML frontmatter block, which
 Source shows.
 In Diff and Source, Wrap in the file's header fits long lines to the viewer's
