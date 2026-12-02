@@ -63,7 +63,11 @@ type PreviewContent =
       kind: "image";
       picture: Extract<VisualSide, { status: "fetched" }> | null;
     }
-  | { kind: "document"; input: DocumentPreviewFile | null };
+  | {
+      kind: "document";
+      input: DocumentPreviewFile | null;
+      bytes: number | null;
+    };
 
 interface PreviewFile {
   slot: PreviewSlot;
@@ -83,6 +87,13 @@ export class PreviewFiles {
   get document(): DocumentPreviewFile | null {
     const content = this.slots.file?.content;
     return content?.kind === "document" ? content.input : null;
+  }
+
+  get size(): number | null {
+    const content = this.slots.file?.content;
+    return content?.kind === "document"
+      ? content.bytes
+      : (content?.picture?.bytes ?? null);
   }
 
   picture(slot: PreviewSlot): VisualSide | null {
@@ -150,7 +161,9 @@ export class PreviewFiles {
       version: null,
       recheckAfter: false,
       content:
-        kind === "image" ? { kind, picture: null } : { kind, input: null },
+        kind === "image"
+          ? { kind, picture: null }
+          : { kind, input: null, bytes: null },
     };
     this.slots[slot] = preview;
     this.read(preview);
@@ -248,11 +261,11 @@ export class PreviewFiles {
         url: URL.createObjectURL(file),
         bytes: file.size,
       };
-    } else if (newerCopy) {
-      content.input = { file, newerCopy: true };
     } else {
-      // The original input already holds this file through its first read.
-      return;
+      content.bytes = file.size;
+      if (newerCopy) {
+        content.input = { file, newerCopy: true };
+      }
     }
     this.changed(preview.slot);
   }

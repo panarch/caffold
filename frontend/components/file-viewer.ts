@@ -14,6 +14,7 @@ import {
   type GitFileVersion,
   gitBlobUrl,
   imageUrl,
+  readFileSize,
 } from "../api.js";
 import {
   KeyboardContexts,
@@ -33,7 +34,6 @@ import {
   type DocumentPreviewKind,
   formatBytes,
   formatLineStats,
-  formatModified,
 } from "./dom.js";
 import type {
   CodeNamePosition,
@@ -192,7 +192,6 @@ interface PreviewImage {
   path: string;
   name: string;
   imageType: string;
-  size?: number | null;
   modifiedMs?: number | null;
 }
 
@@ -356,6 +355,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     styles,
   ];
 
+  // Only an open details popover can request a size the file read did not supply.
+  private sizeRequest: AbortController | null = null;
+  @state()
+  private accessor requestedSize = "";
   private readonly detailsPopoverId: string;
   private readonly zoomPopoverId: string;
   private readonly previewFiles = new PreviewFiles((slot) =>
@@ -429,6 +432,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const lineCounts = formatLineStats(lineStats);
     const metadata = presentation?.metadata ?? [];
     const downloadPath = presentation?.downloadPath ?? "";
+    const sizeItem = metadata.find((item) => item.field === "size");
+    const size =
+      sizeItem && (sizeItem.value || formatBytes(this.previewFiles.size));
+    const sizeLookupPath = sizeItem && !size ? downloadPath : "";
     const details = Boolean(subtitle || lineStats || metadata.length > 0);
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
     // Wrap, for source and diffs, and Zoom, for the previews of images and
@@ -573,7 +580,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 id=${this.detailsPopoverId}
                 class="viewer-meta-popover"
                 popover="auto"
-                @beforetoggle=${returnPopoverFocus}
+                @beforetoggle=${(event: ToggleEvent) =>
+                  this.toggleDetails(event, sizeLookupPath)}
                 aria-label="File details"
                 @caffold:keyboard-session-dismiss=${this.closeDetailsPopover}
               >
@@ -581,7 +589,11 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                   ${metadata.map(
                     (item) => html`<div data-field=${item.field}>
                       <dt>${item.label}</dt>
-                      <dd>${item.value}</dd>
+                      <dd>${
+                        item === sizeItem
+                          ? size || this.requestedSize || "Unknown"
+                          : item.value
+                      }</dd>
                     </div>`,
                   )}
                 </dl>
@@ -926,24 +938,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       this.imageNaturalWidth = 0;
       this.startZoom();
     }
-    const metadata = [
-      { field: "path", label: "Path", value: image.path },
-      image.size === null || image.size === undefined
-        ? null
-        : { field: "size", label: "Size", value: formatBytes(image.size) },
-      image.modifiedMs === null || image.modifiedMs === undefined
-        ? null
-        : {
-            field: "modified",
-            label: "Modified",
-            value: formatModified(image.modifiedMs) || "Unknown",
-          },
-      { field: "type", label: "Type", value: image.imageType },
-    ].filter((item) => item !== null);
     this.state = {
       status: "image",
       image,
-      presentation: { title: image.name, metadata, downloadPath: image.path },
+      presentation: sourceViewerPresentation(image),
     };
     this.show();
     this.previewFiles.showImage("file", imageUrl(image.path), recheck);
@@ -1267,7 +1265,35 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   }
 
   private closeDetailsPopover() {
+    this.cancelSizeRequest();
     hideOpenPopover(this.detailsPopover.value);
+  }
+
+  private async toggleDetails(event: ToggleEvent, sizeLookupPath: string) {
+    returnPopoverFocus(event);
+    if (event.newState === "closed") {
+      this.cancelSizeRequest();
+      return;
+    }
+    if (!sizeLookupPath) {
+      return;
+    }
+    const request = new AbortController();
+    this.sizeRequest = request;
+    this.requestedSize = "Loading…";
+    const size = await readFileSize(sizeLookupPath, request.signal).catch(
+      () => null,
+    );
+    if (!request.signal.aborted) {
+      this.requestedSize = formatBytes(size) || "Unknown";
+      this.sizeRequest = null;
+    }
+  }
+
+  private cancelSizeRequest() {
+    this.sizeRequest?.abort();
+    this.sizeRequest = null;
+    this.requestedSize = "";
   }
 
   private closeZoomPopover() {

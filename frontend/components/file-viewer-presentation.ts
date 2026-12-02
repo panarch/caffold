@@ -27,6 +27,7 @@ export interface ViewerSource {
   size?: number | null;
   modifiedMs?: number | null;
   language?: string;
+  imageType?: string;
 }
 
 export interface ViewerDiff {
@@ -46,7 +47,7 @@ export function sourceViewerPresentation(
   const title = `${source.name || fileNameFromPath(path) || "File"}`;
   const metadata = [
     path ? { field: "path", label: "Path", value: path } : null,
-    Object.hasOwn(source, "size")
+    path || source.size != null
       ? { field: "size", label: "Size", value: formatBytes(source.size) }
       : null,
     Object.hasOwn(source, "modifiedMs")
@@ -55,6 +56,9 @@ export function sourceViewerPresentation(
           label: "Modified",
           value: formatModified(source.modifiedMs) || "Unknown",
         }
+      : null,
+    source.imageType
+      ? { field: "type", label: "Type", value: source.imageType }
       : null,
     Object.hasOwn(source, "language")
       ? { field: "language", label: "Language", value: `${source.language}` }

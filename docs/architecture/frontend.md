@@ -1932,8 +1932,10 @@ An address with a scheme or a host, a path above the workspace root, an image
 the preview cannot fetch or draw, and every image of an owner that names no
 folder, such as a Note or a code block's Markdown preview, read as the image's
 description.
-Source and Preview show the file on disk, so their File details offer Download,
-a link to `/api/download`. That route streams the file's bytes as an attachment
+Source and Preview show the file on disk. File details takes Size from the
+text response or the fetched preview Blob. If neither supplies it, opening
+the popover requests the Content-Length with HEAD on its Download link,
+`/api/download`. That route streams the file's bytes as an attachment
 without the viewers' size limits or text checks, so a file no viewer can show
 can still be saved. A diff or Visual shows a change rather than a file on disk
 and offers no Download.

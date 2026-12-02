@@ -29,7 +29,8 @@ test("hands the first document read to its renderer immediately and keeps it on 
   assert.equal(previews.slots.file.phase, "rechecking");
   await t.waitFor(() => assert.equal(previews.slots.file.phase, "shown"));
   assert.equal(previews.document, first);
-  assert.equal(changed.mock.callCount(), 0);
+  assert.equal(previews.size, 5);
+  assert.equal(changed.mock.callCount(), 1);
   assert.deepEqual(server.requests, ["guide.pdf", "guide.pdf"]);
 });
 
@@ -47,7 +48,8 @@ test("publishes the new document Blob when a check names another version", async
   await t.waitFor(() => assert.equal(previews.document.newerCopy, true));
 
   assert.equal(await previews.document.file.text(), "replacement");
-  assert.deepEqual(changed.mock.calls.map((call) => call.arguments), [["file"]]);
+  assert.equal(previews.size, 11);
+  assert.deepEqual(changed.mock.calls.map((call) => call.arguments), [["file"], ["file"]]);
 });
 
 test("replaces a document without an ETag on every successful check", async (t) => {
@@ -198,7 +200,8 @@ test("switching files and releasing a slot cancel their reads even when the tran
   server.letThrough();
   await assert.rejects(released.file, { name: "AbortError" });
   assert.equal(previews.document, null);
-  assert.equal(changed.mock.callCount(), 0);
+  assert.equal(previews.size, null);
+  assert.equal(changed.mock.callCount(), 1);
 });
 
 test("releasing one comparison side leaves the other side's shared read active", async (t) => {

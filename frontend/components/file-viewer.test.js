@@ -239,6 +239,7 @@ function retainingViewer(state) {
     "cancelRetainedContent",
     "deactivate",
     "closeDetailsPopover",
+    "cancelSizeRequest",
     "closeZoomPopover",
     "setNotice",
     "setEmpty",
@@ -357,6 +358,41 @@ function previewHost(t, status = "document") {
   t.after(() => host.deactivate());
   return host;
 }
+
+test("a size read that finishes after changing files cannot replace the next size", async (t) => {
+  const host = previewHost(t);
+  const old = Promise.withResolvers();
+  const requests = [];
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    requests.push({ path: new URL(url).searchParams.get("path"), ...init });
+    return requests.length === 1
+      ? old.promise
+      : Promise.resolve(new Response(null, { headers: { "Content-Length": "0" } }));
+  });
+
+  const opening = { newState: "open", currentTarget: null };
+  const first = host.toggleDetails(opening, "old.bin");
+  assert.equal(host.requestedSize, "Loading…");
+  host.setEmpty();
+  assert.equal(requests[0].signal.aborted, true);
+  await host.toggleDetails(opening, "empty.bin");
+  assert.equal(requests[1].path, "empty.bin");
+  assert.equal(requests[1].method, "HEAD");
+  assert.equal(host.requestedSize, "0 B");
+
+  old.resolve(new Response(null, { headers: { "Content-Length": "123" } }));
+  await first;
+  assert.equal(host.requestedSize, "0 B");
+});
+
+test("a missing file's error response length is unavailable as a file size", async (t) => {
+  const host = previewHost(t);
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response(null, { status: 404, headers: { "Content-Length": "42" } }),
+  );
+  await host.toggleDetails({ newState: "open", currentTarget: null }, "missing.txt");
+  assert.equal(host.requestedSize, "Unknown");
+});
 
 test("hands the document viewer where the next file opens, and none for a file kept nowhere", async (t) => {
   fileServer(t, { "p1.pdf": { text: "first", version: "v1" } });
