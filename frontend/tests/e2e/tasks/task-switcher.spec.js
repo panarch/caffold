@@ -687,6 +687,34 @@ test("opens beside Back by tap, closes with its X, and jumps to the chosen Task"
   await expect(page.locator("caffold-task-detail")).toBeVisible();
 });
 
+test("returns from successive switched Tasks to the list and then leaves Caffold", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await installSwitcherFixture(page, switcherTasks());
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto("/tasks/switcher_oldest/review?file=planner.rs");
+  await expect(page.locator("caffold-task-workspace")).toHaveAttribute("data-task-detail-presentation", "code");
+
+  await openSwitcher(page);
+  const middleCode = await hintCode(page, "Open task: Middle task in a-deliberately-long-section-name-for-clipping");
+  await page.keyboard.type(middleCode.toLowerCase());
+  await expect(page).toHaveURL("/tasks/switcher_middle");
+  await expect(page.locator(".tasks-detail-pane")).toBeFocused();
+  await openSwitcher(page);
+  const workingCode = await hintCode(page, "Open task: Working task, finished long ago in home");
+  await page.keyboard.type(workingCode.toLowerCase());
+  await expect(page).toHaveURL("/tasks/switcher_newest");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("caffold-task-navigator")).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL("/tasks/switcher_newest");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
+});
+
 test("stands at the end of Back's row, as far from it as Back from the start", { tag: "@phone" }, async ({
   page,
 }, testInfo) => {

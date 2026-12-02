@@ -5,7 +5,7 @@ globalThis.window = {
   location: { origin: "http://caffold.test" },
 };
 
-const { parseRoute, routeEquals, routeSamePlace, routeUrl } = await import(
+const { isWorkspaceList, parseRoute, routeEquals, routeSamePlace, routeUrl } = await import(
   "../navigation-routes.js"
 );
 const { NAVIGATION_HISTORY_ACTION, NavigationHistory } = await import(
@@ -84,11 +84,18 @@ function browser(start = "/") {
     get length() {
       return entries.length;
     },
-    go(url) {
+    go(url, switchedTask = false) {
       const route = parseRoute(url);
-      const chain = history.resolve(current, route);
+      const chain = history.resolve(current, route, switchedTask);
       if (chain[0].action === TRAVERSE) {
-        index -= 1;
+        const [first, ...then] = chain;
+        index -= first.steps ?? 1;
+        if (isWorkspaceList(first.route)) {
+          history.restore(entries[index].record, null);
+          write([history.workspaceListEntry(first.route), ...then]);
+          current = route;
+          return;
+        }
         arrive();
         // The screen asked for opens even when the entry shows it another way.
         if (!routeEquals(current, route) && routeSamePlace(current, route)) {
@@ -121,6 +128,9 @@ function browser(start = "/") {
       return arrive();
     },
     forward() {
+      if (index === entries.length - 1) {
+        return null;
+      }
       index += 1;
       return arrive();
     },
@@ -223,13 +233,6 @@ test("rewinds going up to a screen the entry under shows in another way", () => 
 });
 
 test("takes the entry's place going up when the entry under shows another screen", () => {
-  // Task Switcher moved from one Task to another, so the Task list is not
-  // under the Task being left, which drops out for the list.
-  const switched = walk(["/tasks/one", "/tasks/two"]);
-  const [toList] = switched.history.resolve(switched.current, parseRoute("/"));
-  assert.equal(toList.action, REPLACE);
-  assert.equal(routeUrl(toList.beneath), "/tasks/one");
-
   // A screen above the one under it is two levels up, not the entry under.
   const deeper = walk([
     "/tasks/thread/git/log",
@@ -382,7 +385,7 @@ test("restores the record of the entry the browser reached", () => {
   const file = parseRoute("/tasks/thread/review?file=a.rs");
   const { history } = walk(["/tasks/thread/review", routeUrl(file)]);
   const record = history.record();
-  assert.deepEqual(record, { beneath: "/tasks/thread/review" });
+  assert.deepEqual(record, { beneath: "/tasks/thread/review", depth: 2 });
 
   const reached = new NavigationHistory();
   reached.restore(record, file);
@@ -393,7 +396,7 @@ test("restores the record of the entry the browser reached", () => {
   // build, leaves nothing to rewind to.
   const earlier = new NavigationHistory();
   earlier.restore({ tabs: {}, descentRun: 2 }, parseRoute("/tasks/thread/review?file=a.rs"));
-  assert.deepEqual(earlier.record(), { beneath: null });
+  assert.deepEqual(earlier.record(), { beneath: null, depth: 0 });
 });
 
 test("remembers each tab's last screen however it was reached", () => {
@@ -482,10 +485,9 @@ test("Back after a tab or a link returns to where it was chosen", () => {
   notes.go("/notes/note-1");
   notes.tab("tasks", "/");
   assert.equal(notes.url, "/tasks/one");
-  assert.deepEqual(
-    [notes.back(), notes.back(), notes.back()],
-    ["/notes/note-1", "/notes", "/tasks/one"],
-  );
+  assert.equal(notes.back(), "/notes/note-1");
+  assert.equal(notes.back(), "/notes");
+  assert.equal(notes.back(), null);
 
   // The Note a link opened is where Notes reopens after Back, not the one
   // Notes showed before the link.
@@ -520,19 +522,7 @@ test("going up never adds an entry, whatever is under the screen", () => {
   assert.equal(list.url, "/");
   assert.equal(list.forward(), "/tasks/one");
 
-  // Reached through Task Switcher, so the list takes the Task's place and
-  // Back returns to the Task before it.
-  const switcher = browser();
-  switcher.go("/tasks/two");
-  switcher.go("/tasks/one");
-  const switched = switcher.length;
-  switcher.go("/");
-  assert.equal(switcher.length, switched);
-  assert.equal(switcher.url, "/");
-  assert.equal(switcher.back(), "/tasks/two");
-
-  // A Settings page its tab reopened has the screen the tab was chosen from
-  // under it, so going up to the list leaves Back returning there.
+  // A tab reopened its last page. Going up puts its list at the start.
   const settings = browser();
   settings.tab("settings", "/settings");
   settings.go("/settings/appearance");
@@ -541,7 +531,7 @@ test("going up never adds an entry, whatever is under the screen", () => {
   settings.tab("settings", "/settings");
   assert.equal(settings.url, "/settings/appearance");
   settings.go("/settings");
-  assert.equal(settings.back(), "/tasks/one");
+  assert.equal(settings.back(), null);
 
   // The viewer chosen on the file stays when going up rewinds to the list.
   const viewer = browser("/tasks/one/review");
@@ -552,6 +542,30 @@ test("going up never adds an entry, whatever is under the screen", () => {
   assert.equal(viewer.length, before);
   assert.equal(viewer.url, "/tasks/one/review?view=source");
   assert.equal(viewer.forward(), "/tasks/one/review?view=source&file=a.rs");
+});
+
+test("opens a switched Task over the Tasks list even from another Task's file", () => {
+  const switched = browser("/notes/note-1");
+  switched.go("/tasks/one");
+  switched.go("/tasks/one/review?file=a.rs");
+  switched.go("/tasks/two", true);
+  switched.go("/tasks/two/review?file=old.rs");
+  assert.equal(switched.back(), "/tasks/two");
+  switched.go("/tasks/three", true);
+  assert.equal(switched.forward(), null);
+  switched.go("/tasks/three/review?file=b.rs");
+  assert.equal(switched.back(), "/tasks/three");
+  assert.equal(switched.back(), "/");
+  assert.equal(switched.forward(), "/tasks/three");
+  assert.equal(switched.back(), "/");
+  assert.equal(switched.back(), null);
+});
+
+test("choosing the same Task in the switcher keeps its existing Back destination", () => {
+  const current = browser("/notes/note-1");
+  current.go("/tasks/one");
+  current.go("/tasks/one", true);
+  assert.equal(current.back(), "/notes/note-1");
 });
 
 test("changing how a screen is shown adds no entry", () => {

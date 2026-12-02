@@ -22,6 +22,7 @@ import "#app/keyboard-navigation/components/presentation.js";
 import "#app/keyboard-navigation/components/shortcut-dialog.js";
 import type { CaffoldKeyboardShortcutDialog } from "#app/keyboard-navigation/components/shortcut-dialog.js";
 import {
+  isWorkspaceList,
   type ParsedRoute,
   parseRoute,
   routeEquals,
@@ -74,6 +75,7 @@ import styles from "./layout.css.js";
 export interface RequestTasksRouteDetail {
   route: ParsedRoute;
   correction?: boolean;
+  switchedTask?: boolean;
 }
 
 export interface RequestWorkspaceRouteDetail {
@@ -89,11 +91,12 @@ declare global {
     readonly hashChange: boolean;
     readonly downloadRequest: string | null;
     readonly destination: { readonly url: string };
-    intercept(options: { handler(): Promise<void> }): void;
+    intercept(options: { handler?(): Promise<void> }): void;
   }
 
   interface Navigation extends EventTarget {
     readonly transition: { readonly finished: Promise<unknown> } | null;
+    readonly currentEntry?: { readonly index: number } | null;
   }
 
   interface Window {
@@ -139,11 +142,15 @@ export class CaffoldAppShell extends CaffoldElement {
   private started = false;
   private currentRoute: ParsedRoute | null = null;
   private readonly navigationHistory = new NavigationHistory();
-  // The screen a rewind this shell asked for is going up to, until the
-  // browser reaches the entry under the current one.
-  private rewindingTo: ParsedRoute | null = null;
+  // Awaiting a parent on the preceding entry, or a workspace list on the
+  // first entry of this visit. Only the settled destination is presented.
+  private rewindingTo: { route: ParsedRoute; then: HistoryEntry[] } | null =
+    null;
   private writingEntryChain = false;
-  private usesNavigationApi = false;
+  // History-only browsers expose the total length, including Forward entries.
+  // Keep the oldest surviving depth when a push evicts entries in this visit.
+  private historyVisit = performance.timeOrigin;
+  private firstRetainedDepth = 0;
   private initialPath = "";
   private bootstrapError: { message?: string } | null = null;
   private healthRequest: Promise<Health> | null = null;
@@ -266,6 +273,7 @@ export class CaffoldAppShell extends CaffoldElement {
       const request = event.detail;
       this.navigateToRoute(request?.route, {
         correction: Boolean(request?.correction),
+        switchedTask: request?.switchedTask,
       });
     });
     this.addEventListener("caffold:request-settings-route", (event) => {
@@ -341,29 +349,25 @@ export class CaffoldAppShell extends CaffoldElement {
   // subject that turned out to be unreachable.
   navigateToRoute(
     route: ParsedRoute | null | undefined,
-    options: { correction?: boolean } = {},
+    options: { correction?: boolean; switchedTask?: boolean } = {},
   ) {
     if (!route || this.rewindingTo) {
       return false;
     }
 
-    const entries = options.correction
-      ? this.navigationHistory.resolveCorrection(route)
-      : this.navigationHistory.resolve(this.currentRoute, route);
+    const entries =
+      options.correction && !isWorkspaceList(route)
+        ? this.navigationHistory.resolveCorrection(route)
+        : this.navigationHistory.resolve(
+            this.currentRoute,
+            route,
+            options.switchedTask,
+          );
     this.keyboardNavigation.routeWillChange();
 
-    const [first] = entries;
-    if (first.action === NAVIGATION_HISTORY_ACTION.TRAVERSE) {
-      this.rewindingTo = route;
-      window.history.back();
-      return true;
+    if (this.commitRouteEntries(entries)) {
+      void this.applyRoute(route, { keyboardPrepared: true });
     }
-
-    if (first.action !== NAVIGATION_HISTORY_ACTION.NONE) {
-      this.writeEntryChain(entries);
-    }
-    this.currentRoute = route;
-    void this.applyRoute(route, { keyboardPrepared: true });
     return true;
   }
 
@@ -641,9 +645,7 @@ export class CaffoldAppShell extends CaffoldElement {
 
   private installNavigationHandlers() {
     const navigation = window.navigation;
-    this.usesNavigationApi = typeof navigation?.addEventListener === "function";
-
-    if (navigation && this.usesNavigationApi) {
+    if (navigation?.addEventListener) {
       navigation.addEventListener("navigate", (navigate) => {
         const event = navigate as NavigateEvent;
         if (this.writingEntryChain) {
@@ -665,47 +667,156 @@ export class CaffoldAppShell extends CaffoldElement {
         if (!route) {
           return;
         }
-        event.intercept({
-          handler: async () => {
-            // A rewind may already have settled on the screen it asked for,
-            // so the address now shown is what to open.
-            const reached = parseRoute(window.location.href) ?? route;
-            if (
-              !this.currentRoute ||
-              !routeEquals(this.currentRoute, reached)
-            ) {
-              await this.applyRoute(reached);
-            }
-          },
-        });
-      });
-      navigation.addEventListener("currententrychange", () => {
-        if (this.writingEntryChain) {
+        if (
+          event.navigationType === "push" &&
+          event.cancelable &&
+          isWorkspaceList(route)
+        ) {
+          event.preventDefault();
+          this.navigateToRoute(route);
           return;
         }
-        const route = parseRoute(window.location.href);
-        if (!route) {
-          return;
-        }
-        this.adoptReachedEntry(route);
-        const reached = this.takeRewoundRoute(route);
-        if (!this.currentRoute || !routeEquals(this.currentRoute, reached)) {
-          void this.applyRoute(reached);
-        }
+        // Keep this document. currententrychange observes the committed entry.
+        event.intercept({});
       });
+      navigation.addEventListener("currententrychange", () =>
+        this.arriveAtHistoryEntry(),
+      );
       return;
     }
 
-    window.addEventListener("popstate", () => {
-      if (this.writingEntryChain) {
+    window.addEventListener("popstate", () => this.arriveAtHistoryEntry());
+    window.addEventListener("click", (event) => this.followHistoryLink(event));
+  }
+
+  // Without navigate interception, following an app link in a new document
+  // would split one visit across two App Shells, each with its own first entry.
+  private followHistoryLink(event: MouseEvent) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    const link = event
+      .composedPath()
+      .find((node) => node instanceof HTMLAnchorElement);
+    if (
+      !link?.hasAttribute("href") ||
+      (link.target && link.target.toLowerCase() !== "_self") ||
+      link.hasAttribute("download")
+    ) {
+      return;
+    }
+    const url = new URL(link.href);
+    if (
+      url.origin !== window.location.origin ||
+      url.protocol !== window.location.protocol ||
+      url.hash
+    ) {
+      return;
+    }
+    const route = parseRoute(url.href);
+    if (!route) {
+      return;
+    }
+    event.preventDefault();
+    if (isWorkspaceList(route)) {
+      this.navigateToRoute(route);
+    } else if (!this.rewindingTo) {
+      this.writeEntryChain(
+        this.navigationHistory.resolveFollowedLink(
+          this.currentRoute,
+          route,
+          false,
+        ),
+      );
+      void this.applyRoute(route);
+    }
+  }
+
+  // A traversal finishes on the browser's arrival event. All other writes
+  // finish synchronously, including a rewind already at the retained start.
+  private commitRouteEntries(entries: HistoryEntry[]) {
+    const [first, ...then] = entries;
+    if (first.action !== NAVIGATION_HISTORY_ACTION.TRAVERSE || !first.route) {
+      if (first.action !== NAVIGATION_HISTORY_ACTION.NONE) {
+        this.writeEntryChain(entries);
+      }
+      return true;
+    }
+    const depth = this.navigationHistory.record().depth;
+    const available =
+      window.navigation?.currentEntry?.index ??
+      Math.min(
+        window.history.length - 1,
+        depth === undefined ? Infinity : depth - this.firstRetainedDepth,
+      );
+    const distance = Math.min(first.steps ?? 1, available);
+    if (distance <= 0) {
+      this.writeEntryChain([
+        {
+          route: first.route,
+          action: NAVIGATION_HISTORY_ACTION.REPLACE,
+          beneath: null,
+        },
+        ...then,
+      ]);
+      return true;
+    }
+    this.rewindingTo = { route: first.route, then };
+    window.history.go(-distance);
+    return false;
+  }
+
+  private arriveAtHistoryEntry() {
+    if (this.writingEntryChain) {
+      return;
+    }
+    const route = parseRoute(window.location.href);
+    if (!route) {
+      return;
+    }
+    const asked = this.rewindingTo;
+    this.rewindingTo = null;
+    let destination = route;
+    if (asked && isWorkspaceList(asked.route)) {
+      this.navigationHistory.restore(this.readEntryRecord(), null);
+      if (
+        !this.commitRouteEntries([
+          this.navigationHistory.workspaceListEntry(asked.route),
+          ...asked.then,
+        ])
+      ) {
         return;
       }
-      const route = parseRoute(window.location.href);
-      if (route) {
-        this.adoptReachedEntry(route);
-        void this.applyRoute(this.takeRewoundRoute(route));
+      destination = asked.then.at(-1)?.route ?? asked.route;
+    } else {
+      this.adoptReachedEntry(route);
+      if (isWorkspaceList(route) && !this.restoreWorkspaceList(route)) {
+        return;
       }
-    });
+      if (asked && routeSamePlace(asked.route, route)) {
+        destination = asked.route;
+      }
+    }
+    if (!this.currentRoute || !routeEquals(this.currentRoute, destination)) {
+      void this.applyRoute(destination);
+    }
+  }
+
+  // An existing list can be above older details in a restored visit or a
+  // notification's parent chain. A list already at the start needs no write.
+  private restoreWorkspaceList(route: ParsedRoute) {
+    const entry = this.navigationHistory.workspaceListEntry(route);
+    return (
+      entry.action !== NAVIGATION_HISTORY_ACTION.TRAVERSE ||
+      this.commitRouteEntries([entry])
+    );
   }
 
   // The entry the browser reaches records the route under it, so arriving
@@ -732,15 +843,6 @@ export class CaffoldAppShell extends CaffoldElement {
     );
   }
 
-  // Going up rewinds to an entry that shows the screen asked for, perhaps in
-  // another way, such as Review's viewer from before the person changed it. The
-  // screen asked for is what opens, so that way stays as the person left it.
-  private takeRewoundRoute(route: ParsedRoute) {
-    const asked = this.rewindingTo;
-    this.rewindingTo = null;
-    return asked && routeSamePlace(asked, route) ? asked : route;
-  }
-
   // A reload or a Back lands on an entry this shell wrote, so its record is
   // restored. A route the browser reached from outside has no record and no
   // entries under it, so the screens it sits under are written in beneath it;
@@ -751,6 +853,9 @@ export class CaffoldAppShell extends CaffoldElement {
     if (record) {
       this.navigationHistory.restore(record, route);
       storeTabRoutes(this.navigationHistory.tabRoutes());
+      if (route && isWorkspaceList(route)) {
+        this.restoreWorkspaceList(route);
+      }
       return;
     }
 
@@ -770,8 +875,8 @@ export class CaffoldAppShell extends CaffoldElement {
     this.writingEntryChain = true;
     try {
       for (const entry of entries) {
-        this.navigationHistory.commit(entry);
-        this.writeHistoryEntry(entry.route, entry.action);
+        this.navigationHistory.commit(entry, this.firstRetainedDepth);
+        this.writeHistoryEntry(entry);
       }
     } finally {
       this.writingEntryChain = false;
@@ -780,24 +885,62 @@ export class CaffoldAppShell extends CaffoldElement {
   }
 
   private readEntryRecord() {
-    return window.history.state?.caffoldNavigation ?? null;
+    const record = window.history.state?.caffoldNavigation ?? null;
+    if (record?.visit && record.visit !== this.historyVisit) {
+      this.historyVisit = record.visit;
+      this.firstRetainedDepth = 0;
+      try {
+        this.firstRetainedDepth =
+          Number(
+            window.sessionStorage.getItem(
+              `caffold:history-start:${this.historyVisit}`,
+            ),
+          ) || 0;
+      } catch {
+        // The current document can still track evictions without session storage.
+      }
+    }
+    return record;
   }
 
   // Both paths write through the History API. A chain of entries has to be
   // written synchronously and repeatedly, and state written this way is not
   // readable through `navigation.currentEntry`, so one writer keeps the record
-  // in one place. The Navigation API decides only which events are listened
-  // for, in `installNavigationHandlers`.
-  private writeHistoryEntry(
-    route: ParsedRoute | null | undefined,
-    action: string,
-  ) {
+  // in one place. History-only browsers also need the visit identifier to
+  // recover the oldest surviving depth after a reload.
+  private writeHistoryEntry({ route, action, browserPushed }: HistoryEntry) {
     const url = routeUrl(route);
-    const state = { caffoldNavigation: this.navigationHistory.record() };
+    const record = this.navigationHistory.record();
+    const historyOnly = window.navigation?.currentEntry?.index == null;
+    const state = {
+      caffoldNavigation: historyOnly
+        ? { ...record, visit: this.historyVisit }
+        : record,
+    };
     if (action === NAVIGATION_HISTORY_ACTION.PUSH) {
       window.history.pushState(state, "", url);
     } else {
       window.history.replaceState(state, "", url);
+    }
+    if (
+      historyOnly &&
+      record.depth !== undefined &&
+      (action === NAVIGATION_HISTORY_ACTION.PUSH || browserPushed)
+    ) {
+      // Immediately after appending there are no Forward entries, so length
+      // tells us exactly which depths no longer exist, even across a reload.
+      const first = record.depth - window.history.length + 1;
+      if (first > this.firstRetainedDepth) {
+        this.firstRetainedDepth = first;
+        try {
+          window.sessionStorage.setItem(
+            `caffold:history-start:${this.historyVisit}`,
+            String(first),
+          );
+        } catch {
+          // The in-memory bound still applies until reload.
+        }
+      }
     }
   }
 
@@ -917,9 +1060,6 @@ export class CaffoldAppShell extends CaffoldElement {
     if (!keyboardPrepared) {
       this.keyboardNavigation.routeWillChange();
     }
-    // A rewind this shell asked for has arrived, and a destination may still
-    // correct itself while it opens.
-    this.rewindingTo = null;
     const previousRoute = this.currentRoute;
     this.currentRoute = route;
     if (window.location.pathname + window.location.search !== routeUrl(route)) {

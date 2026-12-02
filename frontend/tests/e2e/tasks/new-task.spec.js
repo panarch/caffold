@@ -161,6 +161,21 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
   await expect(prompt).toBeFocused();
 });
 
+test("Back leaves an explicit New Task for the empty Tasks home, then leaves Caffold", { tag: "@phone" }, async ({ page }) => {
+  await installTaskLoopFixture(page);
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto("/tasks/new");
+  const tasks = page.locator("caffold-tasks-page");
+  await expect(tasks).toHaveAttribute("data-tasks-view", "new");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(tasks).toHaveAttribute("data-tasks-view", "home");
+  await expect(tasks).toHaveAttribute("data-task-list-state", "empty");
+  await expect(tasks.locator('.task-new-form textarea[name="prompt"]')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
+});
+
 test("puts the compact Back to Tasks in the New Task header", { tag: "@phone" }, async ({ page }, testInfo) => {
   await installTaskLoopFixture(page);
   const tasksPage = page.locator("caffold-tasks-page");
