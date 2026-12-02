@@ -3215,7 +3215,7 @@ SHA-256 and kept by the browser's HTTP cache, outside the app shell.
 The Fonts menus list the built-in faces and only the fonts the host has for that
 role, with a Nerd Fonts group and an Uploaded group, plus the current choice if
 the host lacks it. [Fonts](../../frontend/assets/fonts/README.md) records where
-each built-in and preset file comes from.
+the bundled faces come from and links to the upstream preset catalog.
 
 `caffold-segmented-control` is the shared compact single-choice presentation
 owner. It patches value-keyed buttons from a choices snapshot, owns pressed

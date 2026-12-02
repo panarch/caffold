@@ -404,17 +404,20 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 : "Available to download"
             }</h3>
             <p class="settings-fonts-guide">
-              Fonts Caffold offers. Download fetches one from caffold.dev to
-              this host.
+              Download installs a font on this host from the project listed below.
             </p>
             <ul class="settings-fonts-list">
               ${presets.map((preset) => {
-                const size = formatBytes(preset.bytes);
+                const size = formatBytes(
+                  preset.state === "present"
+                    ? preset.bytes
+                    : preset.downloadBytes,
+                );
                 const role = ROLE_LABELS[preset.role];
                 let detail = [role, size].join(" · ");
                 if (preset.state === "downloading") {
                   const percent = Math.floor(
-                    (preset.received / preset.bytes) * 100,
+                    (preset.received / preset.downloadBytes) * 100,
                   );
                   detail = [role, `Downloading ${percent}% of ${size}`].join(
                     " · ",
@@ -428,7 +431,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                   <li class="settings-fonts-row" data-preset=${preset.id}>
                     <span class="settings-fonts-copy">
                       <strong>${preset.name}</strong>
-                      <span>${detail}</span>
+                      <span>${detail} · ${preset.source}</span>
                     </span>
                     <span class="settings-fonts-actions">
                       ${this.presetButton(preset, PRESET_ACTIONS[preset.state], "row")}

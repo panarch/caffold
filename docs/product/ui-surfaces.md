@@ -844,8 +844,8 @@ Settings includes:
 - Appearance controls for System/Light/Dark theme, Interface scale,
   Conversation text, and Code text;
 - Fonts, which chooses the Interface and Code fonts this browser draws with,
-  lists the presets the host can download with **Download**, **Cancel**, and
-  **Delete**, and keeps uploaded fonts with **Upload fonts**. Geist Sans and
+  lists each preset's upstream project and version, manages downloads with
+  **Download**, **Cancel**, and **Delete**, and keeps uploaded fonts with **Upload fonts**. Geist Sans and
   GeistMono Nerd Font are built in; every other font is on the host for every
   browser to choose. An upload takes TrueType and OpenType files: an interface
   font must be variable across weights 400 to 700, and a code font monospaced

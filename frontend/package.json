@@ -15,6 +15,7 @@
     "typecheck": "tsc && tsc -p tsconfig.worker.json",
     "lint": "biome check",
     "test:e2e": "playwright test",
+    "test:font-presets": "playwright test --config=playwright.fonts.config.mjs",
     "test:codex-live": "playwright test --config=playwright.live.config.mjs"
   },
   "devDependencies": {

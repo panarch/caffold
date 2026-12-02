@@ -97,7 +97,7 @@ The backend owns:
   download, verification, and memory lifetime, and transcription through the
   selected provider;
 - fonts beyond the two the app ships: downloading pinned presets from
-  caffold.dev, keeping uploaded TrueType and OpenType files, and serving both;
+  upstream font projects, keeping uploaded TrueType and OpenType files, and serving both;
 - canonical Tailscale status, constrained Serve operations, and private URL/QR
   derivation;
 - browser Push subscription persistence and delivery;

@@ -1,10 +1,9 @@
 use std::{
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use flate2::{Compression, write::GzEncoder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -14,6 +13,7 @@ use uuid::Uuid;
 use super::{
     FaceWeight, FileFormat, FontRole,
     font_file::{self, FontFacts, UnreadableFont},
+    gzip_bytes, gzip_path,
 };
 
 const FONT_RECORD: &str = "font.json";
@@ -316,16 +316,7 @@ async fn write_face(directory: &Path, face: &StoredFace, bytes: Vec<u8>) -> io::
     if tokio::fs::try_exists(&path).await? && tokio::fs::try_exists(gzip_path(&path)).await? {
         return Ok(());
     }
-    let compressed = tokio::task::spawn_blocking({
-        let bytes = bytes.clone();
-        move || {
-            let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
-            encoder.write_all(&bytes)?;
-            encoder.finish()
-        }
-    })
-    .await
-    .map_err(io::Error::other)??;
+    let compressed = gzip_bytes(bytes.clone()).await?;
     replace_file(&path, &bytes).await?;
     replace_file(&gzip_path(&path), &compressed).await
 }
@@ -363,12 +354,6 @@ async fn remove_unused_files(directory: &Path, record: &FontRecord) -> io::Resul
 
 fn face_file_name(face: &StoredFace) -> String {
     format!("{}.{}", face.sha256, face.format.extension())
-}
-
-fn gzip_path(path: &Path) -> PathBuf {
-    let mut gzip = path.as_os_str().to_owned();
-    gzip.push(".gz");
-    PathBuf::from(gzip)
 }
 
 fn family_key(name: &str) -> String {

@@ -16,7 +16,7 @@ boundaries.
 - responsive **Settings → Remote Access** status, private URL/QR handoff, and
   localhost-only control of Caffold's Tailscale Serve mapping;
 - **Settings → Fonts** choice of this browser's Interface and Code fonts, with
-  Geist built in, preset fonts the host downloads from caffold.dev, and
+  Geist built in, preset fonts the host downloads from their upstream projects, and
   uploaded TrueType and OpenType fonts;
 - **Settings → Voice Input** choice of host-local Whisper, OpenAI, Gemini, or
   Grok for voice transcription, with Whisper model download and deletion and

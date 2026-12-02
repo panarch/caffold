@@ -186,6 +186,7 @@ test("every owned test suite is run where it can run", () => {
     "desktop/macos/test-updater",
   ]);
   const outsideCi = new Map([
+    ["npm run test:font-presets", "downloads fonts from the live upstream release servers"],
     [
       "npm run test:codex-live",
       "needs an authenticated Codex CLI and spends model usage",

@@ -3346,7 +3346,7 @@ mod tests {
             );
         }
 
-        // Every other font is a preset the host downloads from caffold.dev.
+        // Every other font is a preset the host downloads from its upstream project.
         assert!(get("fonts/JetBrainsMono-Regular.woff2").is_none());
         assert!(get("fonts/Inter-Variable.woff2").is_none());
 

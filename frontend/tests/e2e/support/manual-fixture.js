@@ -709,11 +709,11 @@ export async function installManualSettings(page) {
     route.fulfill({
       json: {
         presets: [
-          { id: "inter", name: "Inter", role: "interface", nerdFont: false, bytes: 352_240, state: "absent" },
-          { id: "pretendard", name: "Pretendard", role: "interface", nerdFont: false, bytes: 2_057_688, state: "present" },
-          { id: "d2-coding", name: "D2 Coding", role: "code", nerdFont: false, bytes: 3_079_708, state: "absent" },
-          { id: "jetbrains-mono", name: "JetBrains Mono", role: "code", nerdFont: false, bytes: 186_752, state: "present" },
-          { id: "jetbrains-mono-nerd-font", name: "JetBrainsMono Nerd Font", role: "code", nerdFont: true, bytes: 2_167_756, state: "absent" },
+          { id: "inter", name: "Inter", role: "interface", nerdFont: false, source: "rsms/inter v4.1", bytes: 352_240, downloadBytes: 356_620, state: "absent" },
+          { id: "pretendard", name: "Pretendard", role: "interface", nerdFont: false, source: "orioncactus/pretendard v1.3.9", bytes: 2_057_688, downloadBytes: 2_062_107, state: "present" },
+          { id: "d2-coding", name: "D2 Coding", role: "code", nerdFont: false, source: "naver/d2-coding-font 9d6f055", bytes: 3_079_708, downloadBytes: 3_084_219, state: "absent" },
+          { id: "jetbrains-mono", name: "JetBrains Mono", role: "code", nerdFont: false, source: "JetBrains/JetBrainsMono v2.304", bytes: 186_752, downloadBytes: 191_151, state: "present" },
+          { id: "jetbrains-mono-nerd-font", name: "JetBrainsMono Nerd Font", role: "code", nerdFont: true, source: "ryanoasis/nerd-fonts v3.5.1", bytes: 5_150_264, downloadBytes: 5_154_663, state: "absent" },
         ],
         uploads: [
           {

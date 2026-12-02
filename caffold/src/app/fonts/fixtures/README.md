@@ -28,3 +28,6 @@ fonttools varLib.instancer 'GeistMono[wght].ttf' wght=300:500 -o GeistMono-Narro
 
 `GeistMono.ttc` is the two subsets saved together with
 `fontTools.ttLib.ttCollection.TTCollection`.
+
+`preset.tar.xz` packages `GeistMono-Regular.ttf` and `OFL.txt` from this
+directory as a USTAR archive compressed with XZ for offline preset installation tests.

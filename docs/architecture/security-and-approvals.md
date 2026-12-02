@@ -607,9 +607,10 @@ are not exposed.
 ## Fonts
 
 - A preset font downloads only from an explicit Settings action. The backend
-  fetches each file from a pinned caffold.dev URL, checks its byte length and
-  SHA-256 against the pinned values, and publishes it only after every file of
-  the preset passed.
+  fetches the catalog's pinned upstream files or release archive. It checks the
+  transfer length and SHA-256 and, for an archive, the selected regular-file
+  members against their own pins. It publishes a preset once every face, the
+  license, and any gzip copies are ready.
 - An uploaded font is at most 100 MB. The backend reads its format from the
   file's first bytes, keeps only one TrueType or OpenType font, and parses it
   for its name, weights, style, and widths before storing it under a directory
