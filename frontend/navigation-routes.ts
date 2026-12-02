@@ -691,6 +691,13 @@ export function parentRoute(route: ParsedRoute | null | undefined) {
   return routeDefinitionFor(route)?.parent?.(route) ?? null;
 }
 
+export function isWorkspaceList(route: ParsedRoute | null | undefined) {
+  const id = route && routeDefinitionFor(route)?.id;
+  return (
+    id === "global-tasks-home" || id === "notes-home" || id === "settings-home"
+  );
+}
+
 // Whether two routes show the same screen: their addresses match once the
 // parameters that only change how a screen is shown are left out. Callers use
 // this instead of each screen declaring whether a move is worth a history

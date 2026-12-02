@@ -372,15 +372,17 @@ test("Escape in a terminal or New Task's directory path gets no editing destinat
   assert.equal(workspace.actionHintEditingEscapeTarget.call(owner, composer), pane);
 });
 
-test("turns a switched Task into one route request and one focus handoff", () => {
+test("requests the switched Task and holds its focus target until the route opens", () => {
   const requested = [];
-  const focused = [];
   const owner = {
     dispatchEvent: (event) => requested.push(event),
-    focusOpenedTask: (threadId, control) => focused.push([threadId, control]),
   };
 
   workspace.openSwitchedTask.call(owner, { threadId: "one" });
+  assert.deepEqual(requested[0].detail, {
+    route: { kind: "tasks", threadId: "one" }, switchedTask: true,
+  });
+  assert.equal(owner.switchedTaskToFocus, "one");
   workspace.openSwitchedTask.call(owner, {
     threadId: "two",
     recovery: true,
@@ -388,11 +390,11 @@ test("turns a switched Task into one route request and one focus handoff", () =>
   workspace.openSwitchedTask.call(owner, { threadId: "" });
   workspace.openSwitchedTask.call(owner);
 
-  assert.deepEqual(requested.map(({ detail }) => detail.route), [
-    { kind: "tasks", threadId: "one" },
-    { kind: "tasks", threadId: "two", recovery: true },
-  ]);
-  assert.deepEqual(focused, [["one", undefined], ["two", undefined]]);
+  assert.equal(requested.length, 2);
+  assert.deepEqual(requested[1].detail, {
+    route: { kind: "tasks", threadId: "two", recovery: true }, switchedTask: true,
+  });
+  assert.equal(owner.switchedTaskToFocus, "two");
 });
 
 test("sends focus to the Task itself when no visible control opened it", () => {

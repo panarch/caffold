@@ -168,13 +168,11 @@ test("returns a workspace tab to the screen it last showed", { tag: "@server-ste
 
   await tab("tasks").click();
   await expect(page).toHaveURL("/");
-  const entries = await historyLength(page);
 
   await tab("settings").click();
   await expect(page).toHaveURL("/settings/appearance");
 
   // Choosing a tab is one move: Back returns to where it was chosen.
-  expect(await historyLength(page)).toBe(entries + 1);
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
@@ -223,9 +221,8 @@ test("opens another tab's page from a request as one move", { tag: "@server-chan
   await expect(page).toHaveURL("/");
 });
 
-// iOS Safari and the home-screen application have no Navigation API, so the
-// shell keeps a History fallback that the default browser never exercises.
-test("keeps tab depth and Back on the History fallback path", { tag: "@server-steady" }, async ({
+// Exercise the History fallback even when the browser has a Navigation API.
+test("keeps tab depth and Back on the History fallback path", { tag: ["@server-steady", "@webkit"] }, async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -234,6 +231,7 @@ test("keeps tab depth and Back on the History fallback path", { tag: "@server-st
       value: undefined,
     });
   });
+  await page.goto("data:text/html,<title>Before Caffold</title>");
   await page.goto("/");
   const workspace = page.locator("caffold-task-workspace");
   expect(await page.evaluate(() => Boolean(window.navigation))).toBe(false);
@@ -245,6 +243,11 @@ test("keeps tab depth and Back on the History fallback path", { tag: "@server-st
   await workspace.locator('button[data-settings-section="appearance"]').click();
   await expect(page).toHaveURL("/settings/appearance");
 
+  await followLink(page, "/notes/linked");
+  await expect(page).toHaveURL("/notes/linked");
+  await page.goBack();
+  await expect(page).toHaveURL("/settings/appearance");
+
   await tab("tasks").click();
   await expect(page).toHaveURL("/");
   await tab("settings").click();
@@ -253,9 +256,66 @@ test("keeps tab depth and Back on the History fallback path", { tag: "@server-st
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goBack();
-  await expect(page).toHaveURL("/settings/appearance");
+  await expect(page).toHaveTitle("Before Caffold");
+});
+
+test("leaves from the Tasks list after reading a Note and reloading", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto("/notes/first");
+  await expect(page.locator("caffold-notes-workspace")).toBeVisible();
+  await followLink(page, "/notes/second");
+  await expect(page).toHaveURL("/notes/second");
+  await page.locator('.task-workspace-navigation button[data-workspace-mode="tasks"]').click();
+  await expect(page).toHaveURL("/");
+  await page.reload();
+  await waitForAppShellBootstrap(page);
   await page.goBack();
-  await expect(page).toHaveURL("/settings");
+  await expect(page).toHaveTitle("Before Caffold");
+});
+
+test("settles on the first retained entry of a long History-only visit", { tag: "@server-steady" }, async ({ page }) => {
+  await page.addInitScript(() => {
+    window.browserNavigation = window.navigation;
+    Object.defineProperty(window, "navigation", { configurable: true, value: undefined });
+  });
+  await page.goto("/settings/appearance");
+  const workspace = page.locator("caffold-task-workspace");
+  const appearance = workspace.locator('button[data-settings-section="appearance"]');
+  const keyboard = workspace.locator('button[data-settings-section="keyboard"]');
+  for (let i = 0; i < 27; i++) {
+    await keyboard.click();
+    await appearance.click();
+  }
+  // Back from the tip leaves Forward entries in history.length. Reload also
+  // drops the shell's in-memory knowledge of the entries the browser evicted.
+  await page.goBack();
+  await expect(page).toHaveURL("/settings/keyboard");
+  await page.reload();
+  await expect(workspace.locator("caffold-settings-keyboard-page")).toBeVisible();
+  await followLink(page, "/notes");
+  await expect(workspace.locator("caffold-notes-navigator")).toBeVisible();
+  expect(await page.evaluate(() => window.browserNavigation.canGoBack)).toBe(false);
+  await page.goForward();
+  await expect(workspace.locator("caffold-settings-workspace")).toBeVisible();
+});
+
+test("restores a list saved above older details before handing Back to the browser", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  await page.addInitScript(() => {
+    if (location.pathname === "/notes" && !history.state?.caffoldNavigation) {
+      history.replaceState({ caffoldNavigation: { beneath: null } }, "", "/");
+      history.pushState({ caffoldNavigation: { beneath: "/" } }, "", "/settings/keyboard");
+      history.pushState({ caffoldNavigation: { beneath: "/settings/keyboard" } }, "", "/notes");
+    }
+  });
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto("/notes");
+  await expect(page.locator("caffold-notes-navigator")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state?.caffoldNavigation?.beneath)).toBe(null);
+  await expect(page).toHaveURL("/notes");
+  await page.reload();
+  await expect(page.locator("caffold-notes-navigator")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
 });
 
 // A link, a notification, or a typed address opens its screen with nothing
@@ -371,9 +431,10 @@ test("rewinds a phone's Back to the list the page was opened from", { tag: "@pho
   await expect(page).toHaveURL("/settings/appearance");
 });
 
-test("puts the list in place of a page a link opened when a phone's Back goes up", { tag: "@phone" }, async ({
+test("leaves Caffold from the Settings list after following a link on a phone", { tag: "@phone" }, async ({
   page,
 }) => {
+  await page.goto("data:text/html,<title>Before Caffold</title>");
   await page.goto("/notes");
   await expect(page.locator("caffold-notes-navigator")).toBeVisible();
   await followLink(page, "/settings/appearance");
@@ -385,12 +446,13 @@ test("puts the list in place of a page a link opened when a phone's Back goes up
   await expect(page).toHaveURL("/settings");
   expect(await historyLength(page)).toBe(entries);
   await page.goBack();
-  await expect(page).toHaveURL("/notes");
+  await expect(page).toHaveTitle("Before Caffold");
 });
 
-test("puts the list in place of a page its tab reopened when a phone's Back goes up", { tag: "@phone" }, async ({
+test("leaves Caffold from the list of a tab that reopened a detail on a phone", { tag: "@phone" }, async ({
   page,
 }) => {
+  await page.goto("data:text/html,<title>Before Caffold</title>");
   await page.goto("/settings");
   const workspace = page.locator("caffold-task-workspace");
   const tab = (mode) =>
@@ -409,7 +471,7 @@ test("puts the list in place of a page its tab reopened when a phone's Back goes
   await expect(page).toHaveURL("/settings");
   expect(await historyLength(page)).toBe(entries);
   await page.goBack();
-  await expect(page).toHaveURL("/notes");
+  await expect(page).toHaveTitle("Before Caffold");
 });
 
 test("keeps the viewer chosen on a file when a phone's Back rewinds to its list", { tag: "@phone" }, async ({

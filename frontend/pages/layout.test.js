@@ -159,7 +159,8 @@ test("cleans keyboard state before route state, URL, and workspace mutations", a
       routeWillChange: () => calls.push("keyboard-cleanup"),
     },
     navigationHistory: new NavigationHistory(),
-    usesNavigationApi: false,
+    historyVisit: 1,
+    firstRetainedDepth: 0,
     writeEntryChain: appShell.writeEntryChain,
     writeHistoryEntry: appShell.writeHistoryEntry,
     set currentRoute(value) {
@@ -229,7 +230,8 @@ for (const [label, currentRoute, locationHref, locationPathname, expected] of [
       currentRoute,
       initialPath: "",
       navigationHistory: new NavigationHistory(),
-      usesNavigationApi: false,
+      historyVisit: 1,
+      firstRetainedDepth: 0,
       writeEntryChain: appShell.writeEntryChain,
       writeHistoryEntry: appShell.writeHistoryEntry,
       keyboardNavigation: { routeWillChange: () => {} },
@@ -274,7 +276,8 @@ function historyOwner({ currentUrl, beneath, calls }) {
   };
   globalThis.window.history = {
     state: null,
-    back: () => calls.push("history-back"),
+    length: 5,
+    go: (distance) => calls.push(`history-go:${distance}`),
     pushState: (state, _title, url) => {
       calls.push(`history-push:${url}`);
       globalThis.window.history.state = state;
@@ -287,18 +290,15 @@ function historyOwner({ currentUrl, beneath, calls }) {
     },
   };
   const navigationHistory = new NavigationHistory();
-  navigationHistory.commit({
-    route: parseRoute(currentUrl),
-    action: "replace",
-    beneath: beneath ? parseRoute(beneath) : null,
-  });
+  navigationHistory.restore({ beneath, depth: beneath ? 1 : 0 }, parseRoute(currentUrl));
   const owner = Object.create(appShell, Object.getOwnPropertyDescriptors({
     currentRoute: parseRoute(currentUrl),
     initialPath: "",
     navigationHistory,
     rewindingTo: null,
     writingEntryChain: false,
-    usesNavigationApi: false,
+    historyVisit: 1,
+    firstRetainedDepth: 0,
     keyboardNavigation: { routeWillChange: () => {} },
     setBootstrapError: () => {},
     taskWorkspace: {
@@ -337,7 +337,7 @@ test("going up rewinds one entry and opens the screen asked for", async () => {
     owner.navigateToRoute(parseRoute("/tasks/one/review?view=source")),
     true,
   );
-  assert.deepEqual(calls, ["history-back"]);
+  assert.deepEqual(calls, ["history-go:-1"]);
   // Another request waits for the rewind to arrive.
   assert.equal(owner.navigateToRoute(parseRoute("/notes")), false);
 
@@ -346,28 +346,31 @@ test("going up rewinds one entry and opens the screen asked for", async () => {
   reach("/tasks/one/review", { caffoldNavigation: { beneath: "/" } });
   await Promise.resolve();
   assert.deepEqual(calls, [
-    "history-back",
+    "history-go:-1",
     "history-replace:/tasks/one/review?view=source",
     "open:/tasks/one/review?view=source",
   ]);
   assert.deepEqual(globalThis.window.history.state, {
-    caffoldNavigation: { beneath: "/" },
+    caffoldNavigation: { beneath: "/", visit: 1 },
   });
   assert.equal(owner.rewindingTo, null);
 });
 
-test("going up takes the entry's place when the screen under is another one", () => {
+test("rewinds legacy entries to the first Caffold screen before presenting the list", () => {
   const calls = [];
-  const { owner } = historyOwner({
+  const { owner, reach } = historyOwner({
     currentUrl: "/tasks/one",
     beneath: "/tasks/two",
     calls,
   });
 
   owner.navigateToRoute(parseRoute("/"));
-  assert.deepEqual(calls, ["history-replace:/", "open:/"]);
+  reach("/tasks/two", { caffoldNavigation: { beneath: "/notes" } });
+  assert.deepEqual(calls, ["history-go:-1", "history-go:-1"]);
+  reach("/notes", { caffoldNavigation: { beneath: null } });
+  assert.deepEqual(calls, ["history-go:-1", "history-go:-1", "history-replace:/", "open:/"]);
   assert.deepEqual(globalThis.window.history.state, {
-    caffoldNavigation: { beneath: "/tasks/two" },
+    caffoldNavigation: { beneath: null, depth: 0, visit: 1 },
   });
 });
 
@@ -386,7 +389,7 @@ test("records the screen a native link was followed from", async () => {
     "open:/notes/note-1",
   ]);
   assert.deepEqual(globalThis.window.history.state, {
-    caffoldNavigation: { beneath: "/tasks/one" },
+    caffoldNavigation: { beneath: "/tasks/one", depth: 2, visit: 1 },
   });
 });
 

@@ -1,4 +1,5 @@
 import {
+  isWorkspaceList,
   type ParsedRoute,
   parentRoute,
   parseLinkRoute,
@@ -20,24 +21,26 @@ const WORKSPACE_TABS = ["tasks", "notes", "settings"] as const;
 
 type WorkspaceTab = (typeof WORKSPACE_TABS)[number];
 
-// One entry the browser history should hold: its route, whether it is pushed,
-// replaces the current entry, rewinds one entry to it, or leaves the history
-// alone, and the route of the entry under it.
+// A route to write or traverse to, and the preceding route for a new entry.
 export interface HistoryEntry {
   route: ParsedRoute | null | undefined;
   action: string;
   beneath: ParsedRoute | null;
+  // A native link has already appended the entry whose state we replace.
+  browserPushed?: boolean;
+  steps?: number;
 }
 
-// What a history entry records: the address of the entry under it.
+// Older entries record only the address under them.
 export interface HistoryRecord {
   beneath: string | null;
+  depth?: number;
 }
 
-// The browser keeps one history list, and its Back and Forward walk it in the
-// order the person moved, so Back returns to the screen just left. This
-// decides what each route request does to that list. Moving to another screen
-// adds an entry, whatever the screen and whichever tab it is in. Changing only
+// The browser owns Back and Forward. A workspace list opens
+// on the first Caffold entry, where the browser's next Back leaves the app.
+// A Task chosen in the switcher sits directly above the Tasks list.
+// Other moves to another screen add an entry. Changing only
 // how the same screen is shown replaces the current entry. A request for a
 // screen the current one sits under, which is what a visible Back asks for,
 // never adds an entry: it rewinds when the entry under the current one shows
@@ -45,7 +48,7 @@ export interface HistoryRecord {
 // left by going up drops out of the history.
 //
 // Each tab remembers the screen it last showed, however the person arrived
-// there, so choosing a tab reopens that screen as one more entry.
+// there, so choosing a tab reopens that screen.
 //
 // Every resolver answers with the entries the history should hold, in the order
 // they are written, so a request that needs several is not a special case.
@@ -54,14 +57,33 @@ export class NavigationHistory {
   // The route of the entry under the current one, which decides whether going
   // up can rewind.
   private beneath: ParsedRoute | null = null;
+  // Distance from the start of this visit. Older entries identify only
+  // their immediate predecessor, so they can be followed one at a time.
+  private depth: number | undefined = 0;
 
   // What to do with the browser history for an ordinary route request.
   resolve(
     currentRoute: ParsedRoute | null | undefined,
     route: ParsedRoute | null | undefined,
+    switchedTask = false,
   ): HistoryEntry[] {
     if (!route || (currentRoute && routeEquals(currentRoute, route))) {
       return [noChange(route, this.beneath)];
+    }
+
+    if (isWorkspaceList(route)) {
+      return [this.workspaceListEntry(route)];
+    }
+
+    if (
+      switchedTask &&
+      currentRoute?.threadId &&
+      currentRoute.threadId !== route.threadId
+    ) {
+      const list = parentRoute(route);
+      if (list && isWorkspaceList(list)) {
+        return [this.workspaceListEntry(list), step(route, list)];
+      }
     }
 
     if (!currentRoute || routeSamePlace(currentRoute, route)) {
@@ -79,14 +101,17 @@ export class NavigationHistory {
     return [step(route, currentRoute)];
   }
 
-  // A native link is the browser's own navigation, so its entry already
-  // exists and only the record is missing: the screen it was followed from is
-  // under it, in whichever tab the link lands.
+  // A detail link keeps its source beneath it, whichever tab it lands in.
+  // A committed browser navigation needs only its record. On the History
+  // fallback the shell creates the entry in the current document.
   resolveFollowedLink(
     beneath: ParsedRoute | null | undefined,
     route: ParsedRoute,
+    alreadyCommitted = true,
   ): HistoryEntry[] {
-    return [replacement(route, beneath ?? null)];
+    return alreadyCommitted
+      ? [{ ...replacement(route, beneath ?? null), browserPushed: true }]
+      : [step(route, beneath ?? null)];
   }
 
   // What the history needs for a route that arrived from outside a route
@@ -132,10 +157,19 @@ export class NavigationHistory {
     return [replacement(route, this.beneath)];
   }
 
+  // Use the browser's first entry for this visit even when the list was
+  // reached by Back, Forward, a link, or a reload.
+  workspaceListEntry(route: ParsedRoute): HistoryEntry {
+    if (!this.beneath) {
+      return replacement(route, null);
+    }
+    return { ...rewind(route), steps: this.depth ?? 1 };
+  }
+
   // Moves the record onto an entry the caller has written, and remembers its
   // screen for its tab. A rewind is committed when the browser reaches the
   // entry, through `restore`.
-  commit(entry: HistoryEntry | null | undefined) {
+  commit(entry: HistoryEntry | null | undefined, firstRetainedDepth = 0) {
     if (
       !entry?.route ||
       (entry.action !== NAVIGATION_HISTORY_ACTION.PUSH &&
@@ -144,6 +178,14 @@ export class NavigationHistory {
       return;
     }
 
+    if (!entry.beneath) {
+      this.depth = firstRetainedDepth;
+    } else if (
+      this.depth !== undefined &&
+      (entry.action === NAVIGATION_HISTORY_ACTION.PUSH || entry.browserPushed)
+    ) {
+      this.depth++;
+    }
     this.beneath = entry.beneath;
     this.remember(entry.route);
   }
@@ -155,6 +197,15 @@ export class NavigationHistory {
     route: ParsedRoute | null | undefined,
   ) {
     this.beneath = routeAt(record?.beneath);
+    const depth = record?.depth;
+    this.depth =
+      depth !== undefined &&
+      Number.isSafeInteger(depth) &&
+      depth >= (this.beneath ? 1 : 0)
+        ? depth
+        : this.beneath
+          ? undefined
+          : 0;
     if (route) {
       this.remember(route);
     }
@@ -162,7 +213,10 @@ export class NavigationHistory {
 
   // What the current entry records.
   record(): HistoryRecord {
-    return { beneath: this.beneath ? routeUrl(this.beneath) : null };
+    return {
+      beneath: this.beneath ? routeUrl(this.beneath) : null,
+      ...(this.depth !== undefined && { depth: this.depth }),
+    };
   }
 
   // Where a bottom tab reopens. A tab that has not been visited opens the

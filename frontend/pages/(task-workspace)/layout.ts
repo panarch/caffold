@@ -231,6 +231,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // Each part the workspace draws, by the name its getter reads it with.
   private readonly parts = new DrawnRefs<Element>(this);
   private detailOpen = false;
+  private switchedTaskToFocus = "";
   private navigationPaneCollapsed = false;
   private sidePaneToggleState = {
     shown: false,
@@ -375,6 +376,13 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       this.settingsWorkspace.prepareRoute(route);
     }
     this.updateChrome();
+    if (this.switchedTaskToFocus) {
+      const threadId = this.switchedTaskToFocus;
+      this.switchedTaskToFocus = "";
+      if (route.threadId === threadId) {
+        this.focusOpenedTask(threadId);
+      }
+    }
   }
 
   async openRoute(route: WorkspaceRoute, options: RouteOptions = {}) {
@@ -1116,6 +1124,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (!threadId) {
       return;
     }
+    this.switchedTaskToFocus = threadId;
     this.dispatchEvent(
       new CustomEvent<RequestTasksRouteDetail>("caffold:request-tasks-route", {
         bubbles: true,
@@ -1126,10 +1135,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             threadId,
             ...(recovery ? { recovery: true } : {}),
           },
+          switchedTask: true,
         },
       }),
     );
-    this.focusOpenedTask(threadId);
   }
 
   /**

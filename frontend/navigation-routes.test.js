@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isWorkspaceList,
   parentRoute,
   parseLinkRoute,
   parseRoute,
@@ -18,6 +19,17 @@ import {
 globalThis.window = {
   location: { origin: "http://caffold.test" },
 };
+
+test("identifies the three workspace lists across their responsive presentations", () => {
+  assert.equal(isWorkspaceList(parseRoute("/")), true);
+  assert.equal(isWorkspaceList(parseRoute("/notes")), true);
+  assert.equal(isWorkspaceList(parseRoute("/settings")), true);
+  assert.equal(isWorkspaceList(parseRoute("/?section=repo")), false);
+  assert.equal(isWorkspaceList(parseRoute("/tasks/new")), false);
+  assert.equal(isWorkspaceList(parseRoute("/tasks/thread/github/pulls/4/files")), false);
+  assert.equal(isWorkspaceList(parseRoute("/notes/note-1")), false);
+  assert.equal(isWorkspaceList(parseRoute("/settings/appearance")), false);
+});
 
 test("parses and serializes Task-scoped routes canonically", () => {
   const cases = [

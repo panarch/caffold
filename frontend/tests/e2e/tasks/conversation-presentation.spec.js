@@ -368,11 +368,13 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   expect(scenario.pageErrors).toEqual([]);
 });
 
-test("returns from a linked Note through its Back to the Notes list, then the conversation", { tag: "@phone" }, async ({
+test("returns from a linked Note to the Notes list and leaves Caffold on Back", { tag: "@phone" }, async ({
   page,
 }) => {
   await stubLinkedNotes(page);
-  const scenario = await seedNoteLinkTask(page, "thread_note_links_phone");
+  const scenario = await seedNoteLinkTask(page, "thread_note_links_phone", {
+    enterFrom: "data:text/html,<title>Before Caffold</title>",
+  });
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
 
   await noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" }).click();
@@ -383,8 +385,7 @@ test("returns from a linked Note through its Back to the Notes list, then the co
   await expect(page).toHaveURL("/notes");
   await expect(page.locator("caffold-notes-navigator")).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
-  await expect(noteLinkMarkdown(page)).toBeVisible();
+  await expect(page).toHaveTitle("Before Caffold");
   expect(scenario.pageErrors).toEqual([]);
 });
 
@@ -668,7 +669,7 @@ function sourceLineIsVisible(row) {
   return rowRect.top >= scrollerRect.top && rowRect.bottom <= scrollerRect.bottom;
 }
 
-async function seedNoteLinkTask(page, threadId) {
+async function seedNoteLinkTask(page, threadId, { enterFrom } = {}) {
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse: [
       "Saved it as [Storage decision](/notes/storage).",
@@ -678,6 +679,9 @@ async function seedNoteLinkTask(page, threadId) {
     threadId,
   });
   await scenario.seedCompletedTask();
+  if (enterFrom) {
+    await page.goto(enterFrom);
+  }
   await page.goto(`/tasks/${scenario.threadId}`);
   await expect(noteLinkMarkdown(page)).toHaveAttribute("data-render-state", "markdown");
   return scenario;

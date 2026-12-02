@@ -264,9 +264,8 @@ not patch or reactivate a stale destination.
 - Note -> Notes list;
 - Settings section -> Settings list.
 
-Visible Back requests the parent route. Browser Back returns to the screen the
-person was on before, which is the same parent whenever they came down from it
-([History policy](#history-policy)). On compact layouts exactly one contextual
+Visible Back requests the parent route. Browser Back follows the entries
+described in [History policy](#history-policy). On compact layouts exactly one contextual
 Back is shown, with deepest-visible priority: file, domain detail, then the
 active Task, Section, or New Task. Desktop does not add a file Back when the
 corresponding navigator is simultaneously visible.
@@ -300,20 +299,25 @@ navigator back to the top; a Notes pair shown side by side stays as it is.
 
 ## History policy
 
-The browser keeps one history list. Its Back and Forward, a mouse's back
-button, Android's Back gesture, and the iPhone's edge swipe walk that list in
-the order the person moved, so the history records moves and Back returns to
-the screen the person was on before. Browser Back and Forward step one entry
-and show the screen it holds; the App Shell decides nothing about where they
-land. Visible Back, described above, goes up instead, so the two reach the
-same screen only when the person came down from that parent.
+Browser and system Back share the browser's history. The Tasks, Notes, and
+Settings lists (`/`, `/notes`, and `/settings`) occupy the first retained
+Caffold entry of the current visit. Back from any of them leaves the visit in
+one action. A browser tab can return to the preceding site. An installed app
+hands Back to the platform. Scroll position and the panes visible beside the
+active route do not change where Back goes.
 
 A route request decides its own history treatment; individual screens request
 a route and do not choose whether it is worth an entry. The first rule that
 matches applies:
 
 1. The current route again leaves the history alone.
-2. A route that shows the same screen another way replaces the current entry.
+2. Opening a workspace list reuses the first entry of the visit. A Section
+   selected at `/?section=...` and lists inside a Task have their own routes.
+3. Choosing a different Task from the Task Switcher while in a Task opens
+   its Conversation immediately above the Tasks list. Back returns to the
+   list after any number of switches. A file opened after switching still
+   has the chosen Task screen beneath it.
+4. A route that shows the same screen another way replaces the current entry.
    Two routes show the same screen when `routeSamePlace` holds: they differ at
    most in query fields that only change how a screen is shown. Those fields
    are Integrated Review's `scope`, `nav`, `view`, `base`, `find`, and `at`;
@@ -322,30 +326,28 @@ matches applies:
    routes alike. A find lists its places in the navigator's place, so like
    `nav` it keeps the place; where Review shows one pane at a time, its list
    takes the file's place, which closes the file, so there it adds an entry.
-3. A route the current one sits under, as Visible Back requests, never adds an
+5. A route the current one sits under, as Visible Back requests, never adds an
    entry. It rewinds one entry when the entry under the current one shows that
    screen, so Forward returns to the screen left. The rewind opens the
    requested route on the entry it reaches, so a field such as Review's `view`
    that the person changed after coming down stays as they left it. When the
-   entry underneath shows another screen, such as the previous Task in Task
-   Switcher or whatever was shown before a tab reopened its page, the parent
-   replaces the current entry: the screen left drops out of the history, and
-   Back from the parent returns to the screen shown before it.
-4. Every other route adds an entry: a screen below the current one, another
+   entry underneath shows another screen, the requested parent takes the
+   current entry's place.
+6. Every other route adds an entry: a screen below the current one, another
    surface of the same Task or Section, another Task, Section, Note, or
    Settings page, another file, line, commit, Issue, or Pull Request, and any
-   route in another tab. Choosing a tab adds the one route it reopens.
+   detail in another tab. Choosing a tab that remembers a detail adds that
+   detail directly.
 
 Two kinds of request are exempt because they are not moves from where the
 person was.
 
-A correction replaces the current entry because it only refines where the
-person already is: the subject the route named is gone (a Task that resolves
-to archived or removed, or an absent Managed Section ID), a Task is sent to or
-back from its recovery route, the New Task the person was on becomes the Task
-it started, or a Section without repository capability returns from Git or
-GitHub to its fixed-context New Task. Canonicalizing an address, such as `/tasks` or Review
-fields for the bound Task, replaces the entry the same way.
+A correction to a workspace list uses the first entry, including when an
+archived Task or a missing Section returns to Tasks home. Other corrections
+replace the current entry. Examples include Task recovery, a submitted New
+Task opening its Conversation, and a Section returning from Git to its
+fixed-context New Task after losing repository access. Canonical URL updates
+also replace their entry.
 
 An arrival from outside, an address the browser loaded or a notification
 opening its Task, writes the screens the route sits under beneath it, so Back
@@ -358,17 +360,20 @@ stays one entry.
 Every route writer preserves all fields owned by the active domain when
 changing one field.
 
-Each entry's state records the route of the entry under it, and every entry
-written beneath an arrival records the one written before it. Arriving at an
-entry restores that record and makes its route the last one its tab showed;
-the record decides only whether going up may rewind, not what a route
-presents. Everything a route presents stays recoverable from the URL and
-canonical Task/domain APIs.
+Each entry records the route beneath it and its depth in the visit. The shell
+can rewind to a list in one traversal. When an older entry records only its
+predecessor, the shell follows those records until the visit begins. A browser
+with the Navigation API exposes the current index. On the History API path,
+the shell records the oldest surviving depth for the visit when appending an
+entry evicts older ones. Intermediate screens in a rewind do not update a
+tab's remembered route. Each screen's content is recoverable from its URL
+and canonical Task or domain APIs.
 
 An entry the browser created itself, following a native link, arrives without a
 record and is given one once it is committed, which it is not yet while the
-navigation is being intercepted. The screen the link was followed from is
-recorded under it, in whichever tab the link lands, so Back returns there.
+navigation is being intercepted. An internal link to a detail records the
+screen the link was followed from, including across tabs. On the History API
+path, the shell handles same-window app links in the current document.
 
 Writing an entry reports an arrival at it, so while a chain is being written
 those reports are held off rather than read back as a person navigating. While
@@ -377,8 +382,8 @@ a rewind the App Shell asked for is arriving, it ignores new route requests.
 Entries are written through the History API on both paths. A chain of entries
 has to be written synchronously and repeatedly, and state written that way is
 not readable through `navigation.currentEntry`, so one writer keeps the record
-in one place. The Navigation API decides only which events report that the
-browser reached an entry.
+in one place. The shell observes navigation through `currententrychange` or,
+on the History API path, `popstate`.
 
 ## Server fallback and tests
 
@@ -391,8 +396,7 @@ direct entry, reload, internal navigation, deterministic Back, browser
 Back/forward, stale-response rejection, and desktop/foldable/phone presentation
 where layout changes the visible controls.
 
-History changes additionally require pure coverage of what each request does
-to the history, and browser coverage that counts entries: a move to another
-screen adds one, showing the same screen another way adds none, going up adds
-none whatever is underneath, choosing a tab adds one and reopens the depth it
-was left at, and a reload keeps where each tab reopens.
+History changes additionally require pure coverage of each request and browser
+coverage of the actual Back and Forward destinations. Cover workspace lists,
+Task Switcher selections, ordinary detail links, parent navigation, direct
+entry and each tab's remembered route across reloads.
