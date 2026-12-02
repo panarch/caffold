@@ -121,7 +121,8 @@ A change that affects documented behavior is not ready when:
 Review comments should identify the exact claim, its intended document owner,
 the conflicting or stale reference, and the evidence needed to resolve it.
 
-Review additions to `website/docs/` in the context of the whole page. What
-question does the added text answer for someone using Caffold? Ask the author
-to remove it if the page already answers that question or if the text only
-records what changed in the product.
+For additions to `website/docs/`, read the page without the proposed addition.
+What is the reader trying to do, and what would they reasonably miss or get
+wrong given the existing instructions, the interface, and familiar platform
+behavior? Keep the addition only if it closes a concrete gap. Otherwise, ask
+the author to drop the edit entirely.
