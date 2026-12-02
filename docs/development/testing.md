@@ -74,6 +74,7 @@ one records where it runs from and what it needs:
 | `npm run test:e2e` | `frontend/` | Node, Chromium, a built server | deterministic fixture-backed Playwright coverage |
 | `cargo test --test codex_protocol -- --ignored` | repository root | installed Codex CLI | Codex CLI schema compatibility without authentication or model usage |
 | `cargo test -p caffold --lib codex -- --ignored --list` | repository root | Rust test toolchain | discover Codex backend live checks; execution requirements depend on the selected test |
+| `npm run test:font-presets` | `frontend/` | Chromium and the upstream release servers | installs and renders the published fonts |
 | `npm run test:codex-live` | `frontend/` | authenticated Codex CLI | authenticated Codex browser coverage with model usage |
 | `cargo test -p caffold-runner --test live -- --ignored` | repository root | authenticated Claude CLI | that Claude still returns an unanswered permission request to a client that reattaches, with model usage |
 | `cargo test -p caffold --test claude_live -- --ignored --test-threads=1` | repository root | authenticated Claude CLI | what a person sees when the backend is replaced or the runner is killed under a working Claude Task, that each permission decision does what it says, that the agent reaches the tool Caffold serves it, and that the installation reports its status, with model usage |
@@ -194,6 +195,12 @@ Node support modules, and the browser suites under `frontend/tests/e2e/` and
 Run an individual contract directly with `node --test` while iterating. A
 cross-cutting frontend or release change should run every affected boundary
 rather than relying on `test:e2e` alone.
+
+## Upstream font presets
+
+Run `npm run test:font-presets` in `frontend/` with network access to the
+upstream projects. The browser installs the complete catalog on an isolated
+Caffold host and measures the Powerline and icon glyphs in its Nerd Font faces.
 
 ## Browser tests
 

@@ -21,7 +21,8 @@ sample below them. Geist is built in, and the code fonts under **Nerd Fonts**
 also draw the icons and Powerline symbols that terminal prompts use.
 
 Other fonts are kept on the host for every browser. **Download** fetches one of
-the fonts Caffold offers, and **Upload fonts** adds your own TTF or OTF files: a
+the presets from the project and version shown beside it. Once downloaded,
+every browser uses the copy on your host. **Upload fonts** adds your own TTF or OTF files: a
 variable font, or a monospaced code font's Regular (400) and Bold (700) files.
 Each section says what it holds, and **Uploaded** lists which files Caffold
 uses.

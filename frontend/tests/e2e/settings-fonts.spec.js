@@ -13,15 +13,15 @@ test.beforeEach(async ({ page }) => {
   await mockAgentModels(page);
 });
 
-function preset(id, name, role, bytes, state = "absent", extra = {}) {
-  return { id, name, role, nerdFont: name.includes("Nerd Font"), bytes, state, ...extra };
+function preset(id, name, role, bytes, downloadBytes, source) {
+  return { id, name, role, nerdFont: name.includes("Nerd Font"), bytes, downloadBytes, source, state: "absent" };
 }
 
-const INTER = preset("inter", "Inter", "interface", 352_240);
-const PRETENDARD = preset("pretendard", "Pretendard", "interface", 2_057_688);
-const JETBRAINS = preset("jetbrains-mono", "JetBrains Mono", "code", 186_752);
-const JETBRAINS_NERD = preset("jetbrains-mono-nerd-font", "JetBrainsMono Nerd Font", "code", 2_167_756);
-const OXPROTO = preset("0xproto", "0xProto", "code", 113_208);
+const INTER = preset("inter", "Inter", "interface", 352_240, 356_620, "rsms/inter v4.1");
+const PRETENDARD = preset("pretendard", "Pretendard", "interface", 2_057_688, 2_062_107, "orioncactus/pretendard v1.3.9");
+const JETBRAINS = preset("jetbrains-mono", "JetBrains Mono", "code", 186_752, 191_151, "JetBrains/JetBrainsMono v2.304");
+const JETBRAINS_NERD = preset("jetbrains-mono-nerd-font", "JetBrainsMono Nerd Font", "code", 5_150_264, 5_154_663, "ryanoasis/nerd-fonts v3.5.1");
+const OXPROTO = preset("0xproto", "0xProto", "code", 113_208, 117_519, "0xType/0xProto 2.502");
 const BERKELEY = {
   id: UPLOAD_ID,
   name: "Berkeley Mono",
@@ -97,7 +97,7 @@ test("lays out this browser's choices, the presets, and the uploads with their s
       presets: [
         { ...INTER, state: "present" },
         JETBRAINS,
-        { ...JETBRAINS_NERD, state: "downloading", received: 1_083_878 },
+        { ...JETBRAINS_NERD, state: "downloading", received: 2_577_332 },
         { ...OXPROTO, state: "failed", error: "The font download failed checksum verification." },
       ],
       uploads: [BERKELEY, OPERATOR],
@@ -116,7 +116,7 @@ test("lays out this browser's choices, the presets, and the uploads with their s
   const guides = fonts.locator(".settings-fonts-guide");
   await expect(guides).toHaveText([
     "Each menu lists the built-in fonts and the fonts on this host that can be used for it.",
-    "Fonts Caffold offers. Download fetches one from caffold.dev to this host.",
+    "Download installs a font on this host from the project listed below.",
     "TTF or OTF files up to 100 MB. Caffold reads each file to see where it can be used: " +
       "Interface font: a variable font covering weights 400 to 700. " +
       "Code font: a monospaced font, as one variable file or a Regular (400) and a Bold (700) file. " +
@@ -130,9 +130,9 @@ test("lays out this browser's choices, the presets, and the uploads with their s
   const presetRows = fonts.locator("li[data-preset]");
   await expect(presetRows.locator(".settings-fonts-copy")).toHaveText([
     /Inter\s*Interface · Downloaded · 344 KB/,
-    /JetBrains Mono\s*Code · 182 KB/,
-    /JetBrainsMono Nerd Font\s*Code · Downloading 50% of 2.1 MB/,
-    /0xProto\s*Code · The font download failed checksum verification\. · 111 KB/,
+    /JetBrains Mono\s*Code · 187 KB · JetBrains\/JetBrainsMono v2\.304/,
+    /JetBrainsMono Nerd Font\s*Code · Downloading 50% of 4.9 MB/,
+    /0xProto\s*Code · The font download failed checksum verification\. · 115 KB/,
   ]);
   await expect(presetRows.locator("button")).toHaveText(["Delete", "Download", "Cancel", "Download"]);
   const uploadRows = fonts.locator("li[data-upload]");
@@ -274,7 +274,7 @@ test("says what draws instead of a font the host lacks, and downloads it there",
   await notice.getByRole("button", { name: "Download JetBrains Mono" }).click();
   expect(requests).toEqual([["download", "jetbrains-mono"]]);
   await expect(notice.getByRole("button")).toHaveCount(0);
-  await expect(fonts.locator('li[data-preset="jetbrains-mono"]')).toContainText("Downloading 0% of 182 KB");
+  await expect(fonts.locator('li[data-preset="jetbrains-mono"]')).toContainText("Downloading 0% of 187 KB");
 
   host.fonts = { presets: [{ ...JETBRAINS, state: "present" }], uploads: [] };
   await expect(notice).toHaveCount(0);
@@ -327,7 +327,7 @@ test("downloads, cancels, and deletes presets from their rows", { tag: "@server-
   const host = {
     fonts: { presets: [JETBRAINS], uploads: [] },
     onDownload: () => {
-      host.fonts = { presets: [{ ...JETBRAINS, state: "downloading", received: 93_376 }], uploads: [] };
+      host.fonts = { presets: [{ ...JETBRAINS, state: "downloading", received: 95_576 }], uploads: [] };
     },
     onRemovePreset: () => {
       host.fonts = { presets: [JETBRAINS], uploads: [] };
@@ -338,9 +338,9 @@ test("downloads, cancels, and deletes presets from their rows", { tag: "@server-
 
   const row = page.locator('caffold-settings-fonts-page li[data-preset="jetbrains-mono"]');
   await row.getByRole("button", { name: "Download JetBrains Mono" }).click();
-  await expect(row).toContainText("Code · Downloading 50% of 182 KB");
+  await expect(row).toContainText("Code · Downloading 50% of 187 KB");
   await row.getByRole("button", { name: "Cancel downloading JetBrains Mono" }).click();
-  await expect(row).toContainText("Code · 182 KB");
+  await expect(row).toContainText("Code · 187 KB");
 
   host.onDownload = () => {
     host.fonts = { presets: [{ ...JETBRAINS, state: "present" }], uploads: [] };
@@ -351,7 +351,7 @@ test("downloads, cancels, and deletes presets from their rows", { tag: "@server-
     "Available to download · 182 KB on this host",
   );
   await row.getByRole("button", { name: "Delete JetBrains Mono" }).click();
-  await expect(row).toContainText("Code · 182 KB");
+  await expect(row).toContainText("Code · 187 KB");
   expect(requests).toEqual([
     ["download", "jetbrains-mono"],
     ["DELETE", "jetbrains-mono"],
@@ -486,65 +486,4 @@ test("reaches every Fonts control through Action Hints", { tag: "@server-steady"
   const codeSelect = fonts.locator('select[data-typeface-setting="codeTypefacePreset"]');
   await activateActionHint(page, "Choose code font (current GeistMono Nerd Font)");
   await expect(codeSelect).toBeFocused();
-});
-
-test("draws Nerd Fonts Powerline symbols and icons inside the code cell", { tag: "@server-steady" }, async ({
-  page,
-}) => {
-  const presets = [
-    "d2-koding-ligature-nerd-font",
-    "0xproto-nerd-font",
-    "blex-mono-nerd-font",
-    "jetbrains-mono-nerd-font",
-    "monaspice-ne-nerd-font",
-  ];
-  await routeHostFaces(page, presets);
-  await page.goto("/settings/fonts");
-
-  // The built-in face, and each preset's Regular face as the host serves it.
-  const families = await page.evaluate(async (ids) => {
-    const loaded = ["Caffold GeistMono Nerd Font"];
-    for (const id of ids) {
-      const { faces } = await (await fetch(`/api/fonts/${id}/faces`)).json();
-      const family = `Nerd test ${id}`;
-      const face = new FontFace(family, `url("${faces[0].url}")`, { weight: "400" });
-      document.fonts.add(await face.load());
-      loaded.push(family);
-    }
-    return loaded;
-  }, presets);
-
-  for (const family of families) {
-    const glyphs = await page.evaluate(async (family) => {
-      const font = `400 40px "${family}"`;
-      await document.fonts.load(font, "M");
-      const context = document.createElement("canvas").getContext("2d");
-      context.font = font;
-      const letter = context.measureText("M");
-      const arrow = context.measureText("\uE0B0");
-      const folder = context.measureText("\uF07B");
-      return {
-        cellWidth: letter.width,
-        lineAscent: letter.fontBoundingBoxAscent,
-        lineDescent: letter.fontBoundingBoxDescent,
-        arrowWidth: arrow.width,
-        arrowAscent: arrow.actualBoundingBoxAscent,
-        arrowDescent: arrow.actualBoundingBoxDescent,
-        folderWidth: folder.width,
-        folderLeft: -folder.actualBoundingBoxLeft,
-        folderRight: folder.actualBoundingBoxRight,
-      };
-    }, family);
-
-    // The Powerline arrow fills the line box so adjacent segments join, and
-    // the icon stays within one cell of the terminal grid. Chromium rounds the
-    // line box to whole pixels and on Linux may move a pixel from its ascent to
-    // its descent, so each edge is allowed one pixel.
-    expect(glyphs.arrowWidth, family).toBe(glyphs.cellWidth);
-    expect(glyphs.arrowAscent, family).toBeGreaterThanOrEqual(glyphs.lineAscent - 1);
-    expect(glyphs.arrowDescent, family).toBeGreaterThanOrEqual(glyphs.lineDescent - 1);
-    expect(glyphs.folderWidth, family).toBe(glyphs.cellWidth);
-    expect(glyphs.folderLeft, family).toBeGreaterThanOrEqual(-0.5);
-    expect(glyphs.folderRight, family).toBeLessThanOrEqual(glyphs.cellWidth + 0.5);
-  }
 });

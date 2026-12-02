@@ -14,6 +14,8 @@ export interface PresetFont {
   name: string;
   role: FontRole;
   nerdFont: boolean;
+  source: string;
+  downloadBytes: number;
   bytes: number;
   state: PresetState;
   received: number;
@@ -379,6 +381,8 @@ function normalizePreset(payload: unknown): PresetFont {
     typeof value.name !== "string" ||
     !ROLES.includes(value.role) ||
     typeof value.nerdFont !== "boolean" ||
+    typeof value.source !== "string" ||
+    !Number.isFinite(value.downloadBytes) ||
     !Number.isFinite(value.bytes) ||
     !PRESET_STATES.includes(value.state)
   ) {
@@ -389,6 +393,8 @@ function normalizePreset(payload: unknown): PresetFont {
     name: value.name,
     role: value.role as FontRole,
     nerdFont: value.nerdFont,
+    source: value.source,
+    downloadBytes: value.downloadBytes as number,
     bytes: value.bytes as number,
     state: value.state as PresetState,
     received: Number.isFinite(value.received) ? (value.received as number) : 0,

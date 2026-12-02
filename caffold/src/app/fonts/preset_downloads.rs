@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    fs::{self, File},
     io,
     path::{Path, PathBuf},
     sync::{
@@ -11,10 +12,16 @@ use std::{
 use futures_util::StreamExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use tempfile::TempDir;
 use tokio::{io::AsyncWriteExt, sync::Mutex, task::JoinHandle};
 use tracing::warn;
 
-use super::preset_catalog::{PresetFile, PresetFont};
+use super::{
+    FileFormat, gzip_bytes, gzip_path,
+    preset_catalog::{PresetFile, PresetFont, PresetSource},
+};
+
+mod archive;
 
 /// The verified marker lists every pinned hash, so a catalog change makes an
 /// older download absent again.
@@ -31,7 +38,7 @@ pub(super) enum PresetState {
     Failed { error: String },
 }
 
-/// Downloads presets from caffold.dev into `<data>/fonts/presets/<id>/`.
+/// Downloads verified upstream presets into `<data>/fonts/presets/<id>/`.
 #[derive(Clone)]
 pub(super) struct PresetDownloads {
     inner: Arc<Inner>,
@@ -40,7 +47,6 @@ pub(super) struct PresetDownloads {
 struct Inner {
     client: reqwest::Client,
     directory: PathBuf,
-    base_url: String,
     /// One control node per preset; a preset missing here is idle.
     nodes: Mutex<HashMap<&'static str, DownloadNode>>,
     generation: AtomicU64,
@@ -56,12 +62,11 @@ enum DownloadNode {
 }
 
 impl PresetDownloads {
-    pub(super) fn new(directory: PathBuf, base_url: String, client: reqwest::Client) -> Self {
+    pub(super) fn new(directory: PathBuf, client: reqwest::Client) -> Self {
         Self {
             inner: Arc::new(Inner {
                 client,
                 directory,
-                base_url,
                 nodes: Mutex::new(HashMap::new()),
                 generation: AtomicU64::new(0),
             }),
@@ -117,10 +122,8 @@ impl PresetDownloads {
             task.abort();
             let _ = task.await;
         }
-        match tokio::fs::remove_dir_all(self.preset_directory(preset)).await {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_directory(&self.staging_directory(preset))?;
+        remove_directory(&self.preset_directory(preset))
     }
 
     /// The path a face's file is served from, once the preset is present.
@@ -137,9 +140,14 @@ impl PresetDownloads {
     /// Runs as the `Downloading(generation)` task. Removing the preset aborts
     /// this task and waits for it while holding the lock, so the task reaches
     /// the lock only while its own node is still current.
-    async fn download(&self, preset: &PresetFont, generation: u64, received: Arc<AtomicU64>) {
-        let directory = self.preset_directory(preset);
-        let fetched = self.fetch_all(preset, generation, &received).await;
+    async fn download(
+        &self,
+        preset: &'static PresetFont,
+        generation: u64,
+        received: Arc<AtomicU64>,
+    ) {
+        let staging = self.staging_directory(preset);
+        let fetched = self.stage(preset, &staging, &received).await;
         let mut nodes = self.inner.nodes.lock().await;
         let current = matches!(
             nodes.get(preset.id),
@@ -148,11 +156,14 @@ impl PresetDownloads {
         if !current {
             return;
         }
-        let outcome = match fetched {
-            Ok(()) => self.publish(preset, generation).await,
-            Err(message) => Err(message),
-        };
-        discard_partials(&directory, generation).await;
+        let outcome = fetched.and_then(|stage| {
+            let directory = self.preset_directory(preset);
+            remove_directory(&directory).map_err(write_error)?;
+            fs::rename(stage.path(), directory).map_err(write_error)
+        });
+        if let Err(error) = remove_directory(&staging) {
+            warn!(preset = preset.id, %error, "could not remove font download staging directory");
+        }
         let next = outcome.err().map(|message| {
             warn!(preset = preset.id, %message, "font preset download failed");
             DownloadNode::Failed(message)
@@ -160,40 +171,82 @@ impl PresetDownloads {
         transition(&mut nodes, preset.id, next);
     }
 
-    async fn fetch_all(
+    /// Each attempt writes in its own directory, which can be discarded even
+    /// if a cancelled filesystem operation still holds an open file handle.
+    async fn stage(
         &self,
-        preset: &PresetFont,
-        generation: u64,
+        preset: &'static PresetFont,
+        staging: &Path,
         received: &AtomicU64,
-    ) -> Result<(), String> {
-        let directory = self.preset_directory(preset);
-        tokio::fs::create_dir_all(&directory)
+    ) -> Result<TempDir, String> {
+        // Collect interrupted attempts before assigning a fresh path.
+        remove_directory(staging).map_err(write_error)?;
+        fs::create_dir_all(staging).map_err(write_error)?;
+        let stage = tempfile::tempdir_in(staging).map_err(write_error)?;
+        let directory = stage.path();
+        match preset.source {
+            PresetSource::Files { base } => {
+                for file in preset.files() {
+                    let url = format!("{base}{}", file.path);
+                    self.fetch_verified(
+                        &url,
+                        file.bytes,
+                        file.sha256,
+                        &directory.join(file.name),
+                        received,
+                    )
+                    .await?;
+                }
+            }
+            PresetSource::TarXz { url, bytes, sha256 } => {
+                let path = directory.join("upstream.tar.xz");
+                self.fetch_verified(url, bytes, sha256, &path, received)
+                    .await?;
+                let archive = File::open(&path).map_err(write_error)?;
+                let files = archive::extract(archive, preset).await?;
+                for (file, bytes) in files {
+                    tokio::fs::write(directory.join(file.name), bytes)
+                        .await
+                        .map_err(write_error)?;
+                }
+                tokio::fs::remove_file(path).await.map_err(write_error)?;
+            }
+        }
+        if preset.format != FileFormat::Woff2 {
+            for face in preset.faces {
+                let part = directory.join(face.file.name);
+                let bytes = tokio::fs::read(&part).await.map_err(write_error)?;
+                let compressed = gzip_bytes(bytes).await.map_err(write_error)?;
+                tokio::fs::write(gzip_path(&part), compressed)
+                    .await
+                    .map_err(write_error)?;
+            }
+        }
+        tokio::fs::write(directory.join(VERIFIED_MARKER), fingerprint(preset))
             .await
             .map_err(write_error)?;
-        for file in preset.files() {
-            self.fetch_verified(file, &partial_path(&directory, file, generation), received)
-                .await?;
-        }
-        Ok(())
+        Ok(stage)
     }
 
     async fn fetch_verified(
         &self,
-        file: &PresetFile,
+        url: &str,
+        expected_bytes: u64,
+        sha256: &str,
         part: &Path,
         received: &AtomicU64,
     ) -> Result<(), String> {
         let response = self
             .inner
             .client
-            .get(format!("{}{}", self.inner.base_url, file.name))
+            .get(url)
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| format!("The font download failed: {error}"))?;
         if response
             .content_length()
-            .is_some_and(|length| length != file.bytes)
+            .is_some_and(|length| length != expected_bytes)
         {
             return Err("The font download size did not match the pinned file.".to_string());
         }
@@ -204,7 +257,7 @@ impl PresetDownloads {
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|error| format!("The font download failed: {error}"))?;
             bytes = bytes.saturating_add(chunk.len() as u64);
-            if bytes > file.bytes {
+            if bytes > expected_bytes {
                 return Err("The font download exceeded the pinned size.".to_string());
             }
             hasher.update(&chunk);
@@ -213,35 +266,16 @@ impl PresetDownloads {
         }
         output.flush().await.map_err(write_error)?;
         output.sync_all().await.map_err(write_error)?;
-        if bytes != file.bytes {
+        if bytes != expected_bytes {
             return Err(format!(
                 "The font download was incomplete ({bytes} of {} bytes).",
-                file.bytes
+                expected_bytes
             ));
         }
-        if format!("{:x}", hasher.finalize()) != file.sha256 {
+        if format!("{:x}", hasher.finalize()) != sha256 {
             return Err("The font download failed checksum verification.".to_string());
         }
         Ok(())
-    }
-
-    async fn publish(&self, preset: &PresetFont, generation: u64) -> Result<(), String> {
-        let directory = self.preset_directory(preset);
-        for file in preset.files() {
-            tokio::fs::rename(
-                partial_path(&directory, file, generation),
-                directory.join(file.name),
-            )
-            .await
-            .map_err(write_error)?;
-        }
-        let marker = directory.join(format!("{VERIFIED_MARKER}.{generation}.part"));
-        tokio::fs::write(&marker, fingerprint(preset))
-            .await
-            .map_err(write_error)?;
-        tokio::fs::rename(marker, directory.join(VERIFIED_MARKER))
-            .await
-            .map_err(write_error)
     }
 
     async fn is_present(&self, preset: &PresetFont) -> bool {
@@ -260,7 +294,21 @@ impl PresetDownloads {
                 return false;
             }
         }
+        if preset.format != FileFormat::Woff2 {
+            for face in preset.faces {
+                if !tokio::fs::try_exists(gzip_path(&directory.join(face.file.name)))
+                    .await
+                    .unwrap_or(false)
+                {
+                    return false;
+                }
+            }
+        }
         true
+    }
+
+    fn staging_directory(&self, preset: &PresetFont) -> PathBuf {
+        self.inner.directory.join(format!(".{}.staging", preset.id))
     }
 
     fn preset_directory(&self, preset: &PresetFont) -> PathBuf {
@@ -302,21 +350,10 @@ fn fingerprint(preset: &PresetFont) -> String {
     format!("{}\n", hashes.join("\n"))
 }
 
-fn partial_path(directory: &Path, file: &PresetFile, generation: u64) -> PathBuf {
-    directory.join(format!("{}.{generation}.part", file.name))
-}
-
-async fn discard_partials(directory: &Path, generation: u64) {
-    let suffix = format!(".{generation}.part");
-    let Ok(mut entries) = tokio::fs::read_dir(directory).await else {
-        return;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        if entry.file_name().to_string_lossy().ends_with(&suffix)
-            && let Err(error) = tokio::fs::remove_file(entry.path()).await
-        {
-            warn!(%error, "could not remove a partial font download");
-        }
+fn remove_directory(directory: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
     }
 }
 
@@ -339,17 +376,8 @@ mod tests {
     };
     use tempfile::TempDir;
 
-    use super::super::preset_catalog::{PRESET_BASE_URL, PRESETS, preset};
+    use super::super::tests::{fixture_bytes, fixture_catalog, fixture_source};
     use super::*;
-
-    fn published(name: &str) -> Vec<u8> {
-        std::fs::read(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../website/docs/assets/fonts/presets")
-                .join(name),
-        )
-        .unwrap()
-    }
 
     async fn serve(app: Router) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -374,7 +402,7 @@ mod tests {
                 let altering = altering.clone();
                 async move {
                     requests.fetch_add(1, Ordering::SeqCst);
-                    let body = published(&name);
+                    let body = fixture_bytes(&name);
                     if altering.load(Ordering::SeqCst) {
                         alter(body)
                     } else {
@@ -400,12 +428,8 @@ mod tests {
         .await
     }
 
-    fn downloads(temp: &TempDir, base_url: String) -> PresetDownloads {
-        PresetDownloads::new(
-            temp.path().join("presets"),
-            base_url,
-            reqwest::Client::new(),
-        )
+    fn downloads(temp: &TempDir) -> PresetDownloads {
+        PresetDownloads::new(temp.path().join("presets"), reqwest::Client::new())
     }
 
     async fn settled(downloads: &PresetDownloads, preset: &PresetFont) -> PresetState {
@@ -422,22 +446,6 @@ mod tests {
         .expect("the download must settle before the deadline")
     }
 
-    fn partials(temp: &TempDir) -> Vec<String> {
-        let mut names = Vec::new();
-        for preset in PRESETS {
-            let Ok(entries) = std::fs::read_dir(temp.path().join("presets").join(preset.id)) else {
-                continue;
-            };
-            for entry in entries {
-                let name = entry.unwrap().file_name().into_string().unwrap();
-                if name.ends_with(".part") {
-                    names.push(name);
-                }
-            }
-        }
-        names
-    }
-
     #[tokio::test]
     async fn downloads_verifies_and_publishes_a_preset_once() {
         let temp = TempDir::new().unwrap();
@@ -446,21 +454,49 @@ mod tests {
             body
         })
         .await;
-        let downloads = downloads(&temp, base);
-        let geist_mono = preset("geist-mono").unwrap();
-        assert_eq!(downloads.state(geist_mono).await, PresetState::Absent);
+        let downloads = downloads(&temp);
+        let fixture = &fixture_catalog(base)[0];
+        assert_eq!(downloads.state(fixture).await, PresetState::Absent);
 
-        downloads.start(geist_mono).await;
-        assert_eq!(settled(&downloads, geist_mono).await, PresetState::Present);
-        let regular = &geist_mono.faces[0].file;
-        let path = downloads.published_file(geist_mono, regular).await.unwrap();
-        assert_eq!(std::fs::read(path).unwrap(), published(regular.name));
-        assert!(partials(&temp).is_empty());
-        assert_eq!(requests.load(Ordering::SeqCst), 3);
+        downloads.start(fixture).await;
+        assert_eq!(settled(&downloads, fixture).await, PresetState::Present);
+        let regular = &fixture.faces[0].file;
+        let path = downloads.published_file(fixture, regular).await.unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), fixture_bytes(regular.name));
+        assert!(!temp.path().join("presets/.fixture-mono.staging").exists());
+        assert_eq!(requests.load(Ordering::SeqCst), 2);
 
-        downloads.start(geist_mono).await;
-        assert_eq!(downloads.state(geist_mono).await, PresetState::Present);
-        assert_eq!(requests.load(Ordering::SeqCst), 3);
+        downloads.start(fixture).await;
+        assert_eq!(downloads.state(fixture).await, PresetState::Present);
+        assert_eq!(requests.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn publishes_only_the_pinned_faces_license_and_gzip_from_an_archive() {
+        let temp = TempDir::new().unwrap();
+        let archive = include_bytes!("fixtures/preset.tar.xz");
+        let base =
+            serve(Router::new().route("/family.tar.xz", get(move || async { archive.as_slice() })))
+                .await;
+        let fixture = &fixture_source(PresetSource::TarXz {
+            url: format!("{base}family.tar.xz").leak(),
+            bytes: 13492,
+            sha256: "b1f4cf80d8a40fa37b7d4c5a044d85a21fc77ccada1c7682fca1b8a0e7c6d637",
+        })[0];
+        let downloads = downloads(&temp);
+        downloads.start(fixture).await;
+        assert_eq!(settled(&downloads, fixture).await, PresetState::Present);
+        let directory = temp.path().join("presets/fixture-mono");
+        assert_eq!(
+            std::fs::read(directory.join("GeistMono-Regular.ttf")).unwrap(),
+            fixture_bytes("GeistMono-Regular.ttf")
+        );
+        assert_eq!(
+            std::fs::read(directory.join("OFL.txt")).unwrap(),
+            fixture_bytes("OFL.txt")
+        );
+        assert!(directory.join("GeistMono-Regular.ttf.gz").is_file());
+        assert_eq!(std::fs::read_dir(directory).unwrap().count(), 4);
     }
 
     #[tokio::test]
@@ -475,18 +511,18 @@ mod tests {
             },
         )
         .await;
-        let downloads = downloads(&temp, base);
-        let geist_mono = preset("geist-mono").unwrap();
+        let downloads = downloads(&temp);
+        let fixture = &fixture_catalog(base)[0];
 
-        downloads.start(geist_mono).await;
-        let PresetState::Failed { error } = settled(&downloads, geist_mono).await else {
+        downloads.start(fixture).await;
+        let PresetState::Failed { error } = settled(&downloads, fixture).await else {
             panic!("the download must fail");
         };
         assert!(error.contains("size"), "{error}");
-        assert!(partials(&temp).is_empty());
+        assert!(!temp.path().join("presets/.fixture-mono.staging").exists());
         assert!(
             downloads
-                .published_file(geist_mono, &geist_mono.faces[0].file)
+                .published_file(fixture, &fixture.faces[0].file)
                 .await
                 .is_none()
         );
@@ -505,38 +541,39 @@ mod tests {
             },
         )
         .await;
-        let downloads = downloads(&temp, base);
-        let geist_mono = preset("geist-mono").unwrap();
+        let downloads = downloads(&temp);
+        let fixture = &fixture_catalog(base)[0];
 
-        downloads.start(geist_mono).await;
-        let PresetState::Failed { error } = settled(&downloads, geist_mono).await else {
+        downloads.start(fixture).await;
+        let PresetState::Failed { error } = settled(&downloads, fixture).await else {
             panic!("the download must fail");
         };
         assert!(error.contains("checksum"), "{error}");
 
         altering.store(false, Ordering::SeqCst);
-        downloads.start(geist_mono).await;
-        assert_eq!(settled(&downloads, geist_mono).await, PresetState::Present);
+        downloads.start(fixture).await;
+        assert_eq!(settled(&downloads, fixture).await, PresetState::Present);
     }
 
     #[tokio::test]
     async fn removing_cancels_a_running_download() {
         let temp = TempDir::new().unwrap();
-        let downloads = downloads(&temp, stalled_server().await);
-        let geist_mono = preset("geist-mono").unwrap();
+        let base = stalled_server().await;
+        let downloads = downloads(&temp);
+        let fixture = &fixture_catalog(base)[0];
 
-        downloads.start(geist_mono).await;
+        downloads.start(fixture).await;
         tokio::time::timeout(Duration::from_secs(10), async {
-            while downloads.state(geist_mono).await != (PresetState::Downloading { received: 4 }) {
+            while downloads.state(fixture).await != (PresetState::Downloading { received: 4 }) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
         .expect("the first bytes must arrive before the deadline");
 
-        downloads.remove(geist_mono).await.unwrap();
-        assert_eq!(downloads.state(geist_mono).await, PresetState::Absent);
-        assert!(!temp.path().join("presets/geist-mono").exists());
+        downloads.remove(fixture).await.unwrap();
+        assert_eq!(downloads.state(fixture).await, PresetState::Absent);
+        assert!(!temp.path().join("presets/fixture-mono").exists());
     }
 
     #[tokio::test]
@@ -548,14 +585,14 @@ mod tests {
             |body| body,
         )
         .await;
-        let downloads = downloads(&temp, base);
-        let geist_mono = preset("geist-mono").unwrap();
-        downloads.start(geist_mono).await;
-        assert_eq!(settled(&downloads, geist_mono).await, PresetState::Present);
+        let downloads = downloads(&temp);
+        let fixture = &fixture_catalog(base)[0];
+        downloads.start(fixture).await;
+        assert_eq!(settled(&downloads, fixture).await, PresetState::Present);
 
-        downloads.remove(geist_mono).await.unwrap();
-        assert_eq!(downloads.state(geist_mono).await, PresetState::Absent);
-        downloads.remove(geist_mono).await.unwrap();
+        downloads.remove(fixture).await.unwrap();
+        assert_eq!(downloads.state(fixture).await, PresetState::Absent);
+        downloads.remove(fixture).await.unwrap();
     }
 
     #[tokio::test]
@@ -567,36 +604,18 @@ mod tests {
             |body| body,
         )
         .await;
-        let downloads = downloads(&temp, base);
-        let geist_mono = preset("geist-mono").unwrap();
-        downloads.start(geist_mono).await;
-        assert_eq!(settled(&downloads, geist_mono).await, PresetState::Present);
+        let downloads = downloads(&temp);
+        let fixture = &fixture_catalog(base)[0];
+        downloads.start(fixture).await;
+        assert_eq!(settled(&downloads, fixture).await, PresetState::Present);
 
         std::fs::write(
-            temp.path().join("presets/geist-mono").join(VERIFIED_MARKER),
+            temp.path()
+                .join("presets/fixture-mono")
+                .join(VERIFIED_MARKER),
             "an older hash\n",
         )
         .unwrap();
-        assert_eq!(downloads.state(geist_mono).await, PresetState::Absent);
-    }
-
-    #[tokio::test]
-    #[ignore = "downloads every preset from caffold.dev, or from CAFFOLD_FONT_PRESETS_URL"]
-    async fn downloads_every_preset_from_the_published_site() {
-        let temp = TempDir::new().unwrap();
-        let base = std::env::var("CAFFOLD_FONT_PRESETS_URL")
-            .unwrap_or_else(|_| PRESET_BASE_URL.to_string());
-        let downloads = downloads(&temp, base);
-        for preset in PRESETS {
-            downloads.start(preset).await;
-        }
-        for preset in PRESETS {
-            assert_eq!(
-                settled(&downloads, preset).await,
-                PresetState::Present,
-                "{}",
-                preset.id
-            );
-        }
+        assert_eq!(downloads.state(fixture).await, PresetState::Absent);
     }
 }

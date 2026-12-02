@@ -1,23 +1,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-// The preset files caffold.dev publishes, which the host downloads.
-const PRESETS = new URL("../../../../website/docs/assets/fonts/presets/", import.meta.url);
-
-// The faces of the presets browser tests draw with, by preset id.
-const PRESET_FACES = Object.freeze({
-  inter: [["Inter-Variable.woff2", "100 900"]],
-  pretendard: [["Pretendard-Variable.woff2", "45 930"]],
+// These routes exercise loading host face descriptors. The upstream browser
+// suite installs the actual catalog and checks its glyph metrics.
+const FIXTURES = new URL("../../../../caffold/src/app/fonts/fixtures/", import.meta.url);
+const PRESET_FACES = {
+  inter: [["Geist-Regular.ttf", "400", "truetype"]],
+  pretendard: [["Geist-Variable.ttf", "100 900", "truetype"]],
   "jetbrains-mono": [
-    ["JetBrainsMono-Regular.woff2", "400"],
-    ["JetBrainsMono-Bold.woff2", "700"],
+    ["GeistMono-Regular.ttf", "400", "truetype"],
+    ["GeistMono-Bold.otf", "700", "opentype"],
   ],
-  "d2-koding-ligature-nerd-font": [["D2KodingLigatureNerdFontMono-Regular.woff2", "400"]],
-  "0xproto-nerd-font": [["0xProtoNerdFontMono-Regular.woff2", "400"]],
-  "blex-mono-nerd-font": [["BlexMonoNerdFontMono-Regular.woff2", "400"]],
-  "jetbrains-mono-nerd-font": [["JetBrainsMonoNerdFontMono-Regular.woff2", "400"]],
-  "monaspice-ne-nerd-font": [["MonaspiceNeNerdFontMono-Regular.woff2", "400"]],
-});
+};
 
 /**
  * Answers the face requests of the named presets the way a host that
@@ -37,10 +31,10 @@ export async function routeHostFaces(page, presetIds, uploads = {}) {
     presetIds.map((id) => [
       id,
       faces(
-        PRESET_FACES[id].map(([name, weight]) => [
-          readFileSync(new URL(name, PRESETS)),
+        PRESET_FACES[id].map(([name, weight, format]) => [
+          readFileSync(new URL(name, FIXTURES)),
           weight,
-          "woff2",
+          format,
         ]),
       ),
     ]),
@@ -60,9 +54,4 @@ export async function routeHostFaces(page, presetIds, uploads = {}) {
       ? route.fulfill({ body, headers: { "cache-control": "public, max-age=31536000, immutable" } })
       : route.fulfill({ status: 404, json: { error: { code: "font_not_found" } } });
   });
-}
-
-/** A preset file's bytes, for tests that draw with it directly. */
-export function presetFile(name) {
-  return readFileSync(new URL(name, PRESETS));
 }

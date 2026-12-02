@@ -1,8 +1,11 @@
-//! Fonts beyond the two the app ships with: presets the host downloads from
-//! caffold.dev, and font files people upload. The host keeps and serves the
-//! files; each browser chooses which of them to draw with.
+//! The host installs fonts from pinned upstream sources or user uploads.
+//! Each browser selects which installed families to draw with.
 
-use std::{io, path::Path, str::FromStr};
+use std::{
+    io::{self, Write},
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 use axum::{
     Json, Router,
@@ -12,12 +15,13 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
+use flate2::{Compression, write::GzEncoder};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tracing::error;
 use url::Url;
 
-use preset_catalog::{PRESET_BASE_URL, PRESETS, preset, preset_face};
+use preset_catalog::{PRESETS, PresetFont, preset, preset_face};
 use preset_downloads::{PresetDownloads, PresetState};
 use uploaded_fonts::{AddFontError, MissingFace, UnusableFont, UploadedFont, UploadedFonts};
 
@@ -59,7 +63,7 @@ async fn remove_preset(
     headers: HeaderMap,
 ) -> Result<Json<FontsResponse>, FontApiError> {
     require_same_origin(&headers)?;
-    let preset = preset(&id).ok_or_else(FontApiError::not_found)?;
+    let preset = preset(service.catalog, &id).ok_or_else(FontApiError::not_found)?;
     service
         .presets
         .remove(preset)
@@ -74,7 +78,7 @@ async fn download_preset(
     headers: HeaderMap,
 ) -> Result<Json<FontsResponse>, FontApiError> {
     require_same_origin(&headers)?;
-    let preset = preset(&id).ok_or_else(FontApiError::not_found)?;
+    let preset = preset(service.catalog, &id).ok_or_else(FontApiError::not_found)?;
     service.presets.start(preset).await;
     service.fonts().await.map(Json)
 }
@@ -128,10 +132,19 @@ async fn font_file(
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| {
             value.split(',').any(|coding| {
-                coding
-                    .split(';')
-                    .next()
-                    .is_some_and(|name| name.trim() == "gzip")
+                let (name, parameter) = coding.split_once(';').unwrap_or((coding, ""));
+                name.trim().eq_ignore_ascii_case("gzip")
+                    && (parameter.is_empty()
+                        || parameter
+                            .trim()
+                            .split_once('=')
+                            .is_some_and(|(key, value)| {
+                                key.trim().eq_ignore_ascii_case("q")
+                                    && value
+                                        .trim()
+                                        .parse::<f32>()
+                                        .is_ok_and(|q| q > 0.0 && q <= 1.0)
+                            }))
             })
         });
     service.file(&sha256, accepts_gzip).await
@@ -216,36 +229,36 @@ impl FileFormat {
 
 #[derive(Clone)]
 struct FontService {
+    catalog: &'static [PresetFont],
     presets: PresetDownloads,
     uploads: UploadedFonts,
 }
 
 impl FontService {
     fn new(data_dir: &Path) -> Self {
-        Self::with_presets_from(
-            data_dir,
-            PRESET_BASE_URL.to_string(),
-            reqwest::Client::new(),
-        )
+        Self::with_catalog(data_dir, PRESETS)
     }
 
-    fn with_presets_from(data_dir: &Path, base_url: String, client: reqwest::Client) -> Self {
+    fn with_catalog(data_dir: &Path, catalog: &'static [PresetFont]) -> Self {
         let directory = data_dir.join("fonts");
         Self {
-            presets: PresetDownloads::new(directory.join("presets"), base_url, client),
+            catalog,
+            presets: PresetDownloads::new(directory.join("presets"), reqwest::Client::new()),
             uploads: UploadedFonts::new(directory.join("uploads")),
         }
     }
 
     async fn fonts(&self) -> Result<FontsResponse, FontApiError> {
-        let mut presets = Vec::with_capacity(PRESETS.len());
-        for preset in PRESETS {
+        let mut presets = Vec::with_capacity(self.catalog.len());
+        for preset in self.catalog {
             presets.push(PresetView {
                 id: preset.id,
                 name: preset.name,
                 role: preset.role,
                 nerd_font: preset.nerd_font,
                 bytes: preset.bytes(),
+                download_bytes: preset.download_bytes(),
+                source: preset.publisher,
                 state: self.presets.state(preset).await,
             });
         }
@@ -263,13 +276,13 @@ impl FontService {
     /// A face file, served under its hash so browsers keep it as long as they
     /// like. Uploaded TrueType and OpenType files go out as their gzip copy.
     async fn file(&self, sha256: &str, accepts_gzip: bool) -> Result<Response, FontApiError> {
-        if let Some((preset, face)) = preset_face(sha256) {
-            let path = self
-                .presets
-                .published_file(preset, &face.file)
-                .await
-                .ok_or_else(FontApiError::not_found)?;
-            return served_file(&path, FileFormat::Woff2, false).await;
+        if let Some((preset, face)) = preset_face(self.catalog, sha256)
+            && let Some(path) = self.presets.published_file(preset, &face.file).await
+        {
+            if accepts_gzip && preset.format != FileFormat::Woff2 {
+                return served_file(&gzip_path(&path), preset.format, true).await;
+            }
+            return served_file(&path, preset.format, false).await;
         }
         let file = self
             .uploads
@@ -285,7 +298,7 @@ impl FontService {
     }
 
     async fn faces(&self, id: &str) -> Result<FacesResponse, FontApiError> {
-        if let Some(preset) = preset(id) {
+        if let Some(preset) = preset(self.catalog, id) {
             if self.presets.state(preset).await != PresetState::Present {
                 return Err(FontApiError::not_found());
             }
@@ -293,9 +306,7 @@ impl FontService {
                 faces: preset
                     .faces
                     .iter()
-                    .map(|face| {
-                        FaceDescriptor::new(face.file.sha256, face.weight, FileFormat::Woff2)
-                    })
+                    .map(|face| FaceDescriptor::new(face.file.sha256, face.weight, preset.format))
                     .collect(),
             });
         }
@@ -332,6 +343,22 @@ async fn read_upload(body: Body) -> Result<Vec<u8>, FontApiError> {
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
+}
+
+async fn gzip_bytes(bytes: Vec<u8>) -> io::Result<Vec<u8>> {
+    tokio::task::spawn_blocking(move || {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+        encoder.write_all(&bytes)?;
+        encoder.finish()
+    })
+    .await
+    .map_err(io::Error::other)?
+}
+
+fn gzip_path(path: &Path) -> PathBuf {
+    let mut gzip = path.as_os_str().to_owned();
+    gzip.push(".gz");
+    PathBuf::from(gzip)
 }
 
 async fn served_file(
@@ -380,6 +407,8 @@ struct PresetView {
     role: FontRole,
     nerd_font: bool,
     bytes: u64,
+    download_bytes: u64,
+    source: &'static str,
     #[serde(flatten)]
     state: PresetState,
 }
@@ -600,7 +629,7 @@ fn same_origin_host(origin: &str, request_host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Read, path::PathBuf, time::Duration};
+    use std::{io::Read, time::Duration};
 
     use axum::{
         body::Bytes,
@@ -612,19 +641,53 @@ mod tests {
     use tempfile::TempDir;
     use tower::ServiceExt;
 
-    use super::*;
+    use super::{
+        preset_catalog::{PresetFace, PresetFile, PresetSource},
+        *,
+    };
 
     const SAME_ORIGIN: &str = "http://127.0.0.1:5177";
     const SAME_HOST: &str = "127.0.0.1:5177";
     const REGULAR: &[u8] = include_bytes!("fonts/fixtures/GeistMono-Regular.ttf");
     const BOLD: &[u8] = include_bytes!("fonts/fixtures/GeistMono-Bold.otf");
 
-    fn router(temp: &TempDir, base_url: &str) -> Router {
-        router_with_service(FontService::with_presets_from(
-            temp.path(),
-            base_url.to_string(),
-            reqwest::Client::new(),
-        ))
+    pub(super) fn fixture_catalog(base: String) -> &'static [PresetFont] {
+        fixture_source(PresetSource::Files { base: base.leak() })
+    }
+
+    pub(super) fn fixture_source(source: PresetSource) -> &'static [PresetFont] {
+        Box::leak(Box::new([PresetFont {
+            id: "fixture-mono",
+            name: "Fixture Mono",
+            role: FontRole::Code,
+            nerd_font: false,
+            format: FileFormat::Truetype,
+            publisher: "local fixture",
+            source,
+            faces: &[PresetFace {
+                weight: FaceWeight::Fixed { weight: 400 },
+                file: PresetFile {
+                    name: "GeistMono-Regular.ttf",
+                    path: "GeistMono-Regular.ttf",
+                    bytes: 23792,
+                    sha256: "47f6a5bd708c99705dffa0d9d10ea3bc64ad6d3ecbae38eb24721ada20fc95e8",
+                },
+            }],
+            license: PresetFile {
+                name: "OFL.txt",
+                path: "OFL.txt",
+                bytes: 4383,
+                sha256: "c683bfbcc7e087f5d37a54ef628f10387c451a83ddc459b151403a164ac46c90",
+            },
+        }]))
+    }
+
+    pub(super) fn fixture_bytes(name: &str) -> Vec<u8> {
+        match name {
+            "GeistMono-Regular.ttf" => REGULAR.to_vec(),
+            "OFL.txt" => include_bytes!("fonts/fixtures/OFL.txt").to_vec(),
+            _ => panic!("Unknown font fixture: {name}"),
+        }
     }
 
     fn request(method: Method, uri: &str, body: impl Into<Body>) -> Request<Body> {
@@ -652,19 +715,12 @@ mod tests {
         (status, serde_json::from_slice(&body).unwrap())
     }
 
-    async fn serve_published() -> String {
+    async fn serve_fixture() -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let app = Router::new().route(
             "/{name}",
-            get(|UrlPath(name): UrlPath<String>| async move {
-                std::fs::read(
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("../website/docs/assets/fonts/presets")
-                        .join(name),
-                )
-                .unwrap()
-            }),
+            get(|UrlPath(name): UrlPath<String>| async move { fixture_bytes(&name) }),
         );
         tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
@@ -675,7 +731,7 @@ mod tests {
     #[tokio::test]
     async fn lists_every_preset_and_the_uploads() {
         let temp = TempDir::new().unwrap();
-        let app = router(&temp, PRESET_BASE_URL);
+        let app = super::router(temp.path());
 
         let (status, fonts) = json(&app, request(Method::GET, "/api/fonts", Body::empty())).await;
         assert_eq!(status, StatusCode::OK);
@@ -688,6 +744,8 @@ mod tests {
                 "role": "interface",
                 "nerdFont": false,
                 "bytes": 352_240,
+                "downloadBytes": 356_620,
+                "source": "rsms/inter v4.1",
                 "state": "absent",
             })
         );
@@ -697,7 +755,7 @@ mod tests {
     #[tokio::test]
     async fn changes_require_a_same_origin_request() {
         let temp = TempDir::new().unwrap();
-        let app = router(&temp, PRESET_BASE_URL);
+        let app = super::router(temp.path());
         for (method, uri) in [
             (Method::POST, "/api/fonts/uploads"),
             (Method::POST, "/api/fonts/presets/inter/download"),
@@ -724,13 +782,16 @@ mod tests {
     #[tokio::test]
     async fn downloads_a_preset_and_serves_it_until_it_is_removed() {
         let temp = TempDir::new().unwrap();
-        let app = router(&temp, &serve_published().await);
+        let app = router_with_service(FontService::with_catalog(
+            temp.path(),
+            fixture_catalog(serve_fixture().await),
+        ));
 
         let (status, _) = json(
             &app,
             request(
                 Method::POST,
-                "/api/fonts/presets/geist-mono/download",
+                "/api/fonts/presets/fixture-mono/download",
                 Body::empty(),
             ),
         )
@@ -740,14 +801,14 @@ mod tests {
             loop {
                 let (_, fonts) =
                     json(&app, request(Method::GET, "/api/fonts", Body::empty())).await;
-                let geist_mono = fonts["presets"]
+                let fixture = fonts["presets"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .find(|preset| preset["id"] == "geist-mono")
+                    .find(|preset| preset["id"] == "fixture-mono")
                     .unwrap()
                     .clone();
-                if geist_mono["state"] == "present" {
+                if fixture["state"] == "present" {
                     return;
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -758,40 +819,68 @@ mod tests {
 
         let (_, faces) = json(
             &app,
-            request(Method::GET, "/api/fonts/geist-mono/faces", Body::empty()),
+            request(Method::GET, "/api/fonts/fixture-mono/faces", Body::empty()),
         )
         .await;
-        assert_eq!(faces["faces"][0]["format"], "woff2");
-        let url = faces["faces"][1]["url"].as_str().unwrap();
+        assert_eq!(faces["faces"][0]["format"], "truetype");
+        let url = faces["faces"][0]["url"].as_str().unwrap();
         let (status, headers, body) = send(&app, request(Method::GET, url, Body::empty())).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(headers[header::CONTENT_TYPE], "font/woff2");
+        assert_eq!(headers[header::CONTENT_TYPE], "font/ttf");
         assert!(!headers.contains_key(header::CONTENT_ENCODING));
-        assert!(body.starts_with(b"wOF2"));
+        assert_eq!(&body[..], REGULAR);
+
+        let identity = Request::builder()
+            .uri(url)
+            .header(header::ACCEPT_ENCODING, "br, gzip;q=0")
+            .body(Body::empty())
+            .unwrap();
+        let (_, headers, raw) = send(&app, identity).await;
+        assert!(!headers.contains_key(header::CONTENT_ENCODING));
+        assert_eq!(&raw[..], REGULAR);
+
+        let encoded = Request::builder()
+            .uri(url)
+            .header(header::ACCEPT_ENCODING, "gzip")
+            .body(Body::empty())
+            .unwrap();
+        let (_, headers, compressed) = send(&app, encoded).await;
+        assert_eq!(headers[header::CONTENT_ENCODING], "gzip");
+        let mut decoded = Vec::new();
+        GzDecoder::new(&compressed[..])
+            .read_to_end(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, REGULAR);
 
         json(
             &app,
             request(
                 Method::DELETE,
-                "/api/fonts/presets/geist-mono",
+                "/api/fonts/presets/fixture-mono",
                 Body::empty(),
             ),
         )
         .await;
         let (status, _) = json(
             &app,
-            request(Method::GET, "/api/fonts/geist-mono/faces", Body::empty()),
+            request(Method::GET, "/api/fonts/fixture-mono/faces", Body::empty()),
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         let (status, _, _) = send(&app, request(Method::GET, url, Body::empty())).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, _) = json(&app, request(Method::POST, "/api/fonts/uploads", REGULAR)).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _, body) = send(&app, request(Method::GET, url, Body::empty())).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(&body[..], REGULAR);
     }
 
     #[tokio::test]
     async fn rejects_an_upload_with_the_reason() {
         let temp = TempDir::new().unwrap();
-        let app = router(&temp, PRESET_BASE_URL);
+        let app = super::router(temp.path());
 
         let (status, error) = json(
             &app,
@@ -819,7 +908,7 @@ mod tests {
     #[tokio::test]
     async fn uploads_a_code_font_and_serves_its_faces_compressed() {
         let temp = TempDir::new().unwrap();
-        let app = router(&temp, PRESET_BASE_URL);
+        let app = super::router(temp.path());
 
         let (status, uploaded) =
             json(&app, request(Method::POST, "/api/fonts/uploads", REGULAR)).await;
@@ -887,7 +976,7 @@ mod tests {
     #[tokio::test]
     async fn an_unknown_font_is_not_found() {
         let temp = TempDir::new().unwrap();
-        let app = router(&temp, PRESET_BASE_URL);
+        let app = super::router(temp.path());
         for (method, uri) in [
             (Method::POST, "/api/fonts/presets/intel-one-mono/download"),
             (Method::GET, "/api/fonts/intel-one-mono/faces"),

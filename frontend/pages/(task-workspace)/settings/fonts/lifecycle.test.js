@@ -9,6 +9,8 @@ function preset(overrides = {}) {
     name: "JetBrains Mono",
     role: "code",
     nerdFont: false,
+    source: "JetBrains/JetBrainsMono v2.304",
+    downloadBytes: 191_151,
     bytes: 186_752,
     state: "absent",
     ...overrides,
