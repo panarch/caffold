@@ -76,10 +76,10 @@ including obsolete examples, headings, and links. A change is not ready while
 it leaves a conflicting current-state description or an outdated procedure
 elsewhere in the repository.
 
-The user manual is part of that neighborhood. A change that alters a surface,
-label, or procedure the manual describes updates the manual text in the same
-change. A change that alters a surface a manual image shows also replaces that
-image, and updates its scenario when the shown state changes, following
+The user manual is part of that neighborhood. If a change makes the
+instructions on a website page inaccurate or incomplete, update them in the
+same change. A change that alters a surface a manual image shows also replaces
+that image, and updates its scenario when the shown state changes, following
 [User manual scenarios](../development/testing.md#user-manual-scenarios). A
 scenario and its image are named after the surface they show, so the same
 search that finds the text finds them.
@@ -120,3 +120,8 @@ A change that affects documented behavior is not ready when:
 
 Review comments should identify the exact claim, its intended document owner,
 the conflicting or stale reference, and the evidence needed to resolve it.
+
+Review additions to `website/docs/` in the context of the whole page. What
+question does the added text answer for someone using Caffold? Ask the author
+to remove it if the page already answers that question or if the text only
+records what changed in the product.
