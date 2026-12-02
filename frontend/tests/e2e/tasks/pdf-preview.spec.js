@@ -262,6 +262,10 @@ test("reads a document once when the file list arrives after it", { tag: "@serve
 
   // The viewer read the file before the list knew it; the list arrives next,
   // and then the status, whose arrival loads the viewer again.
+  const fileViewer = taskReview.locator("caffold-review-file-viewer");
+  await expect(fileViewer.locator("caffold-pdf-viewer")).toHaveAttribute("data-render-state", "pdf");
+  await fileViewer.getByRole("button", { name: `Show details for ${documentName(testInfo)}` }).click();
+  await expect(fileViewer.locator('[data-field="size"] dd')).toHaveText("932 B");
   const listed = page.waitForResponse(listingPattern);
   listing.letThrough();
   await listed;
@@ -270,7 +274,6 @@ test("reads a document once when the file list arrives after it", { tag: "@serve
       .locator("caffold-file-navigator")
       .locator(`button[data-file-tree-path="src/${documentRoute(testInfo)}"]`),
   ).toHaveAttribute("aria-current", "true");
-  const fileViewer = taskReview.locator("caffold-review-file-viewer");
   await fileViewer.evaluate((element) => {
     const setDocument = element.setDocument;
     element.setDocument = function (...args) {

@@ -184,6 +184,7 @@ test("browses source through the shared Files navigator and one root watch", { t
     "caffold-review-file-viewer:not([hidden]) .viewer-meta-popover",
   );
   await expect(detailsPopover).toBeVisible();
+  await expect(detailsPopover.locator('[data-field="size"] dd')).toHaveText("34 B");
   await expect.poll(() => detailsPopover.evaluate(
     (popover) => popover.scrollHeight <= popover.clientHeight + 1,
   )).toBe(true);
@@ -383,6 +384,7 @@ test("downloads a file Source cannot show from inside File details", { tag: "@se
     );
 
     await activateActionHintIntoPopover(page, `Show details for ${name}`);
+    await expect(viewer.locator('[data-field="size"] dd')).toHaveText("8 B");
     const code = await popoverActionHintDialog(page)
       .getByRole("button", { name: / — Download$/ })
       .getAttribute("data-action-hint-code");
@@ -1448,6 +1450,10 @@ test("fetches an image once when the file list arrives after it", { tag: "@serve
 
     // The viewer fetched the file before the list knew it; the list arrives
     // next, and then the status, whose arrival loads the viewer again.
+    const viewer = taskReview.locator("caffold-review-file-viewer");
+    await expectFetchedPicture(viewer.locator("img.image-preview"));
+    await viewer.getByRole("button", { name: "Show details for " + imageName.split("/").at(-1) }).click();
+    await expect(viewer.locator('[data-field="size"] dd')).toHaveText("1.7 KB");
     const listed = page.waitForResponse(listingPattern);
     listing.letThrough();
     await listed;
@@ -1456,7 +1462,6 @@ test("fetches an image once when the file list arrives after it", { tag: "@serve
         .locator("caffold-file-navigator")
         .locator(`button[data-file-tree-path="src/${imageName}"]`),
     ).toHaveAttribute("aria-current", "true");
-    const viewer = taskReview.locator("caffold-review-file-viewer");
     await markShownAgain(viewer, "setImage");
     const statusArrived = page.waitForResponse(statusPattern);
     status.letThrough();

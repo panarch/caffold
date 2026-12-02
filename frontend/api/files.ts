@@ -76,3 +76,12 @@ export function downloadUrl(path: string) {
   url.searchParams.set("path", path);
   return url.toString();
 }
+
+// The download advertises the size even when a viewer cannot read the file.
+export async function readFileSize(path: string, signal: AbortSignal) {
+  const response = await fetch(downloadUrl(path), { method: "HEAD", signal });
+  const length = response.headers.get("Content-Length");
+  return response.ok && length !== null && /^\d+$/.test(length)
+    ? Number(length)
+    : null;
+}

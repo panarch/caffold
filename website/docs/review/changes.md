@@ -52,8 +52,8 @@ allows:
   documents (`.hwp`, `.hwpx`).
 
 In **Source** and **Preview**, **Show details** at the top right of the file
-has **Download**, which saves the file to your device, including a large or
-binary file that Caffold cannot show.
+shows its **Size**. You can also use **Download** to save the file to your
+device. Both work for large or binary files that Caffold cannot display.
 
 For images and PDF, Word, PowerPoint, and Hangul documents, **Zoom** at the top
 right of the file fits the preview to the width or the page, or makes it larger

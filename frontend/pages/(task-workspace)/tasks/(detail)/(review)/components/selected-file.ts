@@ -209,7 +209,6 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
           kind: content.documentKind,
           path: logicalPath,
           name: fileNameFromPath(logicalPath),
-          size: view.entry?.size,
           modifiedMs: view.entry?.modifiedMs,
         },
         { recheck: background, position: saved?.reading ?? null },
@@ -223,8 +222,9 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
           path: logicalPath,
           name: fileNameFromPath(logicalPath),
           imageType: imageTypeLabel(logicalPath),
-          size: view.entry?.size,
-          modifiedMs: view.entry?.modifiedMs,
+          ...(view.entry?.modifiedMs != null && {
+            modifiedMs: view.entry.modifiedMs,
+          }),
         },
         { recheck: background },
       );
