@@ -167,7 +167,7 @@ impl Backend {
     async fn check_cli(&self) {
         let status = self.get("/api/antigravity/status").await;
         assert_eq!(status["installation"]["ready"], true, "{status}");
-        assert_eq!(status["installation"]["minimumVersion"], "1.5.1");
+        assert_eq!(status["installation"]["minimumVersion"], "1.5.22");
     }
 
     async fn create(&self) -> String {
@@ -500,7 +500,7 @@ impl Drop for Backend {
 }
 
 #[tokio::test]
-#[ignore = "installed Antigravity CLI 1.5.1+ and cached sign-in; zero model prompts"]
+#[ignore = "installed Antigravity CLI 1.5.22+ and cached sign-in; zero model prompts"]
 async fn cli_catalog_and_empty_task_lifecycle() {
     let mut backend = Backend::start().await;
     backend.check_cli().await;
@@ -675,11 +675,12 @@ async fn cli_sign_in_required_without_saved_home_credentials() {
     assert!(status["auth"]["authorizationUrl"].is_null());
     assert_eq!(status["refreshing"], false);
     assert_eq!(status["modelsAvailable"], false);
+    assert!(status["modelsError"].as_str().unwrap().contains("sign in"));
     assert!(
         status["usage"]["error"]
             .as_str()
             .unwrap()
-            .contains("sign in")
+            .contains("agy usage failed")
     );
     let bindings = backend.root.join("data/antigravity/bindings");
     assert!(!bindings.exists() || fs::read_dir(&bindings).unwrap().count() == 0);

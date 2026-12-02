@@ -959,7 +959,10 @@ pub(crate) enum AntigravityRuntimeEvent {
 pub(crate) enum AntigravityError {
     #[error("Antigravity did not accept this input: {0}")]
     InputRejected(String),
-    #[error("Install Antigravity CLI 1.5.1 or newer and make agy available on PATH")]
+    #[error(
+        "Install Antigravity CLI {} or newer and make agy available on PATH",
+        installation::MINIMUM_VERSION
+    )]
     NotInstalled,
     #[error("Antigravity installation error: {0}")]
     Installation(String),

@@ -121,7 +121,7 @@ least one supported agent on the host:
 - Claude Code `2.1.259` or newer, available as `claude` on Caffold's `PATH`; or
 - the Grok CLI `1.0.30` or newer, available as `grok` on Caffold's `PATH` or
   at `~/.grok/bin/grok` or `~/.local/bin/grok`; or
-- Antigravity CLI `1.5.1` or newer, available as `agy` on Caffold's `PATH`
+- Antigravity CLI `1.5.22` or newer, available as `agy` on Caffold's `PATH`
   or at `~/.local/bin/agy`, installed and signed in separately.
 
 Any of them may be installed, and Caffold will offer the models it can reach.

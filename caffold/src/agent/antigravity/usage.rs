@@ -1,4 +1,4 @@
-//! Model-free quota query owned by the CLI's headless command.
+//! Model-free quota query through the CLI's usage command.
 use super::AntigravityError;
 use chrono::DateTime;
 use serde::{Deserialize, Serialize};
@@ -65,14 +65,7 @@ impl UsageStatus {
         let output = tokio::time::timeout(
             Duration::from_secs(30),
             tokio::process::Command::new(executable)
-                .args([
-                    "--print",
-                    "/usage",
-                    "--output-format",
-                    "json",
-                    "--print-timeout",
-                    "20s",
-                ])
+                .args(["usage", "--json"])
                 .current_dir(cwd)
                 .stdin(Stdio::null())
                 .kill_on_drop(true)
@@ -83,7 +76,7 @@ impl UsageStatus {
         .map_err(|error| AntigravityError::Unreachable(error.to_string()))?;
         if !output.status.success() {
             return Err(invalid(
-                "agy --print /usage failed; check CLI authentication and retry",
+                "agy usage failed; check CLI authentication and retry",
             ));
         }
         Self::from_report(&output.stdout)

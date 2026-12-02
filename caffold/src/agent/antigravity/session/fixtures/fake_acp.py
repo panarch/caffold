@@ -54,7 +54,7 @@ for line in sys.stdin:
     log(frame)
     method = frame.get('method')
     if method == 'initialize':
-        result = {'protocolVersion': 1, 'agentInfo': {'version': '1.5.1'}, 'authMethods': [{'id': 'oauth-personal'}]}
+        result = {'protocolVersion': 1, 'agentInfo': {'version': '1.5.22'}, 'authMethods': [{'id': 'oauth-personal'}]}
     elif method == 'authenticate':
         raise RuntimeError('Caffold must use cached CLI authentication')
     elif method == 'session/new':
