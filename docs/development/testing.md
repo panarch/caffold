@@ -79,7 +79,7 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold-runner --test live -- --ignored` | repository root | authenticated Claude CLI | that Claude still returns an unanswered permission request to a client that reattaches, with model usage |
 | `cargo test -p caffold --test claude_live -- --ignored --test-threads=1` | repository root | authenticated Claude CLI | what a person sees when the backend is replaced or the runner is killed under a working Claude Task, that each permission decision does what it says, that the agent reaches the tool Caffold serves it, and that the installation reports its status, with model usage |
 | `cargo test -p caffold --lib -- agent::grok` | repository root | Rust test toolchain | the Grok driver against a scripted leader that answers as `grok 1.0.30` did: creation, turns, approvals, history, worktree moves, reconnection, and the Settings report, without an installed Grok |
-| `cargo test -p caffold --test antigravity_live cli_ -- --ignored --test-threads=1` | repository root | installed Antigravity CLI 1.5.1 or newer with saved sign-in | CLI discovery, shared authentication, native history, steering, permissions and backend replacement; prompt scenarios consume model usage |
+| `cargo test -p caffold --test antigravity_live cli_ -- --ignored --test-threads=1` | repository root | installed Antigravity CLI 1.5.22 or newer with saved sign-in | CLI discovery, shared authentication, native history, steering, permissions and backend replacement; prompt scenarios consume model usage |
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
 | `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the decision models' thresholds against the calibration cases, with provider usage; see [Decision model checks](#decision-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
@@ -481,7 +481,7 @@ cargo test -p caffold --test antigravity_live cli_ -- --ignored --nocapture --te
 ```
 
 The catalog scenario uses saved CLI authentication, reads model choices and
-zero-turn headless usage, and creates/archives/restores/deletes an empty Task.
+the `agy usage --json` quota report, and creates/archives/restores/deletes an empty Task.
 It replaces the AGY runner over HTTP, checks process isolation and preserved
 authentication, and reopens the same native conversation. Prompt scenarios use
 explicit Gemini Flash with low effort. They cover native permissions, multiple

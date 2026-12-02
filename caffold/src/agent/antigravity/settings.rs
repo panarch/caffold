@@ -204,36 +204,37 @@ impl AntigravityClient {
             Err(AntigravityError::NotInstalled) => return Ok(()),
             Err(error) => return Err(error),
         };
-        let task = Uuid::new_v4().to_string();
-        let (mut catalog, mut usage) =
-            match self.open_for(&task, Some(cwd), false, false, false).await {
-                Ok(session) => {
-                    let usage = UsageStatus::read(&executable, cwd).await;
-                    let catalog = Catalog::inspect(&session).await;
-                    (catalog, usage)
-                }
-                Err(error) => (Err(error.clone()), Err(error)),
-            };
-        // A single explicit probe owns both reads. Cleanup failure cannot be
-        // reported as a completed refresh; retain its exact binding for retry.
-        if let Err(error) = self.erase(&task).await {
-            catalog = Err(error.clone());
-            usage = Err(error);
-        }
+        let (usage, catalog) = tokio::join!(
+            UsageStatus::read(&executable, cwd),
+            self.refresh_catalog(cwd),
+        );
         *self.inner.usage.lock().await = UsageStatus::from_result(usage);
-        let result = async {
-            let catalog = catalog?;
-            let directory = self.inner.data.clone();
-            let saved = catalog.clone();
-            tokio::task::spawn_blocking(move || saved.write(&directory))
-                .await
-                .map_err(|e| AntigravityError::Record(e.to_string()))??;
-            *self.inner.catalog.lock().await = Some(catalog);
-            Ok::<_, AntigravityError>(())
-        }
-        .await;
-        *self.inner.catalog_error.lock().await = result.err().map(|error| error.to_string());
+        let catalog_error = match catalog {
+            Ok(catalog) => {
+                *self.inner.catalog.lock().await = Some(catalog);
+                None
+            }
+            Err(error) => Some(error.to_string()),
+        };
+        *self.inner.catalog_error.lock().await = catalog_error;
         Ok(())
+    }
+
+    async fn refresh_catalog(&self, cwd: &str) -> Result<Catalog, AntigravityError> {
+        let task = Uuid::new_v4().to_string();
+        let catalog = match self.open_for(&task, Some(cwd), false, false, false).await {
+            Ok(session) => Catalog::inspect(&session).await,
+            Err(error) => Err(error),
+        };
+        self.erase(&task).await?;
+        let catalog = catalog?;
+        let directory = self.inner.data.clone();
+        tokio::task::spawn_blocking(move || {
+            catalog.write(&directory)?;
+            Ok(catalog)
+        })
+        .await
+        .map_err(|e| AntigravityError::Record(e.to_string()))?
     }
 }
 
@@ -404,6 +405,28 @@ mod tests {
         drop(job);
         client.refresh_settings(".").await.unwrap();
         assert!(!client.introspect().await.refreshing);
+    }
+
+    #[tokio::test]
+    async fn usage_refresh_succeeds_when_the_catalog_session_cannot_open() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        symlink(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src/agent/antigravity/installation/fixtures/fake-agy-1.5.22"),
+            bin.join("agy"),
+        )
+        .unwrap();
+        let client = AntigravityClient::at_paths(root.path(), root.path().to_owned());
+        client
+            .refresh_settings(root.path().to_str().unwrap())
+            .await
+            .unwrap();
+        let status = serde_json::to_value(client.introspect().await).unwrap();
+        assert!(status["modelsError"].is_string());
+        assert_eq!(status["usage"]["error"], Value::Null);
+        assert_eq!(status["usage"]["windows"][0]["percent"], 25.0);
     }
 
     #[tokio::test]

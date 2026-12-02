@@ -191,7 +191,7 @@ retains the binding for retry. None of these paths deletes a Git branch.
 
 | Boundary | Codex | Claude Code | Grok | Antigravity | GitHub Copilot |
 | --- | --- | --- | --- | --- | --- |
-| Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.1 or newer, through ACP | Official Rust SDK with the installed CLI |
+| Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.22 or newer, through ACP | Official Rust SDK with the installed CLI |
 | Long-lived process | User-global app-server daemon | One Caffold runner per data directory, with one `claude` child per live session | One `grok agent leader` Caffold starts on its own socket and leaves running | Dedicated Caffold runner, one ACP child per Task | One Caffold runner per server, one adapter and CLI per active Task |
 | Caffold transport | Disposable proxy child and JSON-RPC/WebSocket connection | Unix-socket runner connection carrying raw newline-delimited frames to child stdio | One `grok agent … stdio` bridge child per backend, multiplexing every Grok session | Opaque recoverable stdio over Unix socket | Private versioned frames over the recovery protocol |
 | Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK |
@@ -469,7 +469,7 @@ listening.
 ## Antigravity lifecycle
 
 Caffold discovers the installed `agy` CLI on PATH or at `~/.local/bin/agy`,
-requires version 1.5.1 or newer, and checks the ACP initialization version and
+requires version 1.5.22 or newer, and checks the ACP initialization version and
 protocol. It launches `agy acp --process-per-session`, which supports the
 Task-bound HTTP MCP server. It uses the CLI's saved authentication and native
 new/load/config/prompt/cancel methods. Settings status and model menu reads
@@ -556,14 +556,13 @@ config; **Caffold decides** uses `default` without the bypass flag. The actual
 launch flag stays in the same child's control checkpoint because native mode
 still reports `default` under bypass.
 A Settings entry or explicit Refresh opens one muted temporary session, reads
-account authentication and model-specific
-choices without model prompts, then closes its writer and deletes its exact
-files and binding. The same refresh runs `agy --print /usage --output-format json`
-for the structured quota report with zero model turns; `/usage` sent as an ACP
-prompt would consume model usage. The backend owns this job across browser
-navigation and excludes concurrent refresh and runtime restart. The driver reads
-quota groups, periods, remaining fractions and UTC reset times; the browser only
-formats these values in its ordinary detail list. Entry first reads status and
+account authentication and model-specific choices without model prompts, then
+closes its writer and deletes its exact files and binding. In parallel,
+`agy usage --json` reads the structured quota report without opening a
+conversation. Each operation reports its own errors. The backend owns this job
+across browser navigation and excludes concurrent refresh and runtime restart.
+The driver reads quota groups, periods, remaining fractions and UTC reset times.
+The browser formats these values in its detail list. Entry first reads status and
 starts one refresh only when the CLI is ready and no refresh or runtime restart
 is running. Observing an existing job does not
 start another refresh. Between turns, a changed cwd closes and loads the same

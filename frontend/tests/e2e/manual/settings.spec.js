@@ -171,7 +171,7 @@ for (const theme of ["light", "dark"]) {
       await installManualAntigravity(page);
       await page.goto("/settings/antigravity");
       const owner=page.locator("caffold-settings-antigravity-page");
-      await expect(owner).toContainText("1.5.1");
+      await expect(owner).toContainText("1.5.22");
       await expect(owner).toContainText("/Users/alex/.local/bin/agy");
       await expect(owner.getByRole("button",{name:"Sign in",exact:true})).toHaveCount(0);
       await expect(owner).toContainText("Google AI Pro");
