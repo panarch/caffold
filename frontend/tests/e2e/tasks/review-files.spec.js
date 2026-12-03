@@ -938,10 +938,8 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-markdown-preview");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
   const viewerAxis = taskReview.locator('caffold-segmented-control[data-review-axis="viewer"]');
-  await expect(viewerAxis.getByRole("button", { name: "Vista previa" })).toHaveAttribute("aria-pressed", "true");
-  const spanishSegments = await viewerAxis.getByRole("button").evaluateAll((buttons) =>
+  const measureSegments = () => viewerAxis.getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => {
       const icon = button.querySelector(".segmented-choice-icon").getBoundingClientRect();
       const label = button.querySelector(".segmented-choice-label");
@@ -958,12 +956,22 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     }),
   );
   const showsLabels = testInfo.project.name === "desktop";
-  expect(spanishSegments.map(({ lines }) => lines)).toEqual(Array(3).fill(showsLabels ? 1 : 0));
-  if (showsLabels) {
-    expect(spanishSegments.every(({ padded }) => padded)).toBe(true);
+  const localizedChoices = [
+    { locale: "es", source: "Código", preview: "Vista previa" },
+    { locale: "zh-Hans", source: "源代码", preview: "预览" },
+    { locale: "zh-Hant", source: "原始碼", preview: "預覽" },
+  ];
+  for (const { locale, source, preview } of localizedChoices) {
+    await page.evaluate(async (language) => (await import("/assets/localization.js")).applyDisplayLocale(language), locale);
+    await expect(viewerAxis.getByRole("button", { name: preview, exact: true })).toHaveAttribute("aria-pressed", "true");
+    const segments = await measureSegments();
+    expect(segments.map(({ lines }) => lines)).toEqual(Array(3).fill(showsLabels ? 1 : 0));
+    if (showsLabels) {
+      expect(segments.every(({ padded }) => padded)).toBe(true);
+    }
+    expect(segments.map(({ name }) => name)).toEqual(["Diff", source, preview]);
+    await captureReviewScreenshot(page, testInfo, `tasks-markdown-preview-${locale.toLowerCase()}`);
   }
-  expect(spanishSegments.map(({ name }) => name)).toEqual(["Diff", "Código", "Vista previa"]);
-  await captureReviewScreenshot(page, testInfo, "tasks-markdown-preview-es");
   await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await expect(previewControl).toHaveAttribute("aria-pressed", "true");
 

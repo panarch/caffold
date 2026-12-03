@@ -41,6 +41,10 @@ pub(crate) enum DisplayLocale {
     Ko,
     Ja,
     Es,
+    #[serde(rename = "zh-Hans")]
+    ZhHans,
+    #[serde(rename = "zh-Hant")]
+    ZhHant,
 }
 
 pub(crate) type DisplayLocaleReceiver = watch::Receiver<Option<DisplayLocale>>;
@@ -205,6 +209,8 @@ impl ServerSettingsStore {
                 "ko" => DisplayLocale::Ko,
                 "ja" => DisplayLocale::Ja,
                 "es" => DisplayLocale::Es,
+                "zh-Hans" => DisplayLocale::ZhHans,
+                "zh-Hant" => DisplayLocale::ZhHant,
                 _ => return Err(ServerSettingsError::UnknownDisplayLocale),
             };
             if !initialize || next.display_locale.is_none() {

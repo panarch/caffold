@@ -69,7 +69,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       await new Promise(requestAnimationFrame);
       await document.fonts.ready;
     }, locale);
-    if (locale !== "ja") {
+    if (["en", "ko", "es"].includes(locale)) {
       const wrapping = await page.evaluate(() => {
         const paragraph = document.createElement("p");
         const words = ["언어", "설정화면", "App", "abcdefghijklmnopqrstuvwxyz0123456789"];
@@ -147,42 +147,51 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
 
 });
 
-test("Japanese text wraps at normal break points without stranding punctuation", async (t) => {
+test("Japanese and Chinese text wrap at normal break points without stranding punctuation", async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
   await page.route("http://caffold.test/**", serveComponent);
   await page.goto("http://caffold.test/");
-  const result = await page.evaluate(async () => {
-    const { applyDisplayLocale } = await import("/assets/localization.js");
-    applyDisplayLocale("ja");
-    const paragraph = document.createElement("p");
-    paragraph.textContent = "日本語、表示言語を選びます。";
-    paragraph.style.width = "max-content";
-    document.body.append(paragraph);
-    await document.fonts.ready;
-    const range = document.createRange();
-    range.setStart(paragraph.firstChild, 0);
-    range.setEnd(paragraph.firstChild, 3);
-    paragraph.style.width = Math.ceil(range.getBoundingClientRect().width) + "px";
-    const lines = Array.from(paragraph.textContent, (_, index) => {
-      range.setStart(paragraph.firstChild, index);
-      range.setEnd(paragraph.firstChild, index + 1);
-      return range.getBoundingClientRect().top;
-    });
-    return {
-      lineBreak: getComputedStyle(paragraph).lineBreak,
-      fits: paragraph.scrollWidth <= paragraph.clientWidth,
-      wrapsBeforePunctuation: lines[2] > lines[1] && lines[2] === lines[3],
-      lastPeriodStaysWithText: lines.at(-1) === lines.at(-2),
-    };
-  });
-  assert.deepEqual(result, {
-    lineBreak: "strict",
-    fits: true,
-    wrapsBeforePunctuation: true,
-    lastPeriodStaysWithText: true,
-  });
+  const samples = [
+    { language: "ja", text: "日本語、表示言語を選びます。" },
+    { language: "zh-Hans", text: "简体字，选择显示语言。" },
+    { language: "zh-Hant", text: "繁體字，選擇顯示語言。" },
+  ];
+  for (const sample of samples) {
+    const result = await page.evaluate(async ({ language, text }) => {
+      const { applyDisplayLocale } = await import("/assets/localization.js");
+      applyDisplayLocale(language);
+      const paragraph = document.createElement("p");
+      paragraph.textContent = text;
+      paragraph.style.width = "max-content";
+      document.body.append(paragraph);
+      await document.fonts.ready;
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild, 0);
+      range.setEnd(paragraph.firstChild, 3);
+      paragraph.style.width = Math.ceil(range.getBoundingClientRect().width) + "px";
+      const lines = Array.from(paragraph.textContent, (_, index) => {
+        range.setStart(paragraph.firstChild, index);
+        range.setEnd(paragraph.firstChild, index + 1);
+        return range.getBoundingClientRect().top;
+      });
+      const result = {
+        lineBreak: getComputedStyle(paragraph).lineBreak,
+        fits: paragraph.scrollWidth <= paragraph.clientWidth,
+        wrapsBeforePunctuation: lines[2] > lines[1] && lines[2] === lines[3],
+        lastPeriodStaysWithText: lines.at(-1) === lines.at(-2),
+      };
+      paragraph.remove();
+      return result;
+    }, sample);
+    assert.deepEqual(result, {
+      lineBreak: "strict",
+      fits: true,
+      wrapsBeforePunctuation: true,
+      lastPeriodStaysWithText: true,
+    }, sample.language);
+  }
 });
 
 test("source and Diff line numbers keep every digit on one line", async (t) => {

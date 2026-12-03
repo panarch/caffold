@@ -6,5 +6,7 @@ export const copy = {
     ko: "불러오는 중…",
     ja: "読み込み中…",
     es: "Cargando…",
+    "zh-Hans": "正在加载…",
+    "zh-Hant": "正在載入…",
   },
 } satisfies Messages;

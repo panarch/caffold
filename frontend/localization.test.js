@@ -8,6 +8,16 @@ test("the first supported browser language initializes the host", () => {
   assert.equal(preferredDisplayLocale(["fr", "ja-JP", "ko-KR"]), "ja");
   assert.equal(preferredDisplayLocale(["de-DE", "es-ES", "ja-JP"]), "es");
   assert.equal(preferredDisplayLocale(["es-MX", "en-US"]), "es");
+  assert.equal(preferredDisplayLocale(["zh", "en-US"]), "zh-Hans");
+  assert.equal(preferredDisplayLocale(["zh-CN", "zh-TW"]), "zh-Hans");
+  assert.equal(preferredDisplayLocale(["zh-SG"]), "zh-Hans");
+  assert.equal(preferredDisplayLocale(["fr", "zh-TW", "zh-CN"]), "zh-Hant");
+  assert.equal(preferredDisplayLocale(["zh-HK"]), "zh-Hant");
+  assert.equal(preferredDisplayLocale(["zh-MO"]), "zh-Hant");
+  assert.equal(preferredDisplayLocale(["zh-Hans-TW"]), "zh-Hans");
+  assert.equal(preferredDisplayLocale(["ZH-hant-CN"]), "zh-Hant");
+  assert.equal(preferredDisplayLocale(["zh-Latn", "ja-JP"]), "ja");
+  assert.equal(preferredDisplayLocale(["zh-!", "ko-KR"]), "ko");
   assert.equal(preferredDisplayLocale(["fr", "de"]), "en");
 });
 

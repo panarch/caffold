@@ -6,11 +6,15 @@ export const copy = {
     ko: "새 Caffold 빌드를 사용할 수 있습니다({serverLabel}).",
     ja: "新しいCaffoldビルドが利用可能になりました（{serverLabel}）。",
     es: "Nueva construcción Caffold disponible ({serverLabel}).",
+    "zh-Hans": "新的Caffold版本可用（{serverLabel}）。",
+    "zh-Hant": "新的Caffold版本可用（{serverLabel}）。",
   },
   reload: {
     en: "Reload",
     ko: "새로고침",
     ja: "再読み込みする",
     es: "Recargar",
+    "zh-Hans": "重新加载",
+    "zh-Hant": "重新載入",
   },
 } satisfies Messages;

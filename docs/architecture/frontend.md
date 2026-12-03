@@ -154,10 +154,11 @@ requires survives.
 
 The app shell reads the host's saved display language from
 `GET /api/server/settings`. When `displayLocale` is null, it matches
-`navigator.languages` in preference order by primary language subtag,
-defaults to English, and sends `initialDisplayLocale` to the settings PATCH
-endpoint. The host initializes the value under the same lock that persists
-`server.json`. Settings sends `displayLocale` for an explicit selection.
+`navigator.languages` in preference order and defaults to English. Chinese
+preferences use `Intl.Locale` to choose the named or likely script. A plain
+`zh` preference uses Simplified Chinese. The app sends `initialDisplayLocale`
+to the settings PATCH endpoint. The host initializes the value under the same
+lock that persists `server.json`. Settings sends `displayLocale` for an explicit selection.
 Successful reads supply the document language and the active locale used by
 Lit components and browser `Intl` formatters. The manifest link follows the
 confirmed language so the browser reads the host's current install description
@@ -168,8 +169,8 @@ browser language, defaulting to English. Each component reads its
 adjacent message module when rendering. The Task switcher and the active and
 archived Task lists use the same three-character age notation in every
 language, with localized descriptions for assistive technology. Interface text
-wraps at word boundaries by default. Japanese uses the browser's normal
-Japanese break points with strict punctuation rules. An unbroken string wider
+wraps at word boundaries by default. Japanese and Chinese use the browser's
+normal line break points with strict punctuation rules. An unbroken string wider
 than the line can wrap within itself. User content, paths and external
 diagnostics retain their original text. Setup, install and update dialogs send
 the same instructions to agents in every display language.

@@ -1,31 +1,60 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
-  document: { en: "Document", ko: "문서", ja: "文書", es: "Documento" },
+  document: {
+    en: "Document",
+    ko: "문서",
+    ja: "文書",
+    es: "Documento",
+    "zh-Hans": "证件",
+    "zh-Hant": "文件",
+  },
   labelDocument: {
     en: "{label} document",
     ko: "{label} 문서",
     ja: "{label}文書",
     es: "Documento {label}",
+    "zh-Hans": "{label}文件",
+    "zh-Hant": "{label}文件",
   },
   closeDocument: {
     en: "Close document",
     ko: "문서 닫기",
     ja: "ドキュメントを閉じる",
     es: "Cerrar documento",
+    "zh-Hans": "关闭文档",
+    "zh-Hant": "關閉文件",
   },
-  plan: { en: "Plan", ko: "플랜", ja: "プラン", es: "Plan" },
+  plan: {
+    en: "Plan",
+    ko: "플랜",
+    ja: "プラン",
+    es: "Plan",
+    "zh-Hans": "计划",
+    "zh-Hant": "計畫",
+  },
   refreshingDocument: {
     en: "Refreshing document...",
     ko: "문서 새로 고치는 중…",
     ja: "ドキュメントを更新中…",
     es: "Documento refrescante…",
+    "zh-Hans": "正在刷新文档…",
+    "zh-Hant": "正在重新整理文件…",
   },
   loadingDocument: {
     en: "Loading document...",
     ko: "문서 불러오는 중…",
     ja: "ドキュメントを読み込み中…",
     es: "Cargando documento…",
+    "zh-Hans": "正在加载文件...",
+    "zh-Hant": "載入文件...",
   },
-  retry: { en: "Retry", ko: "다시 시도", ja: "再試行", es: "Reintentar" },
+  retry: {
+    en: "Retry",
+    ko: "다시 시도",
+    ja: "再試行",
+    es: "Reintentar",
+    "zh-Hans": "重试",
+    "zh-Hant": "重試",
+  },
 } satisfies Messages;

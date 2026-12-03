@@ -6,5 +6,7 @@ export const copy = {
     ko: "Word 문서 미리보기",
     ja: "Word 文書のプレビュー",
     es: "Vista previa de Word",
+    "zh-Hans": "Word文档预览",
+    "zh-Hant": "Word文件預覽",
   },
 } satisfies Messages;

@@ -6,5 +6,7 @@ export const copy = {
     ko: "창 크기 조절",
     ja: "パネルの幅を変更",
     es: "Ajustar el tamaño del panel",
+    "zh-Hans": "调整面板大小",
+    "zh-Hant": "調整視窗大小",
   },
 } satisfies Messages;
