@@ -22,13 +22,15 @@ export default defineConfig({
   globalSetup: "./tests/e2e/global-setup.mjs",
   globalTeardown: "./tests/e2e/global-teardown.mjs",
   timeout: 30_000,
-  // Keep tests within each spec file serialized while running separate spec
-  // files across workers; CI caps each 4-vCPU runner at two workers against
-  // its shared test server and fixture workspace.
+  // The suite drives one server against one fixture workspace, and that
+  // workspace is mutable shared state: a Git repository the global setup
+  // initializes, a Redb data directory, and managed worktrees. Running specs in
+  // parallel races on all three and produces intermittent failures that look
+  // unrelated to the change that caused them.
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
+  workers: process.env.CI ? 1 : undefined,
   preserveOutput: "always",
   expect: {
     timeout: 7_500,

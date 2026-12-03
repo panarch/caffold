@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   browser:
-    name: Browser Tests / ${{ matrix.project }}
+    name: Browser Tests / ${{ matrix.project }}${{ matrix.shard_total > 1 && format(' ({0}/{1})', matrix.shard, matrix.shard_total) || '' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     strategy:
@@ -19,10 +19,14 @@ jobs:
       matrix:
         project: [desktop, server-changes, server-steady, foldable, phone]
         browser: [chromium]
+        shard: [1, 2]
+        shard_total: [2]
         # What can break by engine runs once more in WebKit.
         include:
           - project: webkit
             browser: webkit
+            shard: 1
+            shard_total: 1
 
     steps:
       - name: Check out the requested source
@@ -64,14 +68,14 @@ jobs:
         run: cargo build --locked
 
       - name: Test browser behavior
-        run: npm run test:e2e -- --project=${{ matrix.project }}
+        run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shard_total }}
         working-directory: frontend
 
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-results-${{ matrix.project }}
+          name: playwright-results-${{ matrix.project }}-${{ matrix.shard }}-of-${{ matrix.shard_total }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
