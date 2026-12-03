@@ -8,11 +8,10 @@
     var(--interface-space-6)
   );
   --review-navigator-axis-inline-size: 9.5rem;
-  --review-viewer-axis-inline-size: 9.5rem;
+  --review-viewer-choice-inline-size: 5.25rem;
   --review-viewer-control-inline-size: calc(
     var(--review-viewer-choice-count, 1) *
-    var(--review-viewer-axis-inline-size) /
-    2
+    var(--review-viewer-choice-inline-size)
   );
   --review-pane-title-size: 0.82rem;
   --review-pane-title-line-height: 1.05;
@@ -176,6 +175,7 @@ caffold-review-selected-file {
 }
 
 .task-review-viewer-axis > caffold-segmented-control {
+  --segmented-control-label-padding-inline: var(--interface-space-3);
   width: var(--review-viewer-control-inline-size);
 }
 
@@ -197,12 +197,10 @@ caffold-review-selected-file {
   }
 }
 
-/* With labels each viewer choice takes 4.75rem, and two of them leave the file
-   path and its buttons room in a 36rem viewer. Beside the navigator at its
-   320px default, the viewer has that from a 56rem Review. Review fills the
-   Task workspace, whose width decides, not the viewer's: opening a file folds
-   the navigator into a strip below 1,061px and widens the viewer, and the
-   choices keep one look. */
+/* The labeled viewer choices share a width sized for the labels and their
+   padding. Below 56rem the workspace switches to icons to leave room for
+   the file path and its buttons. The workspace width keeps the switch's look
+   stable as opening a file folds the navigator into a strip. */
 @container task-workspace (width < 56rem) {
   .task-review-viewer-pane {
     --review-viewer-control-inline-size: calc(
@@ -214,6 +212,7 @@ caffold-review-selected-file {
 
   .task-review-viewer-axis > caffold-segmented-control {
     --segmented-control-label-display: none;
+    --segmented-control-label-padding-inline: var(--interface-space-1);
     --segmented-control-icon-size: var(--interface-icon-size);
   }
 }

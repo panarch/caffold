@@ -255,7 +255,7 @@ export const copy = {
     en: "Add a key in Settings → Approval Model.",
     ko: "설정 → 권한 승인 모델에서 키를 추가하세요.",
     ja: "「設定」→「権限承認モデル」でキーを追加します。",
-    es: "Añade una clave en Configuración → Modelo de aprobación.",
+    es: "Añade una clave en Ajustes → Modelo de aprobación.",
   },
   profileUnavailable: {
     en: "The permission profile this needs is not allowed here.",

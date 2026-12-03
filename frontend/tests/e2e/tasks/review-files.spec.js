@@ -921,7 +921,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   }, await markdownPreview.elementHandle());
   expect(layout.reviewOverflow).toBe(false);
   expect(layout.previewOverflow).toBe(false);
-  // Three choices take 4.75rem each with labels, and a compact touch target
+  // Three choices take 5.25rem each with labels, and a compact touch target
   // each inside the axis's border where Review is narrower than 56rem.
   const compactTarget = Math.max(
     layout.rootFontSize * 1.875,
@@ -930,13 +930,42 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   expect(layout.axisWidth).toBeCloseTo(
     layout.reviewWidth < layout.rootFontSize * 56
       ? 3 * compactTarget + 2
-      : layout.rootFontSize * 14.25,
+      : layout.rootFontSize * 15.75,
     0,
   );
   expect(layout.clippedLabels).toEqual([]);
   expect(layout.visibleLabels).toEqual(["Diff", "Source", "Preview"]);
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-markdown-preview");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  const viewerAxis = taskReview.locator('caffold-segmented-control[data-review-axis="viewer"]');
+  await expect(viewerAxis.getByRole("button", { name: "Vista previa" })).toHaveAttribute("aria-pressed", "true");
+  const spanishSegments = await viewerAxis.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const icon = button.querySelector(".segmented-choice-icon").getBoundingClientRect();
+      const label = button.querySelector(".segmented-choice-label");
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const text = range.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      const space = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.375;
+      return {
+        name: button.getAttribute("aria-label"),
+        lines: range.getClientRects().length,
+        padded: icon.left >= box.left + space - 0.5 && text.right <= box.right - space + 0.5,
+      };
+    }),
+  );
+  const showsLabels = testInfo.project.name === "desktop";
+  expect(spanishSegments.map(({ lines }) => lines)).toEqual(Array(3).fill(showsLabels ? 1 : 0));
+  if (showsLabels) {
+    expect(spanishSegments.every(({ padded }) => padded)).toBe(true);
+  }
+  expect(spanishSegments.map(({ name }) => name)).toEqual(["Diff", "Código", "Vista previa"]);
+  await captureReviewScreenshot(page, testInfo, "tasks-markdown-preview-es");
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await expect(previewControl).toHaveAttribute("aria-pressed", "true");
 
   // Without its Markdown renderer the preview shows the file as written.
   const words = "https://cdn.jsdelivr.net/npm/@pierre/words@**";

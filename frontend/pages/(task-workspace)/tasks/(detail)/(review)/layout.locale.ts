@@ -48,7 +48,7 @@ export const copy = {
   show: { en: "Show", ko: "표시", ja: "表示", es: "Mostrar" },
   diff: { en: "Diff", ko: "Diff", ja: "Diff", es: "Diff" },
   visual: { en: "Visual", ko: "이미지 보기", ja: "ビジュアル", es: "Visual" },
-  source: { en: "Source", ko: "원본", ja: "ソース", es: "Código fuente" },
+  source: { en: "Source", ko: "원본", ja: "ソース", es: "Código" },
   preview: {
     en: "Preview",
     ko: "미리보기",

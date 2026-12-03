@@ -68,5 +68,5 @@ export const copy = {
     ja: "Caffold について",
     es: "Acerca de Caffold",
   },
-  settings: { en: "Settings", ko: "설정", ja: "設定", es: "Configuración" },
+  settings: { en: "Settings", ko: "설정", ja: "設定", es: "Ajustes" },
 } satisfies Messages;

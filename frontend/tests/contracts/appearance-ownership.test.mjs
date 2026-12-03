@@ -1211,18 +1211,18 @@ test("dense contextual toolbars separate visual size from coarse-pointer hit are
     /\nbutton \{[\s\S]*min-width: var\(--interface-compact-hit-size\);/,
   );
   assert.match(reviewLayout, /--review-navigator-axis-inline-size: 9\.5rem;/);
-  assert.match(reviewLayout, /--review-viewer-axis-inline-size: 9\.5rem;/);
+  assert.match(reviewLayout, /--review-viewer-choice-inline-size: 5\.25rem;/);
   assert.match(
     reviewLayout,
     /--review-navigator-control-inline-size: calc\([\s\S]*var\(--review-navigator-axis-inline-size\)\s+\/\s+2/,
   );
   assert.match(
     reviewLayout,
-    /--review-viewer-control-inline-size: calc\([\s\S]*var\(--review-viewer-axis-inline-size\)\s+\/\s+2/,
+    /--review-viewer-control-inline-size: calc\(\s*var\(--review-viewer-choice-count, 1\)\s*\*\s*var\(--review-viewer-choice-inline-size\)/,
   );
   assert.doesNotMatch(reviewLayout, /4\.125rem/);
-  // Commit and Compare offer Diff and Visual in the file viewer's header with
-  // the width per choice the review viewer axis gives.
+  // The two Diff and Visual choices in Commit and Compare use their own
+  // compact width in the file viewer header.
   const fileViewer = readFrontend("components/file-viewer.css");
   assert.match(fileViewer, /--viewer-change-axis-inline-size: 9\.5rem;/);
   assert.match(

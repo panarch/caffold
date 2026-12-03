@@ -122,7 +122,7 @@ export class CaffoldTaskWorkspaceNavigation extends CaffoldElement {
               "",
               "task-workspace-navigation-icon",
             )}</span>
-            <span>${label}</span>
+            <span class="task-workspace-navigation-label">${label}</span>
           </button>`;
         })}
       </nav>

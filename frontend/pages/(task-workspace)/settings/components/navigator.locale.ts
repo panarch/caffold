@@ -10,7 +10,7 @@ export const copy = {
   code: { en: "Code", ko: "코드", ja: "コード", es: "Código" },
   server: { en: "Server", ko: "서버", ja: "サーバー", es: "Servidor" },
   agents: { en: "Agents", ko: "에이전트", ja: "エージェント", es: "Agentes" },
-  settings: { en: "Settings", ko: "설정", ja: "設定", es: "Configuración" },
+  settings: { en: "Settings", ko: "설정", ja: "設定", es: "Ajustes" },
   sections: {
     en: "Settings sections",
     ko: "설정 항목",

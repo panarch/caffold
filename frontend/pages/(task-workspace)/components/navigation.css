@@ -23,7 +23,7 @@
 button {
   position: relative;
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto minmax(0, max-content);
   place-content: center;
   align-items: center;
   padding: 0;
@@ -36,6 +36,12 @@ button {
   font: inherit;
   font-size: var(--interface-meta-font-size);
   cursor: pointer;
+}
+
+.task-workspace-navigation-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button:focus-visible {

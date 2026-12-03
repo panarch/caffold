@@ -6,7 +6,7 @@ export const copy = {
     en: "See Settings → About Caffold for details.",
     ko: "자세한 내용은 설정 → Caffold 정보에서 확인하세요.",
     ja: "詳細は設定→Caffoldについてを参照してください。",
-    es: "Consulte Configuración → Acerca de Caffold para obtener más detalles.",
+    es: "Consulte Ajustes → Acerca de Caffold para obtener más detalles.",
   },
   caffoldUpdateWasRolledBack: {
     en: "Caffold update was rolled back",

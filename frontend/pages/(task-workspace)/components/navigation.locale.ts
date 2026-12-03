@@ -3,7 +3,7 @@ import type { Messages } from "#app/localization.js";
 export const copy = {
   tasks: { en: "Tasks", ko: "작업", ja: "タスク", es: "Tareas" },
   notes: { en: "Notes", ko: "노트", ja: "ノート", es: "Notas" },
-  settings: { en: "Settings", ko: "설정", ja: "設定", es: "Configuración" },
+  settings: { en: "Settings", ko: "설정", ja: "設定", es: "Ajustes" },
   caffoldUpdateAvailable: {
     en: "Caffold update available",
     ko: "Caffold 업데이트 가능",
@@ -26,7 +26,7 @@ export const copy = {
     en: "Settings — {notices}",
     ko: "설정 — {notices}",
     ja: "設定 — {notices}",
-    es: "Configuración — {notices}",
+    es: "Ajustes — {notices}",
   },
   openLabel: {
     en: "Open {label}",
