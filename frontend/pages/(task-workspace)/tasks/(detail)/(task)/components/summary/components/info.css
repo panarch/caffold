@@ -47,12 +47,13 @@
 
 /* Where the Task works, as one button the popover's width: its parts move to
    the next line whole, a part longer than the line breaks anywhere, and the
-   chevron stays at the end. It reaches into the popover's padding so the
-   hover fills the line. */
+   chevron stays at the end of the first line. It reaches into the popover's
+   padding so the hover fills the line. */
 .task-detail-location {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
+  align-content: center;
   gap: var(--interface-space-4);
   width: calc(100% + 2 * var(--interface-space-3));
   min-height: var(--interface-compact-control-size);
@@ -82,7 +83,7 @@
 .task-detail-location-parts {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--interface-space-1) var(--interface-space-5);
   min-width: 0;
 }
@@ -90,7 +91,7 @@
 .task-detail-location-repository,
 .task-detail-location-branch {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--interface-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -152,11 +153,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The Task ID and Claude config directory each show a name, value, and Copy. */
+/* The Task ID and Claude config directory each show a name, value, and Copy,
+   Copy right after the value. */
 .task-detail-meta-line {
-  display: flex;
-  align-items: center;
-  gap: var(--interface-space-3);
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content) max-content;
+  justify-content: start;
+  align-items: start;
+  align-content: center;
+  column-gap: var(--interface-space-3);
   min-width: 0;
   min-height: var(--interface-compact-control-size);
 }
@@ -167,6 +172,22 @@
 }
 
 .task-detail-meta-name {
-  flex: none;
   color: var(--muted);
+}
+
+/* However many lines a value takes, a line's icons, chevron, and Copy stand on
+   its first line's middle, as an action row's icon does. */
+.task-detail-location-repository > .task-detail-location-icon,
+.task-detail-location-branch > .task-detail-location-icon,
+.task-detail-location-chevron,
+.task-detail-path > caffold-copy-value,
+.task-detail-meta-line > caffold-copy-value {
+  margin-top: calc(
+    (
+      var(--interface-meta-font-size) *
+      var(--interface-line-height) -
+      var(--interface-icon-small-size)
+    ) /
+    2
+  );
 }

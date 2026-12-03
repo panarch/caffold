@@ -33,10 +33,14 @@
   line-height: var(--interface-line-height);
 }
 
+/* However long the directories' names, the icon stands on the first line's
+   middle. */
 .notes-info-location {
-  display: flex;
-  align-items: center;
-  gap: var(--interface-space-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  align-content: center;
+  column-gap: var(--interface-space-2);
   min-height: var(--interface-compact-control-size);
   padding-block: var(--interface-space-2);
   overflow-wrap: anywhere;
@@ -44,9 +48,16 @@
 
 .notes-info-location-icon {
   display: block;
-  flex: none;
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
+  margin-top: calc(
+    (
+      var(--interface-meta-font-size) *
+      var(--interface-line-height) -
+      var(--interface-icon-small-size)
+    ) /
+    2
+  );
   color: var(--muted);
 }
 

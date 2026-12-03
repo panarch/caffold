@@ -389,6 +389,26 @@ test("shows the config directory a Claude Task runs under in Task details", { ta
       value.evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
+  // The name and Copy stand on the middle of the value's first line.
+  const firstLine = await row.evaluate((line) => {
+    const value = line.querySelector('[data-task-info-field="claude-config-dir"]');
+    const range = document.createRange();
+    range.selectNodeContents(value);
+    const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+    const valueMiddle = lines[0].top + lines[0].height / 2;
+    const offset = (node) => {
+      const rect = node.getBoundingClientRect();
+      return Math.abs(rect.top + rect.height / 2 - valueMiddle);
+    };
+    return {
+      lines: new Set(lines.map(({ top }) => Math.round(top))).size,
+      name: offset(line.querySelector(".task-detail-meta-name")),
+      copy: offset(line.querySelector("caffold-copy-value")),
+    };
+  });
+  expect(firstLine.lines).toBeGreaterThan(1);
+  expect(firstLine.name).toBeLessThanOrEqual(1);
+  expect(firstLine.copy).toBeLessThanOrEqual(1);
   await captureReviewScreenshot(page, testInfo, "tasks-summary-claude-config-dir-info");
 });
 
@@ -481,6 +501,20 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
     ];
     const copies = [...element.querySelectorAll(".task-detail-path caffold-copy-value")]
       .map((copy) => copy.getBoundingClientRect());
+    // How far each icon, the chevron, and each Copy stand from the middle of
+    // the first line of the words they go with.
+    const firstLineMiddle = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const first = [...range.getClientRects()].find(({ width, height }) => width > 0 && height > 0);
+      return first.top + first.height / 2;
+    };
+    const offFirstLine = (node, words) => {
+      const rect = node.getBoundingClientRect();
+      return Math.abs(rect.top + rect.height / 2 - firstLineMiddle(words));
+    };
+    const repository = location.querySelector(".task-detail-location-repository");
+    const branch = location.querySelector(".task-detail-location-branch");
     return {
       rootFontSize,
       viewportWidth: document.documentElement.clientWidth,
@@ -496,6 +530,16 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
         Number.parseFloat(getComputedStyle(location).paddingRight) + 0.5,
       copiesAtEnd: copies.every((copy) => copy.right <= content.right + 0.5),
       branchLines: lines(element.querySelector(".task-detail-location-branch")),
+      offFirstLine: [
+        offFirstLine(repository.querySelector("svg"), repository.querySelector(":scope > span:not(.sr-only)")),
+        offFirstLine(branch.querySelector("svg"), branch.querySelector(":scope > span:not(.sr-only)")),
+        offFirstLine(
+          location.querySelector(".task-detail-location-chevron"),
+          repository.querySelector(":scope > span:not(.sr-only)"),
+        ),
+        ...[...element.querySelectorAll(".task-detail-path")].map((path) =>
+          offFirstLine(path.querySelector("caffold-copy-value"), path.querySelector(".task-detail-path-value"))),
+      ],
       worktreeLines: lines(
         element.querySelector('[data-task-info-path="worktree"] .task-detail-path-value'),
       ),
@@ -516,6 +560,10 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
   expect(layout.chevronAtEnd).toBe(true);
   expect(layout.copiesAtEnd).toBe(true);
   expect(layout.worktreeLines).toBeGreaterThan(1);
+  // A wrapped line keeps its icon, the chevron, and Copy on its first line.
+  for (const offset of layout.offFirstLine) {
+    expect(offset).toBeLessThanOrEqual(1);
+  }
   if (testInfo.project.name === "phone") {
     expect(layout.branchLines).toBeGreaterThan(1);
   }

@@ -196,6 +196,42 @@ test("Note details hides the changed-in row when the creating Task also made the
   }
 });
 
+test("Note details keeps a wrapped directory line's icon on its first line", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/settings/files");
+  await page.evaluate(async () => {
+    await import("/assets/pages/(task-workspace)/notes/components/info.js");
+    const info = document.createElement("caffold-notes-info");
+    info.id = "wrapped-note-info";
+    info.style.cssText = "position: fixed; top: 80px; right: 1rem;";
+    document.body.append(info);
+  });
+  const info = page.locator("#wrapped-note-info");
+  await info.evaluate((element, value) => { element.note = value; }, {
+    ...NOTES.history,
+    location: [
+      { id: "projects", name: "Projects" },
+      { id: "long", name: LONG_DIRECTORY_NAME },
+      { id: "longer", name: LONG_DIRECTORY_NAME },
+    ],
+  });
+  await info.getByRole("button", { name: "Note details" }).click();
+  const location = info.locator(".notes-info-location");
+  await expect(location).toBeVisible();
+  const layout = await location.evaluate((line) => {
+    const words = line.querySelector(":scope > span:not(.sr-only)");
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+    const icon = line.querySelector(".notes-info-location-icon").getBoundingClientRect();
+    return {
+      lines: new Set(lines.map(({ top }) => Math.round(top))).size,
+      offFirstLine: Math.abs(icon.top + icon.height / 2 - (lines[0].top + lines[0].height / 2)),
+    };
+  });
+  expect(layout.lines).toBeGreaterThan(1);
+  expect(layout.offFirstLine).toBeLessThanOrEqual(1);
+});
+
 test("Note details keeps compact paint, touch targets and native keyboard disclosure across Interface scales", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await stubNotes(page);
   await page.goto("/notes/storage");

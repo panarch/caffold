@@ -65,7 +65,8 @@
 .file-details-location {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
+  align-content: center;
   gap: var(--interface-space-4);
   width: calc(100% + 2 * var(--interface-space-3));
   min-height: var(--interface-compact-control-size);
@@ -94,7 +95,7 @@
 
 .file-details-folder {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--interface-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -148,6 +149,21 @@
 .file-details-path-value {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* However long the folder or a path, its icon, the chevron, and Copy stand on
+   its first line's middle. */
+.file-details-folder > .file-details-location-icon,
+.file-details-chevron,
+.file-details-path > caffold-copy-value {
+  margin-top: calc(
+    (
+      var(--interface-meta-font-size) *
+      var(--interface-line-height) -
+      var(--interface-icon-small-size)
+    ) /
+    2
+  );
 }
 
 /* The facts' names share one column and each value starts where the longest

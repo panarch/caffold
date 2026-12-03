@@ -573,6 +573,74 @@ test("File details names the file's folder and unfolds its full path with Copy w
   await expect(location).toHaveAttribute("aria-expanded", "false", { message: "closing folds the paths" });
 });
 
+test("File details keeps a wrapped folder's icon, its chevron, and each path's Copy on the first line", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await page.goto("/settings/files");
+  const layout = await page.evaluate(async () => {
+    await import("/assets/components/file-viewer.js");
+    const viewer = document.createElement("caffold-review-file-viewer");
+    viewer.style.cssText = "display: block; width: 720px; height: 400px;";
+    document.body.append(viewer);
+    const folder =
+      "docs/decisions that outgrew a short directory name/and another directory name as long as that one";
+    viewer.setDiff({ diff: "" }, {
+      presentation: {
+        title: `${folder}/storage.md`,
+        details: {
+          name: "storage.md",
+          kind: "Modified",
+          folder,
+          paths: [
+            { name: "repository", label: "Repository", path: `~/Workspace/${"long-repository-name-".repeat(4)}` },
+            { name: "path", label: "Path", path: `~/Workspace/repository/${folder}/storage.md` },
+          ],
+          facts: [{ field: "diff", label: "Diff", value: "vs HEAD" }],
+          downloadPath: "",
+        },
+      },
+    });
+    await viewer.updateComplete;
+    const details = viewer.shadowRoot.querySelector("caffold-file-details");
+    await details.updateComplete;
+    const root = details.shadowRoot;
+    root.querySelector(".file-details-button").click();
+    root.querySelector(".file-details-location").click();
+    await details.updateComplete;
+    await new Promise(requestAnimationFrame);
+    // The lines a node's words take, and the middle of the first.
+    const textLines = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+    };
+    const offFirstLine = (node, words) => {
+      const [first] = textLines(words);
+      const rect = node.getBoundingClientRect();
+      return Math.abs(rect.top + rect.height / 2 - (first.top + first.height / 2));
+    };
+    const lineCount = (node) => new Set(textLines(node).map(({ top }) => Math.round(top))).size;
+    const words = root.querySelector(".file-details-folder > span:not(.sr-only)");
+    const paths = [...root.querySelectorAll(".file-details-path")];
+    return {
+      folderLines: lineCount(words),
+      pathLines: paths.map((path) => lineCount(path.querySelector(".file-details-path-value"))),
+      offFirstLine: [
+        offFirstLine(root.querySelector(".file-details-folder > svg"), words),
+        offFirstLine(root.querySelector(".file-details-chevron"), words),
+        ...paths.map((path) =>
+          offFirstLine(path.querySelector("caffold-copy-value"), path.querySelector(".file-details-path-value"))),
+      ],
+    };
+  });
+
+  expect(layout.folderLines).toBeGreaterThan(1);
+  expect(Math.min(...layout.pathLines)).toBeGreaterThan(1);
+  for (const offset of layout.offFirstLine) {
+    expect(offset).toBeLessThanOrEqual(1);
+  }
+});
+
 test("renders a route-owned Markdown Preview without changing file selection", { tag: "@all-viewports" }, async ({
   context,
   page,
