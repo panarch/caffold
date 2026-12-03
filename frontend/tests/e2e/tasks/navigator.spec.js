@@ -1742,6 +1742,194 @@ test("keeps the meerkat off a wide Task list", { tag: "@desktop" }, async ({
   await expect(navigator.locator("caffold-server-mark")).toHaveCSS("display", "none");
 });
 
+test("lines the Archived list up with the active list", { tag: "@all-viewports" }, async ({
+  page,
+}, testInfo) => {
+  await installFoldFixture(page);
+  const archived = (threadId, title, repositoryPath, conversationAvailable = true) =>
+    archivedListTask({
+      ...initialNavigatorTask(threadId, title),
+      repositoryPath,
+      conversationAvailable,
+    });
+  const longPath = `projects/${"a-long-archived-section-name-".repeat(5)}`;
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        tasks: [
+          archived("thread_archived_first", "Archived first", "projects/alpha"),
+          archived("thread_archived_gone", "Archived without its conversation", "projects/alpha", false),
+          archived("thread_archived_long", `Archived ${"with a long title ".repeat(8)}`, longPath),
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/tasks");
+  const archivedList = page.locator("caffold-archived-task-list");
+  await expect(archivedList.locator(".task-archived-row")).toHaveCount(3);
+  const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+  const textBox = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().toJSON();
+    });
+  // A button takes presses over its box widened by its ::after.
+  const press = (locator) =>
+    locator.evaluate((button) => {
+      const bounds = button.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      const after = getComputedStyle(button, "::after");
+      return {
+        left: bounds.left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(after.left),
+        right: bounds.right - Number.parseFloat(style.borderRightWidth) - Number.parseFloat(after.right),
+        top: bounds.top + Number.parseFloat(style.borderTopWidth) + Number.parseFloat(after.top),
+        bottom: bounds.bottom - Number.parseFloat(style.borderBottomWidth) - Number.parseFloat(after.bottom),
+      };
+    });
+  const actionAt = (x, y) =>
+    page.evaluate(({ x, y }) => {
+      let hit = document.elementFromPoint(x, y);
+      while (hit?.shadowRoot) {
+        const inner = hit.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === hit) break;
+        hit = inner;
+      }
+      return hit?.closest("button")?.dataset.taskAction ?? "";
+    }, { x, y });
+
+  const alpha = foldGroup(page, "section-alpha");
+  const beta = foldGroup(page, "section-beta");
+  const newTask = alpha.locator(".section-open");
+  const newTaskBox = await box(newTask);
+  const newTaskPress = await press(newTask);
+  const newTaskIcon = await box(newTask.locator("svg"));
+  const columnGap = await alpha
+    .locator(".task-repository-end")
+    .evaluate((end) => Number.parseFloat(getComputedStyle(end).columnGap));
+
+  const groups = archivedList.locator(".task-repository-group");
+  const first = archivedList.locator('[data-task-repository-key="repository:projects/alpha"]');
+  const long = archivedList.locator(`[data-task-repository-key="repository:${longPath}"]`);
+
+  // Each group's icon, name, and height and each row's title stand where a
+  // Section's do, and groups stand as far apart as Sections.
+  const icon = await box(first.locator(".task-repository-icon"));
+  expect(icon.left).toBeCloseTo((await box(alpha.locator(".task-repository-icon"))).left, 1);
+  expect((await textBox(first.locator(".task-repository-label"))).left).toBeCloseTo(
+    (await textBox(alpha.locator(".task-repository-label"))).left,
+    1,
+  );
+  expect((await box(first.locator(".task-repository-header"))).height).toBeCloseTo(
+    (await box(alpha.locator(".task-repository-header"))).height,
+    1,
+  );
+  const titleLeft = (await textBox(alpha.locator(".task-row-title").first())).left;
+  for (const title of await archivedList.locator(".task-row-title").all()) {
+    expect((await textBox(title)).left).toBeCloseTo(titleLeft, 1);
+  }
+  const titleRoom = async (titled) =>
+    (await box(titled.locator(".task-row-indicators"))).left -
+    (await box(titled.locator(".task-row-title"))).right;
+  const row = first.locator('.task-archived-row[data-thread-id="thread_archived_first"]');
+  expect(await titleRoom(row)).toBeCloseTo(await titleRoom(alpha.locator(".task-row").first()), 1);
+  expect((await box(groups.nth(1))).top - (await box(groups.nth(0))).bottom).toBeCloseTo(
+    (await box(beta)).top - (await box(alpha)).bottom,
+    1,
+  );
+  expect((await textBox(archivedList.locator(".task-list-section-header > h2"))).left)
+    .toBeCloseTo(icon.left, 1);
+
+  // Restore, its unavailable mark, and Delete take New Task's square, and
+  // every Delete ends its icon where New Task does.
+  const restore = row.locator('[data-task-action="restore-archived-task"]');
+  const remove = row.locator('[data-task-action="delete-archived-task"]');
+  for (const square of [
+    restore,
+    remove,
+    first.locator(".task-archived-unavailable-status"),
+    first.locator('[data-task-action="delete-archived-group"]'),
+  ]) {
+    const bounds = await box(square);
+    expect(bounds.width).toBeCloseTo(newTaskBox.width, 1);
+    expect(bounds.height).toBeCloseTo(newTaskBox.width, 1);
+  }
+  for (const trash of await archivedList.locator('[data-task-action^="delete-archived"] svg').all()) {
+    expect((await box(trash)).right).toBeCloseTo(newTaskIcon.right, 1);
+  }
+
+  // Restore follows the time column at the gap a Section header's columns
+  // keep. Restore and Delete take New Task's press and stand just far enough
+  // apart that neither press reaches over the other, which on a desktop is
+  // still that gap.
+  const restoreBox = await box(restore);
+  const removeBox = await box(remove);
+  expect(restoreBox.left - (await box(row.locator(".task-row-indicators"))).right)
+    .toBeCloseTo(columnGap, 1);
+  const restorePress = await press(restore);
+  const removePress = await press(remove);
+  for (const target of [restorePress, removePress]) {
+    expect(target.right - target.left).toBeCloseTo(newTaskPress.right - newTaskPress.left, 1);
+  }
+  const rowBox = await box(row);
+  expect(restorePress.top).toBeCloseTo(rowBox.top, 1);
+  expect(restorePress.bottom).toBeCloseTo(rowBox.bottom, 1);
+  expect(removePress.left).toBeCloseTo(restorePress.right, 1);
+  expect(removeBox.left - restoreBox.right).toBeGreaterThanOrEqual(columnGap - 0.01);
+  if (testInfo.project.name === "desktop") {
+    expect(removeBox.left - restoreBox.right).toBeLessThan(columnGap + 0.5);
+  }
+  const middle = rowBox.top + rowBox.height / 2;
+  expect(await actionAt(restorePress.left + 1, middle)).toBe("restore-archived-task");
+  expect(await actionAt(restorePress.right - 1, middle)).toBe("restore-archived-task");
+  expect(await actionAt(removePress.left + 1, middle)).toBe("delete-archived-task");
+  expect(await actionAt(removePress.right - 1, middle)).toBe("delete-archived-task");
+  expect(await actionAt(removeBox.left + removeBox.width / 2, rowBox.top + 1))
+    .toBe("delete-archived-task");
+
+  // A long name or title keeps one line and gives way at its end.
+  for (const text of [
+    long.locator(".task-repository-label"),
+    long.locator(".task-row-title"),
+  ]) {
+    expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  }
+  expect((await box(long.locator(".task-archived-row"))).height).toBeCloseTo(rowBox.height, 1);
+});
+
+test("stands the Archived heading about as far below its rule as the active list ends above it", { tag: ["@desktop", "@foldable"] }, async ({
+  page,
+}) => {
+  await installFoldFixture(page);
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        tasks: [archivedListTask(initialNavigatorTask("thread_rule_archived", "Archived work"))],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/tasks");
+  const archivedList = page.locator("caffold-archived-task-list");
+  await expect(archivedList.locator(".task-archived-row")).toHaveCount(1);
+  const textBox = (locator) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().toJSON();
+    });
+  const rule = await archivedList.evaluate((list) => {
+    const top = list.getBoundingClientRect().top;
+    return { top, bottom: top + Number.parseFloat(getComputedStyle(list).borderTopWidth) };
+  });
+  const lastTitle = page.locator("caffold-active-task-list .task-row-title").last();
+  const above = rule.top - (await textBox(lastTitle)).bottom;
+  const below =
+    (await textBox(archivedList.locator(".task-list-section-header > h2"))).top - rule.bottom;
+  expect(Math.abs(below - above)).toBeLessThanOrEqual(2);
+});
+
 test("lets groups that show only their header sit close together", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -2737,7 +2925,6 @@ test("archives and restores an idle Caffold task through the grouped Archived se
       const titleBounds = title.getBoundingClientRect();
       const restoreBounds = restoreButton.getBoundingClientRect();
       return {
-        restoreButtonHeight: restoreBounds.height,
         rootFontSize: Number.parseFloat(
           getComputedStyle(document.documentElement).fontSize,
         ),
@@ -2758,10 +2945,6 @@ test("archives and restores an idle Caffold task through the grouped Archived se
     archivedTreeLayout.rootFontSize,
   );
   expect(archivedTreeLayout.rowHeight).toBeCloseTo(expectedArchivedRowHeight, 1);
-  expect(archivedTreeLayout.restoreButtonHeight).toBeCloseTo(
-    expectedArchivedRowHeight,
-    1,
-  );
   expect(archivedTreeLayout.titleFontSize).toBeCloseTo(
     archivedTreeLayout.rootFontSize * 0.75,
     2,

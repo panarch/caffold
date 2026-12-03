@@ -174,7 +174,6 @@ test("aligns archived group and row actions while long names yield space to the 
   expect(groupButton.height).toEqual(rowButton.height);
   const groupLabel = group.locator(".task-repository-label");
   const title = group.locator(".task-row-title");
-  expect((await title.boundingBox()).x).toBeCloseTo((await groupLabel.boundingBox()).x, 1);
   expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await groupLabel.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

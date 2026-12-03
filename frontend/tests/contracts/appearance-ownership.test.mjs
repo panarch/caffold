@@ -880,11 +880,6 @@ test("icon-only controls use square slots from their semantic control tier", () 
   ];
   const contextualControls = [
     [
-      "pages/(task-workspace)/tasks/components/archived-task-list.css",
-      ".task-archived-action-button",
-      "--task-list-row-height",
-    ],
-    [
       "pages/(task-workspace)/tasks/components/composer/components/attachments.css",
       ".task-composer-attachment-remove",
       "--interface-compact-hit-size",
@@ -979,12 +974,22 @@ test("compact icon controls declare shared styles at their own component boundar
 test("archived actions use a visually secondary compact base", () => {
   const archivedList = readFrontend("pages/(task-workspace)/tasks/components/archived-task-list.css");
 
+  // Restore and Delete take the square New Task takes at a Section header's
+  // end, and its press.
+  cssBlockMatching(archivedList, ".task-archived-actions", [
+    /grid-auto-columns: max\(var\(--interface-icon-slot-size\), 3ch\)/,
+  ]);
   cssBlockMatching(archivedList, ".task-archived-action-button", [
-    /width: var\(--task-list-row-height\)/,
-    /height: var\(--task-list-row-height\)/,
+    /justify-self: stretch/,
+    /aspect-ratio: 1/,
     /color: var\(--border-strong\)/,
   ]);
+  cssBlockMatching(archivedList, ".task-archived-action-button::after", [
+    /inset-block: calc\(\(100% - var\(--task-list-row-height\)\) \/ 2\)/,
+    /inset-inline: calc\(\(100% - var\(--interface-compact-hit-size\)\) \/ 2\)/,
+  ]);
   cssBlockMatching(archivedList, ".task-archived-action-button::before", [
+    /inset: 0/,
     /border: 1px solid transparent/,
     /background: transparent/,
   ]);
@@ -1325,11 +1330,11 @@ test("task rows use full-width selection and compact repository grouping", () =>
   );
   assert.match(
     cssBlock(archivedList, "\n.task-repository-group + .task-repository-group {"),
-    /margin-top: var\(--interface-space-6\)/,
+    /margin-top: var\(--interface-space-8\)/,
   );
   assert.match(
     cssBlock(archivedList, "\n.task-repository-header {"),
-    /min-height: var\(--interface-space-14\)/,
+    /min-height: var\(--task-list-row-height\)/,
   );
 });
 
