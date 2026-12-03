@@ -797,9 +797,7 @@ own surface. Every registered popover with actions declares it, and so does the
 Task switcher, which receives the session its key starts and the session in
 which a Hint chooses one of its openers. Every other dialog does not, so the
 user presses `F` again inside one or inside a popover opened by pointer, and
-such a session leaves that surface open. File details has an action, and so
-declares itself session-bound, only when it offers Download for Source and
-Preview; a diff's File details declares no internal Action Hint target.
+such a session leaves that surface open.
 
 Provider collection is hierarchical: each layout merges its own actions with
 only its active direct child scopes through `action-hint-scope.ts`. Ancestors
@@ -1932,6 +1930,21 @@ An address with a scheme or a host, a path above the workspace root, an image
 the preview cannot fetch or draw, and every image of an owner that names no
 folder, such as a Note or a code block's Markdown preview, read as the image's
 description.
+
+`file-viewer/components/details.ts` defines `caffold-file-details`, the file
+viewer's Info button and File details, laid out as Task details is: the file's
+name with its language, image type, or change status at the line's end; a line
+naming the folder the file sits in, which unfolds the full paths (Path, and
+Repository first for a change), each with the shared `caffold-copy-value`; the
+file's facts with their names in one column (Size and Modified, or what a diff
+compares with); and Download as an action row. The viewer's owner builds what it
+shows with `file-viewer-presentation.ts` from a `FilePlace` that Detail makes
+and hands to Review, Git, and GitHub with their other context: the root the
+folder is read from (the repository, or the Task folder outside Git), the name
+that root goes by, as Task details names where the Task works, and how a path
+reads on the server, through `directoryPathDisplay`. A file directly in the root
+names the root. Every new viewer state closes the popover, which folds its
+paths and drops a size request.
 Source and Preview show the file on disk. File details takes Size from the
 text response or the fetched preview Blob. If neither supplies it, opening
 the popover requests the Content-Length with HEAD on its Download link,
@@ -2093,9 +2106,9 @@ The shared file stack owns keyboard surfaces at the same boundaries. File List
 merges its Refresh button with the public file-tree selection and directory
 disclosure scope, File Navigator forwards caller semantics, and File Viewer
 publishes its current source, diff, Markdown, image, PDF, Word, PowerPoint,
-Excel, Hangul, or notice leaf plus its existing Back, Details, and
-Source/Preview actions, and the File details popover context with its
-conditional Download.
+Excel, Hangul, or notice leaf plus its existing Back and Source/Preview
+actions, and merges File details' button, popover context, folder line, Copy,
+and conditional Download.
 Integrated Review chooses the current navigator and viewer roles and merges
 those public scopes; it never queries a child's `.file-tree-scroll`,
 `.code-lines`, `.diff-lines`, or directory buttons.
@@ -2518,9 +2531,9 @@ colored within the old file and an added or context line within the new one.
 Text stays uncolored when no syntax matches, when a line is longer than 5,000
 characters, when that whole-file diff exceeds 1 MiB, and in GitHub Pull Request
 diffs. `/api/file` also names the syntax in `language`, which File details shows
-as Language, "Plain Text" when none matches. The file viewer's `syntax-spans.ts`
-turns a line and its spans into markup for both viewers, and each viewer's
-stylesheet gives the six classes their `--syntax-*` colors.
+at the end of its head line, "Plain Text" when none matches. The file viewer's
+`syntax-spans.ts` turns a line and its spans into markup for both viewers, and
+each viewer's stylesheet gives the six classes their `--syntax-*` colors.
 
 ## Notes
 
@@ -2574,19 +2587,21 @@ bottom tabs occur once, and each visible document or selector publishes its
 own clipped input and scroll scope. Hidden panes supply no active targets.
 
 `notes/components/info.ts` defines `caffold-notes-info`, the Info button at the
-end of the Note header. Its popover lists when the open Note changed and was
-created and the Tasks that wrote it, and below that offers Copy path, Copy
-Markdown, and Download. The button provides its own Action Hint, and the
-popover is a session-bound keyboard context that Task Workspace includes while
-Notes is shown, so opening it through Action Hints continues them over the
-popover's Task links and actions. The popover closes when another Note takes the
-header, when no Note is shown, or when Notes is left, and stays open while the
-same Note is read again.
+end of the Note header. Its popover, laid out as Task details is, names the
+Note and the directories that hold it, lists when the open Note changed and was
+created and the Tasks that wrote it with their names in one column, and below a
+divider offers Copy path, Copy Markdown, and Download. The button provides its
+own Action Hint, and the popover is a session-bound keyboard context that Task
+Workspace includes while Notes is shown, so opening it through Action Hints
+continues them over the popover's Task links and actions. The popover closes
+when another Note takes the header, when no Note is shown, or when Notes is
+left, and stays open while the same Note is read again.
 
 The three actions are separate components in
 `notes/components/info/components/`, and the popover hands each the Note it
-shows. Each draws its icon before its label, as File details draws Download,
-redraws when the icons arrive, and provides its own Action Hint.
+shows. Each draws an action row as Task details draws its actions, its icon,
+its label, and under the label what it does, redraws when the icons arrive, and
+provides its own Action Hint.
 `copy-path.ts` defines `caffold-notes-info-copy-path`, which copies the names
 in the Note's `location` and the Note's own name, joined by ` / `, followed by
 `(note id: <id>)` with the id the Notes tools read the Note by.
@@ -3108,8 +3123,9 @@ stay mounted while hidden; the existing owner controls their lifetime.
 A shared style is a stylesheet directly under a `component-styles/` directory
 at the nearest common owner of the components that use it.
 `frontend/component-styles/` holds `compact-icon-button.css`,
-`secondary-button.css`, the bordered text button, and `switch.css`, a switch
-drawn on its own checkbox; `pages/component-styles/`
+`secondary-button.css`, the bordered text button, `switch.css`, a switch
+drawn on its own checkbox, and `details-popover.css`, the panel Task, File, and
+Note details open below their buttons; `pages/component-styles/`
 holds `busy-spin.css`; `pages/(task-workspace)/tasks/component-styles/` holds
 `action-icon.css`, the icon in a Tasks action; and the Active list section's
 `component-styles/` holds `unseen-complete.css`, the unseen-completion mark its

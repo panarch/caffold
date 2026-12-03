@@ -1,66 +1,48 @@
 :host {
-  display: grid;
-  justify-items: start;
+  display: block;
 }
 
-/* The same button File details draws Download with, and the Task details
-   popover its follow-up actions, with its icon before the label. */
+/* A row as Task details draws its actions: the icon, what the row does, and
+   below it what that is for. It reaches into the popover's padding so the
+   hover fills it. */
 .notes-info-copy-markdown-button {
-  position: relative;
-  isolation: isolate;
-  display: inline-grid;
-  grid-auto-flow: column;
-  gap: 0.3125rem;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--interface-compact-hit-size);
-  margin-block: calc(0rem - var(--interface-compact-hit-outset));
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
+  display: grid;
+  grid-template-columns: var(--interface-icon-small-size) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--interface-control-gap);
+  width: calc(100% + 2 * var(--interface-space-3));
+  margin-inline: calc(0rem - var(--interface-space-3));
+  padding: var(--interface-space-3);
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--control-fg);
+  color: var(--text);
   cursor: pointer;
   font: inherit;
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
-}
-
-.notes-info-copy-markdown-button::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--interface-compact-hit-outset) 0;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  content: "";
+  text-align: start;
+  text-decoration: none;
 }
 
 .notes-info-copy-markdown-button:focus-visible {
+  background: var(--control-hover-bg);
   outline: none;
 }
 
 @media (hover: hover) {
-  .notes-info-copy-markdown-button:hover {
-    outline: none;
+  .notes-info-copy-markdown-button:not(:disabled):hover {
+    background: var(--control-hover-bg);
   }
 }
 
-.notes-info-copy-markdown-button:focus-visible::before {
-  border-color: var(--border-strong);
-}
-
-@media (hover: hover) {
-  .notes-info-copy-markdown-button:not(:disabled):hover::before {
-    border-color: var(--border-strong);
-  }
-}
-
-.notes-info-copy-markdown-button[data-copy-state="copied"] {
+.notes-info-copy-markdown-button[data-copy-state="copied"]
+  > :is(.notes-info-copy-markdown-icon, .notes-info-copy-markdown-label) {
   color: var(--success);
 }
 
-.notes-info-copy-markdown-button[data-copy-state="failed"] {
+.notes-info-copy-markdown-button[data-copy-state="failed"]
+  > :is(.notes-info-copy-markdown-icon, .notes-info-copy-markdown-label) {
   color: var(--danger);
 }
 
@@ -70,20 +52,28 @@
 }
 
 .notes-info-copy-markdown-button:disabled {
-  color: var(--disabled-text);
-  cursor: not-allowed;
-  opacity: 0.58;
+  cursor: default;
 }
 
-.notes-info-copy-markdown-button:disabled::before {
-  border-color: var(--border);
-  background: var(--surface-muted);
+.notes-info-copy-markdown-button:disabled > * {
+  color: var(--disabled-text);
 }
 
 .notes-info-copy-markdown-icon {
   display: block;
+  grid-row: 1 / span 2;
+  grid-column: 1;
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
+  margin-top: calc(
+    (
+      var(--interface-meta-font-size) *
+      var(--interface-line-height) -
+      var(--interface-icon-small-size)
+    ) /
+    2
+  );
+  color: var(--control-fg);
 }
 
 .notes-info-copy-markdown-svg {
@@ -91,4 +81,17 @@
   width: 100%;
   height: 100%;
   stroke-width: 2.2;
+}
+
+.notes-info-copy-markdown-label {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.notes-info-copy-markdown-description {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  color: var(--muted);
 }

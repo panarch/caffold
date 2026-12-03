@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import type { Note } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 
 import styles from "./copy-markdown.css.js";
@@ -29,6 +30,7 @@ export class CaffoldNotesInfoCopyMarkdown extends CaffoldElement {
   private markdown = "";
   private generation = 0;
   private feedbackTimer: number | undefined;
+  private readonly icon = new DrawnRef<HTMLSpanElement>(this);
   private readonly hints = new ActionHints(this);
   private readonly iconsReady = () => this.requestUpdate();
 
@@ -65,7 +67,8 @@ export class CaffoldNotesInfoCopyMarkdown extends CaffoldElement {
           id: "copy-markdown",
           label: feedback || "Copy Markdown",
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-          badgeAt: "top-right",
+          anchor: () => this.icon.value,
+          badgeAt: "center",
           when: this.copyState !== "copying",
         })}
         type="button"
@@ -75,12 +78,19 @@ export class CaffoldNotesInfoCopyMarkdown extends CaffoldElement {
         data-copy-state=${this.copyState}
         @click=${this.copy}
       >
-        <span class="notes-info-copy-markdown-icon" aria-hidden="true">${inlineIcon(
+        <span
+          ${drawn(this.icon)}
+          class="notes-info-copy-markdown-icon"
+          aria-hidden="true"
+        >${inlineIcon(
           copyIcon(this.copyState),
           "",
           "notes-info-copy-markdown-svg",
         )}</span>
-        <span>${feedback || "Copy Markdown"}</span>
+        <span class="notes-info-copy-markdown-label">${feedback || "Copy Markdown"}</span>
+        <span class="notes-info-copy-markdown-description"
+          >Copies its content as Markdown.</span
+        >
       </button>
       <span
         class="notes-info-copy-markdown-status sr-only"

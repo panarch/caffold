@@ -29,7 +29,10 @@ import type {
   FileViewerChangeIntentDetail,
   FileViewerOpenAdjacentDetail,
 } from "./file-viewer.js";
-import { diffViewerPresentation } from "./file-viewer-presentation.js";
+import {
+  diffViewerPresentation,
+  type FilePlace,
+} from "./file-viewer-presentation.js";
 import "./git-compare-tree.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
@@ -66,6 +69,8 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
 
   // What the Compare page reads back.
   repository: GitRepository | null = null;
+  // Where the compared files sit, for File details.
+  private filePlace: FilePlace | undefined;
   refsPayload: GitRefs | null = null;
   compare: GitCompare | null = null;
   baseRef: string | null = null;
@@ -284,14 +289,20 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
   setContext({
     path,
     repository,
+    place,
     baseRef,
     headRef,
   }: {
     path?: string;
     repository?: GitRepository | null;
+    place?: FilePlace;
     baseRef?: string | null;
     headRef?: string | null;
   } = {}) {
+    if (place) {
+      this.filePlace = place;
+      this.viewer.setPlace(place);
+    }
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
     const contextChanged =
@@ -673,18 +684,21 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     diff: GitDiff | GitDiffVersions = {},
   ) {
     const file = this.fileForPath(path);
-    return diffViewerPresentation({
-      ...diff,
-      repository: diff.repository ?? this.repository,
-      path: diff.path ?? path,
-      repoRelativePath: diff.repoRelativePath ?? file?.repoRelativePath,
-      kind:
-        diff.kind ||
-        (this.compare?.baseRef && this.compare?.headRef
-          ? `${this.compare.baseRef}...${this.compare.headRef}`
-          : ""),
-      status: status || file?.status || "",
-    });
+    return diffViewerPresentation(
+      {
+        ...diff,
+        repository: diff.repository ?? this.repository,
+        path: diff.path ?? path,
+        repoRelativePath: diff.repoRelativePath ?? file?.repoRelativePath,
+        kind:
+          diff.kind ||
+          (this.compare?.baseRef && this.compare?.headRef
+            ? `${this.compare.baseRef}...${this.compare.headRef}`
+            : ""),
+        status: status || file?.status || "",
+      },
+      this.filePlace,
+    );
   }
 
   private rememberCompareScroll() {

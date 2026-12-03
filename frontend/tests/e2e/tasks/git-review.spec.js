@@ -694,7 +694,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
     const viewer = page.locator(`${owner} caffold-review-file-viewer:not([hidden])`);
     const heading = await inner(viewer.locator(".viewer-panel > header"));
     const top = testInfo.project.name === "phone" ? (heading.top + heading.bottom) / 2 : heading.top;
-    const details = await drawn(viewer.locator(".viewer-info-button"));
+    const details = await drawn(viewer.locator(".file-details-button"));
     const wrap = await drawn(viewer.locator(".viewer-wrap-button"));
     expect(Math.abs(wrap.right - taskLast.right)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(wrap.left - details.right - taskGap)).toBeLessThanOrEqual(0.5);
@@ -1872,22 +1872,26 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await page.reload();
   await expect(commitDiff).toContainText("new commit");
 
-  await activateActionHint(page, /Show details for example\.rs$/);
+  await activateActionHintIntoPopover(page, /Show details for example\.rs$/);
   const fileViewer = page.locator(
     ".git-mode-log caffold-review-file-viewer:not([hidden])",
   );
-  const detailsPopover = fileViewer.locator(".viewer-meta-popover");
+  const detailsPopover = fileViewer.locator(".file-details-popover");
   await expect(detailsPopover).toBeVisible();
-  // A commit diff is not the file on disk, so there is nothing to download.
-  await expect(detailsPopover.locator(".viewer-download-link")).toHaveCount(0);
-  await page.keyboard.press("f");
-  await expect(actionHintDialog(page)).toBeHidden();
-  await expect(detailsPopover).toBeVisible();
+  // A commit diff is not the file on disk, so there is nothing to download;
+  // the folder's line unfolds the paths.
+  const detailsHints = popoverActionHintDialog(page);
+  await expect(detailsHints.getByRole("button", { name: / — Show paths$/ })).toBeVisible();
+  await expect(detailsHints.getByRole("button", { name: / — Download$/ })).toHaveCount(0);
+  await expect(detailsPopover.locator(".file-details-action")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(detailsHints).toBeHidden();
+  // Details with actions close with the keyboard session.
+  await expect(detailsPopover).toBeHidden();
   // A phone's open file leads the screen, with no Conversation in sight.
-  if (testInfo.project.name === "phone") {
-    await page.keyboard.press("Escape");
-    await expect(detailsPopover).toBeHidden();
-  } else {
+  if (testInfo.project.name !== "phone") {
+    await fileViewer.locator(".file-details-button").click();
+    await expect(detailsPopover).toBeVisible();
     await page.getByRole("button", { name: "Conversation", exact: true }).click();
     await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
     await expect(detailsPopover).toBeHidden();

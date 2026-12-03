@@ -130,12 +130,10 @@
   color: var(--danger);
 }
 
-/* A follow-up action, the small bordered button File details gives Download,
-   under what it answers. */
+/* A follow-up action, a small bordered button under what it answers. */
 .task-detail-follow-up {
   position: relative;
-  /* As close as the Note and File details actions hold their icons, nearer
-     than the shared button's gap. */
+  /* Nearer than the shared button's gap, so the icon reads with its label. */
   gap: 0.3125rem;
   min-height: var(--interface-compact-hit-size);
   margin-block: calc(

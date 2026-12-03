@@ -1,6 +1,7 @@
 import { routeUrl } from "#app/navigation-routes.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import type { DrawnRef } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import "../(git)/layout.js";
 import type { CaffoldTaskGitLayout } from "../(git)/layout.js";
 import "../(github)/layout.js";
@@ -56,6 +57,7 @@ export class RepositorySurfaces {
     surface: RepositorySurface,
     subject: DetailSubject,
     liveUpdates: WorkspaceLiveUpdates | null,
+    place: FilePlace,
   ) {
     const route = routeForChild(subject);
     if (!route) return null;
@@ -81,6 +83,7 @@ export class RepositorySurfaces {
       context: {
         path: rootPath,
         repository,
+        place,
         composerSettings: subject.section?.composerSettings ?? null,
       },
       routeOptions: {

@@ -273,12 +273,12 @@ export async function isScrolledToBottom(locator) {
 export async function stabilizeDynamicText(page) {
   await page.addStyleTag({
     content: `
-      [data-field="modified"] dd {
+      [data-file-details-fact="modified"] dd {
         color: transparent !important;
         font-size: 0 !important;
       }
 
-      [data-field="modified"] dd::after {
+      [data-file-details-fact="modified"] dd::after {
         content: "fixture time";
         color: var(--text);
         font-size: 0.8rem;

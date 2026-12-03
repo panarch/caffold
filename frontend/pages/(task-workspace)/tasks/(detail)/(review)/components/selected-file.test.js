@@ -131,7 +131,7 @@ test("shows an image's change as Visual, asking again on a background load", asy
   assert.equal(shown[0].position, null, "a first look opens where nothing was kept");
   assert.equal("position" in shown[1], false, "a background load keeps the place being read");
   assert.equal(shown[0].presentation.title, "logo.png");
-  assert.equal(shown[0].presentation.downloadPath, undefined, "a change offers no Download");
+  assert.equal(shown[0].presentation.details.downloadPath, "", "a change offers no Download");
   assert.equal(owner.shownStateKey, "working:logo.png:visual");
 });
 

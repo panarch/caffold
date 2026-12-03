@@ -18,6 +18,7 @@ import type {
 } from "#components/file-viewer.js";
 import {
   diffViewerPresentation,
+  type FilePlace,
   sourceViewerPresentation,
 } from "#components/file-viewer-presentation.js";
 import {
@@ -43,6 +44,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
 
   private rootPath = "";
   private worktreeRootPath = "";
+  private place: FilePlace | undefined;
   private view: ReviewView | null = null;
   private generation = 0;
   private shownStateKey = "";
@@ -71,10 +73,14 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
   setContext({
     rootPath = "",
     worktreeRootPath = "",
+    place,
   }: {
     rootPath?: string;
     worktreeRootPath?: string;
+    place?: FilePlace;
   } = {}) {
+    this.place = place;
+    this.viewer.setPlace(place);
     if (
       rootPath === this.rootPath &&
       worktreeRootPath === this.worktreeRootPath
@@ -245,7 +251,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     const presentation =
       content.kind === "diff"
         ? this.diffPresentation(view, content.change)
-        : sourceViewerPresentation({ path: logicalPath });
+        : sourceViewerPresentation({ path: logicalPath }, this.place);
     if (!background) {
       viewer.setLoading(presentation);
     }
@@ -335,15 +341,18 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     change: ReviewChange | null,
     diff: GitDiff | GitDiffVersions = {},
   ) {
-    return diffViewerPresentation({
-      ...diff,
-      repository: diff.repository ?? { rootPath: this.worktreeRootPath },
-      path: diff.path ?? view.logicalPath,
-      repoRelativePath: diff.repoRelativePath ?? view.path,
-      // The scope names what its diffs compare with, such as "vs HEAD".
-      kind: view.changes.diffKind,
-      status: change ? fileStatusPresentation(change.file.status).code : "",
-    });
+    return diffViewerPresentation(
+      {
+        ...diff,
+        repository: diff.repository ?? { rootPath: this.worktreeRootPath },
+        path: diff.path ?? view.logicalPath,
+        repoRelativePath: diff.repoRelativePath ?? view.path,
+        // The scope names what its diffs compare with, such as "vs HEAD".
+        kind: view.changes.diffKind,
+        status: change ? fileStatusPresentation(change.file.status).code : "",
+      },
+      this.place,
+    );
   }
 
   private acceptsLoad(generation: number, logicalPath: string) {

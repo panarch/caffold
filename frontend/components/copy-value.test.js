@@ -3,12 +3,12 @@ import test, { after, mock } from "node:test";
 
 import {
   installCustomElementUnitRegistry,
-} from "../../../../../../../../../../tests/support/custom-element-unit.js";
+} from "../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./copy-value.js");
 const copyValue = registry
-  .element("caffold-task-detail-info-copy-value")
+  .element("caffold-copy-value")
   .prototype;
 after(() => registry.restore());
 

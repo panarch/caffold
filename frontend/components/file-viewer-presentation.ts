@@ -1,24 +1,50 @@
 import { fileStatusPresentation } from "../file-status.js";
 import { fileNameFromPath, formatBytes, formatModified } from "./dom.js";
 
-export interface ViewerMetadataItem {
-  field: string;
-  label: string;
-  value: string;
-}
-
 export interface ViewerLineStats {
   additions: number;
   deletions: number;
 }
 
-// What a viewer's header shows for the file it presents.
+// What a viewer's header shows for the file it presents, and what its File
+// details shows; a presentation without details offers none.
 export interface ViewerPresentation {
   title: string;
   subtitle?: string;
-  metadata?: ViewerMetadataItem[];
   lineStats?: ViewerLineStats | null;
-  downloadPath?: string;
+  details?: FileDetails | null;
+}
+
+// File details: the file's name and kind, the folder it sits in with the full
+// paths behind it, its facts, and the file Download saves, if any.
+export interface FileDetails {
+  name: string;
+  kind: string;
+  folder: string;
+  paths: FileDetailsPath[];
+  facts: FileDetailsFact[];
+  downloadPath: string;
+}
+
+export interface FileDetailsPath {
+  name: "repository" | "path";
+  label: string;
+  path: string;
+}
+
+// An empty size is one the read did not supply; File details looks it up.
+export interface FileDetailsFact {
+  field: "size" | "modified" | "diff";
+  label: string;
+  value: string;
+}
+
+// Where the files a viewer shows sit: the folder their place is read from, the
+// name that folder goes by, and how a path on the server reads.
+export interface FilePlace {
+  rootPath: string;
+  rootName: string;
+  showPath: (path: string) => string;
 }
 
 export interface ViewerSource {
@@ -40,61 +66,95 @@ export interface ViewerDiff {
   deletions?: number;
 }
 
+const NO_PLACE: FilePlace = {
+  rootPath: "",
+  rootName: "",
+  showPath: (path) => path,
+};
+
 export function sourceViewerPresentation(
   source: ViewerSource = {},
+  place: FilePlace = NO_PLACE,
 ): ViewerPresentation {
   const path = `${source.path ?? ""}`;
   const title = `${source.name || fileNameFromPath(path) || "File"}`;
-  const metadata = [
-    path ? { field: "path", label: "Path", value: path } : null,
-    path || source.size != null
-      ? { field: "size", label: "Size", value: formatBytes(source.size) }
-      : null,
-    Object.hasOwn(source, "modifiedMs")
-      ? {
-          field: "modified",
-          label: "Modified",
-          value: formatModified(source.modifiedMs) || "Unknown",
-        }
-      : null,
-    source.imageType
-      ? { field: "type", label: "Type", value: source.imageType }
-      : null,
-    Object.hasOwn(source, "language")
-      ? { field: "language", label: "Language", value: `${source.language}` }
-      : null,
-  ].filter((item) => item !== null);
+  const facts: FileDetailsFact[] = [
+    { field: "size", label: "Size", value: formatBytes(source.size) },
+  ];
+  if (Object.hasOwn(source, "modifiedMs")) {
+    facts.push({
+      field: "modified",
+      label: "Modified",
+      value: formatModified(source.modifiedMs) || "Unknown",
+    });
+  }
+  const language = Object.hasOwn(source, "language")
+    ? `${source.language}`
+    : "";
 
   // Source and Preview show the file on disk, so the same file can be saved.
-  return { title, subtitle: "", metadata, downloadPath: path };
+  return {
+    title,
+    subtitle: "",
+    details: path
+      ? {
+          name: title,
+          kind: source.imageType || language,
+          folder: placeFolder(relativePath(path, place.rootPath), place),
+          paths: [{ name: "path", label: "Path", path: place.showPath(path) }],
+          facts,
+          downloadPath: path,
+        }
+      : null,
+  };
 }
 
 export function diffViewerPresentation(
   diff: ViewerDiff = {},
+  place: FilePlace = NO_PLACE,
 ): ViewerPresentation {
   const path = `${diff.path ?? ""}`;
   const repositoryPath = `${diff.repository?.rootPath ?? ""}`;
   const repoRelativePath =
     `${diff.repoRelativePath ?? ""}` || relativePath(path, repositoryPath);
   const title = repoRelativePath || fileNameFromPath(path) || "File";
-  const metadata = [
-    path ? { field: "path", label: "Path", value: path } : null,
-    diff.kind ? { field: "kind", label: "Diff", value: diff.kind } : null,
-    repositoryPath
-      ? {
-          field: "repository",
-          label: "Repository",
-          value: repositoryPath,
-        }
-      : null,
-  ].filter((item) => item !== null);
+  const paths: FileDetailsPath[] = [];
+  if (repositoryPath) {
+    paths.push({
+      name: "repository",
+      label: "Repository",
+      path: place.showPath(repositoryPath),
+    });
+  }
+  if (path) {
+    paths.push({ name: "path", label: "Path", path: place.showPath(path) });
+  }
 
   return {
     title,
     subtitle: diffSubtitle(diff),
-    metadata,
     lineStats: diffLineStats(diff),
+    details:
+      paths.length > 0
+        ? {
+            name: fileNameFromPath(title) || title,
+            kind: diffStatusLabel(diff.status),
+            folder: placeFolder(repoRelativePath, place),
+            paths,
+            facts: diff.kind
+              ? [{ field: "diff", label: "Diff", value: diff.kind }]
+              : [],
+            downloadPath: "",
+          }
+        : null,
   };
+}
+
+// The folder a file sits in below the place's root, or the root's own name for
+// a file directly in it.
+function placeFolder(relative: string, place: FilePlace) {
+  const folder = relative.split("/").slice(0, -1).join("/");
+  return folder || place.rootName;
 }
 
 function diffLineStats(diff: ViewerDiff): ViewerLineStats | null {

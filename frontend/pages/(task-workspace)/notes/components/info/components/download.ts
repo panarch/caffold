@@ -57,7 +57,10 @@ export class CaffoldNotesInfoDownload extends CaffoldElement {
           "",
           "notes-info-download-svg",
         )}</span>
-        <span>Download</span>
+        <span class="notes-info-download-label">Download</span>
+        <span class="notes-info-download-description"
+          >Saves its Markdown as a file.</span
+        >
       </a>
     `;
   }
