@@ -217,7 +217,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
     meterBeforeElapsed: true,
     meterToElapsedTextGap: expect.any(Number),
     elapsedNumericVariant: "lining-nums tabular-nums",
-    elapsedTextAlign: "left",
+    elapsedTextAlign: "start",
     elapsedTextBoxEdge: "cap alphabetic",
     elapsedTextBoxTrim: "trim-both",
     elapsedBeforeCancel: true,

@@ -857,6 +857,7 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
     await attributes.locator("ol").evaluateAll((lists) =>
       lists.map((list) => ({
         attributes: [...list.attributes].map((attribute) => attribute.name).sort(),
+        direction: list.getAttribute("dir"),
         effectiveStart: list.start,
         itemAttributes: [...list.querySelector("li").attributes].map(
           (attribute) => attribute.name,
@@ -865,17 +866,18 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
       })),
     ),
   ).toEqual([
-    { attributes: ["start"], effectiveStart: 7, itemAttributes: [], start: "7" },
-    { attributes: [], effectiveStart: 1, itemAttributes: [], start: null },
-    { attributes: [], effectiveStart: 1, itemAttributes: [], start: null },
-    { attributes: [], effectiveStart: 1, itemAttributes: [], start: null },
-    { attributes: ["start"], effectiveStart: -2, itemAttributes: [], start: "-2" },
+    { attributes: ["dir", "start"], direction: "auto", effectiveStart: 7, itemAttributes: [], start: "7" },
+    { attributes: ["dir"], direction: "auto", effectiveStart: 1, itemAttributes: [], start: null },
+    { attributes: ["dir"], direction: "auto", effectiveStart: 1, itemAttributes: [], start: null },
+    { attributes: ["dir"], direction: "auto", effectiveStart: 1, itemAttributes: [], start: null },
+    { attributes: ["dir", "start"], direction: "auto", effectiveStart: -2, itemAttributes: [], start: "-2" },
   ]);
+  await expect(attributes.locator("ul")).toHaveAttribute("dir", "auto");
   expect(
     await attributes.locator("ul").evaluate((list) =>
       [...list.attributes].map((attribute) => attribute.name),
     ),
-  ).toEqual([]);
+  ).toEqual(["dir"]);
 
   const listFeatures = page.locator(
     'caffold-task-markdown[data-test-probe="list-features"]',
