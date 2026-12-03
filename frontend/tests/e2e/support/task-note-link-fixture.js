@@ -17,7 +17,7 @@ export async function seedNoteLinkTask(page, threadId) {
 async function stubLinkedNotes(page) {
   const writer = { threadId: "task-writer", state: "active", displayName: "Write storage notes" };
   const notes = {
-    storage: { id: "storage", name: "Storage decision", content: "# Storage\n\nKeep one copy.\n" },
+    storage: { id: "storage", name: "Storage decision", content: "# Storage\n\nKeep one copy. See [Inbox](/notes/inbox).\n" },
     inbox: { id: "inbox", name: "Inbox", content: "# Inbox\n" },
   };
   await page.route(/\/api\/notes(?:\?|$)/, (route) =>

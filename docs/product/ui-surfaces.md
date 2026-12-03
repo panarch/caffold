@@ -11,13 +11,14 @@ Task navigator, Global New, Task/Section Detail, Notes, and Settings. The
 workspace navigation switches among Tasks, Notes, and Settings. Each returns to
 the screen it last showed. From the Tasks, Notes, or Settings list, system
 Back leaves Caffold in one action. From a detail opened by a link, browser
-Back returns to the screen containing the link. A screen's own Back goes up
-to its parent.
-Choosing the one already shown while an open screen fills its list's place
-returns to that list, where the screen's Back goes. Otherwise it keeps its
-route and brings its list back to the top, except
-while Notes is showing a pair. While a newer Caffold release exists, or this
-window has a new build ready to load, Settings and its About Caffold entry
+Back returns to the screen containing the link. A screen's own Back opens
+its parent within the selected tab. Reselecting the tab also opens that parent
+when a detail fills its list's place or when Tasks is showing a linked Note.
+With the list visible, reselecting its tab scrolls it to the top. A Notes
+pair displayed side by side stays in place.
+
+While a newer Caffold release exists, or this window has a new build ready
+to load, Settings and its About Caffold entry
 carry a small static green dot on the icon's top right, in the color of a
 Task's unseen-completion dot; their accessible names say which.
 
@@ -808,8 +809,8 @@ The Notes surface only reads them.
 - A pair uses the two existing columns without adding a common header or
   document tabs. The workspace tabs remain once, at the bottom left, and
   switching away and back retains the pair and reading positions. Where two
-  usable columns do not fit, Notes shows the primary Note with Back to the tree;
-  widening the surface restores the pair and any open selector.
+  usable columns do not fit, Notes shows the primary Note. Widening the
+  surface restores the pair and any open selector.
 - The Note header shows its name on one line and an Info button at its end.
   Below the header are the directories that hold the Note, when it is not at
   the top of the tree. The Info button opens the Note's details, which read as

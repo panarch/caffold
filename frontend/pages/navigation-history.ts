@@ -30,6 +30,8 @@ export {
 
 const WORKSPACE_TABS = ["tasks", "notes", "settings"] as const;
 
+export type NoteBackTarget = "task" | "note" | "list";
+
 // Older entries record only the address under them.
 export interface HistoryRecord {
   beneath: string | null;
@@ -65,6 +67,12 @@ export class NavigationHistory {
 
   get selectedTab() {
     return this.workspace.tab;
+  }
+
+  get noteBackTarget(): NoteBackTarget {
+    const target = this.plan({ type: "note-back" }).destination?.route;
+    if (target && isTask(target)) return "task";
+    return target && isNote(target) ? "note" : "list";
   }
 
   plan(intent: WorkspaceIntent) {

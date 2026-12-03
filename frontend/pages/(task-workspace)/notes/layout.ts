@@ -13,6 +13,7 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "./components/document.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ParsedRoute } from "#app/navigation-routes.js";
+import type { NoteBackTarget } from "../../navigation-history.js";
 import type {
   CaffoldNoteDocument,
   NoteDocumentIntent,
@@ -76,6 +77,8 @@ interface PaneScopeOptions {
 @customElement("caffold-notes-workspace")
 export class CaffoldNotesWorkspace extends CaffoldElement {
   @state()
+  private accessor backTarget: NoteBackTarget = "list";
+  @state()
   private accessor noteId = "";
   @state()
   private accessor secondaryNoteId = "";
@@ -136,6 +139,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       noteId: this.noteId,
       result: this.noteState,
       side: "primary",
+      backTarget: this.backTarget,
       split,
       paired: Boolean(this.secondaryNoteId),
       readable: Boolean(this.noteState.note),
@@ -146,6 +150,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       noteId: this.secondaryNoteId,
       result: this.secondaryState,
       side: "secondary",
+      backTarget: this.backTarget,
       split,
       paired: true,
       readable: false,
@@ -222,7 +227,11 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     this.performUpdate();
   }
 
-  prepareRoute(route: NotesRoute | null | undefined) {
+  prepareRoute(
+    route: NotesRoute | null | undefined,
+    backTarget: NoteBackTarget = "list",
+  ) {
+    this.backTarget = backTarget;
     const noteId = route?.kind === "notes" ? `${route.noteId ?? ""}` : "";
     const secondaryNoteId =
       noteId && route?.secondaryNoteId !== noteId
@@ -427,7 +436,12 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     event.stopPropagation();
     const { type, side } = event.detail;
     if (type === "back") {
-      this.requestNote("");
+      this.dispatchEvent(
+        new Event("caffold:request-note-back", {
+          bubbles: true,
+          composed: true,
+        }),
+      );
     } else if (type === "close") {
       this.requestNote(this.noteId);
     } else if (type === "retry") {

@@ -9,6 +9,66 @@ const journal = { kind: "notes", noteId: "journal" };
 const draft = { kind: "notes", noteId: "draft" };
 const settings = { kind: "settings", section: "voice" };
 
+test("Back from a Task's linked Note returns to the exact Task screen", () => {
+  const review = {
+    kind: "tasks", threadId: "one", review: true, path: "src/lib.rs", line: 12,
+  };
+  const state = {
+    tab: "tasks",
+    tabs: {
+      tasks: { route: journal, taskTrail: [review] },
+      notes: { route: draft },
+    },
+    beneath: review,
+    depth: 2,
+  };
+  const back = transitionWorkspace(state, { type: "note-back" });
+  assert.equal(back.state, state);
+  assert.deepEqual(back.plan, {
+    destination: { route: review, tab: "tasks" },
+    entries: [{ route: review, action: "traverse", beneath: null }],
+  });
+});
+
+test("Back from the next linked Note retraces one link under Tasks", () => {
+  const pair = { ...draft, secondaryNoteId: "reference" };
+  const state = {
+    tab: "tasks",
+    tabs: { tasks: { route: journal, taskTrail: [task, pair] } },
+    beneath: pair,
+    depth: 3,
+  };
+  const back = transitionWorkspace(state, { type: "note-back" });
+  assert.deepEqual(back.plan, {
+    destination: { route: pair, tab: "tasks" },
+    entries: [{ route: pair, action: "traverse", beneath: null, taskTrail: [task] }],
+  });
+});
+
+test("Back under Notes opens its list even if another Note is underneath and Tasks remembers this URL", () => {
+  const state = {
+    tab: "notes",
+    tabs: {
+      notes: { route: journal },
+      tasks: { route: journal, taskTrail: [task] },
+    },
+    beneath: draft,
+    depth: 2,
+  };
+  const back = transitionWorkspace(state, { type: "note-back" });
+  assert.deepEqual(back.plan, {
+    destination: { route: notes, tab: "notes" },
+    entries: [{ route: notes, action: "traverse", beneath: null, steps: 2 }],
+  });
+});
+
+test("a Note Back intent outside a Note leaves the current screen in place", () => {
+  const state = { ...initialWorkspace, tab: "tasks", tabs: { tasks: { route: task } } };
+  const back = transitionWorkspace(state, { type: "note-back" });
+  assert.equal(back.state, state);
+  assert.deepEqual(back.plan, { destination: null, entries: [] });
+});
+
 test("selecting Notes can keep the URL and change both the owner and Back destination", () => {
   const state = {
     tab: "tasks",

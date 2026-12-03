@@ -89,7 +89,7 @@ import { scopedStyle } from "#app/scoped-style.js";
 import type { PaneResizeDetail } from "../../components/pane-resizer.js";
 import type { ParsedRoute } from "../../navigation-routes.js";
 import type { RequestTasksRouteDetail } from "../layout.js";
-import type { WorkspaceTab } from "../navigation-history.js";
+import type { NoteBackTarget, WorkspaceTab } from "../navigation-history.js";
 import type { CodexResetCreditConfirmedDetail } from "./codex-status/components/reset-credit-dialog.js";
 import type { WorkspaceNavigationIntentDetail } from "./components/navigation.js";
 import type { LiveConnectionReport } from "./live-updates.js";
@@ -122,6 +122,7 @@ interface WorkspaceRoute {
 // What the Tasks screen opens a route with.
 interface RouteOptions {
   selectedTab?: WorkspaceTab;
+  noteBackTarget?: NoteBackTarget;
   preserveLoadedTask?: boolean;
   defaultCwdPath?: string;
 }
@@ -371,7 +372,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (this.mode === "tasks") {
       this.tasksPage.prepareRoute(route, options);
     } else if (this.mode === "notes") {
-      this.notesWorkspace.prepareRoute(route);
+      this.notesWorkspace.prepareRoute(route, options.noteBackTarget);
     } else {
       this.settingsWorkspace.prepareRoute(route);
     }

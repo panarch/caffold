@@ -377,23 +377,24 @@ test("opens a Note an agent message links in place, keeping Tasks selected", { t
   expect(scenario.pageErrors).toEqual([]);
 });
 
-test("returns from a linked Note to the Notes list and leaves Caffold on Back", { tag: "@phone" }, async ({
+test("returns to the conversation from its linked Note pair on a phone", { tag: "@phone" }, async ({
   page,
 }) => {
   const scenario = await seedNoteLinkTask(page, "thread_note_links_phone");
-  await page.goto("data:text/html,<title>Before Caffold</title>");
   await page.goto(`/tasks/${scenario.threadId}`);
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
 
-  await noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" }).click();
+  const pair = noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" });
+  await pair.click();
   await expect(page).toHaveURL("/notes/storage?beside=inbox");
   await expect(primaryNote.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await expect(page.locator('caffold-note-document[data-note-side="secondary"]')).toBeHidden();
-  await primaryNote.getByRole("button", { name: "Back to notes" }).click();
-  await expect(page).toHaveURL("/notes");
-  await expect(page.locator("caffold-notes-navigator")).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveTitle("Before Caffold");
+  await primaryNote.getByRole("button", { name: "Back to task" }).click();
+  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(pair).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/storage?beside=inbox");
+  await expect(primaryNote.getByRole("button", { name: "Back to task" })).toBeVisible();
   expect(scenario.pageErrors).toEqual([]);
 });
 

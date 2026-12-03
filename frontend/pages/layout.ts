@@ -255,6 +255,7 @@ export class CaffoldAppShell extends CaffoldElement {
       this.taskWorkspace.prepareRoute(destination.route, {
         defaultCwdPath: this.initialPath,
         selectedTab: destination.tab,
+        noteBackTarget: this.navigationHistory.noteBackTarget,
       });
     }
 
@@ -282,6 +283,9 @@ export class CaffoldAppShell extends CaffoldElement {
     });
     this.addEventListener("caffold:request-workspace-route", (event) => {
       this.navigateToRoute(event.detail?.route);
+    });
+    this.addEventListener("caffold:request-note-back", () => {
+      this.navigate({ type: "note-back" });
     });
     this.addEventListener("caffold:request-workspace-tab", (event) => {
       const request = event.detail;
@@ -757,6 +761,7 @@ export class CaffoldAppShell extends CaffoldElement {
       return;
     }
     const previousTab = this.navigationHistory.selectedTab;
+    const previousNoteBackTarget = this.navigationHistory.noteBackTarget;
     const destination = this.navigationHistory.arrive(
       route,
       this.readEntryRecord(),
@@ -767,7 +772,8 @@ export class CaffoldAppShell extends CaffoldElement {
       destination &&
       (!this.currentRoute ||
         !routeEquals(this.currentRoute, destination.route) ||
-        previousTab !== destination.tab)
+        previousTab !== destination.tab ||
+        previousNoteBackTarget !== this.navigationHistory.noteBackTarget)
     ) {
       void this.applyRoute(destination.route);
     }
@@ -985,6 +991,7 @@ export class CaffoldAppShell extends CaffoldElement {
     await this.taskWorkspace.openRoute(route, {
       defaultCwdPath: this.initialPath || ".",
       selectedTab: this.navigationHistory.selectedTab ?? undefined,
+      noteBackTarget: this.navigationHistory.noteBackTarget,
     });
     if (route.kind === "settings" && route.section === "about") {
       void this.pwaUpdateLifecycle.checkForUpdate();

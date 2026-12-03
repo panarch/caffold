@@ -96,9 +96,9 @@ is `/notes`. Opening or cancelling a selector changes only transient component
 state.
 
 The [Notes layout](frontend.md#notes) determines whether both panes fit. A
-narrow surface shows the primary Note without discarding the pair route, and
-its Back requests `/notes`. A missing Note displays its own missing state
-without replacing the other pane. Workspace tab history retains the pair URL.
+narrow surface shows the primary Note and keeps the pair route. A missing
+Note displays its own missing state without replacing the other pane.
+Workspace tab history retains the pair URL.
 
 ## Canonical Task context
 
@@ -251,7 +251,7 @@ not patch or reactivate a stale destination.
 
 ## Parent and Back behavior
 
-`parentRoute(route)` defines deterministic visible parents:
+`parentRoute(route)` maps each detail address to its parent.
 
 - Integrated Review file -> the same Review route without `file`;
 - Git Compare file -> Compare list with the same refs;
@@ -264,7 +264,9 @@ not patch or reactivate a stale destination.
 - Note -> Notes list;
 - Settings section -> Settings list.
 
-Visible Back requests the parent route. Browser Back follows the entries
+Visible Back requests the parent in the current tab. For a Note read under
+Tasks, that parent is the screen whose link opened the Note. For a Note read
+under Notes, it is the Notes list. Browser Back follows the entries
 described in [History policy](#history-policy). On compact layouts exactly one contextual
 Back is shown, with deepest-visible priority: file, domain detail, then the
 active Task, Section, or New Task. Desktop does not add a file Back when the
@@ -279,8 +281,7 @@ controls.
 
 `routeTab(route)` chooses the workspace that renders the address. The selected
 tab identifies the workflow that owns the current entry. The Notes workspace
-can display a journal while Tasks remains selected. The document's **Back to
-notes** control always opens the Notes list.
+can display a journal while Tasks remains selected.
 
 The App Shell saves each tab's last position in this browser tab's
 `sessionStorage` under `caffold:workspace-tab-routes`. An ordinary position
@@ -307,7 +308,7 @@ actions lead to the same URL.
 | Action | Screen and selected tab | Browser history |
 | --- | --- | --- |
 | Open a route | The same address keeps its tab. A presentation change keeps the current screen and its owner. Other destinations select their route's tab. | Keep an identical entry. Reuse the visit's first retained entry for a workspace list. Replace a presentation change. Push an ordinary new screen above its source. |
-| Open a parent, including Visible Back | Open the requested parent with its current display options. | Rewind one entry when the entry underneath shows that parent. Forward can then return to the detail. Otherwise replace the current entry. A workspace list uses the visit's first retained entry. |
+| Open a parent, including Visible Back | Open the parent in the current tab with its display options. | Back from a Task-owned Note rewinds one link in its return path. An address parent rewinds one entry when the entry underneath shows that parent, and otherwise replaces the current entry. A workspace list uses the visit's first retained entry. |
 | Choose a Task in the Task Switcher | Choosing a different Task from within a Task opens its Conversation in Tasks. Other choices use ordinary route rules. | Rebuild the different Task's Conversation immediately above the Tasks list. A later file opens above that Conversation. |
 | Choose the Notes tab | Resume its own Note, including its companion, or its list. The owner is Notes even if the same URL was open in Tasks. | Open a remembered Note immediately above the Notes list. Back reaches the list and Forward restores the Note. |
 | Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | A remembered ordinary detail opens directly. For a Task-owned Note, restore the source Task and each followed Note in order. Lists use the first retained entry. |

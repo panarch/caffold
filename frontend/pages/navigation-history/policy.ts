@@ -59,6 +59,7 @@ export interface Rewind {
 
 export type WorkspaceIntent =
   | { type: "open-route"; route: ParsedRoute }
+  | { type: "note-back" }
   | {
       type: "select-tab";
       tab: WorkspaceTab;
@@ -106,6 +107,11 @@ export function transitionWorkspace(
   switch (event.type) {
     case "open-route":
       return plan(state, openRoute(state, current, event.route));
+    case "note-back":
+      return plan(
+        state,
+        current && isNote(current.route) ? openParent(state, current) : [],
+      );
     case "select-tab":
       return plan(state, selectTab(state, current, event));
     case "switch-task":
@@ -165,18 +171,8 @@ function selectTab(
     detailInPlace,
   }: Extract<WorkspaceIntent, { type: "select-tab" }>,
 ): HistoryEntry[] {
-  if (tab === "tasks" && current?.taskTrail) {
-    // Reselecting Tasks from its linked Note follows one link back.
-    const trail = current.taskTrail;
-    const entry = rewind(trail[trail.length - 1]);
-    if (trail.length > 1) {
-      entry.taskTrail = trail.slice(0, -1);
-    }
-    return [entry];
-  }
-  if (tab === state.tab && detailInPlace && current) {
-    const parent = parentRoute(current.route);
-    return openRoute(state, current, parent ?? current.route);
+  if (tab === state.tab && current && (current.taskTrail || detailInPlace)) {
+    return openParent(state, current);
   }
   const position = state.tabs[tab];
   if (position?.taskTrail) {
@@ -199,6 +195,21 @@ function selectTab(
     }
   }
   return openRoute(state, current, route);
+}
+
+function openParent(
+  state: WorkspaceState,
+  current: TabPosition,
+): HistoryEntry[] {
+  const trail = current.taskTrail;
+  if (trail) {
+    const entry = rewind(trail[trail.length - 1]);
+    if (trail.length > 1) {
+      entry.taskTrail = trail.slice(0, -1);
+    }
+    return [entry];
+  }
+  return openRoute(state, current, parentRoute(current.route) ?? current.route);
 }
 
 function openRoute(

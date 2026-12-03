@@ -324,6 +324,36 @@ function locationAt(url) {
   };
 }
 
+test("returning to the same Note URL under Tasks refreshes its Back control when the link source changes", () => {
+  const { owner, reach } = historyOwner({
+    currentUrl: "/notes/journal",
+    beneath: "/notes",
+    calls: [],
+  });
+  const targets = [];
+  owner.taskWorkspace.openRoute = (_route, options) => {
+    targets.push(options.noteBackTarget);
+  };
+
+  reach("/notes/journal", {
+    caffoldNavigation: {
+      beneath: "/tasks/one",
+      depth: 2,
+      taskTrail: ["/tasks/one"],
+    },
+  });
+  assert.deepEqual(targets, ["task"]);
+
+  reach("/notes/journal", {
+    caffoldNavigation: {
+      beneath: "/notes/draft",
+      depth: 4,
+      taskTrail: ["/tasks/one", "/notes/journal", "/notes/draft"],
+    },
+  });
+  assert.deepEqual(targets, ["task", "note"]);
+});
+
 test("going up rewinds one entry and opens the screen asked for", async () => {
   const calls = [];
   const { owner, reach } = historyOwner({
