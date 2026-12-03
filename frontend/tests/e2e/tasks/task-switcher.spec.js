@@ -336,7 +336,7 @@ test("keeps every row on one line at the narrowest supported width", { tag: "@ph
   await captureReviewScreenshot(page, testInfo, "task-switcher");
 });
 
-test("keeps compact ages on one line and announces them in Korean", { tag: "@phone" }, async ({ page }, testInfo) => {
+test("keeps compact ages on one line and announces them in the selected language", { tag: "@phone" }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/server/settings", (route) => route.fulfill({
@@ -369,6 +369,13 @@ test("keeps compact ages on one line and announces them in Korean", { tag: "@pho
   }));
   expect(geometry.every((row) => row.lines === 1 && row.fits && row.height === geometry[0].height)).toBe(true);
   await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-ko");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await expect(rows.locator("time")).toHaveText(["15h", "13d", "11M"]);
+  await expect(rows.nth(0)).toHaveAccessibleDescription("15 時間前");
+  await expect(rows.nth(1)).toHaveAccessibleDescription("13 日前");
+  await expect(rows.nth(2)).toHaveAccessibleDescription("11 か月前");
+  await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-ja");
 });
 
 test("jumps to another Task from the single visible pane", { tag: "@phone" }, async ({

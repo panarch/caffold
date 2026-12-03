@@ -1104,6 +1104,13 @@ const WORKER_COPY = {
     interrupted: ["중단됨", "작업 중단됨"],
     approval: "승인 필요",
   },
+  ja: {
+    shellUnavailable: "Caffold アプリを読み込めません。",
+    completed: ["完了", "タスクが完了しました"],
+    failed: ["失敗", "タスクが失敗しました"],
+    interrupted: ["中断", "タスクが中断されました"],
+    approval: "承認が必要です",
+  },
 } satisfies Record<
   string,
   {

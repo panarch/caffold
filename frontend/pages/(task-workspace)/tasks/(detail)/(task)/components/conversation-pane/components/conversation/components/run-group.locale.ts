@@ -1,9 +1,9 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
-  collapse: { en: "Collapse", ko: "접기" },
-  expand: { en: "Expand", ko: "펼치기" },
-  collapsed: { en: "Collapsed", ko: "접힘" },
-  expanded: { en: "Expanded", ko: "펼쳐짐" },
-  thinking: { en: "Thinking", ko: "생각 중" },
+  collapse: { en: "Collapse", ko: "접기", ja: "折りたたむ" },
+  expand: { en: "Expand", ko: "펼치기", ja: "展開" },
+  collapsed: { en: "Collapsed", ko: "접힘", ja: "崩壊した" },
+  expanded: { en: "Expanded", ko: "펼쳐짐", ja: "拡大された" },
+  thinking: { en: "Thinking", ko: "생각 중", ja: "思考中" },
 } satisfies Messages;

@@ -71,6 +71,10 @@ test(
         .locator(".settings-content-scroll")
         .evaluate((e) => e.scrollWidth <= e.clientWidth),
     ).toBe(true);
+    await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+    const instructions = owner.locator("p").filter({ hasText: "Antigravity CLI 1.5.22 以降をインストールし" });
+    await expect(instructions.locator("code")).toHaveText("agy");
+    await expect(instructions).toContainText("agy に PATH を通してください。");
   },
 );
 

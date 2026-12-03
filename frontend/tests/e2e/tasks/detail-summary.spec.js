@@ -880,15 +880,23 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   await expect(log.locator("svg")).toBeVisible();
   const label = log.locator(".task-git-action-label");
   const reference = await menu.getByRole("button", { name: "비교" }).locator(".task-git-action-label").boundingBox();
-  const measure = () => label.evaluate((name) => {
+  const measure = (target) => target.evaluate((name) => {
     const range = document.createRange();
     range.selectNodeContents(name);
     return { left: name.getBoundingClientRect().left, lines: range.getClientRects().length };
   });
-  expect(await measure()).toEqual({ left: reference.x, lines: 1 });
+  expect(await measure(label)).toEqual({ left: reference.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-ko");
-  await log.locator("svg").evaluate((icon) => icon.remove());
-  expect(await measure()).toEqual({ left: reference.x, lines: 1 });
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  const japaneseLog = menu.getByRole("button", { name: "ログ", exact: true });
+  await expect(japaneseLog.locator("svg")).toBeVisible();
+  const japaneseCompare = await menu.getByRole("button", { name: "比較", exact: true }).locator(".task-git-action-label").boundingBox();
+  const japaneseLabel = japaneseLog.locator(".task-git-action-label");
+  expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
+  await captureReviewScreenshot(page, testInfo, "git-menu-ja");
+  await japaneseLog.locator("svg").evaluate((icon) => icon.remove());
+  expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
 });
 
 // Folders as the server lists them, below a server root of `/`. A path in

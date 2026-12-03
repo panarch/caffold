@@ -797,7 +797,7 @@ test("shows one pane on a phone, the drawer up to 1,060px, and both panes wider"
 
 test("folds the review navigator into a strip under the corner toggle while a file is open", { tag: "@foldable" }, async ({
   page,
-}) => {
+}, testInfo) => {
   const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   const toggle = page.locator("caffold-task-workspace .task-workspace-side-pane-toggle");
@@ -875,6 +875,13 @@ test("folds the review navigator into a strip under the corner toggle while a fi
   await expect(label).toHaveText("파일");
   await expect(strip).toHaveAccessibleName("리뷰 탐색기 표시, 파일");
   expect(await lastLetterOffset()).toBeGreaterThan(0);
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await expect(label).toHaveText("ファイル");
+  await expect(strip).toHaveAccessibleName("レビューナビゲーターを表示, ファイル");
+  await expect(taskReview.locator(".viewer-subtitle")).toHaveText("変更 · HEAD と比較");
+  expect(await lastLetterOffset()).toBeGreaterThan(0);
+  await captureReviewScreenshot(page, testInfo, "review-strip-ja");
 });
 
 test("opens the folded review navigator over the file and closes it after a choice", { tag: "@foldable" }, async ({

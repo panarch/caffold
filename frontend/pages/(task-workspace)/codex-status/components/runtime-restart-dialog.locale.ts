@@ -4,11 +4,17 @@ export const copy = {
   restartCodexRuntime: {
     en: "Restart Codex runtime?",
     ko: "Codex 런타임을 재시작할까요?",
+    ja: "Codex のランタイムを再起動しますか？",
   },
   waitForRunningTasksAndTestsFinishRestartsShared: {
     en: "Wait for running Tasks and tests to finish. This restarts the shared Codex runtime Caffold is connected to and may interrupt active work here or in other connected Codex clients.",
     ko: "실행 중인 작업과 테스트가 끝날 때까지 기다리세요. Caffold에 연결된 공유 Codex 런타임을 재시작하면 이곳이나 다른 Codex 클라이언트의 작업이 중단될 수 있습니다.",
+    ja: "実行中のタスクとテストが終了するまで待ちます。これにより、共有されているCodexランタイムCaffoldが再起動され、ここに接続されているアクティブな作業または他の接続されているCodexクライアントで中断される可能性があります。",
   },
-  cancel: { en: "Cancel", ko: "취소" },
-  restartCodex: { en: "Restart Codex", ko: "Codex 재시작" },
+  cancel: { en: "Cancel", ko: "취소", ja: "キャンセル" },
+  restartCodex: {
+    en: "Restart Codex",
+    ko: "Codex 재시작",
+    ja: "Codexを再起動する",
+  },
 } satisfies Messages;

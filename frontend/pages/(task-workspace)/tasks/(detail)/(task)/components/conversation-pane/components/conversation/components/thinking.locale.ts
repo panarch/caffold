@@ -1,7 +1,15 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
-  collapseThinking: { en: "Collapse Thinking", ko: "생각 과정 접기" },
-  expandThinking: { en: "Expand Thinking", ko: "생각 과정 펼치기" },
-  thinking: { en: "Thinking", ko: "생각 중" },
+  collapseThinking: {
+    en: "Collapse Thinking",
+    ko: "생각 과정 접기",
+    ja: "崩壊思考",
+  },
+  expandThinking: {
+    en: "Expand Thinking",
+    ko: "생각 과정 펼치기",
+    ja: "思考を広げます",
+  },
+  thinking: { en: "Thinking", ko: "생각 중", ja: "思考中" },
 } satisfies Messages;

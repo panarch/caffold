@@ -1,6 +1,7 @@
 export const displayLanguages = {
   en: "English",
   ko: "한국어",
+  ja: "日本語",
 } as const;
 export type DisplayLocale = keyof typeof displayLanguages;
 

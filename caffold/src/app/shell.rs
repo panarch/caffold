@@ -135,6 +135,7 @@ fn shell_language(settings: &ServerSettings) -> &'static str {
     match settings.display_locale.unwrap_or(DisplayLocale::En) {
         DisplayLocale::En => "en",
         DisplayLocale::Ko => "ko",
+        DisplayLocale::Ja => "ja",
     }
 }
 
@@ -286,6 +287,7 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
             "A browser-based review and control surface for agent-assisted development."
         }
         DisplayLocale::Ko => "브라우저에서 에이전트 작업을 검토하고 관리하는 앱입니다.",
+        DisplayLocale::Ja => "エージェントのタスクをブラウザーでレビュー・管理するアプリです。",
     }
     .into();
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
@@ -499,16 +501,20 @@ mod tests {
             "브라우저에서 에이전트 작업을 검토하고 관리하는 앱입니다."
         );
 
-        let changed = settings_request(&router, "PATCH", Some(r#"{"displayLocale":"en"}"#))
-            .await
-            .1;
-        assert_eq!(changed["displayLocale"], "en");
+        let (status, changed) =
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"ja"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["displayLocale"], "ja");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="ja">"#));
+        assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ja""#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ko", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
-        assert_eq!(manifest["lang"], "en");
+        assert_eq!(manifest["lang"], "ja");
         assert_eq!(
             manifest["description"],
-            "A browser-based review and control surface for agent-assisted development."
+            "エージェントのタスクをブラウザーでレビュー・管理するアプリです。"
         );
     }
 

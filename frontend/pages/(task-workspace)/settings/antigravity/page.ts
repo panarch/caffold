@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -16,6 +16,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import {
   displayFailure,
   displayLocale,
+  messageParts,
   message as translate,
 } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
@@ -172,7 +173,17 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
             },
           ]}></caffold-settings-detail-list>
           <p class="problem" ?hidden=${!installation?.error}>${installation?.error}</p>
-          ${installation && !installation.ready ? html`<p>${translate(copy.installAntigravityCLIMinimumVersionOrNewerAndMake, { minimumVersion: installation.minimumVersion })} <code>agy</code> ${translate(copy.availableOnPATHRefreshAfterInstallationOrUpdate)}</p>` : nothing}
+          ${
+            installation && !installation.ready
+              ? html`<p>${messageParts<string | TemplateResult>(
+                  copy.installCli,
+                  {
+                    minimumVersion: installation.minimumVersion,
+                    command: html`<code>agy</code>`,
+                  },
+                )}</p>`
+              : nothing
+          }
         </section>
         <section aria-labelledby="agy-account-title"><h3 id="agy-account-title">${translate(copy.googleAccount)}</h3>
           <caffold-settings-detail-list .rows=${[
@@ -197,7 +208,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
                 : undefined,
             },
           ]}></caffold-settings-detail-list>
-          <p>${translate(copy.usesCLISSavedAuthenticationRun)} <code>agy</code> ${translate(copy.inTerminalOnServerSignInThenRefresh)}</p>
+          <p>${messageParts(copy.signInInstructions, { command: html`<code>agy</code>` })}</p>
         </section>
         <section aria-labelledby="agy-model-title"><h3 id="agy-model-title">${translate(copy.models)}</h3>
           <caffold-settings-detail-list .rows=${[{ key: "models", label: translate(copy.catalog), value: status ? (status.refreshing ? translate(copy.refreshing) : status.modelsError ? translate(copy.unavailable) : status.modelsAvailable ? translate(copy.available) : translate(copy.notYetLoaded)) : undefined }]}></caffold-settings-detail-list>

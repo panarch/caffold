@@ -55,30 +55,32 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       await new Promise(requestAnimationFrame);
       await document.fonts.ready;
     }, locale);
-    const wrapping = await page.evaluate(() => {
-      const paragraph = document.createElement("p");
-      const words = ["언어", "설정화면", "App", "abcdefghijklmnopqrstuvwxyz0123456789"];
-      paragraph.textContent = words.join(" ");
-      paragraph.style.width = "max-content";
-      document.body.append(paragraph);
-      const ranges = words.map((word) => {
-        const index = paragraph.textContent.indexOf(word);
-        const range = document.createRange();
-        range.setStart(paragraph.firstChild, index);
-        range.setEnd(paragraph.firstChild, index + word.length);
-        return range;
+    if (locale !== "ja") {
+      const wrapping = await page.evaluate(() => {
+        const paragraph = document.createElement("p");
+        const words = ["언어", "설정화면", "App", "abcdefghijklmnopqrstuvwxyz0123456789"];
+        paragraph.textContent = words.join(" ");
+        paragraph.style.width = "max-content";
+        document.body.append(paragraph);
+        const ranges = words.map((word) => {
+          const index = paragraph.textContent.indexOf(word);
+          const range = document.createRange();
+          range.setStart(paragraph.firstChild, index);
+          range.setEnd(paragraph.firstChild, index + word.length);
+          return range;
+        });
+        paragraph.style.width = Math.ceil(ranges[1].getBoundingClientRect().width) + "px";
+        const result = {
+          lines: ranges.map((range) => range.getClientRects().length),
+          wordOnNextLine: ranges[0].getBoundingClientRect().bottom <= ranges[1].getBoundingClientRect().top + 1,
+          fits: paragraph.scrollWidth <= paragraph.clientWidth,
+        };
+        paragraph.remove();
+        return result;
       });
-      paragraph.style.width = Math.ceil(ranges[1].getBoundingClientRect().width) + "px";
-      const result = {
-        lines: ranges.map((range) => range.getClientRects().length),
-        wordOnNextLine: ranges[0].getBoundingClientRect().bottom <= ranges[1].getBoundingClientRect().top + 1,
-        fits: paragraph.scrollWidth <= paragraph.clientWidth,
-      };
-      paragraph.remove();
-      return result;
-    });
-    assert.deepEqual(wrapping.lines.slice(0, 3), [1, 1, 1], locale);
-    assert.ok(wrapping.wordOnNextLine && wrapping.lines[3] > 1 && wrapping.fits, JSON.stringify({ locale, wrapping }));
+      assert.deepEqual(wrapping.lines.slice(0, 3), [1, 1, 1], locale);
+      assert.ok(wrapping.wordOnNextLine && wrapping.lines[3] > 1 && wrapping.fits, JSON.stringify({ locale, wrapping }));
+    }
     for (const tab of await page.locator("[data-workspace-mode]").all()) {
       const result = await tab.evaluate((button) => {
         const label = button.lastElementChild;
@@ -107,7 +109,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     }
   }
   // Prove the measurement also detects clipping: constrain the same real
-  // label after both supported languages have passed.
+  // label after the supported languages have passed.
   const clipped = page.locator(".notes-info-copy-path-button");
   await clipped.locator(".notes-info-copy-path-label").evaluate((label) => {
     label.style.maxWidth = "1px";
@@ -115,6 +117,44 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
   });
   await assert.rejects(assertCopyRowFits(clipped, { action: "copy-path", width: 1 }), assert.AssertionError);
 
+});
+
+test("Japanese text wraps at normal break points without stranding punctuation", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  await page.route("http://caffold.test/**", serveComponent);
+  await page.goto("http://caffold.test/");
+  const result = await page.evaluate(async () => {
+    const { applyDisplayLocale } = await import("/assets/localization.js");
+    applyDisplayLocale("ja");
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "日本語、表示言語を選びます。";
+    paragraph.style.width = "max-content";
+    document.body.append(paragraph);
+    await document.fonts.ready;
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild, 0);
+    range.setEnd(paragraph.firstChild, 3);
+    paragraph.style.width = Math.ceil(range.getBoundingClientRect().width) + "px";
+    const lines = Array.from(paragraph.textContent, (_, index) => {
+      range.setStart(paragraph.firstChild, index);
+      range.setEnd(paragraph.firstChild, index + 1);
+      return range.getBoundingClientRect().top;
+    });
+    return {
+      lineBreak: getComputedStyle(paragraph).lineBreak,
+      fits: paragraph.scrollWidth <= paragraph.clientWidth,
+      wrapsBeforePunctuation: lines[2] > lines[1] && lines[2] === lines[3],
+      lastPeriodStaysWithText: lines.at(-1) === lines.at(-2),
+    };
+  });
+  assert.deepEqual(result, {
+    lineBreak: "strict",
+    fits: true,
+    wrapsBeforePunctuation: true,
+    lastPeriodStaysWithText: true,
+  });
 });
 
 test("source and Diff line numbers keep every digit on one line", async (t) => {

@@ -4,6 +4,11 @@ export const copy = {
   noChangesComparedWithBase: {
     en: "No changes compared with {base}.",
     ko: "{base}와 비교해 변경 사항이 없습니다.",
+    ja: "{base}と比較して変更はありません。",
   },
-  theSelectedBase: { en: "the selected base", ko: "선택한 기준" },
+  theSelectedBase: {
+    en: "the selected base",
+    ko: "선택한 기준",
+    ja: "選択されたベース",
+  },
 } satisfies Messages;
