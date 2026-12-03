@@ -90,11 +90,19 @@
   white-space: nowrap;
 }
 
+/* The time, Restore, and Delete stand one gap apart: at least a Section
+   header's column gap, and wide enough that the presses of Restore and Delete
+   do not overlap where touch widens them. */
 .task-archived-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.375rem;
+  row-gap: 0.375rem;
+  column-gap: max(
+    0.375rem,
+    var(--interface-compact-hit-size) -
+    max(var(--interface-icon-slot-size), 3ch)
+  );
   min-height: var(--task-list-row-height);
   padding-inline: var(--interface-space-8) 0.5625rem;
 }
@@ -159,18 +167,12 @@
   line-height: var(--interface-line-height);
 }
 
-/* Restore and Delete stand at least a press apart, so where touch widens the
-   press neither reaches over the other. */
 .task-archived-actions {
   display: grid;
   grid-auto-columns: max(var(--interface-icon-slot-size), 3ch);
   grid-auto-flow: column;
   align-items: center;
-  column-gap: max(
-    0.375rem,
-    var(--interface-compact-hit-size) -
-    max(var(--interface-icon-slot-size), 3ch)
-  );
+  column-gap: inherit;
 }
 
 .task-archived-unavailable-status {

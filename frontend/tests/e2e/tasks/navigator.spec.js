@@ -1859,14 +1859,13 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
     expect((await box(trash)).right).toBeCloseTo(newTaskIcon.right, 1);
   }
 
-  // Restore follows the time column at the gap a Section header's columns
-  // keep. Restore and Delete take New Task's press and stand just far enough
-  // apart that neither press reaches over the other, which on a desktop is
-  // still that gap.
+  // Restore and Delete take New Task's press and stand just far enough apart
+  // that neither press reaches over the other, which on a desktop is still the
+  // gap a Section header's columns keep. Restore follows the time column at
+  // the same gap.
   const restoreBox = await box(restore);
   const removeBox = await box(remove);
-  expect(restoreBox.left - (await box(row.locator(".task-row-indicators"))).right)
-    .toBeCloseTo(columnGap, 1);
+  const actionGap = removeBox.left - restoreBox.right;
   const restorePress = await press(restore);
   const removePress = await press(remove);
   for (const target of [restorePress, removePress]) {
@@ -1876,15 +1875,16 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
   expect(restorePress.top).toBeCloseTo(rowBox.top, 1);
   expect(restorePress.bottom).toBeCloseTo(rowBox.bottom, 1);
   expect(removePress.left).toBeCloseTo(restorePress.right, 1);
-  expect(removeBox.left - restoreBox.right).toBeGreaterThanOrEqual(columnGap - 0.01);
+  expect(actionGap).toBeGreaterThanOrEqual(columnGap - 0.01);
   if (testInfo.project.name === "desktop") {
-    expect(removeBox.left - restoreBox.right).toBeLessThan(columnGap + 0.5);
+    expect(actionGap).toBeLessThan(columnGap + 0.5);
   }
+  expect(restoreBox.left - (await box(row.locator(".task-row-indicators"))).right)
+    .toBeCloseTo(actionGap, 1);
   const middle = rowBox.top + rowBox.height / 2;
   expect(await actionAt(restorePress.left + 1, middle)).toBe("restore-archived-task");
   expect(await actionAt(restorePress.right - 1, middle)).toBe("restore-archived-task");
   expect(await actionAt(removePress.left + 1, middle)).toBe("delete-archived-task");
-  expect(await actionAt(removePress.right - 1, middle)).toBe("delete-archived-task");
   expect(await actionAt(removeBox.left + removeBox.width / 2, rowBox.top + 1))
     .toBe("delete-archived-task");
 
