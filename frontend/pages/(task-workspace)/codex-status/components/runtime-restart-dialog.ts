@@ -2,6 +2,8 @@ import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./runtime-restart-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -30,32 +32,30 @@ export class CaffoldCodexRuntimeRestartDialog extends CaffoldElement {
         @close=${this.handleClose}
       >
         <form method="dialog" class="codex-runtime-dialog-card">
-          <h2 id="codex-runtime-dialog-title">Restart Codex runtime?</h2>
+          <h2 id="codex-runtime-dialog-title">${message(copy.restartCodexRuntime)}</h2>
           <p id="codex-runtime-dialog-description">
-            Wait for running Tasks and tests to finish. This restarts the shared
-            Codex runtime Caffold is connected to and may interrupt active work
-            here or in other connected Codex clients.
+            ${message(copy.waitForRunningTasksAndTestsFinishRestartsShared)}
           </p>
           <footer>
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="cancel"
               autofocus
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "restart",
-                label: "Restart Codex",
+                label: message(copy.restartCodex),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="restart"
-            >Restart Codex</button>
+            >${message(copy.restartCodex)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

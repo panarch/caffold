@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { applyDisplayLocale } from "#app/localization.js";
 import {
   codexBlocksTaskOperations,
   codexRateWindows,
@@ -73,7 +74,7 @@ test("Codex readiness gates only Codex surfaces, and unknown is not blocked", ()
   );
 });
 
-test("a rate window is labelled by the period it meters, never by a guess", () => {
+test("a rate window is labelled by the period it meters, never by a guess", (t) => {
   assert.equal(formatRateWindowLabel({ windowDurationMins: 300 }, "primary"), "5 hours");
   assert.equal(formatRateWindowLabel({ windowDurationMins: 60 }, "primary"), "1 hour");
   assert.equal(formatRateWindowLabel({ windowDurationMins: 10080 }, "secondary"), "1 week");
@@ -86,6 +87,10 @@ test("a rate window is labelled by the period it meters, never by a guess", () =
     assert.equal(formatRateWindowLabel(window, "primary"), "Primary limit");
     assert.equal(formatRateWindowLabel(window, "secondary"), "Secondary limit");
   }
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(formatRateWindowLabel({ windowDurationMins: 300 }, "primary"), "5시간");
+  assert.equal(formatRateWindowLabel({ windowDurationMins: 20160 }, "secondary"), "2주");
 });
 
 test("every limit Codex reports keeps its windows, and its single-bucket limit leads", () => {

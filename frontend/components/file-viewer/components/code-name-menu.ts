@@ -6,7 +6,9 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
+import { copy } from "./code-name-menu.locale.js";
 
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./code-name-menu.css.js";
@@ -51,14 +53,14 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
         starting
           ? html`<p class="code-name-menu-status" role="status">
               <span class="code-name-menu-spinner" aria-hidden="true"></span>
-              <span>${["Getting ready", snapshot.progress].filter(Boolean).join(" · ")}</span>
+              <span>${[translate(copy.gettingReady), snapshot.progress].filter(Boolean).join(" · ")}</span>
             </p>`
           : nothing
       }
       <button
         ${this.hints.button({
           id: "definition",
-          label: "Go to definition",
+          label: translate(copy.goDefinition),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           when: !starting,
           badgeAt: "center-right",
@@ -67,11 +69,11 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
         data-code-name-action="definition"
         ?disabled=${starting}
         @click=${() => this.act("definition")}
-      >Go to definition</button>
+      >${translate(copy.goDefinition)}</button>
       <button
         ${this.hints.button({
           id: "references",
-          label: "Find references",
+          label: translate(copy.findReferences),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           when: !starting,
           badgeAt: "center-right",
@@ -80,7 +82,7 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
         data-code-name-action="references"
         ?disabled=${starting}
         @click=${() => this.act("references")}
-      >Find references</button>
+      >${translate(copy.findReferences)}</button>
       <slot></slot>
     `;
   }

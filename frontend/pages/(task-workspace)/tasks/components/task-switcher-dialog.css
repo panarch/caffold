@@ -2,8 +2,6 @@
    or for a short relative time. It is fixed so the Section labels beside it
    stay in line whatever each row has to say. */
 :host {
-  --task-switcher-meta-size: max(var(--interface-icon-slot-size), 3ch);
-
   position: absolute;
 }
 
@@ -150,7 +148,7 @@ dialog::backdrop {
   grid-template-columns:
     minmax(0, 1fr)
     fit-content(40%)
-    var(--task-switcher-meta-size);
+    var(--task-list-time-slot);
   align-items: center;
   gap: var(--interface-space-4);
   width: 100%;
@@ -200,13 +198,14 @@ dialog::backdrop {
 
 .task-switcher-row-indicators {
   display: grid;
-  width: var(--task-switcher-meta-size);
+  width: var(--task-list-time-slot);
   place-items: center;
 }
 
 .task-switcher-row-time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .task-switcher-row-unseen {

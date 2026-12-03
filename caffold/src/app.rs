@@ -59,12 +59,9 @@ fn router_with_states(
 pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
     let (shutdown, _) = broadcast::channel(16);
     let fs = Arc::new(fs);
-    let shell_router = shell::router(
-        fs.clone(),
-        Arc::new(ServerSettingsStore::memory()),
-        String::new(),
-        None,
-    );
+    let server_settings = Arc::new(ServerSettingsStore::memory());
+    let locale = server_settings.subscribe_display_locale();
+    let shell_router = shell::router(fs.clone(), server_settings, String::new(), None);
     let workspace_router = workspace::router(fs.clone());
     let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
     let language_servers = LanguageServers::open(
@@ -107,6 +104,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         antigravity_mcp.clone(),
         copilot_mcp.clone(),
         watch_hub,
+        locale,
         permission_reviewer,
         terminals.for_tasks(),
     )?;
@@ -163,6 +161,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let (shutdown, _) = broadcast::channel(16);
     let fs = Arc::new(fs);
     let root = fs.root().to_path_buf();
+    let locale = server_settings.subscribe_display_locale();
     let shell_router = shell::router(fs.clone(), server_settings, initial_path.clone(), home_path);
     let workspace_router = workspace::router(fs.clone());
     let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
@@ -207,6 +206,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         antigravity_mcp.clone(),
         copilot_mcp.clone(),
         watch_hub,
+        locale,
         permission_reviewer,
         terminals.for_tasks(),
     );

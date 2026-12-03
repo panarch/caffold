@@ -5,15 +5,18 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
+import { message } from "#app/localization.js";
 import {
   type ScrollSurfacePull,
   ScrollSurfaces,
   scrollBackToTop,
 } from "#app/scroll-scope.js";
+import { copy } from "./navigator.locale.js";
 import "../../components/server-mark.js";
 import "./navigator/components/item.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { settingsSectionTitle } from "../sections.js";
 import type {
   CaffoldSettingsNavigatorItem,
   SettingsNavigatorEntry,
@@ -23,60 +26,66 @@ import styles from "./navigator.css.js";
 
 interface SettingsNavigatorGroup {
   label?: string;
-  entries: readonly SettingsNavigatorEntry[];
+  entries: readonly Omit<SettingsNavigatorEntry, "label">[];
 }
 
 // Each brand mark is published in a single color so it can be tinted, and the
 // theme tints it through --brand-monochrome-filter.
 const GROUPS: readonly SettingsNavigatorGroup[] = [
   {
-    label: "Interface",
+    get label() {
+      return message(copy.interface);
+    },
     entries: [
-      { section: "appearance", label: "Appearance", icon: "Palette" },
-      { section: "fonts", label: "Fonts", icon: "Type" },
-      { section: "keyboard", label: "Keyboard", icon: "Keyboard" },
-      { section: "voice", label: "Voice Input", icon: "Mic" },
+      { section: "appearance", icon: "Palette" },
+      { section: "display-language", icon: "Globe" },
+      { section: "fonts", icon: "Type" },
+      { section: "keyboard", icon: "Keyboard" },
+      { section: "voice", icon: "Mic" },
     ],
   },
   {
-    label: "Code",
+    get label() {
+      return message(copy.code);
+    },
     entries: [
-      { section: "files", label: "Files", icon: "File" },
+      { section: "files", icon: "File" },
       {
         section: "language-servers",
-        label: "Language Servers",
         icon: "CodeXml",
       },
     ],
   },
   {
-    label: "Server",
+    get label() {
+      return message(copy.server);
+    },
     entries: [
-      { section: "name-and-icon", label: "Name & Icon", icon: "IdCard" },
-      { section: "remote-access", label: "Remote Access", icon: "Link" },
-      { section: "notifications", label: "Notifications", icon: "Bell" },
+      { section: "name-and-icon", icon: "IdCard" },
+      { section: "remote-access", icon: "Link" },
+      { section: "notifications", icon: "Bell" },
     ],
   },
   {
-    label: "Agents",
+    get label() {
+      return message(copy.agents);
+    },
     entries: [
       {
         section: "decision-model",
-        label: "Decision Model",
         icon: "ShieldCheck",
       },
-      { section: "codex", label: "Codex", brand: "codex-template@2x.png" },
-      { section: "claude", label: "Claude", brand: "claude-template.png" },
-      { section: "grok", label: "Grok", brand: "grok-template.png" },
+      { section: "codex", brand: "codex-template@2x.png" },
+      { section: "claude", brand: "claude-template.png" },
+      { section: "grok", brand: "grok-template.png" },
       {
         section: "antigravity",
-        label: "Antigravity",
         brand: "antigravity-icon.svg",
       },
-      { section: "copilot", label: "GitHub Copilot", brand: "copilot.svg" },
+      { section: "copilot", brand: "copilot.svg" },
     ],
   },
-  { entries: [{ section: "about", label: "About Caffold", icon: "Info" }] },
+  { entries: [{ section: "about", icon: "Info" }] },
 ];
 
 const ENTRIES = GROUPS.flatMap(({ entries }) => entries);
@@ -109,7 +118,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
           const about = entry.section === "about";
           return html`<caffold-settings-navigator-item
             ${drawn(this.items.of(entry.section))}
-            .entry=${entry}
+            .entry=${{ ...entry, label: settingsSectionTitle(entry.section) }}
             .selected=${entry.section === this.selectedSection}
             .updateAvailable=${about && this.updateAvailable}
             .reloadReady=${about && this.reloadReady}
@@ -120,7 +129,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
     return html`
       <header class="settings-navigator-header">
         <caffold-server-mark></caffold-server-mark>
-        <h2 class="settings-navigator-title">Settings</h2>
+        <h2 class="settings-navigator-title">${message(copy.settings)}</h2>
       </header>
       <nav
         ${drawn(this.list)}
@@ -129,7 +138,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
           clipRoots: () => [this, this.list.value],
         })}
         class="settings-navigator-list"
-        aria-label="Settings sections"
+        aria-label=${message(copy.sections)}
       >${groups}</nav>
     `;
   }
@@ -151,7 +160,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings",
-    label = "Settings sections",
+    label = message(copy.sections),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

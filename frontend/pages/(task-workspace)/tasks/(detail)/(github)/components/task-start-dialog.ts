@@ -16,6 +16,8 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import { localizedError, message } from "#app/localization.js";
+import { copy } from "./task-start-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import {
   mergeScrollSurfaceScopes,
@@ -107,15 +109,14 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
             <h2 id="github-task-start-title">${setup.title}</h2>
             <p class="github-task-start-source-title">${setup.sourceTitle}</p>
             <p id="github-task-start-description">
-              Creates a Task and prepares a clean worktree. Work stops when
-              ready.
+              ${message(copy.createsTaskAndPreparesCleanWorktreeWorkStopsWhen)}
             </p>
           </header>
           <div
             ${drawn(this.body)}
             ${this.surfaces.surface({
               id: "setup",
-              label: () => "GitHub Task setup",
+              label: () => message(copy.gitHubTaskSetup),
               clipRoots: () => [this.body.value],
             })}
             class="github-task-start-body"
@@ -145,7 +146,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
               ${drawn(this.cancelButton)}
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="button"
@@ -153,17 +154,19 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
               data-task-start-dialog-action="cancel"
               ?disabled=${this.pending}
               @click=${this.cancel}
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "start",
-                label: this.pending ? "Starting..." : "Start Task",
+                label: this.pending
+                  ? message(copy.starting)
+                  : message(copy.startTask),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               class="github-task-start-button is-primary"
               ?disabled=${this.pending || !setup.ready}
-            >${this.pending ? "Starting..." : "Start Task"}</button>
+            >${this.pending ? message(copy.starting) : message(copy.startTask)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation
@@ -352,9 +355,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
         }),
       );
       if (!handoff.adopted) {
-        throw new Error(
-          "The created Task could not take ownership of its prompt.",
-        );
+        throw localizedError(copy.createdTaskCouldNotTakeOwnershipPrompt);
       }
       this.pending = false;
       this.turnOptions.resetSpeed();
@@ -380,8 +381,8 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     this.setup = {
       title:
         this.sourceKind === "pull"
-          ? `Start Task for PR #${source.number}`
-          : `Start Task for #${source.number}`,
+          ? message(copy.startTaskForPRNumber, { number: source.number })
+          : message(copy.startTaskForNumber, { number: source.number }),
       sourceTitle: `${source.title ?? ""}`,
       number: `${source.number ?? ""}`,
       ready:

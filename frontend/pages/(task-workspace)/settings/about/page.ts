@@ -14,12 +14,14 @@ import {
   type Health,
 } from "#app/api.js";
 import { BUILD_INFO } from "#app/build-info.js";
+import { displayLocale, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import {
   ServerIdentityController,
   serverIconUrl,
 } from "#app/server-identity.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -84,7 +86,8 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   @state()
   private accessor copyingDiagnostics = false;
   @state()
-  private accessor copyStatus = "";
+  private accessor copyStatus: "collecting" | "copied" | "copyFailed" | null =
+    null;
 
   static override styles = styles;
 
@@ -127,26 +130,26 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     const rows: SettingsDetailRow[] = [
       {
         key: "ui-build",
-        label: "UI build",
+        label: message(copy.uIBuild),
         value: BUILD_INFO.id,
         kind: "code",
       },
       {
         key: "server-build",
-        label: "Server build",
-        value: this.health?.buildId ?? "Unavailable",
+        label: message(copy.serverBuild),
+        value: this.health?.buildId ?? message(copy.unavailable),
         kind: "code",
       },
       {
         key: "built",
-        label: "Built",
+        label: message(copy.built),
         value: formatBuildDate(built),
         kind: "time",
         datetime: built.toISOString(),
       },
       {
         key: "status",
-        label: "Status",
+        label: message(copy.status),
         value: status.label,
         state: status.state,
       },
@@ -154,8 +157,8 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
         ? [
             {
               key: "prepared-update",
-              label: "Prepared update",
-              value: "Ready",
+              label: message(copy.preparedUpdate),
+              value: message(copy.ready),
               state: "positive",
             },
           ]
@@ -172,7 +175,9 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       ? html`<a
           ${this.hints.link({
             id: "latest-release",
-            label: `Open the ${view.latest.text} release in a new tab`,
+            label: message(copy.openTextReleaseInNewTab, {
+              text: view.latest.text,
+            }),
             action: ACTION_HINT_ACTION.LINK_OPEN,
           })}
           href=${view.latest.url}
@@ -182,8 +187,8 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       : view.latest.text;
     const action = view.offersUpdate ? "update-caffold" : "check-for-updates";
     const actionLabel = view.offersUpdate
-      ? "Update Caffold"
-      : "Check for Updates";
+      ? message(copy.updateCaffold)
+      : message(copy.checkForUpdates);
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -199,26 +204,26 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
               src=${serverIconUrl(this.server.identity.icon, "caffold.png")}
               alt=""
             />
-            <p>A review-first workspace for agent-assisted development.</p>
+            <p>${message(copy.reviewFirstWorkspaceForAgentAssistedDevelopment)}</p>
           </header>
           <section
             class="settings-about-updates"
             aria-labelledby="settings-about-updates-title"
           >
             <div>
-              <h3 id="settings-about-updates-title">Updates</h3>
+              <h3 id="settings-about-updates-title">${message(copy.updates)}</h3>
               <p data-updates-summary>${summary}</p>
               <dl>
                 <div>
-                  <dt>Version</dt>
+                  <dt>${message(copy.version)}</dt>
                   <dd data-updates-version>${view.version}</dd>
                 </div>
                 <div>
-                  <dt>Latest version</dt>
+                  <dt>${message(copy.latestVersion)}</dt>
                   <dd data-updates-latest>${latest}</dd>
                 </div>
                 <div data-updates-last-row ?hidden=${!view.lastUpdate}>
-                  <dt>Last update</dt>
+                  <dt>${message(copy.lastUpdate)}</dt>
                   <dd
                     data-updates-last
                     data-state=${view.lastUpdate?.state || nothing}
@@ -239,7 +244,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
             >${actionLabel}</button>
           </section>
           <section aria-labelledby="settings-about-window-title">
-            <h3 id="settings-about-window-title">This window</h3>
+            <h3 id="settings-about-window-title">${message(copy.window)}</h3>
             <caffold-settings-detail-list
               .rows=${rows}
             ></caffold-settings-detail-list>
@@ -249,29 +254,29 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
               data-about-copy-status
               role="status"
               aria-live="polite"
-            >${this.copyStatus}</span>
+            >${this.copyStatus ? message(copy[this.copyStatus]) : ""}</span>
             <button
               ${this.hints.button({
                 id: "reload-update",
-                label: "Reload to update",
+                label: message(copy.reloadUpdate),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="reload-update"
               ?hidden=${!preparedUpdate.ready}
               @click=${this.reloadUpdate}
-            >Reload to update</button>
+            >${message(copy.reloadUpdate)}</button>
             <button
               ${this.hints.button({
                 id: "copy-diagnostics",
-                label: "Copy diagnostics",
+                label: message(copy.copyDiagnostics),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="copy-diagnostics"
               ?disabled=${this.copyingDiagnostics}
               @click=${this.copyDiagnostics}
-            >Copy diagnostics</button>
+            >${message(copy.copyDiagnostics)}</button>
           </footer>
         </div>
       </div>
@@ -283,7 +288,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       return;
     }
     this.copyingDiagnostics = true;
-    this.copyStatus = "Collecting…";
+    this.copyStatus = "collecting";
     let codexMcpDiagnostics: CodexMcpDiagnostics;
     try {
       codexMcpDiagnostics = await getCodexMcpDiagnostics();
@@ -293,16 +298,17 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
         processGeneration: null,
         appServerVersion: null,
         threads: [],
-        error: error instanceof Error ? error.message : "Request failed.",
+        error:
+          error instanceof Error ? error.message : message(copy.requestFailed),
       };
     }
     try {
       await navigator.clipboard.writeText(
         this.diagnosticsText(codexMcpDiagnostics),
       );
-      this.copyStatus = "Copied";
+      this.copyStatus = "copied";
     } catch {
-      this.copyStatus = "Copy failed";
+      this.copyStatus = "copyFailed";
     } finally {
       this.copyingDiagnostics = false;
     }
@@ -311,25 +317,48 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   diagnosticsText(codexMcpDiagnostics: CodexMcpDiagnostics | null = null) {
     const updateStatus = normalizeUpdateStatus(this.updateStatus);
     const diagnostics = updateStatus.diagnostics;
+    const none = message(copy.diagnosticNone);
     return [
       `Caffold ${BUILD_INFO.version}`,
-      `UI build: ${BUILD_INFO.id}`,
-      `Server build: ${this.health?.buildId ?? "unavailable"}`,
-      `Built: ${buildDate().toISOString()}`,
+      message(copy.uIBuildId, { id: BUILD_INFO.id }),
+      message(copy.serverBuildBuild, {
+        build: this.health?.buildId ?? message(copy.diagnosticUnavailable),
+      }),
+      message(copy.diagnosticBuildTime, { time: buildDate().toISOString() }),
       ...caffoldUpdateDiagnosticLines(
         this.caffoldUpdate ?? CHECKING_UPDATE,
         this.health,
       ),
-      `Status: ${buildStatus(this.health, updateStatus).label}`,
-      `Update lifecycle: ${updateStatus.state}`,
-      `Prepared update: ${updateStatus.preparedUpdate.ready ? "ready" : "none"}`,
-      `Update handoff: ${diagnostics.handoffNode ?? "none"}`,
-      `Update target: ${diagnostics.targetBuildId ?? "none"}`,
-      `Service Worker controller: ${diagnostics.controllerBuildId ?? "none"}`,
-      `Service Worker active: ${diagnostics.activeBuildId ?? "none"}`,
-      `Service Worker waiting: ${diagnostics.waitingBuildId ?? "none"}`,
-      `Update navigation attempts: ${diagnostics.navigationAttemptCount}`,
-      `Last update navigation target: ${diagnostics.lastNavigationAttemptBuildId ?? "none"}`,
+      message(copy.diagnosticStatus, {
+        status: buildStatus(this.health, updateStatus).label,
+      }),
+      message(copy.updateLifecycleState, { state: updateStatus.state }),
+      message(copy.preparedUpdateState, {
+        state: updateStatus.preparedUpdate.ready
+          ? message(copy.diagnosticReady)
+          : none,
+      }),
+      message(copy.updateHandoffStage, {
+        stage: diagnostics.handoffNode ?? none,
+      }),
+      message(copy.updateTargetBuild, {
+        build: diagnostics.targetBuildId ?? none,
+      }),
+      message(copy.serviceWorkerControllerBuild, {
+        build: diagnostics.controllerBuildId ?? none,
+      }),
+      message(copy.serviceWorkerActiveBuild, {
+        build: diagnostics.activeBuildId ?? none,
+      }),
+      message(copy.serviceWorkerWaitingBuild, {
+        build: diagnostics.waitingBuildId ?? none,
+      }),
+      message(copy.updateNavigationAttemptsNavigationAttemptCount, {
+        navigationAttemptCount: diagnostics.navigationAttemptCount,
+      }),
+      message(copy.lastUpdateNavigationTargetBuild, {
+        build: diagnostics.lastNavigationAttemptBuildId ?? none,
+      }),
       ...codexMcpDiagnosticLines(codexMcpDiagnostics),
     ].join("\n");
   }
@@ -343,7 +372,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:about",
-    label = "About Caffold",
+    label = message(copy.aboutCaffold),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -396,24 +425,26 @@ export function caffoldUpdatesView(
   const status = snapshot?.status ?? null;
   if (snapshot?.checking !== false && !status) {
     return {
-      summary: "Checking for updates…",
+      summary: message(copy.checkingForUpdates),
       checking: true,
-      version: health?.version ?? "Checking…",
-      latest: { text: "Checking…", url: null as string | null },
+      version: health?.version ?? message(copy.checking),
+      latest: { text: message(copy.checking), url: null as string | null },
       lastUpdate: null as { text: string; state: string } | null,
       offersUpdate: false,
       actionEnabled: false,
     };
   }
-  const version = status?.version ?? health?.version ?? "Unavailable";
+  const version =
+    status?.version ?? health?.version ?? message(copy.unavailable);
   const lastUpdate = lastUpdateValue(status?.lastAttempt);
   if (!status) {
     return {
-      summary:
-        `Caffold could not check for updates.\n${snapshot?.error ?? ""}`.trim(),
+      summary: message(copy.caffoldCouldNotCheckForUpdatesReason, {
+        reason: snapshot?.error ?? "",
+      }).trim(),
       checking: false,
       version,
-      latest: { text: "Unavailable", url: null as string | null },
+      latest: { text: message(copy.unavailable), url: null as string | null },
       lastUpdate,
       offersUpdate: false,
       actionEnabled: true,
@@ -424,7 +455,7 @@ export function caffoldUpdatesView(
         text: status.latestRelease.version,
         url: status.latestRelease.url as string | null,
       }
-    : { text: "Unavailable", url: null as string | null };
+    : { text: message(copy.unavailable), url: null as string | null };
   const view = {
     checking: false,
     version,
@@ -437,7 +468,7 @@ export function caffoldUpdatesView(
     // A check someone asked for keeps the last answer on show.
     return {
       ...view,
-      summary: "Checking for updates…",
+      summary: message(copy.checkingForUpdates),
       checking: true,
       actionEnabled: false,
     };
@@ -447,7 +478,9 @@ export function caffoldUpdatesView(
     const target = running.toVersion ?? status.latestRelease?.version;
     return {
       ...view,
-      summary: target ? `Updating to Caffold ${target}…` : "Updating Caffold…",
+      summary: target
+        ? message(copy.updatingCaffoldTarget, { target })
+        : message(copy.updatingCaffold),
       checking: true,
       offersUpdate: true,
       actionEnabled: false,
@@ -456,22 +489,27 @@ export function caffoldUpdatesView(
   if (!status.latestRelease) {
     return {
       ...view,
-      summary:
-        `Caffold could not check for updates.\n${status.releaseError ?? ""}`.trim(),
+      summary: message(copy.caffoldCouldNotCheckForUpdatesReason, {
+        reason: status.releaseError ?? "",
+      }).trim(),
     };
   }
   if (!status.updateAvailable) {
-    return { ...view, summary: "Caffold is up to date." };
+    return { ...view, summary: message(copy.caffoldUpDate) };
   }
   if (!status.updateTask) {
     return {
       ...view,
-      summary: `Caffold ${latest.text} is available. Install it from the release page.`,
+      summary: message(copy.caffoldTextAvailableInstallItFromReleasePage, {
+        text: latest.text,
+      }),
     };
   }
   return {
     ...view,
-    summary: `Caffold ${latest.text} is available. The menu-bar app can also update it.`,
+    summary: message(copy.caffoldTextAvailableMenuBarAppCanAlsoUpdate, {
+      text: latest.text,
+    }),
     offersUpdate: true,
   };
 }
@@ -486,19 +524,31 @@ export function lastUpdateValue(
   const from = attempt.fromVersion;
   const outcome = (
     {
-      succeeded: { text: `Updated to ${attempt.toVersion}`, state: "positive" },
+      succeeded: {
+        text: message(copy.updatedToVersion, { toVersion: attempt.toVersion }),
+        state: "positive",
+      },
       rolledBack: {
-        text: `Rolled back to ${from} — ${attempt.reason}`,
+        text: message(copy.rolledBackFromReason, {
+          from,
+          reason: attempt.reason,
+        }),
         state: "negative",
       },
-      homebrewFailed: { text: "Homebrew could not update", state: "negative" },
+      homebrewFailed: {
+        text: message(copy.homebrewCouldNotUpdate),
+        state: "negative",
+      },
       downloadFailed: {
-        text: "Could not download the update",
+        text: message(copy.couldNotDownloadUpdate),
         state: "negative",
       },
-      upToDate: { text: "Already up to date", state: "" },
-      restoreFailed: { text: `Could not restore ${from}`, state: "negative" },
-      interrupted: { text: "Interrupted", state: "negative" },
+      upToDate: { text: message(copy.alreadyUpDate), state: "" },
+      restoreFailed: {
+        text: message(copy.couldNotRestoreFrom, { from }),
+        state: "negative",
+      },
+      interrupted: { text: message(copy.interrupted), state: "negative" },
     } as Record<string, { text: string; state: string }>
   )[attempt.outcome];
   if (!outcome) {
@@ -507,7 +557,7 @@ export function lastUpdateValue(
   const finished = attempt.finishedAt ? new Date(attempt.finishedAt) : null;
   const when =
     finished && !Number.isNaN(finished.getTime())
-      ? ` · ${new Intl.DateTimeFormat(undefined, {
+      ? ` · ${new Intl.DateTimeFormat(displayLocale(), {
           dateStyle: "medium",
           timeStyle: "short",
         }).format(finished)}`
@@ -522,20 +572,33 @@ function caffoldUpdateDiagnosticLines(
   const status = snapshot?.status ?? null;
   const attempt = status?.lastAttempt;
   return [
-    `Caffold version: ${status?.version ?? health?.version ?? "unavailable"}`,
-    `Latest release: ${
-      status?.latestRelease?.version ??
-      (status?.releaseError
-        ? `unavailable (${diagnosticLineValue(status.releaseError, "")})`
-        : snapshot?.checking === false
-          ? "unavailable"
-          : "checking")
-    }`,
-    `Last update: ${
-      attempt
-        ? `${attempt.outcome} ${attempt.fromVersion} -> ${attempt.toVersion ?? "unknown"} at ${attempt.finishedAt ?? "unknown"}`
-        : "none"
-    }`,
+    message(copy.caffoldVersionVersion, {
+      version:
+        status?.version ??
+        health?.version ??
+        message(copy.diagnosticUnavailable),
+    }),
+    message(copy.latestReleaseRelease, {
+      release:
+        status?.latestRelease?.version ??
+        (status?.releaseError
+          ? message(copy.diagnosticReleaseError, {
+              error: diagnosticLineValue(status.releaseError, ""),
+            })
+          : snapshot?.checking === false
+            ? message(copy.diagnosticUnavailable)
+            : message(copy.diagnosticChecking)),
+    }),
+    message(copy.lastUpdateAttempt, {
+      attempt: attempt
+        ? message(copy.diagnosticLastAttempt, {
+            outcome: attempt.outcome,
+            from: attempt.fromVersion,
+            to: attempt.toVersion ?? message(copy.diagnosticUnknown),
+            time: attempt.finishedAt ?? message(copy.diagnosticUnknown),
+          })
+        : message(copy.diagnosticNone),
+    }),
   ];
 }
 
@@ -544,7 +607,7 @@ function buildDate() {
 }
 
 function formatBuildDate(date: Date) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(displayLocale(), {
     dateStyle: "medium",
     timeStyle: "medium",
   }).format(date);
@@ -555,18 +618,18 @@ function buildStatus(
   updateStatus: Pick<UpdateStatus, "state"> = { state: "checking" },
 ) {
   if (updateStatus.state === "ready") {
-    return { state: "positive", label: "Update ready" };
+    return { state: "positive", label: message(copy.updateReady) };
   }
   if (!health?.buildId) {
-    return { state: "negative", label: "Server unavailable" };
+    return { state: "negative", label: message(copy.serverUnavailable) };
   }
   if (health.buildId !== BUILD_INFO.id) {
     if (updateStatus.state === "checking") {
-      return { state: "", label: "Checking for update" };
+      return { state: "", label: message(copy.checkingForUpdate) };
     }
-    return { state: "negative", label: "Reload required" };
+    return { state: "negative", label: message(copy.reloadRequired) };
   }
-  return { state: "positive", label: "Current" };
+  return { state: "positive", label: message(copy.current) };
 }
 
 function normalizeUpdateStatus(value: unknown): UpdateStatus {
@@ -615,35 +678,61 @@ function diagnosticValue(value: unknown) {
 function codexMcpDiagnosticLines(diagnostics: CodexMcpDiagnostics | null) {
   const generation = diagnostics?.processGeneration;
   const lines = [
-    `Codex app-server: ${diagnosticLineValue(diagnostics?.appServerVersion, "unavailable")}`,
-    `Codex runtime generation: ${Number.isSafeInteger(generation) && (generation as number) >= 0 ? generation : "unavailable"}`,
+    message(copy.codexAppServerVersion, {
+      version: diagnosticLineValue(
+        diagnostics?.appServerVersion,
+        message(copy.diagnosticUnavailable),
+      ),
+    }),
+    message(copy.codexRuntimeGenerationGeneration, {
+      generation:
+        Number.isSafeInteger(generation) && (generation as number) >= 0
+          ? generation
+          : message(copy.diagnosticUnavailable),
+    }),
   ];
   if (!diagnostics?.available) {
     lines.push(
-      `Codex MCP diagnostics: unavailable${diagnosticErrorSuffix(diagnostics?.error)}`,
+      message(copy.codexMCPDiagnosticsUnavailableReason, {
+        reason: diagnosticErrorSuffix(diagnostics?.error),
+      }),
     );
     return lines;
   }
 
   const threads = Array.isArray(diagnostics.threads) ? diagnostics.threads : [];
-  lines.push("Codex MCP diagnostics: available");
-  lines.push(`Codex MCP loaded managed threads: ${threads.length}`);
+  lines.push(message(copy.codexMCPDiagnosticsAvailable));
+  lines.push(
+    message(copy.codexMCPLoadedManagedThreadsLength, {
+      length: threads.length,
+    }),
+  );
   for (const thread of threads) {
-    const threadId = diagnosticQuotedValue(thread?.threadId, "unknown");
+    const threadId = diagnosticQuotedValue(thread?.threadId);
     if (!thread?.available) {
       lines.push(
-        `Codex MCP thread ${threadId}: unavailable${diagnosticErrorSuffix(thread?.error)}`,
+        message(copy.codexMCPThreadThreadIdUnavailableReason, {
+          threadId,
+          reason: diagnosticErrorSuffix(thread?.error),
+        }),
       );
       continue;
     }
     const servers = Array.isArray(thread.servers) ? thread.servers : [];
     if (servers.length === 0) {
-      lines.push(`Codex MCP thread ${threadId}: no servers reported`);
+      lines.push(
+        message(copy.codexMCPThreadThreadIdNoServersReported, { threadId }),
+      );
       continue;
     }
     for (const server of servers) {
       lines.push(
-        `Codex MCP thread ${threadId}, server ${diagnosticQuotedValue(server?.name, "unknown")}: runtime=${knownMcpRuntimeStatus(server?.runtimeStatus)}; auth=${knownMcpAuthStatus(server?.authStatus)}`,
+        message(copy.diagnosticMcpServer, {
+          thread: threadId,
+          server: diagnosticQuotedValue(server?.name),
+          runtime: String(knownMcpRuntimeStatus(server?.runtimeStatus)),
+          auth: String(knownMcpAuthStatus(server?.authStatus)),
+        }),
       );
     }
   }
@@ -662,7 +751,7 @@ function knownMcpRuntimeStatus(value: unknown) {
     "unknown",
   ].includes(`${value}`)
     ? value
-    : "unavailable";
+    : message(copy.diagnosticUnavailable);
 }
 
 function knownMcpAuthStatus(value: unknown) {
@@ -674,17 +763,21 @@ function knownMcpAuthStatus(value: unknown) {
     "oAuth",
   ].includes(`${value}`)
     ? value
-    : "unknown";
+    : message(copy.diagnosticUnknown);
 }
 
 function diagnosticErrorSuffix(error: unknown) {
   return typeof error === "string" && error
-    ? ` (${diagnosticQuotedValue(error, "unknown")})`
+    ? ` (${JSON.stringify(error)})`
     : "";
 }
 
-function diagnosticQuotedValue(value: unknown, fallback: string) {
-  return JSON.stringify(typeof value === "string" && value ? value : fallback);
+function diagnosticQuotedValue(value: unknown) {
+  return JSON.stringify(
+    typeof value === "string" && value
+      ? value
+      : message(copy.diagnosticUnknown),
+  );
 }
 
 function diagnosticLineValue(value: unknown, fallback: string) {

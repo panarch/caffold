@@ -8,6 +8,8 @@ import {
 } from "#app/action-hints.js";
 import type { Note, NoteTask } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./info.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { formatModified } from "#components/dom.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -97,21 +99,21 @@ export class CaffoldNotesInfo extends CaffoldElement {
       <button
         ${this.hints.button({
           id: `${note?.id}:details:open`,
-          label: "Note details",
+          label: message(copy.details),
           action: ACTION_HINT_ACTION.NOTE_DETAILS_OPEN,
           when: shown,
         })}
         type="button"
         class="notes-info-button"
         popovertarget=${this.popoverId}
-        aria-label="Note details"
-        title="Note details"
-      >${inlineIcon("Info", "Note details", "notes-info-icon")}</button>
+        aria-label=${message(copy.details)}
+        title=${message(copy.details)}
+      >${inlineIcon("Info", message(copy.details), "notes-info-icon")}</button>
       <div
         ${drawn(this.infoPopover)}
         ${this.keyboard.popover({
           id: `${note?.id}:details`,
-          label: "Note details",
+          label: message(copy.details),
           sessionBound: true,
           when: shown,
         })}
@@ -119,7 +121,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
         class="notes-info-popover"
         popover="auto"
         @beforetoggle=${returnPopoverFocus}
-        aria-label="Note details"
+        aria-label=${message(copy.details)}
         @caffold:keyboard-session-dismiss=${this.deactivate}
       >
         <div class="notes-info-name" data-notes-info-field="name">${
@@ -138,25 +140,25 @@ export class CaffoldNotesInfo extends CaffoldElement {
           }
           <dl class="notes-info-facts">
             <div>
-              <dt>Updated</dt>
+              <dt>${message(copy.updated)}</dt>
               <dd data-notes-info-field="updated">${
                 note ? timeValue(note.updatedAtMs) : nothing
               }</dd>
             </div>
             <div>
-              <dt>Created</dt>
+              <dt>${message(copy.created)}</dt>
               <dd data-notes-info-field="created">${
                 note ? timeValue(note.createdAtMs) : nothing
               }</dd>
             </div>
             <div>
-              <dt>Created in</dt>
+              <dt>${message(copy.createdIn)}</dt>
               <dd data-notes-info-field="created-by">${
                 note ? this.taskValue("created-by", note.createdBy) : nothing
               }</dd>
             </div>
             <div data-notes-info-changed-by ?hidden=${!changedByAnotherTask}>
-              <dt>Changed in</dt>
+              <dt>${message(copy.changedIn)}</dt>
               <dd data-notes-info-field="changed-by">${
                 changedByAnotherTask
                   ? this.taskValue("changed-by", note.updatedBy)
@@ -219,10 +221,10 @@ export class CaffoldNotesInfo extends CaffoldElement {
   // Only an active Task has a page to open.
   private taskValue(field: string, task: NoteTask) {
     if (task.state === "deleted") {
-      return "a deleted task";
+      return message(copy.deletedTask);
     }
     if (task.state === "archived") {
-      return `${task.displayName} (archived)`;
+      return message(copy.archivedTask, { name: task.displayName });
     }
     return html`<a
       ${this.hints.link({

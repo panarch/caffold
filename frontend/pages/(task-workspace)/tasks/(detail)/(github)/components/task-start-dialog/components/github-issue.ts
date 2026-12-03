@@ -12,7 +12,9 @@ import {
   getGitRefs,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { localizedError, message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./github-issue.locale.js";
 import "#components/select.js";
 
 import styles from "./github-issue.css.js";
@@ -46,9 +48,9 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
 
   override render() {
     const placeholder = this.refsLoading
-      ? "Loading branches…"
+      ? message(copy.loadingBranches)
       : this.refsError
-        ? "Branches unavailable"
+        ? message(copy.branchesUnavailable)
         : "";
     const options = placeholder
       ? html`<option value="" selected>${placeholder}</option>`
@@ -61,13 +63,13 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
         );
     return html`
       <label class="github-issue-task-source-base">
-        <span>Base branch</span>
+        <span>${message(copy.baseBranch)}</span>
         <caffold-select>
           <select
             ${drawn(this.baseRefSelect)}
             ${this.hints.select({
               id: "base-ref",
-              label: "Choose Base branch",
+              label: message(copy.chooseBaseBranch),
               action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
               when: Boolean(this.baseRef),
             })}
@@ -83,8 +85,7 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
         id="github-issue-task-source-base-help"
         class="github-issue-task-source-help"
       >
-        The new issue branch starts from this ref. Your current checkout stays
-        in place.
+        ${message(copy.newIssueBranchStartsFromRefYourCurrentCheckout)}
       </p>
       <div
         class=${
@@ -95,20 +96,20 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
         aria-live="polite"
       >${
         this.refsLoading
-          ? "Loading branches…"
+          ? message(copy.loadingBranches)
           : this.refsError
             ? html`<p role="alert">${this.refsError.message}</p>
                 <button
                   ${this.hints.button({
                     id: "retry-refs",
-                    label: "Retry",
+                    label: message(copy.retry),
                     action: ACTION_HINT_ACTION.DIALOG_BUTTON,
                   })}
                   type="button"
                   data-github-issue-source-action="retry-refs"
                   ?disabled=${this.locked}
                   @click=${this.loadRefs}
-                >Retry</button>`
+                >${message(copy.retry)}</button>`
             : nothing
       }</div>
     `;
@@ -235,7 +236,7 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
         this.refs[0]?.name ||
         "";
       if (!this.baseRef) {
-        throw new Error("No branch is available as a Task base.");
+        throw localizedError(copy.noBranchAvailableAsTaskBase);
       }
     } catch (error) {
       if (requestId !== this.refsRequestId) {
@@ -342,9 +343,9 @@ function refGroups(refs: TaskRef[]) {
 
 function refKindLabel(kind: string) {
   if (kind === "head") {
-    return "Current";
+    return message(copy.current);
   }
-  return kind === "remote" ? "Remote" : "Local";
+  return kind === "remote" ? message(copy.remote) : message(copy.local);
 }
 
 declare global {

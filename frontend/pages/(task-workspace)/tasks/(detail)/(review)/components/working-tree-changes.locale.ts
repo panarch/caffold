@@ -1,0 +1,12 @@
+import type { Messages } from "#app/localization.js";
+
+export const copy = {
+  reviewCommittedChangesAgainstBranchBase: {
+    en: "Review committed changes against the branch base.",
+    ko: "기준 브랜치와 비교해 커밋한 변경 사항을 리뷰합니다.",
+  },
+  reviewBranchChanges: {
+    en: "Review branch changes",
+    ko: "브랜치 변경 사항 리뷰",
+  },
+} satisfies Messages;

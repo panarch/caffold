@@ -1,14 +1,16 @@
-import { getServerSettings, updateServerSettings } from "#app/api.js";
+import {
+  getServerSettings,
+  type HostSettings,
+  updateServerSettings,
+} from "#app/api.js";
+import { displayFailure, localizedError } from "#app/localization.js";
 import {
   applyServerIdentity,
   type ServerIdentity,
 } from "#app/server-identity.js";
+import { copy } from "./lifecycle.locale.js";
 
-export interface ServerSettings {
-  name: string;
-  icon: string;
-  icons: { id: string; label: string }[];
-}
+export type ServerSettings = Pick<HostSettings, "name" | "icon" | "icons">;
 
 export interface ServerSettingsSnapshot {
   settings: ServerSettings | null;
@@ -55,7 +57,7 @@ export class ServerSettingsLifecycle {
   private operation = 0;
   phase: Phase = PHASES.INACTIVE;
   private settings: ServerSettings | null = null;
-  private message = "";
+  private failure: Pick<Error, "message"> | null = null;
   snapshot: ServerSettingsSnapshot;
 
   constructor({
@@ -105,7 +107,7 @@ export class ServerSettingsLifecycle {
   private async load() {
     const operation = ++this.operation;
     this.transition(PHASES.LOADING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = this.accept(await this.requests.load());
@@ -114,9 +116,7 @@ export class ServerSettingsLifecycle {
       this.transition(PHASES.READY);
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.message =
-        (error as Error | null)?.message ||
-        "Caffold could not read its name and icon.";
+      this.failure = displayFailure(error, copy.caffoldCouldNotReadNameAndIcon);
       this.transition(PHASES.UNAVAILABLE);
     }
     this.publish();
@@ -126,7 +126,7 @@ export class ServerSettingsLifecycle {
     if (!this.active || this.phase !== PHASES.READY) return false;
     const operation = ++this.operation;
     this.transition(PHASES.SAVING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = this.accept(await this.requests.update(changes));
@@ -138,8 +138,7 @@ export class ServerSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation)) return false;
       const status = (error as { status?: number } | null)?.status ?? 0;
-      this.message =
-        (error as Error | null)?.message || "The change could not be saved.";
+      this.failure = displayFailure(error, copy.changeCouldNotBeSaved);
       // Without the server's refusal, whether the change was saved is unknown,
       // so the page reads the settings again before offering another change.
       this.transition(
@@ -167,12 +166,15 @@ export class ServerSettingsLifecycle {
   }
 
   private currentSnapshot(): ServerSettingsSnapshot {
+    const failure = this.failure;
     return {
       settings: this.settings,
       ready: this.phase === PHASES.READY,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.SAVING,
       retry: this.phase === PHASES.UNAVAILABLE,
-      message: this.message,
+      get message() {
+        return failure?.message ?? "";
+      },
     };
   }
 
@@ -203,7 +205,7 @@ function normalizeServerSettings(payload: unknown): ServerSettings {
         typeof icon.label === "string",
     );
   if (!valid) {
-    throw new Error("Caffold returned invalid server settings.");
+    throw localizedError(copy.caffoldReturnedInvalidServerSettings);
   }
   return {
     name: value.name as string,

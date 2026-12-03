@@ -19,6 +19,1230 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             "/build-info.js"
         )))),
         "styles.css" => Some(css(include_str!("../../frontend/styles.css"))),
+        "host-locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/host-locale.js"
+        )))),
+        "localization.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/localization.js"
+        )))),
+        "pages/(task-workspace)/notes/components/info.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/notes/components/info.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/notes/components/info/components/copy-markdown.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/notes/components/info/components/copy-markdown.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/notes/components/info/components/copy-path.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/notes/components/info/components/copy-path.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/notes/components/info/components/download.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/notes/components/info/components/download.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/display-language/page.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/display-language/page.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/display-language/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/display-language/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/display-language/page.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/display-language/page.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/sections.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/sections.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/sections.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/sections.js"
+        )))),
+        "pages/(task-workspace)/settings/components/navigator.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/navigator.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/navigator/components/item.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/navigator/components/item.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/layout.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/layout.locale.js"
+        )))),
+        "action-hint-scope.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/action-hint-scope.locale.js"
+        )))),
+        "action-hints/components/dialog.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/action-hints/components/dialog.locale.js"
+        )))),
+        "api/request.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/request.locale.js"
+        )))),
+        "api/response-error.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/response-error.locale.js"
+        )))),
+        "api/task-detail.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/task-detail.locale.js"
+        )))),
+        "chunked-fetch/transfer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/chunked-fetch/transfer.locale.js"
+        )))),
+        "components/copy-value.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/copy-value.locale.js"
+        )))),
+        "components/docx-viewer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/docx-viewer.locale.js"
+        )))),
+        "components/docx-viewer/components/document.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/docx-viewer/components/document.locale.js"
+        )))),
+        "components/file-navigator.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-navigator.locale.js"
+        )))),
+        "components/file-navigator/components/list.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-navigator/components/list.locale.js"
+        )))),
+        "components/file-tree.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-tree.locale.js"
+        )))),
+        "components/file-viewer-presentation.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer-presentation.locale.js"
+        )))),
+        "components/file-viewer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer.locale.js"
+        )))),
+        "components/file-viewer/code-names.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/code-names.locale.js"
+        )))),
+        "components/file-viewer/components/code-name-menu.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/code-name-menu.locale.js"
+            ))))
+        }
+        "components/file-viewer/components/code-viewer.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/code-viewer.locale.js"
+            ))))
+        }
+        "components/file-viewer/components/details.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/details.locale.js"
+        )))),
+        "components/file-viewer/components/diff-viewer.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/diff-viewer.locale.js"
+            ))))
+        }
+        "components/file-viewer/components/visual-diff.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/visual-diff.locale.js"
+            ))))
+        }
+        "components/file-viewer/components/zoom-control.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/zoom-control.locale.js"
+            ))))
+        }
+        "components/git-compare-browser.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/git-compare-browser.locale.js"
+        )))),
+        "components/git-compare-tree.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/git-compare-tree.locale.js"
+        )))),
+        "components/hwp-viewer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/hwp-viewer.locale.js"
+        )))),
+        "components/icons.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/icons.locale.js"
+        )))),
+        "components/markdown-preview.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/markdown-preview.locale.js"
+        )))),
+        "components/pagination.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/pagination.locale.js"
+        )))),
+        "components/pagination/components/button.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/pagination/components/button.locale.js"
+        )))),
+        "components/pane-resizer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/pane-resizer.locale.js"
+        )))),
+        "components/pdf-viewer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/pdf-viewer.locale.js"
+        )))),
+        "components/pptx-viewer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/pptx-viewer.locale.js"
+        )))),
+        "components/pptx-viewer/components/document.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/pptx-viewer/components/document.locale.js"
+        )))),
+        "components/segmented-control.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/segmented-control.locale.js"
+        )))),
+        "components/split-view.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/split-view.locale.js"
+        )))),
+        "components/terminal-view.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/terminal-view.locale.js"
+        )))),
+        "components/xlsx-viewer.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/xlsx-viewer.locale.js"
+        )))),
+        "components/xlsx-viewer/components/sheet-tabs.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/xlsx-viewer/components/sheet-tabs.locale.js"
+            ))))
+        }
+        "file-status.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/file-status.locale.js"
+        )))),
+        "fonts.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/fonts.locale.js"
+        )))),
+        "keyboard-navigation.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/keyboard-navigation.locale.js"
+        )))),
+        "keyboard-navigation/components/hud.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/keyboard-navigation/components/hud.locale.js"
+        )))),
+        "keyboard-navigation/components/selector.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/keyboard-navigation/components/selector.locale.js"
+        )))),
+        "keyboard-navigation/components/shortcut-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/keyboard-navigation/components/shortcut-dialog.locale.js"
+            ))))
+        }
+        "keyboard-navigation/components/shortcut-list.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/keyboard-navigation/components/shortcut-list.locale.js"
+            ))))
+        }
+        "keyboard-navigation/shortcuts.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/keyboard-navigation/shortcuts.locale.js"
+        )))),
+        "pages/(task-workspace)/codex-status/components/reset-credit-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/codex-status/components/reset-credit-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/codex-status/components/runtime-restart-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/codex-status/components/runtime-restart-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/codex-status/components/runtime-update-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/codex-status/components/runtime-update-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/codex-status/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/codex-status/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/codex-status/model.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/codex-status/model.locale.js"
+        )))),
+        "pages/(task-workspace)/codex-status/runtime-restart-lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/codex-status/runtime-restart-lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/codex-status/runtime-update-lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/codex-status/runtime-update-lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/language-server-install-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/language-server-install-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/navigation.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/navigation.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/update-task-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/update-task-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/layout.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/layout.locale.js"
+        )))),
+        "pages/(task-workspace)/live-updates.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/live-updates.locale.js"
+        )))),
+        "pages/(task-workspace)/notes/components/document.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/notes/components/document.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/notes/components/navigator.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/notes/components/navigator.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/notes/layout.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/notes/layout.locale.js"
+        )))),
+        "pages/(task-workspace)/notes/tree.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/notes/tree.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/about/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/about/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/antigravity/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/antigravity/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/appearance/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/appearance/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/claude/display.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/claude/display.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/claude/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/claude/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/claude/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/claude/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/codex/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/codex/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/components/refresh-button.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/refresh-button.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/runtime.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/runtime.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/copilot/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/copilot/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/copilot/usage.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/copilot/usage.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/decision-model/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/decision-model/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/decision-model/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/decision-model/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/files/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/files/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/fonts/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/fonts/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/fonts/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/fonts/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/grok/display.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/grok/display.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/grok/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/grok/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/keyboard/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/keyboard/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/language-servers/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/language-servers/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/language-servers/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/language-servers/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/name-and-icon/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/name-and-icon/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/name-and-icon/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/name-and-icon/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/notifications/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/notifications/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/notifications/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/notifications/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/remote-access/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/remote-access/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/remote-access/tailscale.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/remote-access/tailscale.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/voice/lifecycle.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/voice/lifecycle.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/voice/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/voice/page.locale.js"
+        )))),
+        "pages/(task-workspace)/task-store-status/model.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/task-store-status/model.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(issues)/detail/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(issues)/detail/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(issues)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(issues)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(issues)/list/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(issues)/list/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/components/tree.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/components/tree.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/list/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/list/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-issue.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-issue.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-pull.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-pull.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(github)/state.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/state.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/components/branch-changes.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/components/branch-changes.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/components/places.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/components/places.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/components/selected-file.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/components/selected-file.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/components/selected-file/content.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/components/selected-file/content.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes/components/changes-tree.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes/components/changes-tree.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(review)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(review)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(section)/components/folder-recovery.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(section)/components/folder-recovery.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(section)/components/github-shortcuts.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(section)/components/github-shortcuts.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(section)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(section)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call/model.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call/model.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions/language-servers.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions/language-servers.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/history.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/history.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/(task)/session.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/session.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/floating-conversation.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/floating-conversation.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/git-menu.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/git-menu.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/header.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/header.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/components/terminal-button.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/components/terminal-button.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/layout.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/layout.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/terminal/components/special-keys.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/terminal/components/special-keys.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/terminal/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/terminal/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/active-task-list.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/active-task-list/components/section.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/archived-delete-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/archived-delete-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/archived-task-list.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/archived-task-list.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/components/attachments.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/attachments.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/components/context-usage.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/context-usage.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/voice-input.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/voice-input.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/voice-recorder.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/voice-recorder.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/directory-field.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/directory-field.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/directory-field/control.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/directory-field/control.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/directory-path.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/directory-path.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/image-preview-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/image-preview-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/navigator.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/navigator.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-absence.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-absence.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-create.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-create.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-store-recovery.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-store-recovery.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-switcher-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-switcher-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/layout.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/layout.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/new/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/new/page.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/recovery/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/recovery/page.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/runtime-state.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/runtime-state.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/stream.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/stream.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/task-events.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/task-events.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/task-format.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/task-format.locale.js"
+        )))),
+        "pages/(task-workspace)/tasks/task-list-model.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/task-list-model.locale.js"
+            ))))
+        }
+        "pages/components/build-mismatch-alert.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/components/build-mismatch-alert.locale.js"
+        )))),
+        "pages/components/update-dialog.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/components/update-dialog.locale.js"
+        )))),
+        "pages/components/update-result-dialog.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/components/update-result-dialog.locale.js"
+        )))),
+        "pages/layout.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/layout.locale.js"
+        )))),
+        "settings.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/settings.locale.js"
+        )))),
+        "theme.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/theme.locale.js"
+        )))),
+        "watch.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/watch.locale.js"
+        )))),
+        "components/dom.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/dom.locale.js"
+        )))),
         "app.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/app.js"
@@ -2428,6 +3652,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/layout.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/(detail)/(github)/state.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/state.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2914,6 +4144,24 @@ mod tests {
     }
 
     #[test]
+    fn serves_every_module_the_installed_shell_precaches() {
+        let worker = get("service-worker.js").unwrap();
+        let (_, assets) = std::str::from_utf8(worker.body)
+            .unwrap()
+            .split_once("const APP_SHELL_ASSETS = [")
+            .unwrap();
+        let (assets, _) = assets.split_once("];").unwrap();
+        for line in assets.lines() {
+            let Some(path) = line.trim().strip_prefix("\"/assets/") else {
+                continue;
+            };
+            let path = path.trim_end_matches(',').trim_end_matches('"');
+            let asset = get(path).unwrap_or_else(|| panic!("missing shell asset {path}"));
+            assert!(!asset.body.is_empty(), "{path}");
+        }
+    }
+
+    #[test]
     fn serves_shared_style_assets() {
         for path in [
             "scoped-style.js",
@@ -3283,7 +4531,11 @@ mod tests {
             codex_status_model.content_type,
             "text/javascript; charset=utf-8"
         );
-        assert!(codex_status_model.body.starts_with(b"export "));
+        assert!(
+            std::str::from_utf8(codex_status_model.body)
+                .unwrap()
+                .contains("export function")
+        );
         let codex_status_lifecycle = get("pages/(task-workspace)/codex-status/lifecycle.js")
             .expect("Codex status lifecycle asset");
         assert_eq!(
@@ -3364,7 +4616,11 @@ mod tests {
 
         let theme_module = get("theme.js").expect("theme module asset");
         assert_eq!(theme_module.content_type, "text/javascript; charset=utf-8");
-        assert!(theme_module.body.starts_with(b"const "));
+        assert!(
+            std::str::from_utf8(theme_module.body)
+                .unwrap()
+                .contains("export function getThemeState")
+        );
 
         let fonts_module = get("fonts.js").expect("fonts module asset");
         assert_eq!(fonts_module.content_type, "text/javascript; charset=utf-8");
@@ -3514,7 +4770,11 @@ mod tests {
             notification_lifecycle.content_type,
             "text/javascript; charset=utf-8"
         );
-        assert!(notification_lifecycle.body.starts_with(b"export const"));
+        assert!(
+            std::str::from_utf8(notification_lifecycle.body)
+                .unwrap()
+                .contains("export const")
+        );
 
         let runtime_restart_dialog =
             get("pages/(task-workspace)/codex-status/components/runtime-restart-dialog.js")
@@ -3667,7 +4927,11 @@ mod tests {
             tasks_runtime_state.content_type,
             "text/javascript; charset=utf-8"
         );
-        assert!(tasks_runtime_state.body.starts_with(b"export "));
+        assert!(
+            std::str::from_utf8(tasks_runtime_state.body)
+                .unwrap()
+                .contains("export const TASK_TRANSPORT_STATE")
+        );
         for path in [
             "pages/(task-workspace)/tasks/task-events.js",
             "pages/(task-workspace)/tasks/task-format.js",

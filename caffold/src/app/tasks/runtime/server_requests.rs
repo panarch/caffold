@@ -1461,7 +1461,7 @@ mod tests {
         );
     }
 
-    /// The person's recent prompts reach the decision model oldest first, and
+    /// The person's recent prompts reach the approval model oldest first, and
     /// only those sent in the turn the request came out of are marked as this
     /// turn's. A request that names no turn marks none of them.
     #[tokio::test]
@@ -1545,7 +1545,7 @@ mod tests {
         );
         assert!(
             asked.lock().unwrap().is_empty(),
-            "nothing was asked of the decision model"
+            "nothing was asked of the approval model"
         );
         assert!(
             events[0].payload.as_ref().unwrap()["reviewed"].is_null(),

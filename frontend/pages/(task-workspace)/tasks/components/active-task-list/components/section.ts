@@ -8,6 +8,7 @@ import {
 } from "#app/action-hints.js";
 import type { SectionDirectoryObservation } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import {
   type TaskOperationsPresentation,
   taskStoreOperationsPresentation,
@@ -16,6 +17,7 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./section.locale.js";
 import "#tasks/components/task-status-chip.js";
 import { type TaskStatusView, taskStatusView } from "#tasks/runtime-state.js";
 import { sectionLabel } from "#tasks/task-format.js";
@@ -44,10 +46,9 @@ export type ReorderMode = "none" | "tasks" | "sections";
 // pinned Tasks, which reorder among themselves.
 export interface ListedSection {
   id: string;
-  name: string;
+  name?: string;
   repository: boolean;
   directory?: SectionDirectoryObservation;
-  label?: string;
   recovery?: boolean;
   pinned?: boolean;
   tasks: ListedTask[];
@@ -393,24 +394,29 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // their place.
   private header(section: ListedSection) {
     const { reorderMode, selectedSectionId, pending } = this.snapshot;
-    const label = section.label ?? sectionLabel(section.name);
+    const label = listedSectionLabel(section);
+    const title = section.pinned
+      ? message(copy.pinnedTasks)
+      : section.recovery
+        ? message(copy.tasksAwaitingSectionRecovery)
+        : section.name;
     const group = section.recovery || section.pinned;
     const sorting = reorderMode === "sections";
     const foldable = this.canFold() && !sorting;
     const folded = this.showsFolded();
     const [icon, iconLabel] = section.recovery
-      ? ["CircleAlert", "Section recovery"]
+      ? ["CircleAlert", message(copy.sectionRecovery)]
       : section.pinned
-        ? ["Pin", "Pinned"]
+        ? ["Pin", message(copy.pinned)]
         : section.repository
-          ? ["FolderGit2", "Git repository"]
-          : ["Folder", "Directory"];
+          ? ["FolderGit2", message(copy.gitRepository)]
+          : ["Folder", message(copy.directory)];
     const labelContent =
       section.directory?.status === "missing"
         ? html`
             <span class="task-repository-name">${label}</span>
-            <span class="section-folder-warning" title="Folder not found">
-              ${inlineIcon("CircleAlert", "Folder not found")}
+            <span class="section-folder-warning" title=${message(copy.folderNotFound)}>
+              ${inlineIcon("CircleAlert", message(copy.folderNotFound))}
             </span>
           `
         : label;
@@ -435,12 +441,12 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       select = html`<button
         ${this.hints.disclosure({
           id: `section:${section.id}:fold`,
-          label: `${folded ? "Expand" : "Collapse"} ${label}`,
+          label: `${folded ? message(copy.expand) : message(copy.collapse)} ${label}`,
           action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
         })}
         type="button"
         class="task-repository-select"
-        title=${section.name}
+        title=${title}
         data-section-id=${group ? nothing : section.id}
         aria-expanded=${folded ? "false" : "true"}
         data-active-task-section-action="toggle-section"
@@ -450,7 +456,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     } else {
       select = html`<div
         class="task-repository-select"
-        title=${section.name}
+        title=${title}
         data-section-id=${group ? nothing : section.id}
       >${name}</div>`;
     }
@@ -459,7 +465,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       : html`<button
           ${this.hints.button({
             id: `section:${section.id}`,
-            label: `New Task in ${label}`,
+            label: message(copy.newTaskInLabel, { label }),
             action: ACTION_HINT_ACTION.SECTION_OPEN,
           })}
           type="button"
@@ -467,8 +473,8 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
           data-section-id=${section.id}
           data-active-task-section-action="open-section"
           aria-current=${selectedSectionId === section.id ? "page" : "false"}
-          aria-label=${`New Task in ${label}`}
-          title=${`New Task in ${label}`}
+          aria-label=${message(copy.newTaskInLabel, { label })}
+          title=${message(copy.newTaskInLabel, { label })}
           @click=${this.openSection}
         >${inlineIcon("Plus", "", "section-open-icon")}</button>`;
     const marks =
@@ -483,21 +489,21 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
           ${drawn(this.handle)}
           ${this.hints.reorderHandle({
             id: `section:${section.id}:reorder`,
-            label: `Reorder ${label}`,
+            label: message(copy.reorderLabel, { label }),
             action: ACTION_HINT_ACTION.REORDER_HANDLE_FOCUS,
             when: reorderMode === "sections",
           })}
           type="button"
           class="section-reorder-handle"
           data-section-id=${section.id}
-          aria-label=${`Reorder ${label}`}
-          title=${`Reorder ${label}`}
+          aria-label=${message(copy.reorderLabel, { label })}
+          title=${message(copy.reorderLabel, { label })}
           ?disabled=${pending}
           @keydown=${this.handleHandleKeydown}
           @pointerdown=${this.handlePointerDown}
         >${inlineIcon(
           "Grip",
-          "Reorder Section",
+          message(copy.reorderSection),
           "section-reorder-handle-icon",
         )}</button>`;
     return html`${select}${marks}${handle}`;
@@ -778,6 +784,12 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     const row = this.rowFor(threadId);
     return (row && rowComponents.get(row)) ?? null;
   }
+}
+
+export function listedSectionLabel(section: ListedSection) {
+  if (section.pinned) return message(copy.pinned);
+  if (section.recovery) return message(copy.recovery);
+  return sectionLabel(section.name);
 }
 
 function holdsTask(section: ListedSection | null, threadId: string) {

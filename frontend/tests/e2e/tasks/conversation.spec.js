@@ -1760,6 +1760,9 @@ test("keeps task event chronology stable through approval, completion, and reloa
   const completedWorkDetails = completedWorkOwner.locator(":scope > details");
   const completedWorkSummary = completedWorkDetails.locator(":scope > summary");
   const conversationScroller = tasksPage.locator(".task-conversation-scroll");
+  // The completed turn has just arrived. Measure the disclosure after the
+  // new rows have finished expanding into their reading positions.
+  await expect(conversationScroller.locator("[data-arriving-row]")).toHaveCount(0);
   await conversationScroller.evaluate((element) => {
     element.scrollTop = 0;
     element.dispatchEvent(new Event("scroll"));

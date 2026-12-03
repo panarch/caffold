@@ -30,6 +30,7 @@ use web_push_native::{
 use super::{TaskState, now_ms};
 use crate::{
     app::error::ApiError,
+    server_settings::{DisplayLocale, DisplayLocaleReceiver},
     task_store::{PushInstallation, PushInstallationSummary, PushSubscriptionInput, TaskStore},
 };
 
@@ -150,6 +151,8 @@ impl TerminalPushStatus {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TerminalPayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_locale: Option<DisplayLocale>,
     thread_id: String,
     turn_id: String,
     status: TerminalPushStatus,
@@ -167,6 +170,8 @@ struct TerminalPayload {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ActionRequiredPayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_locale: Option<DisplayLocale>,
     kind: &'static str,
     thread_id: String,
     task_name: Option<String>,
@@ -195,6 +200,7 @@ pub(super) struct PushService {
 }
 
 struct PushServiceInner {
+    locale: DisplayLocaleReceiver,
     task_store: TaskStore,
     public_key: String,
     sender: Mutex<Option<mpsc::Sender<PushDeliveryJob>>>,
@@ -204,10 +210,12 @@ impl PushService {
     fn new(
         task_store: TaskStore,
         public_key: String,
+        locale: DisplayLocaleReceiver,
         sender: mpsc::Sender<PushDeliveryJob>,
     ) -> Self {
         Self {
             inner: Arc::new(PushServiceInner {
+                locale,
                 task_store,
                 public_key,
                 sender: Mutex::new(Some(sender)),
@@ -234,6 +242,7 @@ impl PushService {
         self.enqueue(
             hashed_name(&[thread_id, turn_id, status.as_str()]),
             &TerminalPayload {
+                display_locale: *self.inner.locale.borrow(),
                 thread_id: thread_id.to_owned(),
                 turn_id: turn_id.to_owned(),
                 status,
@@ -263,6 +272,7 @@ impl PushService {
         self.enqueue(
             hashed_name(&[thread_id, approval_id, ACTION_REQUIRED_KIND]),
             &ActionRequiredPayload {
+                display_locale: *self.inner.locale.borrow(),
                 kind: ACTION_REQUIRED_KIND,
                 thread_id: thread_id.to_owned(),
                 task_name: truncated_task_name(task_name),
@@ -341,7 +351,12 @@ impl PushService {
     pub(super) fn test_channel(task_store: TaskStore) -> (Self, mpsc::Receiver<PushDeliveryJob>) {
         let (sender, receiver) = mpsc::channel(32);
         (
-            Self::new(task_store, "test-public-key".to_owned(), sender),
+            Self::new(
+                task_store,
+                "test-public-key".to_owned(),
+                tokio::sync::watch::channel(None).1,
+                sender,
+            ),
             receiver,
         )
     }
@@ -353,7 +368,10 @@ pub(super) struct PushRuntime {
 }
 
 impl PushRuntime {
-    pub(super) fn new(task_store: TaskStore) -> anyhow::Result<Self> {
+    pub(super) fn new(
+        task_store: TaskStore,
+        locale: DisplayLocaleReceiver,
+    ) -> anyhow::Result<Self> {
         let generated = ES256KeyPair::generate();
         let generated_private = URL_SAFE_NO_PAD.encode(generated.to_bytes());
         let persisted_private = task_store
@@ -371,7 +389,7 @@ impl PushRuntime {
         let public_key =
             URL_SAFE_NO_PAD.encode(secret.public_key().to_encoded_point(false).as_bytes());
         let (sender, receiver) = mpsc::channel(PUSH_QUEUE_CAPACITY);
-        let service = PushService::new(task_store.clone(), public_key, sender);
+        let service = PushService::new(task_store.clone(), public_key, locale, sender);
         let worker = match tokio::runtime::Handle::try_current() {
             Ok(handle) => {
                 let transport = ReqwestPushTransport::new()?;
@@ -913,7 +931,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = TaskStore::memory().unwrap();
         let (shutdown, _) = broadcast::channel(1);
-        let push_runtime = PushRuntime::new(store.clone()).unwrap();
+        let push_runtime =
+            PushRuntime::new(store.clone(), tokio::sync::watch::channel(None).1).unwrap();
         let state = TaskState::new_with_push(
             Arc::new(RootedFs::new(root.path()).unwrap()),
             String::new(),
@@ -1329,7 +1348,12 @@ mod tests {
                 .unwrap();
         }
         let (sender, mut receiver) = mpsc::channel(8);
-        let service = PushService::new(store, "public-key".to_owned(), sender);
+        let service = PushService::new(
+            store,
+            "public-key".to_owned(),
+            tokio::sync::watch::channel(Some(DisplayLocale::Ko)).1,
+            sender,
+        );
 
         assert_eq!(
             service.notify_action_required("thread", "approval-1", "Review Web Push"),
@@ -1341,6 +1365,7 @@ mod tests {
         assert_eq!(
             payload,
             json!({
+                "displayLocale": "ko",
                 "kind": "actionRequired",
                 "threadId": "thread",
                 "taskName": "Review Web Push",
@@ -1377,7 +1402,12 @@ mod tests {
             )
             .unwrap();
         let (sender, mut receiver) = mpsc::channel(8);
-        let service = PushService::new(store, "public-key".to_owned(), sender);
+        let service = PushService::new(
+            store,
+            "public-key".to_owned(),
+            tokio::sync::watch::channel(None).1,
+            sender,
+        );
 
         for queued in [
             service.notify_terminal("thread", "turn-1", TerminalPushStatus::Completed, "Task"),
@@ -1428,7 +1458,12 @@ mod tests {
                 .unwrap();
         }
         let (sender, mut receiver) = mpsc::channel(1);
-        let service = PushService::new(store, "public-key".to_owned(), sender);
+        let service = PushService::new(
+            store,
+            "public-key".to_owned(),
+            tokio::sync::watch::channel(None).1,
+            sender,
+        );
 
         service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, "Task");
 
@@ -1452,7 +1487,12 @@ mod tests {
         };
         let sent = transport.sent.clone();
         let (sender, receiver) = mpsc::channel(1);
-        let service = PushService::new(store.clone(), "public-key".to_owned(), sender);
+        let service = PushService::new(
+            store.clone(),
+            "public-key".to_owned(),
+            tokio::sync::watch::channel(None).1,
+            sender,
+        );
         let worker = tokio::spawn(run_dispatcher(
             receiver,
             store,
@@ -1475,14 +1515,14 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("caffold.redb");
         let store = TaskStore::redb(&path).unwrap();
-        let first = PushRuntime::new(store.clone()).unwrap();
+        let first = PushRuntime::new(store.clone(), tokio::sync::watch::channel(None).1).unwrap();
         let public_key = first.service().public_key().to_owned();
         assert_eq!(URL_SAFE_NO_PAD.decode(&public_key).unwrap().len(), 65);
         first.shutdown().await;
         drop(store);
 
         let reopened = TaskStore::redb(&path).unwrap();
-        let second = PushRuntime::new(reopened).unwrap();
+        let second = PushRuntime::new(reopened, tokio::sync::watch::channel(None).1).unwrap();
         assert_eq!(second.service().public_key(), public_key);
         second.shutdown().await;
     }

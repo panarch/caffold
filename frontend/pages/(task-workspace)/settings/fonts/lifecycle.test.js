@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { applyDisplayLocale } from "#app/localization.js";
 import { FontSettingsLifecycle } from "./lifecycle.js";
 
 function preset(overrides = {}) {
@@ -121,6 +122,17 @@ test("loads once active and ignores a load that finishes after deactivation", as
   assert.equal(snapshots.at(-1).fonts.presets[0].error, "");
   assert.equal(snapshots.at(-1).busy, false);
   lifecycle.deactivate();
+});
+
+test("an already visible invalid font list error follows the display language", async (t) => {
+  const { lifecycle } = lifecycleWith({ load: async () => null });
+  lifecycle.activate();
+  await settle();
+  const failed = lifecycle.snapshot;
+  assert.equal(failed.message, "Caffold returned an invalid font list.");
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(failed.message, "Caffold가 잘못된 글꼴 목록을 반환했습니다.");
 });
 
 test("a failed load is retryable and allows no change", async () => {

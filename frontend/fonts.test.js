@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { applyDisplayLocale } from "./localization.js";
 import { sourceUrl } from "./tests/support/source-url.js";
 
 const moduleUrl = new URL("./fonts.js", import.meta.url);
@@ -35,6 +36,14 @@ function assertBundledFile(face, family) {
     `${family} names ${file}, which is not bundled`,
   );
 }
+
+test("a downloaded font keeps its registered CSS family across language changes", async (t) => {
+  const { hostTypefaceFamily } = await importFreshFonts("language");
+  assert.equal(hostTypefaceFamily("source-code"), "Caffold font source-code");
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(hostTypefaceFamily("source-code"), "Caffold font source-code");
+});
 
 test("ships Geist and the system fonts, and only those", async () => {
   const {

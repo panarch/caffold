@@ -15,6 +15,7 @@ import {
   getGitCommitDiff,
   getGitCommitDiffVersions,
 } from "#app/api.js";
+import { message } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   hasScrollLayoutBox,
@@ -27,6 +28,7 @@ import {
   changeRepresentationFor,
 } from "#components/dom.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#components/file-viewer.js";
 import type {
   AdjacentFile,
@@ -92,8 +94,8 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         ${drawn(this.splitView)}
         storage-key="caffold:pane-width:git-log-commit"
         collapsed-storage-key="caffold:pane-collapsed:git-log-commit"
-        resizer-label="Resize review side panel"
-        pane-label="review side panel"
+        resizer-label=${message(copy.resizePane)}
+        .paneName=${copy.sidePanel}
       >
         <caffold-commit-changes-tree
           ${drawn(this.filesList)}
@@ -112,7 +114,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
   }
 
   override firstUpdated() {
-    this.fileViewer.setCloseLabel("Back to commit");
+    this.fileViewer.setCloseLabel(copy.backCommit);
     this.fileViewer.setCloseMode("back");
   }
 
@@ -417,7 +419,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       listActive && hasScrollLayoutBox(this.commitTree)
         ? this.commitTree.scrollSurfaceScope({
             scopeId: `${prefix}:files`,
-            label: "Commit files",
+            label: message(copy.commitFiles),
             clipRoots: [this, ...clipRoots],
           })
         : null,
@@ -468,7 +470,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       if (this.split.showsOnePane()) {
         this.showFileList();
       } else {
-        this.fileViewer.setNotice("This file is no longer part of the commit.");
+        this.fileViewer.setNotice(() => message(copy.fileNoLongerPartCommit));
       }
       return null;
     }
@@ -630,7 +632,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     );
     this.patchAdjacentFiles();
     this.split.setListName(
-      "Changes",
+      () => message(copy.changes),
       this.commitPayload?.files?.length ?? null,
     );
   }

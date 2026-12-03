@@ -6,6 +6,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import type { SettingsChangeDetail } from "#app/settings.js";
 import {
@@ -15,19 +16,28 @@ import {
   setFileSortMode,
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 
 import styles from "./page.css.js";
 
 const SORT_OPTIONS = Object.freeze([
   Object.freeze({
     value: FILE_SORT_MODES.FOLDERS_FIRST,
-    label: "Folders first",
-    description: "Show folders before files and other entries.",
+    get label() {
+      return message(copy.foldersFirst);
+    },
+    get description() {
+      return message(copy.showFoldersBeforeFilesAndOtherEntries);
+    },
   }),
   Object.freeze({
     value: FILE_SORT_MODES.NAME,
-    label: "All entries by name",
-    description: "Mix folders, files, and other entries using their names.",
+    get label() {
+      return message(copy.allEntriesByName);
+    },
+    get description() {
+      return message(copy.mixFoldersFilesAndOtherEntriesUsingTheirNames);
+    },
   }),
 ]);
 
@@ -72,7 +82,7 @@ export class CaffoldSettingsFilesPage extends CaffoldElement {
           <input
             ${this.hints.radio({
               id: `sort:${option.value}`,
-              label: `Use ${option.label} ordering`,
+              label: message(copy.useLabelOrdering, { label: option.label }),
               action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
               when: option.value !== this.settings.fileSortMode,
               anchor: () => this.optionLabels.get(option.value),
@@ -103,14 +113,14 @@ export class CaffoldSettingsFilesPage extends CaffoldElement {
         <section class="settings-files-section">
           <header>
             <p id="settings-files-description">
-              Choose how Caffold orders shared file trees in this browser.
+              ${message(copy.chooseHowCaffoldOrdersSharedFileTreesInBrowser)}
             </p>
           </header>
           <fieldset
             class="settings-files-options"
             aria-describedby="settings-files-description"
           >
-            <legend class="sr-only">File tree ordering</legend>
+            <legend class="sr-only">${message(copy.fileTreeOrdering)}</legend>
             ${options}
           </fieldset>
         </section>
@@ -127,7 +137,7 @@ export class CaffoldSettingsFilesPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:files",
-    label = "File settings",
+    label = message(copy.fileSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

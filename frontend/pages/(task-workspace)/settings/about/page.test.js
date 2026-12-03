@@ -25,6 +25,33 @@ after(() => {
 });
 
 const { caffoldUpdatesView, lastUpdateValue } = await import("./page.js");
+const { applyDisplayLocale } = await import("#app/localization.js");
+
+test("diagnostics localize missing values and keep the runtime's actual identifiers", (t) => {
+  t.after(() => applyDisplayLocale("en"));
+  const about = registry.element("caffold-settings-about-page").prototype;
+  const host = { health: null, updateStatus: null, caffoldUpdate: null };
+  const mcp = {
+    available: true,
+    appServerVersion: "unknown",
+    threads: [{ threadId: "original-thread", available: true, servers: [
+      { name: "original-server", runtimeStatus: "connected", authStatus: "unsupported" },
+      { name: "unknown", runtimeStatus: null, authStatus: null },
+    ] }],
+  };
+  const english = about.diagnosticsText.call(host, mcp).split("\n");
+  assert.ok(english.includes("Server build: unavailable"));
+  assert.ok(english.includes("Prepared update: none"));
+
+  applyDisplayLocale("ko");
+  const korean = about.diagnosticsText.call(host, mcp).split("\n");
+  assert.ok(korean.includes("서버 빌드: 사용 불가"));
+  assert.ok(korean.includes("준비된 업데이트: 없음"));
+  assert.ok(korean.includes("최신 릴리스: 확인 중"));
+  assert.ok(korean.includes("Codex 앱 서버: unknown"));
+  assert.ok(korean.includes('Codex MCP 스레드 "original-thread", 서버 "original-server": 런타임=connected, 인증=unsupported'));
+  assert.ok(korean.includes('Codex MCP 스레드 "original-thread", 서버 "unknown": 런타임=사용 불가, 인증=알 수 없음'));
+});
 
 function answered(status) {
   return { checking: false, status, error: null };

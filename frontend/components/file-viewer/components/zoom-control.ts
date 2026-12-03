@@ -7,9 +7,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "../../drawn-refs.js";
 import { inlineIcon, warmIcons } from "../../icons.js";
+import { copy } from "./zoom-control.locale.js";
 import "../../segmented-control.js";
 import type {
   CaffoldSegmentedControl,
@@ -48,11 +50,24 @@ const STEP_TOLERANCE = 0.5;
 const FIT_CHOICES = [
   {
     value: "width",
-    label: "Fit width",
+    get label() {
+      return message(copy.fitWidth);
+    },
     icon: "AlignHorizontalSpaceAround",
-    title: "Fit width",
+    get title() {
+      return message(copy.fitWidth);
+    },
   },
-  { value: "page", label: "Fit page", icon: "Scan", title: "Fit page" },
+  {
+    value: "page",
+    get label() {
+      return message(copy.fitPage);
+    },
+    icon: "Scan",
+    get title() {
+      return message(copy.fitPage);
+    },
+  },
 ];
 
 // What the file viewer's Zoom opens. Its owner makes the host the popover and
@@ -121,15 +136,15 @@ export class CaffoldZoomControl extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "out",
-            label: "Zoom out",
+            label: message(copy.zoomOut),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             when: drawnAt && percent > MIN_PERCENT,
           })}
           type="button"
           class="zoom-step"
           data-zoom-step="out"
-          aria-label="Zoom out"
-          title="Zoom out"
+          aria-label=${message(copy.zoomOut)}
+          title=${message(copy.zoomOut)}
           ?disabled=${!drawnAt || percent <= MIN_PERCENT}
           @click=${() => this.step(-1)}
         >${inlineIcon("Minus", "", "zoom-step-icon")}</button>
@@ -137,7 +152,7 @@ export class CaffoldZoomControl extends CaffoldElement {
           ${drawn(this.slider)}
           ${this.hints.range({
             id: "slider",
-            label: `Zoom (${text})`,
+            label: message(copy.zoomText, { text }),
             action: ACTION_HINT_ACTION.CONTROL_RANGE_FOCUS,
             when: drawnAt,
           })}
@@ -146,7 +161,7 @@ export class CaffoldZoomControl extends CaffoldElement {
           min="0"
           max=${SLIDER_END}
           step="1"
-          aria-label="Zoom"
+          aria-label=${message(copy.zoom)}
           aria-valuetext=${text}
           ?disabled=${!drawnAt}
           @pointerdown=${this.hold}
@@ -158,15 +173,15 @@ export class CaffoldZoomControl extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "in",
-            label: "Zoom in",
+            label: message(copy.zoomIn),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             when: drawnAt && percent < MAX_PERCENT,
           })}
           type="button"
           class="zoom-step"
           data-zoom-step="in"
-          aria-label="Zoom in"
-          title="Zoom in"
+          aria-label=${message(copy.zoomIn)}
+          title=${message(copy.zoomIn)}
           ?disabled=${!drawnAt || percent >= MAX_PERCENT}
           @click=${() => this.step(1)}
         >${inlineIcon("Plus", "", "zoom-step-icon")}</button>
@@ -174,7 +189,7 @@ export class CaffoldZoomControl extends CaffoldElement {
           ${drawn(this.percentField)}
           ${this.hints.textbox({
             id: "percent",
-            label: "Zoom percent",
+            label: message(copy.zoomPercent),
             action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
             when: drawnAt,
           })}
@@ -183,7 +198,7 @@ export class CaffoldZoomControl extends CaffoldElement {
           inputmode="numeric"
           enterkeyhint="done"
           autocomplete="off"
-          aria-label="Zoom percent"
+          aria-label=${message(copy.zoomPercent)}
           ?disabled=${!drawnAt}
           @focus=${this.startEditing}
           @blur=${this.stopEditing}
@@ -200,8 +215,8 @@ export class CaffoldZoomControl extends CaffoldElement {
     const { zoom } = this.snapshot;
     const percent = this.percent;
     this.fitControl.value?.setSnapshot({
-      label: "Fit",
-      actionVerb: "Choose",
+      label: message(copy.fit),
+      actionVerb: message(copy.choose),
       selected: "fit" in zoom ? zoom.fit : "",
       choices: FIT_CHOICES,
     });

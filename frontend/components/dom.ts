@@ -1,11 +1,14 @@
-const IMAGE_TYPES: Readonly<Record<string, string>> = {
-  avif: "AVIF image",
-  gif: "GIF image",
-  jpeg: "JPEG image",
-  jpg: "JPEG image",
-  png: "PNG image",
-  svg: "SVG image",
-  webp: "WebP image",
+import { forDisplayLocale, message } from "#app/localization.js";
+import { copy } from "./dom.locale.js";
+
+const IMAGE_TYPES: Readonly<Record<string, (typeof copy)["image"]>> = {
+  avif: copy.avifImage,
+  gif: copy.gifImage,
+  jpeg: copy.jpegImage,
+  jpg: copy.jpegImage,
+  png: copy.pngImage,
+  svg: copy.svgImage,
+  webp: copy.webpImage,
 };
 
 export type DocumentPreviewKind = "docx" | "hwp" | "pdf" | "pptx" | "xlsx";
@@ -28,6 +31,25 @@ const DOCUMENT_KINDS = new Map<string, DocumentPreviewKind>([
   ["xlsx", "xlsx"],
 ]);
 
+const integers = forDisplayLocale(
+  (language) => new Intl.NumberFormat(language),
+);
+const fileSize = forDisplayLocale(
+  (language) =>
+    new Intl.NumberFormat(language, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+      useGrouping: false,
+    }),
+);
+const modifiedDate = forDisplayLocale(
+  (language) =>
+    new Intl.DateTimeFormat(language, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }),
+);
+
 export function formatBytes(size: number | null | undefined) {
   if (size === null || size === undefined) {
     return "";
@@ -38,10 +60,10 @@ export function formatBytes(size: number | null | undefined) {
   }
 
   if (size < 1024 * 1024) {
-    return `${(size / 1024).toFixed(1)} KB`;
+    return `${fileSize().format(size / 1024)} KB`;
   }
 
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${fileSize().format(size / (1024 * 1024))} MB`;
 }
 
 export function formatModified(modifiedMs: number | null | undefined) {
@@ -54,10 +76,7 @@ export function formatModified(modifiedMs: number | null | undefined) {
     return "";
   }
 
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+  return modifiedDate().format(date);
 }
 
 // Added and deleted line counts as a header shows them, or null unless both
@@ -73,10 +92,10 @@ export function formatLineStats(
   ) {
     return null;
   }
-  const additions = new Intl.NumberFormat("en-US").format(stats.additions);
-  const deletions = new Intl.NumberFormat("en-US").format(stats.deletions);
+  const additions = integers().format(stats.additions);
+  const deletions = integers().format(stats.deletions);
   return {
-    label: `${additions} additions and ${deletions} deletions`,
+    label: message(copy.lineStats, { additions, deletions }),
     additions: `+${additions}`,
     deletions: `-${deletions}`,
   };
@@ -121,8 +140,20 @@ export function changeRepresentationChoices(
     choices:
       diff && visual
         ? [
-            { value: "diff", label: "Diff", icon: "FileDiff" },
-            { value: "visual", label: "Visual", icon: "Images" },
+            {
+              value: "diff",
+              get label() {
+                return message(copy.diff);
+              },
+              icon: "FileDiff",
+            },
+            {
+              value: "visual",
+              get label() {
+                return message(copy.visual);
+              },
+              icon: "Images",
+            },
           ]
         : [],
     selected,
@@ -140,7 +171,7 @@ export function documentPreviewKind(path: string) {
 
 export function imageTypeLabel(path: string) {
   const extension = imageExtension(path);
-  return extension ? IMAGE_TYPES[extension] : "Image";
+  return message(extension ? IMAGE_TYPES[extension] : copy.image);
 }
 
 export function fileNameFromPath(path: string) {
@@ -154,22 +185,22 @@ export function entryKindLabel(entry: {
   supported?: boolean;
 }) {
   if (!entry.supported) {
-    return "blocked";
+    return message(copy.blocked);
   }
 
   if (entry.kind === "directory") {
-    return entry.isSymlink ? "dir link" : "dir";
+    return message(entry.isSymlink ? copy.dirLink : copy.dir);
   }
 
   if (entry.kind === "file") {
-    return entry.isSymlink ? "file link" : "file";
+    return message(entry.isSymlink ? copy.fileLink : copy.file);
   }
 
   if (entry.kind === "symlink") {
-    return "link";
+    return message(copy.link);
   }
 
-  return "other";
+  return message(copy.other);
 }
 
 function imageExtension(path: string) {

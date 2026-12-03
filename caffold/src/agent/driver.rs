@@ -232,7 +232,7 @@ pub(crate) const REVIEWED_PERMISSION_MODE: &str = "caffold:decides";
 
 const REVIEWED_PERMISSION_LABEL: &str = "Caffold decides";
 
-const REVIEWED_PERMISSION_UNAVAILABLE: &str = "Add a key in Settings \u{2192} Decision Model.";
+const REVIEWED_PERMISSION_UNAVAILABLE: &str = "Add a key in Settings \u{2192} Approval Model.";
 
 /// The reviewed mode, offered the same way in every agent's list.
 ///
@@ -240,7 +240,7 @@ const REVIEWED_PERMISSION_UNAVAILABLE: &str = "Add a key in Settings \u{2192} De
 /// unlike the modes beside it: what "Automatic" gives up is Claude's to say and
 /// what "Approve for me" reviews is Codex's, while this one is Caffold's in
 /// every list. Its name says who decides, as "Grok decides" does for Grok's own
-/// mode, and its description names the decision model `reviewer` that answers
+/// mode, and its description names the approval model `reviewer` that answers
 /// for Caffold. It is offered even with nothing configured, because a mode
 /// that disappeared would be a feature nobody could find.
 pub(crate) fn reviewed_permission_option(reviewer: &str, available: bool) -> PermissionModeOption {

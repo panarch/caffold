@@ -5,6 +5,7 @@ import {
   emptyActionHintScope,
 } from "#app/action-hints.js";
 import type { GitHubPullFile, GitHubPullFiles } from "#app/api.js";
+import { countMessage, message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
@@ -16,6 +17,7 @@ import {
   type FileTreeNode,
   type FileTreeSelectDetail,
 } from "#components/file-tree.js";
+import { copy } from "./tree.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
@@ -26,7 +28,7 @@ export interface OpenGithubPullFileDetail {
   status: string;
 }
 
-const LOADING_FILES = "Loading pull request files...";
+const LOADING_FILES = copy.loadingPullRequestFiles;
 
 type FilesState =
   | { status: "idle" }
@@ -51,17 +53,19 @@ export class CaffoldGithubPullFilesTree extends CaffoldElement {
     const files = payload?.files ?? [];
     const message =
       state.status === "loading"
-        ? html`<caffold-loading-text>${LOADING_FILES}</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(LOADING_FILES)}</caffold-loading-text>`
         : state.status === "error"
           ? state.error.message
           : payload && files.length === 0
-            ? "No files changed."
+            ? translate(copy.noFilesChanged)
             : "";
     const panelClass =
       state.status === "error"
         ? "github-pull-files-panel error-panel"
         : "github-pull-files-panel";
-    const countLabel = payload ? `${files.length} files` : "";
+    const countLabel = payload
+      ? countMessage(files.length, copy.oneFile, copy.fileCount)
+      : "";
     return html`
       <section
         class=${panelClass}
@@ -70,7 +74,7 @@ export class CaffoldGithubPullFilesTree extends CaffoldElement {
       >
         <header>
           <div class="github-pull-files-title-row">
-            <h2>Files</h2>
+            <h2>${translate(copy.files)}</h2>
             <span class="github-pull-files-count">${countLabel}</span>
           </div>
         </header>
@@ -88,8 +92,16 @@ export class CaffoldGithubPullFilesTree extends CaffoldElement {
 
   // The tree is handed the pull request's files once it is drawn.
   override updated(changed: PropertyValues) {
+    if (changed.has("state")) this.updateTreeModel();
+  }
+
+  protected override updateLocalizedContent() {
+    this.updateTreeModel();
+  }
+
+  private updateTreeModel() {
     const state = this.state;
-    if (!changed.has("state") || state.status !== "ready") {
+    if (state.status !== "ready") {
       return;
     }
     const tree = this.fileTree();
@@ -136,7 +148,7 @@ export class CaffoldGithubPullFilesTree extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Pull request files",
+    label = translate(copy.pullRequestFiles),
     clipRoots = [],
     ...pull
   }: ScrollSurfacePull = {}) {
@@ -218,7 +230,9 @@ function pullFileNodes(files: GitHubPullFile[]) {
       treePath: file.repoRelativePath,
       status: file.status,
       title: file.repoRelativePath,
-      ariaLabel: `Show pull request diff for ${file.repoRelativePath}`,
+      ariaLabel: translate(copy.showPullRequestDiffForRepoRelativePath, {
+        repoRelativePath: file.repoRelativePath,
+      }),
       source: file,
     };
   });

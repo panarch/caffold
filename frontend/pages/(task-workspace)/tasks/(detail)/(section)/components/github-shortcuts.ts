@@ -8,6 +8,8 @@ import {
 } from "#app/action-hints.js";
 import { type GitHubStatus, getGitHubStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
+import { copy } from "./github-shortcuts.locale.js";
 
 import styles from "./github-shortcuts.css.js";
 
@@ -51,10 +53,13 @@ export class CaffoldSectionGithubShortcuts extends CaffoldElement {
   private statusRequestId = 0;
   private readonly hints = new ActionHints(this);
 
+  protected override get defaultAccessibleName() {
+    return message(copy.gitHubShortcuts);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     setAttribute(this, "role", "complementary");
-    setAttribute(this, "aria-label", "GitHub shortcuts");
   }
 
   override disconnectedCallback() {
@@ -108,27 +113,27 @@ export class CaffoldSectionGithubShortcuts extends CaffoldElement {
           this.githubStatus?.github?.nameWithOwner ?? ""
         }</span>
       </header>
-      <nav aria-label="Open GitHub work">
+      <nav aria-label=${message(copy.openGitHubWork)}>
         <button
           ${this.hints.button({
             id: "github:issues",
-            label: "Open GitHub Issues",
+            label: message(copy.openGitHubIssues),
             action: ACTION_HINT_ACTION.GITHUB_MODE,
           })}
           type="button"
           data-section-github-kind="issues"
           @click=${this.openGitHub}
-        >Issues</button>
+        >${message(copy.issues)}</button>
         <button
           ${this.hints.button({
             id: "github:pulls",
-            label: "Open GitHub Pull Requests",
+            label: message(copy.openGitHubPullRequests),
             action: ACTION_HINT_ACTION.GITHUB_MODE,
           })}
           type="button"
           data-section-github-kind="pulls"
           @click=${this.openGitHub}
-        >Pull Requests</button>
+        >${message(copy.pullRequests)}</button>
       </nav>
     `;
   }

@@ -27,6 +27,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  localization:
+    uses: ./.github/workflows/localization-layout.yml
+
   frontend:
     uses: ./.github/workflows/frontend-tests.yml
 
@@ -50,6 +53,7 @@ jobs:
 
   macos:
     needs:
+      - localization
       - frontend
       - documentation
       - repository_tooling

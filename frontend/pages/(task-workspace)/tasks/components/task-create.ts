@@ -5,6 +5,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
+import { localizedError, message } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
@@ -16,6 +17,7 @@ import {
   taskStoreBlocksTaskOperations,
 } from "../../task-store-status.js";
 import { cleanLogicalPath } from "../task-format.js";
+import { copy } from "./task-create.locale.js";
 import "./composer.js";
 import type { CaffoldTaskComposer, ComposerSubmitDetail } from "./composer.js";
 import "./directory-field.js";
@@ -208,7 +210,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
           : html`<p class="task-create-fixed-directory">
               ${inlineIcon(
                 "Folder",
-                "Working directory",
+                message(copy.workingDirectory),
                 "task-create-fixed-directory-icon",
               )}
               <span class="task-create-fixed-directory-path" title=${shown}
@@ -221,7 +223,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
           ? html`<div class="task-create-status" role="alert">
               ${inlineIcon(
                 "TriangleAlert",
-                "Task creation failed",
+                message(copy.taskCreationFailed),
                 "task-create-status-icon",
               )}
               <span>${this.error.message}</span>
@@ -252,9 +254,9 @@ export class CaffoldTaskCreate extends CaffoldElement {
       mode: "create",
       className: "task-new-form",
       cwd: this.selectedContextPath(),
-      placeholder: "Ask an agent to work from the current directory",
-      ariaLabel: "New task prompt",
-      submitLabel: "Start task",
+      placeholder: copy.askAgentWorkFromCurrentDirectory,
+      ariaLabel: copy.newTaskPrompt,
+      submitLabel: copy.startTask,
       cancel: false,
       modelProvider: settings?.provider ?? "",
       model: settings?.model ?? "",
@@ -262,7 +264,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
       speed: settings?.speed ?? NORMAL_SPEED,
       permissionMode: settings?.permissionMode ?? "",
       disabled: !this.transportAvailable || this.taskOperationsBlocked,
-      requestError: this.error?.message ?? "",
+      requestError: this.error ?? "",
     });
   }
 
@@ -304,7 +306,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
     try {
       const submission = this.composer()?.submissionSnapshot(submissionId);
       if (!submission) {
-        throw new Error("The Task prompt could not be prepared for creation.");
+        throw localizedError(copy.taskPromptCouldNotBePreparedForCreation);
       }
       const cwd = this.selectedContextPath();
       const intent: TaskStartIntent = {
@@ -326,7 +328,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
         }),
       );
       if (!intent.accepted || !intent.completion) {
-        throw new Error("Another Task is already starting.");
+        throw localizedError(copy.anotherTaskAlreadyStarting);
       }
       await intent.completion;
       this.composer()?.takeSubmission(submissionId);

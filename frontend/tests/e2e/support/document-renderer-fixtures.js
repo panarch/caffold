@@ -31,8 +31,18 @@ export async function installPptxRenderer(page) {
     body: `
       const fixture = window.documentRenderer;
       export const RECOMMENDED_ZIP_LIMITS = {};
-      export async function parseZipLazyMedia(bytes) { return new TextDecoder().decode(bytes); }
-      export function buildPresentation(id) { return { id, width: 600 }; }
+      export async function parseZipLazyMedia(bytes) {
+        return {
+          presentation: new TextDecoder().decode(bytes),
+          slides: new Map(),
+          slideLayouts: new Map(),
+          slideMasters: new Map(),
+          diagramDrawings: new Map(),
+        };
+      }
+      export function buildPresentation(files) {
+        return { id: files.presentation, width: 600, height: 450 };
+      }
       export class PptxViewer {
         constructor(container, options) {
           this.container = container;

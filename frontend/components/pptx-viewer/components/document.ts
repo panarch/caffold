@@ -14,7 +14,9 @@ import {
   linkActionHintTarget,
 } from "#app/action-hint-scope.js";
 import type { ActionHintPull } from "#app/action-hints.js";
+import { message as translate } from "#app/localization.js";
 import type { DocumentPreviewFile } from "../../dom.js";
+import { copy } from "./document.locale.js";
 import "../../loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ViewerZoom, ZoomSize } from "../../viewer-zoom.js";
@@ -26,7 +28,9 @@ const PPTX_RENDERER_IMPORT =
   `https://cdn.jsdelivr.net/npm/@aiden0z/pptx-renderer@${PPTX_RENDERER_VERSION}` +
   "/dist/aiden0z-pptx-renderer.browser.es.js";
 
-const MEDIA_NOTICE = "Media is not played in this preview.";
+const MEDIA_NOTICE = copy.mediaNotPlayedInPreview;
+const DEFAULT_SLIDE_TOOLTIP = /^Go to slide (\d+)$/;
+const AUTHORED_TOOLTIP_PREFIX = "caffold:authored-tooltip:";
 
 // The parts of the PowerPoint renderer the viewer uses.
 interface PptxViewer {
@@ -37,7 +41,7 @@ interface PptxViewer {
 
 interface PptxRenderer {
   RECOMMENDED_ZIP_LIMITS: unknown;
-  parseZipLazyMedia(bytes: ArrayBuffer, limits: unknown): Promise<unknown>;
+  parseZipLazyMedia(bytes: ArrayBuffer, limits: unknown): Promise<PptxFiles>;
   buildPresentation(
     files: unknown,
     options: { lazySlides: boolean },
@@ -50,6 +54,13 @@ interface PptxRenderer {
       pdfjs: boolean;
     },
   ) => PptxViewer;
+}
+
+interface PptxFiles {
+  slides: Map<string, string>;
+  slideLayouts: Map<string, string>;
+  slideMasters: Map<string, string>;
+  diagramDrawings: Map<string, string>;
 }
 
 type DocumentRenderState = "empty" | "loading" | "error" | "pptx";
@@ -93,6 +104,22 @@ class CaffoldPptxDocument extends CaffoldElement {
     }
   }
 
+  protected override updateLocalizedContent() {
+    if (!this.container) return;
+    for (const notice of this.container.querySelectorAll(
+      ".pptx-viewer-media-notice",
+    )) {
+      notice.textContent = translate(MEDIA_NOTICE);
+    }
+    for (const link of this.container.querySelectorAll<HTMLElement>(
+      "[data-caffold-slide-target]",
+    )) {
+      link.title = translate(copy.goToSlide, {
+        slide: link.dataset.caffoldSlideTarget,
+      });
+    }
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.release();
@@ -102,9 +129,9 @@ class CaffoldPptxDocument extends CaffoldElement {
   override render() {
     const message =
       this.renderState === "loading"
-        ? html`<caffold-loading-text>Loading document...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingDocument)}</caffold-loading-text>`
         : this.renderState === "error"
-          ? "This document could not be displayed."
+          ? translate(copy.documentCouldNotBeDisplayed)
           : "";
     const content = this.container
       ? this.container
@@ -216,6 +243,7 @@ class CaffoldPptxDocument extends CaffoldElement {
       if (!this.isCurrent(generation)) {
         return;
       }
+      markAuthoredTooltips(files);
       const presentation = library.buildPresentation(files, {
         lazySlides: true,
       });
@@ -260,10 +288,27 @@ class CaffoldPptxDocument extends CaffoldElement {
   private mountDocument() {
     const container = window.document.createElement("div");
     container.className = "pptx-viewer-slides";
+    const authoredTooltips = new WeakSet<Element>();
     this.slideObserver = new MutationObserver(() => {
       releaseSlideChrome(container);
       withholdMedia(container);
       exposeShapeLinks(container);
+      for (const link of container.querySelectorAll<HTMLElement>(
+        `[title^="${AUTHORED_TOOLTIP_PREFIX}"]`,
+      )) {
+        if (authoredTooltips.has(link)) continue;
+        authoredTooltips.add(link);
+        link.title = link.title.slice(AUTHORED_TOOLTIP_PREFIX.length);
+      }
+      for (const link of container.querySelectorAll<HTMLElement>(
+        '[role="link"][title^="Go to slide "]:not([data-caffold-slide-target])',
+      )) {
+        if (authoredTooltips.has(link)) continue;
+        const slide = link.title.match(DEFAULT_SLIDE_TOOLTIP)?.[1];
+        if (!slide) continue;
+        link.dataset.caffoldSlideTarget = slide;
+        link.title = translate(copy.goToSlide, { slide });
+      }
     });
     this.slideObserver.observe(container, { childList: true, subtree: true });
     this.container = container;
@@ -325,20 +370,53 @@ function releaseSlideChrome(container: HTMLElement) {
   }
 }
 
-// The renderer titles a link without an href by the deck's tooltip, or else
-// "Go to slide N" for a link to another slide and the address for a link out
-// of the deck.
+// The renderer exposes only the resulting title, so two links to the same
+// slide can look identical. Mark ambiguous authored tooltips in the in-memory
+// XML and restore them on their individual DOM nodes before the first paint.
+function markAuthoredTooltips(files: PptxFiles) {
+  for (const parts of [
+    files.slides,
+    files.slideLayouts,
+    files.slideMasters,
+    files.diagramDrawings,
+  ]) {
+    for (const [name, xml] of parts) {
+      if (!xml.includes("tooltip")) continue;
+      if (
+        !xml.includes("Go to slide ") &&
+        !xml.includes(AUTHORED_TOOLTIP_PREFIX) &&
+        !xml.includes("&#")
+      )
+        continue;
+      const part = new DOMParser().parseFromString(xml, "application/xml");
+      let marked = false;
+      for (const link of part.querySelectorAll("[tooltip]")) {
+        const title = link.getAttribute("tooltip");
+        if (
+          title &&
+          (DEFAULT_SLIDE_TOOLTIP.test(title) ||
+            title.startsWith(AUTHORED_TOOLTIP_PREFIX))
+        ) {
+          link.setAttribute("tooltip", AUTHORED_TOOLTIP_PREFIX + title);
+          marked = true;
+        }
+      }
+      if (marked) parts.set(name, new XMLSerializer().serializeToString(part));
+    }
+  }
+}
+
 function scriptedLinkLabel(control: Element) {
   const title = control.getAttribute("title")?.trim() ?? "";
   const text = control.textContent?.replace(/\s+/g, " ").trim() ?? "";
-  const slide = title.match(/^Go to slide (\d+)$/)?.[1];
+  const slide = control.getAttribute("data-caffold-slide-target");
   if (slide) {
-    return text ? `Go to ${text} (slide ${slide})` : title;
+    return text ? translate(copy.goTextSlideSlide, { text, slide }) : title;
   }
   if (/^(?:https?|mailto):/i.test(title)) {
-    return `Open ${text || title}`;
+    return translate(copy.openTitle, { title: text || title });
   }
-  return text ? `Go to ${text}` : title;
+  return text ? translate(copy.goText, { text }) : title;
 }
 
 // The renderer makes a whole shape or picture a link with a pointer cursor, a
@@ -378,7 +456,7 @@ function withholdMedia(container: HTMLElement) {
     } else {
       const notice = window.document.createElement("p");
       notice.className = "pptx-viewer-media-notice";
-      notice.textContent = MEDIA_NOTICE;
+      notice.textContent = translate(MEDIA_NOTICE);
       media.replaceWith(notice);
     }
   }

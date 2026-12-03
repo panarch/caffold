@@ -1,11 +1,21 @@
 import type { GrokStatus } from "#app/api.js";
+import { displayLocale, message } from "#app/localization.js";
+import { copy } from "./display.locale.js";
 
 type Usage = NonNullable<GrokStatus["usage"]>;
 
 export function usagePeriodLabel(period: Usage["period"] | null | undefined) {
   const type = period?.type;
   if (!type) {
-    return "Usage";
+    return message(copy.usage);
+  }
+  switch (type) {
+    case "USAGE_PERIOD_TYPE_WEEKLY":
+      return message(copy.weekly);
+    case "USAGE_PERIOD_TYPE_MONTHLY":
+      return message(copy.monthly);
+    case "USAGE_PERIOD_TYPE_ALL_MODELS":
+      return message(copy.allModels);
   }
   if (!type.startsWith("USAGE_PERIOD_TYPE_")) {
     return type;
@@ -16,7 +26,7 @@ export function usagePeriodLabel(period: Usage["period"] | null | undefined) {
       .split("_")
       .filter(Boolean)
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-      .join(" ") || "Usage"
+      .join(" ") || message(copy.usage)
   );
 }
 
@@ -26,22 +36,22 @@ export function usagePeriodValue(
   formatReset = formatResetTime,
 ) {
   const percent = Number.isFinite(usage?.percent)
-    ? `${Math.round(usage?.percent ?? 0)}% used`
+    ? message(copy.percentUsed, { percent: Math.round(usage?.percent ?? 0) })
     : "";
   const reset = usage?.period?.end ? formatReset(usage.period.end) : "";
   if (percent && reset) {
-    return `${percent} · resets ${reset}`;
+    return message(copy.percentResetsReset, { percent, reset });
   }
-  return reset ? `resets ${reset}` : percent;
+  return reset ? message(copy.resetsReset, { reset }) : percent;
 }
 
 export function onDemandValue(meter: Usage["onDemand"] | null | undefined) {
   const parts = [];
   if (Number.isFinite(meter?.used)) {
-    parts.push(`${meter?.used} used`);
+    parts.push(message(copy.usedUsed, { used: meter?.used }));
   }
   if (Number.isFinite(meter?.cap)) {
-    parts.push(`cap ${meter?.cap}`);
+    parts.push(message(copy.capCap, { cap: meter?.cap }));
   }
   return parts.join(" · ");
 }
@@ -56,7 +66,7 @@ function formatResetTime(iso: string) {
     return "";
   }
   const sameDay = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(displayLocale(), {
     ...(sameDay ? {} : { month: "short", day: "numeric" }),
     hour: "numeric",
     minute: "2-digit",

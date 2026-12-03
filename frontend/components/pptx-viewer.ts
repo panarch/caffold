@@ -1,5 +1,6 @@
 import { html, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import {
   emptyActionHintScope,
   mergeActionHintScopes,
@@ -14,6 +15,7 @@ import {
   readPageAnchor,
   scrollToPageAnchor,
 } from "./page-anchor.js";
+import { copy } from "./pptx-viewer.locale.js";
 import {
   readZoomPlace,
   returnToZoomPlace,
@@ -71,10 +73,13 @@ class CaffoldPptxViewer extends CaffoldElement {
     );
   }
 
+  protected override get defaultAccessibleName() {
+    return message(copy.powerPointPreview);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", "PowerPoint preview");
     this.roomObserver = new ResizeObserver(() => {
       this.room = zoomRoom(this);
     });
@@ -138,7 +143,7 @@ class CaffoldPptxViewer extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "PowerPoint preview",
+    label = message(copy.powerPointPreview),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });

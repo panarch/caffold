@@ -5,10 +5,12 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
+import { message } from "#app/localization.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
 } from "#app/pages/(task-workspace)/task-store-status.js";
+import { copy } from "./conversation-shortcuts.locale.js";
 import "./conversation-shortcuts/components/fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -52,10 +54,13 @@ export class CaffoldSectionConversationShortcuts extends CaffoldElement {
   });
   private readonly dialog = new DrawnRef<CaffoldConversationForkDialog>(this);
 
+  protected override get defaultAccessibleName() {
+    return message(copy.existingConversations);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     setAttribute(this, "role", "complementary");
-    setAttribute(this, "aria-label", "Existing conversations");
   }
 
   override disconnectedCallback() {
@@ -117,13 +122,13 @@ export class CaffoldSectionConversationShortcuts extends CaffoldElement {
     const reason = this.disabledReason();
     return html`
       <header class="section-conversations-heading">
-        <h2>Existing conversations</h2>
-        <p>Create a Task here with an existing conversation's history.</p>
+        <h2>${message(copy.existingConversations)}</h2>
+        <p>${message(copy.createTaskHereWithExistingConversationSHistory)}</p>
       </header>
       <button
         ${this.hints.button({
           id: "fork-conversation",
-          label: "Fork conversation",
+          label: message(copy.forkConversation),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
@@ -135,7 +140,7 @@ export class CaffoldSectionConversationShortcuts extends CaffoldElement {
         @click=${this.openForkDialog}
       >
         <span class="section-conversations-action-label"
-          >Fork conversation</span
+          >${message(copy.forkConversation)}</span
         >
         <span
           id="section-conversations-reason"
@@ -151,16 +156,16 @@ export class CaffoldSectionConversationShortcuts extends CaffoldElement {
 
   private disabledReason() {
     if (!this.context.sectionId) {
-      return "The target Section is unavailable.";
+      return message(copy.targetSectionUnavailable);
     }
     if (!this.transportAvailable) {
-      return "Reconnect to Caffold to fork a conversation.";
+      return message(copy.reconnectCaffoldForkConversation);
     }
     const store = this.taskStoreStatusSnapshot;
     if (store && taskStoreBlocksTaskOperations(store)) {
       return (
         store.readiness?.diagnosticMessage ||
-        "Tasks are temporarily unavailable."
+        message(copy.tasksAreTemporarilyUnavailable)
       );
     }
     return "";

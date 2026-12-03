@@ -5,8 +5,10 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#app/keyboard-navigation/components/shortcut-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -69,21 +71,21 @@ export class CaffoldSettingsKeyboardPage extends CaffoldElement {
       >
         <section class="settings-keyboard-section">
           <header>
-            <p>Navigate Caffold with single keys when you are not typing.</p>
+            <p>${message(copy.navigateCaffoldWithSingleKeysWhenYouAreNot)}</p>
           </header>
           <label ${drawn(this.toggleLabel)} class="settings-keyboard-toggle">
             <span class="settings-keyboard-copy">
               <strong id="settings-action-hints-label">
-                Keyboard navigation
+                ${message(copy.keyboardNavigation)}
               </strong>
               <span id="settings-action-hints-description">
-                Enable keyboard shortcuts outside editing fields.
+                ${message(copy.enableKeyboardShortcutsOutsideEditingFields)}
               </span>
             </span>
             <input
               ${this.hints.switch({
                 id: "action-hints:disable",
-                label: "Turn keyboard navigation off",
+                label: message(copy.turnKeyboardNavigationOff),
                 action: ACTION_HINT_ACTION.CONTROL_SWITCH_TOGGLE,
                 when: this.settings.actionHintsEnabled !== false,
                 anchor: () => this.toggleLabel.value,
@@ -104,11 +106,10 @@ export class CaffoldSettingsKeyboardPage extends CaffoldElement {
           >
             <header>
               <h2 id="settings-keyboard-shortcuts-title">
-                Keyboard shortcuts
+                ${message(copy.keyboardShortcuts)}
               </h2>
               <p>
-                Single keys need Keyboard navigation on; key combinations
-                always work.
+                ${message(copy.singleKeysNeedKeyboardNavigationOnKeyCombinationsAlways)}
               </p>
             </header>
             <caffold-keyboard-shortcut-list></caffold-keyboard-shortcut-list>
@@ -127,7 +128,7 @@ export class CaffoldSettingsKeyboardPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:keyboard",
-    label = "Keyboard settings",
+    label = message(copy.keyboardSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

@@ -11,6 +11,7 @@ import {
 } from "#app/action-hints.js";
 import type { Task, TaskEvent } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   mergeScrollSurfaceScopes,
@@ -27,6 +28,7 @@ import {
   eventIdentityKey,
   pendingApprovals,
 } from "#tasks/task-events.js";
+import { copy } from "./conversation.locale.js";
 import "./conversation/components/active-turn.js";
 import "./conversation/components/approval.js";
 import type {
@@ -392,12 +394,12 @@ export class CaffoldTaskConversation extends CaffoldElement {
                 class="task-detail-load-error task-detail-load-error-inline"
                 role="alert"
               >
-                <p>Task details could not be refreshed.</p>
+                <p>${message(copy.taskDetailsCouldNotBeRefreshed)}</p>
                 <p class="task-load-error-message">${detailError.message}</p>
                 <button
                   ${this.hints.button({
                     id: "retry-detail",
-                    label: "Retry",
+                    label: message(copy.retry),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
@@ -405,7 +407,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
                   data-task-action="retry-task-detail"
                   data-conversation-action="retry-detail"
                   @click=${this.retryDetail}
-                >Retry</button>
+                >${message(copy.retry)}</button>
               </div>`
             : nothing
         }</div>
@@ -422,7 +424,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
           class="task-conversation"
           @animationend=${this.finishRowArrival}
           @animationcancel=${this.finishRowArrival}
-          aria-label="Task conversation"
+          aria-label=${message(copy.taskConversation)}
         >${keyed(
           threadId,
           repeat(
@@ -487,7 +489,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
     const own = this.surfaces.scope({
       ...pull,
       scopeId: target,
-      label: "Conversation",
+      label: message(copy.conversation),
       clipRoots,
     });
     if (!this.active || !this.snapshot.task) {
@@ -663,7 +665,10 @@ export class CaffoldTaskConversation extends CaffoldElement {
           <pre
             ${this.surfaces.surface({
               id: `tool-output:${entry.identity}:scroll`,
-              label: () => `${entry.label || "Tool"} output`,
+              label: () =>
+                entry.label
+                  ? message(copy.labelOutput, { label: entry.label })
+                  : message(copy.toolOutput),
               axes: ["horizontal"],
               clipRoots: () => [this, this.history.value, this.list.value],
             })}
@@ -719,7 +724,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
         >
           <article>
             <header>
-              <strong>Files changed</strong>
+              <strong>${message(copy.filesChanged)}</strong>
               ${observedTime(entry.time)}
             </header>
             <p>${entry.summary}</p>
@@ -749,7 +754,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
         >
           <section
             class="task-approvals"
-            aria-label="Pending approvals"
+            aria-label=${message(copy.pendingApprovals)}
           >${repeat(
             entry.requests,
             (request) => request.approvalId ?? "",

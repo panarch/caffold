@@ -1,4 +1,6 @@
 import type { TaskStoreReadiness } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
+import { copy } from "./model.locale.js";
 
 // What the Task store last said about whether it can take Task operations.
 export interface TaskStoreStatusSnapshot {
@@ -92,7 +94,9 @@ export function normalizeTaskStoreReadiness(
 const READY_TASK_OPERATIONS = taskOperationsPresentation({
   phase: "ready",
   blocked: false,
-  title: "New Task",
+  get title() {
+    return translate(copy.newTask);
+  },
   message: "",
 });
 
@@ -114,17 +118,17 @@ function taskOperationsPresentation({
 function taskStoreReadinessContent(readiness: TaskStoreReadiness) {
   if (readiness.state === "failed") {
     return {
-      title: "Task data upgrade failed",
+      title: translate(copy.taskDataUpgradeFailed),
       message:
         readiness.diagnosticMessage ||
-        "Caffold could not finish preparing the Task store.",
+        translate(copy.caffoldCouldNotFinishPreparingTaskStore),
     };
   }
   return {
-    title: "Preparing Tasks…",
+    title: translate(copy.preparingTasks),
     message:
       readiness.diagnosticMessage ||
-      "Caffold is preparing the local Task navigator.",
+      translate(copy.caffoldPreparingLocalTaskNavigator),
   };
 }
 

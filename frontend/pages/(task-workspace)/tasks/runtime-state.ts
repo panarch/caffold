@@ -1,4 +1,6 @@
 import type { TaskEvent, TaskThreadStatus } from "#app/api.js";
+import { message } from "#app/localization.js";
+import { copy } from "./runtime-state.locale.js";
 
 export const TASK_TRANSPORT_STATE = Object.freeze({
   IDLE: "idle",
@@ -86,29 +88,33 @@ export function taskStatusKey(task: StatusOf) {
 
 export function taskActiveFlagLabel(task: StatusOf) {
   const labels: Record<string, string> = {
-    waiting_for_approval: "Waiting for approval",
-    waiting_on_user_input: "Waiting for input",
+    waiting_for_approval: message(copy.waitingForApproval),
+    waiting_on_user_input: message(copy.waitingForInput),
   };
   return labels[taskStatusKey(task)] ?? null;
 }
 
 export function taskStatusView(task: StatusOf): TaskStatusView | null {
   const views: Record<string, TaskStatusView> = {
-    running: { status: "running", label: "running", icon: "" },
+    running: { status: "running", label: message(copy.runningBadge), icon: "" },
     waiting_for_approval: {
       status: "waiting_for_approval",
-      label: "approval",
+      label: message(copy.approvalBadge),
       icon: "CircleAlert",
     },
     waiting_on_user_input: {
       status: "waiting_on_user_input",
-      label: "input",
+      label: message(copy.inputBadge),
       icon: "MessageCircleQuestion",
     },
-    failed: { status: "failed", label: "failed", icon: "TriangleAlert" },
+    failed: {
+      status: "failed",
+      label: message(copy.failedBadge),
+      icon: "TriangleAlert",
+    },
     background: {
       status: "background",
-      label: "background",
+      label: message(copy.backgroundBadge),
       icon: "CircleDashed",
     },
   };
@@ -119,11 +125,11 @@ export function taskStatusView(task: StatusOf): TaskStatusView | null {
 export function formatTaskStatus(task: StatusOf) {
   const key = taskStatusKey(task);
   const words: Record<string, string> = {
-    waiting_for_approval: "waiting for approval",
-    waiting_on_user_input: "waiting for input",
+    waiting_for_approval: message(copy.waitingForApproval2),
+    waiting_on_user_input: message(copy.waitingForInput2),
     running: "active",
-    background: "background work",
-    notLoaded: "not loaded",
+    background: message(copy.backgroundWork),
+    notLoaded: message(copy.notLoaded),
   };
   return words[key] ?? key;
 }

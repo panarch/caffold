@@ -1,6 +1,8 @@
 import { html } from "lit";
+import { message } from "#app/localization.js";
 import { closestAcrossShadowRoots } from "#app/shadow-roots.js";
 import { inlineIcon } from "#components/icons.js";
+import { copy } from "./picker-popover.locale.js";
 
 export const LOADING_SLOT = html`<span
   class="task-picker-spinner"
@@ -54,10 +56,10 @@ export function buttonClasses(base: string, states: Record<string, boolean>) {
 }
 
 export function selectedCheck() {
-  return inlineIcon("Check", "Selected", "task-option-check");
+  return inlineIcon("Check", message(copy.selected), "task-option-check");
 }
 
 // What an option says, the check on the chosen one included.
 export function optionLabel(text: string, selected: boolean) {
-  return selected ? `${text} Selected` : text;
+  return selected ? message(copy.textSelected, { text }) : text;
 }

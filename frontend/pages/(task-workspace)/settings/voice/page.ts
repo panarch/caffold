@@ -6,8 +6,10 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
@@ -25,23 +27,30 @@ const PROVIDER_CHOICES = Object.freeze([
   {
     id: "whisper",
     label: "Whisper",
-    detail: "Transcribes on this host after a one-time model download.",
+    get detail() {
+      return translate(copy.transcribesOnHostAfterOneTimeModelDownload);
+    },
   },
   {
     id: "openai",
     label: "OpenAI",
-    detail: "Sends each recording to OpenAI with the API key saved here.",
+    get detail() {
+      return translate(copy.sendsEachRecordingOpenAIWithAPIKeySavedHere);
+    },
   },
   {
     id: "gemini",
     label: "Gemini",
-    detail:
-      "Sends each recording to Google Gemini with the API key saved here.",
+    get detail() {
+      return translate(copy.sendsEachRecordingGoogleGeminiWithAPIKeySaved);
+    },
   },
   {
     id: "grok",
     label: "Grok",
-    detail: "Sends each recording to Grok with the API key saved here.",
+    get detail() {
+      return translate(copy.sendsEachRecordingGrokWithAPIKeySavedHere);
+    },
   },
 ]);
 const KEY_PROVIDER_NAMES: Readonly<Record<VoiceKeyProvider, string>> =
@@ -99,14 +108,23 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     const locked = busy || !fresh || !settings;
     const whisper = settings?.whisper ?? null;
     const whisperRows = [
-      { key: "model", label: "Model", value: whisper?.model, kind: "code" },
+      {
+        key: "model",
+        label: translate(copy.model),
+        value: whisper?.model,
+        kind: "code",
+      },
       {
         key: "revision",
-        label: "Revision",
+        label: translate(copy.revision),
         value: whisper?.revision.slice(0, 7),
         kind: "code",
       },
-      { key: "status", label: "Status", value: whisperStatus(whisper) },
+      {
+        key: "status",
+        label: translate(copy.status),
+        value: whisperStatus(whisper),
+      },
     ] as const;
     const downloadShown = Boolean(
       whisper && !whisper.installed && !whisper.downloading,
@@ -125,29 +143,26 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
           <header>
             <div>
               <p id="settings-voice-description">
-                Choose how voice input from the Task composer becomes text.
+                ${translate(copy.chooseHowVoiceInputFromTaskComposerBecomesText)}
               </p>
               <p id="settings-voice-provider-note">
-                Whisper runs on this host. OpenAI, Gemini, and Grok receive each
-                recording from this Caffold server.
+                ${translate(copy.whisperRunsOnHostOpenAIGeminiAndGrokReceive)}
               </p>
               <p>
-                On an iPhone or iPad, Safari keeps asking for the microphone
-                unless you choose Allow under Apps → Safari → Microphone in the
-                Settings app, which allows it for every website.
+                ${translate(copy.onIPhoneOrIPadSafariKeepsAskingForMicrophone)}
               </p>
             </div>
             <button
               ${this.hints.button({
                 id: "refresh",
-                label: "Retry loading voice settings",
+                label: translate(copy.retryLoadingVoiceSettings),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="refresh"
               ?hidden=${!retry}
               @click=${this.refresh}
-            >Retry</button>
+            >${translate(copy.retry)}</button>
           </header>
           <p
             class="settings-voice-message"
@@ -159,14 +174,16 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
             aria-describedby=${PROVIDER_DESCRIPTION}
             aria-busy=${String(busy)}
           >
-            <legend class="sr-only">Speech-to-text provider</legend>
+            <legend class="sr-only">${translate(copy.speechTextProvider)}</legend>
             ${PROVIDER_CHOICES.map(
               (choice) => html`
                 <label ${drawn(this.choiceLabels.of(choice.id))}>
                   <input
                     ${this.hints.radio({
                       id: `provider:${choice.id}`,
-                      label: `Use ${choice.label} for voice input`,
+                      label: translate(copy.useLabelForVoiceInput, {
+                        label: choice.label,
+                      }),
                       action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
                       when: settings?.selected !== choice.id,
                       anchor: () => this.choiceLabels.get(choice.id),
@@ -204,7 +221,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: "download-model",
-                  label: "Download the Whisper model",
+                  label: translate(copy.downloadWhisperModel),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -212,11 +229,11 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                 ?hidden=${!downloadShown}
                 ?disabled=${locked}
                 @click=${this.downloadModel}
-              >Download</button>
+              >${translate(copy.download)}</button>
               <button
                 ${this.hints.button({
                   id: "cancel-download",
-                  label: "Cancel the Whisper download",
+                  label: translate(copy.cancelWhisperDownload),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -224,11 +241,11 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                 ?hidden=${!whisper?.downloading}
                 ?disabled=${locked}
                 @click=${this.removeModel}
-              >Cancel download</button>
+              >${translate(copy.cancelDownload)}</button>
               <button
                 ${this.hints.button({
                   id: "remove-model",
-                  label: "Delete the Whisper model",
+                  label: translate(copy.deleteWhisperModel),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -236,7 +253,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                 ?hidden=${!removeShown}
                 ?disabled=${locked}
                 @click=${this.removeModel}
-              >Delete model</button>
+              >${translate(copy.deleteModel)}</button>
             </div>
           </section>
           ${VOICE_KEY_PROVIDERS.map((provider) =>
@@ -256,7 +273,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:voice",
-    label = "Voice Input settings",
+    label = translate(copy.voiceInputSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -271,14 +288,23 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     const saved = Boolean(cloud?.keyConfigured);
     const name = KEY_PROVIDER_NAMES[provider];
     const rows = [
-      { key: "model", label: "Model", value: cloud?.model, kind: "code" },
+      {
+        key: "model",
+        label: translate(copy.model),
+        value: cloud?.model,
+        kind: "code",
+      },
       {
         key: "api-key",
-        label: "API key",
-        value: cloud ? (saved ? "Saved" : "Not saved") : undefined,
+        label: translate(copy.aPIKey),
+        value: cloud
+          ? saved
+            ? translate(copy.saved)
+            : translate(copy.notSaved)
+          : undefined,
       },
     ] as const;
-    const placeholder = saved ? "Enter a new key to replace the saved one" : "";
+    const placeholder = saved ? translate(copy.enterNewKeyReplaceSavedOne) : "";
     return html`
       <section
         class="settings-voice-provider"
@@ -295,14 +321,14 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
           @submit=${this.saveKey}
         >
           <label for=${`settings-voice-${provider}-key`}>${
-            saved ? "Replace API key" : "API key"
+            saved ? translate(copy.replaceAPIKey) : translate(copy.aPIKey)
           }</label>
           <div class="settings-voice-key-row">
             <input
               ${drawn(this.keyInputs.of(provider))}
               ${this.hints.textbox({
                 id: `key:${provider}`,
-                label: `Focus ${name} API key`,
+                label: translate(copy.focusNameAPIKey, { name }),
                 action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
               })}
               id=${`settings-voice-${provider}-key`}
@@ -317,16 +343,16 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: `save-key:${provider}`,
-                label: `Save the ${name} API key`,
+                label: translate(copy.saveNameAPIKey, { name }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="submit"
               ?disabled=${locked}
-            >Save key</button>
+            >${translate(copy.saveKey)}</button>
             <button
               ${this.hints.button({
                 id: `remove-key:${provider}`,
-                label: `Remove the ${name} API key`,
+                label: translate(copy.removeNameAPIKey, { name }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
@@ -335,7 +361,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
               ?hidden=${!saved}
               ?disabled=${locked}
               @click=${this.removeKey}
-            >Remove key</button>
+            >${translate(copy.removeKey)}</button>
           </div>
         </form>
       </section>
@@ -396,9 +422,11 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
 function whisperStatus(whisper: VoiceSettings["whisper"] | null) {
   if (!whisper) return undefined;
   const size = formatBytes(whisper.bytes);
-  if (whisper.downloading) return `Downloading (${size})`;
-  if (!whisper.installed) return `Not downloaded (${size})`;
-  return whisper.loaded ? "Loaded in memory" : "Downloaded";
+  if (whisper.downloading) return translate(copy.downloadingSize, { size });
+  if (!whisper.installed) return translate(copy.notDownloadedSize, { size });
+  return whisper.loaded
+    ? translate(copy.loadedInMemory)
+    : translate(copy.downloaded);
 }
 
 function formatBytes(bytes: number) {

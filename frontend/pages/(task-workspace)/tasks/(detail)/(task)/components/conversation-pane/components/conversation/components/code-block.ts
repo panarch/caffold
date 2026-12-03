@@ -6,16 +6,18 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy as localeCopy } from "./code-block.locale.js";
 
 import styles from "./code-block.css.js";
 
 const COPY_FEEDBACK_DURATION_MS = 1_800;
 const MARKDOWN_FENCE_LABELS = new Set(["markdown", "md"]);
-const PREVIEW_LABEL = "Preview Markdown";
-const MERMAID_PREVIEW_LABEL = "Preview Mermaid";
+const PREVIEW_LABEL = localeCopy.previewMarkdown;
+const MERMAID_PREVIEW_LABEL = localeCopy.previewMermaid;
 
 type CopyState = "idle" | "copying" | "copied" | "failed";
 
@@ -41,7 +43,7 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
   @property({ attribute: false })
   accessor text = "";
   @property({ attribute: false })
-  accessor label = "Plain text";
+  accessor label = "";
   @state()
   private accessor copyState: CopyState = "idle";
   @state()
@@ -77,10 +79,10 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
 
   override render() {
     const copy = copyPresentation(this.copyState);
-    const name = copy.feedback || this.label;
+    const name = copy.feedback || this.label || message(localeCopy.plainText);
     const wrapLabel = this.wrapped
-      ? "Stop wrapping code lines"
-      : "Wrap code lines";
+      ? message(localeCopy.stopWrappingCodeLines)
+      : message(localeCopy.wrapCodeLines);
     const language = this.label.toLowerCase();
     return html`
       <header class="code-block-header">
@@ -102,13 +104,13 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
                   ${drawn(this.previewButton)}
                   ${this.hints.button({
                     id: "preview",
-                    label: PREVIEW_LABEL,
+                    label: message(PREVIEW_LABEL),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
                   data-code-action="preview"
-                  aria-label=${PREVIEW_LABEL}
-                  title=${PREVIEW_LABEL}
+                  aria-label=${message(PREVIEW_LABEL)}
+                  title=${message(PREVIEW_LABEL)}
                   @click=${this.requestPreview}
                 >${actionIcon("Eye")}</button>`
               : language === "mermaid"
@@ -116,13 +118,13 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
                     ${drawn(this.previewButton)}
                     ${this.hints.button({
                       id: "preview",
-                      label: MERMAID_PREVIEW_LABEL,
+                      label: message(MERMAID_PREVIEW_LABEL),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     type="button"
                     data-code-action="preview"
-                    aria-label=${MERMAID_PREVIEW_LABEL}
-                    title=${MERMAID_PREVIEW_LABEL}
+                    aria-label=${message(MERMAID_PREVIEW_LABEL)}
+                    title=${message(MERMAID_PREVIEW_LABEL)}
                     @click=${this.requestMermaidPreview}
                   >${actionIcon("Eye")}</button>`
                 : nothing
@@ -193,7 +195,7 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Code block",
+    label = message(localeCopy.codeBlock),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });
@@ -309,29 +311,37 @@ function actionIcon(name: string) {
 
 function copyPresentation(state: CopyState) {
   if (state === "copying") {
-    return { actionLabel: "Copying code", feedback: "", tone: "" };
+    return {
+      actionLabel: message(localeCopy.copyingCode),
+      feedback: "",
+      tone: "",
+    };
   }
   if (state === "copied") {
-    return { actionLabel: "Copied", feedback: "Copied", tone: "success" };
+    return {
+      actionLabel: message(localeCopy.copied),
+      feedback: message(localeCopy.copied),
+      tone: "success",
+    };
   }
   if (state === "failed") {
     return {
-      actionLabel: "Copy failed. Retry copy code",
-      feedback: "Copy failed — retry",
+      actionLabel: message(localeCopy.copyFailedRetryCopyCode),
+      feedback: message(localeCopy.copyFailedRetry),
       tone: "danger",
     };
   }
-  return { actionLabel: "Copy code", feedback: "", tone: "" };
+  return { actionLabel: message(localeCopy.copyCode), feedback: "", tone: "" };
 }
 
 function copyIcon(state: CopyState) {
   if (state === "copied") {
-    return "Check";
+    return message(localeCopy.check);
   }
   if (state === "failed") {
     return "TriangleAlert";
   }
-  return "Copy";
+  return message(localeCopy.copy);
 }
 
 declare global {

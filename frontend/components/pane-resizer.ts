@@ -1,7 +1,9 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { type ActionHintPull, ActionHints } from "../action-hints.js";
 import { CaffoldElement } from "../caffold-element.js";
+import { copy } from "./pane-resizer.locale.js";
 
 import styles from "./pane-resizer.css.js";
 
@@ -62,7 +64,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
     return html`<span
       ${this.hints.separator({
         id: "separator",
-        label: this.getAttribute("aria-label") || "Resize pane",
+        label: this.getAttribute("aria-label") || message(copy.resizePane),
         control: () => this,
         clipRoots: () => [this],
       })}
@@ -71,13 +73,14 @@ export class CaffoldPaneResizer extends CaffoldElement {
     ></span>`;
   }
 
+  protected override get defaultAccessibleName() {
+    return message(copy.resizePane);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "separator");
     this.setAttribute("aria-orientation", "vertical");
-    if (!this.hasAttribute("aria-label")) {
-      this.setAttribute("aria-label", "Resize pane");
-    }
     if (!this.hasAttribute("tabindex")) {
       this.tabIndex = 0;
     }

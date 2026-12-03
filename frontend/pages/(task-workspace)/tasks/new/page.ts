@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { mergeActionHintScopes } from "#app/action-hints.js";
+import { message } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -8,6 +9,7 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { TaskStoreStatusSnapshot } from "../../task-store-status.js";
+import { copy } from "./page.locale.js";
 import "../components/task-create.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ParsedRoute } from "#app/navigation-routes.js";
@@ -22,12 +24,9 @@ export interface TaskNewRouteIntentDetail {
   route: ParsedRoute;
 }
 
-const GUIDE_INTRO =
-  "Start with a setup-only request when you want this task separated from your main checkout. By default, Caffold prepares a clean worktree and leaves staged, unstaged, and untracked changes in your current checkout. The same setup request also works in an existing task.";
-const PREPARE_REQUEST =
-  "Prepare this task in an isolated worktree. Leave my current checkout changes in place. Stop when the worktree is ready.";
-const MOVE_CHANGES_NOTE =
-  "Need the current changes too? Say “Move this task and my current changes into an isolated worktree.”";
+const GUIDE_INTRO = copy.startWithSetupOnlyRequestWhenYouWantTask;
+const PREPARE_REQUEST = copy.moveTaskIntoOwnWorktree;
+const MOVE_CHANGES_NOTE = copy.needCurrentChangesTooSayMoveTaskAndMy;
 
 /**
  * The New Task screen: where the Task works and what it is asked first, with
@@ -104,7 +103,10 @@ export class CaffoldTaskNew extends CaffoldElement {
     );
   }
 
-  scrollSurfaceScope({ label = "New Task", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = message(copy.newTask),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     const own = this.surfaces.scope({ ...pull, label });
     const workspace = this.workspace.value;
     return mergeScrollSurfaceScopes(
@@ -135,7 +137,7 @@ export class CaffoldTaskNew extends CaffoldElement {
   override render() {
     return html`
       <header class="task-new-header">
-        <h2>New Task</h2>
+        <h2>${message(copy.newTask)}</h2>
       </header>
       <section
         ${drawn(this.workspace)}
@@ -155,20 +157,20 @@ export class CaffoldTaskNew extends CaffoldElement {
           aria-labelledby="task-new-worktree-guide-title"
         >
           <h2 id="task-new-worktree-guide-title"
-            >Work in an isolated worktree</h2>
-          <p>${GUIDE_INTRO}</p>
+            >${message(copy.workInIsolatedWorktree)}</h2>
+          <p>${message(GUIDE_INTRO)}</p>
           <ol>
             <li>
-              <span class="task-new-worktree-label">Prepare the workspace</span>
-              <code>${PREPARE_REQUEST}</code>
+              <span class="task-new-worktree-label">${message(copy.prepareWorkspace)}</span>
+              <code>${message(PREPARE_REQUEST)}</code>
             </li>
             <li>
               <span class="task-new-worktree-label"
-                >Continue in the worktree</span>
-              <code>Now review PR #123.</code>
+                >${message(copy.continueInWorktree)}</span>
+              <code>${message(copy.exampleReviewRequest)}</code>
             </li>
           </ol>
-          <p class="task-new-worktree-note">${MOVE_CHANGES_NOTE}</p>
+          <p class="task-new-worktree-note">${message(MOVE_CHANGES_NOTE)}</p>
         </section>
       </section>
     `;

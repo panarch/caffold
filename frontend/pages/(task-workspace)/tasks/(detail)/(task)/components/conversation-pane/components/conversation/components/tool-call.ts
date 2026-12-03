@@ -7,10 +7,12 @@ import {
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import {
   type ToolCallPresentation,
   toolCallPresentation,
 } from "./tool-call/model.js";
+import { copy } from "./tool-call.locale.js";
 
 import styles from "./tool-call.css.js";
 
@@ -55,14 +57,14 @@ export class CaffoldTaskToolCall extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "view-details",
-            label: "View details",
+            label: message(copy.viewDetails),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="task-tool-call-summary-action"
           aria-haspopup="dialog"
           @click=${this.requestDetails}
-        >View details</button>
+        >${message(copy.viewDetails)}</button>
       </div>
     `;
   }

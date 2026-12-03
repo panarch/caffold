@@ -1,4 +1,5 @@
 import type { NoteDirectorySummary, NotesLevel } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   errorFileTreeChildren,
   type FileTreeChildren,
@@ -7,6 +8,7 @@ import {
   readyFileTreeChildren,
   unloadedFileTreeChildren,
 } from "#components/file-tree.js";
+import { copy } from "./tree.locale.js";
 
 // The latest read of one level: the `listing` that arrived last, and the
 // read's `state` and `message`.
@@ -50,7 +52,7 @@ export function notesTreeNodes(
       return readyFileTreeChildren(nodesIn(level.listing));
     }
     if (level?.state === "loading") {
-      return loadingFileTreeChildren("Loading…");
+      return loadingFileTreeChildren(translate(copy.loading));
     }
     if (level?.state === "failed") {
       return errorFileTreeChildren(level.message);

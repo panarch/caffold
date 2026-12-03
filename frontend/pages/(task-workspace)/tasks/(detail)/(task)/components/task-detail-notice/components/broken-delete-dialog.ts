@@ -3,6 +3,8 @@ import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { deleteTask, getTask, type TaskResponseError } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./broken-delete-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -108,13 +110,17 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
     const title = !target
       ? ""
       : missing
-        ? "Delete task with missing worktree?"
-        : "Delete task and remaining worktree files?";
+        ? message(copy.deleteTaskWithMissingWorktree)
+        : message(copy.deleteTaskAndRemainingWorktreeFiles);
     const description = !target
       ? ""
       : missing
-        ? "The worktree folder is missing. This permanently deletes this conversation and Caffold-owned task data. This cannot be undone."
-        : "Caffold cannot check for uncommitted changes in this worktree. This permanently deletes the remaining worktree files, this conversation, and Caffold-owned task data. This cannot be undone.";
+        ? message(
+            copy.worktreeFolderMissingPermanentlyDeletesConversationAndCaffoldOwned,
+          )
+        : message(
+            copy.caffoldCannotCheckForUncommittedChangesInWorktreePermanently,
+          );
     return html`<dialog
       ${drawn(this.dialog)}
       ${this.keyboard.modal({
@@ -144,7 +150,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
           id="broken-task-delete-description"
           data-broken-delete-description
         >${description}</p>
-        <p>Local Git branches will be kept.</p>
+        <p>${message(copy.localGitBranchesWillBeKept)}</p>
         <p
           class="broken-delete-error"
           data-broken-delete-error
@@ -155,7 +161,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
           <button
             ${this.hints.button({
               id: "cancel",
-              label: "Cancel",
+              label: message(copy.cancel),
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
             type="submit"
@@ -163,18 +169,18 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
             value="cancel"
             autofocus
             ?disabled=${deleting}
-          >Cancel</button>
+          >${message(copy.cancel)}</button>
           <button
             ${this.hints.button({
               id: "delete",
-              label: "Delete task",
+              label: message(copy.deleteTask),
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
             type="submit"
             class="broken-delete-button broken-delete-confirm"
             value="delete"
             ?disabled=${deleting}
-          >${deleting ? "Deleting…" : "Delete task"}</button>
+          >${deleting ? message(copy.deleting) : message(copy.deleteTask)}</button>
         </footer>
       </form>
       <caffold-keyboard-navigation-presentation

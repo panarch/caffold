@@ -3,6 +3,7 @@ import {
   sendTaskPrompt,
   type TaskEvent,
 } from "#app/api.js";
+import { localizedError } from "#app/localization.js";
 import type {
   ComposerSubmission,
   SubmissionResult,
@@ -29,6 +30,7 @@ import {
   type PromptSubmissionNode,
 } from "./prompt-submission/state.js";
 import { PromptUpload } from "./prompt-submission/upload.js";
+import { copy } from "./prompt-submission.locale.js";
 
 type PromptToSend = Pick<
   ComposerSubmission,
@@ -83,7 +85,7 @@ export class PromptSubmissions {
     if (!node) {
       resolve({
         status: "rejected",
-        error: new Error("A prompt is already being submitted for this task."),
+        error: localizedError(copy.promptAlreadyBeingSubmittedForTask),
       });
       return;
     }
@@ -239,12 +241,12 @@ export class PromptSubmissions {
         upload?.imagePaths,
       );
       if (response?.threadId !== threadId) {
-        throw new Error("The agent accepted the prompt for a different task.");
+        throw localizedError(copy.agentAcceptedPromptForDifferentTask);
       }
       const userMessageId = `${response.userMessageId ?? ""}`;
       if (!userMessageId) {
-        throw new Error(
-          "The agent accepted the prompt without identifying its user message.",
+        throw localizedError(
+          copy.agentAcceptedPromptWithoutIdentifyingUserMessage,
         );
       }
       accepted = { ...response, userMessageId };

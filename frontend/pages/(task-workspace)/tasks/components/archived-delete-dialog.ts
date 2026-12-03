@@ -2,6 +2,8 @@ import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message, pluralRules } from "#app/localization.js";
+import { copy } from "./archived-delete-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -49,29 +51,34 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
           <h2 id="task-delete-dialog-title">
             ${
               group
-                ? `Permanently delete ${count} loaded archived ${count === 1 ? "task" : "tasks"}?`
-                : "Permanently delete archived task?"
+                ? message(
+                    pluralRules().select(count) === "one"
+                      ? copy.deleteOne
+                      : copy.deleteMany,
+                    { count },
+                  )
+                : message(copy.permanentlyDeleteArchivedTask)
             }
           </h2>
           <p id="task-delete-target" class="task-delete-dialog-task"
             >${target?.kind === "task" ? target.title : group?.label}</p
           >
           <p id="task-delete-dialog-description">
-            This deletes the agent conversation history and Caffold-owned task data.<br>
-            It cannot be restored.
+            ${message(copy.deletesAgentConversationHistoryAndCaffoldOwnedTaskData)}<br>
+            ${message(copy.itCannotBeRestored)}
           </p>
           <p class="task-delete-dialog-preserved">
             ${
               count === 1
-                ? "Your local Git branch will be kept."
-                : "Your local Git branches will be kept."
+                ? message(copy.yourLocalGitBranchWillBeKept)
+                : message(copy.yourLocalGitBranchesWillBeKept)
             }
           </p>
           <footer class="task-delete-dialog-actions">
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
@@ -79,19 +86,19 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
               value="cancel"
               autofocus
             >
-              Cancel
+              ${message(copy.cancel)}
             </button>
             <button
               ${this.hints.button({
                 id: "delete",
-                label: "Delete permanently",
+                label: message(copy.deletePermanently),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               class="task-delete-dialog-button task-delete-confirm"
               value="delete"
             >
-              Delete permanently
+              ${message(copy.deletePermanently)}
             </button>
           </footer>
         </form>

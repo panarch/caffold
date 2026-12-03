@@ -227,6 +227,17 @@ const ROUTE_DEFINITIONS = [
     parent: () => settingsRoute(),
   }),
   routeDefinition({
+    id: "settings-display-language",
+    kind: "settings",
+    pattern: "/settings/display-language",
+    surface: "task-workspace",
+    target: "display-language",
+    toRoute: () => settingsRoute("display-language"),
+    matchesRoute: (route) =>
+      route?.kind === "settings" && route.section === "display-language",
+    parent: () => settingsRoute(),
+  }),
+  routeDefinition({
     id: "settings-fonts",
     kind: "settings",
     pattern: "/settings/fonts",
@@ -1202,6 +1213,7 @@ function settingsRoute(section = ""): ParsedRoute {
     kind: "settings",
     section: [
       "appearance",
+      "display-language",
       "fonts",
       "keyboard",
       "files",

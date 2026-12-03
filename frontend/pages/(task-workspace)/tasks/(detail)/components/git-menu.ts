@@ -6,6 +6,8 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./git-menu.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
@@ -95,14 +97,14 @@ export class CaffoldTaskDetailGit extends CaffoldElement {
       <button
         ${this.hints.button({
           id: "git:open",
-          label: "Open Git and GitHub",
+          label: message(copy.openGitAndGitHub),
           action: ACTION_HINT_ACTION.GIT_OPEN,
         })}
         type="button"
         class="task-git-button"
         popovertarget=${this.popoverId}
-        aria-label="Open Git and GitHub"
-        title="Open Git and GitHub"
+        aria-label=${message(copy.openGitAndGitHub)}
+        title=${message(copy.openGitAndGitHub)}
         ?disabled=${!this.available}
       >
         <span class="task-git-icon" aria-hidden="true"></span>
@@ -111,7 +113,7 @@ export class CaffoldTaskDetailGit extends CaffoldElement {
         ${drawn(this.gitPopover)}
         ${this.keyboard.popover({
           id: "git",
-          label: "Git and GitHub actions",
+          label: message(copy.gitAndGitHubActions),
           sessionBound: true,
         })}
         id=${this.popoverId}
@@ -120,19 +122,19 @@ export class CaffoldTaskDetailGit extends CaffoldElement {
         @beforetoggle=${returnPopoverFocus}
         @caffold:keyboard-session-dismiss=${this.handleDismiss}
         role="group"
-        aria-label="Git and GitHub actions"
+        aria-label=${message(copy.gitAndGitHubActions)}
       >
-        ${this.destination("Compare", "GitCompareArrows", {
+        ${this.destination(message(copy.compare), "GitCompareArrows", {
           surface: "git",
           kind: "compare",
         })}
-        ${this.destination("Log", "Logs", { surface: "git", kind: "log" })}
+        ${this.destination(message(copy.log), "Logs", { surface: "git", kind: "log" })}
         <hr class="task-git-divider">
-        ${this.destination("Pull Requests", "GitPullRequest", {
+        ${this.destination(message(copy.pullRequests), "GitPullRequest", {
           surface: "github",
           kind: "pulls",
         })}
-        ${this.destination("Issues", "CircleDot", {
+        ${this.destination(message(copy.issues), "CircleDot", {
           surface: "github",
           kind: "issues",
         })}
@@ -159,7 +161,7 @@ export class CaffoldTaskDetailGit extends CaffoldElement {
         popovertarget=${this.popoverId}
         popovertargetaction="hide"
         @click=${() => this.openTool(intent)}
-      >${inlineIcon(icon, "", "task-action-icon task-git-action-icon")}<span>${label}</span></button>
+      >${inlineIcon(icon, "", "task-action-icon task-git-action-icon")}<span class="task-git-action-label">${label}</span></button>
     `;
   }
 

@@ -502,7 +502,7 @@ mod tests {
             reviewed
                 .unavailable_reason
                 .as_deref()
-                .is_some_and(|reason| reason.contains("Settings \u{2192} Decision Model")),
+                .is_some_and(|reason| reason.contains("Settings \u{2192} Approval Model")),
             "{:?}",
             reviewed.unavailable_reason
         );

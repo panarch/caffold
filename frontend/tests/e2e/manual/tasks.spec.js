@@ -75,7 +75,7 @@ for (const theme of ["light", "dark"]) {
       await expect(
         page.locator("caffold-task-new caffold-task-directory-field .task-directory-field-path"),
       ).toHaveText("Workspace/lumen");
-      await expect(page.getByText("Prepare this task in an isolated worktree.", { exact: false })).toBeVisible();
+      await expect(page.getByText("Move this task into its own worktree.", { exact: false })).toBeVisible();
       await expect(page.getByText("Now review PR #123.")).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `new-task-${theme}`);

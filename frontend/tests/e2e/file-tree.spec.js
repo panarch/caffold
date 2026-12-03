@@ -5,6 +5,36 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("file icons keep their shapes when their descriptions switch to Korean", { tag: "@server-changes" }, async ({ page }) => {
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) => {
+    if (route.request().method() === "PATCH") displayLocale = route.request().postDataJSON().displayLocale;
+    return route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } });
+  });
+  await page.goto("/settings/display-language");
+  await page.evaluate(async () => {
+    await import("/assets/components/file-tree.js");
+    const tree = document.createElement("caffold-file-tree");
+    tree.id = "localized-icons";
+    document.body.append(tree);
+    tree.setModel({ entityKey: "files", nodes: [
+      { key: "folder", kind: "directory", name: "Original folder" },
+      { key: "link", kind: "symlink", name: "Original link" },
+      { key: "schema", kind: "file", name: "schema.sql" },
+      { key: "file", kind: "file", name: "data.bin" },
+    ] });
+  });
+  const icons = page.locator("#localized-icons .entry-icon");
+  const shapes = () => icons.locator("svg").evaluateAll((nodes) => nodes.map((svg) => svg.innerHTML));
+  await expect(icons.locator("svg")).toHaveCount(4);
+  const englishShapes = await shapes();
+  expect(new Set(englishShapes).size).toBe(4);
+  await page.getByRole("radio", { name: "한국어" }).check();
+  await expect(page.locator("#localized-icons").getByTitle("디렉터리", { exact: true })).toHaveCount(1);
+  await expect(page.locator("#localized-icons").getByTitle("SQL 파일", { exact: true })).toHaveCount(1);
+  expect(await shapes()).toEqual(englishShapes);
+});
+
 test("reorders existing rows while preserving structural and reconciled state", { tag: "@server-steady" }, async ({
   page,
 }) => {

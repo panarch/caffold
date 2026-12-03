@@ -6,9 +6,15 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
+import {
+  type LocalizedText,
+  localizedError,
+  message,
+} from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { cleanLogicalPath } from "../task-format.js";
+import { copy } from "./composer.locale.js";
 import "./composer/components/attachments.js";
 import type {
   AttachmentRemoveDetail,
@@ -47,9 +53,9 @@ export interface ComposerContext {
   threadId: string;
   className?: string;
   cwd: string;
-  placeholder: string;
-  ariaLabel: string;
-  submitLabel: string;
+  placeholder: string | LocalizedText;
+  ariaLabel: string | LocalizedText;
+  submitLabel: string | LocalizedText;
   cancel: boolean;
   disabled: boolean;
   readOnly: boolean;
@@ -57,7 +63,7 @@ export interface ComposerContext {
   unavailableReason: string;
   settingsLocked: boolean;
   allowHandoff: boolean;
-  requestError: string;
+  requestError: string | Error;
   turnActive: boolean;
   uploading: boolean;
   interrupting: boolean;
@@ -113,7 +119,7 @@ interface VoiceInsertion {
 interface Draft {
   prompt: string;
   attachments: ComposerAttachment[];
-  attachmentError: string;
+  attachmentError: Error | null;
   selectionStart: number;
   selectionEnd: number;
   activeSubmissionId: string;
@@ -130,7 +136,9 @@ interface Submission {
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 * 1024;
 const MAX_IMAGE_INPUT_BYTES = 10 * 1024 * 1024;
-const TOO_MANY_ATTACHMENTS = `Attach up to ${MAX_ATTACHMENTS} files.`;
+const TOO_MANY_ATTACHMENTS = localizedError(copy.attachUpMAXATTACHMENTSFiles, {
+  MAX_ATTACHMENTS,
+});
 const VOICE_BUSY_PHASES = new Set<VoicePhase>([
   "requesting",
   "recording",
@@ -182,8 +190,8 @@ export class CaffoldTaskComposer extends CaffoldElement {
     threadId: "",
     cwd: ".",
     placeholder: "",
-    ariaLabel: "Task prompt",
-    submitLabel: "Send prompt",
+    ariaLabel: copy.taskPrompt,
+    submitLabel: copy.sendPrompt,
     cancel: false,
     disabled: false,
     readOnly: false,
@@ -319,10 +327,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
     if (result.resetOptions) {
       this.resetTurnOptions();
     }
-    this.context.requestError =
-      result.error instanceof Error
-        ? result.error.message
-        : (result.error ?? "");
+    this.context.requestError = result.error ?? "";
     this.draw();
     if (rejected && submission.restorePromptFocusOnRejection) {
       this.focus();
@@ -403,7 +408,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.state.activeSubmissionId = submission.id;
     this.state.prompt = "";
     this.state.attachments = [];
-    this.state.attachmentError = "";
+    this.state.attachmentError = null;
     this.context.requestError = "";
     const turnOptionsContext = this.turnOptionsContext();
     this.turnOptions()?.reset({
@@ -516,12 +521,12 @@ export class CaffoldTaskComposer extends CaffoldElement {
     const voicePhase = this.voice.phase;
     const held = this.requestsHeld();
     const heldTitle =
-      this.context.unavailableReason || "Caffold server is reconnecting.";
+      this.context.unavailableReason || message(copy.caffoldServerReconnecting);
     const optionsReady = Boolean(this.turnOptions()?.readyForSubmission());
     const send = ({
       disabled = false,
       busy = false,
-      label = this.context.submitLabel,
+      label = composerLabel(this.context.submitLabel),
     }: {
       disabled?: boolean;
       busy?: boolean;
@@ -534,13 +539,13 @@ export class CaffoldTaskComposer extends CaffoldElement {
       title: held
         ? heldTitle
         : disabled && submitting
-          ? "Sending prompt"
+          ? message(copy.sendingPrompt)
           : label,
       disabled: held || disabled || !optionsReady,
     });
     const stop = ({
       disabled = false,
-      label = "Stop current turn",
+      label = message(copy.stopCurrentTurn),
       title = label,
     }: {
       disabled?: boolean;
@@ -558,14 +563,16 @@ export class CaffoldTaskComposer extends CaffoldElement {
     if (voicePhase === "recording") {
       return send({
         disabled: submitting,
-        label: "Finish voice input and send",
+        label: message(copy.finishVoiceInputAndSend),
       });
     }
     // A message still uploading has not reached the agent, so stopping takes
     // it back — and stops the turn too when one is running.
     if (this.context.uploading && !this.context.interrupting) {
       return stop({
-        label: this.context.turnActive ? "Stop current turn" : "Cancel upload",
+        label: this.context.turnActive
+          ? message(copy.stopCurrentTurn)
+          : message(copy.cancelUpload),
       });
     }
     // A new Task being started has no conversation to wait in yet, so Send
@@ -577,7 +584,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
       return send({ disabled: true });
     }
     if (this.context.interrupting) {
-      return stop({ disabled: true, title: "Stopping current turn" });
+      return stop({ disabled: true, title: message(copy.stoppingCurrentTurn) });
     }
     if (hasDraft) {
       return send();
@@ -632,8 +639,8 @@ export class CaffoldTaskComposer extends CaffoldElement {
               id: "prompt",
               label:
                 context.mode === "create"
-                  ? "Edit new task prompt"
-                  : "Edit follow-up prompt",
+                  ? message(copy.editNewTaskPrompt)
+                  : message(copy.editFollowUpPrompt),
               action: ACTION_HINT_ACTION.PROMPT_FOCUS,
               // Focusing the Composer puts the caret back where the draft
               // left it.
@@ -642,8 +649,8 @@ export class CaffoldTaskComposer extends CaffoldElement {
             })}
             name="prompt"
             rows="1"
-            placeholder=${context.placeholder}
-            aria-label=${context.ariaLabel}
+            placeholder=${composerLabel(context.placeholder)}
+            aria-label=${composerLabel(context.ariaLabel)}
             ?disabled=${fieldDisabled}
             @input=${this.handleInput}
             @keydown=${this.handleKeydown}
@@ -659,7 +666,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
               ? html`<p
                   class="task-composer-create-status sr-only"
                   role="status"
-                >Starting the task...</p>`
+                >${message(copy.startingTask)}</p>`
               : nothing
           }</div>
           <div
@@ -694,7 +701,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
               ? html`<p
                   class="task-composer-attachment-error"
                   role="alert"
-                >${state.attachmentError}</p>`
+                >${state.attachmentError.message}</p>`
               : nothing
           }</div>
           <div
@@ -705,7 +712,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
               ? html`<p
                   class="task-composer-request-error"
                   role="alert"
-                >${context.requestError}</p>`
+                >${context.requestError instanceof Error ? context.requestError.message : context.requestError}</p>`
               : nothing
           }</div>
           <input type="hidden" name="model" .value=${options?.model ?? ""}>
@@ -725,19 +732,19 @@ export class CaffoldTaskComposer extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: "attach",
-                  label: "Attach files",
+                  label: message(copy.attachFiles),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
                 class="task-composer-attach-button"
                 data-composer-action="attach"
-                aria-label="Attach files"
-                title="Attach files"
+                aria-label=${message(copy.attachFiles)}
+                title=${message(copy.attachFiles)}
                 ?disabled=${fieldDisabled || !this.acceptsAttachments()}
                 @click=${this.handleAction}
               >${inlineIcon(
                 "Paperclip",
-                "Attach files",
+                message(copy.attachFiles),
                 "task-composer-attach-icon",
               )}</button>
               <input
@@ -756,14 +763,14 @@ export class CaffoldTaskComposer extends CaffoldElement {
                   ? html`<button
                       ${this.hints.button({
                         id: "cancel",
-                        label: "Cancel",
+                        label: message(copy.cancel),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
                       class="task-toolbar-button"
                       data-composer-action="cancel"
                       @click=${this.handleAction}
-                    >Cancel</button>`
+                    >${message(copy.cancel)}</button>`
                   : nothing
               }</div>
               <caffold-task-turn-options
@@ -792,25 +799,25 @@ export class CaffoldTaskComposer extends CaffoldElement {
                       : "task-voice-elapsed"
                   }
                   role="timer"
-                  aria-label=${`Recording duration ${duration}`}
+                  aria-label=${message(copy.recordingDurationDuration, { duration })}
                   ?hidden=${!durationShown}
                 >${duration}</span>
                 <button
                   ${this.hints.button({
                     id: "cancel-voice",
-                    label: "Cancel voice input",
+                    label: message(copy.cancelVoiceInput),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
                   class="task-voice-cancel-button"
                   data-composer-action="cancel-voice"
-                  aria-label="Cancel voice input"
-                  title="Cancel voice input"
+                  aria-label=${message(copy.cancelVoiceInput)}
+                  title=${message(copy.cancelVoiceInput)}
                   ?hidden=${!voiceBusy}
                   @click=${this.handleAction}
                 >${inlineIcon(
                   "X",
-                  "Cancel voice input",
+                  message(copy.cancelVoiceInput),
                   "task-voice-cancel-icon",
                 )}</button>
                 <button
@@ -988,7 +995,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
     const restored = [...attachments, ...state.attachments];
     state.attachments = restored.slice(0, MAX_ATTACHMENTS);
     state.attachmentError =
-      restored.length > MAX_ATTACHMENTS ? TOO_MANY_ATTACHMENTS : "";
+      restored.length > MAX_ATTACHMENTS ? TOO_MANY_ATTACHMENTS : null;
   }
 
   private activeSubmissionFor() {
@@ -1114,7 +1121,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.state.attachments = this.state.attachments.filter(
       (attachment) => attachment.id !== event.detail.attachmentId,
     );
-    this.state.attachmentError = "";
+    this.state.attachmentError = null;
     this.draw();
   }
 
@@ -1252,7 +1259,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
           .filter((file): file is File => file !== null)
       : Array.from(transfer.files);
     await this.addAttachments(files, {
-      error: folders ? "Folders cannot be attached." : "",
+      error: folders ? localizedError(copy.foldersCannotBeAttached) : null,
     });
   }
 
@@ -1265,7 +1272,10 @@ export class CaffoldTaskComposer extends CaffoldElement {
 
   private async addAttachments(
     files: File[],
-    { pasted = false, error: initialError = "" } = {},
+    {
+      pasted = false,
+      error: initialError = null,
+    }: { pasted?: boolean; error?: Error | null } = {},
   ) {
     const state = this.state;
     const accepted: ComposerAttachment[] = [];
@@ -1276,7 +1286,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
         break;
       }
       if (file.size > MAX_ATTACHMENT_BYTES) {
-        error = `${file.name || "A file"} is larger than 5 GB.`;
+        error = file.name
+          ? localizedError(copy.nameLargerThan5GB, { name: file.name })
+          : localizedError(copy.unnamedFileLargerThan5GB);
         continue;
       }
       const imageInput =
@@ -1299,7 +1311,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
         try {
           attachment.dataUrl = await readFileAsDataUrl(file);
         } catch {
-          error = `Could not read ${attachment.name}.`;
+          error = localizedError(copy.couldNotReadName, {
+            name: attachment.name,
+          });
           continue;
         }
       }
@@ -1362,7 +1376,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
     state.activeSubmissionId = submissionId;
     state.prompt = "";
     state.attachments = [];
-    state.attachmentError = "";
+    state.attachmentError = null;
     this.context.requestError = "";
     this.turnOptions()?.hidePopovers();
     if (restorePromptFocusOnRejection) {
@@ -1403,11 +1417,15 @@ export class CaffoldTaskComposer extends CaffoldElement {
   }
 }
 
+function composerLabel(label: string | LocalizedText) {
+  return typeof label === "string" ? label : message(label);
+}
+
 function createDraft(): Draft {
   return {
     prompt: "",
     attachments: [],
-    attachmentError: "",
+    attachmentError: null,
     selectionStart: 0,
     selectionEnd: 0,
     activeSubmissionId: "",
@@ -1429,26 +1447,26 @@ function voiceButtonClasses(phase: VoicePhase) {
 
 function voiceActionLabel(phase: VoicePhase, ready: boolean) {
   if (phase === "recording") {
-    return "Stop recording";
+    return message(copy.stopRecording);
   }
   if (phase === "transcribing") {
-    return "Transcribing recording";
+    return message(copy.transcribingRecording);
   }
   if (phase === "requesting") {
-    return "Waiting for microphone access";
+    return message(copy.waitingForMicrophoneAccess);
   }
   if (phase === "checking") {
-    return "Checking voice input";
+    return message(copy.checkingVoiceInput);
   }
   if (phase === "unavailable") {
-    return "Voice input unavailable";
+    return message(copy.voiceInputUnavailable);
   }
-  return ready ? "Start voice input" : "Set up voice input";
+  return ready ? message(copy.startVoiceInput) : message(copy.setUpVoiceInput);
 }
 
 function voiceStatusMessage(voice: VoiceInputSnapshot) {
   if (voice.phase === "error" || voice.phase === "unavailable") {
-    return voice.error || "Voice input is unavailable.";
+    return voice.error || message(copy.voiceInputUnavailable2);
   }
   if (voice.phase === "notReady") {
     return voice.error;
@@ -1464,7 +1482,7 @@ function readFileAsDataUrl(file: File) {
     });
     reader.addEventListener(
       "error",
-      () => reject(reader.error ?? new Error("Could not read image")),
+      () => reject(reader.error ?? localizedError(copy.couldNotReadImage)),
       { once: true },
     );
     reader.readAsDataURL(file);

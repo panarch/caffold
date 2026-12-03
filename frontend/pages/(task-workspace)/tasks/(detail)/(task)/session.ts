@@ -9,6 +9,7 @@ import {
   taskAbsence,
   taskResponseError,
 } from "#app/api.js";
+import { localizedError } from "#app/localization.js";
 import type {
   LiveSubscription,
   LiveSubscriptionListener,
@@ -18,6 +19,7 @@ import {
   type TaskTransportState,
 } from "../../runtime-state.js";
 import { TaskStreamLifecycle } from "../../stream.js";
+import { copy } from "./session.locale.js";
 
 // From a channel's opening to its first bootstrap, which the server keeps small
 // whatever the conversation's size. What follows has no limit here: the server
@@ -423,7 +425,7 @@ export class TaskDetailSession {
       bootstrap.settled = true;
       bootstrap.pendingEvents = [];
       bootstrap.pendingState = null;
-      bootstrap.reject(new Error("Task detail stream bootstrap timed out."));
+      bootstrap.reject(localizedError(copy.taskDetailStreamBootstrapTimedOut));
     }, this.bootstrapTimeoutMs);
     this.bootstrap = bootstrap;
     return promise;
@@ -607,9 +609,7 @@ export class TaskDetailSession {
     try {
       detail = await this.loadDetail(attempt.threadId);
       if (!detail?.task) {
-        error = new Error(
-          "Task detail fallback did not return a readable Task.",
-        );
+        error = localizedError(copy.taskDetailFallbackDidNotReturnReadableTask);
       } else if (
         this.isCurrentFallback(attempt) &&
         this.onFallbackDetail(detail, {
@@ -617,7 +617,7 @@ export class TaskDetailSession {
           recovery: attempt.readable,
         }) === false
       ) {
-        error = new Error("Task detail fallback could not be applied.");
+        error = localizedError(copy.taskDetailFallbackCouldNotBeApplied);
       }
     } catch (fallbackError) {
       error = fallbackError;

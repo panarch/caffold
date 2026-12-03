@@ -7,8 +7,10 @@ import {
 } from "#app/action-hints.js";
 import { TASK_ABSENCE, type TaskAbsence } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy as localeCopy } from "./task-absence.locale.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import actionIcon from "#tasks/component-styles/action-icon.css.js";
@@ -34,19 +36,27 @@ const COPY: Readonly<
 > = {
   [TASK_ABSENCE.ARCHIVED]: {
     icon: "Archive",
-    heading: "Task archived",
-    messages: [
-      "This Task was archived.",
-      "Restore it to open its conversation again.",
-    ],
+    get heading() {
+      return translate(localeCopy.taskArchived);
+    },
+    get messages() {
+      return [
+        translate(localeCopy.taskWasArchived),
+        translate(localeCopy.restoreItOpenConversationAgain),
+      ];
+    },
   },
   [TASK_ABSENCE.NOT_FOUND]: {
     icon: "TriangleAlert",
-    heading: "Task not found",
-    messages: [
-      "Caffold has no record of this Task.",
-      "It may have been deleted, or the link may be wrong.",
-    ],
+    get heading() {
+      return translate(localeCopy.taskNotFound);
+    },
+    get messages() {
+      return [
+        translate(localeCopy.caffoldHasNoRecordTask),
+        translate(localeCopy.itMayHaveBeenDeletedOrLinkMayBe),
+      ];
+    },
   },
 };
 
@@ -96,7 +106,8 @@ export class CaffoldTaskAbsence extends CaffoldElement {
     const restoring = Boolean(snapshot?.restoring);
     const message = `${snapshot?.error?.message ?? ""}`;
     const title = snapshot
-      ? `${snapshot.title ?? ""}`.trim() || "Unavailable Task"
+      ? `${snapshot.title ?? ""}`.trim() ||
+        translate(localeCopy.unavailableTask)
       : "";
     return html`<section class="task-absence-view">
       <header class="task-absence-header">
@@ -122,7 +133,7 @@ export class CaffoldTaskAbsence extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "restore",
-                label: "Restore",
+                label: translate(localeCopy.restore),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
@@ -133,15 +144,19 @@ export class CaffoldTaskAbsence extends CaffoldElement {
             >
               <span class="task-absence-action-icon-slot">${
                 copy
-                  ? inlineIcon("ArchiveRestore", "Restore", "task-action-icon")
+                  ? inlineIcon(
+                      "ArchiveRestore",
+                      translate(localeCopy.restore),
+                      "task-action-icon",
+                    )
                   : nothing
               }</span>
-              <span>Restore</span>
+              <span>${translate(localeCopy.restore)}</span>
             </button>
           </div>
           <div class="task-absence-feedback" aria-live="polite">
             <p class="task-absence-progress" role="status" ?hidden=${!restoring}
-              >Restoring Task…</p
+              >${translate(localeCopy.restoringTask)}</p
             >
             <p class="task-absence-error" role="alert" ?hidden=${!message}
               >${message}</p

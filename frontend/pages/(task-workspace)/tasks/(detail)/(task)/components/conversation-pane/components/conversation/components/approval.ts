@@ -8,6 +8,7 @@ import {
 } from "#app/action-hints.js";
 import type { ApprovalTool, TaskEventPayload } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import {
   emptyScrollSurfaceScope,
@@ -15,6 +16,7 @@ import {
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { formatDecision } from "#tasks/task-format.js";
+import { copy } from "./approval.locale.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./approval.css.js";
@@ -84,7 +86,7 @@ export class CaffoldTaskApproval extends CaffoldElement {
     return html`
       <article class="task-approval-card" data-approval-id=${approvalId}>
         <header>
-          <h3>${request.title ?? "Approval requested"}</h3>
+          <h3>${request.title ?? message(copy.approvalRequested)}</h3>
           <p
             class="task-approval-reason"
             ?hidden=${!request.reason}
@@ -166,24 +168,24 @@ function approvalDetails(payload: TaskEventPayload, surfaces: ScrollSurfaces) {
       ? html`<pre
           ${surfaces.surface({
             id: "command",
-            label: () => "Approval command",
+            label: () => message(copy.approvalCommand),
             axes: ["horizontal"],
           })}
           class="task-approval-command"
           tabindex="0"
-          aria-label="Approval command"
+          aria-label=${message(copy.approvalCommand)}
         ><code>${command}</code></pre>`
       : nothing,
     payload.networkEndpoint
       ? definitionList(
           [
             {
-              label: "Network destination",
+              label: message(copy.networkDestination),
               value: `${payload.networkEndpoint}`,
               code: true,
             },
           ],
-          "Network request",
+          message(copy.networkRequest),
         )
       : nothing,
     permissionRows(payload.permissions),
@@ -200,12 +202,18 @@ function toolDetails(
     return nothing;
   }
   const context: DefinitionRow[] = [
-    { label: "Server", value: `${tool.serverName ?? ""}`, code: true },
-    ...(tool.appName ? [{ label: "App", value: tool.appName }] : []),
+    {
+      label: message(copy.server),
+      value: `${tool.serverName ?? ""}`,
+      code: true,
+    },
+    ...(tool.appName
+      ? [{ label: message(copy.app), value: tool.appName }]
+      : []),
   ];
   const toolArguments = tool.arguments ?? [];
   return html`
-    ${definitionList(context, "Tool context")}
+    ${definitionList(context, message(copy.toolContext))}
     ${
       tool.description
         ? html`<p class="task-approval-reason">${tool.description}</p>`
@@ -213,7 +221,7 @@ function toolDetails(
     }
     ${
       toolArguments.length
-        ? html`<dl class="task-approval-arguments" aria-label="Tool arguments">
+        ? html`<dl class="task-approval-arguments" aria-label=${message(copy.toolArguments)}>
             ${toolArguments.map((argument) => {
               const value = JSON.stringify(argument.value, null, 2);
               return html`
@@ -251,25 +259,27 @@ function permissionRows(permissions: TaskEventPayload["permissions"]) {
       value: `${row?.value ?? ""}`,
       code: Boolean(row?.verbatim),
     })),
-    "Requested permissions",
+    message(copy.requestedPermissions),
   );
 }
 
 function requestContext(payload: TaskEventPayload) {
   const rows = (
     [
-      ["Grant root", payload.grantRoot],
-      ["Working directory", payload.cwd],
-      ["Environment", payload.environment],
+      [message(copy.grantRoot), payload.grantRoot],
+      [message(copy.workingDirectory), payload.cwd],
+      [message(copy.environment), payload.environment],
     ] as const
   )
     .filter(([, value]) => `${value ?? ""}`.trim())
     .map(([label, value]) => ({ label, value: `${value}`, code: true }));
-  return rows.length ? definitionList(rows, "Request context") : nothing;
+  return rows.length
+    ? definitionList(rows, message(copy.requestContext))
+    : nothing;
 }
 
 /**
- * What Caffold's decision model said about a request it did not answer.
+ * What Caffold's approval model said about a request it did not answer.
  *
  * Only a request the model found no reason to ask about leaves the
  * conversation without a card, so every card that names a reviewer names how
@@ -285,10 +295,12 @@ function reviewerAnswer(reviewed: TaskEventPayload["reviewed"]) {
     [
       {
         label: reviewed.provider,
-        value: `${Math.round(reviewed.concern * 100)}% sure this needs you`,
+        value: message(copy.percentSureNeedsYou, {
+          percent: Math.round(reviewed.concern * 100),
+        }),
       },
     ],
-    "Reviewer answer",
+    message(copy.reviewerAnswer),
   );
 }
 

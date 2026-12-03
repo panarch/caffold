@@ -10,6 +10,8 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./current-plan.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import { subscribeToWatch, watchChangeAffectsPath } from "#app/watch.js";
@@ -188,15 +190,24 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
       "",
       "task-current-plan-segment-icon-svg",
     );
-    const planLabel = plan ? `Open plan: ${plan.title}` : "Open plan";
+    const planLabel = plan
+      ? message(copy.openPlanTitle, { title: plan.title })
+      : message(copy.openPlan);
     const checklistLabel = !plan
-      ? "Open checklist"
+      ? message(copy.openChecklist)
       : plan.total === 0
-        ? "Open checklist: no items"
-        : `Open checklist: ${plan.completed} of ${plan.total} complete`;
-    const statusLabel = `Plan status: ${presentation.label}`;
+        ? message(copy.openChecklistNoItems)
+        : message(copy.openChecklistCompletedTotalComplete, {
+            completed: plan.completed,
+            total: plan.total,
+          });
+    const statusLabel = message(copy.planStatusLabel, {
+      label: presentation.label,
+    });
     const refreshLabel =
-      this.node === CURRENT_PLAN_NODE.READING ? "Refreshing..." : "Refresh";
+      this.node === CURRENT_PLAN_NODE.READING
+        ? message(copy.refreshing)
+        : message(copy.refresh);
     // The status popover opens out of the strip, so only the strip's own
     // controls are clipped by it.
     const stripClipRoots = () => [this, this.strip.value];
@@ -205,7 +216,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
       <section
         ${drawn(this.strip)}
         class="task-current-plan-strip"
-        aria-label="Current plan"
+        aria-label=${message(copy.currentPlan)}
         data-presentation=${presentation.presentation || nothing}
         data-complete=${
           plan ? `${plan.total > 0 && plan.completed === plan.total}` : nothing
@@ -294,7 +305,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
         ${drawn(this.statusPopover)}
         ${this.keyboard.popover({
           id: `task:${threadId}:current-plan:status`,
-          label: "Plan status",
+          label: message(copy.planStatus),
           sessionBound: presentation.refreshAvailable,
         })}
         id=${popoverId}
@@ -302,7 +313,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
         popover="auto"
         @beforetoggle=${returnPopoverFocus}
         @caffold:keyboard-session-dismiss=${this.handleDismiss}
-        aria-label="Plan status"
+        aria-label=${message(copy.planStatus)}
       >
         <dl data-current-plan-issues>${presentation.issues.map(
           ({ label, detail }) =>
@@ -537,7 +548,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
     }
     const rootPath = this.context?.rootPath ?? "";
     this.documentDialog.value?.openDocument({
-      label: kind === "plan" ? "Plan" : "Checklist",
+      label: kind === "plan" ? message(copy.plan) : message(copy.checklist),
       document,
       displayPath: currentPlanDocumentDisplayPath(document.path, rootPath),
       rootPath,
@@ -571,7 +582,7 @@ function progressText(
     return "";
   }
   return plan.total === 0
-    ? "No checklist items"
+    ? message(copy.noChecklistItems)
     : `${plan.completed} / ${plan.total}`;
 }
 

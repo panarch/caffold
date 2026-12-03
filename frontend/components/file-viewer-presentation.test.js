@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { applyDisplayLocale, displayLocale } from "#app/localization.js";
 import {
   diffViewerPresentation,
   sourceViewerPresentation,
@@ -201,4 +202,17 @@ test("diff presentation uses the safe shared label for unknown status input", ()
   });
 
   assert.equal(presentation.subtitle, "Unknown");
+});
+
+test("an open diff keeps its file and updates the status, comparison and facts when the language changes", (t) => {
+  const initial = displayLocale();
+  t.after(() => applyDisplayLocale(initial));
+  applyDisplayLocale("en");
+  const open = diffViewerPresentation({ path: "src/untouched.rs", status: "M", kind: "vs feature/main" });
+  assert.equal(open.subtitle, "Modified · vs feature/main");
+  applyDisplayLocale("ko");
+  assert.equal(open.subtitle, "수정됨 · feature/main 대비");
+  assert.equal(open.details.facts[0].label, "Diff");
+  assert.equal(open.details.facts[0].value, "feature/main 대비");
+  assert.equal(open.details.paths[0].path, "src/untouched.rs");
 });

@@ -1,3 +1,6 @@
+import { localizedError } from "#app/localization.js";
+import { copy } from "./voice-recorder.locale.js";
+
 const TARGET_SAMPLE_RATE = 16_000;
 const LEVEL_INTERVAL_MS = 100;
 const LEVEL_FLOOR_DB = -60;
@@ -79,32 +82,20 @@ export class VoiceLevelTracker {
   }
 }
 
-export function voiceCaptureSupport() {
+export function voiceCaptureFailure(): Error | null {
   if (!window.isSecureContext) {
-    return {
-      supported: false,
-      message: "Voice input requires HTTPS or localhost.",
-    };
+    return localizedError(copy.voiceInputRequiresHTTPSOrLocalhost);
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    return {
-      supported: false,
-      message: "This browser does not support microphone capture.",
-    };
+    return localizedError(copy.browserDoesNotSupportMicrophoneCapture);
   }
   if (!window.AudioContext) {
-    return {
-      supported: false,
-      message: "This browser does not support Web Audio capture.",
-    };
+    return localizedError(copy.browserDoesNotSupportWebAudioCapture);
   }
   if (!window.AudioWorkletNode) {
-    return {
-      supported: false,
-      message: "This browser does not support AudioWorklet capture.",
-    };
+    return localizedError(copy.browserDoesNotSupportAudioWorkletCapture);
   }
-  return { supported: true, message: "" };
+  return null;
 }
 
 export interface VoiceRecorderHandlers {
@@ -145,12 +136,12 @@ export class VoiceRecorder {
   }
 
   async start() {
-    const support = voiceCaptureSupport();
-    if (!support.supported) {
-      throw new Error(support.message);
+    const failure = voiceCaptureFailure();
+    if (failure) {
+      throw failure;
     }
     if (this.context) {
-      throw new Error("Voice recording is already active.");
+      throw localizedError(copy.voiceRecordingAlreadyActive);
     }
     this.chunks = [];
     this.sampleCount = 0;
@@ -179,7 +170,7 @@ export class VoiceRecorder {
       }
       this.stream = stream;
       if (!context.audioWorklet) {
-        throw new Error("This browser does not support AudioWorklet capture.");
+        throw localizedError(copy.browserDoesNotSupportAudioWorkletCapture);
       }
       await context.audioWorklet.addModule(
         new URL("./voice-worklet.js", import.meta.url),
@@ -260,7 +251,7 @@ export class VoiceRecorder {
 
   async stop() {
     if (!this.active || !this.context) {
-      throw new Error("Voice recording is not active.");
+      throw localizedError(copy.voiceRecordingNotActive);
     }
     this.active = false;
     const sampleRate = this.context.sampleRate;
@@ -268,7 +259,7 @@ export class VoiceRecorder {
     await this.release();
     const samples = joinChunks(chunks);
     if (!samples.length) {
-      throw new Error("The recording did not contain any audio.");
+      throw localizedError(copy.recordingDidNotContainAnyAudio);
     }
     return encodePcmWav(
       resampleLinear(samples, sampleRate, TARGET_SAMPLE_RATE),
@@ -331,7 +322,7 @@ export function resampleLinear(
     return samples.slice();
   }
   if (sourceRate < targetRate || !sourceRate || !targetRate) {
-    throw new Error("The microphone sample rate is not supported.");
+    throw localizedError(copy.microphoneSampleRateNotSupported);
   }
   const length = Math.max(
     1,

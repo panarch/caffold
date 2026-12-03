@@ -1,4 +1,6 @@
+import { localizedError } from "#app/localization.js";
 import { reportOriginReachable } from "../origin-reachability.js";
+import { copy } from "./request.locale.js";
 import { responseError } from "./response-error.js";
 
 // The limit for requests that recovery and live updates wait on. On a slow
@@ -60,7 +62,7 @@ export async function requestJson<T = unknown>(
     response = await fetch(url, fetchOptions);
   } catch (error) {
     if (timedOut) {
-      throw Object.assign(new Error("Request timed out."), {
+      throw Object.assign(localizedError(copy.requestTimedOut), {
         code: "request_timeout",
         status: 0,
       });

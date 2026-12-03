@@ -386,7 +386,9 @@ test("failed or skipped checks block the release chain in every mode", () => {
       : [job.match(/^    needs: (\w+)$/m)?.[1]];
   };
   const chain = ["macos", "linux", "publish_release", "publish_homebrew", "publish_site"];
-  const requiredChecks = Object.keys(sharedWorkflows);
+  // The localization layout workflow runs on every PR, including website-only changes.
+  const requiredChecks = ["localization", ...Object.keys(sharedWorkflows)];
+  assert.match(workflowJob(source, "localization"), /uses: \.\/\.github\/workflows\/localization-layout\.yml/);
   assert.deepEqual(dependencies("macos"), requiredChecks);
   assert.deepEqual(dependencies("linux"), ["macos"]);
   assert.deepEqual(dependencies("publish_release"), ["macos", "linux"]);

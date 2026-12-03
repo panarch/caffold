@@ -13,11 +13,14 @@ import {
   sendForegroundRecoveryDiagnostics,
 } from "#app/api.js";
 import { BUILD_INFO } from "#app/build-info.js";
+import { refreshHostLocale } from "#app/host-locale.js";
 import {
   KeyboardContexts,
   KeyboardNavigationController,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import { message as translate } from "#app/localization.js";
+import { copy } from "./layout.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import "#app/keyboard-navigation/components/shortcut-dialog.js";
 import type { CaffoldKeyboardShortcutDialog } from "#app/keyboard-navigation/components/shortcut-dialog.js";
@@ -179,6 +182,7 @@ export class CaffoldAppShell extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
+    void refreshHostLocale();
     window.addEventListener("caffold:icons-ready", this.iconsReady);
     if (this.started) {
       window.addEventListener(
@@ -434,7 +438,7 @@ export class CaffoldAppShell extends CaffoldElement {
         this.pwaUpdateStatus.state === "settled",
     );
     return html`
-      <main class="app-main" aria-label="Workspace">
+      <main class="app-main" aria-label=${translate(copy.workspace)}>
         <caffold-task-workspace
           ${drawn(this.workspace)}
           ?hidden=${Boolean(error)}
@@ -445,12 +449,12 @@ export class CaffoldAppShell extends CaffoldElement {
           role="alert"
           ?hidden=${!error}
         >
-          <h1>Caffold is unavailable</h1>
+          <h1>${translate(copy.caffoldUnavailable)}</h1>
           <p data-bootstrap-error-message>${error?.message ?? ""}</p>
           <button
             ${this.hints.button({
               id: "app:bootstrap:retry",
-              label: "Retry",
+              label: translate(copy.retry),
               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               owner: () => this.bootstrapErrorPanel.value,
               clipRoots: () => [this.bootstrapErrorPanel.value],
@@ -458,7 +462,7 @@ export class CaffoldAppShell extends CaffoldElement {
             type="button"
             data-action="retry-bootstrap"
             @click=${this.retryBootstrap}
-          >Retry</button>
+          >${translate(copy.retry)}</button>
         </section>
       </main>
       <section
@@ -482,20 +486,20 @@ export class CaffoldAppShell extends CaffoldElement {
           ?hidden=${!unavailable && !offline}
         >${inlineIcon(
           "TriangleAlert",
-          "Connection issue",
+          translate(copy.connectionIssue),
           "app-foreground-recovery-icon-svg",
         )}</span>
         <span data-foreground-recovery-message>${
           offline
-            ? "No network connection. Waiting to reconnect..."
+            ? translate(copy.noNetworkConnectionWaitingReconnect)
             : unavailable
-              ? "Caffold server unavailable."
-              : "Reconnecting to Caffold server..."
+              ? translate(copy.caffoldServerUnavailable)
+              : translate(copy.reconnectingCaffoldServer)
         }</span>
         <button
           ${this.hints.button({
             id: "app:foreground-recovery:retry",
-            label: "Retry",
+            label: translate(copy.retry),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             owner: () => this.foregroundRecoveryNotice.value,
             clipRoots: () => [this.foregroundRecoveryNotice.value],
@@ -504,7 +508,7 @@ export class CaffoldAppShell extends CaffoldElement {
           data-action="retry-foreground-recovery"
           ?hidden=${!unavailable}
           @click=${this.retryForegroundRecovery}
-        >Retry</button>
+        >${translate(copy.retry)}</button>
       </section>
       <caffold-update-dialog
         ${drawn(this.updateDialog)}
@@ -630,7 +634,10 @@ export class CaffoldAppShell extends CaffoldElement {
       .catch((error) => ({
         checking: false,
         status: null,
-        error: error instanceof Error ? error.message : "Request failed.",
+        error:
+          error instanceof Error
+            ? error.message
+            : translate(copy.requestFailed),
       }))
       .then((snapshot: CaffoldUpdateSnapshot) => {
         if (generation === this.caffoldUpdateGeneration) {

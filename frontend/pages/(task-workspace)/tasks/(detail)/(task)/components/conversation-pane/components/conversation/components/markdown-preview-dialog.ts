@@ -6,6 +6,8 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./markdown-preview-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -80,13 +82,13 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
         this.preview.value?.scrollSurfaceScope({
           ...pull,
           scopeId: `${pull.scopeId}:preview`,
-          label: "Markdown preview",
+          label: message(copy.markdownPreview),
         }) ?? emptyScrollSurfaceScope(),
     });
   }
 
   override render() {
-    const closeLabel = "Close Markdown preview";
+    const closeLabel = message(copy.closeMarkdownPreview);
     const closeIcon = inlineIcon(
       "X",
       closeLabel,
@@ -108,7 +110,7 @@ export class CaffoldTaskMarkdownPreviewDialog extends CaffoldElement {
           <h2
             id="task-markdown-preview-title"
             class="task-markdown-preview-title"
-          >Markdown preview</h2>
+          >${message(copy.markdownPreview)}</h2>
           <form method="dialog" class="task-markdown-preview-close-form">
             <button
               ${this.hints.button({

@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { type ActionHintPull, mergeActionHintScopes } from "../action-hints.js";
 import {
   type GitCompare,
@@ -22,6 +23,7 @@ import {
   changeRepresentationChoices,
   changeRepresentationFor,
 } from "./dom.js";
+import { copy } from "./git-compare-browser.locale.js";
 import "./file-viewer.js";
 import type {
   AdjacentFile,
@@ -103,8 +105,8 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
         ${drawn(this.splitView)}
         storage-key="caffold:pane-width:git-compare"
         collapsed-storage-key="caffold:pane-collapsed:git-compare"
-        resizer-label="Resize review side panel"
-        pane-label="review side panel"
+        resizer-label=${message(copy.resizePane)}
+        .paneName=${copy.sidePanel}
       >
         <caffold-git-compare-tree
           ${drawn(this.tree)}
@@ -126,7 +128,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
   }
 
   override firstUpdated() {
-    this.viewer.setCloseLabel("Back to compare");
+    this.viewer.setCloseLabel(copy.backCompare);
     this.viewer.setCloseMode("back");
     this.setView(this.detailView);
   }
@@ -393,7 +395,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
         ? this.compareTree.scrollSurfaceScope({
             ...pull,
             scopeId: `${pull.scopeId}:compare`,
-            label: "Compared files",
+            label: message(copy.comparedFiles),
             clipRoots,
           })
         : null,
@@ -572,7 +574,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
       if (this.split.showsOnePane()) {
         this.showList();
       } else {
-        this.viewer.setNotice("This file is no longer part of the comparison.");
+        this.viewer.setNotice(() => message(copy.fileNoLongerPartComparison));
       }
       return null;
     }
@@ -768,7 +770,10 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     const refs = this.refsPayload?.refs ?? [];
     this.compareTree.setBaseSelection({ refs, value: this.baseRef });
     this.compareTree.setHeadSelection({ refs, value: this.headRef });
-    this.split.setListName("Changes", this.compare?.files?.length ?? null);
+    this.split.setListName(
+      () => message(copy.changes),
+      this.compare?.files?.length ?? null,
+    );
     this.patchAdjacentFiles();
     this.dispatchEvent(
       new CustomEvent<GitCompareStateChangeDetail>(

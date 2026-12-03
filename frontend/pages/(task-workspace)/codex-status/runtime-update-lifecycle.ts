@@ -1,5 +1,7 @@
 import type { CodexStatus, CodexUpdateOutcome } from "#app/api.js";
+import { message } from "#app/localization.js";
 import type { CodexRuntimeRequestState } from "./model.js";
+import { copy } from "./runtime-update-lifecycle.locale.js";
 
 const IDLE_UPDATE_STATE = Object.freeze({
   state: "idle",
@@ -43,7 +45,7 @@ export class CodexRuntimeUpdateLifecycle {
   }
 
   snapshot() {
-    return { ...this.stateValue };
+    return this.stateValue;
   }
 
   reset() {
@@ -85,19 +87,26 @@ export class CodexRuntimeUpdateLifecycle {
 
       this.setState({
         state: outcome?.status === "unsupported" ? "failed" : "succeeded",
-        message: outcomeMessage(outcome),
+        get message() {
+          return outcomeMessage(outcome);
+        },
       });
       return outcome;
     } catch (error) {
       if (!this.isCurrent(requestId)) {
         return null;
       }
-      const detail = error instanceof Error ? error.message : `${error}`;
       this.setState({
         state: "failed",
-        message: outcome
-          ? `${outcomeMessage(outcome)} Readiness could not be refreshed: ${detail}`
-          : detail,
+        get message() {
+          const detail = error instanceof Error ? error.message : String(error);
+          return outcome
+            ? message(copy.outcomeReadinessCouldNotBeRefreshedDetail, {
+                outcome: outcomeMessage(outcome),
+                detail,
+              })
+            : detail;
+        },
       });
       return null;
     } finally {
@@ -118,7 +127,7 @@ export class CodexRuntimeUpdateLifecycle {
     ) {
       return;
     }
-    this.stateValue = Object.freeze({ ...value });
+    this.stateValue = Object.freeze(value);
     this.onStateChange?.(this.snapshot());
   }
 }
@@ -133,7 +142,7 @@ function outcomeMessage(outcome: CodexUpdateOutcome | null) {
     return detail;
   }
   const headline = outcome.installedVersion
-    ? `App-server updated to ${outcome.installedVersion}.`
-    : "App-server updated.";
+    ? message(copy.updatedVersion, { version: outcome.installedVersion })
+    : message(copy.appServerUpdated);
   return detail ? `${headline} ${detail}` : headline;
 }

@@ -1,6 +1,8 @@
 import type { Task, TaskEvent } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { taskActiveFlagLabel } from "#tasks/runtime-state.js";
 import { formatDuration } from "#tasks/task-format.js";
+import { copy } from "./active-turn.locale.js";
 
 export interface ActiveTurnPresentation {
   startedMs: number | null;
@@ -22,9 +24,11 @@ export function activeTurnDuration(
   nowMs = Date.now(),
 ) {
   if (startedMs === null || !Number.isFinite(startedMs) || startedMs <= 0) {
-    return "Working";
+    return message(copy.working);
   }
-  return `Working for ${formatDuration(Math.max(0, nowMs - startedMs))}`;
+  return message(copy.workingForDuration, {
+    duration: formatDuration(Math.max(0, nowMs - startedMs)),
+  });
 }
 
 function activeTurnStartMs(task: Task | null) {
@@ -50,7 +54,7 @@ function activeTurnStateLabel(events: TaskEvent[], task: Task | null) {
     [...events]
       .reverse()
       .find((entry) => WORKING_EVENT_TYPES.includes(entry.type));
-  return event ? workingLabel(event) : "Thinking";
+  return event ? workingLabel(event) : message(copy.thinking);
 }
 
 const WORKING_EVENT_TYPES = [
@@ -65,13 +69,13 @@ const WORKING_EVENT_TYPES = [
 
 function workingLabel(event: TaskEvent) {
   if (event.type === "command_execution") {
-    return "Running command";
+    return message(copy.runningCommand);
   }
   if (event.type === "file_change") {
-    return "Editing files";
+    return message(copy.editingFiles);
   }
   if (event.type === "plan") {
-    return "Updating plan";
+    return message(copy.updatingPlan);
   }
   // Work Caffold has no surface for says what it is itself, in the agent's
   // own words, because Caffold has no better name for it.
@@ -79,7 +83,7 @@ function workingLabel(event: TaskEvent) {
     (event.type === "tool_call" || event.type === "other_work") &&
     event.payload?.status === "inProgress"
   ) {
-    return `${event.payload?.name ?? "Working"}…`;
+    return `${event.payload?.name ?? message(copy.working)}…`;
   }
-  return "Thinking";
+  return message(copy.thinking);
 }

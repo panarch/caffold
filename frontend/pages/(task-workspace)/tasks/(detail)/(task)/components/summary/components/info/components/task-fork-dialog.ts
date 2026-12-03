@@ -13,6 +13,8 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { localizedError, message } from "#app/localization.js";
+import { copy } from "./task-fork-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import {
   emptyScrollSurfaceScope,
@@ -160,11 +162,11 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     const source = open ? state.source : null;
     const error = open ? state.error : null;
     const createdTaskId = (error as TaskResponseError | null)?.createdTaskId;
-    let forkLabel = "Fork task";
+    let forkLabel = message(copy.forkTask);
     if (forking) {
-      forkLabel = "Forking…";
+      forkLabel = message(copy.forking);
     } else if (this.created) {
-      forkLabel = "Open forked task";
+      forkLabel = message(copy.openForkedTask);
     }
     return html`<dialog
       ${drawn(this.dialog)}
@@ -180,18 +182,18 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
       @close=${this.handleClose}
     >
       <form @submit=${this.submit}>
-        <header><h2 id="task-fork-title">Fork task</h2></header>
+        <header><h2 id="task-fork-title">${message(copy.forkTask)}</h2></header>
         <div class="body" ${drawn(this.body)}>
           <div id="task-fork-description" class="description">
-            <p>Copies this Task's conversation into a new Task in the folder you choose.</p>
+            <p>${message(copy.copiesTaskSConversationIntoNewTaskInFolder)}</p>
             <p>${
               source?.worktree
-                ? "The new Task won't have the changes in this Task's worktree."
-                : "Files are not copied."
+                ? message(copy.newTaskWonTHaveChangesInTaskS)
+                : message(copy.filesAreNotCopied)
             }</p>
           </div>
           <div class="folder">
-            <span id="task-fork-folder-label">Folder</span>
+            <span id="task-fork-folder-label">${message(copy.folder)}</span>
             <caffold-task-directory-field
               ${drawn(this.field)}
               aria-labelledby="task-fork-folder-label"
@@ -205,11 +207,11 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
               ? html`<a
                   ${this.hints.link({
                     id: "open-created",
-                    label: "Open forked task",
+                    label: message(copy.openForkedTask),
                     action: ACTION_HINT_ACTION.LINK_OPEN,
                   })}
                   href=${`/tasks/${encodeURIComponent(createdTaskId)}`}
-                >Open forked task</a>`
+                >${message(copy.openForkedTask)}</a>`
               : nothing
           }
         </div>
@@ -217,13 +219,13 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
           <button
             ${this.hints.button({
               id: "cancel",
-              label: "Cancel",
+              label: message(copy.cancel),
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
             type="button"
             ?disabled=${forking}
             @click=${this.cancel}
-          >Cancel</button>
+          >${message(copy.cancel)}</button>
           <button
             ${this.hints.button({
               id: "fork",
@@ -302,7 +304,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
       }
       const childId = taskDetailThreadId(created?.detail);
       if (!childId || childId === source.taskId || !created.detail.task) {
-        throw new Error("The agent did not return a distinct forked Task.");
+        throw localizedError(copy.agentDidNotReturnDistinctForkedTask);
       }
       this.created = created;
       const handoff: TaskCreatedHandoff = {
@@ -318,9 +320,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
         }),
       );
       if (!handoff.adopted) {
-        throw new Error(
-          "The forked Task was created but could not be opened. Retry to open the same Task.",
-        );
+        throw localizedError(copy.forkedTaskWasCreatedButCouldNotBeOpened);
       }
       if (generation !== this.generation) {
         return;
@@ -334,8 +334,9 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
       const error =
         failure instanceof Error ? failure : new Error(String(failure));
       if (!this.created && !(error as TaskResponseError).status) {
-        error.message +=
-          " The fork result is unknown. Check the Task list before retrying.";
+        error.message += message(
+          copy.forkResultUnknownCheckTaskListBeforeRetrying,
+        );
       }
       this.transition({ phase: "choosing", source, folder, error });
       this.dispatchEvent(

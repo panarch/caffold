@@ -11,6 +11,7 @@ import {
   createTask,
 } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { localizedError, message } from "#app/localization.js";
 import { routeDomain, routeTarget } from "#app/navigation-routes.js";
 import {
   hasScrollLayoutBox,
@@ -24,6 +25,7 @@ import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
 } from "../task-store-status.js";
+import { copy } from "./layout.locale.js";
 import "./(detail)/layout.js";
 import type {
   CaffoldDetailLayout,
@@ -701,12 +703,12 @@ export class CaffoldTasksPage extends CaffoldElement {
     // Only the store may take the Task surface over — it gates every agent.
     const takeover = this.taskStoreRecoveryVisible();
     return html`
-      <section class="tasks-surface" aria-label="Tasks">
+      <section class="tasks-surface" aria-label=${message(copy.tasks)}>
         <div
           ${drawn(this.detailPane)}
           class="tasks-detail-pane"
           role="region"
-          aria-label="Task content"
+          aria-label=${message(copy.taskContent)}
           tabindex="-1"
         >
           <caffold-task-store-recovery
@@ -836,9 +838,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     try {
       const created = await createTask(request);
       if (!this.adoptCreatedTask(created, submission)) {
-        throw new Error(
-          "The created Task could not take ownership of its prompt.",
-        );
+        throw localizedError(copy.createdTaskCouldNotTakeOwnershipPrompt);
       }
       return created;
     } finally {

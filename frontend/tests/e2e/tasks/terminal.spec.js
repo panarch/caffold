@@ -67,6 +67,37 @@ test("the header button opens the Task's terminal and returns to the conversatio
   await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/terminal$`));
 });
 
+test("an open terminal relabels its input and special keys without replacing the shell", { tag: "@phone" }, async ({ page }) => {
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale },
+  }));
+  const threadId = terminalTaskId("display-language");
+  await openTask(page, threadId);
+  await terminalButton(page).click();
+  await expectLive(page);
+  await expectPrompt(page);
+  const input = terminalInput(page);
+  const keys = page.locator("caffold-terminal-special-keys");
+  await expect(input).toHaveAccessibleName("Terminal input");
+  await expect(keys).toHaveAccessibleName("Special keys");
+  await input.focus();
+  await page.keyboard.type("printf 'Original-42\\n'");
+  await page.keyboard.press("Enter");
+  await expect(terminalRows(page)).toContainText("Original-42");
+
+  displayLocale = "ko";
+  await page.evaluate((threadId) => {
+    const gateway = window.__caffoldTaskSse;
+    gateway.nativeEmit(gateway.source(threadId).physical, "display-locale-changed", {});
+  }, threadId);
+  await expect(input).toHaveAccessibleName("터미널 입력");
+  await expect(keys).toHaveAccessibleName("특수 키");
+  await expect(keys.getByRole("button", { name: "컨트롤 키" })).toHaveText("Ctrl");
+  await expect(terminalRows(page)).toContainText("Original-42");
+  await expect(input).toBeFocused();
+});
+
 test("a terminal screen opened by link resumes the running shell with its output", { tag: "@server-changes" }, async ({
   page,
 }) => {

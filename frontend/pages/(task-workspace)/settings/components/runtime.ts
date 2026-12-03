@@ -7,7 +7,9 @@ import {
 } from "#app/action-hints.js";
 import type { RunnerStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./runtime.locale.js";
 import "./runtime/components/runtime-restart-dialog.js";
 import type { CaffoldSettingsRuntimeRestartDialog } from "./runtime/components/runtime-restart-dialog.js";
 import "./detail-list.js";
@@ -33,12 +35,12 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
   override render() {
     return html`
       <div class="settings-runtime-control">
-        <div><h3>Runtime</h3><p data-runtime-summary>${this.description}</p></div>
+        <div><h3>${translate(copy.runtime)}</h3><p data-runtime-summary>${this.description}</p></div>
         <button
-          ${this.hints.button({ id: "restart-runtime", label: "Restart runtime", action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+          ${this.hints.button({ id: "restart-runtime", label: translate(copy.restartRuntime), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
           type="button" ?disabled=${this.disabled || this.restarting}
           @click=${() => this.dialog.value?.open()}
-        >${this.restarting ? "Restarting…" : "Restart runtime"}</button>
+        >${this.restarting ? translate(copy.restarting) : translate(copy.restartRuntime)}</button>
       </div>
       <caffold-settings-detail-list .rows=${this.rows}></caffold-settings-detail-list>
       <p class="settings-runtime-message" role="status" data-state=${this.failed ? "failed" : "success"} ?hidden=${!this.message}>${this.message}</p>
@@ -65,24 +67,40 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
 }
 
 export function runnerStatusRows(runtime?: RunnerStatus): SettingsDetailRow[] {
-  if (!runtime) return [{ key: "runner", label: "Runner" }];
+  if (!runtime) return [{ key: "runner", label: translate(copy.runner) }];
   if (runtime.running === null)
     return [
       {
         key: "runner",
-        label: "Runner",
-        value: `Unavailable${runtime.error ? ` — ${runtime.error}` : ""}`,
+        label: translate(copy.runner),
+        value: translate(copy.unavailableValue1, {
+          value1: runtime.error ? ` — ${runtime.error}` : "",
+        }),
         state: "negative",
       },
     ];
   if (!runtime.running)
-    return [{ key: "runner", label: "Runner", value: "Not running" }];
+    return [
+      {
+        key: "runner",
+        label: translate(copy.runner),
+        value: translate(copy.notRunning),
+      },
+    ];
   return [
-    { key: "runner", label: "Runner", value: `Running · pid ${runtime.pid}` },
-    { key: "sessions", label: "Sessions", value: String(runtime.sessions) },
+    {
+      key: "runner",
+      label: translate(copy.runner),
+      value: translate(copy.runningPidPid, { pid: runtime.pid }),
+    },
+    {
+      key: "sessions",
+      label: translate(copy.sessions),
+      value: String(runtime.sessions),
+    },
     {
       key: "runner-build",
-      label: "Runner build",
+      label: translate(copy.runnerBuild),
       value: runtime.version,
       kind: "code",
     },
@@ -90,11 +108,13 @@ export function runnerStatusRows(runtime?: RunnerStatus): SettingsDetailRow[] {
       ? [
           {
             key: "idle-timeout",
-            label: "Idle timeout",
+            label: translate(copy.idleTimeout),
             value:
               runtime.idleTimeoutSecs < 60
-                ? `${runtime.idleTimeoutSecs}s`
-                : `${Math.round(runtime.idleTimeoutSecs / 60)} min`,
+                ? translate(copy.seconds, { seconds: runtime.idleTimeoutSecs })
+                : translate(copy.minutesMin, {
+                    minutes: Math.round(runtime.idleTimeoutSecs / 60),
+                  }),
           },
         ]
       : []),

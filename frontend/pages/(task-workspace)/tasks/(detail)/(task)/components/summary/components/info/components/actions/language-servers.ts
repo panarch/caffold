@@ -4,7 +4,9 @@ import {
   type LanguageServerRepository,
   updateLanguageServerRepository,
 } from "#app/api.js";
+import { localizedError } from "#app/localization.js";
 import { announceLanguageServersChange } from "#app/pages/(task-workspace)/language-servers.js";
+import { copy } from "./language-servers.locale.js";
 
 // What the Language servers section shows: the repository's switch and
 // servers as the server last answered, whether that answer is the latest
@@ -313,7 +315,7 @@ function normalizeRepository(payload: unknown): LanguageServerRepository {
     typeof value.enabled !== "boolean" ||
     !Array.isArray(value.servers)
   ) {
-    throw new Error("Caffold returned an invalid language server answer.");
+    throw localizedError(copy.caffoldReturnedInvalidLanguageServerAnswer);
   }
   return value as unknown as LanguageServerRepository;
 }

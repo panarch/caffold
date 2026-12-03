@@ -3,16 +3,19 @@ import { customElement, property } from "lit/decorators.js";
 import type { ActionHintPull } from "#app/action-hints.js";
 import type { SyntaxSpan } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "../../drawn-refs.js";
 import { readPageAnchor, scrollToPageAnchor } from "../../page-anchor.js";
 import {
+  type CodeNameMessage,
   type CodeNamePosition,
   CodeNames,
   type CodeNamesState,
 } from "../code-names.js";
 import { syntaxLine } from "../syntax-spans.js";
 import type { CodePosition, ViewerPosition } from "./code-viewer.js";
+import { copy } from "./diff-viewer.locale.js";
 
 import styles from "./diff-viewer.css.js";
 
@@ -39,7 +42,7 @@ interface DiffRow {
 }
 
 const HUNK_HEADER_PATTERN = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
-const EMPTY_DIFF_MESSAGE = "No diff for this file.";
+const EMPTY_DIFF_MESSAGE = copy.noDiffForFile;
 // Rows of file text, which the server's `syntaxSpans` color by their line in
 // the diff.
 const SOURCE_ROWS = new Set<DiffRowType>(["added", "removed", "context"]);
@@ -129,11 +132,11 @@ export class CaffoldDiffViewer extends CaffoldElement {
               <span class="diff-new-line"></span>
               <span class="diff-prefix"></span>
             </span>
-            <span class="diff-code">${EMPTY_DIFF_MESSAGE}</span>
+            <span class="diff-code">${translate(EMPTY_DIFF_MESSAGE)}</span>
           </div>
         `;
     return html`
-      <section class="diff-viewer" aria-label="Git diff">
+      <section class="diff-viewer" aria-label=${translate(copy.gitDiff)}>
         <div
           ${drawn(this.scrollport)}
           ${this.surfaces.surface({
@@ -192,7 +195,7 @@ export class CaffoldDiffViewer extends CaffoldElement {
 
   // Shows `message` at the name at `position` on the new side, when the
   // definition the owner was asked for leads nowhere.
-  showNameMessage(position: CodeNamePosition, message: string) {
+  showNameMessage(position: CodeNamePosition, message: CodeNameMessage) {
     return this.codeNames.showMessage(position, message);
   }
 
@@ -209,7 +212,10 @@ export class CaffoldDiffViewer extends CaffoldElement {
     return this.readingScroll;
   }
 
-  scrollSurfaceScope({ label = "File diff", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = translate(copy.fileDiff),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });
   }
 
@@ -333,7 +339,7 @@ function diffCodeColumns(rows: DiffRow[]) {
     0,
   );
 
-  return Math.max(columns, EMPTY_DIFF_MESSAGE.length, 1);
+  return Math.max(columns, translate(EMPTY_DIFF_MESSAGE).length, 1);
 }
 
 function diffLineNumberDigits(rows: DiffRow[], field: "oldLine" | "newLine") {

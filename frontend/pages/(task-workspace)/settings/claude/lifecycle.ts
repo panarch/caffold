@@ -1,4 +1,6 @@
 import { getClaudeSettings, updateClaudeSettings } from "#app/api.js";
+import { displayFailure, localizedError } from "#app/localization.js";
+import { copy } from "./lifecycle.locale.js";
 
 export interface ClaudeSettings {
   /** The config directory new Tasks run under; `null` is Claude's default. */
@@ -51,7 +53,7 @@ export class ClaudeSettingsLifecycle {
   private operation = 0;
   phase: Phase = PHASES.INACTIVE;
   private settings: ClaudeSettings | null = null;
-  private message = "";
+  private failure: Pick<Error, "message"> | null = null;
   snapshot: ClaudeSettingsSnapshot;
 
   constructor({
@@ -91,7 +93,7 @@ export class ClaudeSettingsLifecycle {
     if (!this.active || this.phase !== PHASES.READY) return false;
     const operation = ++this.operation;
     this.transition(PHASES.SAVING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = normalizeClaudeSettings(
@@ -105,9 +107,7 @@ export class ClaudeSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation)) return false;
       const status = (error as { status?: number } | null)?.status ?? 0;
-      this.message =
-        (error as Error | null)?.message ||
-        "The config directory could not be saved.";
+      this.failure = displayFailure(error, copy.configDirectoryCouldNotBeSaved);
       // Without the server's refusal, whether the folder was saved is unknown,
       // so the page reads the setting again before offering another change.
       this.transition(
@@ -121,7 +121,7 @@ export class ClaudeSettingsLifecycle {
   private async load() {
     const operation = ++this.operation;
     this.transition(PHASES.LOADING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = normalizeClaudeSettings(await this.requests.load());
@@ -130,9 +130,10 @@ export class ClaudeSettingsLifecycle {
       this.transition(PHASES.READY);
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.message =
-        (error as Error | null)?.message ||
-        "Caffold could not read Claude's config directory.";
+      this.failure = displayFailure(
+        error,
+        copy.caffoldCouldNotReadClaudeSConfigDirectory,
+      );
       this.transition(PHASES.UNAVAILABLE);
     }
     this.publish();
@@ -149,12 +150,15 @@ export class ClaudeSettingsLifecycle {
   }
 
   private currentSnapshot(): ClaudeSettingsSnapshot {
+    const failure = this.failure;
     return {
       settings: this.settings,
       ready: this.phase === PHASES.READY,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.SAVING,
       retry: this.phase === PHASES.UNAVAILABLE,
-      message: this.message,
+      get message() {
+        return failure?.message ?? "";
+      },
     };
   }
 
@@ -177,7 +181,7 @@ function normalizeClaudeSettings(payload: unknown): ClaudeSettings {
     !text(value.configDir) ||
     !text(value.defaultConfigDir)
   ) {
-    throw new Error("Caffold returned invalid Claude settings.");
+    throw localizedError(copy.caffoldReturnedInvalidClaudeSettings);
   }
   return {
     configDir: value.configDir as string | null,

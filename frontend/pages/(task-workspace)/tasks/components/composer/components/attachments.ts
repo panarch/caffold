@@ -7,8 +7,10 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon } from "#components/icons.js";
 import { requestTaskImagePreview } from "../../image-preview-dialog.js";
+import { copy } from "./attachments.locale.js";
 
 import styles from "./attachments.css.js";
 
@@ -93,7 +95,7 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
     return html`
       <div
         class="task-composer-attachments"
-        aria-label="Images to send"
+        aria-label=${message(copy.imagesSend)}
         ?hidden=${!pictures.length}
       >${repeat(
         pictures,
@@ -102,7 +104,7 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
       )}</div>
       <div
         class="task-composer-files"
-        aria-label="Files to send"
+        aria-label=${message(copy.filesSend)}
         ?hidden=${!files.length}
       >${repeat(
         files,
@@ -123,15 +125,15 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
     ><button
         ${this.hints.button({
           id: `preview-image:${image.id}`,
-          label: `Preview ${image.name}`,
+          label: message(copy.previewName, { name: image.name }),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
         class="task-composer-attachment-preview"
         data-attachment-action="preview-image"
         data-attachment-id=${image.id}
-        aria-label=${`Preview ${image.name}`}
-        title="Preview image"
+        aria-label=${message(copy.previewName, { name: image.name })}
+        title=${message(copy.previewImage)}
         @click=${(event: Event) => this.preview(event, image)}
       ><img
           alt=""
@@ -141,19 +143,19 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
             ? html`<button
               ${this.hints.button({
                 id: `remove-image:${image.id}`,
-                label: `Remove ${image.name}`,
+                label: message(copy.removeName, { name: image.name }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               class="task-composer-attachment-remove"
               data-attachment-action="remove-image"
               data-attachment-id=${image.id}
-              aria-label=${`Remove ${image.name}`}
-              title="Remove image"
+              aria-label=${message(copy.removeName, { name: image.name })}
+              title=${message(copy.removeImage)}
               @click=${(event: Event) => this.requestRemoval(event, image)}
             >${inlineIcon(
               "X",
-              "Remove image",
+              message(copy.removeImage),
               "task-composer-attachment-remove-icon",
             )}</button>`
             : nothing
@@ -169,7 +171,7 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
       title=${file.name}
     >${inlineIcon(
       "File",
-      "File",
+      message(copy.file),
       "task-composer-file-icon",
     )}<span class="task-composer-file-name"><span
           class="task-composer-file-stem"
@@ -180,19 +182,19 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
             ? html`<button
               ${this.hints.button({
                 id: `remove-file:${file.id}`,
-                label: `Remove ${file.name}`,
+                label: message(copy.removeName, { name: file.name }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               class="task-composer-file-remove"
               data-attachment-action="remove-file"
               data-attachment-id=${file.id}
-              aria-label=${`Remove ${file.name}`}
-              title="Remove file"
+              aria-label=${message(copy.removeName, { name: file.name })}
+              title=${message(copy.removeFile)}
               @click=${(event: Event) => this.requestRemoval(event, file)}
             >${inlineIcon(
               "X",
-              "Remove file",
+              message(copy.removeFile),
               "task-composer-file-remove-icon",
             )}</button>`
             : nothing

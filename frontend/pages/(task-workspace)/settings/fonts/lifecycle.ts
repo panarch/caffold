@@ -5,6 +5,12 @@ import {
   removeUploadedFont,
   uploadFont,
 } from "#app/api.js";
+import {
+  displayFailure,
+  type LocalizedText,
+  localizedError,
+} from "#app/localization.js";
+import { copy } from "./lifecycle.locale.js";
 
 export type FontRole = "interface" | "code";
 export type PresetState = "absent" | "downloading" | "present" | "failed";
@@ -95,7 +101,7 @@ export class FontSettingsLifecycle {
   private fonts: HostFonts | null = null;
   private fresh = false;
   private uploading = false;
-  private message = "";
+  private failure: Pick<Error, "message"> | null = null;
   private rejected: RejectedFile[] = [];
   snapshot: FontSettingsSnapshot;
 
@@ -148,7 +154,7 @@ export class FontSettingsLifecycle {
       return;
     const operation = ++this.operation;
     this.transition(PHASES.LOADING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const fonts = normalizeHostFonts(await this.requests.load());
@@ -158,8 +164,9 @@ export class FontSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.LOADING)) return;
       this.fresh = false;
-      this.message =
-        (error as Error | null)?.message ?? "Fonts could not be loaded.";
+      this.failure = displayFailure(error, copy.fontsCouldNotBeLoaded, {
+        allowEmpty: true,
+      });
       this.transition(PHASES.IDLE);
       this.publish();
     }
@@ -168,7 +175,7 @@ export class FontSettingsLifecycle {
   download(id: string) {
     return this.mutate(
       () => this.requests.download(id),
-      "The font download could not be started.",
+      copy.fontDownloadCouldNotBeStarted,
     );
   }
 
@@ -176,14 +183,14 @@ export class FontSettingsLifecycle {
   removePreset(id: string) {
     return this.mutate(
       () => this.requests.removePreset(id),
-      "The font could not be removed.",
+      copy.fontCouldNotBeRemoved,
     );
   }
 
   removeUpload(id: string) {
     return this.mutate(
       () => this.requests.removeUpload(id),
-      "The font could not be removed.",
+      copy.fontCouldNotBeRemoved,
     );
   }
 
@@ -197,7 +204,7 @@ export class FontSettingsLifecycle {
     this.clearPoll();
     this.transition(PHASES.MUTATING);
     this.uploading = true;
-    this.message = "";
+    this.failure = null;
     this.rejected = [];
     this.publish();
     for (const file of files) {
@@ -210,30 +217,39 @@ export class FontSettingsLifecycle {
       } catch (error) {
         if (!this.isCurrent(operation, PHASES.MUTATING)) return false;
         const status = (error as { status?: number } | null)?.status ?? 0;
-        const reason =
-          (error as Error | null)?.message ?? "The font could not be uploaded.";
+        const failure = displayFailure(error, copy.fontCouldNotBeUploaded, {
+          allowEmpty: true,
+        });
         if (status >= 400 && status < 500) {
-          this.rejected = [...this.rejected, { name: file.name, reason }];
+          this.rejected = [
+            ...this.rejected,
+            {
+              name: file.name,
+              get reason() {
+                return failure.message;
+              },
+            },
+          ];
           continue;
         }
         this.fresh = false;
-        this.message = reason;
+        this.failure = failure;
         break;
       }
       this.publish();
     }
     this.uploading = false;
     this.settle();
-    return this.rejected.length === 0 && !this.message;
+    return this.rejected.length === 0 && !this.failure?.message;
   }
 
   /** Resolves `true` only when the host accepted the change. */
-  private async mutate(request: Request, failureMessage: string) {
+  private async mutate(request: Request, failureMessage: LocalizedText) {
     if (!this.canMutate()) return false;
     const operation = ++this.operation;
     this.clearPoll();
     this.transition(PHASES.MUTATING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const fonts = normalizeHostFonts(await request());
@@ -247,7 +263,9 @@ export class FontSettingsLifecycle {
       if (status < 400 || status >= 500) {
         this.fresh = false;
       }
-      this.message = (error as Error | null)?.message ?? failureMessage;
+      this.failure = displayFailure(error, failureMessage, {
+        allowEmpty: true,
+      });
       this.settle();
       return false;
     }
@@ -298,7 +316,7 @@ export class FontSettingsLifecycle {
       const fonts = normalizeHostFonts(await this.requests.load());
       if (!this.isCurrent(operation, PHASES.POLLING)) return;
       // Reaching the host again clears the failure that made the list stale.
-      if (!this.fresh) this.message = "";
+      if (!this.fresh) this.failure = null;
       this.accept(fonts);
       if (!this.downloading()) {
         this.transition(PHASES.IDLE);
@@ -309,8 +327,9 @@ export class FontSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.POLLING)) return;
       this.fresh = false;
-      this.message =
-        (error as Error | null)?.message ?? "Fonts could not be refreshed.";
+      this.failure = displayFailure(error, copy.fontsCouldNotBeRefreshed, {
+        allowEmpty: true,
+      });
       this.publish();
     }
     this.schedulePoll(operation);
@@ -334,13 +353,16 @@ export class FontSettingsLifecycle {
   }
 
   private currentSnapshot(): FontSettingsSnapshot {
+    const failure = this.failure;
     return {
       fonts: this.fonts,
       fresh: this.fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
       uploading: this.uploading,
       retry: this.phase === PHASES.IDLE && !this.fresh,
-      message: this.message,
+      get message() {
+        return failure?.message ?? "";
+      },
       rejected: this.rejected,
     };
   }
@@ -366,7 +388,7 @@ const PRESET_STATES: readonly unknown[] = [
 function normalizeHostFonts(payload: unknown): HostFonts {
   const value = payload as { presets?: unknown; uploads?: unknown } | null;
   if (!Array.isArray(value?.presets) || !Array.isArray(value?.uploads)) {
-    throw new Error("Caffold returned an invalid font list.");
+    throw localizedError(copy.caffoldReturnedInvalidFontList);
   }
   return {
     presets: value.presets.map(normalizePreset),
@@ -386,7 +408,7 @@ function normalizePreset(payload: unknown): PresetFont {
     !Number.isFinite(value.bytes) ||
     !PRESET_STATES.includes(value.state)
   ) {
-    throw new Error("Caffold returned an invalid font list.");
+    throw localizedError(copy.caffoldReturnedInvalidFontList);
   }
   return {
     id: value.id,
@@ -415,7 +437,7 @@ function normalizeUpload(payload: unknown): UploadedFont {
     ) ||
     !Number.isFinite(value.bytes)
   ) {
-    throw new Error("Caffold returned an invalid font list.");
+    throw localizedError(copy.caffoldReturnedInvalidFontList);
   }
   return {
     id: value.id,

@@ -6,6 +6,8 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
+import { copy } from "./build-mismatch-alert.locale.js";
 
 import styles from "./build-mismatch-alert.css.js";
 
@@ -47,18 +49,20 @@ export class CaffoldBuildMismatchAlert extends CaffoldElement {
       <div class="build-mismatch-alert" role="status" aria-live="polite">
         <span data-build-mismatch-message>${
           this.serverLabel
-            ? `New Caffold build available (${this.serverLabel}).`
+            ? message(copy.newCaffoldBuildAvailableServerLabel, {
+                serverLabel: this.serverLabel,
+              })
             : ""
         }</span>
         <button
           ${this.hints.button({
             id: "reload",
-            label: "Reload",
+            label: message(copy.reload),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           @click=${this.reload}
-        >Reload</button>
+        >${message(copy.reload)}</button>
       </div>
     `;
   }

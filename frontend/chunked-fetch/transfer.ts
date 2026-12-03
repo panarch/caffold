@@ -1,3 +1,5 @@
+import { message } from "#app/localization.js";
+import { copy } from "./transfer.locale.js";
 export const CELL_BYTES = 64 * 1024;
 
 // One file fetched in cells of CELL_BYTES, cut at the same places every time:
@@ -321,7 +323,7 @@ export class Transfer {
 }
 
 export function abortError() {
-  return new DOMException("The fetch was canceled.", "AbortError");
+  return new DOMException(message(copy.fetchWasCanceled), "AbortError");
 }
 
 function cellUrl(url: string, version: string, index: number) {
@@ -337,6 +339,8 @@ function failure(answer: CellAnswer | null) {
   }
   const status = answer?.kind === "failed" ? answer.status : undefined;
   return new Error(
-    status ? `File request failed with ${status}.` : "File request failed.",
+    status
+      ? message(copy.fileRequestFailedWithStatus, { status })
+      : message(copy.fileRequestFailed),
   );
 }

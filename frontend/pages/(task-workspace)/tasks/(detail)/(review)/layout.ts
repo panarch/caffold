@@ -13,6 +13,7 @@ import {
   type LanguageServerPlace,
   type LanguageServerRepository,
 } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   hasScrollLayoutBox,
@@ -21,6 +22,7 @@ import {
 import { subscribeToWatch, watchChangeAffectsPath } from "#app/watch.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
+import { copy } from "./layout.locale.js";
 import "#components/file-navigator.js";
 import type { CaffoldFileNavigator } from "#components/file-navigator.js";
 import "#components/segmented-control.js";
@@ -217,7 +219,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     const findShown = Boolean(route.find);
     const changesShown = !findShown && route.navigator === "changes";
     return html`
-      <section class="task-review-workspace" aria-label="Task review">
+      <section class="task-review-workspace" aria-label=${translate(copy.taskReview)}>
         <div class="task-review-notices">
           <p
             class="task-review-error"
@@ -230,8 +232,8 @@ export class CaffoldTaskReview extends CaffoldElement {
           class="task-review-layout"
           storage-key="caffold:pane-width:task-review"
           collapsed-storage-key="caffold:pane-collapsed:task-review"
-          resizer-label="Resize review navigator"
-          pane-label="review navigator"
+          resizer-label=${translate(copy.resizePane)}
+          .paneName=${copy.navigatorPane}
           start-min="220"
           end-min="360"
         >
@@ -239,7 +241,7 @@ export class CaffoldTaskReview extends CaffoldElement {
             ${drawn(this.navigatorPane)}
             slot="list"
             class="task-review-navigator-pane"
-            aria-label="Review navigator"
+            aria-label=${translate(copy.reviewNavigator)}
           >
             <div
               class="task-review-pane-axis task-review-navigator-axis"
@@ -299,7 +301,7 @@ export class CaffoldTaskReview extends CaffoldElement {
             ${drawn(this.viewerPane)}
             slot="detail"
             class="task-review-viewer-pane"
-            aria-label="Review file"
+            aria-label=${translate(copy.reviewFile)}
           >
             <div
               class="task-review-viewer-empty-header"
@@ -323,6 +325,10 @@ export class CaffoldTaskReview extends CaffoldElement {
         </caffold-split-view>
       </section>
     `;
+  }
+
+  protected override updateLocalizedContent() {
+    if (this.hasUpdated && this.active) this.patchControls();
   }
 
   override firstUpdated() {
@@ -522,18 +528,18 @@ export class CaffoldTaskReview extends CaffoldElement {
         : this.route.navigator === "files"
           ? this.fileNavigator.scrollSurfaceScope({
               scopeId: `${scopeId}:files`,
-              label: "Files",
+              label: translate(copy.files),
               clipRoots: navigatorClipRoots,
             })
           : this.route.scope === "branch"
             ? this.branchChanges.scrollSurfaceScope({
                 scopeId: `${scopeId}:branch`,
-                label: "Branch changes",
+                label: translate(copy.branchChanges),
                 clipRoots: navigatorClipRoots,
               })
             : this.workingTreeChanges.scrollSurfaceScope({
                 scopeId: `${scopeId}:working`,
-                label: "Working tree changes",
+                label: translate(copy.workingTreeChanges),
                 clipRoots: navigatorClipRoots,
               });
     const viewerScope =
@@ -964,14 +970,20 @@ export class CaffoldTaskReview extends CaffoldElement {
     const gitAvailable = Boolean(this.task?.worktree);
     const navigatorChoices = [
       ...(gitAvailable
-        ? [{ value: "changes", label: "Changes", icon: "FileDiff" }]
+        ? [
+            {
+              value: "changes",
+              label: translate(copy.changes),
+              icon: "FileDiff",
+            },
+          ]
         : []),
-      { value: "files", label: "Files", icon: "FolderTree" },
+      { value: "files", label: translate(copy.files), icon: "FolderTree" },
     ];
     this.dataset.reviewNavigatorChoiceCount = `${navigatorChoices.length}`;
     this.axisControl("navigator").setSnapshot({
-      label: "Review navigator",
-      actionVerb: "Show",
+      label: translate(copy.reviewNavigator),
+      actionVerb: translate(copy.show),
       selected: this.route.navigator,
       choices: navigatorChoices,
     });
@@ -984,22 +996,22 @@ export class CaffoldTaskReview extends CaffoldElement {
           viewer === this.route.viewer;
     const viewerChoices = [
       ...(gitAvailable && offered("diff")
-        ? [{ value: "diff", label: "Diff", icon: "FileDiff" }]
+        ? [{ value: "diff", label: translate(copy.diff), icon: "FileDiff" }]
         : []),
       ...(gitAvailable && offered("visual")
-        ? [{ value: "visual", label: "Visual", icon: "Images" }]
+        ? [{ value: "visual", label: translate(copy.visual), icon: "Images" }]
         : []),
       ...(offered("source")
-        ? [{ value: "source", label: "Source", icon: "CodeXml" }]
+        ? [{ value: "source", label: translate(copy.source), icon: "CodeXml" }]
         : []),
       ...(offered("preview")
-        ? [{ value: "preview", label: "Preview", icon: "Eye" }]
+        ? [{ value: "preview", label: translate(copy.preview), icon: "Eye" }]
         : []),
     ];
     this.dataset.reviewViewerChoiceCount = `${viewerChoices.length}`;
     this.axisControl("viewer").setSnapshot({
-      label: "Review viewer",
-      actionVerb: "Show",
+      label: translate(copy.reviewViewer),
+      actionVerb: translate(copy.show),
       selected: this.route.viewer,
       choices: viewerChoices,
     });
@@ -1009,9 +1021,14 @@ export class CaffoldTaskReview extends CaffoldElement {
   private patchErrorState() {
     const error = this.shownChanges.snapshot().error;
     const failed =
-      this.route.scope === "branch" ? "Branch comparison" : "Working tree";
+      this.route.scope === "branch"
+        ? translate(copy.branchComparison)
+        : translate(copy.workingTree);
     this.errorMessage = error
-      ? `${failed} update failed: ${error.message}`
+      ? translate(copy.failedUpdateFailedMessage, {
+          failed,
+          message: error.message,
+        })
       : "";
   }
 
@@ -1068,7 +1085,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (find) {
       const read = this.placesRead;
       this.split.setListName(
-        reviewFindTitle(find.kind),
+        () => reviewFindTitle(find.kind),
         read?.key === findKey(find) && read.status === "ready"
           ? read.places.length
           : null,
@@ -1076,11 +1093,14 @@ export class CaffoldTaskReview extends CaffoldElement {
       return;
     }
     if (this.route.navigator === "files") {
-      this.split.setListName("Files");
+      this.split.setListName(() => translate(copy.files));
       return;
     }
     const { data } = this.shownChanges.snapshot();
-    this.split.setListName("Changes", data?.files?.length ?? null);
+    this.split.setListName(
+      () => translate(copy.changes),
+      data?.files?.length ?? null,
+    );
   }
 
   private syncSelection() {
@@ -1383,7 +1403,9 @@ export class CaffoldTaskReview extends CaffoldElement {
     } catch (error) {
       if (this.codeNameAsking === asking) {
         this.codeNameAsking = null;
-        this.selectedFile.showCodeNameMessage(position, errorMessage(error));
+        this.selectedFile.showCodeNameMessage(position, () =>
+          errorMessage(error),
+        );
       }
       return;
     }
@@ -1396,11 +1418,10 @@ export class CaffoldTaskReview extends CaffoldElement {
     this.codeNameAsking = null;
     const [first] = places;
     if (!first) {
-      this.selectedFile.showCodeNameMessage(
-        position,
+      this.selectedFile.showCodeNameMessage(position, () =>
         action === "definition"
-          ? "No definition found."
-          : "No references found.",
+          ? translate(copy.noDefinitionFound)
+          : translate(copy.noReferencesFound),
       );
       return;
     }
@@ -1408,9 +1429,11 @@ export class CaffoldTaskReview extends CaffoldElement {
       if (first.path) {
         this.openFileAt(first.path, first.line);
       } else {
-        this.selectedFile.showCodeNameMessage(
-          position,
-          `Defined in ${first.fileName}, line ${first.line}, outside the folder Caffold serves.`,
+        this.selectedFile.showCodeNameMessage(position, () =>
+          translate(copy.definedInFileNameLineLineOutsideFolderCaffoldServes, {
+            fileName: first.fileName,
+            line: first.line,
+          }),
         );
       }
       return;

@@ -6,7 +6,9 @@ import {
   type PropertyValues,
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { message as translate } from "#app/localization.js";
 import type { DocumentPreviewFile } from "../../dom.js";
+import { copy } from "./document.locale.js";
 import "../../loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
@@ -30,8 +32,7 @@ const RENDER_OPTIONS = {
   ignoreLastRenderedPageBreak: false,
 };
 
-const EMBEDDED_HTML_NOTICE =
-  "Embedded HTML content is not shown in this preview.";
+const EMBEDDED_HTML_NOTICE = copy.embeddedHTMLContentNotShownInPreview;
 
 // The parts of docx-preview the viewer uses.
 interface DocxPreview {
@@ -83,6 +84,14 @@ class CaffoldDocxDocument extends CaffoldElement {
   private generation = 0;
   private pageRecords: PageRecord[] | null = null;
 
+  protected override updateLocalizedContent() {
+    for (const notice of this.renderRoot.querySelectorAll(
+      ".docx-viewer-embedded-html",
+    )) {
+      notice.textContent = translate(EMBEDDED_HTML_NOTICE);
+    }
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     if (this.hasUpdated) {
@@ -98,9 +107,9 @@ class CaffoldDocxDocument extends CaffoldElement {
   override render() {
     const message =
       this.renderState === "loading"
-        ? html`<caffold-loading-text>Loading document...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingDocument)}</caffold-loading-text>`
         : this.renderState === "error"
-          ? "This document could not be displayed."
+          ? translate(copy.documentCouldNotBeDisplayed)
           : "";
     const content =
       this.renderState === "docx"
@@ -241,7 +250,7 @@ function withholdActiveContent(content: DocumentFragment) {
   for (const frame of content.querySelectorAll("iframe")) {
     const notice = window.document.createElement("p");
     notice.className = "docx-viewer-embedded-html";
-    notice.textContent = EMBEDDED_HTML_NOTICE;
+    notice.textContent = translate(EMBEDDED_HTML_NOTICE);
     frame.replaceWith(notice);
   }
   for (const link of content.querySelectorAll("a")) {

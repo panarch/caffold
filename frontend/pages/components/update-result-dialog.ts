@@ -1,9 +1,11 @@
 import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { ACTION_HINT_ACTION, ActionHints } from "../../action-hints.js";
 import type { CaffoldUpdateAttempt } from "../../api.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
 import { KeyboardContexts } from "../../keyboard-navigation.js";
+import { copy } from "./update-result-dialog.locale.js";
 import "../../keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
@@ -44,13 +46,13 @@ export class CaffoldUpdateResultDialog extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "ok",
-                label: "OK",
+                label: message(copy.oK),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="ok"
               autofocus
-            >OK</button>
+            >${message(copy.oK)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation
@@ -90,16 +92,20 @@ export function updateResultNotice(
 ): UpdateResultNotice | null {
   const from = `${attempt?.fromVersion ?? ""}`;
   const reason = `${attempt?.reason ?? ""}`;
-  const details = "See Settings → About Caffold for details.";
+  const details = message(copy.seeSettingsAboutCaffoldForDetails);
   if (attempt?.outcome === "rolledBack") {
     return {
-      title: "Caffold update was rolled back",
-      description: `${reason}, so Caffold ${from} was restored. ${details}`,
+      title: message(copy.caffoldUpdateWasRolledBack),
+      description: message(copy.reasonSoCaffoldFromWasRestoredDetails, {
+        reason,
+        from,
+        details,
+      }),
     };
   }
   if (attempt?.outcome === "restoreFailed") {
     return {
-      title: "Caffold update failed",
+      title: message(copy.caffoldUpdateFailed),
       description: `${reason}. ${details}`,
     };
   }

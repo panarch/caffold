@@ -1,3 +1,4 @@
+import { localizedError } from "#app/localization.js";
 import type { CaffoldActionHintDialog } from "./action-hints/components/dialog.js";
 import {
   ACTION_HINT_ACTION,
@@ -57,6 +58,7 @@ import {
   keyCombinationAction,
   matchesKeyboardNavigationKey,
 } from "./keyboard-navigation/shortcuts.js";
+import { copy } from "./keyboard-navigation.locale.js";
 import { availableScrollAxes, type ScrollAxis } from "./scroll-scope.js";
 import type { SettingsChangeDetail } from "./settings.js";
 import {
@@ -667,7 +669,7 @@ export class KeyboardNavigationController {
     };
     try {
       if (!this.shortcutDialog.open()) {
-        throw new Error("Keyboard shortcut help did not open.");
+        throw localizedError(copy.keyboardShortcutHelpDidNotOpen);
       }
     } catch {
       this.shortcutSession = null;

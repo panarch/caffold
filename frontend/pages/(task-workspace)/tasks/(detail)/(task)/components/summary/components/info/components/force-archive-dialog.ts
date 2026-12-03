@@ -3,6 +3,8 @@ import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./force-archive-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
@@ -69,36 +71,34 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
         @close=${this.handleClose}
       >
         <form method="dialog" class="force-archive-card">
-          <h2 id="force-archive-title">Discard changes and archive?</h2>
+          <h2 id="force-archive-title">${message(copy.discardChangesAndArchive)}</h2>
           <p class="task-title">${this.target?.title ?? ""}</p>
           <p class="worktree-path">${this.target?.path ?? ""}</p>
           <p id="force-archive-description">
-            This deletes the Task's worktree folder, including uncommitted
-            changes, untracked files, and ignored files.
-            Discarded changes cannot be restored.
+            ${message(copy.deletesTaskSWorktreeFolderIncludingUncommittedChangesUntracked)}
           </p>
-          <p>The conversation and local Git branches will be kept.</p>
+          <p>${message(copy.conversationAndLocalGitBranchesWillBeKept)}</p>
           <footer>
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="cancel"
               autofocus
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "confirm",
-                label: "Discard changes and archive",
+                label: message(copy.discardChangesAndArchive2),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               class="confirm"
               value="confirm"
-            >Discard changes and archive</button>
+            >${message(copy.discardChangesAndArchive2)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

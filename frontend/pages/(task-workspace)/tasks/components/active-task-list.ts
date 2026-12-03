@@ -15,8 +15,10 @@ import {
   type ActiveTaskTopPlacement,
   getTasks,
 } from "#app/api.js";
+import { localizedError, message as translate } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./active-task-list.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -39,6 +41,7 @@ import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 import {
   CaffoldActiveTaskSection,
   type ListedSection,
+  listedSectionLabel,
   type ReorderMode,
   type SectionIntent,
   type SectionSnapshot,
@@ -132,6 +135,7 @@ export type ForegroundRecovery =
 
 // A Section as the list holds it.
 interface HeldSection extends ListedSection {
+  name: string;
   composerSettings: SectionComposerSettings | null;
 }
 
@@ -244,7 +248,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   private readonly taskListStream = new TaskStreamLifecycle({
     subscribe: (_contextKey, listener) => {
       if (!this.liveUpdates) {
-        throw new Error("Workspace live updates are unavailable.");
+        throw localizedError(copy.workspaceLiveUpdatesAreUnavailable);
       }
       return this.liveUpdates.subscribeTaskList(listener);
     },
@@ -254,12 +258,15 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     onStateChange: (state) => this.announceTransport(state),
   });
 
+  protected override get defaultAccessibleName() {
+    return translate(copy.caffoldTasks);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.classList.add("task-list-section");
     this.dataset.taskSection = "managed";
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", "Caffold Tasks");
     window.addEventListener("caffold:icons-ready", this.iconsReady);
     void warmIcons();
     this.draw();
@@ -513,14 +520,15 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       });
       if (!response) {
         throw (
-          this.taskListError ?? new Error("Caffold Task ledger unavailable.")
+          this.taskListError ??
+          localizedError(copy.caffoldTaskLedgerUnavailable)
         );
       }
       return { ok: true, transportSkipped: true };
     }
     const outcome = await this.taskListStream.recover("task-list");
     if (!outcome.ok && !outcome.stale) {
-      throw outcome.error ?? new Error("Task list recovery failed.");
+      throw outcome.error ?? localizedError(copy.taskListRecoveryFailed);
     }
     return outcome;
   }
@@ -633,7 +641,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     let content: TemplateResult;
     if (empty && (this.taskListLoading() || !this.settled)) {
       content = html`<p class="task-section-message task-section-loading"
-        ><caffold-loading-text>Loading...</caffold-loading-text></p
+        ><caffold-loading-text>${translate(copy.loading)}</caffold-loading-text></p
       >`;
     } else if (empty && error) {
       content = html`<div
@@ -646,16 +654,16 @@ export class CaffoldActiveTaskList extends CaffoldElement {
           class="task-secondary-button"
           data-task-action="retry-task-list"
           @click=${this.retryLoad}
-        >Retry</button>
+        >${translate(copy.retry)}</button>
       </div>`;
     } else if (empty) {
       const blocked = this.taskOperations.blocked;
       content = html`<div class="task-list-empty-guide">
-        <p class="task-list-empty-guide-title">No active Tasks</p>
+        <p class="task-list-empty-guide-title">${translate(copy.noActiveTasks)}</p>
         <button
           ${this.hints.button({
             id: "task-create:empty",
-            label: "New Task",
+            label: translate(copy.newTask),
             action: ACTION_HINT_ACTION.TASK_CREATE,
           })}
           type="button"
@@ -664,7 +672,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
           title=${blocked ? this.taskOperations.title : nothing}
           ?disabled=${blocked}
           @click=${this.requestNewTask}
-        >${inlineIcon("Plus", "", "task-action-icon")}<span>New Task</span></button>
+        >${inlineIcon("Plus", "", "task-action-icon")}<span>${translate(copy.newTask)}</span></button>
       </div>`;
     } else {
       content = html`<ol
@@ -678,11 +686,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const alert = failed
       ? html`<div class="task-reorder-error" role="alert">
           <span aria-hidden="true"
-            >Move wasn't saved. Move it again to retry.</span
+            >${translate(copy.moveWasnTSavedMoveItAgainRetry)}</span
           >
           <span class="sr-only"
-            >Could not move ${failed.subjectTitle}. The saved order was
-            restored. Move it again to retry.</span
+            >${translate(copy.couldNotMoveSubjectTitleSavedOrderWasRestoredMove, { subjectTitle: failed.subjectTitle })}</span
           >
         </div>`
       : nothing;
@@ -814,27 +821,13 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   private projectedSections(): ListedSection[] {
-    const pinned = this.pinnedGroup;
     return [
-      ...(pinned.tasks.length
-        ? [
-            {
-              id: pinned.id,
-              name: pinned.name,
-              label: pinned.label,
-              repository: false,
-              pinned: true,
-              tasks: pinned.tasks,
-            },
-          ]
-        : []),
+      ...(this.pinnedGroup.tasks.length ? [this.pinnedGroup] : []),
       ...this.sections,
       ...(this.unsectioned.length
         ? [
             {
               id: "unsectioned",
-              name: "Tasks awaiting Section recovery",
-              label: "Recovery",
               repository: false,
               recovery: true,
               tasks: this.unsectioned,
@@ -926,11 +919,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     const label = sectionLabel(context.section.name);
     if (direction === "up" && context.index === 0) {
-      this.announce(`${label} is already first.`);
+      this.announce(translate(copy.labelAlreadyFirst, { label }));
       return;
     }
     if (direction === "down" && context.index === this.sections.length - 1) {
-      this.announce(`${label} is already last.`);
+      this.announce(translate(copy.labelAlreadyLast, { label }));
       return;
     }
     const beforeSectionId =
@@ -1012,13 +1005,23 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return;
     }
     const { section, index } = context;
-    const where = groupLabel(section);
+    const where = listedSectionLabel(section);
     if (direction === "up" && index === 0) {
-      this.announce(`${context.task.title} is already first in ${where}.`);
+      this.announce(
+        translate(copy.titleAlreadyFirstInWhere, {
+          title: context.task.title,
+          where,
+        }),
+      );
       return;
     }
     if (direction === "down" && index === section.tasks.length - 1) {
-      this.announce(`${context.task.title} is already last in ${where}.`);
+      this.announce(
+        translate(copy.titleAlreadyLastInWhere, {
+          title: context.task.title,
+          where,
+        }),
+      );
       return;
     }
     const beforeThreadId =
@@ -1136,7 +1139,12 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const context = this.sectionContext(threadId);
     if (context) {
       this.announce(
-        `${context.task.title} moved to position ${context.index + 1} of ${context.section.tasks.length} in ${groupLabel(context.section)}.`,
+        translate(copy.titleMovedPositionPositionLengthInSection, {
+          title: context.task.title,
+          position: context.index + 1,
+          length: context.section.tasks.length,
+          section: listedSectionLabel(context.section),
+        }),
       );
     }
   }
@@ -1145,7 +1153,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const context = this.sectionContextById(sectionId);
     if (context) {
       this.announce(
-        `Section ${sectionLabel(context.section.name)} moved to position ${context.index + 1} of ${this.sections.length}.`,
+        translate(copy.sectionSectionMovedPositionPositionLength, {
+          section: sectionLabel(context.section.name),
+          position: context.index + 1,
+          length: this.sections.length,
+        }),
       );
     }
   }
@@ -1485,7 +1497,9 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return null;
     }
     if (!response) {
-      throw this.taskListError ?? new Error("Caffold Task ledger unavailable.");
+      throw (
+        this.taskListError ?? localizedError(copy.caffoldTaskLedgerUnavailable)
+      );
     }
     return response;
   }
@@ -1720,8 +1734,6 @@ function heldPinnedGroup(
   );
   return {
     id: PINNED_GROUP_ID,
-    name: "Pinned Tasks",
-    label: "Pinned",
     repository: false,
     pinned: true,
     sectionIds: new Map(
@@ -1747,10 +1759,6 @@ function withoutPinned(
     sectionIds,
     tasks: group.tasks.filter((task) => taskThreadId(task) !== threadId),
   };
-}
-
-function groupLabel(section: ListedSection) {
-  return section.label ?? sectionLabel(section.name);
 }
 
 // A Section whose Tasks are all pinned arrives with none of its own and stays.

@@ -13,6 +13,7 @@ import {
   getGitHubPullFile,
   getGitHubPullFiles,
 } from "#app/api.js";
+import { localizedError, message } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   hasScrollLayoutBox,
@@ -20,6 +21,7 @@ import {
   type ScrollSurfacePull,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#components/file-viewer.js";
 import type {
   AdjacentFile,
@@ -69,8 +71,8 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
         ${drawn(this.splitView)}
         storage-key="caffold:pane-width:github-pull-files"
         collapsed-storage-key="caffold:pane-collapsed:github-pull-files"
-        resizer-label="Resize review side panel"
-        pane-label="review side panel"
+        resizer-label=${message(copy.resizePane)}
+        .paneName=${copy.sidePanel}
       >
         <caffold-github-pull-files-tree
           ${drawn(this.filesList)}
@@ -87,7 +89,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
   }
 
   override firstUpdated() {
-    this.fileViewer.setCloseLabel("Back to PR files");
+    this.fileViewer.setCloseLabel(copy.backPRFiles);
   }
 
   reset() {
@@ -252,7 +254,9 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
       if (diff.diffUnavailable) {
         this.fileViewer.setError(
           loadedPresentation,
-          new Error(diff.message ?? "Diff unavailable."),
+          diff.message == null
+            ? localizedError(copy.diffUnavailable)
+            : new Error(diff.message),
         );
       } else {
         this.fileViewer.setDiff(
@@ -394,7 +398,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
       listActive && hasScrollLayoutBox(this.tree)
         ? this.tree.scrollSurfaceScope({
             scopeId: `${prefix}:files`,
-            label: "Pull request files",
+            label: message(copy.pullRequestFiles),
             clipRoots: [this, ...clipRoots],
           })
         : null,
@@ -494,7 +498,10 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
 
   private emitStateChange() {
     this.patchAdjacentFiles();
-    this.split.setListName("Changes", this.pullFiles?.files?.length ?? null);
+    this.split.setListName(
+      () => message(copy.changes),
+      this.pullFiles?.files?.length ?? null,
+    );
     this.dispatchEvent(
       new CustomEvent("caffold:github-pull-files-state-change", {
         bubbles: true,

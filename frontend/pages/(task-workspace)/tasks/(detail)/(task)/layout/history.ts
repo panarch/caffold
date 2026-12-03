@@ -1,6 +1,8 @@
 import type { TaskDetail, TaskEvent, TaskEventPosition } from "#app/api.js";
+import { localizedError } from "#app/localization.js";
 import { eventIdentityKey, taskEventPosition } from "#tasks/task-events.js";
 import { comparePositions, projectionRevision } from "./conversation.js";
+import { copy } from "./history.locale.js";
 
 type HistoryState = "inactive" | "ready" | "loading" | "blocked";
 type HistoryEvent = "activate" | "deactivate" | "request" | "resolve" | "block";
@@ -248,8 +250,8 @@ export class ConversationHistory {
     if (!cursor) {
       this.transition(this.pages.length > 1 ? "block" : "resolve");
       if (this.state === "blocked")
-        this.error = new Error(
-          "Some earlier messages could not be connected. Reopen the Task to refresh its history.",
+        this.error = localizedError(
+          copy.someEarlierMessagesCouldNotBeConnectedReopenTask,
         );
       this.publish();
       return Promise.resolve();
@@ -282,8 +284,8 @@ export class ConversationHistory {
         detail.task?.threadId !== threadId ||
         this.visited.has(page.nextCursor)
       ) {
-        throw new Error(
-          "History did not provide a valid continuation. Retry to load earlier messages.",
+        throw localizedError(
+          copy.historyDidNotProvideValidContinuationRetryLoadEarlier,
         );
       }
       if (
@@ -293,8 +295,8 @@ export class ConversationHistory {
             comparePositions(previous.to, page.to) >= 0,
         )
       ) {
-        throw new Error(
-          "History made no progress. Retry to load earlier messages.",
+        throw localizedError(
+          copy.historyMadeNoProgressRetryLoadEarlierMessages,
         );
       }
       const extents = () =>
@@ -302,8 +304,8 @@ export class ConversationHistory {
       const before = extents();
       this.apply(detail, { threadId, cursor });
       if (before === extents() || this.cursor === cursor) {
-        throw new Error(
-          "History made no progress. Retry to load earlier messages.",
+        throw localizedError(
+          copy.historyMadeNoProgressRetryLoadEarlierMessages,
         );
       }
       this.transition("resolve");

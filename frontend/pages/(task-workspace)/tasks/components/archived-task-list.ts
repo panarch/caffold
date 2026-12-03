@@ -14,7 +14,9 @@ import {
   getArchivedTasks,
   restoreTask,
 } from "#app/api.js";
+import { localizedError, message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./archived-task-list.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -211,9 +213,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       const response = await restoreTask(threadId);
       const task = response?.task;
       if (!task) {
-        throw new Error(
-          "Restored Task response is missing its canonical Task.",
-        );
+        throw localizedError(copy.restoredTaskResponseMissingCanonicalTask);
       }
       this.archivedTasks = this.archivedTasks.filter(
         (candidate) => taskThreadId(candidate) !== threadId,
@@ -323,7 +323,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       >`;
     } else if (this.loading && !tasks.length) {
       content = html`<p class="task-section-message"
-        ><caffold-loading-text>Loading...</caffold-loading-text></p
+        ><caffold-loading-text>${message(copy.loading)}</caffold-loading-text></p
       >`;
     } else if (this.error && !tasks.length) {
       content = html`<div class="task-section-message" role="alert">
@@ -331,7 +331,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "retry",
-            label: "Retry",
+            label: message(copy.retry),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
@@ -339,13 +339,13 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
           data-task-action="retry-archived-task-list"
           ?disabled=${blocked}
           @click=${this.retry}
-        >Retry</button>
+        >${message(copy.retry)}</button>
       </div>`;
     } else if (!tasks.length) {
       content = this.nextCursor
         ? nothing
         : html`<p class="task-section-message"
-        >No archived Caffold tasks.</p
+        >${message(copy.noArchivedCaffoldTasks)}</p
       >`;
     } else {
       content = html`<ol
@@ -359,7 +359,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     }
     return html`
       <header class="task-list-section-header">
-        <h2>Archived</h2>
+        <h2>${message(copy.archived)}</h2>
       </header>
       ${content}
       ${this.paginationTemplate()}
@@ -377,7 +377,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     if (shown) {
       this.dataset.taskSection = "archived";
       this.setAttribute("role", "region");
-      this.setAttribute("aria-label", "Archived Caffold Tasks");
+      this.setAttribute("aria-label", message(copy.archivedCaffoldTasks));
     } else {
       delete this.dataset.taskSection;
       this.removeAttribute("role");
@@ -406,10 +406,12 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
 
   private groupTemplate(group: TaskRepositoryGroup) {
     const [icon, label] = group.repository
-      ? ["FolderGit2", "Git repository"]
-      : ["Folder", "Directory"];
+      ? ["FolderGit2", message(copy.gitRepository)]
+      : ["Folder", message(copy.directory)];
     const groupName = group.rootPath || group.label;
-    const deleteLabel = `Delete loaded archived tasks in ${groupName}`;
+    const deleteLabel = message(copy.deleteLoadedArchivedTasksInGroupName, {
+      groupName,
+    });
     return html`<li
       class="task-repository-group"
       data-task-repository-key=${group.key}
@@ -453,16 +455,18 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const restoreError = this.restoreErrors.get(threadId);
     const deleteError = this.deleteErrors.get(threadId);
     const restoreLabel = restoring
-      ? `Restoring ${task.title}`
+      ? message(copy.restoringTitle, { title: task.title })
       : restoreError
-        ? `Retry restoring ${task.title}`
-        : `Restore ${task.title}`;
+        ? message(copy.retryRestoringTitle, { title: task.title })
+        : message(copy.restoreTitle, { title: task.title });
     const deleteLabel = deleting
-      ? `Deleting ${task.title}`
+      ? message(copy.deletingTitle, { title: task.title })
       : deleteError
-        ? `Retry deleting ${task.title}`
-        : `Delete ${task.title}`;
-    const unavailable = "Conversation unavailable; restore is not available";
+        ? message(copy.retryDeletingTitle, { title: task.title })
+        : message(copy.deleteTitle, { title: task.title });
+    const unavailable = message(
+      copy.conversationUnavailableRestoreNotAvailable,
+    );
     const restore =
       task.conversationAvailable !== false
         ? html`<button
@@ -478,8 +482,8 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
             aria-label=${restoreLabel}
             title=${
               restoring
-                ? "Restoring task"
-                : (restoreError?.message ?? "Restore task")
+                ? message(copy.restoringTask)
+                : (restoreError?.message ?? message(copy.restoreTask))
             }
             ?disabled=${disabled}
             @click=${(event: Event) => this.requestRestore(event, threadId)}
@@ -513,7 +517,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
                 title=${taskWorktreeLabel(task)}
               >${inlineIcon(
                 "GitBranch",
-                "Linked worktree retained",
+                message(copy.linkedWorktreeRetained),
                 "task-row-worktree-icon",
               )}</span>`
             : nothing
@@ -536,8 +540,8 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
           aria-label=${deleteLabel}
           title=${
             deleting
-              ? "Deleting task"
-              : (deleteError?.message ?? "Permanently delete task")
+              ? message(copy.deletingTask)
+              : (deleteError?.message ?? message(copy.permanentlyDeleteTask))
           }
           ?disabled=${disabled}
           @click=${(event: Event) => this.requestDelete(event, { kind: "task", threadId, title: task.title })}
@@ -562,10 +566,10 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       return nothing;
     }
     const label = this.loadingMore
-      ? "Loading more archived tasks..."
+      ? message(copy.loadingMoreArchivedTasks)
       : this.loadMoreError
-        ? "Retry loading more archived tasks"
-        : "Load more archived tasks";
+        ? message(copy.retryLoadingMoreArchivedTasks)
+        : message(copy.loadMoreArchivedTasks);
     return html`<div class="task-list-pagination">
       ${
         this.loadMoreError

@@ -1,7 +1,9 @@
 import { html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { CaffoldElement } from "../../caffold-element.js";
 import { KEYBOARD_SHORTCUT_HELP_SECTIONS } from "../shortcuts.js";
+import { copy } from "./shortcut-list.locale.js";
 
 import styles from "./shortcut-list.css.js";
 
@@ -23,7 +25,7 @@ export class CaffoldKeyboardShortcutList extends CaffoldElement {
                   index === 0
                     ? nothing
                     : alternatives
-                      ? html`<span class="keyboard-shortcut-or">or</span>`
+                      ? html`<span class="keyboard-shortcut-or">${message(copy.or)}</span>`
                       : html`<span aria-hidden="true">/</span>`
                 }<kbd>${key}</kbd>`,
             )}</dt>

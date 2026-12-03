@@ -6,8 +6,10 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy as localeCopy } from "./page.locale.js";
 import {
   TailscaleLifecycle,
   type TailscaleSnapshot,
@@ -21,40 +23,76 @@ const STATE_COPY: Readonly<
   Record<TailscaleState, { label: string; detail: string }>
 > = Object.freeze({
   notInstalled: {
-    label: "Tailscale is not installed",
-    detail:
-      "Install Tailscale on this host to set up optional access from another device. Localhost remains fully available without it.",
+    get label() {
+      return translate(localeCopy.tailscaleNotInstalled);
+    },
+    get detail() {
+      return translate(
+        localeCopy.installTailscaleOnHostSetUpOptionalAccessFrom,
+      );
+    },
   },
   disconnected: {
-    label: "Tailscale is disconnected",
-    detail: "Connect this host to a tailnet before enabling Caffold Serve.",
+    get label() {
+      return translate(localeCopy.tailscaleDisconnected);
+    },
+    get detail() {
+      return translate(localeCopy.connectHostTailnetBeforeEnablingCaffoldServe);
+    },
   },
   serveOff: {
-    label: "Ready to enable",
-    detail:
-      "Tailscale is connected. Enable Caffold’s private, tailnet-only Serve mapping when you want access from another device.",
+    get label() {
+      return translate(localeCopy.readyEnable);
+    },
+    get detail() {
+      return translate(
+        localeCopy.tailscaleConnectedEnableCaffoldSPrivateTailnetOnlyServe,
+      );
+    },
   },
   configuring: {
-    label: "Configuring private access",
-    detail: "Caffold is enabling its Tailscale Serve mapping.",
+    get label() {
+      return translate(localeCopy.configuringPrivateAccess);
+    },
+    get detail() {
+      return translate(localeCopy.caffoldEnablingTailscaleServeMapping);
+    },
   },
   disabling: {
-    label: "Turning private access off",
-    detail: "Caffold is disabling its Tailscale Serve mapping.",
+    get label() {
+      return translate(localeCopy.turningPrivateAccessOff);
+    },
+    get detail() {
+      return translate(localeCopy.caffoldDisablingTailscaleServeMapping);
+    },
   },
   ready: {
-    label: "Private access is ready",
-    detail: "Caffold is available to permitted devices on this tailnet.",
+    get label() {
+      return translate(localeCopy.privateAccessReady);
+    },
+    get detail() {
+      return translate(localeCopy.caffoldAvailablePermittedDevicesOnTailnet);
+    },
   },
   unavailable: {
-    label: "Remote access is unavailable",
-    detail:
-      "Caffold cannot use Tailscale Serve right now. Another target may already own the private HTTPS mapping.",
+    get label() {
+      return translate(localeCopy.remoteAccessUnavailable);
+    },
+    get detail() {
+      return translate(
+        localeCopy.caffoldCannotUseTailscaleServeRightNowAnotherTarget,
+      );
+    },
   },
   failed: {
-    label: "Remote access setup failed",
-    detail:
-      "The latest Tailscale status check or Serve operation did not complete. Check Tailscale and retry.",
+    get label() {
+      return translate(localeCopy.remoteAccessSetupFailed);
+    },
+    get detail() {
+      return translate(
+        localeCopy.latestTailscaleStatusCheckOrServeOperationDidNot,
+      );
+    },
   },
 });
 
@@ -112,24 +150,30 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
       ? (STATE_COPY[status.state] ?? STATE_COPY.failed)
       : message
         ? {
-            label: "Remote access status is unavailable",
-            detail:
-              "Caffold could not read the current Tailscale status. Retry when the host is reachable.",
+            label: translate(localeCopy.remoteAccessStatusUnavailable),
+            detail: translate(
+              localeCopy.caffoldCouldNotReadCurrentTailscaleStatusRetryWhen,
+            ),
           }
         : {
-            label: "Checking remote access",
-            detail: "Reading Tailscale status from the Caffold server.",
+            label: translate(localeCopy.checkingRemoteAccess),
+            detail: translate(
+              localeCopy.readingTailscaleStatusFromCaffoldServer,
+            ),
           };
     const canManage = statusFresh === true && status?.canManage === true;
     const retryShown =
       Boolean(retryIntent) || state === "failed" || state === "unavailable";
     const url = state === "ready" ? (status?.tailnetUrl ?? null) : null;
-    const copyLabel = this.copyState === "copied" ? "Copied" : "Copy link";
+    const copyLabel =
+      this.copyState === "copied"
+        ? translate(localeCopy.copied)
+        : translate(localeCopy.copyLink);
     const copyMessage =
       this.copyState === "failed"
-        ? "The link could not be copied. Select the address and copy it manually."
+        ? translate(localeCopy.linkCouldNotBeCopiedSelectAddressAndCopy)
         : this.copyState === "copied"
-          ? "Private access address copied."
+          ? translate(localeCopy.privateAccessAddressCopied)
           : "";
     return html`
       <div
@@ -144,25 +188,23 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
           <header>
             <div>
               <p>
-                Use Tailscale Serve to reach this Caffold server privately from
-                another device.
+                ${translate(localeCopy.useTailscaleServeReachCaffoldServerPrivatelyFromAnother)}
               </p>
               <p>
-                Remote access is optional. Caffold continues to work locally on
-                this host without Tailscale.
+                ${translate(localeCopy.remoteAccessOptionalCaffoldContinuesWorkLocallyOnHost)}
               </p>
             </div>
             <button
               ${this.hints.button({
                 id: "refresh",
-                label: "Refresh",
+                label: translate(localeCopy.refresh),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="refresh"
               ?disabled=${busy}
               @click=${this.refresh}
-            >Refresh</button>
+            >${translate(localeCopy.refresh)}</button>
           </header>
           <section
             class="settings-remote-status"
@@ -192,7 +234,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: "enable",
-                  label: "Enable",
+                  label: translate(localeCopy.enable),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -200,11 +242,11 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                 ?hidden=${!(canManage && state === "serveOff")}
                 ?disabled=${busy}
                 @click=${this.enable}
-              >Enable</button>
+              >${translate(localeCopy.enable)}</button>
               <button
                 ${this.hints.button({
                   id: "disable",
-                  label: "Disable",
+                  label: translate(localeCopy.disable),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -212,11 +254,11 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                 ?hidden=${!(canManage && state === "ready")}
                 ?disabled=${busy}
                 @click=${this.disable}
-              >Disable</button>
+              >${translate(localeCopy.disable)}</button>
               <button
                 ${this.hints.button({
                   id: "retry",
-                  label: "Retry",
+                  label: translate(localeCopy.retry),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -224,7 +266,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                 ?hidden=${!retryShown}
                 ?disabled=${busy}
                 @click=${this.retry}
-              >Retry</button>
+              >${translate(localeCopy.retry)}</button>
             </div>
           </section>
           <p
@@ -232,8 +274,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
             role="note"
             ?hidden=${statusFresh !== true || status?.canManage !== false}
           >
-            Serve settings are read-only from this device. To change them, open
-            Caffold on the host using its localhost address.
+            ${translate(localeCopy.serveSettingsAreReadOnlyFromDeviceChangeThem)}
           </p>
           <p
             class="settings-remote-message"
@@ -248,11 +289,10 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
             <div class="settings-remote-handoff">
               <div>
                 <h2 id="settings-remote-address-title">
-                  Private access address
+                  ${translate(localeCopy.privateAccessAddress)}
                 </h2>
                 <p>
-                  This Tailnet URL is private to devices and users permitted on
-                  the same tailnet.
+                  ${translate(localeCopy.tailnetURLPrivateDevicesAndUsersPermittedOnSame)}
                 </p>
                 <div class="settings-remote-address">
                   <code data-tailnet-address>${url ?? ""}</code>
@@ -270,7 +310,9 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                     <a
                       ${this.hints.link({
                         id: "open-link",
-                        label: "Open private access address in a new tab",
+                        label: translate(
+                          localeCopy.openPrivateAccessAddressInNewTab,
+                        ),
                         action: ACTION_HINT_ACTION.LINK_OPEN,
                         when: Boolean(url),
                       })}
@@ -278,7 +320,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                       href=${url ?? nothing}
                       target="_blank"
                       rel="noopener noreferrer"
-                    >Open link</a>
+                    >${translate(localeCopy.openLink)}</a>
                   </div>
                 </div>
                 <p
@@ -288,10 +330,9 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                   ?hidden=${this.copyState === "idle"}
                 >${copyMessage}</p>
                 <div class="settings-remote-prerequisite">
-                  <h3>On the other device</h3>
+                  <h3>${translate(localeCopy.onOtherDevice)}</h3>
                   <p>
-                    Install Tailscale, then sign in to an account permitted on
-                    the same tailnet before scanning or opening this address.
+                    ${translate(localeCopy.installTailscaleThenSignInAccountPermittedOnSame)}
                   </p>
                 </div>
               </div>
@@ -301,10 +342,10 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                   data-qr-code
                   src=${url ? tailscaleQrCodeUrl(url) : nothing}
                   data-tailnet-url=${url ?? nothing}
-                  alt="QR code for the private access address"
+                  alt=${translate(localeCopy.qRCodeForPrivateAccessAddress)}
                 >
                 <figcaption>
-                  Scan the exact private access address shown here.
+                  ${translate(localeCopy.scanExactPrivateAccessAddressShownHere)}
                 </figcaption>
               </figure>
             </div>
@@ -323,7 +364,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:remote-access",
-    label = "Remote access settings",
+    label = translate(localeCopy.remoteAccessSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

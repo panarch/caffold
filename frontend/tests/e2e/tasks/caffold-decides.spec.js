@@ -8,7 +8,7 @@ import {
 import { emitTaskDetailBootstrap } from "../support/task-fixtures.js";
 
 const REVIEWED_MODE = "caffold:decides";
-const WITHHELD_REASON = "Add a key in Settings → Decision Model.";
+const WITHHELD_REASON = "Add a key in Settings → Approval Model.";
 
 function reviewedOption(allowed, reviewer) {
   return {
@@ -36,6 +36,34 @@ function reviewedTaskDetail() {
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
+});
+
+test("the Korean approval menu keeps the reviewer's name, the agent's own wording, and the mode identity", { tag: "@server-steady" }, async ({ page }) => {
+  const permissions = permissionsOffering(false, "OpenAI");
+  // A host on the previous release uses the old Settings title in its reason.
+  permissions.options.find((option) => option.mode === REVIEWED_MODE).unavailableReason =
+    "Add a key in Settings → Decision Model.";
+  permissions.options.push({
+    mode: "agent:new-mode", label: "Preview mode", description: "Agent-supplied description.",
+    allowed: true, dangerous: false,
+  });
+  await installTaskApiFixture(page, { permissions });
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+  }));
+  await page.goto("/tasks/new?cwd=src");
+  const form = page.locator('.task-new-form[data-task-form="create"]');
+  const picker = form.getByRole("button", { name: "승인 모드 선택" });
+  await picker.click();
+  const reviewed = form.getByRole("button", { name: /Caffold가 결정/ });
+  await expect(reviewed).toBeDisabled();
+  await expect(reviewed).toContainText("OpenAI 모델이 승인합니다");
+  await expect(reviewed).toContainText("설정 → 권한 승인 모델에서 키를 추가하세요.");
+  const custom = form.getByRole("button", { name: /Preview mode/ });
+  await expect(custom).toContainText("Agent-supplied description.");
+  await expect(custom).toHaveAttribute("data-permission-mode", "agent:new-mode");
+  await custom.click();
+  await expect(picker).toContainText("Preview mode");
 });
 
 test("the reviewed mode is offered and withheld with its reason until the chosen model has a key", { tag: "@server-steady" }, async ({

@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { chromium } from "@playwright/test";
+import { installExternalModuleDefaults } from "../e2e/support/browser-defaults.js";
+
+const frontend = new URL("../../", import.meta.url);
+const build = new URL("../unit-build/", import.meta.url);
+
+test("translated Note details, workspace tabs and Task ages fit at the narrow viewport", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  await installExternalModuleDefaults(page);
+  await page.route("http://caffold.test/**", serveComponent);
+  await page.goto("http://caffold.test/");
+  const locales = await page.evaluate(async () => {
+    const { displayLanguages } = await import("/assets/localization.js");
+    await import("/assets/pages/(task-workspace)/notes/components/info.js");
+    await import("/assets/pages/(task-workspace)/components/navigation.js");
+    await import("/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js");
+    const tabs = document.createElement("caffold-task-workspace-navigation");
+    document.body.append(tabs);
+    await tabs.updateComplete;
+    const taskRow = document.createElement("caffold-active-task-row");
+    taskRow.style.setProperty("--task-repository-indent", "0px");
+    taskRow.style.fontSize = "var(--task-list-font-size)";
+    // The workspace supplies the mobile edge inset inherited by the actual row.
+    const container = document.createElement("div");
+    document.body.append(container);
+    const workspace = container.attachShadow({ mode: "open" });
+    workspace.adoptedStyleSheets = [(await import("/assets/pages/(task-workspace)/layout.css.js")).default];
+    workspace.append(taskRow);
+    taskRow.setSnapshot({
+      task: { threadId: "example", title: "Example", worktree: true,
+        lastCompletedMs: Date.now() - 11 * 30 * 86400000 },
+      taskOperations: { blocked: false }, selectedThreadId: "",
+      reorderMode: false, reorderable: false, pending: false,
+    });
+    const info = document.createElement("caffold-notes-info");
+    info.note = {
+      id: "example", name: "Example", content: "# Example", location: [],
+      createdAtMs: 1, updatedAtMs: 2,
+      createdBy: { state: "deleted" }, updatedBy: { state: "deleted" },
+    };
+    document.body.append(info);
+    await info.updateComplete;
+    info.shadowRoot.querySelector("button").click();
+    return Object.keys(displayLanguages);
+  });
+  for (const locale of locales) {
+    await page.evaluate(async (language) => {
+      const { applyDisplayLocale } = await import("/assets/localization.js");
+      applyDisplayLocale(language);
+      await new Promise(requestAnimationFrame);
+      await document.fonts.ready;
+    }, locale);
+    const wrapping = await page.evaluate(() => {
+      const paragraph = document.createElement("p");
+      const words = ["언어", "설정화면", "App", "abcdefghijklmnopqrstuvwxyz0123456789"];
+      paragraph.textContent = words.join(" ");
+      paragraph.style.width = "max-content";
+      document.body.append(paragraph);
+      const ranges = words.map((word) => {
+        const index = paragraph.textContent.indexOf(word);
+        const range = document.createRange();
+        range.setStart(paragraph.firstChild, index);
+        range.setEnd(paragraph.firstChild, index + word.length);
+        return range;
+      });
+      paragraph.style.width = Math.ceil(ranges[1].getBoundingClientRect().width) + "px";
+      const result = {
+        lines: ranges.map((range) => range.getClientRects().length),
+        wordOnNextLine: ranges[0].getBoundingClientRect().bottom <= ranges[1].getBoundingClientRect().top + 1,
+        fits: paragraph.scrollWidth <= paragraph.clientWidth,
+      };
+      paragraph.remove();
+      return result;
+    });
+    assert.deepEqual(wrapping.lines.slice(0, 3), [1, 1, 1], locale);
+    assert.ok(wrapping.wordOnNextLine && wrapping.lines[3] > 1 && wrapping.fits, JSON.stringify({ locale, wrapping }));
+    for (const tab of await page.locator("[data-workspace-mode]").all()) {
+      const result = await tab.evaluate((button) => {
+        const label = button.lastElementChild;
+        const text = label.getBoundingClientRect();
+        const room = button.getBoundingClientRect();
+        return { label: label.textContent, left: text.left, right: text.right,
+          start: room.left, end: room.right, fits: label.scrollWidth <= label.clientWidth };
+      });
+      assert.ok(result.fits && result.left >= result.start && result.right <= result.end,
+        JSON.stringify({ locale, viewport: page.viewportSize(), ...result }));
+    }
+    const elapsed = await page.locator("time.task-row-time").evaluate((time) => {
+      const range = document.createRange();
+      range.selectNodeContents(time);
+      const { left, right } = range.getBoundingClientRect();
+      const icon = time.parentElement.querySelector(".task-row-worktree");
+      return { label: time.textContent, lines: range.getClientRects().length, left, right,
+        iconEnd: icon.getBoundingClientRect().right,
+        rowEnd: time.closest("button").getBoundingClientRect().right };
+    });
+    assert.ok(elapsed.lines === 1 && elapsed.left >= elapsed.iconEnd && elapsed.right <= elapsed.rowEnd,
+      JSON.stringify({ locale, viewport: page.viewportSize(), ...elapsed }));
+    for (const action of ["copy-path", "copy-markdown"]) {
+      const row = page.locator(`.notes-info-${action}-button`);
+      await assertCopyRowFits(row, { locale, action, viewport: page.viewportSize() });
+    }
+  }
+  // Prove the measurement also detects clipping: constrain the same real
+  // label after both supported languages have passed.
+  const clipped = page.locator(".notes-info-copy-path-button");
+  await clipped.locator(".notes-info-copy-path-label").evaluate((label) => {
+    label.style.maxWidth = "1px";
+    label.style.whiteSpace = "nowrap";
+  });
+  await assert.rejects(assertCopyRowFits(clipped, { action: "copy-path", width: 1 }), assert.AssertionError);
+
+});
+
+async function assertCopyRowFits(row, context) {
+  const measurements = await row.evaluate((button) => {
+    const [icon, label, description] = button.children;
+    const bounds = (part) => {
+      const { left, right, top, bottom } = part.getBoundingClientRect();
+      return { left, right, top, bottom, scroll: part.scrollWidth, width: part.clientWidth };
+    };
+    const popover = button.getRootNode().host.closest("[popover]");
+    return { panel: bounds(popover), icon: bounds(icon), label: bounds(label), description: bounds(description) };
+  });
+  const { panel, icon, label, description } = measurements;
+  const details = JSON.stringify({ ...context, ...measurements });
+  assert.ok(label.width > 0 && description.width > 0, details);
+  assert.ok(label.scroll <= label.width && description.scroll <= description.width, details);
+  assert.ok(icon.right <= label.left && label.left === description.left, details);
+  assert.ok(label.bottom <= description.top && description.right <= panel.right, details);
+}
+
+// Use the app's import map, compiled modules, scoped CSS and fonts. Only the
+// controls under measurement are mounted, with no Rust server to build.
+async function serveComponent(route) {
+  const path = new URL(route.request().url()).pathname.slice(1);
+  if (!path) {
+    const index = await readFile(new URL("index.html", frontend), "utf8");
+    const importMap = index.match(/<script type="importmap">[\s\S]*?<\/script>/)[0];
+    return route.fulfill({ contentType: "text/html", body:
+      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/styles.css">${importMap}<body></body></html>` });
+  }
+  const asset = path.slice("assets/".length);
+  if (asset.endsWith(".css.js")) {
+    const css = await readFile(new URL(asset.slice(0, -3), frontend), "utf8");
+    return route.fulfill({ contentType: "text/javascript", body:
+      `const sheet = new CSSStyleSheet(); sheet.replaceSync(${JSON.stringify(css)}); export default sheet;` });
+  }
+  if (/^(?:lit(?:-element|-html)?|@lit|tslib)\//.test(asset)) {
+    return route.fulfill({ body: await readFile(new URL("node_modules/" + asset, frontend)), contentType: "text/javascript" });
+  }
+  const file = asset.endsWith(".js") ? new URL(asset, build)
+    : new URL(asset.startsWith("fonts/") ? "assets/" + asset : asset, frontend);
+  return route.fulfill({ body: await readFile(file), contentType:
+    asset.endsWith(".js") ? "text/javascript" : asset.endsWith(".css") ? "text/css" : "font/woff2" });
+}

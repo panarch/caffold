@@ -1,5 +1,6 @@
 import { html, nothing } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
+import { type LocalizedText, message } from "#app/localization.js";
 import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
@@ -10,6 +11,7 @@ import { CaffoldElement } from "../caffold-element.js";
 import { focusedElement } from "../shadow-roots.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 import { inlineIcon, warmIcons } from "./icons.js";
+import { copy } from "./split-view.locale.js";
 import "./pane-resizer.js";
 import type { CaffoldPaneResizer, PaneResizeDetail } from "./pane-resizer.js";
 
@@ -52,7 +54,7 @@ export interface SplitViewSidePane {
  *
  * The host puts its list in the `list` slot and its file in the `detail`
  * slot, says whether a file is open, and names the list on the strip. Its
- * attributes name the list for the corner toggle (`pane-label`) and the pane
+ * `paneName` names the list for the corner toggle. Attributes set the pane
  * resizer's `storage-key`, `collapsed-storage-key`, `resizer-label`, and
  * side-by-side `start-min` and `end-min`.
  */
@@ -60,12 +62,17 @@ export interface SplitViewSidePane {
 export class CaffoldSplitView extends CaffoldElement {
   static override styles = styles;
 
+  @property({ attribute: false })
+  accessor paneName: LocalizedText = copy.sidePanel;
+  @property({ attribute: "resizer-label" })
+  accessor resizerLabel: string | null = null;
+
   @state()
   private accessor drawerOpen = false;
   @state()
   private accessor detailOpen = false;
   @state()
-  private accessor listName = "";
+  private accessor listName: (() => string) | undefined;
   @state()
   private accessor listCount: number | null = null;
 
@@ -107,10 +114,11 @@ export class CaffoldSplitView extends CaffoldElement {
 
   override render() {
     const drawerLimits = this.mode() === "drawer" && this.detailOpen;
-    const openLabel = `Show ${this.paneLabel()}`;
+    const openLabel = message(copy.showPane, { pane: this.paneLabel() });
     // The strip names what it folds, so its name differs from the corner
     // toggle's, which does the same.
-    const listSummary = [this.listName, this.listCount ?? ""].join(" ").trim();
+    const listName = this.listName?.() ?? "";
+    const listSummary = [listName, this.listCount ?? ""].join(" ").trim();
     const stripLabel = listSummary ? `${openLabel}, ${listSummary}` : openLabel;
     // The strip is the folded drawer's edge, so it moves with the drawer.
     return html`
@@ -141,9 +149,7 @@ export class CaffoldSplitView extends CaffoldElement {
             ${drawn(this.stripIcon)}
             class="split-view-strip-icon"
           >${inlineIcon("ChevronRight", "", "split-view-strip-chevron")}</span>
-          <span class="split-view-strip-label" aria-hidden="true">${
-            this.listName
-          }${
+          <span class="split-view-strip-label" aria-hidden="true">${listName}${
             this.listCount === null
               ? nothing
               : html` <span class="split-view-strip-count">${this.listCount}</span>`
@@ -156,7 +162,7 @@ export class CaffoldSplitView extends CaffoldElement {
         collapsed-storage-key=${
           this.getAttribute("collapsed-storage-key") ?? nothing
         }
-        aria-label=${this.getAttribute("resizer-label") ?? nothing}
+        aria-label=${this.resizerLabel ?? nothing}
         start-min=${
           drawerLimits
             ? DRAWER_START_MIN
@@ -203,7 +209,7 @@ export class CaffoldSplitView extends CaffoldElement {
   }
 
   // The list's name and how many files it holds, as the strip shows them.
-  setListName(name: string, count: number | null = null) {
+  setListName(name: () => string, count: number | null = null) {
     this.listName = name;
     this.listCount = count;
   }
@@ -223,8 +229,12 @@ export class CaffoldSplitView extends CaffoldElement {
    */
   sidePane(): SplitViewSidePane {
     const mode = this.mode();
+    const paneName = this.paneName;
+    const customLabel = this.getAttribute("pane-label");
     return {
-      label: this.paneLabel(),
+      get label() {
+        return customLabel ?? message(paneName);
+      },
       beside: mode !== "single",
       collapsible: this.detailOpen,
       collapsed:
@@ -291,7 +301,7 @@ export class CaffoldSplitView extends CaffoldElement {
   }
 
   private paneLabel() {
-    return this.getAttribute("pane-label") ?? "side panel";
+    return this.getAttribute("pane-label") ?? message(this.paneName);
   }
 
   private drawerShown() {

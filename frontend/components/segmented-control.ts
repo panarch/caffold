@@ -1,9 +1,11 @@
 import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import { message } from "#app/localization.js";
 import { type ActionHintPull, ActionHints } from "../action-hints.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { inlineIcon, warmIcons } from "./icons.js";
+import { copy } from "./segmented-control.locale.js";
 
 import styles from "./segmented-control.css.js";
 
@@ -38,10 +40,14 @@ export class CaffoldSegmentedControl extends CaffoldElement {
       JSON.stringify(next) !== JSON.stringify(previous),
   })
   private accessor snapshot: SegmentedSnapshot = {
-    label: "Options",
+    get label() {
+      return message(copy.options);
+    },
     selected: "",
     choices: [],
-    actionVerb: "Select",
+    get actionVerb() {
+      return message(copy.select);
+    },
   };
 
   private readonly hints = new ActionHints(this);
@@ -66,7 +72,10 @@ export class CaffoldSegmentedControl extends CaffoldElement {
         html`<button
           ${this.hints.button({
             id: `choice:${encodeURIComponent(choice.value)}`,
-            label: `${actionVerb} ${choice.label}`,
+            label: message(copy.choiceAction, {
+              verb: actionVerb,
+              choice: choice.label,
+            }),
             when: choice.value !== selected,
           })}
           type="button"
@@ -120,10 +129,10 @@ export class CaffoldSegmentedControl extends CaffoldElement {
           })
       : [];
     this.snapshot = {
-      label: `${snapshot.label ?? "Options"}`,
+      label: `${snapshot.label ?? message(copy.options)}`,
       selected: `${snapshot.selected ?? ""}`,
       choices,
-      actionVerb: `${snapshot.actionVerb ?? "Select"}`,
+      actionVerb: `${snapshot.actionVerb ?? message(copy.select)}`,
     };
   }
 

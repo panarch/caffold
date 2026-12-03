@@ -9,6 +9,8 @@ import {
 import { downloadUrl, readFileFacts } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./details.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -45,9 +47,10 @@ export class CaffoldFileDetails extends CaffoldElement {
   @state()
   private accessor pathsOpen = false;
   @state()
-  private accessor requestedSize = "";
-  @state()
-  private accessor requestedModified = "";
+  private accessor requestedFacts:
+    | Awaited<ReturnType<typeof readFileFacts>>
+    | "pending"
+    | null = null;
 
   static override styles = [
     scopedStyle(compactIconButton, ".file-details-button"),
@@ -82,8 +85,10 @@ export class CaffoldFileDetails extends CaffoldElement {
     if (!details) {
       return nothing;
     }
-    const label = `Show details for ${details.name}`;
-    const pathsLabel = this.pathsOpen ? "Hide paths" : "Show paths";
+    const label = message(copy.showDetailsForName, { name: details.name });
+    const pathsLabel = this.pathsOpen
+      ? message(copy.hidePaths)
+      : message(copy.showPaths);
     return html`
       <button
         ${this.hints.button({ id: "details:open", label, role: "details" })}
@@ -91,19 +96,19 @@ export class CaffoldFileDetails extends CaffoldElement {
         class="file-details-button"
         popovertarget=${this.popoverId}
         aria-label=${label}
-        title="Show details"
+        title=${message(copy.showDetails)}
       >${inlineIcon("Info", "", "file-details-icon")}</button>
       <div
         ${drawn(this.infoPopover)}
         ${this.keyboard.popover({
           id: "details",
-          label: "File details",
+          label: message(copy.fileDetails),
           sessionBound: true,
         })}
         id=${this.popoverId}
         class="file-details-popover"
         popover="auto"
-        aria-label="File details"
+        aria-label=${message(copy.fileDetails)}
         @beforetoggle=${this.toggle}
         @caffold:keyboard-session-dismiss=${this.deactivate}
       >
@@ -157,7 +162,7 @@ export class CaffoldFileDetails extends CaffoldElement {
                   <caffold-copy-value
                     ${drawn(this.copies.of(name))}
                     .value=${path}
-                    .label=${name === "path" ? "path" : `${name} path`}
+                    .label=${message(name === "path" ? copy.path : copy.repositoryPath)}
                   ></caffold-copy-value>
                 </div>
               `,
@@ -172,10 +177,13 @@ export class CaffoldFileDetails extends CaffoldElement {
                       shown =
                         value ||
                         this.fetchedSize ||
-                        this.requestedSize ||
-                        "Unknown";
+                        this.requestedFact("size") ||
+                        message(copy.unknown);
                     } else if (field === "modified") {
-                      shown = value || this.requestedModified || "Unknown";
+                      shown =
+                        value ||
+                        this.requestedFact("modified") ||
+                        message(copy.unknown);
                     }
                     return html`<div data-file-details-fact=${field}>
                       <dt>${label}</dt>
@@ -192,7 +200,7 @@ export class CaffoldFileDetails extends CaffoldElement {
                 <a
                   ${this.hints.link({
                     id: "download",
-                    label: "Download",
+                    label: message(copy.download),
                     action: ACTION_HINT_ACTION.LINK_OPEN,
                   })}
                   class="file-details-action"
@@ -204,9 +212,9 @@ export class CaffoldFileDetails extends CaffoldElement {
                     "",
                     "file-details-action-svg",
                   )}</span>
-                  <span class="file-details-action-label">Download</span>
+                  <span class="file-details-action-label">${message(copy.download)}</span>
                   <span class="file-details-action-description"
-                    >Saves the file to this device.</span
+                    >${message(copy.savesFileDevice)}</span
                   >
                 </a>`
             : nothing
@@ -218,7 +226,7 @@ export class CaffoldFileDetails extends CaffoldElement {
     `;
   }
 
-  // Closed, it folds its paths and forgets a size it looked up.
+  // Closed, it folds its paths and forgets the facts it looked up.
   deactivate() {
     const popover = this.infoPopover.value;
     if (!popover?.matches(":popover-open")) {
@@ -273,24 +281,32 @@ export class CaffoldFileDetails extends CaffoldElement {
     }
     const request = new AbortController();
     this.factsRequest = request;
-    this.requestedSize = "Loading…";
-    this.requestedModified = "Loading…";
+    this.requestedFacts = "pending";
     const facts = await readFileFacts(
       details.downloadPath,
       request.signal,
     ).catch(() => ({ size: null, modifiedMs: null }));
     if (!request.signal.aborted) {
-      this.requestedSize = formatBytes(facts.size) || "Unknown";
-      this.requestedModified = formatModified(facts.modifiedMs) || "Unknown";
+      this.requestedFacts = facts;
       this.factsRequest = null;
     }
+  }
+
+  private requestedFact(field: "size" | "modified") {
+    const facts = this.requestedFacts;
+    if (facts === null) return "";
+    if (facts === "pending") return message(copy.loading);
+    const value =
+      field === "size"
+        ? formatBytes(facts.size)
+        : formatModified(facts.modifiedMs);
+    return value || message(copy.unknown);
   }
 
   private cancelFactsRequest() {
     this.factsRequest?.abort();
     this.factsRequest = null;
-    this.requestedSize = "";
-    this.requestedModified = "";
+    this.requestedFacts = null;
   }
 }
 

@@ -8,8 +8,10 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { type ClaudeStatus, getClaudeStatus } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
@@ -38,10 +40,31 @@ const CLAUDE_SERVICE_STATUS_URL = "https://status.claude.com";
 // The agent block asks the same four questions of every installation, so its
 // rows stand from the first paint and only their values arrive later.
 const AGENT_ROWS: readonly SettingsDetailRow[] = Object.freeze([
-  Object.freeze({ key: "version", label: "Version" }),
-  Object.freeze({ key: "path", label: "Path", kind: "code" as const }),
-  Object.freeze({ key: "account", label: "Account" }),
-  Object.freeze({ key: "plan", label: "Plan" }),
+  Object.freeze({
+    key: "version",
+    get label() {
+      return translate(copy.version);
+    },
+  }),
+  Object.freeze({
+    key: "path",
+    get label() {
+      return translate(copy.path);
+    },
+    kind: "code" as const,
+  }),
+  Object.freeze({
+    key: "account",
+    get label() {
+      return translate(copy.account);
+    },
+  }),
+  Object.freeze({
+    key: "plan",
+    get label() {
+      return translate(copy.plan);
+    },
+  }),
 ]);
 
 type UsageWindow = NonNullable<ClaudeStatus["usage"]>["windows"][number];
@@ -49,9 +72,11 @@ type UsageWindow = NonNullable<ClaudeStatus["usage"]>["windows"][number];
 @customElement("caffold-settings-claude-page")
 export class CaffoldSettingsClaudePage extends CaffoldElement {
   @state()
-  private accessor restartState = "idle";
-  @state()
-  private accessor restartMessage = "";
+  private accessor restartReport: { state?: string; message?: string } | null =
+    null;
+  private get restartState() {
+    return this.restartReport?.state ?? "idle";
+  }
   @state()
   private accessor status: ClaudeStatus | null = null;
   @state()
@@ -130,8 +155,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
 
   setRestartState(value: { state?: string; message?: string } | null) {
     const before = this.restartState;
-    this.restartState = value?.state ?? "idle";
-    this.restartMessage = value?.message ?? "";
+    this.restartReport = value ?? null;
     if (this.restartState === "restarted" && before !== "restarted") {
       // The runner block still shows the runner that just ended.
       void this.reconcile();
@@ -158,7 +182,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
         <div class="settings-content-section">
           <header>
             <div>
-              <p>The Claude Code installation this server drives.</p>
+              <p>${translate(copy.claudeCodeInstallationServerDrives)}</p>
               <a
                 ${this.hints.link({
                   id: "service-status",
@@ -168,7 +192,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                 href=${CLAUDE_SERVICE_STATUS_URL}
                 target="_blank"
                 rel="noreferrer"
-              >Service status</a>
+              >${translate(copy.serviceStatus)}</a>
             </div>
             <caffold-settings-refresh-button
               ${drawn(this.refreshButton)}
@@ -177,7 +201,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
             ></caffold-settings-refresh-button>
           </header>
           <section aria-labelledby="settings-claude-usage-title">
-            <h3 id="settings-claude-usage-title">Usage</h3>
+            <h3 id="settings-claude-usage-title">${translate(copy.usage)}</h3>
             <caffold-settings-detail-list
               data-claude-usage
               .rows=${unanswered ?? this.usageRows()}
@@ -188,15 +212,12 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
             aria-labelledby="settings-claude-config-dir-title"
             aria-busy=${String(configDir.busy)}
           >
-            <h3 id="settings-claude-config-dir-title">Config directory</h3>
+            <h3 id="settings-claude-config-dir-title">${translate(copy.configDirectory)}</h3>
             <p
               id="settings-claude-config-dir-description"
               class="settings-claude-config-dir-description"
             >
-              The folder Claude Code keeps its sign-in, settings, and
-              conversations in (<code>CLAUDE_CONFIG_DIR</code>). Leave it empty
-              for the default. New Tasks use the folder set when they are
-              created; existing Tasks keep theirs.
+              ${translate(copy.folderClaudeCodeKeepsSignInSettingsAndConversations)}<code>CLAUDE_CONFIG_DIR</code>${translate(copy.leaveItEmptyForDefaultNewTasksUseFolder)}
             </p>
             <p
               class="settings-claude-config-dir-message"
@@ -210,7 +231,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
               <input
                 ${this.hints.textbox({
                   id: "config-dir",
-                  label: "Focus Config directory",
+                  label: translate(copy.focusConfigDirectory),
                   action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
                 })}
                 aria-labelledby="settings-claude-config-dir-title"
@@ -219,7 +240,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder=${defaultConfigDir ? `Default · ${defaultConfigDir}` : "Default"}
+                placeholder=${defaultConfigDir ? translate(copy.defaultDefaultConfigDir, { defaultConfigDir }) : translate(copy.default)}
                 .value=${live(typed)}
                 ?disabled=${!configDir.ready}
                 @input=${(event: Event) => {
@@ -230,17 +251,17 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                 <button
                   ${this.hints.button({
                     id: "save-config-dir",
-                    label: "Save the config directory",
+                    label: translate(copy.saveConfigDirectory),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="submit"
                   data-action="save-config-dir"
                   ?disabled=${!configDir.ready || !changed}
-                >Save</button>
+                >${translate(copy.save)}</button>
                 <button
                   ${this.hints.button({
                     id: "use-default-config-dir",
-                    label: "Use the default config directory",
+                    label: translate(copy.useDefaultConfigDirectory),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
@@ -248,33 +269,33 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                   ?hidden=${!saved}
                   ?disabled=${!configDir.ready}
                   @click=${this.useDefaultConfigDir}
-                >Use default</button>
+                >${translate(copy.useDefault)}</button>
                 <button
                   ${this.hints.button({
                     id: "retry-config-dir",
-                    label: "Retry loading the config directory",
+                    label: translate(copy.retryLoadingConfigDirectory),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
                   data-action="retry-config-dir"
                   ?hidden=${!configDir.retry}
                   @click=${() => this.configDirLifecycle.retry()}
-                >Retry</button>
+                >${translate(copy.retry)}</button>
               </div>
             </form>
           </section>
           <section aria-labelledby="settings-claude-agent-title">
-            <h3 id="settings-claude-agent-title">Agent</h3>
+            <h3 id="settings-claude-agent-title">${translate(copy.agent)}</h3>
             <caffold-settings-detail-list
               data-claude-agent
               .rows=${unanswered ?? this.agentRows()}
             ></caffold-settings-detail-list>
           </section>
-          <section aria-label="Runtime">
+          <section aria-label=${translate(copy.runtime)}>
             <caffold-settings-runtime ${drawn(this.runtime)}
-              .description=${"Restarting stops the runner and every Claude session it holds. Conversations resume from their files as their Tasks are opened."}
+              .description=${translate(copy.restartingStopsRunnerAndEveryClaudeSessionItHolds)}
               .rows=${unanswered ?? this.runnerRows()} .restarting=${restarting}
-              .message=${this.restartMessage} .failed=${this.restartState === "failed"}
+              .message=${this.restartReport?.message} .failed=${this.restartState === "failed"}
               @caffold:runtime-restart-confirmed=${this.requestRestart}
             ></caffold-settings-runtime>
           </section>
@@ -316,7 +337,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:claude",
-    label = "Claude settings",
+    label = translate(copy.claudeSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -335,15 +356,27 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
 
   private usageRows(): SettingsDetailRow[] {
     if (!this.status) {
-      return [{ key: "windows", label: "Windows" }];
+      return [{ key: "windows", label: translate(copy.usageWindows) }];
     }
     const problem = this.status.problems?.usage;
     if (problem) {
-      return [{ key: "status", label: "Status", ...unavailableValue(problem) }];
+      return [
+        {
+          key: "status",
+          label: translate(copy.status),
+          ...unavailableValue(problem),
+        },
+      ];
     }
     const windows = this.status.usage?.windows ?? [];
     if (windows.length === 0) {
-      return [{ key: "windows", label: "Windows", value: "None reported" }];
+      return [
+        {
+          key: "windows",
+          label: translate(copy.usageWindows),
+          value: translate(copy.noneReported),
+        },
+      ];
     }
     return windows.map((window, index) => ({
       key: usageWindowKey(window, index),
@@ -354,30 +387,50 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
 
   private runnerRows(): SettingsDetailRow[] {
     if (!this.status) {
-      return [{ key: "runner", label: "Runner" }];
+      return [{ key: "runner", label: translate(copy.runner) }];
     }
     const problem = this.status.problems?.runner;
     if (problem) {
-      return [{ key: "status", label: "Status", ...unavailableValue(problem) }];
+      return [
+        {
+          key: "status",
+          label: translate(copy.status),
+          ...unavailableValue(problem),
+        },
+      ];
     }
     const runner = this.status.runner;
     if (!runner?.running) {
-      return [{ key: "runner", label: "Runner", value: "Not running" }];
+      return [
+        {
+          key: "runner",
+          label: translate(copy.runner),
+          value: translate(copy.notRunning),
+        },
+      ];
     }
     return [
       {
         key: "runner",
-        label: "Runner",
-        value: runner.pid ? `Running · pid ${runner.pid}` : "Running",
+        label: translate(copy.runner),
+        value: runner.pid
+          ? translate(copy.runningPidPid, { pid: runner.pid })
+          : translate(copy.running),
       },
       ...(Number.isFinite(runner.sessions)
-        ? [{ key: "sessions", label: "Sessions", value: `${runner.sessions}` }]
+        ? [
+            {
+              key: "sessions",
+              label: translate(copy.sessions),
+              value: `${runner.sessions}`,
+            },
+          ]
         : []),
       ...(runner.version
         ? [
             {
               key: "runner-build",
-              label: "Runner build",
+              label: translate(copy.runnerBuild),
               value: runner.version,
               kind: "code" as const,
             },
@@ -387,7 +440,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
         ? [
             {
               key: "idle-timeout",
-              label: "Idle timeout",
+              label: translate(copy.idleTimeout),
               value: idleTimeoutValue(runner.idleTimeoutSecs ?? 0),
             },
           ]
@@ -404,8 +457,8 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     return [
       {
         key: "status",
-        label: "Status",
-        ...unavailableValue("The server did not answer."),
+        label: translate(copy.status),
+        ...unavailableValue(translate(copy.serverDidNotAnswer)),
       },
     ];
   }
@@ -456,24 +509,28 @@ function agentValues(status: ClaudeStatus) {
   return {
     version: problems.executable
       ? unavailableValue(problems.executable)
-      : { value: executable?.version ?? "Unknown" },
+      : { value: executable?.version ?? translate(copy.unknown) },
     path: problems.executable
-      ? { value: "Unknown" }
-      : { value: executable?.path ?? "Not detected" },
+      ? { value: translate(copy.unknown) }
+      : { value: executable?.path ?? translate(copy.notDetected) },
     account: problems.auth
       ? unavailableValue(problems.auth)
       : { value: accountValue(auth), state: auth?.loggedIn ? "" : "negative" },
     plan: problems.auth
-      ? { value: "Unknown" }
-      : { value: auth?.subscription ? planLabel(auth.subscription) : "None" },
+      ? { value: translate(copy.unknown) }
+      : {
+          value: auth?.subscription
+            ? planLabel(auth.subscription)
+            : translate(copy.none),
+        },
   };
 }
 
 function accountValue(auth: ClaudeStatus["auth"]) {
   if (!auth?.loggedIn) {
-    return "Signed out";
+    return translate(copy.signedOut);
   }
-  const who = auth.email ?? "Signed in";
+  const who = auth.email ?? translate(copy.signedIn);
   return auth.method ? `${who} · ${auth.method}` : who;
 }
 
@@ -489,7 +546,10 @@ function usageWindowKey(window: UsageWindow | null | undefined, index: number) {
 }
 
 function unavailableValue(problem: string) {
-  return { value: `Unavailable — ${problem}`, state: "negative" };
+  return {
+    value: translate(copy.unavailableProblem, { problem }),
+    state: "negative",
+  };
 }
 
 declare global {

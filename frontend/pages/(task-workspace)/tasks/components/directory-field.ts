@@ -7,6 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { listDirectory } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
@@ -18,6 +19,7 @@ import type {
   FileTreeNode,
   FileTreeSelectDetail,
 } from "#components/file-tree.js";
+import { copy } from "./directory-field.locale.js";
 import "#components/file-tree.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
@@ -183,7 +185,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
       tree?.scrollSurfaceScope({
         ...pull,
         scopeId: `${scopeId}:directory`,
-        label: "Folders",
+        label: translate(copy.folders),
       }) ?? emptyScrollSurfaceScope()
     );
   }
@@ -197,13 +199,17 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
     const open = node !== CLOSED;
     const editing = node === EDITING;
     const shown = directoryPathDisplay(path, server);
-    const editLabel = editing ? "Stop typing" : "Type a path";
+    const editLabel = editing
+      ? translate(copy.stopTyping)
+      : translate(copy.typePath);
     const folders = `${this.fieldId}-folders`;
     // The path toggles the list, unless the list is kept open.
-    let toggleLabel = open ? "Hide folders" : "Show folders";
+    let toggleLabel = open
+      ? translate(copy.hideFolders)
+      : translate(copy.showFolders);
     let toggleExpanded: string | typeof nothing = open ? "true" : "false";
     if (keepOpen) {
-      toggleLabel = "Folder";
+      toggleLabel = translate(copy.folder);
       toggleExpanded = nothing;
     }
     return html`
@@ -247,7 +253,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
             class="task-directory-field-input"
             type="text"
             role="combobox"
-            aria-label="Working directory path"
+            aria-label=${translate(copy.workingDirectoryPath)}
             aria-expanded="true"
             aria-controls=${folders}
             aria-autocomplete="list"
@@ -418,7 +424,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
     if (pending && request.generation === this.loadingGeneration) {
       return {
         hidden: false,
-        model: statusModel("Loading folders...", true),
+        model: statusModel(translate(copy.loadingFolders), true),
         reveal: "",
       };
     }
@@ -435,8 +441,8 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
         hidden: Boolean(error),
         model: statusModel(
           node === EDITING && typed?.name
-            ? "No matching folders."
-            : "No folders here.",
+            ? translate(copy.noMatchingFolders)
+            : translate(copy.noFoldersHere),
           false,
         ),
         reveal: "",
@@ -451,7 +457,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
         statusColumn: false,
         expandNewDirectories: false,
         hiddenEntriesLast: true,
-        listboxLabel: "Folders",
+        listboxLabel: translate(copy.folders),
       },
       reveal: highlight ? rowKey(highlight) : "",
     };
@@ -615,7 +621,7 @@ function statusModel(message: string, loading: boolean): FileTreeModel {
     selectedKey: "",
     statusColumn: false,
     expandNewDirectories: false,
-    listboxLabel: "Folders",
+    listboxLabel: translate(copy.folders),
   };
 }
 
@@ -632,7 +638,7 @@ function rowNode(row: DirectoryFieldRow): FileTreeNode {
         hidden: false,
         ignored: false,
         selection: false,
-        ariaLabel: "Open parent folder",
+        ariaLabel: translate(copy.openParentFolder),
       }
     : {
         key: rowKey(row.key),
@@ -645,7 +651,7 @@ function rowNode(row: DirectoryFieldRow): FileTreeNode {
         hidden: row.name.startsWith("."),
         ignored: row.gitIgnored,
         selection: false,
-        ariaLabel: `Open ${row.name} folder`,
+        ariaLabel: translate(copy.openNameFolder, { name: row.name }),
       };
 }
 

@@ -150,6 +150,29 @@ binding-free containers so that the identity
 [Incremental DOM updates](../review/frontend.md#incremental-dom-updates)
 requires survives.
 
+## Display language
+
+The app shell reads the host's saved display language from
+`GET /api/server/settings`. When `displayLocale` is null, it matches
+`navigator.languages` in preference order by primary language subtag,
+defaults to English, and sends `initialDisplayLocale` to the settings PATCH
+endpoint. The host initializes the value under the same lock that persists
+`server.json`. Settings sends `displayLocale` for an explicit selection.
+Successful reads supply the document language and the active locale used by
+Lit components and browser `Intl` formatters. The manifest link follows the
+confirmed language so the browser reads the host's current install description
+after a switch. Cache Storage keeps the last confirmed language for a cold
+offline window and the service worker's response when the shell cannot load.
+If that response has no saved language to read, it uses the first supported
+browser language, defaulting to English. Each component reads its
+adjacent message module when rendering. The Task switcher and the active and
+archived Task lists use the same three-character age notation in every
+language, with localized descriptions for assistive technology. Text wraps at
+word boundaries in every display language. A word wider than the line can wrap
+within itself. User content, paths and external diagnostics retain their
+original text. Setup, install and update dialogs send
+the same instructions to agents in every display language.
+
 ## Routed hierarchy
 
 ```text
@@ -399,7 +422,8 @@ the service worker's notifications, which no page draws.
 A replacement is `ready` only after its complete shell cache is available, and
 Reload explicitly transitions to that prepared generation. The shell cache
 holds the document and every `/assets/` file except the manifest, which
-carries the server's name and icon and so is always read from the server. The
+carries the host's name, icon, and localized description and is always read
+from the server. The
 server sends every `/assets/` file except the manifest with `Cache-Control:
 no-cache` and an `ETag` taken from the file's contents.
 While filling a replacement's shell cache, the service worker asks about each
@@ -661,7 +685,7 @@ Product-owned native controls use distinct closed action kinds rather than
 pretending to be buttons. Appearance declares non-current Theme radios and the
 three size ranges; Fonts declares its Interface and Code font selects; Files
 declares its non-current ordering radio; Voice Input declares its non-current
-provider radios and each provider's API key textbox; Decision Model declares its
+provider radios and each provider's API key textbox; Approval Model declares its
 non-current model radios, each model's API key textbox, and its Extra rules
 textbox; Name & Icon declares its Name textbox and its
 non-current icon radios; Claude declares its Config directory textbox;
@@ -2669,7 +2693,7 @@ ranges; Fonts registers both font choices, the Reset of a changed one, each
 preset's Download, Cancel, or Delete, Upload fonts, and each uploaded font's
 Add file and Delete; Files registers the non-current ordering choice;
 Voice Input registers its non-current provider choices and its enabled API key
-fields; Decision Model registers its non-current model choices, its enabled API
+fields; Approval Model registers its non-current model choices, its enabled API
 key fields, and its Extra rules field;
 Name & Icon registers its enabled Name field and Save and its non-current
 icons; Language Servers registers its language switches, its running servers'

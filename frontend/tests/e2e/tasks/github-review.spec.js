@@ -1474,7 +1474,7 @@ test("retains the same Task GitHub DOM and refreshes lists when reactivated", { 
   );
   await expect(domainHeader.locator("h2")).toHaveText("Issues");
   await expect(domainHeader.locator(".task-domain-subtitle")).toHaveText(
-    "gluesql/gluesql · 1 issues",
+    "gluesql/gluesql · 1 issue",
   );
   await expect(issuesPage).toContainText("Keep task GitHub lists fresh");
   await expect(issuesPage.locator(".github-issues-panel > header")).toHaveCount(0);
@@ -2911,6 +2911,37 @@ for (const list of [
     await expect(phrase).toHaveCount(0);
   });
 }
+
+test("an open issue list switches its pager tooltip, accessible name and header to the host language", { tag: "@server-changes" }, async ({ page }) => {
+  await installLinkedWorktreeGithubFixture(page);
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } })
+  );
+  await page.unroute(/\/api\/github\/issues(?:\?|$)/);
+  await page.route(/\/api\/github\/issues(?:\?|$)/, (route) => route.fulfill({
+    json: pagedGithubListResponse(githubIssuesResponse("Keep this issue title"), 1, 3),
+  }));
+  await page.goto(`/tasks/${THREAD_ID}/github/issues`);
+  const list = page.locator("caffold-github-issues-list-page");
+  const older = list.locator('button[data-page-kind="next"]');
+  await expect(older).toHaveAccessibleName("Older issue page");
+  await expect(older).toHaveAttribute("title", "Older issue page");
+  await older.focus();
+
+  displayLocale = "ko";
+  await page.evaluate(() => {
+    const gateway = window.__caffoldMockLiveEventSources.find((source) => source.readyState === 1);
+    gateway.emit("display-locale-changed", {});
+  });
+  await expect(older).toHaveAccessibleName("더 오래된 이슈 페이지");
+  await expect(older).toHaveAttribute("title", "더 오래된 이슈 페이지");
+  await expect(older).toBeFocused();
+  await expect(list).toContainText("Keep this issue title");
+  const header = page.locator("caffold-task-github-layout .task-domain-header");
+  await expect(header.getByRole("heading")).toHaveText("이슈");
+  await expect(header.locator(".task-domain-subtitle")).toContainText("이슈");
+});
 
 test("Action Hints reach the issue list's page buttons in the pagination's shadow roots and leave focus where it was", { tag: "@server-steady" }, async ({
   page,

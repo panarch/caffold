@@ -12,9 +12,11 @@ import type {
   LanguageServerStatus,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import { languageServerMemory } from "../../language-servers.js";
 import {
@@ -27,8 +29,7 @@ import {
 import switchStyle from "#app/component-styles/switch.css.js";
 import styles from "./page.css.js";
 
-const INTRO =
-  "Language servers answer Go to definition and Find references in the code viewers. Turn a language on here, then turn language servers on for a repository in Task details, which also offers to install a missing server.";
+const INTRO = copy.languageServersAnswerGoDefinitionAndFindReferencesIn;
 
 /**
  * Settings → Language Servers: each language's switch, and the servers
@@ -92,7 +93,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:language-servers",
-    label = "Language Servers settings",
+    label = message(copy.languageServersSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -116,17 +117,17 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
       >
         <div class="settings-content-section">
           <header>
-            <p>${INTRO}</p>
+            <p>${message(INTRO)}</p>
           </header>
           <section
             aria-labelledby="settings-language-servers-languages-title"
             aria-busy=${String(languages.busy)}
           >
-            <h3 id="settings-language-servers-languages-title">Languages</h3>
+            <h3 id="settings-language-servers-languages-title">${message(copy.languages)}</h3>
             ${
               languages.languages === null && languages.busy
                 ? html`<caffold-loading-text
-                    >Reading languages…</caffold-loading-text
+                    >${message(copy.readingLanguages)}</caffold-loading-text
                   >`
                 : nothing
             }
@@ -138,7 +139,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "retry-languages",
-                label: "Retry reading languages",
+                label: message(copy.retryReadingLanguages),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 when: languages.retry,
               })}
@@ -147,7 +148,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
               data-action="retry-languages"
               ?hidden=${!languages.retry}
               @click=${() => this.languagesLifecycle.retry()}
-            >Retry</button>
+            >${message(copy.retry)}</button>
             <ul class="settings-language-servers-list">
               ${(languages.languages ?? []).map(
                 ({ id, name, serverName, enabled: saved }) => {
@@ -164,7 +165,9 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                     <input
                       ${this.hints.switch({
                         id: `language:${id}`,
-                        label: enabled ? `Turn ${name} off` : `Turn ${name} on`,
+                        label: enabled
+                          ? message(copy.turnNameOff, { name })
+                          : message(copy.turnNameOn, { name }),
                         action: ACTION_HINT_ACTION.CONTROL_SWITCH_TOGGLE,
                       })}
                       type="checkbox"
@@ -188,7 +191,9 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
             data-running
           >
             <h3 id="settings-language-servers-running-title">${
-              servers.length > 0 ? `Running · ${total} in total` : "Running"
+              servers.length > 0
+                ? message(copy.runningTotalInTotal, { total })
+                : message(copy.running)
             }</h3>
             <p
               class="settings-language-servers-message"
@@ -198,7 +203,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
             <p
               class="settings-language-servers-none"
               ?hidden=${!running.running || servers.length > 0}
-            >None.</p>
+            >${message(copy.none)}</p>
             <ul class="settings-language-servers-list">
               ${servers.map((server) => {
                 const path = server.repositoryPath;
@@ -220,13 +225,13 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                     <input
                       ${this.hints.textbox({
                         id: `repository-path:${server.language}:${path}`,
-                        label: `Focus the path of ${title}`,
+                        label: message(copy.focusPathTitle, { title }),
                         action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
                       })}
                       class="settings-language-server-path"
                       type="text"
                       readonly
-                      aria-label=${`Path of ${title}`}
+                      aria-label=${message(copy.pathTitle, { title })}
                       spellcheck="false"
                       .value=${live(path)}
                     >
@@ -234,7 +239,9 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                   <button
                     ${this.hints.button({
                       id: `turn-off:${server.language}:${path}`,
-                      label: `Turn off language servers in ${title}`,
+                      label: message(copy.turnOffLanguageServersInTitle, {
+                        title,
+                      }),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       when: running.stopping === null,
                     })}
@@ -244,7 +251,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                     data-repository=${path}
                     ?disabled=${running.stopping !== null}
                     @click=${this.turnOffRepository}
-                  >${running.stopping === path ? "Turning off..." : "Turn off"}</button>
+                  >${running.stopping === path ? message(copy.turningOff) : message(copy.turnOff)}</button>
                 </li>`;
               })}
             </ul>
@@ -277,16 +284,16 @@ function runningState(server: LanguageServerStatus) {
   switch (server.state) {
     case "starting":
       return server.progress
-        ? `Getting ready · ${server.progress}`
-        : "Getting ready";
+        ? message(copy.gettingReadyProgress, { progress: server.progress })
+        : message(copy.gettingReady);
     case "ready":
-      return "Ready";
+      return message(copy.ready);
     case "sleeping":
-      return "Sleeping";
+      return message(copy.sleeping);
     case "failed":
       return failedState(server.failure);
     default:
-      return "Off";
+      return message(copy.off);
   }
 }
 
@@ -294,14 +301,16 @@ function failedState(failure: LanguageServerFailure | undefined) {
   switch (failure?.kind) {
     case "notInstalled":
       return failure.toolchain
-        ? `Not installed for the ${failure.toolchain} toolchain`
-        : "Not installed";
+        ? message(copy.notInstalledForToolchainToolchain, {
+            toolchain: failure.toolchain,
+          })
+        : message(copy.notInstalled);
     case "couldNotStart":
-      return "Could not start";
+      return message(copy.couldNotStart);
     case "stopped":
-      return "Stopped";
+      return message(copy.stopped);
     default:
-      return "Failed";
+      return message(copy.failed);
   }
 }
 

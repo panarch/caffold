@@ -1,5 +1,7 @@
+import { message } from "#app/localization.js";
 import { fileStatusPresentation } from "../file-status.js";
 import { fileNameFromPath, formatBytes, formatModified } from "./dom.js";
+import { copy } from "./file-viewer-presentation.locale.js";
 
 export interface ViewerLineStats {
   additions: number;
@@ -80,16 +82,27 @@ export function sourceViewerPresentation(
   place: FilePlace = NO_PLACE,
 ): ViewerPresentation {
   const path = `${source.path ?? ""}`;
-  const title = `${source.name || fileNameFromPath(path) || "File"}`;
+  const title = source.name || fileNameFromPath(path);
   const facts: FileDetailsFact[] = [
-    { field: "size", label: "Size", value: formatBytes(source.size) },
+    {
+      field: "size",
+      get label() {
+        return message(copy.size);
+      },
+      get value() {
+        return formatBytes(source.size);
+      },
+    },
     {
       field: "modified",
-      label: "Modified",
-      value:
-        source.modifiedMs === undefined
+      get label() {
+        return message(copy.modified);
+      },
+      get value() {
+        return source.modifiedMs === undefined
           ? ""
-          : formatModified(source.modifiedMs) || "Unknown",
+          : formatModified(source.modifiedMs) || message(copy.unknown);
+      },
     },
   ];
   const language = Object.hasOwn(source, "language")
@@ -98,14 +111,31 @@ export function sourceViewerPresentation(
 
   // Source and Preview show the file on disk, so the same file can be saved.
   return {
-    title,
+    get title() {
+      return title || message(copy.file);
+    },
     subtitle: "",
     details: path
       ? {
-          name: title,
-          kind: source.imageType || language,
+          get name() {
+            return title || message(copy.file);
+          },
+          get kind() {
+            return (
+              source.imageType ||
+              (language === "Plain Text" ? message(copy.plainText) : language)
+            );
+          },
           folder: placeFolder(relativePath(path, place.rootPath), place),
-          paths: [{ name: "path", label: "Path", path: place.showPath(path) }],
+          paths: [
+            {
+              name: "path",
+              get label() {
+                return message(copy.path);
+              },
+              path: place.showPath(path),
+            },
+          ],
           facts,
           downloadPath: path,
         }
@@ -121,32 +151,56 @@ export function diffViewerPresentation(
   const repositoryPath = `${diff.repository?.rootPath ?? ""}`;
   const repoRelativePath =
     `${diff.repoRelativePath ?? ""}` || relativePath(path, repositoryPath);
-  const title = repoRelativePath || fileNameFromPath(path) || "File";
+  const title = repoRelativePath || fileNameFromPath(path);
   const paths: FileDetailsPath[] = [];
   if (repositoryPath) {
     paths.push({
       name: "repository",
-      label: "Repository",
+      get label() {
+        return message(copy.repository);
+      },
       path: place.showPath(repositoryPath),
     });
   }
   if (path) {
-    paths.push({ name: "path", label: "Path", path: place.showPath(path) });
+    paths.push({
+      name: "path",
+      get label() {
+        return message(copy.path);
+      },
+      path: place.showPath(path),
+    });
   }
 
   return {
-    title,
-    subtitle: diffSubtitle(diff),
+    get title() {
+      return title || message(copy.file);
+    },
+    get subtitle() {
+      return diffSubtitle(diff);
+    },
     lineStats: diffLineStats(diff),
     details:
       paths.length > 0
         ? {
             name: fileNameFromPath(title) || title,
-            kind: diffStatusLabel(diff.status),
+            get kind() {
+              return diffStatusLabel(diff.status);
+            },
             folder: placeFolder(repoRelativePath, place),
             paths,
             facts: diff.kind
-              ? [{ field: "diff", label: "Diff", value: diff.kind }]
+              ? [
+                  {
+                    field: "diff",
+                    get label() {
+                      return message(copy.diff);
+                    },
+                    get value() {
+                      return diffKindLabel(diff.kind, true);
+                    },
+                  },
+                ]
               : [],
             downloadPath: "",
           }
@@ -200,13 +254,18 @@ function diffSubtitle(diff: ViewerDiff) {
     .join(" · ");
 }
 
-function diffKindLabel(kind: string | undefined) {
+function diffKindLabel(kind: string | undefined, fact = false) {
   if (!kind) {
     return "";
   }
 
   if (kind.startsWith("commit ")) {
-    return `Commit ${kind.slice("commit ".length)}`;
+    return message(fact ? copy.commitFact : copy.commitSha, {
+      sha: kind.slice("commit ".length),
+    });
+  }
+  if (kind.startsWith("vs ")) {
+    return message(copy.versusRef, { ref: kind.slice("vs ".length) });
   }
 
   return kind;

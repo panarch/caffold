@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import {
   type ActionHintScope,
   captureLinkActionHintBinding,
@@ -21,6 +22,7 @@ import {
   type ScrollSurfaceScope,
   ScrollSurfaces,
 } from "../scroll-scope.js";
+import { copy } from "./markdown-preview.locale.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
@@ -68,7 +70,6 @@ interface LinkRecord {
 interface ScrollSurfaceRecord {
   kind: "code" | "table";
   ordinal: number;
-  label: string;
   scrollport: HTMLElement;
 }
 
@@ -120,10 +121,28 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
     });
   }
 
+  protected override get defaultAccessibleName() {
+    return message(copy.markdownPreview);
+  }
+
+  protected override updateLocalizedContent() {
+    const body = this.body.value;
+    if (!body) return;
+    for (const placeholder of body.querySelectorAll<HTMLElement>(
+      ".markdown-preview-image-placeholder",
+    )) {
+      labelImagePlaceholder(placeholder);
+    }
+    for (const loading of body.querySelectorAll(
+      ".markdown-preview-image > caffold-loading-text",
+    )) {
+      loading.textContent = message(copy.loadingImage);
+    }
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", "Markdown preview");
     if (this.markdown !== undefined && this.renderState === "loading") {
       this.startRender();
     } else if (this.renderState === "markdown") {
@@ -147,7 +166,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
             ? html`<span
                 class="markdown-preview-loading"
                 role="status"
-              >Rendering Markdown...</span>`
+              >${message(copy.renderingMarkdown)}</span>`
             : nothing;
     return html`<article
       ${drawn(this.body)}
@@ -197,7 +216,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Markdown preview",
+    label = message(copy.markdownPreview),
     ...pull
   }: ScrollSurfacePull = {}) {
     const body = this.body.value;
@@ -211,13 +230,17 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
         if (!body?.contains(nested) || !hasScrollLayoutBox(nested)) {
           return [];
         }
+        const content =
+          record.kind === "code"
+            ? copy.codeBlockOrdinal
+            : copy.markdownTableOrdinal;
         return [
           {
             blocked: false,
             surfaces: [
               {
                 id: `${pull.scopeId}:${record.kind}:${record.ordinal}`,
-                label: `${label} ${record.label}`,
+                label: `${label} ${message(content, { ordinal: record.ordinal })}`,
                 scrollport: nested,
                 axes: ["horizontal"],
                 clipRoots: [this, body, nested, ...(pull.clipRoots ?? [])],
@@ -484,13 +507,7 @@ function collectScrollSurfaceRecords(root: Element): ScrollSurfaceRecord[] {
     const kind = scrollport.localName === "pre" ? "code" : "table";
     const ordinal = (ordinals.get(kind) ?? 0) + 1;
     ordinals.set(kind, ordinal);
-    return {
-      kind,
-      ordinal,
-      label:
-        kind === "code" ? `code block ${ordinal}` : `Markdown table ${ordinal}`,
-      scrollport,
-    };
+    return { kind, ordinal, scrollport };
   });
 }
 
@@ -553,9 +570,16 @@ function sanitizeChildren(
 function imagePlaceholder(image: Element | null) {
   const placeholder = document.createElement("span");
   placeholder.className = "markdown-preview-image-placeholder";
-  const alt = `${image?.getAttribute("alt") ?? ""}`.trim();
-  placeholder.textContent = alt ? `[Image: ${alt}]` : "[Image]";
+  placeholder.dataset.imageAlt = (image?.getAttribute("alt") ?? "").trim();
+  labelImagePlaceholder(placeholder);
   return placeholder;
+}
+
+function labelImagePlaceholder(placeholder: HTMLElement) {
+  const alt = placeholder.dataset.imageAlt;
+  placeholder.textContent = alt
+    ? message(copy.imageAlt, { alt })
+    : message(copy.image);
 }
 
 // The workspace path an image address names, read as a repository reads its
@@ -629,7 +653,7 @@ function imageSlot(source: Element, path: string) {
   }
   image.hidden = true;
   const loading = document.createElement("caffold-loading-text");
-  loading.textContent = "Loading image...";
+  loading.textContent = message(copy.loadingImage);
   slot.append(image, loading);
   return slot;
 }

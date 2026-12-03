@@ -18,9 +18,11 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { TYPEFACE_CHANGE_EVENT } from "#app/fonts.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { getSettings } from "#app/settings.js";
 import { getThemeState } from "#app/theme.js";
+import { copy } from "./mermaid-diagram.locale.js";
 
 import styles from "./mermaid-diagram.css.js";
 
@@ -150,7 +152,7 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
       >${result ? unsafeHTML(result.svg) : nothing}</div>
       ${
         this.renderState.kind === "pending"
-          ? html`<p class="status" role="status">Rendering diagram…</p>`
+          ? html`<p class="status" role="status">${translate(copy.renderingDiagram)}</p>`
           : nothing
       }
       ${
@@ -160,7 +162,7 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
               <p>${this.renderState.message}</p>
               <pre
                 class="source"
-                aria-label="Mermaid source"
+                aria-label=${translate(copy.mermaidSource)}
                 ${this.surfaces.surface({
                   id: "source",
                   axes: ["horizontal"],
@@ -171,11 +173,11 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
                 type="button"
                 ${this.hints.button({
                   id: "retry",
-                  label: "Retry diagram",
+                  label: translate(copy.retryDiagram),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 @click=${this.retry}
-              >Retry</button>
+              >${translate(copy.retry)}</button>
             </div>
           `
           : nothing
@@ -211,7 +213,10 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
     });
   }
   scrollSurfaceScope(pull: ScrollSurfacePull = {}) {
-    return this.surfaces.scope({ label: "Mermaid diagram", ...pull });
+    return this.surfaces.scope({
+      label: translate(copy.mermaidDiagram),
+      ...pull,
+    });
   }
 
   // Full control graph: inactive -> inactive/pending/ready; pending ->
@@ -277,7 +282,7 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
           message:
             error instanceof Error
               ? error.message
-              : "Diagram rendering failed.",
+              : translate(copy.diagramRenderingFailed),
         }),
     );
   }

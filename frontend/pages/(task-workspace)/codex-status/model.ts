@@ -4,6 +4,8 @@ import type {
   CodexResetCredit,
   CodexStatus,
 } from "#app/api.js";
+import { displayLocale, message as translate } from "#app/localization.js";
+import { copy } from "./model.locale.js";
 
 type Status = CodexStatus | null | undefined;
 
@@ -39,11 +41,15 @@ export function createCodexStatusSnapshot({
   phase = "checking",
   status = null,
   error = "",
-}: Partial<CodexStatusSnapshot> = {}): CodexStatusSnapshot {
+}: Partial<Omit<CodexStatusSnapshot, "error">> & {
+  error?: string | Error;
+} = {}): CodexStatusSnapshot {
   return Object.freeze({
     phase,
     status: status ?? null,
-    error: `${error ?? ""}`,
+    get error() {
+      return error instanceof Error ? error.message : String(error ?? "");
+    },
   });
 }
 
@@ -138,36 +144,40 @@ export function formatCodexReadiness(
   const status = snapshot?.status;
   const state = status?.readiness?.state;
   if (!state) {
-    return snapshot?.phase === "failed" ? "Check failed" : "Checking";
+    return snapshot?.phase === "failed"
+      ? translate(copy.checkFailed)
+      : translate(copy.checking);
   }
   if (state === "ready" && status?.readiness?.blocksTaskOperations !== false) {
-    return "Unavailable";
+    return translate(copy.unavailable);
   }
   const labels: Record<string, string> = {
-    missing: "Setup required",
-    unsupportedInstall: "Setup required",
-    updateRequired: "Update required",
-    signInRequired: "Sign-in required",
-    restartRequired: "Restart required",
-    incompatible: "Unavailable",
-    ready: "Ready",
-    error: "Unavailable",
+    missing: translate(copy.setupRequired),
+    unsupportedInstall: translate(copy.setupRequired),
+    updateRequired: translate(copy.updateRequired),
+    signInRequired: translate(copy.signInRequired),
+    restartRequired: translate(copy.restartRequired),
+    incompatible: translate(copy.unavailable),
+    ready: translate(copy.ready),
+    error: translate(copy.unavailable),
   };
-  return labels[state] ?? "Unavailable";
+  return labels[state] ?? translate(copy.unavailable);
 }
 
 export function formatCodexAccount(status: Status) {
   const account = status?.account;
   if (!account) {
-    return status?.readiness?.state === "ready" ? "Unknown" : "Not connected";
+    return status?.readiness?.state === "ready"
+      ? translate(copy.unknown)
+      : translate(copy.notConnected);
   }
   if (account.email) {
     return account.email;
   }
   if (account.accountType === "apiKey") {
-    return "API key";
+    return translate(copy.aPIKey);
   }
-  return account.accountType ?? "Unknown";
+  return account.accountType ?? translate(copy.unknown);
 }
 
 export function formatCodexPlan(status: Status) {
@@ -209,17 +219,19 @@ export function formatRateWindowLabel(
   if (!Number.isFinite(minutes) || minutes <= 0) {
     // A window Codex metered without naming its period is still a real limit,
     // so it is labelled by which limit it is rather than an invented duration.
-    return name === "primary" ? "Primary limit" : "Secondary limit";
-  }
-  if (minutes % 10080 === 0) {
-    const weeks = minutes / 10080;
-    return `${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+    return name === "primary"
+      ? translate(copy.primaryLimit)
+      : translate(copy.secondaryLimit);
   }
   if (minutes % 60 === 0) {
-    const hours = minutes / 60;
-    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+    const wholeWeeks = minutes % 10080 === 0;
+    return new Intl.NumberFormat(displayLocale(), {
+      style: "unit",
+      unit: wholeWeeks ? "week" : "hour",
+      unitDisplay: "long",
+    }).format(minutes / (wholeWeeks ? 10080 : 60));
   }
-  return `${minutes} min`;
+  return translate(copy.minutesMin, { minutes });
 }
 
 export function formatUsedPercent(window: CodexRateWindow | null | undefined) {
@@ -235,7 +247,7 @@ export function formatRateReset(window: CodexRateWindow | null | undefined) {
 
   const date = new Date(resetsAt * 1000);
   const sameDay = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(displayLocale(), {
     ...(sameDay ? {} : { month: "short", day: "numeric" }),
     hour: "numeric",
     minute: "2-digit",
@@ -244,7 +256,11 @@ export function formatRateReset(window: CodexRateWindow | null | undefined) {
 
 export function formatResetCredits(status: Status) {
   const credits = codexResetCredits(status);
-  return credits ? `${credits.availableCount} available` : "-";
+  return credits
+    ? translate(copy.availableCountAvailable, {
+        availableCount: credits.availableCount,
+      })
+    : "-";
 }
 
 export function codexResetCredits(status: Status): {

@@ -1,5 +1,6 @@
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import {
   type ActionHintPull,
   ActionHints,
@@ -7,6 +8,7 @@ import {
 } from "../action-hints.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { warmIcons } from "./icons.js";
+import { copy } from "./pagination.locale.js";
 import "./pagination/components/button.js";
 import { DrawnRefs, drawn } from "./drawn-refs.js";
 import type {
@@ -64,27 +66,27 @@ export class CaffoldPagination extends CaffoldElement {
     return html`
       <nav
         class="pagination-panel"
-        aria-label=${this.getAttribute("aria-label") ?? "Pagination"}
+        aria-label=${this.getAttribute("aria-label") ?? message(copy.pagination)}
       >
         <caffold-pagination-button
           ${drawn(this.pageButtons.of("first"))}
           kind="first"
           icon="ChevronFirst"
           page="1"
-          .label=${this.firstLabel ?? "First page"}
+          .label=${this.firstLabel ?? message(copy.firstPage)}
           .disabled=${page <= 1}
         ></caffold-pagination-button>
         <caffold-pagination-button
           ${drawn(this.pageButtons.of("previous"))}
           kind="previous"
           icon="ChevronLeft"
-          .label=${this.previousLabel ?? "Previous page"}
+          .label=${this.previousLabel ?? message(copy.previousPage)}
           .page=${page - 1}
           .disabled=${!this.hasPrevious}
         ></caffold-pagination-button>
         <span
           class="pagination-indicator"
-          aria-label=${`Page ${page} of ${totalPages}`}
+          aria-label=${message(copy.pagePageTotalPages, { page, totalPages })}
         >
           ${`${page} / ${totalPages}`}
         </span>
@@ -92,7 +94,7 @@ export class CaffoldPagination extends CaffoldElement {
           ${drawn(this.pageButtons.of("next"))}
           kind="next"
           icon="ChevronRight"
-          .label=${this.nextLabel ?? "Next page"}
+          .label=${this.nextLabel ?? message(copy.nextPage)}
           .page=${page + 1}
           .disabled=${!this.hasNext}
         ></caffold-pagination-button>
@@ -100,7 +102,7 @@ export class CaffoldPagination extends CaffoldElement {
           ${drawn(this.pageButtons.of("last"))}
           kind="last"
           icon="ChevronLast"
-          .label=${this.lastLabel ?? "Last page"}
+          .label=${this.lastLabel ?? message(copy.lastPage)}
           .page=${totalPages}
           .disabled=${page >= totalPages}
         ></caffold-pagination-button>

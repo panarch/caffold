@@ -1,7 +1,9 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "../scroll-scope.js";
 import type { DocumentPreviewFile } from "./dom.js";
+import { copy } from "./pdf-viewer.locale.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import {
@@ -123,10 +125,13 @@ class CaffoldPdfViewer extends CaffoldElement {
     );
   }
 
+  protected override get defaultAccessibleName() {
+    return translate(copy.pDFPreview);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", "PDF preview");
   }
 
   override disconnectedCallback() {
@@ -137,9 +142,9 @@ class CaffoldPdfViewer extends CaffoldElement {
   override render() {
     const message =
       this.renderState === "loading"
-        ? html`<caffold-loading-text>Loading PDF...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingPDF)}</caffold-loading-text>`
         : this.renderState === "error"
-          ? "This PDF could not be displayed."
+          ? translate(copy.pDFCouldNotBeDisplayed)
           : "";
     const content =
       this.renderState === "pdf"
@@ -199,7 +204,7 @@ class CaffoldPdfViewer extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "PDF preview",
+    label = translate(copy.pDFPreview),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });

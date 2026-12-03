@@ -14,8 +14,7 @@ test("precaches every bundled runtime asset", () => {
   const shellAssets = appShellAssets(source);
   const moduleStylesheets = stylesheetsImportedAsModules(frontendRoot);
   const documentStylesheets = stylesheetsTheDocumentLoads();
-  // The manifest carries the server's name and icon, so it always comes from
-  // the server.
+  // The host serves the manifest with its current name, icon, and language.
   const runtimeAssets = runtimeFrontendFiles(frontendRoot).flatMap((relative) => {
     if (relative === "manifest.webmanifest") {
       return [];

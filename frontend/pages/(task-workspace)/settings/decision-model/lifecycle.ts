@@ -5,6 +5,12 @@ import {
   selectDecisionModelProvider,
   storeDecisionModelKey,
 } from "#app/api.js";
+import {
+  displayFailure,
+  type LocalizedText,
+  localizedError,
+} from "#app/localization.js";
+import { copy } from "./lifecycle.locale.js";
 
 export const DECISION_MODEL_PROVIDERS = Object.freeze([
   "jev",
@@ -53,7 +59,7 @@ const PHASE_EDGES = new Map<Phase, Set<Phase>>([
 ]);
 
 /**
- * Sequences Settings → Decision Model reads and changes. The server owns the
+ * Sequences Settings → Approval Model reads and changes. The server owns the
  * choice, the keys, the rules, and what the last check of each key said; this
  * owner only decides which request is the current one.
  */
@@ -71,7 +77,7 @@ export class DecisionModelSettingsLifecycle {
   phase: Phase = PHASES.INACTIVE;
   private settings: DecisionModelSettings | null = null;
   private fresh = false;
-  private message = "";
+  private failure: Pick<Error, "message"> | null = null;
   snapshot: DecisionModelSettingsSnapshot;
 
   constructor({
@@ -115,7 +121,7 @@ export class DecisionModelSettingsLifecycle {
       return;
     const operation = ++this.operation;
     this.transition(PHASES.LOADING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = normalizeDecisionModelSettings(
@@ -128,9 +134,11 @@ export class DecisionModelSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.LOADING)) return;
       this.fresh = false;
-      this.message =
-        (error as Error | null)?.message ??
-        "Decision model settings could not be loaded.";
+      this.failure = displayFailure(
+        error,
+        copy.decisionModelSettingsCouldNotBeLoaded,
+        { allowEmpty: true },
+      );
       this.transition(PHASES.IDLE);
       this.publish();
     }
@@ -140,40 +148,40 @@ export class DecisionModelSettingsLifecycle {
     if (provider === this.settings?.selected) return Promise.resolve(false);
     return this.mutate(
       () => this.requests.selectProvider(provider),
-      "The decision model could not be chosen.",
+      copy.decisionModelCouldNotBeChosen,
     );
   }
 
   saveCriteria(criteria: string) {
     return this.mutate(
       () => this.requests.saveCriteria(criteria),
-      "The rules could not be saved.",
+      copy.rulesCouldNotBeSaved,
     );
   }
 
   storeKey(provider: string, key: string) {
     return this.mutate(
       () => this.requests.storeKey(provider, key),
-      "The API key could not be saved.",
+      copy.aPIKeyCouldNotBeSaved,
     );
   }
 
   removeKey(provider: string) {
     return this.mutate(
       () => this.requests.removeKey(provider),
-      "The API key could not be removed.",
+      copy.aPIKeyCouldNotBeRemoved,
     );
   }
 
   /** Resolves `true` only when the server accepted the change. */
   private async mutate(
     request: () => Promise<unknown>,
-    failureMessage: string,
+    failureMessage: LocalizedText,
   ) {
     if (!this.active || !this.fresh || this.phase !== PHASES.IDLE) return false;
     const operation = ++this.operation;
     this.transition(PHASES.MUTATING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = normalizeDecisionModelSettings(await request());
@@ -189,7 +197,9 @@ export class DecisionModelSettingsLifecycle {
       if (!rejectedByServer) {
         this.fresh = false;
       }
-      this.message = (error as Error | null)?.message ?? failureMessage;
+      this.failure = displayFailure(error, failureMessage, {
+        allowEmpty: true,
+      });
       this.transition(PHASES.IDLE);
       this.publish();
       return false;
@@ -199,26 +209,29 @@ export class DecisionModelSettingsLifecycle {
   private accept(settings: DecisionModelSettings) {
     this.settings = settings;
     this.fresh = true;
-    this.message = "";
+    this.failure = null;
   }
 
   private transition(next: Phase) {
     if (next === this.phase) return;
     if (!PHASE_EDGES.get(this.phase)?.has(next)) {
       throw new Error(
-        `Invalid decision model settings lifecycle transition: ${this.phase} -> ${next}`,
+        `Invalid approval model settings lifecycle transition: ${this.phase} -> ${next}`,
       );
     }
     this.phase = next;
   }
 
   private currentSnapshot(): DecisionModelSettingsSnapshot {
+    const failure = this.failure;
     return {
       settings: this.settings,
       fresh: this.fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
       retry: this.phase === PHASES.IDLE && !this.fresh,
-      message: this.message,
+      get message() {
+        return failure?.message ?? "";
+      },
     };
   }
 
@@ -247,7 +260,7 @@ function normalizeDecisionModelSettings(
     jev &&
     openai;
   if (!valid) {
-    throw new Error("Caffold returned invalid decision model settings.");
+    throw localizedError(copy.caffoldReturnedInvalidDecisionModelSettings);
   }
   return {
     selected: selected as DecisionModelProvider,

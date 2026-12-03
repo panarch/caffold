@@ -1,4 +1,6 @@
 import { getTailscaleStatus, setTailscaleServe } from "#app/api.js";
+import { localizedError, message as translate } from "#app/localization.js";
+import { copy } from "./tailscale.locale.js";
 
 export type TailscaleState =
   | "notInstalled"
@@ -130,7 +132,7 @@ export class TailscaleLifecycle {
       this.statusFresh = false;
       this.message =
         (error as Error | null)?.message ??
-        "Remote access status could not be loaded.";
+        translate(copy.remoteAccessStatusCouldNotBeLoaded);
       this.retryIntent = "refresh";
       if (TRANSITION_STATES.has(this.status?.state ?? "")) {
         this.transition(PHASES.POLLING);
@@ -178,7 +180,7 @@ export class TailscaleLifecycle {
       this.statusFresh = false;
       this.message =
         (error as Error | null)?.message ??
-        "Tailscale Serve could not be updated.";
+        translate(copy.tailscaleServeCouldNotBeUpdated);
       this.retryIntent = enabled ? "enable" : "disable";
       this.transition(PHASES.POLLING);
       this.publish();
@@ -289,14 +291,14 @@ export class TailscaleLifecycle {
 export function normalizeTailscaleStatus(payload: unknown): TailscaleStatus {
   const value = payload as Record<string, unknown> | null;
   if (!value || typeof value !== "object" || !STATES.has(`${value.state}`)) {
-    throw new Error("Caffold returned an invalid Tailscale status.");
+    throw localizedError(copy.caffoldReturnedInvalidTailscaleStatus);
   }
   const tailnetUrl =
     value.tailnetUrl === null || value.tailnetUrl === undefined
       ? null
       : canonicalTailnetUrl(value.tailnetUrl);
   if (value.state === "ready" && !tailnetUrl) {
-    throw new Error("Caffold returned a ready status without a Tailnet URL.");
+    throw localizedError(copy.caffoldReturnedReadyStatusWithoutTailnetURL);
   }
   return {
     state: value.state as TailscaleState,
@@ -305,7 +307,7 @@ export function normalizeTailscaleStatus(payload: unknown): TailscaleStatus {
     diagnosticMessage:
       typeof value.diagnosticMessage === "string"
         ? value.diagnosticMessage
-        : "Tailscale status is unavailable.",
+        : translate(copy.tailscaleStatusUnavailable),
     failureDetail:
       typeof value.failureDetail === "string" ? value.failureDetail : "",
     tailnetUrl,
@@ -315,13 +317,13 @@ export function normalizeTailscaleStatus(payload: unknown): TailscaleStatus {
 
 export function canonicalTailnetUrl(value: unknown) {
   if (typeof value !== "string") {
-    throw new Error("Caffold returned an invalid Tailnet URL.");
+    throw localizedError(copy.caffoldReturnedInvalidTailnetURL);
   }
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error("Caffold returned an invalid Tailnet URL.");
+    throw localizedError(copy.caffoldReturnedInvalidTailnetURL);
   }
   const host = url.hostname.toLowerCase();
   if (
@@ -336,7 +338,7 @@ export function canonicalTailnetUrl(value: unknown) {
     url.hash ||
     url.href !== value
   ) {
-    throw new Error("Caffold returned an invalid Tailnet URL.");
+    throw localizedError(copy.caffoldReturnedInvalidTailnetURL);
   }
   return value;
 }

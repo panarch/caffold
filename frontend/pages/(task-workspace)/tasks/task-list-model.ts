@@ -4,11 +4,13 @@ import type {
   ArchivedTask,
   Task,
 } from "#app/api.js";
+import { message } from "#app/localization.js";
 import {
   cleanLogicalPath,
   cleanRelativeTaskPath,
   shortId,
 } from "./task-format.js";
+import { copy } from "./task-list-model.locale.js";
 
 // A Task as the Task list holds it: the Active list's own listing, one the
 // person must recover, or a whole Task an owner handed in after creating,
@@ -75,7 +77,7 @@ export function taskRepositoryKey(task: ArchivedTask) {
 
 export function taskRepositoryLabel(task: ArchivedTask) {
   const path = task.repositoryPath ?? taskRepositoryPath(task);
-  return path.split("/").filter(Boolean).at(-1) ?? "Directory";
+  return path.split("/").filter(Boolean).at(-1) ?? message(copy.directory);
 }
 
 export function sortTasksByRecency(tasks: ArchivedTask[]) {
@@ -135,7 +137,7 @@ function taskWorktreeRef(task: Pick<Task, "worktree">) {
 
 export function taskWorktreeRootName(task: Pick<Task, "worktree">) {
   const rootPath = cleanRelativeTaskPath(task?.worktree?.rootPath);
-  return rootPath.split("/").filter(Boolean).at(-1) ?? "Worktree";
+  return rootPath.split("/").filter(Boolean).at(-1) ?? message(copy.worktree);
 }
 
 // Where a Task's worktree is, read as branch, worktree, and directory.

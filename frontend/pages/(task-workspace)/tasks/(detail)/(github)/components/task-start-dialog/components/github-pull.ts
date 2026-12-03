@@ -14,8 +14,10 @@ import {
   prepareGitHubPullHead,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { localizedError, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./github-pull.locale.js";
 
 import styles from "./github-pull.css.js";
 
@@ -43,21 +45,21 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
   override render() {
     const pull = this.payload?.pull;
     return html`
-      <span>Pull request head</span>
+      <span>${message(copy.pullRequestHead)}</span>
       <dl
         ${drawn(this.relationship)}
         ${this.surfaces.surface({
           id: "relationship",
-          label: () => "Pull request base and head relationship",
+          label: () => message(copy.pullRequestBaseAndHeadRelationship),
           axes: ["horizontal"],
           when: Boolean(this.payload),
           clipRoots: () => [this, this.relationship.value],
         })}
         tabindex="0"
-        aria-label="Pull request base and head relationship"
+        aria-label=${message(copy.pullRequestBaseAndHeadRelationship)}
       >
         <div>
-          <dt>Base</dt>
+          <dt>${message(copy.base)}</dt>
           <dd data-pull-ref="base">${pullRefLabel(
             pull?.baseRepository,
             pull?.baseRefName,
@@ -65,7 +67,7 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
           )}</dd>
         </div>
         <div>
-          <dt>Head</dt>
+          <dt>${message(copy.head)}</dt>
           <dd data-pull-ref="head">${pullRefLabel(
             pull?.headRepository,
             pull?.headRefName,
@@ -74,8 +76,7 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
         </div>
       </dl>
       <p class="github-pull-task-source-help">
-        The Task starts from this exact head commit. Your current checkout stays
-        in place.
+        ${message(copy.taskStartsFromExactHeadCommitYourCurrentCheckout)}
       </p>
       <div class="github-pull-task-source-error" aria-live="assertive">${
         this.error
@@ -83,7 +84,9 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: "refresh",
-                  label: this.pending ? "Refreshing..." : "Refresh PR",
+                  label: this.pending
+                    ? message(copy.refreshing)
+                    : message(copy.refreshPR),
                   action: ACTION_HINT_ACTION.DIALOG_BUTTON,
                   when: !this.pending,
                 })}
@@ -91,7 +94,7 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
                 data-github-pull-source-action="refresh"
                 ?disabled=${this.locked}
                 @click=${this.refreshPull}
-              >${this.pending ? "Refreshing..." : "Refresh PR"}</button>`
+              >${this.pending ? message(copy.refreshing) : message(copy.refreshPR)}</button>`
           : nothing
       }</div>
     `;
@@ -121,9 +124,7 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
     this.pending = false;
     this.error = pullIsValid(this.source())
       ? null
-      : new Error(
-          "The exact pull request head is unavailable. Refresh the PR details and try again.",
-        );
+      : localizedError(copy.exactPullRequestHeadUnavailableRefreshPRDetailsAnd);
     this.locked = false;
   }
 
@@ -187,7 +188,7 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
         return null;
       }
       if (!prepared?.headRef || prepared.headOid !== pull.headRefOid) {
-        throw new Error("The exact pull request head could not be prepared.");
+        throw localizedError(copy.exactPullRequestHeadCouldNotBePrepared);
       }
       return pullSetupPrompt({
         pull,
@@ -226,7 +227,7 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
         return;
       }
       if (!pullIsValid(payload?.pull)) {
-        throw new Error("The exact pull request head is unavailable.");
+        throw localizedError(copy.exactPullRequestHeadUnavailable);
       }
       this.payload = payload;
     } catch (error) {
@@ -327,9 +328,10 @@ function pullRefLabel(
   refName: string | undefined,
   oid: string | undefined,
 ) {
-  const repositoryName = `${repository?.nameWithOwner ?? "Unavailable"}`.trim();
-  const ref = `${refName ?? "Unavailable"}`.trim();
-  const shortOid = `${oid ?? "Unavailable"}`.trim().slice(0, 12);
+  const repositoryName =
+    `${repository?.nameWithOwner ?? message(copy.unavailable)}`.trim();
+  const ref = `${refName ?? message(copy.unavailable)}`.trim();
+  const shortOid = `${oid ?? message(copy.unavailable)}`.trim().slice(0, 12);
   return `${repositoryName}:${ref} @ ${shortOid}`;
 }
 

@@ -1,9 +1,11 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import { message } from "#app/localization.js";
 import { clampBadgePosition, type Rect } from "../../action-hints.js";
 import { CaffoldElement } from "../../caffold-element.js";
 import { DrawnRef, DrawnRefs, drawn } from "../../components/drawn-refs.js";
+import { copy } from "./selector.locale.js";
 
 import styles from "./selector.css.js";
 
@@ -89,16 +91,15 @@ export class CaffoldScrollSurfaceSelector extends CaffoldElement {
       @touchmove=${this.touchMove}
     >
       <span id="scroll-surface-selector-title" class="sr-only"
-        >Select a scroll area</span
+        >${message(copy.selectScrollArea)}</span
       >
       <span id="scroll-surface-selector-description" class="sr-only"
-        >Type a shown code. Press ? for keyboard shortcuts or Escape to
-        cancel.</span
+        >${message(copy.typeShownCodePressForKeyboardShortcutsOrEscape)}</span
       >
       <output
         class="scroll-surface-selector-input-status sr-only"
         aria-live="polite"
-      >${buffer ? `Typed ${buffer}` : ""}</output>
+      >${buffer ? message(copy.typedBuffer, { buffer }) : ""}</output>
       <div class="scroll-surface-selector-regions">${repeat(
         this.surfaces,
         (surface) => surface.code,

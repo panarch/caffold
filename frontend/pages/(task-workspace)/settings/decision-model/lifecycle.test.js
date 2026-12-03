@@ -66,7 +66,7 @@ test("loading publishes the choice, each provider's key state, and the rules", a
 test("a load failure offers a retry and keeps nothing stale", async () => {
   const { lifecycle, snapshots } = lifecycleWith({
     load: async () => {
-      throw new Error("Caffold could not read its decision model settings.");
+      throw new Error("Caffold could not read its approval model settings.");
     },
   });
 
@@ -77,7 +77,7 @@ test("a load failure offers a retry and keeps nothing stale", async () => {
   assert.equal(latest.fresh, false);
   assert.equal(latest.retry, true);
   assert.equal(latest.settings, null);
-  assert.equal(latest.message, "Caffold could not read its decision model settings.");
+  assert.equal(latest.message, "Caffold could not read its approval model settings.");
 });
 
 test("choosing a provider asks the server and shows what it kept", async () => {
@@ -233,7 +233,7 @@ test("an unreadable payload is refused rather than shown", async () => {
     assert.equal(snapshots.at(-1).settings, null);
     assert.equal(
       snapshots.at(-1).message,
-      "Caffold returned invalid decision model settings.",
+      "Caffold returned invalid approval model settings.",
     );
   }
 });

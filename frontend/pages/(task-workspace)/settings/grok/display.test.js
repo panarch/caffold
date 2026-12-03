@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { applyDisplayLocale } from "#app/localization.js";
 import {
   onDemandValue,
   prepaidValue,
@@ -15,6 +16,13 @@ test("usage periods read in this page's words, and unknown types in their own", 
   assert.equal(usagePeriodLabel({ type: "weekly" }), "weekly");
   assert.equal(usagePeriodLabel({}), "Usage");
   assert.equal(usagePeriodLabel(undefined), "Usage");
+});
+
+test("translates a known Grok usage period and preserves an unrecognized provider label", (t) => {
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(usagePeriodLabel({ type: "USAGE_PERIOD_TYPE_WEEKLY" }), "주간");
+  assert.equal(usagePeriodLabel({ type: "new provider label" }), "new provider label");
 });
 
 test("the plan row is used percent and the period's end, never a remaining figure", () => {

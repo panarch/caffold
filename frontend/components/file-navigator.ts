@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import type { ActionHintPull } from "../action-hints.js";
 import { type DirectoryListing, listDirectory } from "../api.js";
 import type { ScrollSurfacePull } from "../scroll-scope.js";
@@ -10,6 +11,7 @@ import {
   subscribeToWatch,
   type WatchChange,
 } from "../watch.js";
+import { copy } from "./file-navigator.locale.js";
 import "./file-navigator/components/list.js";
 import type { DirectoryEntry } from "../api.js";
 import { CaffoldElement } from "../caffold-element.js";
@@ -209,7 +211,10 @@ export class CaffoldFileNavigator extends CaffoldElement {
     });
   }
 
-  scrollSurfaceScope({ label = "Files", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = message(copy.files),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     return this.fileList.scrollSurfaceScope({
       ...pull,
       label,

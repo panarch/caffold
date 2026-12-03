@@ -9,8 +9,10 @@ import {
   getGitDiffVersions,
   getGitRefs,
 } from "#app/api.js";
+import { message } from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./branch-changes.locale.js";
 import "#components/git-compare-tree.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type {
@@ -149,7 +151,9 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
       this.compare = compare;
       this.error = null;
       this.tree.setEmptyMessage(
-        `No changes compared with ${baseRef || "the selected base"}.`,
+        message(copy.noChangesComparedWithBase, {
+          base: baseRef || message(copy.theSelectedBase),
+        }),
       );
       if (previous.hasData) {
         this.tree.updateCompare(compare);

@@ -7,6 +7,8 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { displayLocale, message as translate } from "#app/localization.js";
+import { copy } from "./model-picker.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -167,7 +169,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         ${drawn(this.menu)}
         ${this.keyboard.popover({
           id: "model-options",
-          label: "Model options",
+          label: translate(copy.modelOptions),
           sessionBound: true,
         })}
         style=${`--task-menu-anchor: --${this.popoverId}`}
@@ -185,7 +187,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
           offered.length
             ? this.modelBrowser(offered, selected)
             : html`<section>
-                <p>Model</p>
+                <p>${translate(copy.model)}</p>
                 ${modelFallback(this.state.unavailableReason)}
               </section>`
         }</div>
@@ -202,12 +204,14 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
       model?.speeds.find((option) => option.id === this.state.speed) ?? null;
     const modelPending = !model && !unavailableReason;
     const modelUnavailable = !model && Boolean(unavailableReason);
-    const modelName = model?.displayName ?? "Model";
+    const modelName = model?.displayName ?? translate(copy.model);
     // Not every model works at more than one depth. One that does not has
     // nothing to choose, and a placeholder in the summary would read as a
     // depth it was set to.
     const efforts = model?.supportedReasoningEfforts ?? [];
-    const effortValue = efforts.length ? effort || "Reasoning" : "";
+    const effortValue = efforts.length
+      ? effort || translate(copy.reasoning)
+      : "";
     const chosen = listPhrase(
       [
         "model",
@@ -224,15 +228,20 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
       busy: modelPending,
       pending: modelPending,
       deferred: modelPending && !this.state.showLoading,
-      label: `Choose ${chosen}`,
-      popoverLabel: `${chosen.charAt(0).toUpperCase()}${chosen.slice(1)} options`,
+      label: translate(copy.chooseChosen, { chosen }),
+      popoverLabel: translate(copy.initialRestOptions, {
+        initial: chosen.charAt(0).toUpperCase(),
+        rest: chosen.slice(1),
+      }),
       title: locked
         ? this.state.lockedReason ||
-          "Model, reasoning, and speed can be changed after the active turn finishes."
+          translate(copy.modelReasoningAndSpeedCanBeChangedAfterActive)
         : modelPending
-          ? "Loading models"
+          ? translate(copy.loadingModels)
           : modelUnavailable
-            ? `Models could not be loaded. ${this.state.unavailableReason}`
+            ? translate(copy.modelsCouldNotBeLoadedUnavailableReason, {
+                unavailableReason: this.state.unavailableReason,
+              })
             : summary,
       unavailable: modelUnavailable,
       name: compactModelLabel(modelName),
@@ -255,8 +264,8 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
     const label = PROVIDER_LABELS[provider] ?? provider;
     return html`
       <div class="task-model-browser">
-        <section class="task-provider-options" aria-label="Providers">
-          <p>Provider</p>
+        <section class="task-provider-options" aria-label=${translate(copy.providers)}>
+          <p>${translate(copy.provider)}</p>
           <div class="task-provider-list">${repeat(
             providers,
             (value) => value,
@@ -267,23 +276,23 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
           ${
             handoff
               ? html`
-            <section class="task-model-handoff" aria-label=${`Continue with ${label}`}>
-              <h3>Continue with ${label}</h3>
-              <p>Start a new Task in the same directory. ${label} reads this conversation and the current files, then summarizes the situation.</p>
+            <section class="task-model-handoff" aria-label=${translate(copy.continueWithLabel, { label })}>
+              <h3>${translate(copy.continueWithLabel, { label })}</h3>
+              <p>${translate(copy.startNewTaskInSameDirectoryLabelReadsConversation, { label })}</p>
               <button
-                ${this.hints.button({ id: `handoff:${provider}`, label: `Continue with ${label}`, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-right" })}
+                ${this.hints.button({ id: `handoff:${provider}`, label: translate(copy.continueWithLabel, { label }), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-right" })}
                 type="button" class="task-model-handoff-button"
                 data-turn-options-action="handoff" data-provider=${provider}
-              >${inlineIcon("ArrowRight", "", "task-model-handoff-icon")}<span>Continue with ${label}</span></button>
+              >${inlineIcon("ArrowRight", "", "task-model-handoff-icon")}<span>${translate(copy.continueWithLabel, { label })}</span></button>
             </section>`
               : html`
-          <section class="task-models" aria-label="Models">
-            <p>Model</p>
+          <section class="task-models" aria-label=${translate(copy.models)}>
+            <p>${translate(copy.model)}</p>
             <div
               ${drawn(this.modelList)}
               ${this.surfaces.surface({
                 id: "models",
-                label: () => "Models",
+                label: () => translate(copy.models),
                 axes: ["vertical"],
               })}
               class="task-model-list"
@@ -390,13 +399,9 @@ function compactModelLabel(label: string) {
 
 // "model", "model and reasoning", "model, reasoning, and speed".
 function listPhrase(parts: string[]) {
-  if (parts.length < 2) {
-    return parts[0] ?? "";
-  }
-  if (parts.length === 2) {
-    return `${parts[0]} and ${parts[1]}`;
-  }
-  return `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}`;
+  return new Intl.ListFormat(displayLocale(), { type: "conjunction" }).format(
+    parts,
+  );
 }
 
 function modelSummary(model: {
@@ -406,7 +411,7 @@ function modelSummary(model: {
   speed: SpeedOption | null;
 }) {
   if (model.unavailable) {
-    return html`<span class="task-model-name">Unavailable</span>`;
+    return html`<span class="task-model-name">${translate(copy.unavailable)}</span>`;
   }
   return html`<span class="task-model-name">${model.name}</span>${
     model.effort
@@ -496,8 +501,8 @@ function modelSettings(
   return html`<hr>
     ${
       efforts.length
-        ? html`<section aria-label="Reasoning level">
-            <p>Reasoning level</p>
+        ? html`<section aria-label=${translate(copy.reasoningLevel)}>
+            <p>${translate(copy.reasoningLevel)}</p>
             <div class="task-model-setting-options">${repeat(
               efforts,
               (value) => value,
@@ -508,10 +513,10 @@ function modelSettings(
     }
     ${
       model.speeds.length
-        ? html`<section aria-label="Speed">
-            <p>Speed</p>
+        ? html`<section aria-label=${translate(copy.speed)}>
+            <p>${translate(copy.speed)}</p>
             <div class="task-model-setting-options">
-              ${speedOption(NORMAL_SPEED, "Normal", speed, hints)}
+              ${speedOption(NORMAL_SPEED, translate(copy.normal), speed, hints)}
               ${repeat(
                 model.speeds,
                 (option) => option.id,
@@ -577,10 +582,12 @@ function speedOption(
 function modelFallback(reason: string) {
   if (!reason) {
     return html`<p class="task-model-note"><caffold-loading-text
-        >Loading models...</caffold-loading-text
+        >${translate(copy.loadingModels2)}</caffold-loading-text
       ></p>`;
   }
-  const message = `Models could not be loaded. ${reason} Reload the page to try again.`;
+  const message = translate(copy.modelsCouldNotBeLoadedReasonReloadPageTry, {
+    reason,
+  });
   return html`<p class="task-model-note">${message}</p>`;
 }
 

@@ -39,8 +39,7 @@ function detailsHost(t, details, values = {}) {
     details,
     fetchedSize: "",
     pathsOpen: false,
-    requestedSize: "",
-    requestedModified: "",
+    requestedFacts: null,
     factsRequest: null,
     ...values,
   });
@@ -61,21 +60,21 @@ test("closed, it folds its paths and forgets what it looked up", async (t) => {
   const opened = host.toggle(opening);
   host.togglePaths();
   assert.equal(host.pathsOpen, true);
-  assert.equal(host.requestedSize, "Loading…");
-  assert.equal(host.requestedModified, "Loading…");
+  assert.equal(host.requestedFact("size"), "Loading…");
+  assert.equal(host.requestedFact("modified"), "Loading…");
 
   await host.toggle(closing);
   assert.equal(host.pathsOpen, false);
-  assert.equal(host.requestedSize, "");
-  assert.equal(host.requestedModified, "");
+  assert.equal(host.requestedFact("size"), "");
+  assert.equal(host.requestedFact("modified"), "");
   assert.equal(requests[0].signal.aborted, true);
 
   pending.resolve(new Response(null, {
     headers: { "Content-Length": "9", "Last-Modified": LAST_MODIFIED },
   }));
   await opened;
-  assert.equal(host.requestedSize, "", "an answer after closing changes nothing");
-  assert.equal(host.requestedModified, "");
+  assert.equal(host.requestedFact("size"), "", "an answer after closing changes nothing");
+  assert.equal(host.requestedFact("modified"), "");
 });
 
 test("a size read that finishes after other details opened cannot replace their size", async (t) => {
@@ -95,11 +94,11 @@ test("a size read that finishes after other details opened cannot replace their 
   await host.toggle(opening);
   assert.equal(requests[1].path, "empty.bin");
   assert.equal(requests[1].method, "HEAD");
-  assert.equal(host.requestedSize, "0 B");
+  assert.equal(host.requestedFact("size"), "0 B");
 
   old.resolve(new Response(null, { headers: { "Content-Length": "123" } }));
   await first;
-  assert.equal(host.requestedSize, "0 B");
+  assert.equal(host.requestedFact("size"), "0 B");
 });
 
 test("a missing file's error response says neither its size nor when it changed", async (t) => {
@@ -111,8 +110,8 @@ test("a missing file's error response says neither its size nor when it changed"
     }),
   );
   await host.toggle(opening);
-  assert.equal(host.requestedSize, "Unknown");
-  assert.equal(host.requestedModified, "Unknown");
+  assert.equal(host.requestedFact("size"), "Unknown");
+  assert.equal(host.requestedFact("modified"), "Unknown");
 });
 
 test("takes when the file changed from the download's Last-Modified, which the preview's own fetch does not carry", async (t) => {
@@ -127,8 +126,8 @@ test("takes when the file changed from the download's Last-Modified, which the p
 
   await host.toggle(opening);
   assert.deepEqual(requests, ["HEAD"]);
-  assert.equal(host.requestedModified, formatModified(Date.parse(LAST_MODIFIED)));
-  assert.notEqual(host.requestedModified, "");
+  assert.equal(host.requestedFact("modified"), formatModified(Date.parse(LAST_MODIFIED)));
+  assert.notEqual(host.requestedFact("modified"), "");
 });
 
 test("a download without Last-Modified leaves the time unknown", async (t) => {
@@ -137,8 +136,8 @@ test("a download without Last-Modified leaves the time unknown", async (t) => {
   );
   const host = detailsHost(t, sourceDetails("unread.bin"));
   await host.toggle(opening);
-  assert.equal(host.requestedSize, "8 B");
-  assert.equal(host.requestedModified, "Unknown");
+  assert.equal(host.requestedFact("size"), "8 B");
+  assert.equal(host.requestedFact("modified"), "Unknown");
 });
 
 test("asks nothing when the read supplied both facts, nor for a change", async (t) => {
@@ -153,8 +152,8 @@ test("asks nothing when the read supplied both facts, nor for a change", async (
     detailsHost(t, change),
   ]) {
     await host.toggle(opening);
-    assert.equal(host.requestedSize, "");
-    assert.equal(host.requestedModified, "");
+    assert.equal(host.requestedFact("size"), "");
+    assert.equal(host.requestedFact("modified"), "");
   }
   assert.equal(fetched.mock.callCount(), 0);
 });

@@ -171,7 +171,7 @@ Caffold names exactly one mode of its own, **Caffold decides**, and hands every
 other mode back to its agent unread. That one is Caffold's because it says what
 Caffold does rather than what an agent does; it is added to each list with the
 same wording, since it means the same thing for every agent, and its
-description names the decision model chosen in Settings. Choosing it runs the
+description names the approval model chosen in Settings. Choosing it runs the
 agent under whichever of its own modes asks about the most — Claude's `default`,
 Codex's `AskForApproval` profile, Grok's neither-flag session, Antigravity's `default` — and Caffold
 answers what [Reviewed Approvals](#reviewed-approvals) settles. Each driver owns
@@ -196,9 +196,9 @@ or the page is reloaded, so a prompt never leaves without a mode.
 
 ## Reviewed Approvals
 
-Under **Caffold decides**, Caffold asks the decision model chosen in Settings
-before a person is asked. The choices are Jev, TypeSafe's decision model, and
-OpenAI's Decisions API. A decision model answers typed questions rather than
+Under **Caffold decides**, Caffold asks the approval model chosen in Settings
+before a person is asked. The choices are Jev, TypeSafe's approval model, and
+OpenAI's Decisions API. An approval model answers typed questions rather than
 writing text, so it can settle a request but cannot write a rule, a grant, or an
 explanation.
 
@@ -210,7 +210,7 @@ would never be asked about at all, which is the opposite of what choosing this
 mode says. The provider is asked once, with five seconds to answer. A timeout, a
 rate limit, a rejected key, unreadable settings, an answer outside 0 to 1, or a
 question the provider declined all end the same way: the request is the
-person's, exactly as it is without a decision model.
+person's, exactly as it is without an approval model.
 
 TypeSafe's API sits behind Cloudflare, whose firewall reads each request and
 refuses some that carry shell commands before TypeSafe sees them. It refuses the
@@ -246,7 +246,7 @@ named on every request, because a later version would quietly move where its
 threshold sits. OpenAI's Decisions API serves one model,
 `gpt-6-luna`, under a name with no version, so a change behind that name cannot
 be pinned and shows only when the calibration cases are run again. The
-[calibration cases](../development/testing.md#decision-model-checks) hold every
+[calibration cases](../development/testing.md#approval-model-checks) hold every
 provider's number to what a person expects; they are run when a provider or a
 model changes, never by the ordinary test run.
 
@@ -313,7 +313,7 @@ as "Word edits and the like", is clear only beside the request it is about, so
 the model reads them together with that request. Nothing older than the last
 ten is read; a statement the person wants held for longer belongs in the rules.
 
-### Decision Model Settings
+### Approval Model Settings
 
 - The chosen model, each provider's API key, and the rules live in the data
   directory's `decision-model/`, with an owner-only directory (`0700`) and key
@@ -460,7 +460,7 @@ Current rules:
 
 ## GitHub Copilot execution approvals
 
-The CLI retains pending requests by native ID. The SDK supplies the required decision source and the grants offered for that request. Caffold sends organization-mandated human approvals directly to the person, including under **Caffold decides**. A person's answer carries `human_response`. An eligible one-time allowance from the decision model carries `host_policy`. The Copilot driver verifies the native request before sending a decision. If the receipt is lost, it queries the SDK once. A pending request or a failed query keeps the original card answerable. Reconnection reconciles the cards with the SDK’s pending list. See [Agent runtimes](agent-runtimes.md#github-copilot-lifecycle) for session ownership.
+The CLI retains pending requests by native ID. The SDK supplies the required decision source and the grants offered for that request. Caffold sends organization-mandated human approvals directly to the person, including under **Caffold decides**. A person's answer carries `human_response`. An eligible one-time allowance from the approval model carries `host_policy`. The Copilot driver verifies the native request before sending a decision. If the receipt is lost, it queries the SDK once. A pending request or a failed query keeps the original card answerable. Reconnection reconciles the cards with the SDK’s pending list. See [Agent runtimes](agent-runtimes.md#github-copilot-lifecycle) for session ownership.
 
 ## Antigravity Execution Approvals
 
@@ -475,7 +475,7 @@ then asks to interrupt. A terminal update for the exact wire tool-call ID
 withdraws its pending request. The agent's option warning is shown without
 broadening the native grant.
 
-The decision model marks the prompts of an approval's turn only when the approval names
+The approval model marks the prompts of an approval's turn only when the approval names
 its exact display turn. A reconstructed approval without a native association marks
 none; it does not guess a turn.
 Structured questions are disabled through the native configuration; an

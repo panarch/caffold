@@ -2,11 +2,13 @@ import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import type { ActionHintPull } from "#app/action-hints.js";
 import type { TaskUploadLine } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
   PROMPT_SUBMISSION_STATE,
   type PromptSubmissionState,
 } from "#tasks/runtime-state.js";
+import { copy } from "./user-message.locale.js";
 import "./message-attachments.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type {
@@ -107,13 +109,15 @@ function deliveryLabel(
 ) {
   switch (state) {
     case UPLOADING:
-      return `Uploading ${progress?.percent ?? 0}%`;
+      return message(copy.uploadingPercent, {
+        percent: progress?.percent ?? 0,
+      });
     case SENDING:
-      return "Sending...";
+      return message(copy.sending);
     case ACCEPTED:
-      return "Accepted - syncing...";
+      return message(copy.acceptedSyncing);
     case OUTCOME_UNKNOWN:
-      return "Delivery unconfirmed";
+      return message(copy.deliveryUnconfirmed);
     default:
       return "";
   }

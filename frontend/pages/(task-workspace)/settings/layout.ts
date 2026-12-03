@@ -8,6 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { KeyboardNavigationContext } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -16,10 +17,13 @@ import {
 } from "#app/scroll-scope.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import type { CodexStatusSnapshot } from "../codex-status.js";
+import { copy } from "./layout.locale.js";
 import "./about/page.js";
 import type { Health } from "#app/api.js";
 import type { CaffoldUpdateSnapshot } from "./about/page.js";
+import { settingsSectionTitle } from "./sections.js";
 import "./appearance/page.js";
+import "./display-language/page.js";
 import "./claude/page.js";
 import type { CaffoldSettingsClaudePage } from "./claude/page.js";
 import "./codex/page.js";
@@ -52,24 +56,6 @@ export interface RequestSettingsRouteDetail {
   route: ParsedRoute;
 }
 
-const TITLES: Readonly<Record<string, string>> = {
-  appearance: "Appearance",
-  fonts: "Fonts",
-  keyboard: "Keyboard",
-  files: "Files",
-  "language-servers": "Language Servers",
-  notifications: "Notifications",
-  "name-and-icon": "Name & Icon",
-  "remote-access": "Remote Access",
-  voice: "Voice Input",
-  "decision-model": "Decision Model",
-  codex: "Codex",
-  claude: "Claude",
-  grok: "Grok",
-  antigravity: "Antigravity",
-  copilot: "GitHub Copilot",
-  about: "About Caffold",
-};
 const SETTINGS_MASTER_DETAIL_MEDIA_QUERY = "(min-width: 900px)";
 // The pages that read while they are shown and stop when they are not.
 const ACTIVE_PAGES = [
@@ -171,7 +157,7 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
     const presented = this.presentedSection();
     const backIcon = inlineIcon(
       "ArrowLeft",
-      "Back to settings",
+      message(copy.back),
       "settings-workspace-back-icon",
     );
     return html`
@@ -190,28 +176,32 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "parent:list",
-                label: "Back to settings",
+                label: message(copy.back),
                 action: ACTION_HINT_ACTION.PARENT,
                 when: Boolean(this.section),
               })}
               type="button"
               data-action="back-to-settings"
-              title="Back to settings"
-              aria-label="Back to settings"
+              title=${message(copy.back)}
+              aria-label=${message(copy.back)}
               @click=${() => this.requestSection("")}
             >
               <span data-settings-back-icon>
                 ${backIcon}
               </span>
             </button>
-            <h1 id="settings-workspace-title">${
-              TITLES[presented] ?? "Settings"
-            }</h1>
+            <h1 id="settings-workspace-title">${settingsSectionTitle(
+              presented,
+            )}</h1>
           </header>
           <caffold-settings-appearance-page
             ${drawn(this.pages.of("appearance"))}
             ?hidden=${presented !== "appearance"}
           ></caffold-settings-appearance-page>
+          <caffold-settings-display-language-page
+            ${drawn(this.pages.of("display-language"))}
+            ?hidden=${presented !== "display-language"}
+          ></caffold-settings-display-language-page>
           <caffold-settings-fonts-page
             ${drawn(this.pages.of("fonts"))}
             ?hidden=${presented !== "fonts"}
@@ -376,7 +366,7 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
       own,
       this.page(presented)?.scrollSurfaceScope?.({
         scopeId: `${scopeId}:${presented}`,
-        label: TITLES[presented] ?? "Settings",
+        label: settingsSectionTitle(presented),
         clipRoots: [
           this.detailPane.value as HTMLDivElement,
           ...(pull.clipRoots ?? []),

@@ -8,6 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubPull } from "#app/api.js";
+import { countMessage, message } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -15,6 +16,8 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { githubStateLabel } from "../../state.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../../components/markdown.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -65,7 +68,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
     if (state.status === "empty") {
       return html`
         <section class="github-pull-viewer-panel">
-          <p class="surface-message">Select a pull request to inspect it.</p>
+          <p class="surface-message">${message(copy.selectPullRequestInspectIt)}</p>
         </section>
       `;
     }
@@ -77,7 +80,9 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
           </div>
         </header>
       `;
-      const loadingLabel = `Loading pull request #${state.number}...`;
+      const loadingLabel = message(copy.loadingPullRequestNumber, {
+        number: state.number,
+      });
       return state.status === "loading"
         ? html`
             <section
@@ -119,7 +124,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
     const description = markdownOrRaw(
       pull.bodyHtml,
       pull.body,
-      "No description.",
+      message(copy.noDescription),
     );
     const comments = pull.conversationComments.map(
       (comment, index) => html`
@@ -136,9 +141,10 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
                 ? html`<a
                     ${this.hints.link({
                       id: `${prefix}:comment:${index}`,
-                      label: `Open conversation comment ${
-                        index + 1
-                      } on GitHub in a new tab`,
+                      label: message(
+                        copy.openConversationCommentNumberOnGitHubInNewTab,
+                        { number: index + 1 },
+                      ),
                       action: ACTION_HINT_ACTION.LINK_OPEN,
                       clipRoots: () => [this.details.value],
                     })}
@@ -150,7 +156,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
                 : nothing
             }
           </div>
-          ${markdownOrRaw(comment.bodyHtml, comment.body, "No comment body.")}
+          ${markdownOrRaw(comment.bodyHtml, comment.body, message(copy.noCommentBody))}
         </li>
       `,
     );
@@ -159,14 +165,14 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
         <li class="github-pull-comment">
           <div class="github-pull-comment-meta">
             ${review.author ? html`<span>${review.author}</span>` : nothing}
-            <span>${review.state}</span>
+            <span>${githubStateLabel(review.state)}</span>
             ${
               review.submittedAt
                 ? html`<span>${review.submittedAt}</span>`
                 : nothing
             }
           </div>
-          ${markdownOrRaw(review.bodyHtml, review.body, "No review body.")}
+          ${markdownOrRaw(review.bodyHtml, review.body, message(copy.noReviewBody))}
         </li>
       `,
     );
@@ -182,7 +188,9 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
           <a
             ${this.hints.link({
               id: `${prefix}:commit:${encodeURIComponent(commit.sha)}`,
-              label: `Open commit ${commit.shortSha} on GitHub in a new tab`,
+              label: message(copy.openCommitShortShaOnGitHubInNewTab, {
+                shortSha: commit.shortSha,
+              }),
               action: ACTION_HINT_ACTION.LINK_OPEN,
               clipRoots: () => [this.details.value],
             })}
@@ -208,39 +216,45 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: `${prefix}:start-task`,
-                  label: `Start Task for pull request #${pull.number}`,
+                  label: message(copy.startTaskForPullRequestNumber, {
+                    number: pull.number,
+                  }),
                   action: ACTION_HINT_ACTION.GITHUB_TASK_START,
                 })}
                 type="button"
                 class="github-pull-start-button"
                 data-action="start-github-task"
-                aria-label=${`Start Task for pull request #${pull.number}`}
-                title="Start Task"
+                aria-label=${message(copy.startTaskForPullRequestNumber, { number: pull.number })}
+                title=${message(copy.startTask)}
                 @click=${this.startTask}
               >
-                ${inlineIcon("Plus", "Start Task", "github-pull-start-icon")}
-                <span>Start Task</span>
+                ${inlineIcon("Plus", message(copy.startTask), "github-pull-start-icon")}
+                <span>${message(copy.startTask)}</span>
               </button>
               <button
                 ${this.hints.button({
                   id: `${prefix}:files`,
-                  label: `Open files for PR #${pull.number}`,
+                  label: message(copy.openFilesForPRNumber, {
+                    number: pull.number,
+                  }),
                   action: ACTION_HINT_ACTION.PULL_FILES,
                 })}
                 type="button"
                 class="github-pull-files-button"
                 data-action="open-github-pull-files"
                 data-pull-number=${pull.number}
-                aria-label=${`Open files for PR #${pull.number}`}
+                aria-label=${message(copy.openFilesForPRNumber, { number: pull.number })}
                 @click=${this.openFiles}
               >
-                ${inlineIcon("FileDiff", "Files", "github-pull-files-icon")}
-                <span>${pull.changedFiles} files</span>
+                ${inlineIcon("FileDiff", message(copy.files), "github-pull-files-icon")}
+                <span>${countMessage(pull.changedFiles, copy.oneFile, copy.fileCount)}</span>
               </button>
               <a
                 ${this.hints.link({
                   id: `${prefix}:github`,
-                  label: `Open pull request #${pull.number} on GitHub in a new tab`,
+                  label: message(copy.openPullRequestNumberOnGitHubInNewTab, {
+                    number: pull.number,
+                  }),
                   action: ACTION_HINT_ACTION.LINK_OPEN,
                 })}
                 class="github-pull-link"
@@ -252,8 +266,8 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
           </div>
           <div class="github-pull-viewer-meta">
             <span>#${pull.number}</span>
-            <span>${pull.state}</span>
-            ${pull.draft ? html`<span>Draft</span>` : nothing}
+            <span>${githubStateLabel(pull.state)}</span>
+            ${pull.draft ? html`<span>${message(copy.draft)}</span>` : nothing}
             ${pull.author ? html`<span>${pull.author}</span>` : nothing}
             <span>${pull.baseRefName}...${pull.headRefName}</span>
             <span>+${pull.additions} -${pull.deletions}</span>
@@ -275,33 +289,33 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
           class="github-pull-viewer-scroll"
         >
           <section class="github-pull-section github-pull-body-section">
-            <h3>Description</h3>
+            <h3>${message(copy.description)}</h3>
             ${description}
           </section>
           <section class="github-pull-section">
-            <h3>Conversation</h3>
+            <h3>${message(copy.conversation)}</h3>
             ${
               comments.length
                 ? html`<ol class="github-pull-comments">${comments}</ol>`
-                : html`<p class="github-pull-empty-note">No comments.</p>`
+                : html`<p class="github-pull-empty-note">${message(copy.noComments)}</p>`
             }
           </section>
           <section class="github-pull-section">
-            <h3>Reviews</h3>
+            <h3>${message(copy.reviews)}</h3>
             ${
               reviews.length
                 ? html`<ol class="github-pull-comments">${reviews}</ol>`
                 : html`<p
                     class="github-pull-empty-note"
-                  >No review summaries.</p>`
+                  >${message(copy.noReviewSummaries)}</p>`
             }
           </section>
           <section class="github-pull-section">
-            <h3>Commits</h3>
+            <h3>${message(copy.commits)}</h3>
             ${
               pull.commitSummaries.length
                 ? html`<ol class="github-pull-commits">${commits}</ol>`
-                : html`<p class="github-pull-empty-note">No commits.</p>`
+                : html`<p class="github-pull-empty-note">${message(copy.noCommits)}</p>`
             }
           </section>
         </div>
@@ -354,7 +368,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
     const own = this.surfaces.scope({
       ...pull,
       scopeId,
-      label: "Pull request details",
+      label: message(copy.pullRequestDetails),
       clipRoots,
     });
     const prefix = `${scopeId}:${encodeURIComponent(this.pullNumber())}`;
@@ -366,7 +380,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
       ...this.markdownBlocks().map((markdown, index) =>
         markdown.scrollSurfaceScope({
           scopeId: `${prefix}:markdown:${index}`,
-          label: `Pull request Markdown ${index + 1}`,
+          label: message(copy.pullRequestMarkdownNumber, { number: index + 1 }),
           clipRoots: scrollClipRoots,
         }),
       ),

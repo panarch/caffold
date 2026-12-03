@@ -2,8 +2,10 @@ import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { type ActionHintPull, ActionHints } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "../../icons.js";
+import { copy } from "./button.locale.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./button.css.js";
@@ -39,7 +41,7 @@ export class CaffoldPaginationButton extends CaffoldElement {
       <button
         ${this.hints.button({
           id: `page:${this.kind}:${encodeURIComponent(this.page)}`,
-          label: this.label || `Open page ${this.page}`,
+          label: this.label || message(copy.openPagePage, { page: this.page }),
         })}
         type="button"
         class="pagination-button"

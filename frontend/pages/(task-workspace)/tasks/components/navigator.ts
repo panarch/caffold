@@ -11,6 +11,8 @@ import type {
   ArchivedTask,
 } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./navigator.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces, scrollBackToTop } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -334,7 +336,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
 
   scrollSurfaceScope() {
     return {
-      ...this.surfaces.scope({ label: "Task list" }),
+      ...this.surfaces.scope({ label: message(copy.taskList) }),
       blocked: this.reorderMode !== "none",
     };
   }
@@ -342,12 +344,14 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   override render() {
     const blocked = this.taskOperations.blocked;
     const reordering = this.reorderMode !== "none";
-    const finish = `Finish reordering ${
-      this.reorderMode === "sections" ? "Sections" : "Tasks"
-    }`;
-    const actionsLabel = reordering ? finish : "Task list actions";
+    const finish = message(
+      this.reorderMode === "sections"
+        ? copy.finishReorderingSections
+        : copy.finishReorderingTasks,
+    );
+    const actionsLabel = reordering ? finish : message(copy.taskListActions);
     const popoverId = this.actionsPopoverId;
-    const switchIcon = inlineIcon("History", "Switch task", ICON);
+    const switchIcon = inlineIcon("History", message(copy.switchTask), ICON);
     // While reordering, the button shows the arrows its pressed look moves.
     const actionsIcon = reordering
       ? inlineIcon("ArrowDownUp", finish, ICON)
@@ -355,20 +359,20 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     return html`
       <header class="task-list-section-header task-list-primary-header">
         <caffold-server-mark></caffold-server-mark>
-        <h2 class="task-list-title">Tasks</h2>
+        <h2 class="task-list-title">${message(copy.tasks)}</h2>
         <span class="task-list-primary-actions">
           <button
             ${this.hints.button({
               id: "task-list:switcher:open",
-              label: "Switch task",
+              label: message(copy.switchTask),
               action: ACTION_HINT_ACTION.TASK_SWITCHER_OPEN,
               when: !reordering,
             })}
             type="button"
             class="task-list-header-action task-list-switcher"
             data-task-action="open-task-switcher"
-            aria-label="Switch task"
-            title="Switch task"
+            aria-label=${message(copy.switchTask)}
+            title=${message(copy.switchTask)}
             @click=${this.openSwitcher}
           >${switchIcon}</button>
           <button
@@ -395,7 +399,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
             ${drawn(this.actionsMenu)}
             ${this.keyboard.popover({
               id: "task-list:actions",
-              label: "Task list actions",
+              label: message(copy.taskListActions),
               sessionBound: true,
               when: !reordering,
             })}
@@ -404,13 +408,13 @@ export class CaffoldTaskNavigator extends CaffoldElement {
             popover="auto"
             @beforetoggle=${returnPopoverFocus}
             role="group"
-            aria-label="Task list actions"
+            aria-label=${message(copy.taskListActions)}
             @caffold:keyboard-session-dismiss=${this.closeActionsPopover}
           >
             <button
               ${this.hints.button({
                 id: "new-task",
-                label: "New Task",
+                label: message(copy.newTask),
                 action: ACTION_HINT_ACTION.TASK_CREATE,
                 badgeAt: "center-right",
               })}
@@ -421,12 +425,12 @@ export class CaffoldTaskNavigator extends CaffoldElement {
               popovertarget=${popoverId}
               popovertargetaction="hide"
               @click=${this.openNewTask}
-            >${inlineIcon("Plus", "", ITEM_ICON)}<span>New Task</span></button>
+            >${inlineIcon("Plus", "", ITEM_ICON)}<span>${message(copy.newTask)}</span></button>
             <hr class="task-list-actions-divider">
             <button
               ${this.hints.button({
                 id: "tasks",
-                label: "Reorder Tasks",
+                label: message(copy.reorderTasks),
                 action: ACTION_HINT_ACTION.REORDER_SELECT,
                 badgeAt: "center-right",
               })}
@@ -437,12 +441,12 @@ export class CaffoldTaskNavigator extends CaffoldElement {
               popovertargetaction="hide"
               @click=${() => this.setReorderMode("tasks")}
             >${inlineIcon("ListTodo", "", ITEM_ICON)}<span
-              >Reorder Tasks</span
+              >${message(copy.reorderTasks)}</span
             ></button>
             <button
               ${this.hints.button({
                 id: "sections",
-                label: "Reorder Sections",
+                label: message(copy.reorderSections),
                 action: ACTION_HINT_ACTION.REORDER_SELECT,
                 badgeAt: "center-right",
               })}
@@ -453,7 +457,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
               popovertargetaction="hide"
               @click=${() => this.setReorderMode("sections")}
             >${inlineIcon("Folder", "", ITEM_ICON)}<span
-              >Reorder Sections</span
+              >${message(copy.reorderSections)}</span
             ></button>
             <caffold-keyboard-navigation-presentation
               ${this.keyboard.presentation()}

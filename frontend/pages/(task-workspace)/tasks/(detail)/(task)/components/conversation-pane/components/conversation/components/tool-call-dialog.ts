@@ -8,6 +8,8 @@ import {
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./tool-call-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
@@ -142,7 +144,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
     const durationMs = payload.durationMs;
     const observedMs = taskEventObservedMs(this.toolCall);
     const result = payload.result ?? [];
-    const closeLabel = "Close tool call details";
+    const closeLabel = message(copy.closeToolCallDetails);
     const clipRoots = () => [this.body.value];
     return html`<dialog
       ${drawn(this.dialog)}
@@ -158,7 +160,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
       <article class="task-tool-call-dialog-card">
         <header class="task-tool-call-dialog-header">
           <div>
-            <h2 id="task-tool-call-dialog-title">Tool call details</h2>
+            <h2 id="task-tool-call-dialog-title">${message(copy.toolCallDetails)}</h2>
             <p data-tool-call-dialog-status>${this.toolCall ? statusLabel : ""}</p>
           </div>
           <button
@@ -179,7 +181,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
           ${drawn(this.body)}
           ${this.surfaces.surface({
             id: "body",
-            label: () => "Tool call details",
+            label: () => message(copy.toolCallDetails),
             clipRoots,
           })}
           class="task-tool-call-dialog-body"
@@ -188,23 +190,23 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
           this.toolCall
             ? html`<dl class="task-tool-call-dialog-details">
                   <div>
-                    <dt>Tool</dt>
-                    <dd><code>${`${payload.name ?? ""}`.trim() || "Tool call"}</code></dd>
+                    <dt>${message(copy.tool)}</dt>
+                    <dd><code>${`${payload.name ?? ""}`.trim() || message(copy.toolCall)}</code></dd>
                   </div>
                   ${
                     server
                       ? html`<div>
-                        <dt>Server</dt>
+                        <dt>${message(copy.server)}</dt>
                         <dd><code>${server}</code></dd>
                       </div>`
                       : nothing
                   }
-                  <div><dt>Status</dt><dd>${statusLabel}</dd></div>
+                  <div><dt>${message(copy.status)}</dt><dd>${statusLabel}</dd></div>
                   ${
                     typeof durationMs === "number" &&
                     Number.isFinite(durationMs)
                       ? html`<div>
-                        <dt>Duration</dt>
+                        <dt>${message(copy.duration)}</dt>
                         <dd>${formatDuration(durationMs)}</dd>
                       </div>`
                       : nothing
@@ -212,7 +214,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                   ${
                     observedMs !== null
                       ? html`<div>
-                        <dt>Timeline time</dt>
+                        <dt>${message(copy.timelineTime)}</dt>
                         <dd><time>${formatDate(observedMs)}</time></dd>
                       </div>`
                       : nothing
@@ -225,17 +227,17 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                   data-tool-call-dialog-section="input"
                   aria-labelledby="task-tool-call-input-title"
                 >
-                  <h3 id="task-tool-call-input-title">Input</h3>
+                  <h3 id="task-tool-call-input-title">${message(copy.input)}</h3>
                   ${
                     payload.input === undefined || payload.input === null
                       ? html`<pre
                           ${this.surfaces.surface({
                             id: "input",
-                            label: () => "Tool call input",
+                            label: () => message(copy.toolCallInput),
                             axes: ["horizontal"],
                             clipRoots,
                           })}
-                        >(No input)</pre>`
+                        >${message(copy.noInput)}</pre>`
                       : html`<caffold-task-code-block
                           ${drawn(this.codeBlocks.of("input"))}
                           .label=${"JSON"}
@@ -248,7 +250,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                   data-tool-call-dialog-section="result"
                   aria-labelledby="task-tool-call-result-title"
                 >
-                  <h3 id="task-tool-call-result-title">Result</h3>
+                  <h3 id="task-tool-call-result-title">${message(copy.result)}</h3>
                   ${
                     result.length
                       ? result.map((part, index) =>
@@ -256,20 +258,25 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                             ? html`<pre
                                 ${this.surfaces.surface({
                                   id: `result:${index}`,
-                                  label: () => `Tool call result ${index + 1}`,
+                                  label: () =>
+                                    message(copy.toolCallResultNumber, {
+                                      number: index + 1,
+                                    }),
                                   axes: ["horizontal"],
                                   clipRoots,
                                 })}
                                 data-tool-call-result-part="binary"
                               >${
                                 part.mediaType
-                                  ? `(${part.mediaType} not shown)`
-                                  : "(Binary content not shown)"
+                                  ? message(copy.mediaTypeNotShown, {
+                                      mediaType: part.mediaType,
+                                    })
+                                  : message(copy.binaryContentNotShown)
                               }</pre>`
                             : html`<caffold-task-code-block
                                 ${drawn(this.codeBlocks.of(`result:${index}`))}
                                 data-tool-call-result-part=${part.type}
-                                .label=${part.type === "json" ? "JSON" : "Plain text"}
+                                .label=${part.type === "json" ? "JSON" : message(copy.plainText)}
                                 .text=${
                                   part.type === "json"
                                     ? asJson(part.value)
@@ -279,8 +286,8 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                         )
                       : html`<pre data-tool-call-result-part="none">${
                           status === "inProgress"
-                            ? "(No result yet)"
-                            : "(No result)"
+                            ? message(copy.noResultYet)
+                            : message(copy.noResult)
                         }</pre>`
                   }
                 </section>`,
@@ -299,10 +306,10 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
   private shownCodeBlocks() {
     const result = this.toolCall?.payload?.result ?? [];
     return [
-      { key: "input", label: "Tool call input" },
+      { key: "input", label: message(copy.toolCallInput) },
       ...result.map((_, index) => ({
         key: `result:${index}`,
-        label: `Tool call result ${index + 1}`,
+        label: message(copy.toolCallResultNumber, { number: index + 1 }),
       })),
     ].flatMap(({ key, label }) => {
       const block = this.codeBlocks.get(key);
@@ -318,10 +325,18 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  completed: "Completed",
-  failed: "Failed",
-  declined: "Declined",
-  inProgress: "In progress",
+  get completed() {
+    return message(copy.completed);
+  },
+  get failed() {
+    return message(copy.failed);
+  },
+  get declined() {
+    return message(copy.declined);
+  },
+  get inProgress() {
+    return message(copy.inProgress);
+  },
 };
 
 function asJson(value: unknown) {

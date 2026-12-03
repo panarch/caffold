@@ -6,8 +6,10 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
+import { copy } from "./terminal-button.locale.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./terminal-button.css.js";
@@ -65,23 +67,25 @@ export class CaffoldTaskDetailTerminal extends CaffoldElement {
     return html`<button
       ${this.hints.button({
         id: "terminal",
-        label: this.pressed ? "Leave terminal" : "Open terminal",
+        label: this.pressed
+          ? message(copy.leaveTerminal)
+          : message(copy.openTerminal),
         action: ACTION_HINT_ACTION.TERMINAL_OPEN,
       })}
       type="button"
       class="task-terminal-button"
-      aria-label="Terminal"
+      aria-label=${message(copy.terminal)}
       aria-pressed=${this.pressed ? "true" : "false"}
       title=${
         this.available
-          ? "Terminal (Ctrl+`)"
-          : "Terminal opens once the Task has loaded"
+          ? message(copy.terminalCtrl)
+          : message(copy.terminalOpensOnceTaskHasLoaded)
       }
       ?disabled=${!this.available}
       @click=${this.toggle}
     >${inlineIcon(
       "SquareTerminal",
-      "Terminal",
+      message(copy.terminal),
       "task-terminal-icon",
     )}</button>`;
   }

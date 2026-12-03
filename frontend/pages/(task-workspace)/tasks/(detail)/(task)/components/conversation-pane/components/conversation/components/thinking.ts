@@ -7,12 +7,14 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { ThinkingEntry } from "../entries.js";
+import { copy } from "./thinking.locale.js";
 import "./markdown.js";
 import type { CaffoldTaskMarkdown } from "./markdown.js";
 
@@ -55,7 +57,7 @@ export class CaffoldTaskThinking extends CaffoldElement {
           ${drawn(this.summary)}
           ${this.hints.disclosure({
             id: "disclosure",
-            label: `${open ? "Collapse" : "Expand"} Thinking`,
+            label: message(open ? copy.collapseThinking : copy.expandThinking),
             action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
             anchor: () => this.chevron.value,
             when: Boolean(entry.disclosureKey),
@@ -63,7 +65,7 @@ export class CaffoldTaskThinking extends CaffoldElement {
           @click=${this.toggleDisclosure}
         >
           <span class="task-thinking-label">
-            Thinking
+            ${message(copy.thinking)}
             <span
               ${drawn(this.chevron)}
               class="task-thinking-disclosure-chevron"

@@ -3,7 +3,9 @@ import type {
   TaskEventPosition,
   TaskEventsRange,
 } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import { PROMPT_SUBMISSION_STATE } from "./runtime-state.js";
+import { copy } from "./task-events.locale.js";
 import {
   presentTaskFilePath,
   type TaskFilePath,
@@ -462,7 +464,7 @@ export function optimisticUserMessageEvent(
     id: `local:user:${threadId}:${requestId}:${anchorMs}`,
     threadId,
     type: "user_message",
-    summary: "User prompt",
+    summary: translate(copy.userPrompt),
     payload: {
       text: prompt,
       content,

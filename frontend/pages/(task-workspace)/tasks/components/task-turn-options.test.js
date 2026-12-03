@@ -366,7 +366,7 @@ test("a pick for Caffold's own mode survives the list being asked again", async 
   element.handlePermissionSelect({ detail: "caffold:decides" });
   assert.equal(element.snapshot().permissionMode, "caffold:decides");
 
-  // Saving decision model settings asks for the list again; a person's pick is theirs
+  // Saving approval model settings asks for the list again; a person's pick is theirs
   // across that, not something the new answer replaces.
   element.forgetPermissionList();
   await drain();

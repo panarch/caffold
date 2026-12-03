@@ -6,7 +6,9 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy as localeCopy } from "./copy-value.locale.js";
 
 import styles from "./copy-value.css.js";
 
@@ -140,28 +142,37 @@ export class CaffoldCopyValue extends CaffoldElement {
 
 function copyPresentation(state: CopyState, label: string) {
   if (state === "copying") {
-    return { actionLabel: `Copying ${label}`, feedback: "" };
+    return {
+      actionLabel: message(localeCopy.copyingLabel, { label }),
+      feedback: "",
+    };
   }
   if (state === "copied") {
-    return { actionLabel: "Copied", feedback: "Copied" };
+    return {
+      actionLabel: message(localeCopy.copied),
+      feedback: message(localeCopy.copied),
+    };
   }
   if (state === "failed") {
     return {
-      actionLabel: `Copy failed. Retry copy ${label}`,
-      feedback: "Copy failed",
+      actionLabel: message(localeCopy.copyFailedRetryCopyLabel, { label }),
+      feedback: message(localeCopy.copyFailed),
     };
   }
-  return { actionLabel: `Copy ${label}`, feedback: "" };
+  return {
+    actionLabel: message(localeCopy.copyLabel, { label }),
+    feedback: "",
+  };
 }
 
 function copyIcon(state: CopyState) {
   if (state === "copied") {
-    return "Check";
+    return message(localeCopy.check);
   }
   if (state === "failed") {
     return "TriangleAlert";
   }
-  return "Copy";
+  return message(localeCopy.copy);
 }
 
 declare global {

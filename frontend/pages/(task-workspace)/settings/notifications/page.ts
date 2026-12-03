@@ -14,6 +14,11 @@ import {
   upsertPushInstallation,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import {
+  displayLocale,
+  pluralRules,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
@@ -26,6 +31,7 @@ import {
   shortPushClientId,
   subscriptionPayload,
 } from "./lifecycle.js";
+import { copy as localeCopy } from "./page.locale.js";
 
 import styles from "./page.css.js";
 
@@ -33,37 +39,72 @@ const STATE_COPY: Readonly<
   Record<NotificationState, { label: string; detail: string }>
 > = Object.freeze({
   unsupported: {
-    label: "Unsupported",
-    detail:
-      "This browser does not provide the required Notification, Service Worker, and Push APIs.",
+    get label() {
+      return translate(localeCopy.unsupported);
+    },
+    get detail() {
+      return translate(
+        localeCopy.browserDoesNotProvideRequiredNotificationServiceWorkerAnd,
+      );
+    },
   },
   "not-installed": {
-    label: "Install Caffold first",
-    detail:
-      "On this device, Web Push is available only after Caffold is added to the Home Screen.",
+    get label() {
+      return translate(localeCopy.installCaffoldFirst);
+    },
+    get detail() {
+      return translate(
+        localeCopy.onDeviceWebPushAvailableOnlyAfterCaffoldAdded,
+      );
+    },
   },
   denied: {
-    label: "Blocked by browser",
-    detail:
-      "Notification permission is denied. Re-enable it in the browser or system settings.",
+    get label() {
+      return translate(localeCopy.blockedByBrowser);
+    },
+    get detail() {
+      return translate(
+        localeCopy.notificationPermissionDeniedReEnableItInBrowserOr,
+      );
+    },
   },
   "granted-not-subscribed": {
-    label: "Permission granted, not subscribed",
-    detail:
-      "This browser has permission but no active Caffold Push registration. Enable to create or repair one.",
+    get label() {
+      return translate(localeCopy.permissionGrantedNotSubscribed);
+    },
+    get detail() {
+      return translate(
+        localeCopy.browserHasPermissionButNoActiveCaffoldPushRegistration,
+      );
+    },
   },
   syncing: {
-    label: "Syncing",
-    detail:
-      "Reconciling this browser with Caffold’s stored subscription state.",
+    get label() {
+      return translate(localeCopy.syncing);
+    },
+    get detail() {
+      return translate(
+        localeCopy.reconcilingBrowserWithCaffoldSStoredSubscriptionState,
+      );
+    },
   },
   subscribed: {
-    label: "Subscribed",
-    detail: "This browser will receive notifications for terminal task turns.",
+    get label() {
+      return translate(localeCopy.subscribed);
+    },
+    get detail() {
+      return translate(
+        localeCopy.browserWillReceiveNotificationsForTerminalTaskTurns,
+      );
+    },
   },
   disabled: {
-    label: "Disabled",
-    detail: "Notifications are off for this browser installation.",
+    get label() {
+      return translate(localeCopy.disabled);
+    },
+    get detail() {
+      return translate(localeCopy.notificationsAreOffForBrowserInstallation);
+    },
   },
 });
 
@@ -74,7 +115,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
   @state()
   private accessor state: NotificationState = "disabled";
   @state()
-  private accessor message = "";
+  private accessor notice: (() => string) | null = null;
 
   static override styles = styles;
 
@@ -112,7 +153,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       return;
     }
     this.state = "syncing";
-    this.message = "";
+    this.notice = null;
     this.browserSubscription = null;
     try {
       const [registration, response] = await Promise.all([
@@ -143,8 +184,10 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
         this.installations = this.installations.filter(
           (item) => item.clientId !== this.clientId,
         );
-        this.message =
-          "The stale server registration was removed because this browser no longer has its subscription.";
+        this.notice = () =>
+          translate(
+            localeCopy.staleServerRegistrationWasRemovedBecauseBrowserNoLonger,
+          );
       }
 
       if (!this.isCurrent(operation)) return;
@@ -152,9 +195,9 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       this.syncState(support);
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.message =
+      this.notice = () =>
         (error as Error | null)?.message ??
-        "Notification state could not be loaded.";
+        translate(localeCopy.notificationStateCouldNotBeLoaded);
       this.syncState(support);
     }
   }
@@ -167,9 +210,13 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
     );
     const canDisable = this.state === "subscribed";
     const installationCount = this.installations.length;
-    const installationCountLabel = `${installationCount} ${
-      installationCount === 1 ? "browser" : "browsers"
-    }`;
+    const notice = this.notice?.() ?? "";
+    const installationCountLabel = translate(
+      pluralRules().select(installationCount) === "one"
+        ? localeCopy.oneBrowser
+        : localeCopy.browsers,
+      { count: installationCount.toLocaleString(displayLocale()) },
+    );
     const installations = installationCount
       ? repeat(
           this.installations,
@@ -177,7 +224,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
           (installation) => this.installation(installation, busy),
         )
       : html`<p class="settings-installation-empty">
-          No browsers are currently subscribed.
+          ${translate(localeCopy.noBrowsersAreCurrentlySubscribed)}
         </p>`;
     return html`
       <div
@@ -192,28 +239,23 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
           <header>
             <div>
               <p>
-                Receive a system notification when a managed task turn
-                completes, fails, or is interrupted, and when a task waits for
-                you to answer an approval.
+                ${translate(localeCopy.receiveSystemNotificationWhenManagedTaskTurnCompletesFails)}
               </p>
               <p class="settings-notification-privacy">
-                Notifications include only the current task name with its
-                terminal status or that an approval is required—never what was
-                asked, prompts, generated content, repository paths, or working
-                directories.
+                ${translate(localeCopy.notificationsIncludeOnlyCurrentTaskNameWithTerminalStatus)}
               </p>
             </div>
             <button
               ${this.hints.button({
                 id: "refresh",
-                label: "Refresh",
+                label: translate(localeCopy.refresh),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="refresh"
               ?disabled=${busy}
               @click=${this.reconcile}
-            >Refresh</button>
+            >${translate(localeCopy.refresh)}</button>
           </header>
           <section
             class="settings-notification-status"
@@ -230,13 +272,13 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
                   ? html`<button
                       ${this.hints.button({
                         id: "enable",
-                        label: "Enable",
+                        label: translate(localeCopy.enable),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
                       data-action="enable"
                       @click=${this.enable}
-                    >Enable</button>`
+                    >${translate(localeCopy.enable)}</button>`
                   : nothing
               }
               ${
@@ -244,13 +286,13 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
                   ? html`<button
                       ${this.hints.button({
                         id: "disable",
-                        label: "Disable",
+                        label: translate(localeCopy.disable),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
                       data-action="disable"
                       @click=${this.disableCurrent}
-                    >Disable</button>`
+                    >${translate(localeCopy.disable)}</button>`
                   : nothing
               }
             </div>
@@ -259,18 +301,17 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
             class="settings-notification-message"
             role="status"
             aria-live="polite"
-            ?hidden=${!this.message}
-          >${this.message}</p>
+            ?hidden=${!notice}
+          >${notice}</p>
           <section
             class="settings-installations"
             aria-labelledby="settings-installations-title"
           >
             <header>
               <div>
-                <h3 id="settings-installations-title">Subscribed browsers</h3>
+                <h3 id="settings-installations-title">${translate(localeCopy.subscribedBrowsers)}</h3>
                 <p>
-                  Each browser receives notifications independently. Short IDs
-                  distinguish similar devices.
+                  ${translate(localeCopy.eachBrowserReceivesNotificationsIndependentlyShortIDsDistinguishSimilar)}
                 </p>
               </div>
               <span>${installationCountLabel}</span>
@@ -291,7 +332,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:notifications",
-    label = "Notification settings",
+    label = translate(localeCopy.notificationSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -306,14 +347,16 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
           <h4>${installation.installationLabel}</h4>
           <p>
             <code>${shortPushClientId(installation.clientId)}</code>
-            ${current ? html`<strong> This browser</strong>` : nothing}
-            <span>Updated ${updated}</span>
+            ${current ? html`<strong> ${translate(localeCopy.browser)}</strong>` : nothing}
+            <span>${translate(localeCopy.updatedUpdated, { updated })}</span>
           </p>
         </div>
         <button
           ${this.hints.button({
             id: `remove-installation:${installation.clientId}`,
-            label: `Remove ${installation.installationLabel}`,
+            label: translate(localeCopy.removeInstallationLabel, {
+              installationLabel: installation.installationLabel,
+            }),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
@@ -321,7 +364,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
           data-client-id=${installation.clientId}
           ?disabled=${busy}
           @click=${() => this.removeInstallation(installation.clientId)}
-        >Remove</button>
+        >${translate(localeCopy.remove)}</button>
       </article>
     `;
   }
@@ -336,7 +379,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
   private async subscribe(permissionRequest: Promise<NotificationPermission>) {
     const operation = ++this.operation;
     this.state = "syncing";
-    this.message = "";
+    this.notice = null;
     try {
       const permission = await permissionRequest;
       if (permission !== "granted") {
@@ -365,13 +408,13 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       this.browserSubscription = subscription;
       this.serverState = "subscribed";
       this.installations = upsertSummary(this.installations, summary);
-      this.message = "Notifications enabled for this browser.";
+      this.notice = () => translate(localeCopy.notificationsEnabledForBrowser);
       this.syncState(pushSupport(window));
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.message =
+      this.notice = () =>
         (error as Error | null)?.message ??
-        "Notifications could not be enabled.";
+        translate(localeCopy.notificationsCouldNotBeEnabled);
       this.syncState(pushSupport(window));
     }
   }
@@ -379,7 +422,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
   private async disableCurrent() {
     const operation = ++this.operation;
     this.state = "syncing";
-    this.message = "";
+    this.notice = null;
     try {
       await removePushInstallation(this.clientId);
       this.serverState = "revoked";
@@ -396,15 +439,18 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       if (!localCleanupFailed) {
         this.browserSubscription = null;
       }
-      this.message = localCleanupFailed
-        ? "Notifications are disabled on the server. This browser will retry local cleanup when the setting is reopened."
-        : "Notifications disabled for this browser.";
+      this.notice = () =>
+        localCleanupFailed
+          ? translate(
+              localeCopy.notificationsAreDisabledOnServerBrowserWillRetryLocal,
+            )
+          : translate(localeCopy.notificationsDisabledForBrowser);
       this.syncState(pushSupport(window));
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.message =
+      this.notice = () =>
         (error as Error | null)?.message ??
-        "Notifications could not be disabled.";
+        translate(localeCopy.notificationsCouldNotBeDisabled);
       this.syncState(pushSupport(window));
     }
   }
@@ -417,20 +463,20 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
     }
     const operation = ++this.operation;
     this.state = "syncing";
-    this.message = "";
+    this.notice = null;
     try {
       await removePushInstallation(clientId);
       if (!this.isCurrent(operation)) return;
       this.installations = this.installations.filter(
         (item) => item.clientId !== clientId,
       );
-      this.message = "Browser installation removed.";
+      this.notice = () => translate(localeCopy.browserInstallationRemoved);
       this.syncState(pushSupport(window));
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.message =
+      this.notice = () =>
         (error as Error | null)?.message ??
-        "Browser installation could not be removed.";
+        translate(localeCopy.browserInstallationCouldNotBeRemoved);
       this.syncState(pushSupport(window));
     }
   }
@@ -469,9 +515,9 @@ function upsertSummary(
 
 function formatTimestamp(timestamp: number | undefined) {
   if (!Number.isFinite(timestamp)) {
-    return "recently";
+    return translate(localeCopy.recently);
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(displayLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(timestamp ?? 0));

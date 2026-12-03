@@ -25,16 +25,19 @@ use url::Url;
 use uuid::Uuid;
 
 use super::{error::ApiError, tasks::TaskLiveSource, user_agent::browser_name};
+use crate::server_settings::DisplayLocaleReceiver;
 use crate::watch::{WatchChange, WatchHub, WatchMessage, WatchReady};
 
 pub(in crate::app) fn router(
     task_source: TaskLiveSource,
     watch_hub: WatchHub,
+    locale: DisplayLocaleReceiver,
     shutdown: broadcast::Sender<()>,
 ) -> Router {
     let state = LiveUpdatesState {
         task_source,
         watch_hub,
+        locale,
         shutdown,
         sessions: Arc::new(Mutex::new(HashMap::new())),
     };
@@ -60,6 +63,7 @@ const MAX_WATCH_SUBSCRIPTIONS: usize = 64;
 struct LiveUpdatesState {
     task_source: TaskLiveSource,
     watch_hub: WatchHub,
+    locale: DisplayLocaleReceiver,
     shutdown: broadcast::Sender<()>,
     sessions: Arc<Mutex<HashMap<Uuid, mpsc::Sender<SubscriptionSnapshot>>>>,
 }
@@ -197,6 +201,7 @@ struct LiveSession {
     _registration: SessionRegistration,
     task_source: TaskLiveSource,
     watch_hub: WatchHub,
+    locale: DisplayLocaleReceiver,
     shutdown: broadcast::Receiver<()>,
     heartbeat: tokio::time::Interval,
     initial_frame: Option<Bytes>,
@@ -216,6 +221,8 @@ impl LiveSession {
         controls: mpsc::Receiver<SubscriptionSnapshot>,
         state: LiveUpdatesState,
     ) -> Self {
+        let mut locale = state.locale;
+        locale.mark_unchanged();
         let heartbeat = tokio::time::interval_at(
             tokio::time::Instant::now() + HEARTBEAT_INTERVAL,
             HEARTBEAT_INTERVAL,
@@ -228,6 +235,7 @@ impl LiveSession {
             },
             task_source: state.task_source,
             watch_hub: state.watch_hub,
+            locale,
             shutdown: state.shutdown.subscribe(),
             heartbeat,
             initial_frame: Some(gateway_ready_frame(connection_id)),
@@ -250,6 +258,9 @@ impl LiveSession {
             loop {
                 tokio::select! {
                     _ = session.shutdown.recv() => return None,
+                    Ok(()) = session.locale.changed() => {
+                        return Some((Ok(Bytes::from_static(b"event: display-locale-changed\ndata: {}\n\n")), session));
+                    }
                     control = session.controls.recv() => match control {
                         Some(control) => session.apply(control),
                         None => return None,
@@ -831,6 +842,36 @@ mod tests {
 
     use super::*;
     use crate::fs::RootedFs;
+
+    #[tokio::test]
+    async fn saving_a_host_display_language_invalidates_the_open_gateway() {
+        let root = tempfile::tempdir().unwrap();
+        let app = router(RootedFs::new(root.path()).unwrap()).unwrap();
+        let response = app
+            .clone()
+            .oneshot(Request::get("/api/live").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let mut frames = response.into_body().into_data_stream();
+        let ready = frames.next().await.unwrap().unwrap();
+        assert!(ready.starts_with(b"event: gateway-ready"));
+
+        let request = Request::patch("/api/server/settings")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"displayLocale":"ko"}"#))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let change = tokio::time::timeout(std::time::Duration::from_secs(2), frames.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            change.as_ref(),
+            b"event: display-locale-changed\ndata: {}\n\n"
+        );
+    }
 
     #[tokio::test]
     async fn gateway_registers_controls_and_unregisters_with_the_response_body() {

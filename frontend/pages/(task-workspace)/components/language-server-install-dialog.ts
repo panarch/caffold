@@ -10,6 +10,8 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import { localizedError, message } from "#app/localization.js";
+import { copy } from "./language-server-install-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -91,9 +93,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     this.createRequestId += 1;
     this.error =
       path === null
-        ? new Error(
-            "Caffold serves no home folder, so it has nowhere to start the install.",
-          )
+        ? localizedError(copy.caffoldServesNoHomeFolderSoItHasNowhere)
         : null;
     this.choosing = true;
     this.draw();
@@ -179,7 +179,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
             ${drawn(this.body)}
             ${this.surfaces.surface({
               id: "body",
-              label: () => "Language server install",
+              label: () => message(copy.languageServerInstall),
               clipRoots: () => [this.body.value],
             })}
             class="language-server-install-body"
@@ -202,7 +202,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="button"
@@ -210,17 +210,17 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
               data-language-server-install-action="cancel"
               ?disabled=${this.pending}
               @click=${this.cancel}
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "start",
-                label: "Start Install",
+                label: message(copy.startInstall),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               class="language-server-install-button is-primary"
               ?disabled=${this.pending || !this.ready || this.path === null}
-            >${this.pending ? "Starting..." : "Start Install"}</button>
+            >${this.pending ? message(copy.starting) : message(copy.startInstall)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation
@@ -268,7 +268,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
         }),
       );
       if (!intent.accepted || !intent.completion) {
-        throw new Error("Another Task is still being created.");
+        throw localizedError(copy.anotherTaskStillBeingCreated);
       }
       await intent.completion;
       if (requestId !== this.createRequestId) {
@@ -342,20 +342,22 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
 
 function installTitle(servers: readonly LanguageServerInstall[]) {
   return servers.length === 1
-    ? `Install ${servers[0].serverName}`
-    : "Install language servers";
+    ? message(copy.installServerName, { serverName: servers[0].serverName })
+    : message(copy.installLanguageServers);
 }
 
 function installOutcome(servers: readonly LanguageServerInstall[]) {
   return servers.length === 1
-    ? `An agent installs ${servers[0].serverName} in a new Task in your home folder, then checks that it runs.`
-    : "An agent installs these in a new Task in your home folder, then checks that each runs.";
+    ? message(copy.agentInstallsServerNameInNewTaskInYourHome, {
+        serverName: servers[0].serverName,
+      })
+    : message(copy.agentInstallsTheseInNewTaskInYourHome);
 }
 
 // What a server is installed for: for Rust, the toolchain it goes into.
 function installTarget({ serverName, toolchain }: LanguageServerInstall) {
   return toolchain
-    ? `${serverName} for the ${toolchain} toolchain`
+    ? message(copy.serverNameForToolchainToolchain, { serverName, toolchain })
     : serverName;
 }
 
@@ -366,14 +368,20 @@ function installTarget({ serverName, toolchain }: LanguageServerInstall) {
 export function languageServerInstallPrompt(
   servers: readonly LanguageServerInstall[],
 ) {
+  const title =
+    servers.length === 1
+      ? `Install ${servers[0].serverName}`
+      : "Install language servers";
   return [
     "Install language servers on this host.",
     "",
-    `1. Name this Task exactly "${installTitle(servers)}".`,
+    `1. Name this Task exactly "${title}".`,
     "2. For each server below, run its install command and wait for it to finish, then run its check command and confirm it prints a version.",
     "",
     ...servers.flatMap((server) => [
-      `   - ${installTarget(server)}`,
+      server.toolchain
+        ? `   - ${server.serverName} for the ${server.toolchain} toolchain`
+        : `   - ${server.serverName}`,
       `     Install: \`${server.installCommand}\``,
       `     Check: \`${server.checkCommand}\``,
     ]),

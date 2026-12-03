@@ -9,6 +9,7 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
@@ -19,6 +20,7 @@ import {
   mergeScrollSurfaceScopes,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./layout.locale.js";
 import "../../components/task-create.js";
 import type { CaffoldTaskCreate } from "../../components/task-create.js";
 import { cleanLogicalPath } from "../../task-format.js";
@@ -194,8 +196,8 @@ export class CaffoldSectionDetail extends CaffoldElement {
             {
               id: `section:${sectionId}:scroll`,
               label: this.section?.name
-                ? `Section ${this.section.name}`
-                : "Section",
+                ? message(copy.sectionName, { name: this.section.name })
+                : message(copy.section),
               scrollport: this,
               clipRoots: [this],
             },

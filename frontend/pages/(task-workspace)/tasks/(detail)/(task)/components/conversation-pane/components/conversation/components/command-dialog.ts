@@ -8,6 +8,8 @@ import {
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./command-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
@@ -136,7 +138,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
           output()?.scrollSurfaceScope({
             ...pull,
             scopeId: `${pull.scopeId}:output`,
-            label: "Command output",
+            label: message(copy.commandOutput),
             clipRoots: [
               ...(this.body.value ? [this.body.value] : []),
               ...(pull.clipRoots ?? []),
@@ -151,7 +153,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
     const statusLabel = command
       ? (STATUS_LABELS[command.status] ?? formatStatus(command.status))
       : "";
-    const closeLabel = "Close command output";
+    const closeLabel = message(copy.closeCommandOutput);
     const closeIcon = inlineIcon(
       "X",
       closeLabel,
@@ -172,7 +174,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
       <article class="task-command-dialog-card">
         <header class="task-command-dialog-header">
           <div>
-            <h2 id="task-command-dialog-title">Command output</h2>
+            <h2 id="task-command-dialog-title">${message(copy.commandOutput)}</h2>
             <p data-command-dialog-status>${statusLabel}</p>
           </div>
           <button
@@ -193,7 +195,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
           ${drawn(this.body)}
           ${this.surfaces.surface({
             id: "body",
-            label: () => "Command dialog",
+            label: () => message(copy.commandDialog),
             clipRoots: () => [this.body.value],
           })}
           class="task-command-dialog-body"
@@ -239,25 +241,27 @@ function commandTemplate(
   { surfaces, output, clipRoots }: CommandOutputParts,
 ) {
   const noOutput =
-    command.status === "inProgress" ? "(No output yet)" : "(No output)";
+    command.status === "inProgress"
+      ? message(copy.noOutputYet)
+      : message(copy.noOutput);
   return html`<dl class="task-command-dialog-details">
       <div>
-        <dt>Command</dt>
-        <dd><code>${command.command || "(command unavailable)"}</code></dd>
+        <dt>${message(copy.command)}</dt>
+        <dd><code>${command.command || message(copy.commandUnavailable)}</code></dd>
       </div>
       ${
         command.cwd
           ? html`<div>
-            <dt>Working directory</dt>
+            <dt>${message(copy.workingDirectory)}</dt>
             <dd><code>${command.cwd}</code></dd>
           </div>`
           : nothing
       }
-      <div><dt>Status</dt><dd>${statusLabel}</dd></div>
+      <div><dt>${message(copy.status)}</dt><dd>${statusLabel}</dd></div>
       ${
         command.durationMs !== null
           ? html`<div>
-            <dt>Duration</dt>
+            <dt>${message(copy.duration)}</dt>
             <dd>${formatDuration(command.durationMs)}</dd>
           </div>`
           : nothing
@@ -265,7 +269,7 @@ function commandTemplate(
       ${
         command.exitCode !== null
           ? html`<div>
-            <dt>Exit code</dt>
+            <dt>${message(copy.exitCode)}</dt>
             <dd><code>${command.exitCode}</code></dd>
           </div>`
           : nothing
@@ -273,7 +277,7 @@ function commandTemplate(
       ${
         command.createdMs !== null
           ? html`<div>
-            <dt>Timeline time</dt>
+            <dt>${message(copy.timelineTime)}</dt>
             <dd><time>${formatDate(command.createdMs)}</time></dd>
           </div>`
           : nothing
@@ -283,18 +287,18 @@ function commandTemplate(
       class="task-command-dialog-output"
       aria-labelledby="task-command-output-title"
     >
-      <h3 id="task-command-output-title">Output</h3>
+      <h3 id="task-command-output-title">${message(copy.output)}</h3>
       ${
         command.output
           ? html`<caffold-task-code-block
               ${drawn(output)}
-              .label=${"Plain text"}
+              .label=${message(copy.plainText)}
               .text=${command.output}
             ></caffold-task-code-block>`
           : html`<pre
               ${surfaces.surface({
                 id: "output",
-                label: () => "Command output",
+                label: () => message(copy.commandOutput),
                 axes: ["horizontal"],
                 clipRoots,
               })}
@@ -322,10 +326,18 @@ function commandView(event: TaskEvent): CommandView {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  completed: "Completed",
-  failed: "Failed",
-  declined: "Declined",
-  inProgress: "In progress",
+  get completed() {
+    return message(copy.completed);
+  },
+  get failed() {
+    return message(copy.failed);
+  },
+  get declined() {
+    return message(copy.declined);
+  },
+  get inProgress() {
+    return message(copy.inProgress);
+  },
 };
 
 function finiteNumber(value: unknown) {

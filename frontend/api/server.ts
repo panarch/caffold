@@ -1,3 +1,4 @@
+import type { DisplayLocale } from "../localization.js";
 import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
 
 export async function getHealth() {
@@ -17,16 +18,25 @@ export interface Health {
   version?: string | null;
 }
 
+export interface HostSettings {
+  name: string;
+  icon: string;
+  icons: { id: string; label: string }[];
+  displayLocale: DisplayLocale | null;
+}
+
 export async function getServerSettings() {
-  return requestJson<unknown>("/api/server/settings");
+  return requestJson<HostSettings>("/api/server/settings");
 }
 
 /** Changes the fields given; the server keeps the rest. */
 export async function updateServerSettings(changes: {
   name?: string;
   icon?: string;
+  displayLocale?: DisplayLocale;
+  initialDisplayLocale?: DisplayLocale;
 }) {
-  return requestJson<unknown>(
+  return requestJson<HostSettings>(
     "/api/server/settings",
     {},
     { method: "PATCH", body: changes },

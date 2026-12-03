@@ -1,5 +1,10 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import {
+  type LocalizedText,
+  localizedError,
+  message as translate,
+} from "#app/localization.js";
 import type { ActionHintScope } from "../action-hint-scope.js";
 import {
   ACTION_HINT_ACTION,
@@ -18,6 +23,7 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "../keyboard-navigation.js";
+import { copy } from "./file-viewer.locale.js";
 import "../keyboard-navigation/components/presentation.js";
 import {
   mergeScrollSurfaceScopes,
@@ -35,6 +41,7 @@ import {
 } from "./dom.js";
 import "./file-viewer/components/details.js";
 import type {
+  CodeNameMessage,
   CodeNamePosition,
   CodeNamesState,
 } from "./file-viewer/code-names.js";
@@ -217,6 +224,7 @@ type OpenOptions = ViewerPositionOptions & {
 // The action a notice offers, which its owner carries out.
 export type {
   CodeNameIntentDetail,
+  CodeNameMessage,
   CodeNamePosition,
   CodeNamesState,
 } from "./file-viewer/code-names.js";
@@ -302,7 +310,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   @state()
   private accessor state: ViewerState = { status: "empty" };
   @state()
-  private accessor closeLabel = "Back to files";
+  private accessor closeLabel: LocalizedText = copy.backFiles;
   @state()
   private accessor closeMode: "back" | "close" = "close";
   // Until the picture is drawn, its place says it is loading rather than
@@ -416,17 +424,18 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     if (state.status === "empty") {
       return html`
         <section class="viewer-panel empty-panel">
-          <p>Select a file to inspect it.</p>
+          <p>${translate(copy.selectFileInspectIt)}</p>
         </section>
       `;
     }
     const presentation: ViewerPresentation | null =
       state.status === "notice" ? { title: state.title } : state.presentation;
-    const title = presentation?.title || "File";
+    const title = presentation?.title || translate(copy.file);
     const subtitle = presentation?.subtitle ?? "";
     const lineStats = presentation?.lineStats ?? null;
     const lineCounts = formatLineStats(lineStats);
     const details = presentation?.details ?? null;
+    const closeLabel = translate(this.closeLabel);
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
     // Wrap, for source and diffs, and Zoom, for the previews of images and
     // documents but workbooks, sit beside the choice of representation: right
@@ -435,8 +444,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const offersChange = this.changeChoices.choices.length > 0;
     const zoomable = isZoomable(state);
     const wrapLabel = this.wrap
-      ? "Stop wrapping code lines"
-      : "Wrap code lines";
+      ? translate(copy.stopWrappingCodeLines)
+      : translate(copy.wrapCodeLines);
     const wrapButton =
       state.status === "file" || state.status === "diff"
         ? html`<button
@@ -460,15 +469,15 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       ? html`<button
           ${this.hints.button({
             id: "zoom:open",
-            label: "Zoom",
+            label: translate(copy.zoom),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="viewer-zoom-button"
           data-action="zoom"
           popovertarget=${this.zoomPopoverId}
-          aria-label="Zoom"
-          title="Zoom"
+          aria-label=${translate(copy.zoom)}
+          title=${translate(copy.zoom)}
         >
           ${inlineIcon("ZoomIn", "", "viewer-zoom-icon")}
         </button>`
@@ -479,18 +488,18 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           <button
             ${this.hints.button({
               id: "close",
-              label: this.closeLabel || "Back to files",
+              label: closeLabel,
               role: "parent",
             })}
             type="button"
             class="viewer-close-button"
             data-action="close-browser-viewer"
             data-close-mode=${this.closeMode}
-            aria-label=${this.closeLabel}
-            title=${this.closeLabel}
+            aria-label=${closeLabel}
+            title=${closeLabel}
             @click=${this.close}
           >
-            ${inlineIcon(closeIcon, this.closeLabel, "viewer-close-icon")}
+            ${inlineIcon(closeIcon, closeLabel, "viewer-close-icon")}
           </button>
           <div class="viewer-title-block">
             <h2 title=${title}>${title}</h2>
@@ -553,13 +562,13 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 ${drawn(this.zoomControl)}
                 ${this.keyboard.popover({
                   id: "zoom",
-                  label: "Zoom",
+                  label: translate(copy.zoom),
                   sessionBound: true,
                 })}
                 id=${this.zoomPopoverId}
                 class="viewer-zoom-popover"
                 popover="auto"
-                aria-label="Zoom"
+                aria-label=${translate(copy.zoom)}
                 .snapshot=${{ zoom: this.zoom, percent: this.shownPercent }}
                 @beforetoggle=${returnPopoverFocus}
                 @caffold:zoom-control-intent=${this.chooseZoom}
@@ -583,7 +592,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         ? html`<nav
             class="viewer-adjacent-files"
             slot="end"
-            aria-label="Changed files"
+            aria-label=${translate(copy.changedFiles)}
           >${this.adjacentCards(true)}</nav>`
         : nothing;
     const adjacentRoom =
@@ -601,7 +610,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             ${header}
             <caffold-loading-text
               ?immediate=${state.waited}
-            >Loading file...</caffold-loading-text>
+            >${translate(copy.loadingFile)}</caffold-loading-text>
           </section>
         `;
       case "error":
@@ -622,7 +631,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
               ${drawn(this.noticeContent)}
               ${this.surfaces.surface({
                 id: "notice:scroll",
-                label: (name) => `${state.title || name} notice`,
+                label: (name) =>
+                  translate(copy.titleNotice, { title: state.title || name }),
                 clipRoots: () => [this, this.noticeContent.value],
               })}
               class="viewer-notice-content"
@@ -677,7 +687,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       case "image": {
         const imageLoading = this.imageDrawn
           ? nothing
-          : html`<caffold-loading-text>Loading image...</caffold-loading-text>`;
+          : html`<caffold-loading-text>${translate(copy.loadingImage)}</caffold-loading-text>`;
         // CSS fits the picture; a percent is drawn as that share of its own
         // width.
         const zoom = this.zoom;
@@ -692,7 +702,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
               ${drawn(this.imageStage)}
               ${this.surfaces.surface({
                 id: "image:scroll",
-                label: (name) => `${state.image.name || name} image`,
+                label: (name) =>
+                  translate(copy.nameImage, { name: state.image.name || name }),
                 axes: ["vertical", "horizontal"],
                 clipRoots: () => [this, this.imageStage.value],
               })}
@@ -755,8 +766,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   override updated() {
     this.changeControl.value?.setSnapshot({
-      label: "Change view",
-      actionVerb: "Show",
+      label: translate(copy.changeView),
+      actionVerb: translate(copy.show),
       selected: this.changeChoices.selected,
       choices: this.changeChoices.choices,
     });
@@ -969,14 +980,18 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   }
 
   setNotice(
-    message: string,
+    message: string | (() => string),
     options: { actionLabel?: string; action?: string; title?: string } = {},
   ) {
     this.cancelRetainedContent();
     this.state = {
       status: "notice",
-      message,
-      actionLabel: options.actionLabel ?? "",
+      get message() {
+        return typeof message === "function" ? message() : message;
+      },
+      get actionLabel() {
+        return options.actionLabel ?? "";
+      },
       action: options.action ?? "",
       title: options.title ?? "",
     };
@@ -1029,7 +1044,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.filePlace = place;
   }
 
-  setCloseLabel(label: string) {
+  setCloseLabel(label: LocalizedText) {
     this.closeLabel = label;
   }
 
@@ -1082,7 +1097,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     );
   }
 
-  scrollSurfaceScope({ label = "File", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = translate(copy.file),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     const own = this.surfaces.scope({ ...pull, label });
     const state = this.state;
     const title =
@@ -1096,18 +1114,20 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     return mergeScrollSurfaceScopes(
       own,
       this.codeViewer.value?.scrollSurfaceScope(
-        child("source", `${title} source`),
+        child("source", translate(copy.titleSource, { title })),
       ),
-      this.diffViewer.value?.scrollSurfaceScope(child("diff", `${title} diff`)),
+      this.diffViewer.value?.scrollSurfaceScope(
+        child("diff", translate(copy.titleDiff, { title })),
+      ),
       this.visualDiff.value?.scrollSurfaceScope(
-        child("visual", `${title} visual`),
+        child("visual", translate(copy.titleVisual, { title })),
       ),
       this.preview.value?.scrollSurfaceScope(
-        child("preview", `${title} preview`),
+        child("preview", translate(copy.titlePreview, { title })),
       ),
       state.status === "document"
         ? this.documentViewer.value?.scrollSurfaceScope(
-            child(state.document.kind, `${title} preview`),
+            child(state.document.kind, translate(copy.titlePreview, { title })),
           )
         : null,
     );
@@ -1141,7 +1161,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   // Shows `message` at the pressed name in Source or the diff, when the
   // definition asked for leads nowhere.
-  showCodeNameMessage(position: CodeNamePosition, message: string) {
+  showCodeNameMessage(position: CodeNamePosition, message: CodeNameMessage) {
     const viewer =
       this.state.status === "diff"
         ? this.diffViewer.value
@@ -1281,7 +1301,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 actionable
                   ? this.hints.button({
                       id: "adjacent:previous",
-                      label: `Previous file ${previous.name}`,
+                      label: translate(copy.previousFileName, {
+                        name: previous.name,
+                      }),
                       action: ACTION_HINT_ACTION.FILE_OPEN,
                     })
                   : nothing
@@ -1295,7 +1317,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 "ArrowLeft",
                 "",
                 "viewer-adjacent-icon",
-              )}Previous</span>
+              )}${translate(copy.previous)}</span>
               <span class="viewer-adjacent-name">${previous.name}</span>
               <span class="viewer-adjacent-folder"
                 ><span dir="ltr">${previous.folder}</span></span
@@ -1310,7 +1332,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 actionable
                   ? this.hints.button({
                       id: "adjacent:next",
-                      label: `Next file ${next.name}`,
+                      label: translate(copy.nextFileName, { name: next.name }),
                       action: ACTION_HINT_ACTION.FILE_OPEN,
                     })
                   : nothing
@@ -1320,7 +1342,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
               data-adjacent-path=${next.path}
               @click=${actionable ? this.openAdjacent : nothing}
             >
-              <span class="viewer-adjacent-caption">Next${inlineIcon(
+              <span class="viewer-adjacent-caption">${translate(copy.next)}${inlineIcon(
                 "ArrowRight",
                 "",
                 "viewer-adjacent-icon",
@@ -1391,7 +1413,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     }
     this.setError(
       sourceViewerPresentation(this.state.image, this.filePlace),
-      new Error("Image preview failed to load."),
+      localizedError(copy.imagePreviewFailedLoad),
     );
   }
 

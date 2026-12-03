@@ -454,7 +454,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
     clipped: false,
   });
   expect(groups).toEqual([
-    named("Interface", ["appearance", "fonts", "keyboard", "voice"]),
+    named("Interface", ["appearance", "display-language", "fonts", "keyboard", "voice"]),
     named("Code", ["files", "language-servers"]),
     named("Server", ["name-and-icon", "remote-access", "notifications"]),
     named("Agents", ["decision-model", "codex", "claude", "grok", "antigravity", "copilot"]),
@@ -471,8 +471,10 @@ test("draws no Settings page text larger than the page's description", { tag: ["
     .evaluateAll((buttons) => buttons.map((button) => button.dataset.settingsSection));
   expect(sections.length).toBeGreaterThan(0);
 
+  const back = page.getByRole("button", { name: "Back to settings" });
   for (const section of sections) {
-    await page.goto(`/settings/${section}`);
+    if (await back.isVisible()) await back.click();
+    await page.locator(`button[data-settings-section="${section}"]`).click();
     const settingsPage = page.locator(`caffold-settings-${section}-page`);
     const description = settingsPage.locator("header p").first();
     await expect(description).toBeVisible();
@@ -532,8 +534,10 @@ test("stands every Settings page's first section and each next one 2rem apart", 
     .evaluateAll((buttons) => buttons.map((button) => button.dataset.settingsSection));
   expect(sections.length).toBeGreaterThan(0);
 
+  const back = page.getByRole("button", { name: "Back to settings" });
   for (const section of sections) {
-    await page.goto(`/settings/${section}`);
+    if (await back.isVisible()) await back.click();
+    await page.locator(`button[data-settings-section="${section}"]`).click();
     const settingsPage = page.locator(`caffold-settings-${section}-page`);
     await expect(settingsPage.locator("header p").first()).toBeVisible();
     const blocks = await settingsPage.evaluate((host) => {
@@ -2664,6 +2668,7 @@ test("gives every Settings route one page title and landmark hierarchy", { tag: 
 }) => {
   const routes = [
     ["/settings/appearance", "Appearance", "caffold-settings-appearance-page"],
+    ["/settings/display-language", "Display language", "caffold-settings-display-language-page"],
     ["/settings/fonts", "Fonts", "caffold-settings-fonts-page"],
     ["/settings/keyboard", "Keyboard", "caffold-settings-keyboard-page"],
     ["/settings/files", "Files", "caffold-settings-files-page"],
@@ -3205,6 +3210,10 @@ test("selects, persists, and resolves System, Light, and Dark themes", { tag: "@
   await expect(resetTheme).toBeHidden();
   await page.emulateMedia({ colorScheme: "dark" });
   await expectThemeState(page, { mode: "system", resolvedTheme: "dark" });
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(appearance.getByRole("radio", { name: "시스템" })).toBeChecked();
+  await expect(appearance.getByRole("radio", { name: "라이트" })).toBeVisible();
+  await expect(appearance.getByRole("radio", { name: "다크" })).toBeVisible();
 });
 
 test("hands Action Hints off to native Appearance controls", { tag: "@all-viewports" }, async ({

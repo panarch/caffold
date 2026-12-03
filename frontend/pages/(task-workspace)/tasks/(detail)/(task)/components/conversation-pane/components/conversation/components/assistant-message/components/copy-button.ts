@@ -6,7 +6,9 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy as localeCopy } from "./copy-button.locale.js";
 
 import styles from "./copy-button.css.js";
 
@@ -143,29 +145,41 @@ export class CaffoldTaskAssistantMessageCopyButton extends CaffoldElement {
 
 function copyPresentation(state: CopyState) {
   if (state === "copying") {
-    return { actionLabel: "Copying message", feedback: "", tone: "" };
+    return {
+      actionLabel: message(localeCopy.copyingMessage),
+      feedback: "",
+      tone: "",
+    };
   }
   if (state === "copied") {
-    return { actionLabel: "Copied", feedback: "Copied", tone: "success" };
+    return {
+      actionLabel: message(localeCopy.copied),
+      feedback: message(localeCopy.copied),
+      tone: "success",
+    };
   }
   if (state === "failed") {
     return {
-      actionLabel: "Copy failed. Retry copy message",
-      feedback: "Copy failed — retry",
+      actionLabel: message(localeCopy.copyFailedRetryCopyMessage),
+      feedback: message(localeCopy.copyFailedRetry),
       tone: "danger",
     };
   }
-  return { actionLabel: "Copy message", feedback: "", tone: "" };
+  return {
+    actionLabel: message(localeCopy.copyMessage),
+    feedback: "",
+    tone: "",
+  };
 }
 
 function copyIcon(state: CopyState) {
   if (state === "copied") {
-    return "Check";
+    return message(localeCopy.check);
   }
   if (state === "failed") {
     return "TriangleAlert";
   }
-  return "Copy";
+  return message(localeCopy.copy);
 }
 
 declare global {

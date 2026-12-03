@@ -7,6 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubIssue } from "#app/api.js";
+import { countMessage, message } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -14,6 +15,8 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { githubStateLabel } from "../../state.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../../components/markdown.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -59,7 +62,7 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
     if (state.status === "empty") {
       return html`
         <section class="github-issue-viewer-panel">
-          <p class="surface-message">Select an issue to inspect it.</p>
+          <p class="surface-message">${message(copy.selectIssueInspectIt)}</p>
         </section>
       `;
     }
@@ -67,11 +70,13 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
       const header = html`
         <header>
           <div class="github-issue-viewer-title-row">
-            <h2>Issue #${state.number}</h2>
+            <h2>${message(copy.issueNumber, { number: state.number })}</h2>
           </div>
         </header>
       `;
-      const loadingLabel = `Loading issue #${state.number}...`;
+      const loadingLabel = message(copy.loadingIssueNumber, {
+        number: state.number,
+      });
       return state.status === "loading"
         ? html`
             <section
@@ -102,23 +107,27 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: `${encodeURIComponent(issue.number)}:start-task`,
-                  label: `Start Task for issue #${issue.number}`,
+                  label: message(copy.startTaskForIssueNumber, {
+                    number: issue.number,
+                  }),
                   action: ACTION_HINT_ACTION.GITHUB_TASK_START,
                 })}
                 type="button"
                 class="github-issue-start-button"
                 data-action="start-github-task"
-                aria-label=${`Start Task for issue #${issue.number}`}
-                title="Start Task"
+                aria-label=${message(copy.startTaskForIssueNumber, { number: issue.number })}
+                title=${message(copy.startTask)}
                 @click=${this.startTask}
               >
-                ${inlineIcon("Plus", "Start Task", "github-issue-start-icon")}
-                <span class="github-issue-start-label">Start Task</span>
+                ${inlineIcon("Plus", message(copy.startTask), "github-issue-start-icon")}
+                <span class="github-issue-start-label">${message(copy.startTask)}</span>
               </button>
               <a
                 ${this.hints.link({
                   id: `${encodeURIComponent(issue.number)}:github`,
-                  label: `Open issue #${issue.number} on GitHub in a new tab`,
+                  label: message(copy.openIssueNumberOnGitHubInNewTab, {
+                    number: issue.number,
+                  }),
                   action: ACTION_HINT_ACTION.LINK_OPEN,
                 })}
                 class="github-issue-link"
@@ -130,9 +139,9 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
           </div>
           <div class="github-issue-viewer-meta">
             <span>#${issue.number}</span>
-            <span>${issue.state}</span>
+            <span>${githubStateLabel(issue.state)}</span>
             ${issue.author ? html`<span>${issue.author}</span>` : nothing}
-            <span>${issue.comments} comments</span>
+            <span>${countMessage(issue.comments, copy.oneComment, copy.commentCount)}</span>
           </div>
           ${
             issue.labels.length
@@ -156,7 +165,7 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
                   clipRoots: () => [this, this.rawBody.value],
                 })}
                 class="github-issue-body github-issue-raw-body"
-              >${issue.body?.trim() || "No description."}</article>`
+              >${issue.body?.trim() || message(copy.noDescription)}</article>`
         }
       </section>
     `;
@@ -200,7 +209,7 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
     clipRoots = [],
     ...pull
   }: ScrollSurfacePull = {}) {
-    const label = "Issue description";
+    const label = message(copy.issueDescription);
     const own = this.surfaces.scope({ ...pull, scopeId, label, clipRoots });
     return mergeScrollSurfaceScopes(
       own,

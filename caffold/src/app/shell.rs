@@ -16,7 +16,10 @@ use sha2::{Digest, Sha256};
 use super::{error::ApiError, etag};
 use crate::{
     fs::{MAX_FILE_BYTES, RootedFs},
-    server_settings::{ServerIcon, ServerSettings, ServerSettingsError, ServerSettingsStore},
+    server_settings::{
+        DisplayLocale, DisplayLocaleChange, ServerIcon, ServerSettings, ServerSettingsError,
+        ServerSettingsStore,
+    },
     static_assets,
 };
 
@@ -71,14 +74,19 @@ struct ShellState {
 
 /// The settings to change. A field left out keeps its value.
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UpdateServerSettingsRequest {
+    display_locale: Option<String>,
+    initial_display_locale: Option<String>,
     name: Option<String>,
     icon: Option<String>,
 }
 
 /// The server's settings and the icons Settings offers, in their order.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ServerSettingsResponse {
+    display_locale: Option<DisplayLocale>,
     name: String,
     icon: ServerIcon,
     icons: Vec<ServerIconChoice>,
@@ -118,8 +126,16 @@ async fn index(State(state): State<ShellState>) -> Response {
 
 fn render_index(settings: &ServerSettings) -> String {
     static_assets::INDEX
+        .replace("{{CAFFOLD_DISPLAY_LOCALE}}", shell_language(settings))
         .replace("{{CAFFOLD_SERVER_NAME}}", &escape_html(&settings.name))
         .replace("{{CAFFOLD_SERVER_ICON}}", settings.icon.id())
+}
+
+fn shell_language(settings: &ServerSettings) -> &'static str {
+    match settings.display_locale.unwrap_or(DisplayLocale::En) {
+        DisplayLocale::En => "en",
+        DisplayLocale::Ko => "ko",
+    }
 }
 
 async fn health(State(state): State<ShellState>) -> Json<HealthResponse> {
@@ -147,15 +163,30 @@ async fn update_server_settings(
     State(state): State<ShellState>,
     Json(request): Json<UpdateServerSettingsRequest>,
 ) -> Result<Json<ServerSettingsResponse>, ApiError> {
+    let locale = match (
+        request.display_locale.as_deref(),
+        request.initial_display_locale.as_deref(),
+    ) {
+        (Some(value), None) => Some(DisplayLocaleChange::Set(value)),
+        (None, Some(value)) => Some(DisplayLocaleChange::Initialize(value)),
+        (None, None) => None,
+        (Some(_), Some(_)) => {
+            return Err(ApiError::BadRequest {
+                code: "invalid_display_locale",
+                message: "choose either initialization or a display language change".to_owned(),
+            });
+        }
+    };
     state
         .server_settings
-        .update(request.name.as_deref(), request.icon.as_deref())
+        .update(request.name.as_deref(), request.icon.as_deref(), locale)
         .map(settings_response)
         .map_err(server_settings_error)
 }
 
 fn settings_response(settings: ServerSettings) -> Json<ServerSettingsResponse> {
     Json(ServerSettingsResponse {
+        display_locale: settings.display_locale,
         name: settings.name,
         icon: settings.icon,
         icons: ServerIcon::ALL
@@ -172,6 +203,10 @@ fn server_settings_error(error: ServerSettingsError) -> ApiError {
     match error {
         ServerSettingsError::EmptyName | ServerSettingsError::NameTooLong => ApiError::BadRequest {
             code: "invalid_server_name",
+            message: error.to_string(),
+        },
+        ServerSettingsError::UnknownDisplayLocale => ApiError::BadRequest {
+            code: "invalid_display_locale",
             message: error.to_string(),
         },
         ServerSettingsError::UnknownIcon => ApiError::BadRequest {
@@ -245,6 +280,14 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         .map_err(|error| ApiError::Internal(format!("PWA manifest is invalid: {error}")))?;
     manifest["name"] = JsonValue::String(settings.name.clone());
     manifest["short_name"] = JsonValue::String(settings.name.clone());
+    manifest["lang"] = shell_language(settings).into();
+    manifest["description"] = match settings.display_locale.unwrap_or(DisplayLocale::En) {
+        DisplayLocale::En => {
+            "A browser-based review and control surface for agent-assisted development."
+        }
+        DisplayLocale::Ko => "브라우저에서 에이전트 작업을 검토하고 관리하는 앱입니다.",
+    }
+    .into();
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
         let file = icon["src"]
             .as_str()
@@ -352,6 +395,7 @@ mod tests {
         let index = render_index(&ServerSettings {
             name: "Caffold & Mac Studio".to_string(),
             icon: ServerIcon::Sky,
+            display_locale: None,
         });
         assert!(index.contains("<title>Caffold &amp; Mac Studio</title>"));
         assert!(index.contains("content=\"Caffold &amp; Mac Studio\""));
@@ -364,6 +408,7 @@ mod tests {
             &render_manifest(&ServerSettings {
                 name: "Caffold Studio".to_string(),
                 icon: ServerIcon::Gold,
+                display_locale: None,
             })
             .unwrap(),
         )
@@ -408,7 +453,7 @@ mod tests {
 
         state
             .server_settings
-            .update(Some("Caffold Linux"), Some("lime"))
+            .update(Some("Caffold Linux"), Some("lime"), None)
             .unwrap();
 
         let Json(health) = health(State(state)).await;
@@ -419,6 +464,73 @@ mod tests {
         assert_eq!(health["buildId"], env!("CAFFOLD_BUILD_ID"));
         assert_eq!(health["serverName"], "Caffold Linux");
         assert_eq!(health["serverIcon"], "lime");
+    }
+
+    #[tokio::test]
+    async fn display_language_is_initialized_once_and_shared_with_the_app_shell() {
+        let (_root, router) = shell_router();
+        let original = settings_request(&router, "GET", None).await.1;
+        assert_eq!(original["displayLocale"], JsonValue::Null);
+        let manifest = get_path(&router, "/assets/manifest.webmanifest", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "en");
+        assert_eq!(
+            manifest["description"],
+            "A browser-based review and control surface for agent-assisted development."
+        );
+
+        let (status, chosen) =
+            settings_request(&router, "PATCH", Some(r#"{"initialDisplayLocale":"ko"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(chosen["displayLocale"], "ko");
+        let late = settings_request(&router, "PATCH", Some(r#"{"initialDisplayLocale":"en"}"#))
+            .await
+            .1;
+        assert_eq!(late["displayLocale"], "ko");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="ko">"#));
+        assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ko""#));
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=en", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "ko");
+        assert_eq!(
+            manifest["description"],
+            "브라우저에서 에이전트 작업을 검토하고 관리하는 앱입니다."
+        );
+
+        let changed = settings_request(&router, "PATCH", Some(r#"{"displayLocale":"en"}"#))
+            .await
+            .1;
+        assert_eq!(changed["displayLocale"], "en");
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ko", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "en");
+        assert_eq!(
+            manifest["description"],
+            "A browser-based review and control surface for agent-assisted development."
+        );
+    }
+
+    #[tokio::test]
+    async fn unsupported_or_conflicting_display_language_updates_do_not_set_a_language() {
+        let (_root, router) = shell_router();
+        let (status, error) =
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"de"}"#)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(error["error"]["code"], "invalid_display_locale");
+        let (status, error) = settings_request(
+            &router,
+            "PATCH",
+            Some(r#"{"displayLocale":"en","initialDisplayLocale":"ko"}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(error["error"]["code"], "invalid_display_locale");
+        assert_eq!(
+            settings_request(&router, "GET", None).await.1["displayLocale"],
+            JsonValue::Null
+        );
     }
 
     #[tokio::test]

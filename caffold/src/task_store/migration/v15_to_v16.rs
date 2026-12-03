@@ -12,13 +12,13 @@ use super::{DetectedSchemaVersion, MigrationReport, detect_redb_schema, detect_s
 use crate::task_store::{Result, TaskStoreError, schema_migration};
 
 /// What Caffold's own permission mode was recorded as while Jev was the only
-/// decision model.
+/// approval model.
 const JEV_MODE: &str = "caffold:ask-jev-first";
 
-/// What it is recorded as for every decision model.
+/// What it is recorded as for every approval model.
 const DECIDES_MODE: &str = "caffold:decides";
 
-/// Give Caffold's own permission mode the name it has for every decision model.
+/// Give Caffold's own permission mode the name it has for every approval model.
 ///
 /// A Task, and a Section's remembered settings, recorded under
 /// `caffold:ask-jev-first` are recorded under `caffold:decides`. No table or

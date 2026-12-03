@@ -6,6 +6,12 @@ import {
   startVoiceModelDownload,
   storeVoiceKey,
 } from "#app/api.js";
+import {
+  displayFailure,
+  type LocalizedText,
+  localizedError,
+} from "#app/localization.js";
+import { copy } from "./lifecycle.locale.js";
 
 const VOICE_PROVIDERS = Object.freeze(["whisper", "openai", "gemini", "grok"]);
 export const VOICE_KEY_PROVIDERS = Object.freeze([
@@ -87,7 +93,7 @@ export class VoiceSettingsLifecycle {
   phase: Phase = PHASES.INACTIVE;
   private settings: VoiceSettings | null = null;
   private fresh = false;
-  private message = "";
+  private failure: Pick<Error, "message"> | null = null;
   snapshot: VoiceSettingsSnapshot;
 
   constructor({
@@ -147,7 +153,7 @@ export class VoiceSettingsLifecycle {
       return;
     const operation = ++this.operation;
     this.transition(PHASES.LOADING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = normalizeVoiceSettings(await this.requests.load());
@@ -157,9 +163,9 @@ export class VoiceSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.LOADING)) return;
       this.fresh = false;
-      this.message =
-        (error as Error | null)?.message ??
-        "Voice settings could not be loaded.";
+      this.failure = displayFailure(error, copy.voiceSettingsCouldNotBeLoaded, {
+        allowEmpty: true,
+      });
       this.transition(PHASES.IDLE);
       this.publish();
     }
@@ -168,40 +174,40 @@ export class VoiceSettingsLifecycle {
   selectProvider(provider: string) {
     return this.mutate(
       () => this.requests.select(provider),
-      "The voice provider could not be changed.",
+      copy.voiceProviderCouldNotBeChanged,
     );
   }
 
   startDownload() {
     return this.mutate(
       () => this.requests.startDownload(),
-      "The Whisper download could not be started.",
+      copy.whisperDownloadCouldNotBeStarted,
     );
   }
 
   removeModel() {
     return this.mutate(
       () => this.requests.removeModel(),
-      "The Whisper model could not be removed.",
+      copy.whisperModelCouldNotBeRemoved,
     );
   }
 
   storeKey(provider: string, key: string) {
     return this.mutate(
       () => this.requests.storeKey(provider, key),
-      "The API key could not be saved.",
+      copy.aPIKeyCouldNotBeSaved,
     );
   }
 
   removeKey(provider: string) {
     return this.mutate(
       () => this.requests.removeKey(provider),
-      "The API key could not be removed.",
+      copy.aPIKeyCouldNotBeRemoved,
     );
   }
 
   /** Resolves `true` only when the server accepted the change. */
-  private async mutate(request: Request, failureMessage: string) {
+  private async mutate(request: Request, failureMessage: LocalizedText) {
     if (
       !this.active ||
       !this.fresh ||
@@ -211,7 +217,7 @@ export class VoiceSettingsLifecycle {
     const operation = ++this.operation;
     this.clearPoll();
     this.transition(PHASES.MUTATING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const settings = normalizeVoiceSettings(await request());
@@ -226,7 +232,9 @@ export class VoiceSettingsLifecycle {
       if (!rejectedByServer) {
         this.fresh = false;
       }
-      this.message = (error as Error | null)?.message ?? failureMessage;
+      this.failure = displayFailure(error, failureMessage, {
+        allowEmpty: true,
+      });
       this.settle();
       return false;
     }
@@ -235,7 +243,7 @@ export class VoiceSettingsLifecycle {
   private accept(settings: VoiceSettings) {
     this.settings = settings;
     this.fresh = true;
-    this.message = "";
+    this.failure = null;
   }
 
   /** Leaves a request for the phase the last known settings call for. */
@@ -273,9 +281,11 @@ export class VoiceSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.POLLING)) return;
       this.fresh = false;
-      this.message =
-        (error as Error | null)?.message ??
-        "Voice settings could not be refreshed.";
+      this.failure = displayFailure(
+        error,
+        copy.voiceSettingsCouldNotBeRefreshed,
+        { allowEmpty: true },
+      );
       this.publish();
     }
     this.schedulePoll(operation);
@@ -299,12 +309,15 @@ export class VoiceSettingsLifecycle {
   }
 
   private currentSnapshot(): VoiceSettingsSnapshot {
+    const failure = this.failure;
     return {
       settings: this.settings,
       fresh: this.fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
       retry: this.phase === PHASES.IDLE && !this.fresh,
-      message: this.message,
+      get message() {
+        return failure?.message ?? "";
+      },
     };
   }
 
@@ -340,7 +353,7 @@ function normalizeVoiceSettings(payload: unknown): VoiceSettings {
         typeof value[provider]?.keyConfigured === "boolean",
     );
   if (!valid) {
-    throw new Error("Caffold returned invalid voice settings.");
+    throw localizedError(copy.caffoldReturnedInvalidVoiceSettings);
   }
   const settings = payload as VoiceSettings;
   return {

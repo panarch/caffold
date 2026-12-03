@@ -1,6 +1,8 @@
+import { localizedError } from "#app/localization.js";
 import { reportOriginReachable } from "../origin-reachability.js";
 import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
 import { responseError, type TaskResponseError } from "./response-error.js";
+import { copy } from "./task-detail.locale.js";
 
 export async function getTask(
   threadId: string,
@@ -298,7 +300,7 @@ export function uploadTaskFile(
       settle(() => {
         reject(
           Object.assign(
-            new Error(`Could not reach Caffold to upload ${name}.`),
+            localizedError(copy.couldNotReachCaffoldUploadName, { name }),
             {
               code: "upload_unreachable",
               status: 0,
@@ -361,7 +363,7 @@ function parseJson(text: string): unknown {
 }
 
 function uploadCancelled() {
-  const error: TaskResponseError = new Error("The upload was cancelled.");
+  const error: TaskResponseError = localizedError(copy.uploadWasCancelled);
   error.name = "AbortError";
   error.code = "upload_cancelled";
   error.status = 0;

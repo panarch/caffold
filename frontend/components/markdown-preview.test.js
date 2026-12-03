@@ -23,8 +23,8 @@ test("adds the code blocks and tables drawn from the Markdown to its own surface
     renderState: "markdown",
     body: { value: body },
     scrollSurfaceRecords: [
-      { kind: "code", ordinal: 1, label: "code block 1", scrollport: code },
-      { kind: "table", ordinal: 1, label: "Markdown table 1", scrollport: table },
+      { kind: "code", ordinal: 1, scrollport: code },
+      { kind: "table", ordinal: 1, scrollport: table },
     ],
     surfaces: {
       scope(pull) {

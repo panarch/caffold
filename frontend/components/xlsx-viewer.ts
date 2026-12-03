@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { localizedError, message as translate } from "#app/localization.js";
 import {
   hasActionHintLayoutBox,
   linkActionHintLabel,
@@ -12,6 +13,7 @@ import {
 } from "../action-hints.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "../scroll-scope.js";
 import type { DocumentPreviewFile } from "./dom.js";
+import { copy } from "./xlsx-viewer.locale.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
@@ -100,10 +102,13 @@ class CaffoldXlsxViewer extends CaffoldElement {
   private readonly tabStrip = new DrawnRef<HTMLDivElement>(this);
   private readonly sheetTabs = new DrawnRef<CaffoldXlsxSheetTabs>(this);
 
+  protected override get defaultAccessibleName() {
+    return translate(copy.excelPreview);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", "Excel preview");
   }
 
   override disconnectedCallback() {
@@ -116,9 +121,9 @@ class CaffoldXlsxViewer extends CaffoldElement {
   override render() {
     const message =
       this.renderState === "loading"
-        ? html`<caffold-loading-text>Loading document...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingDocument)}</caffold-loading-text>`
         : this.renderState === "error"
-          ? "This document could not be displayed."
+          ? translate(copy.documentCouldNotBeDisplayed)
           : "";
     const tabbed = (this.visibleSheets?.length ?? 0) > 1;
     const content =
@@ -142,7 +147,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
                 ${drawn(this.tabStrip)}
                 ${this.surfaces.surface({
                   id: "sheets",
-                  label: (name) => `${name} sheets`,
+                  label: (name) => translate(copy.nameSheets, { name }),
                   axes: ["horizontal"],
                   when: tabbed,
                   clipRoots: () => [this],
@@ -186,7 +191,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Excel preview",
+    label = translate(copy.excelPreview),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });
@@ -273,7 +278,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
       .map((sheet, index) => ({ ...sheet, index }))
       .filter((sheet) => !sheet.hidden);
     if (!visibleSheets.length) {
-      throw new Error("the workbook has no visible sheet");
+      throw localizedError(copy.workbookHasNoVisibleSheet);
     }
     this.workbook = workbook;
     this.columnName = (column) => XLSX.utils.encode_col(column);

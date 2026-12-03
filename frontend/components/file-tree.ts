@@ -1,6 +1,7 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import { message as translate } from "#app/localization.js";
 import { type ActionHintPull, ActionHints } from "../action-hints.js";
 import { directoryFileStatus, fileStatusPresentation } from "../file-status.js";
 import {
@@ -14,6 +15,7 @@ import {
   getSettings,
   normalizeFileSortMode,
 } from "../settings.js";
+import { copy } from "./file-tree.locale.js";
 import { entryIcon, warmIcons } from "./icons.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
@@ -250,7 +252,9 @@ export class CaffoldFileTree extends CaffoldElement {
                   : this.hints.button({
                       ...hint,
                       id: `file:${key}`,
-                      label: node.ariaLabel ?? `Open ${node.name ?? node.key}`,
+                      label:
+                        node.ariaLabel ??
+                        translate(copy.openKey, { key: node.name ?? node.key }),
                       role: "file",
                       when: node.selectable !== false && (listbox || !selected),
                     })
@@ -468,7 +472,10 @@ export class CaffoldFileTree extends CaffoldElement {
     return this.hints.scope(pull);
   }
 
-  scrollSurfaceScope({ label = "Files", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = translate(copy.files),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });
   }
 
@@ -658,7 +665,7 @@ export function unloadedFileTreeChildren(): FileTreeChildren {
 }
 
 export function loadingFileTreeChildren(
-  message = "Loading...",
+  message = translate(copy.loading),
 ): FileTreeChildren {
   return { status: "loading", message };
 }
@@ -668,7 +675,7 @@ export function errorFileTreeChildren(
 ): FileTreeChildren {
   return {
     status: "error",
-    message: `${message ?? "Unable to load directory."}`,
+    message: `${message ?? translate(copy.unableLoadDirectory)}`,
   };
 }
 
@@ -763,8 +770,8 @@ function visibleRows(
             name:
               children.message ??
               (children.status === "loading"
-                ? "Loading..."
-                : "Unable to load directory."),
+                ? translate(copy.loading)
+                : translate(copy.unableLoadDirectory)),
             tone: children.status === "error" ? "error" : "muted",
             loading: children.status === "loading",
           },
@@ -869,7 +876,7 @@ function isExpandable(node: FileTreeNode | undefined) {
 
 function defaultAriaLabel(node: FileTreeNode, expanded: boolean) {
   if (node.kind === "directory" && isExpandable(node)) {
-    return `${expanded ? "Collapse" : "Expand"} ${node.name ?? ""}`;
+    return `${expanded ? translate(copy.collapse) : translate(copy.expand)} ${node.name ?? ""}`;
   }
   return node.name ?? "";
 }

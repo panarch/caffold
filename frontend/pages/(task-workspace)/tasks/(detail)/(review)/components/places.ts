@@ -2,8 +2,10 @@ import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { type ActionHintPull, ActionHints } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
+import { copy } from "./places.locale.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import "#components/loading-text.js";
@@ -50,13 +52,21 @@ export interface ReviewPlaceOpenDetail {
 }
 
 const TITLES: Record<ReviewFindKind, string> = {
-  references: "References",
-  definitions: "Definitions",
+  get references() {
+    return translate(copy.references);
+  },
+  get definitions() {
+    return translate(copy.definitions);
+  },
 };
 
 const EMPTY: Record<ReviewFindKind, string> = {
-  references: "No references found.",
-  definitions: "No definition found.",
+  get references() {
+    return translate(copy.noReferencesFound);
+  },
+  get definitions() {
+    return translate(copy.noDefinitionFound);
+  },
 };
 
 export function reviewFindTitle(kind: ReviewFindKind) {
@@ -124,7 +134,9 @@ export class CaffoldReviewPlaces extends CaffoldElement {
     }
     const count = snapshot.status === "ready" ? snapshot.places.length : null;
     const title = reviewFindTitle(snapshot.kind);
-    const closeLabel = `Close ${title.toLowerCase()}`;
+    const closeLabel = translate(copy.closeTitle, {
+      title: title.toLowerCase(),
+    });
     return html`<header class="review-places-header">
         <div class="review-places-heading">
           <h2>${title}</h2>
@@ -156,13 +168,16 @@ export class CaffoldReviewPlaces extends CaffoldElement {
   }
 
   scrollSurfaceScope(pull: ScrollSurfacePull = {}) {
-    return this.surfaces.scope({ ...pull, label: pull.label ?? "Places" });
+    return this.surfaces.scope({
+      ...pull,
+      label: pull.label ?? translate(copy.places),
+    });
   }
 
   private body(snapshot: ReviewPlacesSnapshot) {
     if (snapshot.status === "loading") {
       return html`<p class="review-places-status">
-        <caffold-loading-text>Asking the language server</caffold-loading-text>
+        <caffold-loading-text>${translate(copy.askingLanguageServer)}</caffold-loading-text>
       </p>`;
     }
     if (snapshot.status === "failed") {
@@ -194,7 +209,10 @@ export class CaffoldReviewPlaces extends CaffoldElement {
                 <button
                   ${this.hints.button({
                     id: `place:${key}`,
-                    label: `${group.fileName}, line ${place.line}`,
+                    label: translate(copy.fileNameLineLine, {
+                      fileName: group.fileName,
+                      line: place.line,
+                    }),
                     role: "place",
                     when: Boolean(place.path) && !current,
                   })}

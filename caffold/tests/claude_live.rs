@@ -761,11 +761,7 @@ async fn the_agent_isolates_its_task_into_a_worktree_when_asked() {
     let backend = Backend::start().await;
     backend.make_notes_a_repository();
     let task = backend
-        .start_task(
-            "Prepare this task in an isolated worktree. Leave my current checkout changes \
-             in place. Stop when the worktree is ready.",
-            INSTRUCTED_MODEL,
-        )
+        .start_task("Move this task into its own worktree.", INSTRUCTED_MODEL)
         .await;
     task.wait_for(TurnState::Idle, Duration::from_secs(180))
         .await;

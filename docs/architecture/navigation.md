@@ -47,6 +47,7 @@ canonical query route; Task URLs use path routes:
 /notes/:noteId
 /settings
 /settings/appearance
+/settings/display-language
 /settings/keyboard
 /settings/files
 /settings/language-servers
