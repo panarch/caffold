@@ -9,12 +9,10 @@ import {
 } from "../action-hints.js";
 import {
   documentUrl,
-  downloadUrl,
   type GitDiffVersions,
   type GitFileVersion,
   gitBlobUrl,
   imageUrl,
-  readFileSize,
 } from "../api.js";
 import {
   KeyboardContexts,
@@ -35,10 +33,12 @@ import {
   formatBytes,
   formatLineStats,
 } from "./dom.js";
+import "./file-viewer/components/details.js";
 import type {
   CodeNamePosition,
   CodeNamesState,
 } from "./file-viewer/code-names.js";
+import type { CaffoldFileDetails } from "./file-viewer/components/details.js";
 import "./file-viewer/components/code-viewer.js";
 import type {
   CaffoldCodeViewer,
@@ -70,6 +70,7 @@ import {
 } from "./file-viewer/preview-files.js";
 import {
   diffViewerPresentation,
+  type FilePlace,
   sourceViewerPresentation,
   type ViewerDiff,
   type ViewerPresentation,
@@ -355,12 +356,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     styles,
   ];
 
-  // Only an open details popover can request a size the file read did not supply.
-  private sizeRequest: AbortController | null = null;
-  @state()
-  private accessor requestedSize = "";
-  private readonly detailsPopoverId: string;
   private readonly zoomPopoverId: string;
+  // Where the files the owner shows sit, for File details.
+  private filePlace: FilePlace | undefined;
   private readonly previewFiles = new PreviewFiles((slot) =>
     this.previewChanged(slot),
   );
@@ -377,7 +375,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly keyboard = new KeyboardContexts(this);
-  private readonly detailsPopover = new DrawnRef<HTMLElement>(this);
+  private readonly details = new DrawnRef<CaffoldFileDetails>(this);
   private readonly zoomControl = new DrawnRef<CaffoldZoomControl>(this);
   private readonly imageStage = new DrawnRef<HTMLDivElement>(this);
   private readonly imagePreview = new DrawnRef<HTMLImageElement>(this);
@@ -392,7 +390,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   constructor() {
     super();
     viewerInstanceId += 1;
-    this.detailsPopoverId = `caffold-viewer-details-${viewerInstanceId}`;
     this.zoomPopoverId = `caffold-viewer-zoom-${viewerInstanceId}`;
   }
 
@@ -430,13 +427,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const subtitle = presentation?.subtitle ?? "";
     const lineStats = presentation?.lineStats ?? null;
     const lineCounts = formatLineStats(lineStats);
-    const metadata = presentation?.metadata ?? [];
-    const downloadPath = presentation?.downloadPath ?? "";
-    const sizeItem = metadata.find((item) => item.field === "size");
-    const size =
-      sizeItem && (sizeItem.value || formatBytes(this.previewFiles.size));
-    const sizeLookupPath = sizeItem && !size ? downloadPath : "";
-    const details = Boolean(subtitle || lineStats || metadata.length > 0);
+    const details = presentation?.details ?? null;
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
     // Wrap, for source and diffs, and Zoom, for the previews of images and
     // documents but workbooks, sit beside the choice of representation: right
@@ -547,83 +538,16 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             }
             ${
               details
-                ? html`<button
-                    ${this.hints.button({
-                      id: "details:open",
-                      label: `Show details for ${title}`,
-                      role: "details",
-                      when: metadata.length > 0,
-                    })}
-                    type="button"
-                    class="viewer-info-button"
-                    popovertarget=${this.detailsPopoverId}
-                    aria-label="Show details for ${title}"
-                    title="Show details"
-                  >
-                    ${inlineIcon("Info", "Details", "viewer-info-icon")}
-                  </button>`
+                ? html`<caffold-file-details
+                    ${drawn(this.details)}
+                    .details=${details}
+                    .fetchedSize=${formatBytes(this.previewFiles.size)}
+                  ></caffold-file-details>`
                 : nothing
             }
             ${offersChange ? nothing : html`${wrapButton}${zoomButton}`}
           </div>
         </div>
-        ${
-          details
-            ? html`<div
-                ${drawn(this.detailsPopover)}
-                ${this.keyboard.popover({
-                  id: "details",
-                  label: "File details",
-                  sessionBound: Boolean(downloadPath),
-                  when: metadata.length > 0,
-                })}
-                id=${this.detailsPopoverId}
-                class="viewer-meta-popover"
-                popover="auto"
-                @beforetoggle=${(event: ToggleEvent) =>
-                  this.toggleDetails(event, sizeLookupPath)}
-                aria-label="File details"
-                @caffold:keyboard-session-dismiss=${this.closeDetailsPopover}
-              >
-                <dl>
-                  ${metadata.map(
-                    (item) => html`<div data-field=${item.field}>
-                      <dt>${item.label}</dt>
-                      <dd>${
-                        item === sizeItem
-                          ? size || this.requestedSize || "Unknown"
-                          : item.value
-                      }</dd>
-                    </div>`,
-                  )}
-                </dl>
-                ${
-                  downloadPath
-                    ? html`<div class="viewer-meta-actions">
-                        <a
-                          ${this.hints.link({
-                            id: "download",
-                            label: "Download",
-                            action: ACTION_HINT_ACTION.LINK_OPEN,
-                          })}
-                          class="viewer-download-link"
-                          href=${downloadUrl(downloadPath)}
-                          download=${title}
-                        >
-                          <span class="viewer-download-icon" aria-hidden="true">
-                            ${inlineIcon("Download", "", "viewer-download-svg")}
-                          </span>
-                          <span>Download</span>
-                        </a>
-                      </div>`
-                    : nothing
-                }
-                <caffold-keyboard-navigation-presentation
-                  ${this.keyboard.presentation()}
-                ></caffold-keyboard-navigation-presentation>
-              </div>`
-            : nothing
-        }
         ${
           zoomable
             ? html`<caffold-zoom-control
@@ -852,7 +776,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   deactivate() {
     this.cancelRetainedContent();
-    this.closeDetailsPopover();
+    this.details.value?.deactivate();
     this.closeZoomPopover();
     this.previewFiles.retain([]);
     this.requestUpdate();
@@ -894,7 +818,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.cancelRetainedContent();
     this.state = {
       status: "file",
-      presentation: sourceViewerPresentation(file),
+      presentation: sourceViewerPresentation(file, this.filePlace),
       file,
       position: this.nextPosition(options),
     };
@@ -914,7 +838,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.cancelRetainedContent();
     this.state = {
       status: "markdown",
-      presentation: sourceViewerPresentation(file),
+      presentation: sourceViewerPresentation(file, this.filePlace),
     };
     this.show();
     this.markdownPreview?.setMarkdown(file.content, {
@@ -941,7 +865,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.state = {
       status: "image",
       image,
-      presentation: sourceViewerPresentation(image),
+      presentation: sourceViewerPresentation(image, this.filePlace),
     };
     this.show();
     this.previewFiles.showImage("file", imageUrl(image.path), recheck);
@@ -969,7 +893,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.state = {
       status: "document",
       document: previewDocument,
-      presentation: sourceViewerPresentation(previewDocument),
+      presentation: sourceViewerPresentation(previewDocument, this.filePlace),
     };
     this.show();
     if (
@@ -1032,8 +956,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     options: OpenOptions & { presentation?: ViewerPresentation } = {},
   ) {
     this.cancelRetainedContent();
-    const { presentation = diffViewerPresentation(diff), ...viewerOptions } =
-      options;
+    const {
+      presentation = diffViewerPresentation(diff, this.filePlace),
+      ...viewerOptions
+    } = options;
     this.state = {
       status: "diff",
       presentation,
@@ -1100,6 +1026,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     return viewer?.scrollToLine(line) ?? false;
   }
 
+  setPlace(place: FilePlace | undefined) {
+    this.filePlace = place;
+  }
+
   setCloseLabel(label: string) {
     this.closeLabel = label;
   }
@@ -1113,14 +1043,15 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.adjacentFiles = { previous: previous ?? null, next: next ?? null };
   }
 
-  // `actions` names what each control does: Back or close (`parent`),
-  // `details`, and a `notice` button here, and a preview's `link` and
-  // `button`. Only the child the state draws has a ref.
+  // `actions` names what each control does: Back or close (`parent`) and a
+  // `notice` button here, File details' button (`details`), and a preview's
+  // `link` and `button`. Only the child the state draws has a ref.
   actionHintScope(pull: ActionHintPull = {}) {
     const own = this.hints.scope(pull);
     const clipRoots = [this, ...(pull.clipRoots ?? [])];
     return mergeActionHintScopes(
       own,
+      this.details.value?.actionHintScope({ ...pull, clipRoots }),
       this.changeControl.value?.actionHintScope({
         scopeId: `${pull.scopeId}:change`,
         actionId: pull.actions?.axis,
@@ -1184,8 +1115,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   }
 
   keyboardNavigationContexts({ scopeId = "" }: { scopeId?: string } = {}) {
-    // Each open popover reads the targets inside it: the details' own, and the
-    // controls Zoom draws.
+    // Each open popover reads the targets inside it: File details its own,
+    // and Zoom the controls it draws.
     return mergeKeyboardNavigationContexts(
       this.keyboard.contexts({
         scopeId,
@@ -1195,6 +1126,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             this.zoomControl.value?.actionHintScope(pull),
           ),
       }),
+      this.details.value?.keyboardNavigationContexts({ scopeId }),
       this.codeViewer.value?.keyboardNavigationContexts({
         scopeId: `${scopeId}:source`,
       }),
@@ -1218,10 +1150,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     return viewer?.showNameMessage(position, message) ?? false;
   }
 
-  // Every new state closes the details popover, and only a preview or Visual
-  // keeps the files it fetched.
+  // Every new state closes File details, and only a preview or Visual keeps
+  // the files it fetched.
   private show() {
-    this.closeDetailsPopover();
+    this.details.value?.deactivate();
     const status = this.state.status;
     this.previewFiles.retain(
       status === "image" || status === "document"
@@ -1262,38 +1194,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     }
     window.clearTimeout(this.retainedContent.timer);
     this.retainedContent = null;
-  }
-
-  private closeDetailsPopover() {
-    this.cancelSizeRequest();
-    hideOpenPopover(this.detailsPopover.value);
-  }
-
-  private async toggleDetails(event: ToggleEvent, sizeLookupPath: string) {
-    returnPopoverFocus(event);
-    if (event.newState === "closed") {
-      this.cancelSizeRequest();
-      return;
-    }
-    if (!sizeLookupPath) {
-      return;
-    }
-    const request = new AbortController();
-    this.sizeRequest = request;
-    this.requestedSize = "Loading…";
-    const size = await readFileSize(sizeLookupPath, request.signal).catch(
-      () => null,
-    );
-    if (!request.signal.aborted) {
-      this.requestedSize = formatBytes(size) || "Unknown";
-      this.sizeRequest = null;
-    }
-  }
-
-  private cancelSizeRequest() {
-    this.sizeRequest?.abort();
-    this.sizeRequest = null;
-    this.requestedSize = "";
   }
 
   private closeZoomPopover() {
@@ -1491,7 +1391,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       return;
     }
     this.setError(
-      sourceViewerPresentation(this.state.image),
+      sourceViewerPresentation(this.state.image, this.filePlace),
       new Error("Image preview failed to load."),
     );
   }

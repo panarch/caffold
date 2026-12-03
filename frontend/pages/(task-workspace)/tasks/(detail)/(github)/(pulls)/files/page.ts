@@ -28,6 +28,7 @@ import type {
 } from "#components/file-viewer.js";
 import {
   diffViewerPresentation,
+  type FilePlace,
   type ViewerPresentation,
 } from "#components/file-viewer-presentation.js";
 import "#components/split-view.js";
@@ -50,6 +51,8 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
   detailView: DetailView = "list";
   private currentPath = "";
   private repository: GitRepository | null = null;
+  // Where the pull request's files sit, for File details.
+  private filePlace: FilePlace | undefined;
   private pullFiles: GitHubPullFiles | null = null;
   private pullNumber: number | null = null;
   private viewerPresentation: ViewerPresentation | null = null;
@@ -108,10 +111,16 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
   setContext({
     path,
     repository,
+    place,
   }: {
     path?: string;
     repository?: GitRepository | null;
+    place?: FilePlace;
   } = {}) {
+    if (place) {
+      this.filePlace = place;
+      this.fileViewer.setPlace(place);
+    }
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
     const contextChanged =
@@ -429,23 +438,26 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
     const fileStatsAvailable =
       file !== null &&
       (file.patchAvailable || file.additions > 0 || file.deletions > 0);
-    return diffViewerPresentation({
-      repository: diff.repository ?? this.repository,
-      path: diff.path ?? path,
-      repoRelativePath: diff.repoRelativePath ?? file?.repoRelativePath,
-      kind: diff.kind || (number !== null ? `PR #${number}` : ""),
-      status: status || file?.status || "",
-      additions: Object.hasOwn(diff, "additions")
-        ? (diff.additions ?? undefined)
-        : fileStatsAvailable
-          ? file.additions
-          : undefined,
-      deletions: Object.hasOwn(diff, "deletions")
-        ? (diff.deletions ?? undefined)
-        : fileStatsAvailable
-          ? file.deletions
-          : undefined,
-    });
+    return diffViewerPresentation(
+      {
+        repository: diff.repository ?? this.repository,
+        path: diff.path ?? path,
+        repoRelativePath: diff.repoRelativePath ?? file?.repoRelativePath,
+        kind: diff.kind || (number !== null ? `PR #${number}` : ""),
+        status: status || file?.status || "",
+        additions: Object.hasOwn(diff, "additions")
+          ? (diff.additions ?? undefined)
+          : fileStatsAvailable
+            ? file.additions
+            : undefined,
+        deletions: Object.hasOwn(diff, "deletions")
+          ? (diff.deletions ?? undefined)
+          : fileStatsAvailable
+            ? file.deletions
+            : undefined,
+      },
+      this.filePlace,
+    );
   }
 
   // A file the person goes to from the end of another opens as a choice in

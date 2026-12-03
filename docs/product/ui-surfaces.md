@@ -633,9 +633,13 @@ view's where Review is narrow, whether or not a file is open.
 This is also the product path for general file/source inspection through the
 reusable file navigator, source viewer, text viewer, supported image viewer, PDF
 viewer, Word document viewer, PowerPoint viewer, Excel viewer, and Hangul
-document viewer. In Source and Preview, the file's details offer Download,
-which saves the file itself, including a large or binary file
-that no viewer can show. The details of a diff or Visual offer no Download.
+document viewer. The file's details read as Task details does: the file's name
+with its language, image type, or change status, then the folder it sits in,
+which unfolds its full path, and Repository for a diff or Visual, each with
+Copy, then its size and when it changed, or what a diff compares with. In
+Source and Preview they offer Download, which saves the file itself, including
+a large or binary file that no viewer can show. The details of a diff or Visual
+offer no Download.
 A Markdown file's Preview leaves out a leading YAML frontmatter block, which
 Source shows.
 In Diff and Source, Wrap in the file's header fits long lines to the viewer's
@@ -808,20 +812,21 @@ The Notes surface only reads them.
   widening the surface restores the pair and any open selector.
 - The Note header shows its name on one line and an Info button at its end.
   Below the header are the directories that hold the Note, when it is not at
-  the top of the tree. The Info button opens when the Note last changed and
-  was created, the Task that created it, and, when a different Task changed it
-  last, that Task. An active Task links to its Conversation. A Task archived
-  since then shows its name marked archived, and a Task deleted since then is
-  named as deleted; neither has a link.
-- Below those details are Copy path, Copy Markdown, and Download, each with
-  an icon before its label. Copy path puts the names of the directories that
-  hold the Note and the Note's name, joined by ` / ` and followed by
-  `(note id: <id>)`, on the clipboard, and Copy Markdown puts the Note's
-  Markdown content there. Each copy briefly reports Copied or a failure, in
-  its label and its icon. Download saves the Markdown Caffold holds for the Note
-  when it is chosen, which can be newer than the Note on screen, in a file
-  named after the Note. Copy Markdown and Download are unavailable for an
-  empty Note.
+  the top of the tree. The Info button opens the Note's details, which read as
+  Task details does: the Note's name, the directories that hold it, when it
+  last changed and was created, the Task that created it, and, when a different
+  Task changed it last, that Task. An active Task links to its Conversation. A
+  Task archived since then shows its name marked archived, and a Task deleted
+  since then is named as deleted; neither has a link.
+- Below those details are Copy path, Copy Markdown, and Download, each a row
+  with an icon, its label, and a line saying what it does. Copy path puts the
+  names of the directories that hold the Note and the Note's name, joined by
+  ` / ` and followed by `(note id: <id>)`, on the clipboard, and Copy Markdown
+  puts the Note's Markdown content there. Each copy briefly reports Copied or
+  a failure, in its label and its icon. Download saves the Markdown Caffold
+  holds for the Note when it is chosen, which can be newer than the Note on
+  screen, in a file named after the Note. Copy Markdown and Download are
+  unavailable for an empty Note.
 - The content renders as Markdown. An empty Note and a Note that no longer
   exists each say so, and a failed read offers Retry.
 - An agent points the person at a Note, or at two Notes side by side, with a

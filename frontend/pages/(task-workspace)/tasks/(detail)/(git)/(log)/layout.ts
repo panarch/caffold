@@ -10,6 +10,7 @@ import {
 } from "#app/api.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import "./commit/page.js";
 import type { CaffoldGitLogCommitPage } from "./commit/page.js";
 import "./list/page.js";
@@ -191,10 +192,15 @@ export class CaffoldGitLogLayout extends CaffoldElement {
   setContext({
     path,
     repository,
+    place,
   }: {
     path?: string;
     repository?: GitRepository | null;
+    place?: FilePlace;
   }) {
+    if (place) {
+      this.commitPage.setPlace(place);
+    }
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
     const contextChanged =

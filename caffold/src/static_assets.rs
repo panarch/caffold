@@ -230,6 +230,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/component-styles/switch.css.js"
         )))),
+        "component-styles/details-popover.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/component-styles/details-popover.css.js"
+        )))),
         "origin-reachability.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/origin-reachability.js"
@@ -1674,18 +1678,6 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions/language-servers.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/copy-value.css.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/copy-value.css.js"
-            ))))
-        }
-        "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/copy-value.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/copy-value.js"
-            ))))
-        }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2620,6 +2612,22 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/components/zoom-control.js"
         )))),
+        "components/file-viewer/components/details.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/details.css.js"
+        )))),
+        "components/file-viewer/components/details.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/details.js"
+        )))),
+        "components/copy-value.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/copy-value.css.js"
+        )))),
+        "components/copy-value.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/copy-value.js"
+        )))),
         "components/file-viewer/code-names.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/code-names.js"
@@ -2881,6 +2889,7 @@ mod tests {
             "component-styles/compact-icon-button.css.js",
             "component-styles/secondary-button.css.js",
             "component-styles/switch.css.js",
+            "component-styles/details-popover.css.js",
             "pages/component-styles/busy-spin.css.js",
             "pages/(task-workspace)/tasks/component-styles/action-icon.css.js",
             "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
@@ -3043,6 +3052,8 @@ mod tests {
             "components/file-viewer/components/diff-viewer.css",
             "components/file-viewer/components/visual-diff.css",
             "components/file-viewer/components/zoom-control.css",
+            "components/file-viewer/components/details.css",
+            "components/copy-value.css",
             "components/git-compare-browser.css",
             "components/git-compare-tree.css",
             "components/hwp-viewer.css",
@@ -3375,6 +3386,8 @@ mod tests {
             "components/file-viewer/components/code-name-menu.js",
             "components/file-viewer/components/visual-diff/difference.js",
             "components/file-viewer/components/zoom-control.js",
+            "components/file-viewer/components/details.js",
+            "components/copy-value.js",
             "pages/(task-workspace)/tasks/(detail)/(review)/layout/code-names.js",
             "api.js",
             "api/agents.js",
@@ -4032,10 +4045,7 @@ mod tests {
                 "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.js",
                 b"caffold-task-detail-info-actions".as_slice(),
             ),
-            (
-                "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/copy-value.js",
-                b"caffold-task-detail-info-copy-value".as_slice(),
-            ),
+            ("components/copy-value.js", b"caffold-copy-value".as_slice()),
             (
                 "pages/(task-workspace)/tasks/(detail)/(review)/layout.js",
                 b"caffold-task-review".as_slice(),

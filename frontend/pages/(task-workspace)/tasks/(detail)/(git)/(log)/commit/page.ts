@@ -36,6 +36,7 @@ import type {
 } from "#components/file-viewer.js";
 import {
   diffViewerPresentation,
+  type FilePlace,
   type ViewerPresentation,
 } from "#components/file-viewer-presentation.js";
 import "#components/split-view.js";
@@ -70,6 +71,8 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
   detailView: DetailView = "list";
   private currentPath = "";
   private repository: GitRepository | null = null;
+  // Where the commit's files sit, for File details.
+  private filePlace: FilePlace | undefined;
   private commitPayload: GitCommit | null = null;
   private selectedCommitSummary: CommitSummary | null = null;
   private viewerPresentation: ViewerPresentation | null = null;
@@ -142,6 +145,11 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     this.commitTree.setSelectedPath("");
     this.fileViewer.setEmpty();
     this.showState();
+  }
+
+  setPlace(place: FilePlace) {
+    this.filePlace = place;
+    this.fileViewer.setPlace(place);
   }
 
   prepareRoute(options: CommitContext & { path?: string } = {}) {
@@ -567,14 +575,17 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     diff: GitDiff | GitDiffVersions = {},
   ) {
     const file = this.findFile(path);
-    return diffViewerPresentation({
-      ...diff,
-      repository: diff.repository ?? this.repository,
-      path: diff.path ?? path,
-      repoRelativePath: diff.repoRelativePath ?? file?.repoRelativePath,
-      kind: diff.kind || (sha ? `commit ${sha.slice(0, 7)}` : ""),
-      status: status || file?.status || "",
-    });
+    return diffViewerPresentation(
+      {
+        ...diff,
+        repository: diff.repository ?? this.repository,
+        path: diff.path ?? path,
+        repoRelativePath: diff.repoRelativePath ?? file?.repoRelativePath,
+        kind: diff.kind || (sha ? `commit ${sha.slice(0, 7)}` : ""),
+        status: status || file?.status || "",
+      },
+      this.filePlace,
+    );
   }
 
   // A file the person goes to from the end of another opens as a choice in

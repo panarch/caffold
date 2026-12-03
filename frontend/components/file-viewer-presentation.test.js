@@ -5,7 +5,15 @@ import {
   sourceViewerPresentation,
 } from "./file-viewer-presentation.js";
 
-test("source presentation keeps a stable basename while metadata becomes available", () => {
+// Where the files sit: a worktree of the repository `codger`, on a server
+// whose root is the filesystem root and whose home is /Users/taehoon.
+const place = {
+  rootPath: "Users/taehoon/worktrees/956f",
+  rootName: "codger",
+  showPath: (path) => `~/${path.replace(/^Users\/taehoon\//, "")}`,
+};
+
+test("source presentation keeps a stable basename while facts become available", () => {
   const loading = sourceViewerPresentation({ path: "src/planner/mod.rs" });
   const loaded = sourceViewerPresentation({
     path: "src/planner/mod.rs",
@@ -19,15 +27,17 @@ test("source presentation keeps a stable basename while metadata becomes availab
   assert.equal(loaded.title, loading.title);
   assert.equal(loading.subtitle, "");
   assert.equal(loaded.subtitle, loading.subtitle);
-  assert.equal(loading.downloadPath, "src/planner/mod.rs");
-  assert.equal(loaded.downloadPath, loading.downloadPath);
+  assert.equal(loading.details.downloadPath, "src/planner/mod.rs");
+  assert.equal(loaded.details.downloadPath, loading.details.downloadPath);
+  assert.deepEqual(loading.details.facts.map(({ field }) => field), ["size"]);
   assert.deepEqual(
-    loaded.metadata.map(({ field }) => field),
-    ["path", "size", "modified", "language"],
+    loaded.details.facts.map(({ field }) => field),
+    ["size", "modified"],
   );
+  assert.equal(loaded.details.kind, "Rust");
 });
 
-test("loaded source keeps explicit unknown metadata instead of looking incomplete", () => {
+test("loaded source keeps explicit unknown facts instead of looking incomplete", () => {
   const presentation = sourceViewerPresentation({
     path: "notes/README",
     name: "README",
@@ -36,12 +46,45 @@ test("loaded source keeps explicit unknown metadata instead of looking incomplet
     language: "Plain Text",
   });
 
-  assert.deepEqual(presentation.metadata, [
-    { field: "path", label: "Path", value: "notes/README" },
+  assert.equal(presentation.details.kind, "Plain Text");
+  assert.deepEqual(presentation.details.facts, [
     { field: "size", label: "Size", value: "0 B" },
     { field: "modified", label: "Modified", value: "Unknown" },
-    { field: "language", label: "Language", value: "Plain Text" },
   ]);
+});
+
+test("source details name the folder below the place's root and the full path as the server reads it", () => {
+  const nested = sourceViewerPresentation(
+    { path: "Users/taehoon/worktrees/956f/website/docs/notes/index.md" },
+    place,
+  ).details;
+  assert.equal(nested.name, "index.md");
+  assert.equal(nested.folder, "website/docs/notes");
+  assert.deepEqual(nested.paths, [
+    {
+      name: "path",
+      label: "Path",
+      path: "~/worktrees/956f/website/docs/notes/index.md",
+    },
+  ]);
+
+  const atRoot = sourceViewerPresentation(
+    { path: "Users/taehoon/worktrees/956f/README.md" },
+    place,
+  ).details;
+  assert.equal(atRoot.folder, "codger", "a file in the root names the root");
+
+  const image = sourceViewerPresentation({
+    path: "assets/logo.png",
+    imageType: "PNG image",
+  }).details;
+  assert.equal(image.kind, "PNG image");
+  assert.equal(image.folder, "assets");
+  assert.equal(image.paths[0].path, "assets/logo.png", "no place reads the path as given");
+});
+
+test("a source without a path offers no details", () => {
+  assert.equal(sourceViewerPresentation({ name: "loading" }).details, null);
 });
 
 test("diff presentation derives one title and subtitle before content arrives", () => {
@@ -55,10 +98,44 @@ test("diff presentation derives one title and subtitle before content arrives", 
   assert.equal(presentation.title, "planner/mod.rs");
   assert.equal(presentation.subtitle, "Modified · Commit abcdef1");
   assert.equal(presentation.lineStats, null);
-  assert.equal(presentation.downloadPath, undefined);
+  assert.equal(presentation.details.downloadPath, "");
   assert.deepEqual(
-    presentation.metadata.map(({ field }) => field),
-    ["path", "kind", "repository"],
+    presentation.details.paths.map(({ name }) => name),
+    ["repository", "path"],
+  );
+});
+
+test("diff details name the file, its change, its folder, and both full paths", () => {
+  const details = diffViewerPresentation(
+    {
+      repository: { rootPath: "Users/taehoon/worktrees/956f" },
+      path: "Users/taehoon/worktrees/956f/website/docs/notes/index.md",
+      repoRelativePath: "website/docs/notes/index.md",
+      kind: "vs HEAD",
+      status: "M",
+    },
+    place,
+  ).details;
+
+  assert.deepEqual(details, {
+    name: "index.md",
+    kind: "Modified",
+    folder: "website/docs/notes",
+    paths: [
+      { name: "repository", label: "Repository", path: "~/worktrees/956f" },
+      {
+        name: "path",
+        label: "Path",
+        path: "~/worktrees/956f/website/docs/notes/index.md",
+      },
+    ],
+    facts: [{ field: "diff", label: "Diff", value: "vs HEAD" }],
+    downloadPath: "",
+  });
+  assert.equal(
+    diffViewerPresentation({ path: "Cargo.toml", repoRelativePath: "Cargo.toml" }, place)
+      .details.folder,
+    "codger",
   );
 });
 
@@ -95,10 +172,10 @@ test("diff presentation names the change and what it compares with", () => {
 
   assert.equal(presentation.title, "new-file.rs");
   assert.equal(presentation.subtitle, "Added · vs HEAD");
-  assert.deepEqual(
-    presentation.metadata.find(({ field }) => field === "kind"),
-    { field: "kind", label: "Diff", value: "vs HEAD" },
-  );
+  assert.equal(presentation.details.kind, "Added");
+  assert.deepEqual(presentation.details.facts, [
+    { field: "diff", label: "Diff", value: "vs HEAD" },
+  ]);
 });
 
 test("diff presentation uses the safe shared label for unknown status input", () => {

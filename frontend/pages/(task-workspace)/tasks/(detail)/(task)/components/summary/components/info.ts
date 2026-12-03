@@ -12,6 +12,8 @@ import {
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
+import "#components/copy-value.js";
+import type { CaffoldCopyValue } from "#components/copy-value.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import {
@@ -27,7 +29,6 @@ import {
   shortId,
 } from "#tasks/task-format.js";
 import { taskRepositoryPath, taskThreadId } from "#tasks/task-list-model.js";
-import "./info/components/copy-value.js";
 import "./info/components/force-archive-dialog.js";
 import "./info/components/task-fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -39,7 +40,6 @@ import {
   type TaskInfoActionsSnapshot,
   taskForkAction,
 } from "./info/components/actions.js";
-import type { CaffoldTaskDetailInfoCopyValue } from "./info/components/copy-value.js";
 import type { CaffoldTaskForceArchiveDialog } from "./info/components/force-archive-dialog.js";
 import type {
   CaffoldTaskForkDialog,
@@ -47,6 +47,7 @@ import type {
 } from "./info/components/task-fork-dialog.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import detailsPopover from "#app/component-styles/details-popover.css.js";
 import actionIcon from "#tasks/component-styles/action-icon.css.js";
 import styles from "./info.css.js";
 
@@ -114,6 +115,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
 
   static override styles = [
     scopedStyle(compactIconButton, ".task-detail-info-button"),
+    scopedStyle(detailsPopover, ".task-detail-popover"),
     scopedStyle(actionIcon, ".task-action-icon"),
     styles,
   ];
@@ -126,7 +128,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   private readonly infoButton = new DrawnRef<HTMLButtonElement>(this);
   private readonly infoPopover = new DrawnRef<HTMLDivElement>(this);
   private readonly actions = new DrawnRef<CaffoldTaskDetailInfoActions>(this);
-  private readonly copies = new DrawnRefs<CaffoldTaskDetailInfoCopyValue>(this);
+  private readonly copies = new DrawnRefs<CaffoldCopyValue>(this);
   private readonly forkDialog = new DrawnRef<CaffoldTaskForkDialog>(this);
   private readonly forceArchiveDialog =
     new DrawnRef<CaffoldTaskForceArchiveDialog>(this);
@@ -280,11 +282,11 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
                             .map((part, index) =>
                               index === 0 ? part : html`/<wbr>${part}`,
                             )}</span>
-                          <caffold-task-detail-info-copy-value
+                          <caffold-copy-value
                             ${drawn(this.copies.of(name))}
                             .value=${path}
                             .label=${copyLabel}
-                          ></caffold-task-detail-info-copy-value>
+                          ></caffold-copy-value>
                         </div>
                       `,
                     )}
@@ -295,11 +297,11 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           <div class="task-detail-meta-line">
             <span class="task-detail-meta-name">${taskIdLabel}</span>
             <span class="task-detail-meta-value" data-task-info-field="thread">${threadId}</span>
-            <caffold-task-detail-info-copy-value
+            <caffold-copy-value
               ${drawn(this.copies.of("thread"))}
               .value=${threadId}
               .label=${taskIdLabel}
-            ></caffold-task-detail-info-copy-value>
+            ></caffold-copy-value>
           </div>
           ${
             claudeConfigDir
@@ -308,11 +310,11 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
                   <span
                     class="task-detail-meta-value"
                     data-task-info-field="claude-config-dir">${claudeConfigDir}</span>
-                  <caffold-task-detail-info-copy-value
+                  <caffold-copy-value
                     ${drawn(this.copies.of("claude-config-dir"))}
                     .value=${claudeConfigDir}
                     .label=${"Claude config directory"}
-                  ></caffold-task-detail-info-copy-value>
+                  ></caffold-copy-value>
                 </div>`
               : nothing
           }

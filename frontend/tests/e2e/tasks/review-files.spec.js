@@ -181,10 +181,10 @@ test("browses source through the shared Files navigator and one root watch", { t
   );
   await activateActionHintIntoPopover(page, "Show details for alpha.rs");
   const detailsPopover = taskReview.locator(
-    "caffold-review-file-viewer:not([hidden]) .viewer-meta-popover",
+    "caffold-review-file-viewer:not([hidden]) .file-details-popover",
   );
   await expect(detailsPopover).toBeVisible();
-  await expect(detailsPopover.locator('[data-field="size"] dd')).toHaveText("34 B");
+  await expect(detailsPopover.locator('[data-file-details-fact="size"] dd')).toHaveText("34 B");
   await expect.poll(() => detailsPopover.evaluate(
     (popover) => popover.scrollHeight <= popover.clientHeight + 1,
   )).toBe(true);
@@ -195,7 +195,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   await expect(detailsPopover).toBeHidden();
 
   const detailsButton = taskReview.locator(
-    "caffold-review-file-viewer:not([hidden]) .viewer-info-button",
+    "caffold-review-file-viewer:not([hidden]) .file-details-button",
   );
   await detailsButton.click();
   await expect(detailsPopover).toBeVisible();
@@ -384,7 +384,7 @@ test("downloads a file Source cannot show from inside File details", { tag: "@se
     );
 
     await activateActionHintIntoPopover(page, `Show details for ${name}`);
-    await expect(viewer.locator('[data-field="size"] dd')).toHaveText("8 B");
+    await expect(viewer.locator('[data-file-details-fact="size"] dd')).toHaveText("8 B");
     const code = await popoverActionHintDialog(page)
       .getByRole("button", { name: / — Download$/ })
       .getAttribute("data-action-hint-code");
@@ -413,7 +413,7 @@ test("colors Source with the syntax the server names in File details", { tag: "@
   try {
     const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
     const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
-    const language = viewer.locator('.viewer-meta-popover [data-field="language"] dd');
+    const language = viewer.locator(".file-details-popover .file-details-kind");
     const lineColors = () => viewer.locator(".code-row .line-code").evaluateAll((lines) =>
       lines.map((line) => [...line.querySelectorAll("span")].map((span) => [
         span.className,
@@ -446,76 +446,199 @@ test("colors Source with the syntax the server names in File details", { tag: "@
   }
 });
 
-test("File details Download measures the same as the Task details follow-up buttons", { tag: "@all-viewports" }, async ({
+test("File details draws its popover, head, folder line, paths, and Download as Task details draws its own", { tag: "@all-viewports" }, async ({
   page,
 }) => {
-  const actionGeometry = (section, control) => section.evaluate((element, controlSelector) => {
-    const action = element.querySelector(controlSelector);
-    const style = getComputedStyle(action);
-    const frame = getComputedStyle(action, "::before");
-    return {
-      height: action.getBoundingClientRect().height,
-      fontFamily: style.fontFamily,
-      fontSize: style.fontSize,
-      lineHeight: style.lineHeight,
-      paddingInline: [style.paddingLeft, style.paddingRight],
-      frame: [frame.top, frame.bottom, frame.borderTopWidth, frame.borderTopLeftRadius],
+  // The geometry and type of each part, measured from the part's own box.
+  const measure = (popover, parts) => popover.evaluate((element, selectors) => {
+    const style = (node, ...names) => {
+      const computed = getComputedStyle(node);
+      return names.map((name) => computed.getPropertyValue(name));
     };
-  }, control);
+    const offset = (node, from) => {
+      const box = node.getBoundingClientRect();
+      const origin = from.getBoundingClientRect();
+      return [box.left - origin.left, box.top - origin.top, box.width, box.height].map(Math.round);
+    };
+    const find = (selector) => element.querySelector(selector) ??
+      [...element.querySelectorAll("*")]
+        .map((node) => node.shadowRoot?.querySelector(selector))
+        .find(Boolean);
+    const title = find(selectors.title);
+    const status = find(selectors.status);
+    const location = find(selectors.location);
+    const locationIcon = location.querySelector(selectors.locationIcon);
+    const path = find(selectors.path);
+    const row = find(selectors.row);
+    const rowParts = ["icon", "label", "description"].map((part) =>
+      row.querySelector(selectors[part]));
+    return {
+      popover: [
+        Math.round(element.getBoundingClientRect().width),
+        ...style(element, "padding", "border-radius", "border-top-width", "box-shadow", "max-height"),
+      ],
+      title: style(title, "font-size", "font-weight", "line-height"),
+      status: style(status, "font-size", "line-height", "color"),
+      location: [
+        offset(location, element),
+        ...style(location, "padding", "border-radius", "font-size"),
+        offset(locationIcon, location),
+      ],
+      path: [
+        style(path.firstElementChild, "color"),
+        offset(path.lastElementChild, path).slice(2),
+      ],
+      row: [
+        Math.round(row.getBoundingClientRect().width - element.clientWidth),
+        ...style(row, "padding", "border-radius", "font-size", "line-height"),
+        ...rowParts.map((node) => offset(node, row).slice(0, 2)),
+        offset(rowParts[0], row).slice(2),
+        style(rowParts[2], "color"),
+      ],
+    };
+  }, parts);
 
   await mockAgentModels(page);
   const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
-  // An Archive refused over the worktree's changes hangs Discard changes and
-  // archive under Archive.
-  await page.route(`**/api/tasks/${taskScenario.threadId}/archive`, (route) =>
-    route.fulfill({
-      status: 409,
-      json: {
-        error: {
-          code: "managed_worktree_dirty",
-          message: "managed worktree has uncommitted changes: /tmp/worktree",
-          allowedActions: ["forceArchive"],
-          worktreeId: "worktree-follow-up",
-        },
-      },
-    }),
-  );
   await page.locator("caffold-task-detail-info .task-detail-info-button").click();
-  await page.locator('.task-detail-popover [data-task-info-action="archive"]').click();
-  const taskSection = page.locator(
-    '.task-detail-popover [data-task-info-action="archive"] + .task-detail-action-under',
-  );
-  await expect(
-    taskSection.getByRole("button", { name: "Discard changes and archive" }),
-  ).toBeVisible();
-  const task = await actionGeometry(taskSection, ":scope > .task-secondary-button");
+  const taskPopover = page.locator("caffold-task-detail-info .task-detail-popover");
+  await taskPopover.locator(".task-detail-location").click();
+  const task = await measure(taskPopover, {
+    title: ".task-detail-popover-title",
+    status: ".task-detail-popover-status",
+    location: ".task-detail-location",
+    locationIcon: ".task-detail-location-icon",
+    path: ".task-detail-path",
+    row: '[data-task-info-action="archive"]',
+    icon: ".task-detail-action-icon",
+    label: ".task-detail-action-label",
+    description: ".task-detail-action-description",
+  });
+  await page.keyboard.press("Escape");
 
   await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`);
   const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
   await expect(viewer).toContainText("pub const ALPHA");
-  await viewer.locator(".viewer-info-button").click();
-  const section = viewer.locator(".viewer-meta-popover > .viewer-meta-actions");
-  await expect(section).toBeVisible();
-  const link = section.locator(":scope > .viewer-download-link");
-  await expect(link).toHaveAttribute("download", "alpha.rs");
-  await expect(link.locator(".viewer-download-svg")).toBeVisible();
+  await viewer.locator(".file-details-button").click();
+  const filePopover = viewer.locator(".file-details-popover");
+  await filePopover.locator(".file-details-location").click();
+  await expect(filePopover.locator(".file-details-paths")).toBeVisible();
+  const download = filePopover.locator(".file-details-action");
+  await expect(download).toHaveAttribute("download", "alpha.rs");
+  await expect(download.locator(".file-details-action-svg")).toBeVisible();
+  const file = await measure(filePopover, {
+    title: ".file-details-name",
+    status: ".file-details-kind",
+    location: ".file-details-location",
+    locationIcon: ".file-details-location-icon",
+    path: ".file-details-path",
+    row: ".file-details-action",
+    icon: ".file-details-action-icon",
+    label: ".file-details-action-label",
+    description: ".file-details-action-description",
+  });
 
-  expect(await actionGeometry(section, ":scope > .viewer-download-link")).toEqual(task);
-  // The icon sits before the label on one line, and the frame leaves the same
-  // space before the icon as after the label.
-  const layout = await link.evaluate((element) => {
-    const frame = element.getBoundingClientRect();
-    const icon = element.querySelector(":scope > .viewer-download-icon").getBoundingClientRect();
-    const label = element.querySelector(":scope > span:last-child").getBoundingClientRect();
+  expect(file).toEqual(task);
+});
+
+test("File details names the file's folder and unfolds its full path with Copy without widening", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
+  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner/mod.rs`);
+  const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
+  // The file arriving is a new state, which closes File details.
+  await expect(viewer.locator(".code-row").first()).toBeVisible();
+  await viewer.locator(".file-details-button").click();
+  const popover = viewer.locator(".file-details-popover");
+  await expect(popover.locator(".file-details-name")).toHaveText("mod.rs");
+  await expect(popover.locator(".file-details-kind")).toHaveText("Rust");
+  await expect(popover.locator(".file-details-folder")).toHaveText("planner");
+  const width = await popover.evaluate((element) => element.getBoundingClientRect().width);
+
+  const location = popover.locator(".file-details-location");
+  await expect(location).toHaveAttribute("aria-expanded", "false");
+  await expect(popover.locator(".file-details-paths")).toBeHidden();
+  await location.click();
+  await expect(location).toHaveAttribute("aria-expanded", "true");
+  const path = popover.locator('[data-file-details-path="path"] .file-details-path-value');
+  // The server's root is the fixture home, so the path reads below it.
+  await expect(path).toHaveText(/(^|\/)planner\/mod\.rs$/);
+  await expect(popover.locator('[data-file-details-path="path"] caffold-copy-value')).toBeVisible();
+  expect(await popover.evaluate((element) => element.getBoundingClientRect().width)).toBe(width);
+  await expect(popover.locator('[data-file-details-fact="modified"] dt')).toHaveText("Modified");
+
+  await page.keyboard.press("Escape");
+  await viewer.locator(".file-details-button").click();
+  await expect(location).toHaveAttribute("aria-expanded", "false", { message: "closing folds the paths" });
+});
+
+test("File details keeps a wrapped folder's icon, its chevron, and each path's Copy on the first line", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await page.goto("/settings/files");
+  const layout = await page.evaluate(async () => {
+    await import("/assets/components/file-viewer.js");
+    const viewer = document.createElement("caffold-review-file-viewer");
+    viewer.style.cssText = "display: block; width: 720px; height: 400px;";
+    document.body.append(viewer);
+    const folder =
+      "docs/decisions that outgrew a short directory name/and another directory name as long as that one";
+    viewer.setDiff({ diff: "" }, {
+      presentation: {
+        title: `${folder}/storage.md`,
+        details: {
+          name: "storage.md",
+          kind: "Modified",
+          folder,
+          paths: [
+            { name: "repository", label: "Repository", path: `~/Workspace/${"long-repository-name-".repeat(4)}` },
+            { name: "path", label: "Path", path: `~/Workspace/repository/${folder}/storage.md` },
+          ],
+          facts: [{ field: "diff", label: "Diff", value: "vs HEAD" }],
+          downloadPath: "",
+        },
+      },
+    });
+    await viewer.updateComplete;
+    const details = viewer.shadowRoot.querySelector("caffold-file-details");
+    await details.updateComplete;
+    const root = details.shadowRoot;
+    root.querySelector(".file-details-button").click();
+    root.querySelector(".file-details-location").click();
+    await details.updateComplete;
+    await new Promise(requestAnimationFrame);
+    // The lines a node's words take, and the middle of the first.
+    const textLines = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+    };
+    const offFirstLine = (node, words) => {
+      const [first] = textLines(words);
+      const rect = node.getBoundingClientRect();
+      return Math.abs(rect.top + rect.height / 2 - (first.top + first.height / 2));
+    };
+    const lineCount = (node) => new Set(textLines(node).map(({ top }) => Math.round(top))).size;
+    const words = root.querySelector(".file-details-folder > span:not(.sr-only)");
+    const paths = [...root.querySelectorAll(".file-details-path")];
     return {
-      iconBeforeLabel: icon.right <= label.left,
-      centerOffset: Math.abs((icon.top + icon.bottom) / 2 - (label.top + label.bottom) / 2),
-      insetDifference: Math.abs((icon.left - frame.left) - (frame.right - label.right)),
+      folderLines: lineCount(words),
+      pathLines: paths.map((path) => lineCount(path.querySelector(".file-details-path-value"))),
+      offFirstLine: [
+        offFirstLine(root.querySelector(".file-details-folder > svg"), words),
+        offFirstLine(root.querySelector(".file-details-chevron"), words),
+        ...paths.map((path) =>
+          offFirstLine(path.querySelector("caffold-copy-value"), path.querySelector(".file-details-path-value"))),
+      ],
     };
   });
-  expect(layout.iconBeforeLabel).toBe(true);
-  expect(layout.centerOffset).toBeLessThanOrEqual(0.5);
-  expect(layout.insetDifference).toBeLessThanOrEqual(0.5);
+
+  expect(layout.folderLines).toBeGreaterThan(1);
+  expect(Math.min(...layout.pathLines)).toBeGreaterThan(1);
+  for (const offset of layout.offFirstLine) {
+    expect(offset).toBeLessThanOrEqual(1);
+  }
 });
 
 test("renders a route-owned Markdown Preview without changing file selection", { tag: "@all-viewports" }, async ({
@@ -1453,7 +1576,7 @@ test("fetches an image once when the file list arrives after it", { tag: "@serve
     const viewer = taskReview.locator("caffold-review-file-viewer");
     await expectFetchedPicture(viewer.locator("img.image-preview"));
     await viewer.getByRole("button", { name: "Show details for " + imageName.split("/").at(-1) }).click();
-    await expect(viewer.locator('[data-field="size"] dd')).toHaveText("1.7 KB");
+    await expect(viewer.locator('[data-file-details-fact="size"] dd')).toHaveText("1.7 KB");
     const listed = page.waitForResponse(listingPattern);
     listing.letThrough();
     await listed;
@@ -1819,7 +1942,10 @@ test("the file viewer offers a notice's representation button, details only for 
       }).targets.map((target) => [target.id, target.actionId, target.label]);
     };
     const openDetails = async () => {
-      viewer.shadowRoot.querySelector(".viewer-info-button").click();
+      viewer.shadowRoot
+        .querySelector("caffold-file-details")
+        ?.shadowRoot.querySelector(".file-details-button")
+        .click();
       await drawn();
       return viewer.keyboardNavigationContexts({ scopeId: "review:viewer" })
         .map((context) => [context.id, context.actionHints.targets.length]);
@@ -1838,14 +1964,21 @@ test("the file viewer offers a notice's representation button, details only for 
     });
     const otherNotice = await targets();
     viewer.setDiff({ diff: "" }, {
-      presentation: { title: "a.rs", subtitle: "src/a.rs", metadata: [] },
+      presentation: { title: "a.rs", subtitle: "src/a.rs", details: null },
     });
     const bare = await targets();
     const bareDetails = await openDetails();
     viewer.setDiff({ diff: "" }, {
       presentation: {
         title: "a.rs",
-        metadata: [{ field: "size", label: "Size", value: "1 KB" }],
+        details: {
+          name: "a.rs",
+          kind: "",
+          folder: "src",
+          paths: [{ name: "path", label: "Path", path: "src/a.rs" }],
+          facts: [{ field: "size", label: "Size", value: "1 KB" }],
+          downloadPath: "",
+        },
       },
     });
     const described = await targets();
@@ -1862,10 +1995,11 @@ test("the file viewer offers a notice's representation button, details only for 
     bare: [["review:viewer:wrap", "button.activate", "Wrap code lines"]],
     bareDetails: [],
     described: [
-      ["review:viewer:details:open", "navigation.file-details.open", "Show details for a.rs"],
       ["review:viewer:wrap", "button.activate", "Wrap code lines"],
+      ["review:viewer:details:open", "navigation.file-details.open", "Show details for a.rs"],
     ],
-    describedDetails: [["review:viewer:details", 0]],
+    // Inside, the folder's line; Copy shows once it unfolds the path.
+    describedDetails: [["review:viewer:details", 1]],
   });
 });
 
@@ -2080,7 +2214,7 @@ test("offers Wrap for source and a diff beside the choice of representation, and
 
   expect(result).toEqual({
     source: {
-      actions: ["viewer-info-button", "viewer-wrap-button"],
+      actions: ["caffold-file-details", "viewer-wrap-button"],
       button: { pressed: "false", label: "Wrap code lines" },
       overflows: true,
       pressedLook: false,
@@ -2094,14 +2228,14 @@ test("offers Wrap for source and a diff beside the choice of representation, and
       stored: "true",
     },
     diff: {
-      actions: ["viewer-change-control", "viewer-wrap-button", "viewer-info-button"],
+      actions: ["viewer-change-control", "viewer-wrap-button", "caffold-file-details"],
       wraps: true,
       overflows: false,
       starts: { rows: expect.any(Number), offsets: expect.any(Array) },
       rowHeight: expect.any(Number),
       gutterHeight: result.diff.rowHeight,
     },
-    markdown: ["viewer-info-button"],
+    markdown: ["caffold-file-details"],
     notice: [],
     unwrapped: {
       button: { pressed: "false", label: "Wrap code lines" },
@@ -2491,7 +2625,14 @@ test("spaces the file header's choice and buttons as the Detail header spaces it
     viewer.setDiff({ diff: "" }, {
       presentation: {
         title: "logo.svg",
-        metadata: [{ field: "size", label: "Size", value: "1 KB" }],
+        details: {
+          name: "logo.svg",
+          kind: "Modified",
+          folder: "assets",
+          paths: [{ name: "path", label: "Path", path: "assets/logo.svg" }],
+          facts: [],
+          downloadPath: "",
+        },
       },
     });
     const root = viewer.shadowRoot;
@@ -2507,7 +2648,10 @@ test("spaces the file header's choice and buttons as the Detail header spaces it
       const control = root.querySelector(".viewer-change-control");
       const change = surface(control);
       const wrap = surface(root.querySelector(".viewer-wrap-button"), "::before");
-      const info = surface(root.querySelector(".viewer-info-button"), "::after");
+      const info = surface(
+        root.querySelector("caffold-file-details").shadowRoot.querySelector(".file-details-button"),
+        "::before",
+      );
       return {
         labels: [...control.shadowRoot.querySelectorAll(".segmented-choice-label")].map(
           (label) => getComputedStyle(label).display !== "none",

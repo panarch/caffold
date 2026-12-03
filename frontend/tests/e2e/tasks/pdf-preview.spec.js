@@ -265,7 +265,7 @@ test("reads a document once when the file list arrives after it", { tag: "@serve
   const fileViewer = taskReview.locator("caffold-review-file-viewer");
   await expect(fileViewer.locator("caffold-pdf-viewer")).toHaveAttribute("data-render-state", "pdf");
   await fileViewer.getByRole("button", { name: `Show details for ${documentName(testInfo)}` }).click();
-  await expect(fileViewer.locator('[data-field="size"] dd')).toHaveText("932 B");
+  await expect(fileViewer.locator('[data-file-details-fact="size"] dd')).toHaveText("932 B");
   const listed = page.waitForResponse(listingPattern);
   listing.letThrough();
   await listed;

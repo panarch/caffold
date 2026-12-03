@@ -749,7 +749,7 @@ test("common chrome shares one icon slot and control geometry", () => {
       "pages/(task-workspace)/tasks/(detail)/components/git-menu.css",
       ".task-git-icon",
     ],
-    ["components/file-viewer.css", ".viewer-info-icon"],
+    ["components/file-viewer/components/details.css", ".file-details-icon"],
     ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.css", ".commit-tree-back-icon"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/layout.css", ".task-domain-back-icon"],
   ];
@@ -783,7 +783,7 @@ test("visible inline icons have explicit block geometry from their UI owner", ()
     ["pages/(task-workspace)/tasks/components/archived-task-list.css", ".task-archived-action-icon", "--interface-icon-size"],
     ["components/file-navigator/components/list.css", ".file-refresh-icon", "--interface-icon-size"],
     ["components/file-tree.css", ".entry-icon-svg", "--file-tree-icon-size"],
-    ["components/file-viewer.css", ".viewer-info-icon", "--interface-icon-size"],
+    ["components/file-viewer/components/details.css", ".file-details-icon", "--interface-icon-size"],
     ["components/pagination/components/button.css", ".pagination-icon", "--interface-icon-small-size"],
   ];
 
@@ -889,11 +889,6 @@ test("icon-only controls use square slots from their semantic control tier", () 
       ".task-assistant-message-copy",
       "--interface-compact-hit-size",
     ],
-    [
-      "components/file-viewer.css",
-      ".viewer-info-button",
-      "--interface-compact-hit-size",
-    ],
   ];
 
   for (const [path, selector, token] of [...pageControls, ...contextualControls]) {
@@ -903,16 +898,6 @@ test("icon-only controls use square slots from their semantic control tier", () 
       /place-items: center/,
     ]);
   }
-
-  const fileViewer = readFrontend("components/file-viewer.css");
-  cssBlockMatching(fileViewer, ".viewer-info-button", [
-    /position: relative/,
-    /width: var\(--interface-compact-hit-size\)/,
-    /height: var\(--interface-compact-hit-size\)/,
-  ]);
-  cssBlockMatching(fileViewer, ".viewer-info-button::after", [
-    /inset: var\(--interface-compact-hit-outset\)/,
-  ]);
 
   const settingsLayout = readFrontend("pages/(task-workspace)/settings/layout.css");
   cssBlockMatching(settingsLayout, ".settings-workspace-detail-header", [
@@ -945,6 +930,7 @@ test("compact icon controls declare shared styles at their own component boundar
     ["components/pagination/components/button", ".pagination-button"],
     ["components/file-navigator/components/list", ".file-refresh-button"],
     ["components/file-viewer", ".viewer-close-button"],
+    ["components/file-viewer/components/details", ".file-details-button"],
     ["pages/(task-workspace)/notes/components/info", ".notes-info-button"],
     ["pages/(task-workspace)/notes/components/document", ".note-document-split"],
     ["pages/(task-workspace)/notes/components/document", ".note-document-close"],

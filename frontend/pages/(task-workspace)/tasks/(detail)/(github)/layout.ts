@@ -15,6 +15,7 @@ import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { routeMode } from "#app/navigation-routes.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import "./(issues)/layout.js";
 import type { CaffoldGithubIssuesLayout } from "./(issues)/layout.js";
@@ -211,6 +212,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       context?: {
         path?: string;
         repository?: GitRepository | null;
+        place?: FilePlace;
         composerSettings?: unknown;
       };
       routeOptions?: RouteOptions;
@@ -250,6 +252,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
     options: {
       path?: string;
       repository?: GitRepository | null;
+      place?: FilePlace;
       composerSettings?: unknown;
       githubStatus?: GitHubStatus | null;
     } = {},
@@ -269,7 +272,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       githubStatus: this.githubStatus,
     };
     this.issuesLayout.setContext(context);
-    this.pullsLayout.setContext(context);
+    this.pullsLayout.setContext({ ...context, place: options.place });
   }
 
   prepareRoute(route: GithubRoute) {

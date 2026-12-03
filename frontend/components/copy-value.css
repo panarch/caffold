@@ -6,7 +6,7 @@
 /* A compact hit box on a value's line, as the conversation draws Copy: the
    negative margin leaves only the icon in flow, so the box overhangs the line
    instead of stretching it. */
-.task-detail-copy {
+.copy-value-button {
   display: grid;
   place-items: center;
   width: var(--interface-compact-hit-size);
@@ -25,41 +25,41 @@
 /* Touch keeps :hover after a tap, so only a hover-capable pointer takes the
    hover colour. */
 @media (hover: hover) {
-  .task-detail-copy:hover {
+  .copy-value-button:hover {
     color: var(--muted);
   }
 }
 
-.task-detail-copy:focus-visible {
+.copy-value-button:focus-visible {
   outline: none;
   color: var(--muted);
 }
 
-.task-detail-copy:focus-visible > .task-detail-copy-icon {
+.copy-value-button:focus-visible > .copy-value-icon {
   border-radius: 2px;
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.task-detail-copy[data-copy-state="copied"] {
+.copy-value-button[data-copy-state="copied"] {
   color: var(--success);
 }
 
-.task-detail-copy[data-copy-state="failed"] {
+.copy-value-button[data-copy-state="failed"] {
   color: var(--danger);
 }
 
-.task-detail-copy[aria-disabled="true"] {
+.copy-value-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.65;
 }
 
-:is(.task-detail-copy-icon, .task-detail-copy-svg) {
+:is(.copy-value-icon, .copy-value-svg) {
   display: block;
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
 }
 
-.task-detail-copy-svg {
+.copy-value-svg {
   stroke-width: 1.75;
 }

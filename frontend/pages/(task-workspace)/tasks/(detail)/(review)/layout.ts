@@ -20,6 +20,7 @@ import {
 } from "#app/scroll-scope.js";
 import { subscribeToWatch, watchChangeAffectsPath } from "#app/watch.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import "#components/file-navigator.js";
 import type { CaffoldFileNavigator } from "#components/file-navigator.js";
 import "#components/segmented-control.js";
@@ -145,6 +146,8 @@ export class CaffoldTaskReview extends CaffoldElement {
 
   private active = false;
   private task: ReviewTask | null = null;
+  // Where the files Review shows sit, as Detail names it for File details.
+  private filePlace: FilePlace | undefined;
   private contextKey = "";
   private previousRouteKey = "";
   private watchUnsubscribe: (() => void) | null = null;
@@ -347,12 +350,15 @@ export class CaffoldTaskReview extends CaffoldElement {
     path = "",
     repository = null,
     route = null,
+    place,
   }: {
     identity?: { id?: string | null; kind?: string | null } | null;
     path?: string;
     repository?: { rootPath?: string; branch?: string | null } | null;
     route?: ReviewRouteInput | null;
+    place?: FilePlace;
   } = {}) {
+    this.filePlace = place;
     const id = `${identity?.id ?? ""}`;
     const contextPath =
       cleanLogicalPath(path || repository?.rootPath || "") || ".";
@@ -755,6 +761,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     this.selectedFile.setContext({
       rootPath: taskRootPath(this.task),
       worktreeRootPath,
+      place: this.filePlace,
     });
   }
 

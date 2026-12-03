@@ -23,17 +23,20 @@ import "./info/components/download.js";
 import type { CaffoldNotesInfoDownload } from "./info/components/download.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import detailsPopover from "#app/component-styles/details-popover.css.js";
 import styles from "./info.css.js";
 
 let notesInfoInstanceId = 0;
 
-// The details button at the end of the Note header. Its popover shows when the
-// open Note changed and was created and the Tasks that wrote it, copies the
-// Note's path or its Markdown, and downloads the Note.
+// The details button at the end of the Note header. Its popover, laid out as
+// Task details is, names the Note and the directories that hold it, shows when
+// it changed and was created and the Tasks that wrote it, copies its path or
+// its Markdown, and downloads it.
 @customElement("caffold-notes-info")
 export class CaffoldNotesInfo extends CaffoldElement {
   static override styles = [
     scopedStyle(compactIconButton, ".notes-info-button"),
+    scopedStyle(detailsPopover, ".notes-info-popover"),
     styles,
   ];
 
@@ -87,6 +90,9 @@ export class CaffoldNotesInfo extends CaffoldElement {
     const changedByAnotherTask =
       note !== null && note.updatedBy.threadId !== note.createdBy.threadId;
     const shown = Boolean(this.note);
+    const location = (note?.location ?? [])
+      .map((directory) => directory.name)
+      .join(" / ");
     return html`
       <button
         ${this.hints.button({
@@ -116,34 +122,50 @@ export class CaffoldNotesInfo extends CaffoldElement {
         aria-label="Note details"
         @caffold:keyboard-session-dismiss=${this.deactivate}
       >
-        <dl>
-          <div>
-            <dt>Updated</dt>
-            <dd data-notes-info-field="updated">${
-              note ? timeValue(note.updatedAtMs) : nothing
-            }</dd>
-          </div>
-          <div>
-            <dt>Created</dt>
-            <dd data-notes-info-field="created">${
-              note ? timeValue(note.createdAtMs) : nothing
-            }</dd>
-          </div>
-          <div>
-            <dt>Created in</dt>
-            <dd data-notes-info-field="created-by">${
-              note ? this.taskValue("created-by", note.createdBy) : nothing
-            }</dd>
-          </div>
-          <div data-notes-info-changed-by ?hidden=${!changedByAnotherTask}>
-            <dt>Changed in</dt>
-            <dd data-notes-info-field="changed-by">${
-              changedByAnotherTask
-                ? this.taskValue("changed-by", note.updatedBy)
-                : nothing
-            }</dd>
-          </div>
-        </dl>
+        <div class="notes-info-name" data-notes-info-field="name">${
+          note?.name
+        }</div>
+        <div class="notes-info-meta">
+          ${
+            location
+              ? html`<div
+                  class="notes-info-location"
+                  data-notes-info-field="location"
+                >${inlineIcon("Folder", "", "notes-info-location-icon")}<span
+                    >${location}</span
+                  ></div>`
+              : nothing
+          }
+          <dl class="notes-info-facts">
+            <div>
+              <dt>Updated</dt>
+              <dd data-notes-info-field="updated">${
+                note ? timeValue(note.updatedAtMs) : nothing
+              }</dd>
+            </div>
+            <div>
+              <dt>Created</dt>
+              <dd data-notes-info-field="created">${
+                note ? timeValue(note.createdAtMs) : nothing
+              }</dd>
+            </div>
+            <div>
+              <dt>Created in</dt>
+              <dd data-notes-info-field="created-by">${
+                note ? this.taskValue("created-by", note.createdBy) : nothing
+              }</dd>
+            </div>
+            <div data-notes-info-changed-by ?hidden=${!changedByAnotherTask}>
+              <dt>Changed in</dt>
+              <dd data-notes-info-field="changed-by">${
+                changedByAnotherTask
+                  ? this.taskValue("changed-by", note.updatedBy)
+                  : nothing
+              }</dd>
+            </div>
+          </dl>
+        </div>
+        <hr class="notes-info-divider">
         <div class="notes-info-actions">
           <caffold-notes-info-copy-path
             ${drawn(this.copyPath)}

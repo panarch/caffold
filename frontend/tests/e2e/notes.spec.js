@@ -196,6 +196,42 @@ test("Note details hides the changed-in row when the creating Task also made the
   }
 });
 
+test("Note details keeps a wrapped directory line's icon on its first line", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/settings/files");
+  await page.evaluate(async () => {
+    await import("/assets/pages/(task-workspace)/notes/components/info.js");
+    const info = document.createElement("caffold-notes-info");
+    info.id = "wrapped-note-info";
+    info.style.cssText = "position: fixed; top: 80px; right: 1rem;";
+    document.body.append(info);
+  });
+  const info = page.locator("#wrapped-note-info");
+  await info.evaluate((element, value) => { element.note = value; }, {
+    ...NOTES.history,
+    location: [
+      { id: "projects", name: "Projects" },
+      { id: "long", name: LONG_DIRECTORY_NAME },
+      { id: "longer", name: LONG_DIRECTORY_NAME },
+    ],
+  });
+  await info.getByRole("button", { name: "Note details" }).click();
+  const location = info.locator(".notes-info-location");
+  await expect(location).toBeVisible();
+  const layout = await location.evaluate((line) => {
+    const words = line.querySelector(":scope > span:not(.sr-only)");
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+    const icon = line.querySelector(".notes-info-location-icon").getBoundingClientRect();
+    return {
+      lines: new Set(lines.map(({ top }) => Math.round(top))).size,
+      offFirstLine: Math.abs(icon.top + icon.height / 2 - (lines[0].top + lines[0].height / 2)),
+    };
+  });
+  expect(layout.lines).toBeGreaterThan(1);
+  expect(layout.offFirstLine).toBeLessThanOrEqual(1);
+});
+
 test("Note details keeps compact paint, touch targets and native keyboard disclosure across Interface scales", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await stubNotes(page);
   await page.goto("/notes/storage");
@@ -396,23 +432,31 @@ test("Note details copies the Note's path and its Markdown, shows how each copy 
   const details = workspace.locator(".notes-info-popover");
   const copyPath = details.locator("caffold-notes-info-copy-path > button");
   const copyMarkdown = details.locator("caffold-notes-info-copy-markdown > button");
-  await expect(copyPath).toHaveText("Copy path");
-  await expect(copyMarkdown).toHaveText("Copy Markdown");
+  const copyPathLabel = copyPath.locator(".notes-info-copy-path-label");
+  const copyMarkdownLabel = copyMarkdown.locator(".notes-info-copy-markdown-label");
+  await expect(copyPathLabel).toHaveText("Copy path");
+  await expect(copyMarkdownLabel).toHaveText("Copy Markdown");
+  await expect(copyPath.locator(".notes-info-copy-path-description")).toHaveText(
+    "Copies its folders, name, and id, for an agent.",
+  );
+  await expect(copyMarkdown.locator(".notes-info-copy-markdown-description")).toHaveText(
+    "Copies its content as Markdown.",
+  );
   await expect(copyPath.locator(COPY_ICON)).toHaveCount(1);
   await expect(copyMarkdown.locator(COPY_ICON)).toHaveCount(1);
 
   await copyPath.click();
-  await expect(copyPath).toHaveText("Copied");
+  await expect(copyPathLabel).toHaveText("Copied");
   await expect(copyPath.locator(CHECK_ICON)).toHaveCount(1);
   await expect(details.locator('caffold-notes-info-copy-path > [role="status"]')).toHaveText("Copied");
   await expect(details).toBeVisible();
   await expect.poll(clipboardText).toBe("Projects / Decisions / Storage decision (note id: storage)");
   await page.clock.fastForward(1_800);
-  await expect(copyPath).toHaveText("Copy path");
+  await expect(copyPathLabel).toHaveText("Copy path");
   await expect(copyPath.locator(COPY_ICON)).toHaveCount(1);
 
   await copyMarkdown.click();
-  await expect(copyMarkdown).toHaveText("Copied");
+  await expect(copyMarkdownLabel).toHaveText("Copied");
   await expect(copyMarkdown.locator(CHECK_ICON)).toHaveCount(1);
   await expect.poll(clipboardText).toBe("# Storage\n\nKeep **one** current copy.\n");
   await page.clock.fastForward(1_800);
@@ -420,14 +464,14 @@ test("Note details copies the Note's path and its Markdown, shows how each copy 
     navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
   });
   await copyMarkdown.click();
-  await expect(copyMarkdown).toHaveText("Copy failed — retry");
+  await expect(copyMarkdownLabel).toHaveText("Copy failed — retry");
   await expect(copyMarkdown.locator(TRIANGLE_ALERT_ICON)).toHaveCount(1);
 
   await treeEntry(page, "Blank").click();
   await expect(notesTitle(page)).toHaveText("Blank");
   await expect(details).toBeHidden();
   await detailsButton.click();
-  await expect(copyMarkdown).toHaveText("Copy Markdown");
+  await expect(copyMarkdownLabel).toHaveText("Copy Markdown");
   await expect(copyMarkdown).toBeDisabled();
   await expect(copyPath).toBeEnabled();
 });
@@ -444,7 +488,10 @@ test("Note details downloads the Note from its address without leaving the page,
   await detailsButton.click();
   const details = workspace.locator(".notes-info-popover");
   const download = details.locator("caffold-notes-info-download > a");
-  await expect(download).toHaveText("Download");
+  await expect(download.locator(".notes-info-download-label")).toHaveText("Download");
+  await expect(download.locator(".notes-info-download-description")).toHaveText(
+    "Saves its Markdown as a file.",
+  );
   await expect(download.locator(DOWNLOAD_ICON)).toHaveCount(1);
   await expect(download).toHaveAttribute("href", "/api/notes/storage/download");
 
@@ -503,92 +550,114 @@ test("Action Hints copy the Note path from inside Note details", { tag: "@server
   await page.keyboard.type(code.toLowerCase());
 
   const details = primaryDocument(page).locator(".notes-info-popover");
-  await expect(details.locator("caffold-notes-info-copy-path > button")).toHaveText("Copied");
+  await expect(details.locator(".notes-info-copy-path-label")).toHaveText("Copied");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("Projects / Decisions / Storage decision (note id: storage)");
 });
 
-test("Note details actions measure the same as File details Download, with their icons placed as Download's", { tag: "@all-viewports" }, async ({
+test("Note details draws its popover, name, folder line, facts, and actions as Task details draws its own", { tag: "@all-viewports" }, async ({
   page,
 }) => {
-  const actionGeometry = async (section, button) => section.evaluate((element, control) => {
-    const style = getComputedStyle(control);
-    const frame = getComputedStyle(control, "::before");
-    const sectionStyle = getComputedStyle(element);
-    return {
-      height: control.getBoundingClientRect().height,
-      fontFamily: style.fontFamily,
-      fontSize: style.fontSize,
-      lineHeight: style.lineHeight,
-      paddingInline: [style.paddingLeft, style.paddingRight],
-      frame: [frame.top, frame.bottom, frame.borderTopWidth, frame.borderTopLeftRadius],
-      section: [sectionStyle.marginTop, sectionStyle.paddingTop, sectionStyle.borderTopWidth],
-    };
-  }, await button.elementHandle());
-
-  // The icon sits before the label on one line, and the frame leaves the same
-  // space before the icon as after the label.
-  const iconPlacement = (control) => control.evaluate((element) => {
-    const frame = element.getBoundingClientRect();
-    const icon = element.querySelector(":scope > span:first-child").getBoundingClientRect();
-    const label = element.querySelector(":scope > span:last-child").getBoundingClientRect();
-    return {
-      iconBeforeLabel: icon.right <= label.left,
-      centerOffset: Math.abs((icon.top + icon.bottom) / 2 - (label.top + label.bottom) / 2),
-      insetDifference: Math.abs((icon.left - frame.left) - (frame.right - label.right)),
-      iconSize: [icon.width, icon.height],
-      gap: label.left - icon.right,
-    };
+  const popoverLook = (popover) => popover.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [
+      Math.round(element.getBoundingClientRect().width),
+      style.padding,
+      style.borderRadius,
+      style.borderTopWidth,
+      style.boxShadow,
+      style.maxHeight,
+    ];
   });
+  const typeLook = (node) => node.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.fontSize, style.fontWeight, style.lineHeight];
+  });
+  // Where a line's icon sits in the popover, and how tall its line is.
+  const lineLook = async (icon, line, popover) => icon.evaluate((element, [lineElement, popoverElement]) => {
+    const box = element.getBoundingClientRect();
+    const origin = popoverElement.getBoundingClientRect();
+    return [
+      Math.round(box.left - origin.left - popoverElement.clientLeft),
+      Math.round(box.width),
+      Math.round(lineElement.getBoundingClientRect().height),
+    ];
+  }, [await line.elementHandle(), await popover.elementHandle()]);
+  // A row's reach past the popover's content, its type, and where its icon,
+  // label, and description sit in it.
+  const rowLook = async (row, popover) => row.evaluate((element, popoverElement) => {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const [icon, label, description] = [...element.children];
+    const at = (part) => {
+      const partBox = part.getBoundingClientRect();
+      return [Math.round(partBox.left - box.left), Math.round(partBox.top - box.top)];
+    };
+    return {
+      reach: Math.round(box.width - popoverElement.clientWidth),
+      type: [style.padding, style.borderRadius, style.fontSize, style.lineHeight],
+      parts: [at(icon), at(label), at(description)],
+      icon: [
+        Math.round(icon.getBoundingClientRect().width),
+        Math.round(icon.getBoundingClientRect().height),
+      ],
+      description: getComputedStyle(description).color,
+    };
+  }, await popover.elementHandle());
 
   await mockAgentModels(page);
-  const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`);
-  const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
-  await expect(viewer).toContainText("pub const ALPHA");
-  await viewer.locator(".viewer-info-button").click();
-  const fileSection = viewer.locator(".viewer-meta-popover > .viewer-meta-actions");
-  const fileDownload = fileSection.locator(":scope > .viewer-download-link");
-  await expect(fileDownload.locator(".viewer-download-svg")).toBeVisible();
-  const file = await actionGeometry(fileSection, fileDownload);
-  const fileIcon = await iconPlacement(fileDownload);
+  await openCompletedTaskForReview(page);
+  await page.locator("caffold-task-detail-info .task-detail-info-button").click();
+  const taskPopover = page.locator("caffold-task-detail-info .task-detail-popover");
+  const taskLocation = taskPopover.locator(".task-detail-location");
+  const task = {
+    popover: await popoverLook(taskPopover),
+    name: await typeLook(taskPopover.locator(".task-detail-popover-title")),
+    location: await lineLook(
+      taskLocation.locator(".task-detail-location-icon").first(),
+      taskLocation,
+      taskPopover,
+    ),
+    row: await rowLook(taskPopover.locator('[data-task-info-action="archive"]'), taskPopover),
+  };
+  await page.keyboard.press("Escape");
 
   await stubNotes(page);
   await page.goto("/notes/storage");
   await expect(notesTitle(page)).toHaveText("Storage decision");
   const workspace = primaryDocument(page);
   await workspace.getByRole("button", { name: "Note details" }).click();
-  const notesSection = workspace.locator(".notes-info-popover > .notes-info-actions");
-  await expect(notesSection).toBeVisible();
-  const copyPath = await actionGeometry(
-    notesSection,
-    notesSection.locator(":scope > caffold-notes-info-copy-path > button"),
-  );
-  const copyMarkdown = await actionGeometry(
-    notesSection,
-    notesSection.locator(":scope > caffold-notes-info-copy-markdown > button"),
-  );
-  const download = await actionGeometry(
-    notesSection,
-    notesSection.locator(":scope > caffold-notes-info-download > a"),
-  );
-
-  expect(copyPath).toEqual(file);
-  expect(copyMarkdown).toEqual(file);
-  expect(download).toEqual(file);
-  for (const control of [
-    ":scope > caffold-notes-info-copy-path > button",
-    ":scope > caffold-notes-info-copy-markdown > button",
-    ":scope > caffold-notes-info-download > a",
+  const popover = workspace.locator(".notes-info-popover");
+  await expect(popover.locator(".notes-info-name")).toHaveText("Storage decision");
+  const location = popover.locator(".notes-info-location");
+  await expect(location).toHaveText("Projects / Decisions");
+  expect({
+    popover: await popoverLook(popover),
+    name: await typeLook(popover.locator(".notes-info-name")),
+    location: await lineLook(location.locator(".notes-info-location-icon"), location, popover),
+  }).toEqual({ popover: task.popover, name: task.name, location: task.location });
+  for (const row of [
+    ".notes-info-copy-path-button",
+    ".notes-info-copy-markdown-button",
+    ".notes-info-download-link",
   ]) {
-    await expect(notesSection.locator(control).locator("svg")).toBeVisible();
-    const placement = await iconPlacement(notesSection.locator(control));
-    expect(placement.iconBeforeLabel, control).toBe(true);
-    expect(placement.centerOffset, control).toBeLessThanOrEqual(0.5);
-    expect(placement.insetDifference, control).toBeLessThanOrEqual(0.5);
-    expect(placement.iconSize, control).toEqual(fileIcon.iconSize);
-    expect(placement.gap, control).toBeCloseTo(fileIcon.gap, 1);
+    expect(await rowLook(popover.locator(row), popover), row).toEqual(task.row);
   }
+
+  // Each fact's value starts on its name's line, where the longest name ends.
+  const facts = await popover.locator(".notes-info-facts").evaluate((list) => {
+    const shown = (node) => node.getClientRects().length > 0;
+    const names = [...list.querySelectorAll("dt")].filter(shown).map((name) => name.getBoundingClientRect());
+    const values = [...list.querySelectorAll("dd")].filter(shown).map((value) => value.getBoundingClientRect());
+    const widest = Math.max(...names.map((name) => name.right));
+    return {
+      count: values.length,
+      starts: new Set(values.map((value) => Math.round(value.left))).size,
+      besideNames: values.every((value, index) =>
+        value.left >= widest && Math.abs(value.top - names[index].top) < 1),
+    };
+  });
+  expect(facts).toEqual({ count: 4, starts: 1, besideNames: true });
 });
 
 test("a Note address opens the directories that hold it", { tag: "@server-steady" }, async ({
@@ -907,14 +976,15 @@ test("a phone spreads Note details across the screen under its Info button, as T
     noteDetails,
     workspace.getByRole("button", { name: "Note details" }),
   );
-  // Each Note detail's value sits under its name.
-  const valueUnderLabel = await noteDetails.evaluate((element) =>
-    element.querySelector("dd").getBoundingClientRect().top >=
-      element.querySelector("dt").getBoundingClientRect().bottom,
-  );
+  // A phone keeps each Note detail's value beside its name, on its first line.
+  const valueBesideName = await noteDetails.evaluate((element) => {
+    const name = element.querySelector("dt").getBoundingClientRect();
+    const value = element.querySelector("dd").getBoundingClientRect();
+    return value.left >= name.right && Math.abs(value.top - name.top) < 1;
+  });
 
   expect(notes).toEqual(task);
-  expect(valueUnderLabel).toBe(true);
+  expect(valueBesideName).toBe(true);
   await captureReviewScreenshot(page, testInfo, "notes-phone-details");
 });
 
