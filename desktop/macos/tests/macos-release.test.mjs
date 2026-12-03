@@ -204,11 +204,19 @@ test("release checks the source before versioning and packaging on macOS", () =>
   const browser = workflowJob(readWorkflow("browser-tests.yml"), "browser");
   assert.match(browser, /fail-fast: false/);
   assert.match(browser, /project: \[desktop, server-changes, server-steady, foldable, phone\]/);
-  assert.match(browser, /- project: webkit\n\s+browser: webkit/);
+  assert.match(browser, /shard: \[1, 2\]/);
+  assert.match(browser, /shard_total: \[2\]/);
+  assert.match(browser, /- project: webkit\n\s+browser: webkit\n\s+shard: 1\n\s+shard_total: 1/);
   assert.match(browser, /if: matrix\.browser == 'webkit'\n\s+run: npx playwright install --with-deps webkit/);
-  assert.match(browser, /npm run test:e2e -- --project=\$\{\{ matrix\.project \}\}/);
+  assert.match(
+    browser,
+    /npm run test:e2e -- --project=\$\{\{ matrix\.project \}\} --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.shard_total \}\}/,
+  );
   assert.ok(browser.indexOf("cargo build --locked") < browser.indexOf("npm run test:e2e"));
-  assert.match(browser, /name: playwright-results-\$\{\{ matrix\.project \}\}/);
+  assert.match(
+    browser,
+    /name: playwright-results-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.shard \}\}-of-\$\{\{ matrix\.shard_total \}\}/,
+  );
   assert.match(browser, /if: failure\(\)/);
 
   // Versioning, release commit verification, and source push share one worktree.

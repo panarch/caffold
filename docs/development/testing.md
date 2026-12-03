@@ -141,7 +141,7 @@ verification it performs:
 | Repository Tooling Tests | `repository-tooling-tests.yml` | the release version tooling, by calling it |
 | macOS Packaging Contracts | `macos-packaging-contracts.yml` | packaging, release, and installer definitions |
 | Linux Packaging Contracts | `linux-packaging-contracts.yml` | the install script, the Linux packaging checks, and the Linux release definitions |
-| Browser Tests / _project_ | `browser-tests.yml` | browser behavior, one job per Playwright project |
+| Browser Tests / _project_ | `browser-tests.yml` | browser behavior, two Playwright shards per Chromium project and one WebKit job |
 | Rust Checks | `rust-checks.yml` | formatting, lints, and the Rust suites |
 
 A failing check therefore names its owner without being opened. The contract
@@ -230,15 +230,16 @@ desktop viewport; install that browser locally with
 `npx playwright install webkit`. Tags are Playwright test details, not title
 suffixes, and a runtime project-name skip is not a coverage declaration.
 
-Pull-request, `main`, and release checks run the six projects in the same
-independent Ubuntu matrix jobs; only the webkit job installs WebKit and its
-Linux dependencies. Each job starts its own server, selects only its coverage
-tags, and uses one worker against its own fixture workspace. All six jobs must
-pass. Tests have no retries, and each project uploads its
-failure artifacts. Tracing keeps the existing `on-first-retry` setting, so
-ordinary runs with zero retries do not record traces. For a targeted diagnostic
-run, enable tracing explicitly with `--trace on`. The ordinary local command
-still runs the complete tagged suite in one Playwright invocation.
+Pull-request, `main`, and release checks run the five Chromium projects across
+two Playwright shards each plus one WebKit job in the same independent Ubuntu
+matrix; only the webkit job installs WebKit and its Linux dependencies. Each job
+starts its own server, selects only its coverage tags and shard, and uses one
+worker against its own fixture workspace. All eleven jobs must pass. Tests have
+no retries, and each shard uploads its failure artifacts. Tracing keeps the
+existing `on-first-retry` setting, so ordinary runs with zero retries do not
+record traces. For a targeted diagnostic run, enable tracing explicitly with
+`--trace on`. The ordinary local command still runs the complete tagged suite in
+one Playwright invocation.
 
 Test-server ports belong to individual Playwright runs, including runs in other
 worktrees. Do not stop a process merely because it owns a port used by an older
