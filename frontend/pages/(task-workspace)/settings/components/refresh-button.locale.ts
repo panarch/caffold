@@ -8,5 +8,10 @@ export const copy = {
     es: "Actualizar",
     "zh-Hans": "刷新",
     "zh-Hant": "重新整理",
+    pt: "Atualizar",
+    fr: "Actualiser",
+    de: "Aktualisieren",
+    it: "Aggiorna",
+    ru: "Обновить",
   },
 } satisfies Messages;

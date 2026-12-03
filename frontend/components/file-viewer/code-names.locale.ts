@@ -8,6 +8,11 @@ export const copy = {
     es: "Nombre",
     "zh-Hans": "名称",
     "zh-Hant": "名稱",
+    pt: "nome",
+    fr: "Dénomination",
+    de: "Name",
+    it: "Nome",
+    ru: "Имя",
   },
   nameLineLine: {
     en: "{name}, line {line}",
@@ -16,5 +21,10 @@ export const copy = {
     es: "{name}, línea {line}",
     "zh-Hans": "{name}，线路{line}",
     "zh-Hant": "{name}，線路{line}",
+    pt: "{name}, linha {line}",
+    fr: "{name}, ligne {line}",
+    de: "{name}, Linie {line}",
+    it: "{name}, linea {line}",
+    ru: "{name}, линия {line}",
   },
 } satisfies Messages;

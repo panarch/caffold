@@ -139,6 +139,11 @@ fn shell_language(settings: &ServerSettings) -> &'static str {
         DisplayLocale::Es => "es",
         DisplayLocale::ZhHans => "zh-Hans",
         DisplayLocale::ZhHant => "zh-Hant",
+        DisplayLocale::Pt => "pt",
+        DisplayLocale::Fr => "fr",
+        DisplayLocale::De => "de",
+        DisplayLocale::It => "it",
+        DisplayLocale::Ru => "ru",
     }
 }
 
@@ -296,6 +301,11 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         }
         DisplayLocale::ZhHans => "在浏览器中审查和管理智能体任务。",
         DisplayLocale::ZhHant => "在瀏覽器中審查及管理代理程式的任務。",
+        DisplayLocale::Pt => "Analise e gerencie tarefas de agentes no navegador.",
+        DisplayLocale::Fr => "Examinez et gérez les tâches des agents dans votre navigateur.",
+        DisplayLocale::De => "Aufgaben von Agenten im Browser prüfen und verwalten.",
+        DisplayLocale::It => "Esamina e gestisci le attività degli agenti nel browser.",
+        DisplayLocale::Ru => "Проверяйте задачи агентов и управляйте ими в браузере.",
     }
     .into();
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
@@ -572,10 +582,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn five_new_display_languages_keep_their_values_in_settings_shell_and_manifest() {
+        let (_root, router) = shell_router();
+        let locales = [
+            ("pt", "Analise e gerencie tarefas de agentes no navegador."),
+            (
+                "fr",
+                "Examinez et gérez les tâches des agents dans votre navigateur.",
+            ),
+            (
+                "de",
+                "Aufgaben von Agenten im Browser prüfen und verwalten.",
+            ),
+            (
+                "it",
+                "Esamina e gestisci le attività degli agenti nel browser.",
+            ),
+            (
+                "ru",
+                "Проверяйте задачи агентов и управляйте ими в браузере.",
+            ),
+        ];
+        for (locale, description) in locales {
+            let update = serde_json::json!({ "displayLocale": locale }).to_string();
+            let (status, saved) = settings_request(&router, "PATCH", Some(&update)).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(saved["displayLocale"], locale);
+            let page = get_path(&router, "/settings/display-language", None).await;
+            let page = String::from_utf8(body(page).await).unwrap();
+            assert!(page.contains(&format!(r#"<html lang="{locale}">"#)));
+            assert!(page.contains(&format!(
+                r#"href="/assets/manifest.webmanifest?lang={locale}""#
+            )));
+            let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=en", None).await;
+            let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+            assert_eq!(manifest["lang"], locale);
+            assert_eq!(manifest["description"], description);
+        }
+    }
+
+    #[tokio::test]
     async fn unsupported_or_conflicting_display_language_updates_do_not_set_a_language() {
         let (_root, router) = shell_router();
         let (status, error) =
-            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"de"}"#)).await;
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"pl"}"#)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(error["error"]["code"], "invalid_display_locale");
         let (status, error) = settings_request(

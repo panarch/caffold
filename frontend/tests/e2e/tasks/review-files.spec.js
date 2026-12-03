@@ -960,6 +960,8 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     { locale: "es", source: "Código", preview: "Vista previa" },
     { locale: "zh-Hans", source: "源代码", preview: "预览" },
     { locale: "zh-Hant", source: "原始碼", preview: "預覽" },
+    { locale: "de", source: "Quelltext", preview: "Vorschau" },
+    { locale: "ru", source: "Код", preview: "Просмотр" },
   ];
   for (const { locale, source, preview } of localizedChoices) {
     await page.evaluate(async (language) => (await import("/assets/localization.js")).applyDisplayLocale(language), locale);

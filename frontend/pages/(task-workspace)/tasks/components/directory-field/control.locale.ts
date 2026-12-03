@@ -8,5 +8,10 @@ export const copy = {
     es: "No se puede abrir esta carpeta.",
     "zh-Hans": "无法打开此文件夹。",
     "zh-Hant": "無法開啟此資料夾。",
+    pt: "Não foi possível abrir esta pasta.",
+    fr: "Impossible d'ouvrir ce dossier.",
+    de: "Kann diesen Ordner nicht öffnen.",
+    it: "Incapace di aprire questa cartella.",
+    ru: "Невозможно открыть эту папку.",
   },
 } satisfies Messages;

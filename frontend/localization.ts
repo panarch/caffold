@@ -5,6 +5,11 @@ export const displayLanguages = {
   es: "Español",
   "zh-Hans": "简体中文",
   "zh-Hant": "繁體中文",
+  pt: "Português",
+  fr: "Français",
+  de: "Deutsch",
+  it: "Italiano",
+  ru: "Русский",
 } as const;
 export type DisplayLocale = keyof typeof displayLanguages;
 

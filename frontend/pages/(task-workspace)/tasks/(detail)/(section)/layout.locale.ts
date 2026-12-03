@@ -8,6 +8,11 @@ export const copy = {
     es: "Sección {name}",
     "zh-Hans": "{name}部分",
     "zh-Hant": "{name}部分",
+    pt: "Seção {name}",
+    fr: "Section « {name} »",
+    de: "Abschnitt {name}",
+    it: "Sezione {name}",
+    ru: "Раздел {name}",
   },
   section: {
     en: "Section",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Sección",
     "zh-Hans": "分组",
     "zh-Hant": "群組",
+    pt: "Seção",
+    fr: "Section",
+    de: "Abschnitt",
+    it: "Sezione",
+    ru: "Раздел",
   },
 } satisfies Messages;

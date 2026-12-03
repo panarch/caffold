@@ -8,6 +8,11 @@ export const copy = {
     es: "Conversación de la tarea",
     "zh-Hans": "任务对话",
     "zh-Hant": "任務對話",
+    pt: "Conversa de tarefas",
+    fr: "Conversation des tâches",
+    de: "Aufgabengespräch",
+    it: "Conversazione del compito",
+    ru: "Обсуждение задач",
   },
   promptBelongsTaskThatNoLongerSelected: {
     en: "This prompt belongs to a task that is no longer selected.",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Esta solicitud pertenece a una tarea que ya no está seleccionada.",
     "zh-Hans": "此提示属于一个不再选择的任务。",
     "zh-Hant": "此提示屬於一個不再被選擇的任務。",
+    pt: "Este prompt pertence a uma tarefa que não está mais selecionada.",
+    fr: "Cette invitation appartient à une tâche qui n'est plus sélectionnée.",
+    de: "Dieser Prompt gehört zu einer Aufgabe, die nicht mehr ausgewählt ist.",
+    it: "Questo prompt appartiene a un'attività che non è più selezionata.",
+    ru: "Эта подсказка относится к задаче, которая больше не выбирается.",
   },
 } satisfies Messages;

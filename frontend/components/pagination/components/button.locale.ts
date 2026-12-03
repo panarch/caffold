@@ -8,5 +8,10 @@ export const copy = {
     es: "Abrir la página {page}",
     "zh-Hans": "打开页面{page}",
     "zh-Hant": "開啟頁面{page}",
+    pt: "Abrir página {page}",
+    fr: "Ouvrir la page {page}",
+    de: "Offene Seite {page}",
+    it: "Pagina iniziale {page}",
+    ru: "Открытая страница {page}",
   },
 } satisfies Messages;

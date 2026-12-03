@@ -8,6 +8,11 @@ export const copy = {
     es: "La suscripción en vivo no proporcionó un identificador de ciclo de vida.",
     "zh-Hans": "实时订阅没有提供生命周期手柄。",
     "zh-Hant": "實時訂閱沒有提供生命週期控制。",
+    pt: "A assinatura ao vivo não forneceu uma alça do ciclo de vida.",
+    fr: "L'abonnement en direct n'a pas fourni de poignée de cycle de vie.",
+    de: "Das Live-Abonnement bot keinen Lifecycle-Handle.",
+    it: "L'abbonamento live non ha fornito una maniglia del ciclo di vita.",
+    ru: "Прямая подписка не обеспечивала ручку жизненного цикла.",
   },
   taskStreamReconciliationFailed: {
     en: "Task stream reconciliation failed.",
@@ -16,5 +21,10 @@ export const copy = {
     es: "La reconciliación del flujo de tareas falló.",
     "zh-Hans": "任务流核对失败。",
     "zh-Hant": "任務流對賬失敗。",
+    pt: "A reconciliação do fluxo de tarefas falhou.",
+    fr: "La réconciliation des flux de tâches a échoué.",
+    de: "Taskstream-Versöhnung fehlgeschlagen.",
+    it: "La riconciliazione del flusso di lavoro è fallita.",
+    ru: "Примирение целевого потока провалилось.",
   },
 } satisfies Messages;

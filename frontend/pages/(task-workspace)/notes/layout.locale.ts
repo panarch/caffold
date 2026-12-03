@@ -8,6 +8,11 @@ export const copy = {
     es: "Caffold no pudo cargar notas.",
     "zh-Hans": "Caffold无法加载笔记。",
     "zh-Hant": "Caffold無法載入筆記。",
+    pt: "Caffold não conseguiu carregar notas.",
+    fr: "Caffold n'a pas pu charger les notes.",
+    de: "Caffold konnte keine Notizen laden.",
+    it: "Caffold non poteva caricare le note.",
+    ru: "Caffold не мог загружать заметки.",
   },
   caffoldCouldNotLoadNote: {
     en: "Caffold could not load this note.",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Caffold no pudo cargar esta nota.",
     "zh-Hans": "Caffold无法加载此备注。",
     "zh-Hant": "Caffold無法載入此備註。",
+    pt: "Caffold não conseguiu carregar esta nota.",
+    fr: "Caffold n'a pu charger cette note.",
+    de: "Caffold konnte diese Notiz nicht laden.",
+    it: "Caffold non poteva caricare questa nota.",
+    ru: "Caffold не смог загрузить эту заметку.",
   },
 } satisfies Messages;

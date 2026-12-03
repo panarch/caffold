@@ -10,6 +10,11 @@ export const copy = {
       "运行任务时，Caffold重启时继续运行。如果Claude需要超过10分钟，则会停止会话。打开终端关闭。",
     "zh-Hant":
       "在Caffold重新啟動時，執行任務並繼續執行。如果Claude需要超過10分鐘，則會停止Claude會話。開啟終端將關閉。",
+    pt: "As tarefas em execução continuam enquanto o Caffold reinicia. As sessões Claude param se demorarem mais de 10 minutos. Os terminais abertos fecham.",
+    fr: "Exécuter les tâches continue pendant que Caffold redémarre. Les sessions Claude s'arrêtent si cela prend plus de 10 minutes.",
+    de: "Laufende Aufgaben laufen weiter, während Caffold neu gestartet wird. Claude-Sitzungen werden gestoppt, wenn es länger als 10 Minuten dauert. Offene Terminals schließen sich.",
+    it: "Le attività in esecuzione continuano a funzionare mentre Caffold riavvia. Le sessioni Claude si fermano se ci vogliono più di 10 minuti.",
+    ru: "Задания продолжают работать, пока Caffold перезагружается. Сеансы Claude прекращаются, если это занимает более 10 минут. Открытые терминалы закрываются.",
   },
   letAgentRecoverCaffoldEvenIfRestoreFailsChoose: {
     en: "To let the agent recover Caffold even if the restore fails, choose the mode that allows everything (Full access or Allow all). Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides.",
@@ -20,6 +25,11 @@ export const copy = {
       "即使恢复失败，也要让智能体恢复Caffold，请选择允许所有操作的模式（全权访问或允许所有）。其他模式可以在更新命令时停止，并且在Caffold重启时，没有人可以回答批准，包括Caffold决定。",
     "zh-Hant":
       "即使恢復失敗，也要讓代理程式恢復Caffold，請選擇允許所有內容的模式（全權訪問或允許所有）。其他模式可以在更新命令時停止，並且在Caffold重新啟動時，沒有人可以回覆批准，包括Caffold的決定。",
+    pt: "Para permitir que o agente recupere Caffold mesmo que a restauração falhe, escolha o modo que permita tudo (Acesso total ou Permitir tudo). Outros modos podem parar no comando de atualização e ninguém pode responder às aprovações enquanto Caffold reinicia, incluindo Caffold decide.",
+    fr: "Pour laisser l'agent récupérer Caffold même si la restauration échoue, choisissez le mode qui permet tout (accès complet ou tout autoriser). D'autres modes peuvent s'arrêter à la commande update, et personne ne peut répondre aux approbations pendant que Caffold redémarre, y compris Caffold décide.",
+    de: "Damit der Agent Caffold wiederherstellen kann, auch wenn die Wiederherstellung fehlschlägt, wählen Sie den Modus, der alles erlaubt (Vollzugriff oder Alle zulassen). Andere Modi können beim Update-Befehl anhalten und niemand kann Genehmigungen beantworten, während Caffold neu startet, einschließlich Caffold entscheidet.",
+    it: "Per consentire all'agente di recuperare Caffold anche se il ripristino non riesce, scegliere la modalità che consente tutto (accesso completo o Consenti tutti). Altre modalità possono arrestarsi al comando di aggiornamento, e nessuno può rispondere alle approvazioni mentre Caffold riavvia, tra cui Caffold decide.",
+    ru: "Чтобы позволить агенту восстановить Caffold, даже если восстановление не удается, выберите режим, который позволяет все (Полный доступ или Разрешить все). Другие режимы могут остановиться в команде обновления, и никто не может ответить на утверждения, пока Caffold перезагружается, включая Caffold решает.",
   },
   agentRunsUpdateInNewTaskIfDoesNot: {
     en: "An agent runs the update in a new Task. If {to} does not start, the previous version is restored.",
@@ -30,6 +40,11 @@ export const copy = {
       "智能体在新的任务中运行更新。如果{to}无法启动，则将恢复到以前的版本。",
     "zh-Hant":
       "代理程式在新的任務中執行更新。如果{to}無法啟動，則將恢復到以前的版本。",
+    pt: "Um agente executa a atualização em uma nova Tarefa. Se o {to} não iniciar, a versão anterior é restaurada.",
+    fr: "Un agent exécute la mise à jour dans une nouvelle tâche. Si {to} ne démarre pas, la version précédente est restaurée.",
+    de: "Ein Agent führt das Update in einer neuen Aufgabe aus. Wenn {to} nicht gestartet wird, wird die vorherige Version wiederhergestellt.",
+    it: "Se {to} non si avvia, la versione precedente viene ripristinata.",
+    ru: "Агент запускает обновление в новой задаче.Если {to} не запускается, предыдущая версия восстанавливается.",
   },
   updateCaffold: {
     en: "Update Caffold to {to}",
@@ -38,6 +53,11 @@ export const copy = {
     es: "Actualizar Caffold a {to}",
     "zh-Hans": "将Caffold更新为{to}",
     "zh-Hant": "將Caffold更新為{to}",
+    pt: "Atualize Caffold para {to}",
+    fr: "Mettre à jour Caffold vers {to}",
+    de: "Aktualisieren Caffold auf {to}",
+    it: "Aggiorna Caffold a {to}",
+    ru: "Обновление Caffold до {to}",
   },
   caffoldUpdate: {
     en: "Caffold update",
@@ -46,6 +66,11 @@ export const copy = {
     es: "Actualización de Caffold",
     "zh-Hans": "Caffold更新",
     "zh-Hant": "Caffold更新",
+    pt: "Atualização Caffold",
+    fr: "Mise à jour Caffold",
+    de: "Caffold Update",
+    it: "Aggiornamento Caffold",
+    ru: "Обновление Caffold",
   },
   cancel: {
     en: "Cancel",
@@ -54,6 +79,11 @@ export const copy = {
     es: "Cancelar",
     "zh-Hans": "取消",
     "zh-Hant": "取消",
+    pt: "Cancelar",
+    fr: "Annuler",
+    de: "Abbrechen",
+    it: "Annulla",
+    ru: "Отменить",
   },
   startUpdate: {
     en: "Start Update",
@@ -62,6 +92,11 @@ export const copy = {
     es: "Iniciar actualización",
     "zh-Hans": "开始更新",
     "zh-Hant": "開始更新",
+    pt: "Iniciar atualização",
+    fr: "Démarrer la mise à jour",
+    de: "Start-Update",
+    it: "Aggiornamento di avvio",
+    ru: "Начать обновление",
   },
   starting: {
     en: "Starting...",
@@ -70,6 +105,11 @@ export const copy = {
     es: "Iniciando…",
     "zh-Hans": "开始...",
     "zh-Hant": "開始...",
+    pt: "Começando...",
+    fr: "Commencer...",
+    de: "Beginnen...",
+    it: "Cominciare...",
+    ru: "Начало...",
   },
   anotherTaskStillBeingCreated: {
     en: "Another Task is still being created.",
@@ -78,5 +118,10 @@ export const copy = {
     es: "Otra tarea todavía se está creando.",
     "zh-Hans": "另一个任务仍在创建中。",
     "zh-Hant": "另一個任務仍在建立中。",
+    pt: "Outra tarefa ainda está sendo criada.",
+    fr: "Une autre tâche est encore en cours de création.",
+    de: "Eine weitere Aufgabe wird noch geschaffen.",
+    it: "Un altro compito è ancora in fase di creazione.",
+    ru: "Еще одна задача все еще создается.",
   },
 } satisfies Messages;

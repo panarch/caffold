@@ -8,6 +8,11 @@ export const copy = {
     es: "Vista previa de Markdown",
     "zh-Hans": "Markdown预览",
     "zh-Hant": "Markdown預覽",
+    pt: "Prévia de Markdown",
+    fr: "Aperçu Markdown",
+    de: "Markdown Vorschau",
+    it: "Anteprima Markdown",
+    ru: "Markdown Preview",
   },
   closeMarkdownPreview: {
     en: "Close Markdown preview",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Cerrar la vista previa de Markdown",
     "zh-Hans": "关闭Markdown预览",
     "zh-Hant": "關閉Markdown預覽",
+    pt: "Fechar a antevisão do Markdown",
+    fr: "Fermer l'aperçu Markdown",
+    de: "Markdown Vorschau",
+    it: "Anteprima di Markdown",
+    ru: "Закрыть Markdown Preview",
   },
 } satisfies Messages;

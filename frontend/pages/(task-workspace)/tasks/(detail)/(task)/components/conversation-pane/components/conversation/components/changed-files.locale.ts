@@ -8,5 +8,10 @@ export const copy = {
     es: "Archivos modificados",
     "zh-Hans": "更改的文件",
     "zh-Hant": "更改的檔案",
+    pt: "Arquivos alterados",
+    fr: "Fichiers modifiés",
+    de: "Geänderte Dateien",
+    it: "File modificati",
+    ru: "Измененные файлы",
   },
 } satisfies Messages;

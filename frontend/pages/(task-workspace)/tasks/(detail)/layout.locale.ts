@@ -8,5 +8,10 @@ export const copy = {
     es: "panel lateral",
     "zh-Hans": "侧面板",
     "zh-Hant": "側面板",
+    pt: "Painel lateral",
+    fr: "panneau latéral",
+    de: "Seitenteil",
+    it: "pannello laterale",
+    ru: "боковая панель",
   },
 } satisfies Messages;

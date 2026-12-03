@@ -8,6 +8,11 @@ export const copy = {
     es: "Desplazamiento: {surface}",
     "zh-Hans": "滚动：{surface}",
     "zh-Hant": "滾動：{surface}",
+    pt: "Rolar: {surface}",
+    fr: "Faire défiler : {surface}",
+    de: "Scrollen: {surface}",
+    it: "Scorri: {surface}",
+    ru: "Прокрутить: {surface}",
   },
   pressQuestionMarkForKeyboardShortcuts: {
     en: "Press question mark for keyboard shortcuts",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Pulsa ? para ver los atajos de teclado",
     "zh-Hans": "按问号以获取键盘快捷方式",
     "zh-Hant": "按問號以開啟鍵盤快捷方式",
+    pt: "Pressione o ponto de interrogação para atalhos de teclado",
+    fr: "Appuyez sur le point d'interrogation pour les raccourcis clavier",
+    de: "Drücken Sie Fragezeichen für Tastenkombinationen",
+    it: "Premere il punto interrogativo per le scorciatoie della tastiera",
+    ru: "Нажмите вопросительный знак для ярлыков клавиатуры",
   },
 } satisfies Messages;

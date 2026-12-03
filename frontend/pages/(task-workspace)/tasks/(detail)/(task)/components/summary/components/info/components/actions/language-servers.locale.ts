@@ -8,5 +8,10 @@ export const copy = {
     es: "Caffold devolvió una respuesta inválida del servidor de lenguaje.",
     "zh-Hans": "Caffold返回了一个无效的语言服务器答案。",
     "zh-Hant": "Caffold返回了一個無效的語言伺服器答案。",
+    pt: "O Caffold devolveu uma resposta inválida ao servidor de idiomas.",
+    fr: "Caffold a renvoyé une réponse de serveur de langue invalide.",
+    de: "Caffold hat eine ungültige Sprachserver-Antwort zurückgegeben.",
+    it: "Caffold ha restituito una risposta del server di lingua non valida.",
+    ru: "Caffold вернул недействительный ответ сервера языка.",
   },
 } satisfies Messages;

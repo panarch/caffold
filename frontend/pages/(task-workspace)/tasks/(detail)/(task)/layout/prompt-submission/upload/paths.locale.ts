@@ -8,5 +8,10 @@ export const copy = {
     es: "Archivos adjuntos:",
     "zh-Hans": "附件：",
     "zh-Hant": "附件：",
+    pt: "Arquivos anexados:",
+    fr: "Fichiers joints & #160;:",
+    de: "Beiliegende Dateien:",
+    it: "File allegati:",
+    ru: "Прикрепленные файлы:",
   },
 } satisfies Messages;

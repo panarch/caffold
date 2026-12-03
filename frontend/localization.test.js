@@ -3,22 +3,28 @@ import test from "node:test";
 import { applyDisplayLocale, displayFailure, localizedError, message, preferredDisplayLocale } from "./localization.js";
 
 test("the first supported browser language initializes the host", () => {
-  assert.equal(preferredDisplayLocale(["fr", "ko-KR", "en-US"]), "ko");
+  assert.equal(preferredDisplayLocale(["ar", "ko-KR", "en-US"]), "ko");
   assert.equal(preferredDisplayLocale(["en-GB", "ko-KR"]), "en");
-  assert.equal(preferredDisplayLocale(["fr", "ja-JP", "ko-KR"]), "ja");
-  assert.equal(preferredDisplayLocale(["de-DE", "es-ES", "ja-JP"]), "es");
+  assert.equal(preferredDisplayLocale(["ar", "ja-JP", "ko-KR"]), "ja");
+  assert.equal(preferredDisplayLocale(["pl-PL", "es-ES", "ja-JP"]), "es");
   assert.equal(preferredDisplayLocale(["es-MX", "en-US"]), "es");
   assert.equal(preferredDisplayLocale(["zh", "en-US"]), "zh-Hans");
   assert.equal(preferredDisplayLocale(["zh-CN", "zh-TW"]), "zh-Hans");
   assert.equal(preferredDisplayLocale(["zh-SG"]), "zh-Hans");
-  assert.equal(preferredDisplayLocale(["fr", "zh-TW", "zh-CN"]), "zh-Hant");
+  assert.equal(preferredDisplayLocale(["ar", "zh-TW", "zh-CN"]), "zh-Hant");
   assert.equal(preferredDisplayLocale(["zh-HK"]), "zh-Hant");
   assert.equal(preferredDisplayLocale(["zh-MO"]), "zh-Hant");
   assert.equal(preferredDisplayLocale(["zh-Hans-TW"]), "zh-Hans");
   assert.equal(preferredDisplayLocale(["ZH-hant-CN"]), "zh-Hant");
   assert.equal(preferredDisplayLocale(["zh-Latn", "ja-JP"]), "ja");
   assert.equal(preferredDisplayLocale(["zh-!", "ko-KR"]), "ko");
-  assert.equal(preferredDisplayLocale(["fr", "de"]), "en");
+  assert.equal(preferredDisplayLocale(["pt-BR", "en-US"]), "pt");
+  assert.equal(preferredDisplayLocale(["pt-PT", "fr-FR"]), "pt");
+  assert.equal(preferredDisplayLocale(["fr-CA", "fr-FR"]), "fr");
+  assert.equal(preferredDisplayLocale(["de-CH", "it-IT"]), "de");
+  assert.equal(preferredDisplayLocale(["it-IT", "ru-RU"]), "it");
+  assert.equal(preferredDisplayLocale(["ar", "ru-RU", "en-US"]), "ru");
+  assert.equal(preferredDisplayLocale(["ar", "pl"]), "en");
 });
 
 test("an open error keeps its details and follows the display language", (t) => {

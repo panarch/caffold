@@ -8,6 +8,11 @@ export const copy = {
     es: "¿Reiniciar el entorno de ejecución de Codex?",
     "zh-Hans": "重启Codex运行时？",
     "zh-Hant": "重新啟動Codex執行時？",
+    pt: "Reiniciar o tempo de execução do Codex?",
+    fr: "Redémarrer l'exécution de Codex ?",
+    de: "Codex Laufzeit neu starten?",
+    it: "Riavviare Codex runtime?",
+    ru: "Перезагрузить время выполнения Codex?",
   },
   waitForRunningTasksAndTestsFinishRestartsShared: {
     en: "Wait for running Tasks and tests to finish. This restarts the shared Codex runtime Caffold is connected to and may interrupt active work here or in other connected Codex clients.",
@@ -18,6 +23,11 @@ export const copy = {
       "等待运行任务和测试完成。这会重启连接的共享Codex运行时Caffold，并可能会中断此处或其他连接的Codex客户端的活跃工作。",
     "zh-Hant":
       "等待執行任務和測試完成。這會重新啟動連線到的共享Codex執行時Caffold，並可能中斷此處或其他連線的Codex客戶端的活動工作。",
+    pt: "Aguarde que as tarefas e testes em execução terminem. Isso reinicia o Caffold de tempo de execução Codex compartilhado ao qual está conectado e pode interromper o trabalho ativo aqui ou em outros clientes Codex conectados.",
+    fr: "Attendez la fin des tâches et des tests. Cela redémarre le Codex partagé d'exécution Caffold est connecté et peut interrompre le travail actif ici ou dans d'autres clients Codex connectés.",
+    de: "Warten Sie, bis das Ausführen von Aufgaben und Tests abgeschlossen ist, indem die gemeinsam genutzte Codex-Laufzeit Caffold neu gestartet wird und die aktive Arbeit hier oder in anderen verbundenen Codex-Clients unterbrochen werden kann.",
+    it: "Questo riavvia il tempo di esecuzione condiviso Codex Caffold è collegato e può interrompere il lavoro attivo qui o in altri client connessi Codex.",
+    ru: "Это перезапускает совместно используемую среду выполнения Codex Caffold и может прерывать активную работу здесь или в других подключенных клиентах Codex.",
   },
   cancel: {
     en: "Cancel",
@@ -26,6 +36,11 @@ export const copy = {
     es: "Cancelar",
     "zh-Hans": "取消",
     "zh-Hant": "取消",
+    pt: "Cancelar",
+    fr: "Annuler",
+    de: "Abbrechen",
+    it: "Annulla",
+    ru: "Отменить",
   },
   restartCodex: {
     en: "Restart Codex",
@@ -34,5 +49,10 @@ export const copy = {
     es: "Reiniciar Codex",
     "zh-Hans": "重启Codex",
     "zh-Hant": "重新啟動Codex",
+    pt: "Reiniciar Codex",
+    fr: "Redémarrer Codex",
+    de: "Starten Sie Codex",
+    it: "Riavviare Codex",
+    ru: "Запуск Codex",
   },
 } satisfies Messages;

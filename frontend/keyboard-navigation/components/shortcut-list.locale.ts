@@ -8,5 +8,10 @@ export const copy = {
     es: "o",
     "zh-Hans": "奥勒冈州",
     "zh-Hant": "或者",
+    pt: "ou",
+    fr: "ou",
+    de: "oder",
+    it: "o",
+    ru: "или",
   },
 } satisfies Messages;

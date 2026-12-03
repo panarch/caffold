@@ -69,7 +69,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       await new Promise(requestAnimationFrame);
       await document.fonts.ready;
     }, locale);
-    if (["en", "ko", "es"].includes(locale)) {
+    if (locale !== "ja" && !locale.startsWith("zh-")) {
       const wrapping = await page.evaluate(() => {
         const paragraph = document.createElement("p");
         const words = ["언어", "설정화면", "App", "abcdefghijklmnopqrstuvwxyz0123456789"];

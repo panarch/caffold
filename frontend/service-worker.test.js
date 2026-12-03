@@ -386,7 +386,7 @@ test("an offline browser without a known host language uses its first supported 
         ["/.caffold/display-language", new Response("unknown")],
       ]),
     },
-    languages: ["fr", "ja-JP", "ko-KR", "en-US"],
+    languages: ["ar", "ja-JP", "ko-KR", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks" });
@@ -397,7 +397,7 @@ test("an offline browser without a known host language uses its first supported 
 test("unavailable storage and unsupported browser languages leave the offline response in English", async () => {
   const harness = createHarness({
     matchStorage: async () => { throw new Error("storage unavailable"); },
-    languages: ["fr", "de-DE"],
+    languages: ["ar", "pl-PL"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
@@ -422,12 +422,22 @@ test("offline navigation keeps the host's Simplified Chinese over a Traditional 
 
 test("an offline browser in Hong Kong uses Traditional Chinese while the host language is unknown", async () => {
   const harness = createHarness({
-    languages: ["fr", "zh-HK", "en-US"],
+    languages: ["ar", "zh-HK", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
   assert.equal(response.headers.get("Content-Language"), "zh-Hant");
   assert.equal(await response.text(), "無法載入 Caffold。");
+});
+
+test("an offline Russian browser uses Russian while the host language is unknown", async () => {
+  const harness = createHarness({
+    languages: ["ar", "ru-RU", "en-US"],
+    fetch: async () => { throw new Error("offline"); },
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
+  assert.equal(response.headers.get("Content-Language"), "ru");
+  assert.equal(await response.text(), "Не удалось загрузить Caffold.");
 });
 
 test("keeps API and unknown asset requests network-only", () => {
@@ -633,6 +643,25 @@ test("shows an approval notification in Traditional Chinese without a window", a
   assert.equal(options.body, "需要核准");
   assert.equal(options.data.route, "/tasks/thread-1");
 });
+
+for (const [displayLocale, body] of [
+  ["pt", "Aprovação necessária"],
+  ["fr", "Approbation requise"],
+  ["de", "Genehmigung erforderlich"],
+  ["it", "Approvazione richiesta"],
+  ["ru", "Требуется разрешение"],
+]) {
+  test(`shows an approval notification in ${displayLocale} without a window`, async () => {
+    const harness = createHarness();
+    await harness.dispatchExtendable("push", { data: { json: () => ({
+      displayLocale, kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+    }) } });
+    const [title, options] = harness.notifications[0];
+    assert.equal(title, "Original title");
+    assert.equal(options.body, body);
+    assert.equal(options.data.route, "/tasks/thread-1");
+  });
+}
 
 test("falls back to Caffold and status-only copy when the task name is unavailable", async () => {
   const harness = createHarness();

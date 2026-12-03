@@ -45,6 +45,11 @@ pub(crate) enum DisplayLocale {
     ZhHans,
     #[serde(rename = "zh-Hant")]
     ZhHant,
+    Pt,
+    Fr,
+    De,
+    It,
+    Ru,
 }
 
 pub(crate) type DisplayLocaleReceiver = watch::Receiver<Option<DisplayLocale>>;
@@ -211,6 +216,11 @@ impl ServerSettingsStore {
                 "es" => DisplayLocale::Es,
                 "zh-Hans" => DisplayLocale::ZhHans,
                 "zh-Hant" => DisplayLocale::ZhHant,
+                "pt" => DisplayLocale::Pt,
+                "fr" => DisplayLocale::Fr,
+                "de" => DisplayLocale::De,
+                "it" => DisplayLocale::It,
+                "ru" => DisplayLocale::Ru,
                 _ => return Err(ServerSettingsError::UnknownDisplayLocale),
             };
             if !initialize || next.display_locale.is_none() {
@@ -400,7 +410,7 @@ mod tests {
         assert_eq!(renamed.display_locale, Some(DisplayLocale::Ko));
         assert!(!updates.has_changed().unwrap());
         assert!(matches!(
-            store.update(None, None, Some(DisplayLocaleChange::Set("fr"))),
+            store.update(None, None, Some(DisplayLocaleChange::Set("pl"))),
             Err(ServerSettingsError::UnknownDisplayLocale)
         ));
         assert!(!updates.has_changed().unwrap());

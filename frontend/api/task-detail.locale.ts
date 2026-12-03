@@ -8,6 +8,11 @@ export const copy = {
     es: "No se pudo conectar con Caffold para subir {name}.",
     "zh-Hans": "无法连接到Caffold上传{name}。",
     "zh-Hant": "無法連接到Caffold上傳{name}。",
+    pt: "Não foi possível acessar Caffold para fazer o upload de {name}.",
+    fr: "Impossible d'atteindre Caffold pour télécharger {name}.",
+    de: "Konnte Caffold nicht erreichen, um {name} hochzuladen.",
+    it: "Non poteva raggiungere Caffold per caricare {name}.",
+    ru: "Не удалось достичь Caffold для загрузки {name}.",
   },
   uploadWasCancelled: {
     en: "The upload was cancelled.",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Se canceló la carga.",
     "zh-Hans": "上传已被取消。",
     "zh-Hant": "上傳已被取消。",
+    pt: "O upload foi cancelado.",
+    fr: "Le téléchargement a été annulé.",
+    de: "Der Upload wurde abgesagt.",
+    it: "L'upload è stato cancellato.",
+    ru: "Загрузка была отменена.",
   },
 } satisfies Messages;
