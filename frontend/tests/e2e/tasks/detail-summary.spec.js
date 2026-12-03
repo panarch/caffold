@@ -895,8 +895,15 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   const japaneseLabel = japaneseLog.locator(".task-git-action-label");
   expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-ja");
-  await japaneseLog.locator("svg").evaluate((icon) => icon.remove());
-  expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  const spanishLog = menu.getByRole("button", { name: "Historial", exact: true });
+  await expect(spanishLog.locator("svg")).toBeVisible();
+  const spanishCompare = await menu.getByRole("button", { name: "Comparar", exact: true }).locator(".task-git-action-label").boundingBox();
+  const spanishLabel = spanishLog.locator(".task-git-action-label");
+  expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
+  await captureReviewScreenshot(page, testInfo, "git-menu-es");
+  await spanishLog.locator("svg").evaluate((icon) => icon.remove());
+  expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
 });
 
 // Folders as the server lists them, below a server root of `/`. A path in

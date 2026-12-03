@@ -5,5 +5,6 @@ export const copy = {
     en: "Open page {page}",
     ko: "{page}페이지 열기",
     ja: "{page} ページを開く",
+    es: "Abrir la página {page}",
   },
 } satisfies Messages;

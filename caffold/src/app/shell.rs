@@ -136,6 +136,7 @@ fn shell_language(settings: &ServerSettings) -> &'static str {
         DisplayLocale::En => "en",
         DisplayLocale::Ko => "ko",
         DisplayLocale::Ja => "ja",
+        DisplayLocale::Es => "es",
     }
 }
 
@@ -288,6 +289,9 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         }
         DisplayLocale::Ko => "브라우저에서 에이전트 작업을 검토하고 관리하는 앱입니다.",
         DisplayLocale::Ja => "エージェントのタスクをブラウザーでレビュー・管理するアプリです。",
+        DisplayLocale::Es => {
+            "Una aplicación para revisar y gestionar tareas de agentes desde el navegador."
+        }
     }
     .into();
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
@@ -515,6 +519,22 @@ mod tests {
         assert_eq!(
             manifest["description"],
             "エージェントのタスクをブラウザーでレビュー・管理するアプリです。"
+        );
+
+        let (status, changed) =
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"es"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["displayLocale"], "es");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="es">"#));
+        assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=es""#));
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ja", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "es");
+        assert_eq!(
+            manifest["description"],
+            "Una aplicación para revisar y gestionar tareas de agentes desde el navegador."
         );
     }
 

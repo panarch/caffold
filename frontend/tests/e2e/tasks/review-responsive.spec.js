@@ -882,6 +882,13 @@ test("folds the review navigator into a strip under the corner toggle while a fi
   await expect(taskReview.locator(".viewer-subtitle")).toHaveText("変更 · HEAD と比較");
   expect(await lastLetterOffset()).toBeGreaterThan(0);
   await captureReviewScreenshot(page, testInfo, "review-strip-ja");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await expect(label).toHaveText("Archivos");
+  await expect(strip).toHaveAccessibleName("Mostrar panel de revisión, Archivos");
+  await expect(taskReview.locator(".viewer-subtitle")).toHaveText("Modificado · respecto a HEAD");
+  expect(await lastLetterOffset()).toBeLessThan(0);
+  await captureReviewScreenshot(page, testInfo, "review-strip-es");
 });
 
 test("opens the folded review navigator over the file and closes it after a choice", { tag: "@foldable" }, async ({

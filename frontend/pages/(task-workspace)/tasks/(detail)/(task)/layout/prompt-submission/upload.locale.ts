@@ -5,5 +5,6 @@ export const copy = {
     en: "Could not upload {name}: {reason}",
     ko: "{name} 업로드 실패: {reason}",
     ja: "{name}をアップロードできませんでした: {reason}",
+    es: "No se pudo cargar {name}: {reason}",
   },
 } satisfies Messages;

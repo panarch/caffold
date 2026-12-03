@@ -167,8 +167,8 @@ If that response has no saved language to read, it uses the first supported
 browser language, defaulting to English. Each component reads its
 adjacent message module when rendering. The Task switcher and the active and
 archived Task lists use the same three-character age notation in every
-language, with localized descriptions for assistive technology. English and
-Korean text wrap at word boundaries. Japanese uses the browser's normal
+language, with localized descriptions for assistive technology. Interface text
+wraps at word boundaries by default. Japanese uses the browser's normal
 Japanese break points with strict punctuation rules. An unbroken string wider
 than the line can wrap within itself. User content, paths and external
 diagnostics retain their original text. Setup, install and update dialogs send

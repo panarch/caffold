@@ -376,6 +376,13 @@ test("keeps compact ages on one line and announces them in the selected language
   await expect(rows.nth(1)).toHaveAccessibleDescription("13 日前");
   await expect(rows.nth(2)).toHaveAccessibleDescription("11 か月前");
   await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-ja");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await expect(rows.locator("time")).toHaveText(["15h", "13d", "11M"]);
+  await expect(rows.nth(0)).toHaveAccessibleDescription("hace 15 horas");
+  await expect(rows.nth(1)).toHaveAccessibleDescription("hace 13 días");
+  await expect(rows.nth(2)).toHaveAccessibleDescription("hace 11 meses");
+  await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-es");
 });
 
 test("jumps to another Task from the single visible pane", { tag: "@phone" }, async ({

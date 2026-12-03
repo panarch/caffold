@@ -40,6 +40,7 @@ pub(crate) enum DisplayLocale {
     En,
     Ko,
     Ja,
+    Es,
 }
 
 pub(crate) type DisplayLocaleReceiver = watch::Receiver<Option<DisplayLocale>>;
@@ -203,6 +204,7 @@ impl ServerSettingsStore {
                 "en" => DisplayLocale::En,
                 "ko" => DisplayLocale::Ko,
                 "ja" => DisplayLocale::Ja,
+                "es" => DisplayLocale::Es,
                 _ => return Err(ServerSettingsError::UnknownDisplayLocale),
             };
             if !initialize || next.display_locale.is_none() {

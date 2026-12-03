@@ -5,5 +5,6 @@ export const copy = {
     en: "User prompt",
     ko: "사용자 프롬프트",
     ja: "ユーザープロンプト",
+    es: "Solicitud del usuario",
   },
 } satisfies Messages;

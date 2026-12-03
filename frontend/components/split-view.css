@@ -279,6 +279,7 @@ caffold-pane-resizer {
   height: var(--interface-icon-size);
 }
 
+/* With sideways glyphs the label reads up from the bottom. */
 .split-view-strip-label {
   overflow: hidden;
   font-size: var(--interface-meta-font-size);
@@ -286,11 +287,13 @@ caffold-pane-resizer {
   letter-spacing: 0.02em;
   white-space: nowrap;
   writing-mode: vertical-rl;
+  transform: rotate(180deg);
 }
 
-/* English reads up the strip. Korean and Japanese read down the strip. */
-.split-view-strip-label:lang(en) {
-  transform: rotate(180deg);
+/* Korean and Japanese glyphs read upright down the strip. */
+.split-view-strip-label:lang(ko),
+.split-view-strip-label:lang(ja) {
+  transform: none;
 }
 
 .split-view-strip-count {

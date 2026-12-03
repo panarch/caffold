@@ -5,5 +5,6 @@ export const copy = {
     en: "PowerPoint preview",
     ko: "PowerPoint 미리보기",
     ja: "PowerPoint プレビュー",
+    es: "Vista previa de PowerPoint",
   },
 } satisfies Messages;
