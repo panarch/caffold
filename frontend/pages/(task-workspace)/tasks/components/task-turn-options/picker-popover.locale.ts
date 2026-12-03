@@ -8,6 +8,11 @@ export const copy = {
     es: "Seleccionado",
     "zh-Hans": "精选的",
     "zh-Hant": "選擇的",
+    pt: "Seleccionado",
+    fr: "Sélectionné",
+    de: "Ausgewählt",
+    it: "Selezionato",
+    ru: "выбранный",
   },
   textSelected: {
     en: "{text} Selected",
@@ -16,5 +21,10 @@ export const copy = {
     es: "{text} Seleccionado",
     "zh-Hans": "{text}已选中",
     "zh-Hant": "{text}已選擇",
+    pt: "{text} Seleccionado",
+    fr: "{text} sélectionné",
+    de: "{text} ausgewählt",
+    it: "{text} Selezionato",
+    ru: "{text} Выберите",
   },
 } satisfies Messages;

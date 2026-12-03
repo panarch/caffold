@@ -8,5 +8,10 @@ export const copy = {
     es: "Volver al navegador",
     "zh-Hans": "返回导航器",
     "zh-Hant": "返回導航器",
+    pt: "Voltar ao navegador",
+    fr: "Retour au navigateur",
+    de: "Zurück zum Navigator",
+    it: "Torna al navigatore",
+    ru: "Вернуться в Навигатор",
   },
 } satisfies Messages;

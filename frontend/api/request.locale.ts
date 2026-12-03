@@ -8,5 +8,10 @@ export const copy = {
     es: "Se agotó el tiempo de espera de la solicitud.",
     "zh-Hans": "请求超时。",
     "zh-Hant": "請求超時。",
+    pt: "O tempo limite da solicitação foi atingido.",
+    fr: "La requête a expiré.",
+    de: "Zeitüberschreitung bei der Anfrage.",
+    it: "La richiesta è scaduta.",
+    ru: "Истекло время ожидания запроса.",
   },
 } satisfies Messages;

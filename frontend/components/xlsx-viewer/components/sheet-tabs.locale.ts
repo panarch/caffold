@@ -8,6 +8,11 @@ export const copy = {
     es: "Hoja de muestra {name}",
     "zh-Hans": "显示表格{name}",
     "zh-Hant": "顯示表格{name}",
+    pt: "Folha de exibição {name}",
+    fr: "Afficher la feuille {name}",
+    de: "Schaublatt {name}",
+    it: "Mostra foglio {name}",
+    ru: "Шоу {name}",
   },
   sheets: {
     en: "Sheets",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Hojas",
     "zh-Hans": "床单",
     "zh-Hant": "床單",
+    pt: "Lenhadas",
+    fr: "Feuilles",
+    de: "Blätter",
+    it: "Fogli",
+    ru: "Листовки",
   },
 } satisfies Messages;

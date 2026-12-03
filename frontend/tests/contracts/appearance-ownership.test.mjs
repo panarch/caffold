@@ -1210,7 +1210,7 @@ test("dense contextual toolbars separate visual size from coarse-pointer hit are
     segmentedControl,
     /\nbutton \{[\s\S]*min-width: var\(--interface-compact-hit-size\);/,
   );
-  assert.match(reviewLayout, /--review-navigator-axis-inline-size: 9\.5rem;/);
+  assert.match(reviewLayout, /--review-navigator-axis-inline-size: 11\.5rem;/);
   assert.match(reviewLayout, /--review-viewer-choice-inline-size: 5\.25rem;/);
   assert.match(
     reviewLayout,

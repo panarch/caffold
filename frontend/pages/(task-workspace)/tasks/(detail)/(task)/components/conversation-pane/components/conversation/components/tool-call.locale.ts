@@ -8,5 +8,10 @@ export const copy = {
     es: "Ver detalles",
     "zh-Hans": "查看详情",
     "zh-Hant": "檢視詳細資訊",
+    pt: "Ver os detalhes",
+    fr: "Afficher les détails",
+    de: "Angaben zur Darstellung",
+    it: "Visualizza dettagli",
+    ru: "Посмотреть детали",
   },
 } satisfies Messages;

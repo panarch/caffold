@@ -8,6 +8,11 @@ export const copy = {
     es: "Ningún agente ofreció un modelo.",
     "zh-Hans": "没有智能体提供模型。",
     "zh-Hant": "沒有代理程式提供模型。",
+    pt: "Nenhum agente ofereceu um modelo.",
+    fr: "Aucun agent n'a offert de modèle.",
+    de: "Kein Agent bot ein Modell an.",
+    it: "Nessun agente ha offerto un modello.",
+    ru: "Ни один агент не предложил модель.",
   },
   requestFailed: {
     en: "The request failed.",
@@ -16,5 +21,10 @@ export const copy = {
     es: "La solicitud falló.",
     "zh-Hans": "请求失败。",
     "zh-Hant": "請求失敗。",
+    pt: "O pedido falhou.",
+    fr: "La demande a échoué.",
+    de: "Der Antrag ist fehlgeschlagen.",
+    it: "La richiesta è fallita.",
+    ru: "Запрос провалился.",
   },
 } satisfies Messages;

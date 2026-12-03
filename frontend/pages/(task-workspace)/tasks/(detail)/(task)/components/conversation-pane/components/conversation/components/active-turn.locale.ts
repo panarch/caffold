@@ -8,5 +8,10 @@ export const copy = {
     es: "Razonando",
     "zh-Hans": "理性的",
     "zh-Hant": "思考",
+    pt: "Pensar",
+    fr: "Penser",
+    de: "Denken",
+    it: "Pensare",
+    ru: "размышление",
   },
 } satisfies Messages;

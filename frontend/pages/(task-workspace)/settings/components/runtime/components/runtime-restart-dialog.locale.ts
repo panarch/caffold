@@ -8,6 +8,11 @@ export const copy = {
     es: "¿Reiniciar el entorno de ejecución de {agentName}?",
     "zh-Hans": "重启{agentName}运行时？",
     "zh-Hant": "重新啟動{agentName}執行時？",
+    pt: "Reiniciar o tempo de execução do {agentName}?",
+    fr: "Redémarrer l'exécution de {agentName} ?",
+    de: "{agentName} Laufzeit neu starten?",
+    it: "Riavviare {agentName} runtime?",
+    ru: "Перезагрузить время выполнения {agentName}?",
   },
   stopsAgentNameRunnerAndEndsEveryRunningAgentName2Turn: {
     en: "This stops the {agentName} runner and ends every running {agentName2} turn. Conversations resume from their files as their Tasks are opened.",
@@ -18,6 +23,11 @@ export const copy = {
       "这会停止{agentName}运行程序，并结束每个{agentName2}运行周期。当他们的任务打开时，对话会从他们的文件中恢复。",
     "zh-Hant":
       "這會停止{agentName}執行器並結束每個{agentName2}執行器的轉彎。當任務被開啟時，對話會從其檔案中恢復。",
+    pt: "Isso para o corredor {agentName} e termina cada turno {agentName2} em execução. As conversas retomam de seus arquivos à medida que suas Tarefas são abertas.",
+    fr: "Cela arrête le coureur {agentName} et termine chaque tour {agentName2} en cours d'exécution. Les conversations reprennent à partir de leurs fichiers lorsque leurs tâches sont ouvertes.",
+    de: "Dies stoppt den {agentName}-Läufer und beendet jede laufende {agentName2}-Wende. Gespräche werden von ihren Dateien fortgesetzt, wenn ihre Aufgaben geöffnet werden.",
+    it: "Questo blocca il corridore {agentName} e termina ogni volta in esecuzione {agentName2}. Le conversazioni riprendono dai loro file mentre i loro compiti sono aperti.",
+    ru: "Это останавливает бегуна {agentName} и завершает каждый ход {agentName2}. Разговоры возобновляются из их файлов по мере открытия их Заданий.",
   },
   cancel: {
     en: "Cancel",
@@ -26,6 +36,11 @@ export const copy = {
     es: "Cancelar",
     "zh-Hans": "取消",
     "zh-Hant": "取消",
+    pt: "Cancelar",
+    fr: "Annuler",
+    de: "Abbrechen",
+    it: "Annulla",
+    ru: "Отменить",
   },
   restartAgentName: {
     en: "Restart {agentName}",
@@ -34,5 +49,10 @@ export const copy = {
     es: "Reiniciar {agentName}",
     "zh-Hans": "重启{agentName}",
     "zh-Hant": "重新啟動{agentName}",
+    pt: "Reiniciar o {agentName}",
+    fr: "Redémarrer {agentName}",
+    de: "Starten Sie {agentName}",
+    it: "Riavviare {agentName}",
+    ru: "Запуск {agentName}",
   },
 } satisfies Messages;

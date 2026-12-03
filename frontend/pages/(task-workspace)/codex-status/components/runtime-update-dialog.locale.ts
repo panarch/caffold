@@ -8,6 +8,11 @@ export const copy = {
     es: "¿Actualizar Codex?",
     "zh-Hans": "更新Codex？",
     "zh-Hant": "更新Codex？",
+    pt: "Atualizar Codex?",
+    fr: "Mettre à jour Codex?",
+    de: "Update Codex?",
+    it: "Aggiornamento Codex?",
+    ru: "Обновление Codex?",
   },
   waitForRunningTasksAndTestsFinishCaffoldRuns: {
     en: "Wait for running Tasks and tests to finish. Caffold runs the official Codex App-server updater. When the installed App-server version changes, Codex restarts the shared runtime Caffold is connected to, and work still running after its shutdown grace period (60 seconds by default) stops here and in other connected Codex clients.",
@@ -18,6 +23,11 @@ export const copy = {
       "等待运行任务和测试完成。Caffold运行官方Codex应用程序服务器更新程序。当安装的应用程序服务器版本发生变化时，Codex会重启连接的共享运行时Caffold，并在其关闭缓冲期（默认为60秒）结束后，工作仍在其他连接的Codex客户端中停止。",
     "zh-Hant":
       "等待任務和測試完成。Caffold執行官方Codex應用程式伺服器更新程式。當安裝的應用程式伺服器版本發生變化時，Codex會重新啟動連線到的共享執行時Caffold，在其關閉緩衝期（預設為60秒）結束後，工作仍然在其他連線的Codex客戶端中繼續執行。",
+    pt: "Aguarde que as tarefas e testes em execução terminem. O Caffold executa o atualizador oficial do servidor de aplicativos Codex. Quando a versão do servidor de aplicativos instalada mudar, o Codex reinicia o tempo de execução compartilhado ao qual o Caffold está conectado e o trabalho ainda em execução após o período de graça de desligamento (60 segundos por padrão) para aqui e em outros clientes Codex conectados.",
+    fr: "En attendant la fin des tâches et des tests. Caffold exécute la mise à jour officielle Codex App-server updater. Lorsque la version App-server installée change, Codex redémarre l'exécution partagée Caffold est connectée et fonctionne toujours après sa période de grâce d'arrêt (60 secondes par défaut) s'arrête ici et dans d'autres clients Codex connectés.",
+    de: "Warten Sie, bis die Ausführung von Aufgaben und Tests abgeschlossen ist. Caffold führt den offiziellen Codex App-Server-Updater aus. Wenn sich die installierte App-Server-Version ändert, startet Codex die freigegebene Laufzeit Caffold neu, und die Arbeit, die nach dem Herunterfahren noch läuft (standardmäßig 60 Sekunden), stoppt hier und in anderen verbundenen Codex-Clients.",
+    it: "Caffold esegue l'aggiornamento ufficiale di Codex App-server. Quando la versione installata di App-server cambia, Codex riavvia il tempo di esecuzione condiviso Caffold è collegato a, e lavorare ancora in esecuzione dopo il suo periodo di chiusura (60 secondi per impostazione predefinita) si ferma qui e in altri client connessi Codex.",
+    ru: "Caffold запускает официальное обновление приложения-сервера Codex. Когда установленная версия приложения-сервера изменяется, Codex перезагружает совместно используемую среду выполнения Caffold подключена и работа по-прежнему работает после истечения льготного периода отключения (60 секунд по умолчанию) останавливается здесь и в других подключенных клиентах Codex.",
   },
   cancel: {
     en: "Cancel",
@@ -26,6 +36,11 @@ export const copy = {
     es: "Cancelar",
     "zh-Hans": "取消",
     "zh-Hant": "取消",
+    pt: "Cancelar",
+    fr: "Annuler",
+    de: "Abbrechen",
+    it: "Annulla",
+    ru: "Отменить",
   },
   updateCodex2: {
     en: "Update Codex",
@@ -34,5 +49,10 @@ export const copy = {
     es: "Actualizar Codex",
     "zh-Hans": "更新Codex",
     "zh-Hant": "更新Codex",
+    pt: "Atualizar Codex",
+    fr: "Mettre à jour Codex",
+    de: "Update Codex",
+    it: "Aggiornamento Codex",
+    ru: "Обновление Codex",
   },
 } satisfies Messages;

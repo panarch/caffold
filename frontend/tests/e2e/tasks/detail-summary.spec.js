@@ -912,6 +912,8 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   for (const { locale, comparison, history } of [
     { locale: "zh-Hans", comparison: "比较", history: "日志" },
     { locale: "zh-Hant", comparison: "比較", history: "記錄" },
+    { locale: "de", comparison: "Vergleichen", history: "Verlauf" },
+    { locale: "ru", comparison: "Сравнить", history: "История" },
   ]) {
     await page.evaluate(async (language) => (await import("/assets/localization.js")).applyDisplayLocale(language), locale);
     const localizedLog = menu.getByRole("button", { name: history, exact: true });

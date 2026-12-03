@@ -8,5 +8,10 @@ export const copy = {
     es: "Volver a la configuración",
     "zh-Hans": "返回设置",
     "zh-Hant": "返回設定",
+    pt: "Voltar para as configurações",
+    fr: "Retour aux paramètres",
+    de: "Zurück zu den Einstellungen",
+    it: "Torna alle impostazioni",
+    ru: "Вернуться к настройкам",
   },
 } satisfies Messages;

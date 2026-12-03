@@ -8,6 +8,11 @@ export const copy = {
     es: "Sin cambios en comparación con {base}.",
     "zh-Hans": "与{base}相比没有变化。",
     "zh-Hant": "與{base}相比沒有任何變化。",
+    pt: "Sem alterações em comparação com {base}.",
+    fr: "Aucun changement par rapport à {base}.",
+    de: "Keine Änderungen im Vergleich zu {base}.",
+    it: "Nessun cambiamento rispetto a {base}.",
+    ru: "Никаких изменений по сравнению с {base}.",
   },
   theSelectedBase: {
     en: "the selected base",
@@ -16,5 +21,10 @@ export const copy = {
     es: "La base seleccionada",
     "zh-Hans": "所选基准",
     "zh-Hant": "所選基準",
+    pt: "a base selecionada",
+    fr: "la base sélectionnée",
+    de: "die ausgewählte Basis",
+    it: "la base selezionata",
+    ru: "Выбранная база",
   },
 } satisfies Messages;

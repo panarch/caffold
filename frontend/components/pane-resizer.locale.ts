@@ -8,5 +8,10 @@ export const copy = {
     es: "Ajustar el tamaño del panel",
     "zh-Hans": "调整面板大小",
     "zh-Hant": "調整視窗大小",
+    pt: "Redimensionar painel",
+    fr: "Redimensionner le panneau",
+    de: "Scheibengröße ändern",
+    it: "Ridimensiona il riquadro",
+    ru: "Резервное покрытие",
   },
 } satisfies Messages;

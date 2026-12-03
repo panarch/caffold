@@ -392,6 +392,43 @@ test("labels the navigator's choices by its own width and the file's by Review's
     const labelled = await navigatorLayout();
     expect(labelled.overflow).toBe(false);
     expect(Math.abs(labelled.clearance - labelled.axisFromEnd)).toBeLessThan(0.1);
+
+    const labelInsets = () => navigatorAxis.getByRole("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const bounds = button.getBoundingClientRect();
+        const icon = button.querySelector(".segmented-choice-icon").getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button.querySelector(".segmented-choice-label"));
+        const text = range.getBoundingClientRect();
+        const minimum = 0.375 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return {
+          name: button.getAttribute("aria-label"),
+          lines: range.getClientRects().length,
+          padded: icon.left - bounds.left >= minimum - 0.5
+            && bounds.right - text.right >= minimum - 0.5,
+        };
+      }),
+    );
+    const setLanguage = (locale) => page.evaluate(async (language) => {
+      (await import("/assets/localization.js")).applyDisplayLocale(language);
+      await document.fonts.ready;
+    }, locale);
+
+    await setLanguage("pt");
+    await expect(navigatorAxis.getByRole("button", { name: "Alterações", exact: true })).toBeVisible();
+    expect(await labelInsets()).toEqual([
+      { name: "Alterações", lines: 1, padded: true },
+      { name: "Arquivos", lines: 1, padded: true },
+    ]);
+
+    await setLanguage("fr");
+    await expect(navigatorAxis.getByRole("button", { name: "Modifications", exact: true })).toBeVisible();
+    expect(await labelInsets()).toEqual([
+      { name: "Modifications", lines: 1, padded: true },
+      { name: "Fichiers", lines: 1, padded: true },
+    ]);
+    await captureReviewScreenshot(page, testInfo, "tasks-review-navigator-fr");
+    await setLanguage("en");
   }
 
   // Only the desktop Review is 56rem wide, room for the labels with the

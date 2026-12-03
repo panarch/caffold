@@ -8,5 +8,10 @@ export const copy = {
     es: "No se pudo cargar {name}: {reason}",
     "zh-Hans": "无法上传{name}：{reason}",
     "zh-Hant": "無法上傳{name}：{reason}",
+    pt: "Não foi possível enviar o {name}: {reason}",
+    fr: "Impossible de télécharger {name}: {reason}",
+    de: "{name} konnte nicht hochgeladen werden: {reason}",
+    it: "Non poteva caricare {name}: {reason}",
+    ru: "Не удалось загрузить {name}: {reason}",
   },
 } satisfies Messages;

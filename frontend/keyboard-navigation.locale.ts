@@ -8,5 +8,10 @@ export const copy = {
     es: "La ayuda de atajos de teclado no se abrió.",
     "zh-Hans": "键盘快捷方式帮助未打开。",
     "zh-Hant": "鍵盤快捷方式幫助未開啟。",
+    pt: "A ajuda de atalhos de teclado não abriu.",
+    fr: "L'aide raccourci clavier n'a pas ouvert.",
+    de: "Die Tastenverknüpfungshilfe wurde nicht geöffnet.",
+    it: "Tastiera scorciatoia aiuto non ha aperto.",
+    ru: "Помощник ярлыка клавиатуры не открылся.",
   },
 } satisfies Messages;

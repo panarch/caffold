@@ -8,6 +8,11 @@ export const copy = {
     es: "Entrada terminal",
     "zh-Hans": "终端输入",
     "zh-Hant": "終端輸入",
+    pt: "Entrada terminal",
+    fr: "Entrée du terminal",
+    de: "Klemmeneingang",
+    it: "Ingresso del terminale",
+    ru: "Входные данные терминала",
   },
   hrefDidNotLoadStatus: {
     en: "{href} did not load ({status}).",
@@ -16,5 +21,10 @@ export const copy = {
     es: "No se pudo cargar {href} ({status}).",
     "zh-Hans": "{href}未加载（{status}）。",
     "zh-Hant": "{href}未載入（{status}）。",
+    pt: "{href} não foi carregado ({status}).",
+    fr: "{href} n'a pas été chargé ({status}).",
+    de: "{href} wurde nicht geladen ({status}).",
+    it: "{href} non ha caricato ({status}).",
+    ru: "{href} не загружался ({status}).",
   },
 } satisfies Messages;

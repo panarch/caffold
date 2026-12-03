@@ -8,5 +8,10 @@ export const copy = {
     es: "Solicitud del usuario",
     "zh-Hans": "用户提示",
     "zh-Hant": "使用者提示",
+    pt: "Solicitação do usuário",
+    fr: "Demande de l'utilisateur",
+    de: "User prompt",
+    it: "Segnale utente",
+    ru: "Подсказка пользователя",
   },
 } satisfies Messages;

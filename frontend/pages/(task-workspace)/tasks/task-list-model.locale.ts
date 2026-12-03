@@ -8,6 +8,11 @@ export const copy = {
     es: "Directorio",
     "zh-Hans": "目录",
     "zh-Hant": "目錄",
+    pt: "Diretório",
+    fr: "Dossier",
+    de: "Verzeichnis",
+    it: "Cartella",
+    ru: "Каталог",
   },
   worktree: {
     en: "Worktree",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Árbol de trabajo",
     "zh-Hans": "工作树",
     "zh-Hant": "工作樹",
+    pt: "Árvore de trabalho",
+    fr: "Arbre de travail",
+    de: "Arbeitsbaum",
+    it: "Albero di lavoro",
+    ru: "Рабочее дерево",
   },
 } satisfies Messages;

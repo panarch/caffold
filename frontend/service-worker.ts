@@ -1141,6 +1141,41 @@ const WORKER_COPY = {
     interrupted: ["已中斷", "任務已中斷"],
     approval: "需要核准",
   },
+  pt: {
+    shellUnavailable: "Não foi possível carregar o Caffold.",
+    completed: ["Concluída", "Tarefa concluída"],
+    failed: ["Falha", "A tarefa falhou"],
+    interrupted: ["Interrompida", "Tarefa interrompida"],
+    approval: "Aprovação necessária",
+  },
+  fr: {
+    shellUnavailable: "Impossible de charger Caffold.",
+    completed: ["Terminée", "Tâche terminée"],
+    failed: ["Échec", "La tâche a échoué"],
+    interrupted: ["Interrompue", "Tâche interrompue"],
+    approval: "Approbation requise",
+  },
+  de: {
+    shellUnavailable: "Caffold konnte nicht geladen werden.",
+    completed: ["Abgeschlossen", "Aufgabe abgeschlossen"],
+    failed: ["Fehlgeschlagen", "Aufgabe fehlgeschlagen"],
+    interrupted: ["Unterbrochen", "Aufgabe unterbrochen"],
+    approval: "Genehmigung erforderlich",
+  },
+  it: {
+    shellUnavailable: "Impossibile caricare Caffold.",
+    completed: ["Completata", "Attività completata"],
+    failed: ["Non riuscita", "L'attività non è riuscita"],
+    interrupted: ["Interrotta", "Attività interrotta"],
+    approval: "Approvazione richiesta",
+  },
+  ru: {
+    shellUnavailable: "Не удалось загрузить Caffold.",
+    completed: ["Завершена", "Задача завершена"],
+    failed: ["Ошибка", "Ошибка при выполнении задачи"],
+    interrupted: ["Прервана", "Задача прервана"],
+    approval: "Требуется разрешение",
+  },
 } satisfies Record<
   string,
   {

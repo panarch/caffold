@@ -8,6 +8,11 @@ export const copy = {
     es: "La solicitud falló con HTTP {status}",
     "zh-Hans": "HTTP {status}请求失败",
     "zh-Hant": "HTTP {status}請求失敗",
+    pt: "Pedido falhou com HTTP {status}",
+    fr: "La requête a échoué avec HTTP {status}",
+    de: "Anfrage fehlgeschlagen mit HTTP {status}",
+    it: "Richiesta non riuscita con HTTP {status}",
+    ru: "Запрос провалился с HTTP {status}",
   },
   taskDetailsAreTemporarilyUnavailable: {
     en: "Task details are temporarily unavailable.",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Los detalles de la tarea no están disponibles temporalmente.",
     "zh-Hans": "任务的详细信息暂时不可用。",
     "zh-Hant": "任務的詳細資訊暫時不可用。",
+    pt: "Os detalhes da tarefa estão temporariamente indisponíveis.",
+    fr: "Les détails de la tâche sont temporairement indisponibles.",
+    de: "Aufgabendetails sind vorübergehend nicht verfügbar.",
+    it: "I dettagli delle attività sono temporaneamente non disponibili.",
+    ru: "Детали задания временно недоступны.",
   },
 } satisfies Messages;

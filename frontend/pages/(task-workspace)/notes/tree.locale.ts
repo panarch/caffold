@@ -8,5 +8,10 @@ export const copy = {
     es: "Cargando…",
     "zh-Hans": "正在加载…",
     "zh-Hant": "正在載入…",
+    pt: "Carregando...",
+    fr: "Chargement...",
+    de: "Beladung...",
+    it: "Caricamento...",
+    ru: "Загрузка...",
   },
 } satisfies Messages;

@@ -8,5 +8,10 @@ export const copy = {
     es: "Archivos",
     "zh-Hans": "文件",
     "zh-Hant": "檔案",
+    pt: "Arquivos",
+    fr: "Fichiers",
+    de: "Dateien",
+    it: "File",
+    ru: "Файлы",
   },
 } satisfies Messages;

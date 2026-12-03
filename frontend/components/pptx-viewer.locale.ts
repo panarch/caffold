@@ -8,5 +8,10 @@ export const copy = {
     es: "Vista previa de PowerPoint",
     "zh-Hans": "PowerPoint预览",
     "zh-Hant": "PowerPoint預覽",
+    pt: "Prévia do PowerPoint",
+    fr: "Aperçu PowerPoint",
+    de: "PowerPoint Vorschau",
+    it: "anteprima di PowerPoint",
+    ru: "Предварительный просмотр PowerPoint",
   },
 } satisfies Messages;

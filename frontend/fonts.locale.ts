@@ -8,6 +8,11 @@ export const copy = {
     es: "Sistema",
     "zh-Hans": "系统",
     "zh-Hant": "系統",
+    pt: "Sistema",
+    fr: "Système",
+    de: "System",
+    it: "Sistema",
+    ru: "Системная",
   },
   systemMono: {
     en: "System Mono",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Sistema Mono",
     "zh-Hans": "系统单声道",
     "zh-Hant": "系統單聲道",
+    pt: "Sistema Mono",
+    fr: "Système Mono",
+    de: "System Mono",
+    it: "Sistema Mono",
+    ru: "Система Моно",
   },
 } satisfies Messages;

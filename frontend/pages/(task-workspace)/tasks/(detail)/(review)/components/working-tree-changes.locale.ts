@@ -8,6 +8,11 @@ export const copy = {
     es: "Revisa los cambios realizados en relación con la base de la sucursal.",
     "zh-Hans": "查看与分支机构基准相比的已提交更改。",
     "zh-Hant": "審查與分支機構基礎資料相符的已提交更改。",
+    pt: "Revisão de alterações cometidas contra a base de ramificações.",
+    fr: "Examiner les changements engagés par rapport à la base de la succursale.",
+    de: "Überprüfen Sie zugesagte Änderungen gegenüber der Niederlassungsbasis.",
+    it: "La revisione ha commesso cambiamenti contro la base del ramo.",
+    ru: "Проверка совершенных изменений в отношении филиальной базы.",
   },
   reviewBranchChanges: {
     en: "Review branch changes",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Revisar los cambios de sucursal",
     "zh-Hans": "审核分支机构变更",
     "zh-Hant": "審查分支更改",
+    pt: "Rever as alterações de ramo",
+    fr: "Révision des changements apportés à la direction générale",
+    de: "Zweigstellenänderungen überprüfen",
+    it: "Cambiamenti di ramo di revisione",
+    ru: "Обзор изменений в филиалах",
   },
 } satisfies Messages;

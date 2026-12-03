@@ -8,6 +8,11 @@ export const copy = {
     es: "¿Descartar cambios y archivar?",
     "zh-Hans": "放弃更改并归档？",
     "zh-Hant": "丟棄更改並封存？",
+    pt: "Descartar as alterações e o arquivo?",
+    fr: "Jeter les modifications et les archives ?",
+    de: "Verwerfen und Archivieren?",
+    it: "Eliminare i cambiamenti e l'archivio?",
+    ru: "Откажитесь от изменений и архива?",
   },
   deletesTaskSWorktreeFolderIncludingUncommittedChangesUntracked: {
     en: "This deletes the Task's worktree folder, including uncommitted changes, untracked files, and ignored files. Discarded changes cannot be restored.",
@@ -18,6 +23,11 @@ export const copy = {
       "这将删除任务的工作树文件夹，包括未提交的更改、未跟踪的文件和忽略的文件。丢弃的更改无法恢复。",
     "zh-Hant":
       "這將刪除任務的工作樹資料夾，包括未提交的更改、未跟蹤的檔案和忽略的檔案。已丟棄的更改無法恢復。",
+    pt: "Isto apaga a pasta worktree da Tarefa, incluindo alterações não comprometidas, arquivos não rastreados e arquivos ignorados. As alterações descartadas não podem ser restauradas.",
+    fr: "Cela supprime le dossier Worktree de Task, y compris les modifications non engagées, les fichiers non suivis et les fichiers ignorés. Les modifications rejetées ne peuvent pas être restaurées.",
+    de: "Dadurch wird der Worktree-Ordner des Tasks gelöscht, einschließlich nicht festgelegter Änderungen, nicht verfolgter Dateien und ignorierter Dateien. Verworfene Änderungen können nicht wiederhergestellt werden.",
+    it: "Questo elimina la cartella di worktree del Task, comprese le modifiche non accettate, i file non estratti e i file ignorati.",
+    ru: "Это удаляет папку рабочего дерева Задачи, включая несовершенные изменения, неотслеживаемые файлы и проигнорированные файлы. Отброшенные изменения не могут быть восстановлены.",
   },
   conversationAndLocalGitBranchesWillBeKept: {
     en: "The conversation and local Git branches will be kept.",
@@ -26,6 +36,11 @@ export const copy = {
     es: "La conversación y las ramas locales de Git se mantendrán.",
     "zh-Hans": "对话和本地Git分支将被保留。",
     "zh-Hant": "對話和本地Git分支將被保留。",
+    pt: "A conversação e os ramos Git locais serão mantidos.",
+    fr: "La conversation et les branches Git locales seront maintenues.",
+    de: "Die Konversation und die lokalen Git-Filialen werden beibehalten.",
+    it: "La conversazione e i rami locali di Git saranno tenuti.",
+    ru: "Разговор и местные филиалы Git будут сохранены.",
   },
   cancel: {
     en: "Cancel",
@@ -34,6 +49,11 @@ export const copy = {
     es: "Cancelar",
     "zh-Hans": "取消",
     "zh-Hant": "取消",
+    pt: "Cancelar",
+    fr: "Annuler",
+    de: "Abbrechen",
+    it: "Annulla",
+    ru: "Отменить",
   },
   discardChangesAndArchive2: {
     en: "Discard changes and archive",
@@ -42,5 +62,10 @@ export const copy = {
     es: "Descartar cambios y archivar",
     "zh-Hans": "放弃更改并归档",
     "zh-Hant": "丟棄更改並封存",
+    pt: "Descartar as alterações e o arquivo",
+    fr: "Éliminer les modifications et l'archive",
+    de: "Discard-Änderungen und Archiv",
+    it: "Eliminare i cambiamenti e l'archivio",
+    ru: "Откажитесь от изменений и архива",
   },
 } satisfies Messages;

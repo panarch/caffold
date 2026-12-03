@@ -8,6 +8,11 @@ export const copy = {
     es: "Nueva construcción Caffold disponible ({serverLabel}).",
     "zh-Hans": "新的Caffold版本可用（{serverLabel}）。",
     "zh-Hant": "新的Caffold版本可用（{serverLabel}）。",
+    pt: "Nova compilação Caffold disponível ({serverLabel}).",
+    fr: "Nouvelle construction Caffold disponible ({serverLabel}).",
+    de: "Neuer Caffold Build verfügbar ({serverLabel}).",
+    it: "Nuova costruzione Caffold disponibile ({serverLabel}).",
+    ru: "Доступна новая сборка Caffold ({serverLabel}).",
   },
   reload: {
     en: "Reload",
@@ -16,5 +21,10 @@ export const copy = {
     es: "Recargar",
     "zh-Hans": "重新加载",
     "zh-Hant": "重新載入",
+    pt: "Recarregar",
+    fr: "Recharger",
+    de: "Neu laden",
+    it: "Ricarica",
+    ru: "Перезагрузить",
   },
 } satisfies Messages;
