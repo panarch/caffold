@@ -576,6 +576,17 @@ test("shows an approval notification in Japanese without a window", async () => 
   assert.equal(options.data.route, "/tasks/thread-1");
 });
 
+test("shows an approval notification in Spanish without a window", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "es", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "Original title");
+  assert.equal(options.body, "Se requiere aprobación");
+  assert.equal(options.data.route, "/tasks/thread-1");
+});
+
 test("falls back to Caffold and status-only copy when the task name is unavailable", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", {

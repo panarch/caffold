@@ -273,7 +273,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                     ?disabled=${busy}
                     @click=${this.takeAction}
                   >
-                    ${recoveryActionIcon("archive", translate(localeCopy.archive), translate(localeCopy.moveArchived))}
+                    ${recoveryActionIcon("archive", "Archive", translate(localeCopy.moveArchived))}
                     <span>${translate(localeCopy.moveArchived)}</span>
                   </button>`
                 : nothing

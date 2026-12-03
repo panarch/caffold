@@ -594,13 +594,19 @@ test("unfolds the paths from the location line and copies each value, folding ag
   await expect(location).toHaveAttribute("aria-expanded", "true");
   await expect(paths).toBeVisible();
   const worktree = popover.locator('[data-task-info-path="worktree"]');
-  const copyWorktree = worktree.getByRole("button", { name: "Copy worktree path" });
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  const copyWorktree = worktree.locator(".copy-value-button");
+  await expect(copyWorktree).toHaveAccessibleName("ワークツリーパスをコピー");
+  await expect(copyWorktree.locator("svg rect")).toBeVisible();
   await copyWorktree.click();
+  await expect(copyWorktree).toHaveAccessibleName("コピーしました");
+  await expect(copyWorktree.locator('svg path[d="m20 6-11 11-5-5"]')).toBeVisible();
   await expect(worktree.locator('.copy-value-button[data-copy-state="copied"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
     `~/${WORKTREE_ROOT.slice("Users/me/".length)}`,
   );
 
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await popover.getByRole("button", { name: "Copy Task ID" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
     task.threadId,
@@ -895,8 +901,15 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   const japaneseLabel = japaneseLog.locator(".task-git-action-label");
   expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-ja");
-  await japaneseLog.locator("svg").evaluate((icon) => icon.remove());
-  expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  const spanishLog = menu.getByRole("button", { name: "Historial", exact: true });
+  await expect(spanishLog.locator("svg")).toBeVisible();
+  const spanishCompare = await menu.getByRole("button", { name: "Comparar", exact: true }).locator(".task-git-action-label").boundingBox();
+  const spanishLabel = spanishLog.locator(".task-git-action-label");
+  expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
+  await captureReviewScreenshot(page, testInfo, "git-menu-es");
+  await spanishLog.locator("svg").evaluate((icon) => icon.remove());
+  expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
 });
 
 // Folders as the server lists them, below a server root of `/`. A path in

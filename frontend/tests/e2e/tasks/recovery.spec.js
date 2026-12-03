@@ -220,6 +220,10 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
   );
   expect(detailSourcesBeforeRestore).toBe(0);
 
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  const archived = page.getByRole("button", { name: /Mover a Archivado/ });
+  await expect(archived.locator("svg rect")).toBeVisible();
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await activateActionHint(page, /Restore to Active/);
   await expect.poll(() => restoreCalls).toBe(1);
   await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));

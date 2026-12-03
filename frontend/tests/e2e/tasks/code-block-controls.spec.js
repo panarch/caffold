@@ -191,6 +191,9 @@ test("copies each block exactly with bounded success and retryable failure", { t
   const firstCopy = firstBlock.locator('button[data-code-action="copy"]');
   const secondCopy = secondBlock.locator('button[data-code-action="copy"]');
   const firstPre = firstBlock.locator("pre");
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await expect(firstCopy).toHaveAccessibleName("Copiar código");
+  await expect(firstCopy.locator("svg rect")).toBeVisible();
 
   await firstPre.evaluate((pre) => {
     pre.scrollLeft = 70;
@@ -211,6 +214,9 @@ test("copies each block exactly with bounded success and retryable failure", { t
     await firstCopy.evaluate((button) => button.getRootNode().activeElement === button),
   ).toBe(true);
   await page.keyboard.press("Enter");
+  await expect(firstCopy).toHaveAccessibleName("Copiado");
+  await expect(firstCopy.locator('svg path[d="m20 6-11 11-5-5"]')).toBeVisible();
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await expect(firstCopy).toHaveAttribute("aria-label", "Copied");
   await expect(firstBlock.locator(".code-block-label")).toHaveText("Copied");
   const firstStatus = firstBlock.locator(".code-block-status");

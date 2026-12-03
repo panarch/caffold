@@ -1749,20 +1749,19 @@ test("keeps compact review controls and available panes inside the workspace", {
       1,
     );
   }
-  // A pane axis is 9.5rem with labels, and two touch targets inside its
-  // border below the width where it shows icons alone: the navigator's own,
-  // and Review's for the viewer.
-  const axisWidth = (width, iconsBelowRem) =>
+  // A pane axis takes two touch targets inside its border when it shows icons
+  // alone. The viewer reserves more width for labels alongside its icons.
+  const axisWidth = (width, iconsBelowRem, labeledWidthRem) =>
     width < layout.rootFontSize * iconsBelowRem
       ? 2 * compactTarget + 2
-      : layout.rootFontSize * 9.5;
+      : layout.rootFontSize * labeledWidthRem;
   expect(layout.axisControlWidths["Review navigator"]).toBeCloseTo(
-    axisWidth(layout.navigatorWidth, 24),
+    axisWidth(layout.navigatorWidth, 24, 9.5),
     0,
   );
   if (testInfo.project.name !== "phone") {
     expect(layout.axisControlWidths["Review viewer"]).toBeCloseTo(
-      axisWidth(layout.reviewWidth, 56),
+      axisWidth(layout.reviewWidth, 56, 10.5),
       0,
     );
   }

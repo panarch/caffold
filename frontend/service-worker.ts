@@ -1111,6 +1111,13 @@ const WORKER_COPY = {
     interrupted: ["中断", "タスクが中断されました"],
     approval: "承認が必要です",
   },
+  es: {
+    shellUnavailable: "No se pudo cargar Caffold.",
+    completed: ["Completada", "Tarea completada"],
+    failed: ["Fallida", "La tarea ha fallado"],
+    interrupted: ["Interrumpida", "Tarea interrumpida"],
+    approval: "Se requiere aprobación",
+  },
 } satisfies Record<
   string,
   {

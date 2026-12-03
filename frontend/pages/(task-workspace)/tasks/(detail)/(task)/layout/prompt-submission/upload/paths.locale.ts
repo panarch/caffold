@@ -5,5 +5,6 @@ export const copy = {
     en: "Attached files:",
     ko: "첨부 파일:",
     ja: "添付ファイル：",
+    es: "Archivos adjuntos:",
   },
 } satisfies Messages;

@@ -48,6 +48,20 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     info.shadowRoot.querySelector("button").click();
     return Object.keys(displayLanguages);
   });
+  const navigationLabels = () => page.locator("[data-workspace-mode]").evaluateAll((tabs) =>
+    tabs.map((button) => {
+      const label = button.lastElementChild;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const text = range.getBoundingClientRect();
+      const room = button.getBoundingClientRect();
+      return {
+        label: label.textContent,
+        lines: new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size,
+        fits: label.scrollWidth <= label.clientWidth && text.left >= room.left && text.right <= room.right,
+      };
+    }),
+  );
   for (const locale of locales) {
     await page.evaluate(async (language) => {
       const { applyDisplayLocale } = await import("/assets/localization.js");
@@ -81,16 +95,8 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       assert.deepEqual(wrapping.lines.slice(0, 3), [1, 1, 1], locale);
       assert.ok(wrapping.wordOnNextLine && wrapping.lines[3] > 1 && wrapping.fits, JSON.stringify({ locale, wrapping }));
     }
-    for (const tab of await page.locator("[data-workspace-mode]").all()) {
-      const result = await tab.evaluate((button) => {
-        const label = button.lastElementChild;
-        const text = label.getBoundingClientRect();
-        const room = button.getBoundingClientRect();
-        return { label: label.textContent, left: text.left, right: text.right,
-          start: room.left, end: room.right, fits: label.scrollWidth <= label.clientWidth };
-      });
-      assert.ok(result.fits && result.left >= result.start && result.right <= result.end,
-        JSON.stringify({ locale, viewport: page.viewportSize(), ...result }));
+    for (const result of await navigationLabels()) {
+      assert.ok(result.lines === 1 && result.fits, JSON.stringify({ locale, ...result }));
     }
     const elapsed = await page.locator("time.task-row-time").evaluate((time) => {
       const range = document.createRange();
@@ -108,6 +114,28 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       await assertCopyRowFits(row, { locale, action, viewport: page.viewportSize() });
     }
   }
+  await page.setViewportSize({ width: 933, height: 700 });
+  await page.evaluate(async () => {
+    const { applyDisplayLocale } = await import("/assets/localization.js");
+    applyDisplayLocale("es");
+    // The floating tabs use a capped width inside the wider workspace.
+    document.body.style.container = "task-workspace / inline-size";
+    document.querySelector("caffold-task-workspace-navigation").style.maxWidth = "300px";
+    await new Promise(requestAnimationFrame);
+  });
+  assert.deepEqual(await navigationLabels(), [
+    { label: "Tareas", lines: 1, fits: true },
+    { label: "Notas", lines: 1, fits: true },
+    { label: "Ajustes", lines: 1, fits: true },
+  ]);
+  await page.getByRole("button", { name: "Ajustes" }).locator("span").last().evaluate((label) => {
+    label.textContent = "Configuración";
+  });
+  assert.deepEqual((await navigationLabels()).at(-1), {
+    label: "Configuración", lines: 1, fits: false,
+  });
+  assert.equal(await page.getByRole("button", { name: "Configuración" }).count(), 1);
+
   // Prove the measurement also detects clipping: constrain the same real
   // label after the supported languages have passed.
   const clipped = page.locator(".notes-info-copy-path-button");
