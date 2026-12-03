@@ -36,7 +36,7 @@
 
 .task-list-scroll > caffold-archived-task-list {
   margin-top: 1rem;
-  padding-top: 0.75rem;
+  padding-top: var(--interface-space-10);
   border-top: 1px solid var(--border);
 }
 
