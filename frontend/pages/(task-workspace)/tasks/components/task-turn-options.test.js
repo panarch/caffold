@@ -33,6 +33,9 @@ const CODEX_ULTRAFAST = {
 };
 const CLAUDE_FAST = { id: "fast", name: "Fast", description: null };
 
+// Every agent is asked for its models on its own request, in this order.
+const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot"];
+
 const CATALOG = {
   models: [
     {
@@ -1003,10 +1006,12 @@ test("an unreadable permission list reads as unavailable, holds the submission, 
   );
 });
 
-test("an unreadable model list holds the submission and leaves no permission control to show", async (t) => {
+test("lists no agent could answer hold the submission and leave no permission control to show", async (t) => {
   const { element, server } = mount();
   t.after(() => server.restore());
-  refuse(server.models().at(-1), "No agent offered a model.");
+  for (const request of server.pendingModels()) {
+    refuse(request, "The agent could not be reached.");
+  }
   await drain();
 
   assert.equal(element.readyForSubmission(), false);
@@ -1042,6 +1047,142 @@ test("a Task whose agent offered no models reads as unavailable for that agent's
   assert.deepEqual(server.asked(), []);
 });
 
+test("each agent is asked on its own, and the ones that answered are offered while another is on its way", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  assert.deepEqual(server.agentsAsked(), AGENTS);
+
+  for (const agent of ["codex", "claude", "grok", "antigravity"]) {
+    answer(modelRequest(server, agent), agentShare(CATALOG, agent));
+  }
+  await drain();
+  await answerModes(server);
+
+  assert.equal(element.snapshot().model, "gpt-6-astra");
+  assert.equal(element.readyForSubmission(), true);
+  const menu = element.modelPicker.value.state;
+  assert.deepEqual(
+    menu.agents.map(({ provider, state }) => `${provider}:${state}`),
+    ["codex:answered", "claude:answered", "grok:answered", "copilot:pending"],
+    "Antigravity answered with no models and offers nothing to choose",
+  );
+  assert.deepEqual(
+    [...new Set(menu.offered.map((option) => option.provider))],
+    ["codex", "claude", "grok"],
+  );
+});
+
+test("a Task's composer settles on its own agent's answer without waiting for the others", async (t) => {
+  const { element, server } = mount({ provider: "claude" });
+  t.after(() => server.restore());
+
+  answer(modelRequest(server, "claude"), agentShare(CATALOG, "claude"));
+  await drain();
+
+  assert.equal(element.snapshot().model, "opus[1m]");
+  assert.deepEqual(server.asked(), ["claude/opus[1m]"]);
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), true);
+  assert.equal(server.pendingModels().length, AGENTS.length - 1);
+});
+
+test("a remembered model waits for its agent rather than showing another agent's default", async (t) => {
+  const { element, server } = mount({
+    initialSelection: { modelProvider: "grok", model: "grok-4.6" },
+  });
+  t.after(() => server.restore());
+
+  answer(modelRequest(server, "codex"), agentShare(CATALOG, "codex"));
+  await drain();
+  assert.equal(element.snapshot().model, "");
+  assert.equal(drawing(element).model.busy, true);
+  assert.deepEqual(server.asked(), []);
+
+  answer(modelRequest(server, "grok"), agentShare(CATALOG, "grok"));
+  await drain();
+  assert.equal(element.snapshot().model, "grok-4.6");
+  assert.deepEqual(server.asked(), ["grok/grok-4.6"]);
+});
+
+test("without a remembered model the first agent's default waits for that agent and passes on when it fails", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+
+  answer(modelRequest(server, "grok"), agentShare(CATALOG, "grok"));
+  await drain();
+  assert.equal(element.snapshot().model, "", "Codex comes first and is still to answer");
+
+  refuse(modelRequest(server, "codex"), "Codex app-server is unavailable.");
+  await drain();
+  assert.equal(element.snapshot().model, "", "Claude comes next and is still to answer");
+
+  answer(modelRequest(server, "claude"), agentShare(CATALOG, "claude"));
+  await drain();
+  assert.equal(element.snapshot().model, "grok-4.6", "Claude offers no default");
+});
+
+test("a person can pick an answered model while the model on show still waits", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+
+  answer(modelRequest(server, "claude"), agentShare(CATALOG, "claude"));
+  await drain();
+  assert.equal(element.snapshot().model, "");
+
+  element.selectModel("haiku", "claude");
+  assert.equal(element.snapshot().model, "haiku");
+  assert.deepEqual(server.asked(), ["claude/haiku"]);
+});
+
+test("an agent that could not be asked goes to the menu with its reason", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+
+  refuse(modelRequest(server, "copilot"), "Copilot CLI did not answer in time.");
+  await answerModels(server);
+
+  assert.deepEqual(element.modelPicker.value.state.agents.at(-1), {
+    provider: "copilot",
+    state: "failed",
+    reason: "Copilot CLI did not answer in time.",
+  });
+  assert.equal(element.snapshot().model, "gpt-6-astra");
+});
+
+test("asking the other agents again leaves an agent's list that is still on its way to arrive", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  const copilot = modelRequest(server, "copilot");
+  for (const agent of ["codex", "claude", "grok", "antigravity"]) {
+    answer(modelRequest(server, agent), agentShare(CATALOG, agent));
+  }
+  await drain();
+
+  openModelMenu(element);
+  assert.deepEqual(server.agentsAsked(), [
+    ...AGENTS,
+    "codex",
+    "claude",
+    "grok",
+    "antigravity",
+  ]);
+  answer(copilot, {
+    models: [{
+      provider: "copilot",
+      model: "auto",
+      displayName: "Auto",
+      isDefault: true,
+      defaultEffort: null,
+      efforts: [],
+      speeds: [],
+    }],
+    unavailable: null,
+  });
+  await drain();
+
+  assert.equal(element.modelPicker.value.state.agents.at(-1).state, "answered");
+});
+
 test("opening the model menu asks the agents again and offers what they answer", async (t) => {
   const { element, server } = mount();
   t.after(() => server.restore());
@@ -1049,7 +1190,7 @@ test("opening the model menu asks the agents again and offers what they answer",
   await answerModes(server);
 
   openModelMenu(element);
-  assert.equal(server.models().length, 2);
+  assert.deepEqual(server.agentsAsked(), [...AGENTS, ...AGENTS]);
   await answerModels(server, {
     models: [...CATALOG.models, NEW_CODEX_MODEL],
     unavailable: [],
@@ -1070,23 +1211,23 @@ test("a list asked for again leaves the control as it was until the answer arriv
   openModelMenu(element);
   server.fireTimers();
 
-  assert.equal(server.models().length, 2);
+  assert.equal(server.pendingModels().length, AGENTS.length);
   assert.deepEqual(drawing(element).model, shown);
   assert.equal(shown.busy, false);
   assert.equal(element.readyForSubmission(), true);
 });
 
-test("the menu asks for no second list while one is on its way", async (t) => {
+test("the menu asks no agent a second time while its list is on its way", async (t) => {
   const { element, server } = mount();
   t.after(() => server.restore());
   openModelMenu(element);
-  assert.equal(server.models().length, 1);
+  assert.deepEqual(server.agentsAsked(), AGENTS);
   await answerModels(server);
   await answerModes(server);
 
   openModelMenu(element);
   openModelMenu(element);
-  assert.equal(server.models().length, 2);
+  assert.deepEqual(server.agentsAsked(), [...AGENTS, ...AGENTS]);
 });
 
 test("a chosen model that leaves the list gives way to the next in line and its modes are asked for", async (t) => {
@@ -1107,14 +1248,14 @@ test("a chosen model that leaves the list gives way to the next in line and its 
 });
 
 test("a list that cannot be read again reads as unavailable and holds the submission", async (t) => {
-  const { element, events, server } = mount();
+  const { element, events, server } = mount({ provider: "codex" });
   t.after(() => server.restore());
   await answerModels(server);
   await answerModes(server);
   assert.equal(element.readyForSubmission(), true);
 
   openModelMenu(element);
-  refuse(server.models().at(-1), "Codex app-server is unavailable.");
+  refuse(modelRequest(server, "codex"), "Codex app-server is unavailable.");
   await drain();
 
   assert.equal(element.readyForSubmission(), false);
@@ -1153,7 +1294,9 @@ test("an agent that cannot be asked at a later opening leaves its Task unavailab
 test("a list read again after a failure takes the failure's place", async (t) => {
   const { element, server } = mount();
   t.after(() => server.restore());
-  refuse(server.models().at(-1), "No agent offered a model.");
+  for (const request of server.pendingModels()) {
+    refuse(request, "The agent could not be reached.");
+  }
   await drain();
   assert.equal(drawing(element).model.classes.includes("is-unavailable"), true);
 
@@ -1172,7 +1315,7 @@ test("a list answered after the control is detached is not taken up", async (t) 
   await answerModels(server);
   await answerModes(server);
   openModelMenu(element);
-  const late = server.models().at(-1);
+  const late = modelRequest(server, "codex");
 
   element.disconnectedCallback();
   element.isConnected = false;
@@ -1185,9 +1328,9 @@ test("a list answered after the control is detached is not taken up", async (t) 
   element.connectedCallback();
 
   assert.equal(element.snapshot().model, "gpt-6-astra");
-  assert.equal(server.models().length, 2);
+  assert.equal(server.models().length, AGENTS.length * 2);
   openModelMenu(element);
-  assert.equal(server.models().length, 3);
+  assert.equal(server.models().length, AGENTS.length * 3);
 });
 
 test("a list still on its way when the control is detached is asked for again when it returns", async (t) => {
@@ -1388,6 +1531,11 @@ function installAgentServer() {
   const server = {
     models: () =>
       requests.filter((request) => request.url.pathname === "/api/agent/models"),
+    // The model requests still on their way, one per agent asked.
+    pendingModels: () => server.models().filter((request) => !request.settled),
+    // Which agent each model request asked, in the order they went out.
+    agentsAsked: () =>
+      server.models().map(({ url }) => url.searchParams.get("provider")),
     permissions: () =>
       requests.filter(
         (request) => request.url.pathname === "/api/agent/permissions",
@@ -1418,9 +1566,31 @@ function openModelMenu(element) {
   });
 }
 
+// Every model request still on its way is answered with its agent's share of
+// the catalog.
 async function answerModels(server, catalog = CATALOG) {
-  answer(server.models().at(-1), catalog);
+  for (const request of server.pendingModels()) {
+    answer(request, agentShare(catalog, request.url.searchParams.get("provider")));
+  }
   await drain();
+}
+
+// The pending request for one agent's models.
+function modelRequest(server, provider) {
+  return server
+    .pendingModels()
+    .find((request) => request.url.searchParams.get("provider") === provider);
+}
+
+// The catalog lists every agent; an agent answers with its own models, or with
+// why it could not be asked.
+function agentShare(catalog, provider) {
+  return {
+    models: catalog.models.filter((model) => model.provider === provider),
+    unavailable:
+      catalog.unavailable.find((agent) => agent.provider === provider)
+        ?.message ?? null,
+  };
 }
 
 async function answerModes(server) {
@@ -1438,10 +1608,12 @@ async function answerModes(server) {
 }
 
 function answer(request, body) {
+  request.settled = true;
   request.response.resolve({ ok: true, status: 200, json: async () => body });
 }
 
 function refuse(request, message) {
+  request.settled = true;
   request.response.resolve({
     ok: false,
     status: 503,

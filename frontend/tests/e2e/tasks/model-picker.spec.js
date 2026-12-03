@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
 import { captureReviewScreenshot, emitTaskDetailBootstrap, isScrolledToBottom } from "../support/task-fixtures.js";
+import {
+  AGENT_MODELS_ROUTE,
+  AGENTS,
+  fulfillAgentModels,
+} from "../support/agent-catalog-fixture.js";
 
 test("menus switch between their own anchors and mobile placement when resized", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   await installCatalog(page);
@@ -70,13 +75,13 @@ test("chooses a model before exposing only that model's settings", { tag: "@serv
   await expect(menu.locator('[data-speed="default"]')).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => requests.at(-1)).toEqual({ provider: "claude", model: "shared" });
 
-  await menu.getByRole("button", { name: "gemini", exact: true }).click();
+  await menu.getByRole("button", { name: "Antigravity", exact: true }).click();
   await menu.locator('[data-model="budget-model"]').click();
   await expect(menu.locator('[data-effort]')).toHaveCount(2);
   await expect(menu.locator('[data-effort="adaptive"]')).toHaveAttribute("aria-pressed", "true");
   await expect(menu.locator('[data-speed]')).toHaveCount(0);
   expect(await picker.evaluate((element) => element.submissionOptions())).toMatchObject({
-    provider: "gemini", model: "budget-model", effort: "adaptive", speed: "default",
+    provider: "antigravity", model: "budget-model", effort: "adaptive", speed: "default",
   });
 
   await menu.getByRole("button", { name: "Grok", exact: true }).click();
@@ -88,11 +93,11 @@ test("chooses a model before exposing only that model's settings", { tag: "@serv
     provider: "grok", model: "grok-4.5", effort: "xhigh", speed: "default",
   });
 
-  await menu.getByRole("button", { name: "sample", exact: true }).click();
+  await menu.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
   await menu.locator('[data-model="plain-model"]').click();
   await expect(menu.locator(".task-model-settings")).toBeEmpty();
   const options = await picker.evaluate((element) => element.submissionOptions());
-  expect(options).toMatchObject({ provider: "sample", model: "plain-model", speed: "default" });
+  expect(options).toMatchObject({ provider: "copilot", model: "plain-model", speed: "default" });
   expect(options).not.toHaveProperty("effort");
 });
 
@@ -166,7 +171,7 @@ test("retains two readable columns and model-specific controls at each viewport"
   expect(Math.max(...cells.map((cell) => cell.width)) - Math.min(...cells.map((cell) => cell.width))).toBeLessThan(1);
   await expect(menu.locator(".task-model-settings")).not.toContainText("GPT-6-Astra");
   await captureReviewScreenshot(page, testInfo, "model-picker-columns");
-  await menu.getByRole("button", { name: "sample", exact: true }).click();
+  await menu.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
   await menu.locator('[data-model="plain-model"]').click();
   await expect(menu.locator(".task-model-settings")).toBeEmpty();
   const shortDividerLayout = await menu.evaluate((element) => {
@@ -181,12 +186,53 @@ test("retains two readable columns and model-specific controls at each viewport"
   await captureReviewScreenshot(page, testInfo, "model-picker-short");
 });
 
+test("keeps an agent that could not be read, and its reason, readable at each viewport", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  const reason =
+    "GitHub Copilot CLI did not answer in time. Its runtime may still be starting, or GitHub may be slow to answer its model request.";
+  await installTaskApiFixture(page);
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        models: catalog().filter((model) => model.provider !== "copilot"),
+        unavailable: [{ provider: "copilot", message: reason }],
+      },
+    }),
+  );
+  await page.goto("/tasks/new?cwd=src");
+  const menu = page.locator(".task-new-form .task-model-popover");
+  await page.locator(".task-new-form .task-model-button").click();
+  const copilot = menu.locator('.task-provider-option[data-provider="copilot"]');
+  await expect(copilot).toHaveClass(/is-unavailable/);
+  await copilot.click();
+  await expect(menu.locator(".task-provider-models")).toContainText(reason);
+  const layout = await menu.evaluate((element) => {
+    const pane = element.querySelector(".task-provider-models").getBoundingClientRect();
+    const note = element.querySelector(".task-provider-models .task-model-note");
+    const noteBox = note.getBoundingClientRect();
+    const name = element.querySelector('.task-provider-option[data-provider="copilot"] strong');
+    const nameBox = name.getBoundingClientRect();
+    const row = name.closest("button").getBoundingClientRect();
+    return {
+      noteInsideColumn: noteBox.left >= pane.left - 0.5 && noteBox.right <= pane.right + 0.5,
+      noteUnclipped: note.scrollWidth <= note.clientWidth + 1,
+      nameInsideRow: nameBox.left >= row.left - 0.5 && nameBox.right <= row.right + 0.5,
+      nameUnclipped: name.scrollWidth <= name.clientWidth + 1,
+      overflow: element.scrollWidth > element.clientWidth,
+    };
+  });
+  expect(layout).toEqual({
+    noteInsideColumn: true, noteUnclipped: true, nameInsideRow: true, nameUnclipped: true, overflow: false,
+  });
+  await captureReviewScreenshot(page, testInfo, "model-picker-unavailable-agent");
+});
+
 test("scrolls a long model list in place with readable names, stable selection, and its settings in view", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
   const longName = "Model-with-an-unusually-long-unbroken-name-for-inspection";
   const models = Array.from({ length: 22 }, (_, index) => ({
     ...catalog()[0], model: `long-${index}`, displayName: `${longName}-${index}`, isDefault: index === 0,
   }));
-  models.push({ ...catalog()[3], provider: "provider-with-an-unusually-long-name" });
+  models.push({ ...catalog()[3], provider: "copilot" });
   await installCatalog(page, models);
   await page.goto("/tasks/new?cwd=src");
   const picker = page.locator(".task-new-form caffold-task-turn-options");
@@ -362,7 +408,7 @@ test("opening the menu again offers the models the agents answer now", { tag: "@
   agents.models = [...catalog(), { ...catalog()[0], model: "gpt-7-nova", displayName: "GPT-7-Nova", isDefault: false }];
   agents.held = Promise.withResolvers();
   await picker.locator(".task-model-button").click();
-  await expect.poll(() => asked.length).toBe(before + 1);
+  await expect.poll(() => asked.length).toBe(before + AGENTS.length);
   await expect(menu.locator('[data-model="shared"]')).toContainText("Codex Shared");
   await expect(menu.locator('[data-model="gpt-7-nova"]')).toHaveCount(0);
 
@@ -380,15 +426,18 @@ test("a list that cannot be read again leaves the model unavailable", { tag: "@s
   await expect(picker.locator(".task-permission-button")).toContainText("Auto review");
   const before = asked.length;
 
-  agents.refusal = { code: "no_agent_available", message: "codex: Codex app-server is unavailable." };
+  agents.refusal = { code: "agent_unavailable", message: "The agent could not be reached." };
   await trigger.click();
-  await expect.poll(() => asked.length).toBe(before + 1);
+  await expect.poll(() => asked.length).toBe(before + AGENTS.length);
   await expect(trigger).toHaveText("Unavailable");
   await expect(trigger).toHaveAttribute(
     "title",
-    "Models could not be loaded. codex: Codex app-server is unavailable.",
+    "Models could not be loaded. No agent offered a model.",
   );
   await expect(picker.locator(".task-permission-picker")).toBeHidden();
+  await expect(
+    picker.locator(".task-model-popover .task-provider-option.is-unavailable"),
+  ).toHaveCount(AGENTS.length);
 });
 
 test("keeps the Task's provider boundary when handoff is not available", { tag: "@server-steady" }, async ({ page }) => {
@@ -414,8 +463,8 @@ function catalog() {
     { provider: "claude", model: "shared", displayName: "Claude Shared", defaultEffort: "high", efforts: ["high", "xhigh"], speeds: [{ id: "fast", name: "Fast", description: null }] },
     { provider: "grok", model: "grok-4.6", displayName: "Grok 4.6", description: "Grok 4.6 (Latest)", defaultEffort: "xhigh", efforts: ["low", "medium", "high", "xhigh"], speeds: [], supportsAutoMode: true },
     { provider: "grok", model: "grok-4.5", displayName: "Grok 4.5", description: "Grok 4.5", defaultEffort: "xhigh", efforts: ["low", "medium", "high", "xhigh"], speeds: [], supportsAutoMode: true },
-    { provider: "gemini", model: "budget-model", displayName: "Adaptive Model", defaultEffort: "adaptive", efforts: ["adaptive", "budgeted"], speeds: [] },
-    { provider: "sample", model: "plain-model", displayName: "Plain Model", efforts: [], speeds: [] },
+    { provider: "antigravity", model: "budget-model", displayName: "Adaptive Model", defaultEffort: "adaptive", efforts: ["adaptive", "budgeted"], speeds: [] },
+    { provider: "copilot", model: "plain-model", displayName: "Plain Model", efforts: [], speeds: [] },
   ];
 }
 
@@ -456,8 +505,8 @@ function menuPlacement(element) {
 
 async function installCatalog(page, models = catalog()) {
   await installTaskApiFixture(page);
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) => route.fulfill({ json: { models, unavailable: [] } }));
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) => fulfillAgentModels(route, { json: { models, unavailable: [] } }));
   const requests = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -472,14 +521,14 @@ async function installCatalog(page, models = catalog()) {
 // a request waits while `agents.held` is pending, and `agents.refusal` refuses it.
 async function answerModelsFrom(page, agents) {
   await installTaskApiFixture(page);
-  await page.unroute("**/api/agent/models");
+  await page.unroute(AGENT_MODELS_ROUTE);
   const asked = [];
-  await page.route("**/api/agent/models", async (route) => {
+  await page.route(AGENT_MODELS_ROUTE, async (route) => {
     asked.push(route.request().url());
     await agents.held?.promise;
     return agents.refusal
       ? route.fulfill({ status: 503, json: { error: agents.refusal } })
-      : route.fulfill({ json: { models: agents.models, unavailable: [] } });
+      : fulfillAgentModels(route, { json: { models: agents.models, unavailable: [] } });
   });
   return asked;
 }

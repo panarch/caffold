@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { installAgentCatalog } from "../support/agent-catalog-fixture.js";
+import {
+  AGENT_CATALOG,
+  AGENT_MODELS_ROUTE,
+  fulfillAgentModels,
+  installAgentCatalog,
+} from "../support/agent-catalog-fixture.js";
 import {
   TASK_PERMISSION_FIXTURE,
   installTaskApiFixture,
@@ -41,7 +46,7 @@ test("a model list that arrives before the delay is never seen loading", { tag: 
     .poll(() => turnOptionsState(form))
     .toEqual(
       expect.objectContaining({
-        modelLoaded: true,
+        modelsAnswered: true,
         modelFeedback: { timer: null, visible: false },
       }),
     );
@@ -99,6 +104,61 @@ test("a model list still pending after the delay earns a spinner without moving 
   expect(settled.send).toEqual(deferred.send);
 });
 
+test("a new Task offers the agents that answered while another is still on its way", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const copilot = await holdCopilotModels(page);
+  await page.goto("/tasks/new?cwd=src");
+  const form = page.locator('.task-new-form[data-task-form="create"]');
+  const { modelButton, permissionButton, send } = pickerLocators(form);
+  await expect(modelButton).toContainText("6 Astra");
+  await expect(permissionButton).toContainText("Auto review");
+  await form.getByRole("textbox", { name: "New task prompt" }).fill("Start without GitHub Copilot");
+  await expect(send).toBeEnabled();
+
+  await modelButton.click();
+  const menu = form.locator(".task-model-popover");
+  await expect(menu.locator(".task-provider-option")).toHaveText([
+    "Codex", "Claude", "Grok", "GitHub Copilot",
+  ]);
+  const copilotOption = menu.locator('.task-provider-option[data-provider="copilot"]');
+  await copilotOption.click();
+  const models = menu.locator(".task-provider-models");
+  await expect(models).toContainText("Loading models...");
+  await expect(copilotOption).not.toHaveClass(/is-unavailable/);
+
+  copilot.resolve((route) =>
+    route.fulfill({
+      json: { models: [], unavailable: "Copilot CLI did not answer in time." },
+    }),
+  );
+  await expect(copilotOption).toHaveClass(/is-unavailable/);
+  await expect(copilotOption).toHaveAttribute(
+    "title",
+    "Models could not be loaded. Copilot CLI did not answer in time.",
+  );
+  await expect(models).toContainText(
+    "Models could not be loaded. Copilot CLI did not answer in time. Reload the page to try again.",
+  );
+  await expect(modelButton).toContainText("6 Astra");
+});
+
+test("a follow-up composer sends without waiting for another agent's list", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const copilot = await holdCopilotModels(page);
+  const detail = await installFollowUpTask(page);
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, detail);
+  const form = followUpForm(page);
+  const { modelButton, permissionButton, send } = pickerLocators(form);
+  await expect(modelButton).toContainText("5.6 Sol");
+  await expect(permissionButton).toContainText("Auto review");
+  await form.getByRole("textbox", { name: "Follow-up prompt" }).fill("Continue without GitHub Copilot");
+  await expect(send).toBeEnabled();
+  copilot.resolve((route) => fulfillAgentModels(route, { json: AGENT_CATALOG }));
+});
+
 test("a follow-up composer asks for no mode list until its model is known", { tag: "@server-changes" }, async ({
   page,
 }) => {
@@ -116,14 +176,14 @@ test("a follow-up composer asks for no mode list until its model is known", { ta
   await expect(permissionPicker).toBeHidden();
   // The modes on offer belong to a model, so there is nothing to ask for yet.
   expect(await turnOptionsState(form)).toEqual(
-    expect.objectContaining({ modelLoaded: false, permissionAsked: false }),
+    expect.objectContaining({ modelsAnswered: false, permissionAsked: false }),
   );
 
   models.resolve();
   await expect(modelButton).toContainText("5.6 Sol");
   await expect
     .poll(() => turnOptionsState(form))
-    .toEqual(expect.objectContaining({ modelLoaded: true, permissionAsked: true }));
+    .toEqual(expect.objectContaining({ modelsAnswered: true, permissionAsked: true }));
   permissions.resolve();
   await expect(permissionButton).toContainText("Auto review");
 });
@@ -265,10 +325,10 @@ async function installGatedTurnOptions(page, { gatePermissions = false } = {}) {
   await page.clock.pauseAt(PAUSED_AT);
   await installTaskApiFixture(page);
   const models = Promise.withResolvers();
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", async (route) => {
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, async (route) => {
     await models.promise;
-    return route.fulfill({ json: AGENT_MODELS_FIXTURE });
+    return fulfillAgentModels(route, { json: AGENT_MODELS_FIXTURE });
   });
   const permissions = Promise.withResolvers();
   if (gatePermissions) {
@@ -286,6 +346,23 @@ async function installPausedAgentCatalog(page, answer) {
   await page.clock.pauseAt(PAUSED_AT);
   await installTaskApiFixture(page);
   await installAgentCatalog(page, { answer });
+}
+
+// Answers every agent from the catalog except GitHub Copilot, whose request
+// waits until the test hands over how to answer it.
+async function holdCopilotModels(page) {
+  await installTaskApiFixture(page);
+  await installAgentCatalog(page);
+  const copilot = Promise.withResolvers();
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("provider") !== "copilot") {
+      return fulfillAgentModels(route, { json: AGENT_CATALOG });
+    }
+    const answer = await copilot.promise;
+    return answer(route);
+  });
+  return copilot;
 }
 
 async function installFollowUpTask(page) {
@@ -327,7 +404,7 @@ function turnOptionsState(form) {
   return form.evaluate((element) => {
     const turnOptions = element.querySelector("caffold-task-turn-options");
     return {
-      modelLoaded: turnOptions.modelLoaded,
+      modelsAnswered: turnOptions.agentLists.every((list) => list.answer !== null),
       permissionAsked: Boolean(
         turnOptions.permissionRequest || turnOptions.permissionList,
       ),

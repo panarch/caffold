@@ -9,6 +9,7 @@ import {
   pasteImage,
   routeTaskUploads,
 } from "../support/task-fixtures.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 
 async function setup(page) {
   await installTaskApiFixture(page, {
@@ -25,8 +26,8 @@ async function setup(page) {
       ],
     },
   });
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {

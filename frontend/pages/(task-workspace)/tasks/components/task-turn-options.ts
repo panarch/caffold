@@ -5,6 +5,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  AGENT_PROVIDERS,
   type AgentModels,
   type AgentPermissionModes,
   getAgentModels,
@@ -17,6 +18,7 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { cleanLogicalPath } from "../task-format.js";
 import {
   type CaffoldTaskModelPicker,
+  type ModelPickerAgent,
   type ModelPickerOption,
   NORMAL_SPEED,
 } from "./task-turn-options/components/model-picker.js";
@@ -119,9 +121,22 @@ interface Choice {
   permissionMode: string | null;
 }
 
-interface UnavailableAgent {
+// One agent's model list. Each agent is asked on its own, so one that is slow
+// to answer holds back only its own list. An answer stays in place while the
+// agent is asked again, until the next answer takes its place.
+interface AgentModelList {
   provider: string;
-  message: string;
+  // Nothing yet, the models the agent offers, or why it could not be asked.
+  answer: { models: ModelOption[] } | { reason: string } | null;
+  // The request whose answer is taken up, and 0 while none is on its way.
+  requestId: number;
+}
+
+// The model on show before a person picks one, and the agent it is still
+// waiting on, if any.
+interface AutomaticChoice {
+  model: ModelOption | null;
+  waitingFor: string;
 }
 
 // The directory, agent, and model a permission list is asked for.
@@ -167,12 +182,10 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     voiceInput: false,
   };
   private choice = createChoice();
-  private modelOptions: ModelOption[] = [];
-  private unavailableAgents: UnavailableAgent[] = [];
-  private modelLoading = false;
-  private modelLoaded = false;
-  private modelError: unknown = null;
-  private modelRequestId = 0;
+  private readonly agentLists: AgentModelList[] = AGENT_PROVIDERS.map(
+    (provider) => ({ provider, answer: null, requestId: 0 }),
+  );
+  private modelRequestCount = 0;
   private modelLoadingFeedback = createLoadingFeedback();
   // The last permission list answered or refused, kept with the directory,
   // agent, and model it was asked for; and the one on its way.
@@ -195,8 +208,9 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
       "caffold:decision-model-settings-changed",
       this.reviewerChanged,
     );
-    void this.loadModels();
+    this.askAgents({ again: false });
     this.requestPermissionList();
+    this.followModelLoading();
     this.draw();
   }
 
@@ -207,9 +221,10 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
       this.reviewerChanged,
     );
     // A list still on its way is asked for again when the control returns.
-    this.modelRequestId += 1;
+    for (const list of this.agentLists) {
+      list.requestId = 0;
+    }
     this.permissionRequestId += 1;
-    this.modelLoading = false;
     this.permissionRequest = null;
     this.endLoadingFeedback(this.modelLoadingFeedback);
     this.endLoadingFeedback(this.permissionLoadingFeedback);
@@ -407,18 +422,26 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
       this.context;
     this.toggleAttribute("data-voice-input", voiceInput);
     const selected = this.selectedModel();
-    const offered = this.offeredModels();
-    const browsable = this.context.allowHandoff ? this.modelOptions : offered;
+    const { waitingFor } = this.automaticChoice();
     this.modelPicker.value?.setSnapshot({
-      offered,
-      providers: [...new Set(browsable.map((model) => model.provider))],
+      offered: this.offeredModels(),
+      agents: this.browsableAgents()
+        // An agent that answered with no models offers nothing to choose.
+        .filter(
+          (list) =>
+            !list.answer ||
+            !("models" in list.answer) ||
+            list.answer.models.length > 0,
+        )
+        .map(pickerAgent),
+      browse: selected?.provider ?? waitingFor,
       selected,
       effort: this.selectedEffort(),
       speed: this.selectedSpeed(),
       provider,
       showLoading: this.modelLoadingFeedback.visible,
       unavailableReason:
-        this.modelLoaded && !selected ? this.modelUnavailableReason() : "",
+        selected || waitingFor ? "" : this.modelUnavailableReason(),
       locked,
       lockedReason,
       placement,
@@ -464,7 +487,7 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     const intent = event.detail;
     switch (intent.type) {
       case "open":
-        this.refreshModels();
+        this.askAgents({ again: true });
         break;
       case "model":
         this.selectModel(intent.model, intent.provider);
@@ -540,7 +563,7 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
       !this.context.allowHandoff ||
       !this.context.provider ||
       provider === this.context.provider ||
-      !this.modelOptions.some((option) => option.provider === provider)
+      !this.answeredModels().some((option) => option.provider === provider)
     ) {
       return;
     }
@@ -581,6 +604,7 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
       return;
     }
     this.requestPermissionList();
+    this.followModelLoading();
     this.draw();
     this.emitChange();
   }
@@ -600,50 +624,43 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     );
   }
 
-  private async loadModels() {
-    if (this.modelLoaded || this.modelLoading) {
+  // An agent that has not answered is asked when the control is shown. An
+  // account switch or an agent update changes what the agents offer, so
+  // opening the menu asks every agent again. An agent whose list is already on
+  // its way is not asked a second time.
+  private askAgents({ again }: { again: boolean }) {
+    for (const list of this.agentLists) {
+      if (list.requestId === 0 && (again || list.answer === null)) {
+        void this.askAgent(list);
+      }
+    }
+  }
+
+  private async askAgent(list: AgentModelList) {
+    const requestId = ++this.modelRequestCount;
+    list.requestId = requestId;
+    let answer: AgentModelList["answer"];
+    try {
+      answer = agentAnswer(await getAgentModels(list.provider));
+    } catch (error) {
+      // An unreadable answer is not stood in for by the last list.
+      answer = { reason: errorMessage(error) };
+    }
+    if (list.requestId !== requestId) {
       return;
     }
-    this.startLoadingFeedback(this.modelLoadingFeedback);
-    this.draw();
-    await this.askForModels();
+    list.requestId = 0;
+    list.answer = answer;
+    this.reconcile();
   }
 
-  // An account switch or an agent update changes what the agents offer, so
-  // opening the menu asks them again. The list on show stays until the answer
-  // takes its place.
-  private refreshModels() {
-    if (this.modelLoaded && !this.modelLoading) {
-      void this.askForModels();
-    }
-  }
-
-  private async askForModels() {
-    const requestId = ++this.modelRequestId;
-    this.modelLoading = true;
-    try {
-      const response = await getAgentModels();
-      if (requestId !== this.modelRequestId) {
-        return;
-      }
-      this.modelOptions = modelOptions(response);
-      this.unavailableAgents = unavailableAgents(response);
-      this.modelError = null;
-    } catch (error) {
-      if (requestId !== this.modelRequestId) {
-        return;
-      }
-      // An unreadable answer is not stood in for by the last list.
-      this.modelOptions = [];
-      this.unavailableAgents = [];
-      this.modelError = error;
-    } finally {
-      if (requestId === this.modelRequestId) {
-        this.modelLoading = false;
-        this.modelLoaded = true;
-        this.endLoadingFeedback(this.modelLoadingFeedback);
-        this.reconcile();
-      }
+  // The closed control shows its spinner only while the model it shows still
+  // waits on an agent, and only once that has taken a while.
+  private followModelLoading() {
+    if (!this.selectedModel() && this.automaticChoice().waitingFor) {
+      this.startLoadingFeedback(this.modelLoadingFeedback);
+    } else {
+      this.endLoadingFeedback(this.modelLoadingFeedback);
     }
   }
 
@@ -707,30 +724,91 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
   private offeredModels() {
     const provider = this.context.provider;
     if (!provider) {
-      return this.modelOptions;
+      return this.answeredModels();
     }
     // An agent that could not be asked leaves its Task with no models rather
     // than with another agent's, which the conversation could not continue in.
-    return this.modelOptions.filter((option) => option.provider === provider);
+    return this.answeredModels().filter(
+      (option) => option.provider === provider,
+    );
   }
 
-  private initialModels() {
-    const provider = this.context.initialSelection.provider;
-    return this.offeredModels().filter(
-      (option) => !provider || option.provider === provider,
+  // Every model the agents have answered with, in the agents' order.
+  private answeredModels() {
+    return this.agentLists.flatMap(modelsOf);
+  }
+
+  // The agents the menu lists: every agent for a new Task or one that can hand
+  // off, otherwise only the Task's own.
+  private browsableAgents() {
+    const { provider, allowHandoff } = this.context;
+    return provider && !allowHandoff
+      ? this.agentLists.filter((list) => list.provider === provider)
+      : this.agentLists;
+  }
+
+  // The agents the model on show may come from before a person picks one, in
+  // the agents' order.
+  private initialAgents() {
+    const { provider } = this.context;
+    const preferred = this.context.initialSelection.provider;
+    return this.agentLists.filter(
+      (list) =>
+        (!provider || list.provider === provider) &&
+        (!preferred || list.provider === preferred),
     );
   }
 
   private selectedModel() {
-    const offered = this.offeredModels();
-    const initial = this.initialModels();
     return (
-      offered.find((option) => sameModel(option, this.choice.model)) ??
-      rememberedModel(initial, this.context.initialSelection) ??
-      initial.find((option) => option.isDefault) ??
-      initial[0] ??
-      null
+      this.offeredModels().find((option) =>
+        sameModel(option, this.choice.model),
+      ) ?? this.automaticChoice().model
     );
+  }
+
+  // The model on show before a person picks one: the remembered model, then
+  // the first default in the agents' order, then the first model. It is worked
+  // out only from agents that have answered. While an agent it depends on is
+  // still to answer it waits for that agent, so an answer arriving later
+  // never replaces a model already on show.
+  private automaticChoice(): AutomaticChoice {
+    const remembered = this.rememberedModel();
+    if (remembered.waitingFor || remembered.model) {
+      return remembered;
+    }
+    const lists = this.initialAgents();
+    for (const list of lists) {
+      if (!list.answer) {
+        return { model: null, waitingFor: list.provider };
+      }
+      const fallback = modelsOf(list).find((option) => option.isDefault);
+      if (fallback) {
+        return { model: fallback, waitingFor: "" };
+      }
+    }
+    return { model: lists.flatMap(modelsOf)[0] ?? null, waitingFor: "" };
+  }
+
+  // What a Task or Section remembers names a model, and a Section also names
+  // the agent offering it. Without the agent, the name counts only when
+  // exactly one agent offers a model by it, which is known only once every
+  // agent that could has answered.
+  private rememberedModel(): AutomaticChoice {
+    const { model = "", modelProvider = "" } = this.context.initialSelection;
+    const name = model.trim();
+    const agent = modelProvider.trim();
+    const lists = this.initialAgents().filter(
+      (list) => !agent || list.provider === agent,
+    );
+    const waiting = name ? lists.find((list) => !list.answer) : undefined;
+    if (!name || waiting) {
+      return { model: null, waitingFor: waiting?.provider ?? "" };
+    }
+    const matches = lists
+      .flatMap(modelsOf)
+      .filter((option) => option.model === name);
+    return { model: matches.length === 1 ? matches[0] : null, waitingFor: "" };
   }
 
   // Reasoning and speed belong to the model they were set on: a person's to
@@ -764,11 +842,7 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
   }
 
   private isRememberedModel(model: ModelOption | null) {
-    return Boolean(
-      model &&
-        rememberedModel(this.initialModels(), this.context.initialSelection) ===
-          model,
-    );
+    return Boolean(model && this.rememberedModel().model === model);
   }
 
   // The mode a turn would run under, from the list answered for the chosen
@@ -830,17 +904,30 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     );
   }
 
-  // Why no model can be chosen once the model list has settled without one.
+  // Why no model can be chosen once every agent the control waits on has
+  // answered without one: the agent's own reason when the model on show can
+  // come from only one agent.
   private modelUnavailableReason() {
-    if (this.modelError) {
-      return errorMessage(this.modelError);
-    }
+    const lists = this.initialAgents();
+    const answer = lists.length === 1 ? lists[0].answer : null;
     return (
-      this.unavailableAgents.find(
-        (agent) => agent.provider === this.context.provider,
-      )?.message || translate(copy.noAgentOfferedModel)
+      (answer && "reason" in answer ? answer.reason : "") ||
+      translate(copy.noAgentOfferedModel)
     );
   }
+}
+
+function modelsOf(list: AgentModelList) {
+  return list.answer && "models" in list.answer ? list.answer.models : [];
+}
+
+function pickerAgent(list: AgentModelList): ModelPickerAgent {
+  if (!list.answer) {
+    return { provider: list.provider, state: "pending", reason: "" };
+  }
+  return "reason" in list.answer
+    ? { provider: list.provider, state: "failed", reason: list.answer.reason }
+    : { provider: list.provider, state: "answered", reason: "" };
 }
 
 function createChoice(): Choice {
@@ -866,24 +953,6 @@ function sameModel(
       option.model === identity.model &&
       (!identity.provider || option.provider === identity.provider),
   );
-}
-
-// What a Task or Section remembers names a model, and a Section also names the
-// agent offering it. Without the agent, the name counts only when exactly one
-// agent offers a model by it.
-function rememberedModel(
-  offered: ModelOption[],
-  { model = "", modelProvider = "" }: TurnOptionsSelection,
-) {
-  const name = model.trim();
-  const agent = modelProvider.trim();
-  const matches = name
-    ? offered.filter(
-        (option) =>
-          option.model === name && (!agent || option.provider === agent),
-      )
-    : [];
-  return matches.length === 1 ? matches[0] : null;
 }
 
 // A speed the model offers, or NORMAL_SPEED in its place.
@@ -916,6 +985,16 @@ function errorMessage(error: unknown) {
   );
 }
 
+// What one agent answered: the models it offers, or why it could not be asked.
+function agentAnswer(response: AgentModels): AgentModelList["answer"] {
+  if (response.unavailable !== null) {
+    return {
+      reason: response.unavailable.trim() || translate(copy.requestFailed),
+    };
+  }
+  return { models: modelOptions(response) };
+}
+
 function modelOptions(response: AgentModels): ModelOption[] {
   return response.models.flatMap((model) => {
     const value = model.model.trim();
@@ -940,15 +1019,6 @@ function modelOptions(response: AgentModels): ModelOption[] {
         ]
       : [];
   });
-}
-
-function unavailableAgents(response: AgentModels): UnavailableAgent[] {
-  return response.unavailable
-    .map((agent) => ({
-      provider: agent.provider.trim(),
-      message: agent.message.trim(),
-    }))
-    .filter((agent) => agent.provider);
 }
 
 function permissionModes(response: AgentPermissionModes) {

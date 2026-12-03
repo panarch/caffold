@@ -1,4 +1,5 @@
 export {
+  AGENT_PROVIDERS,
   type AgentModel,
   type AgentModels,
   type AgentPermissionMode,

@@ -3693,7 +3693,7 @@ mod grok_tests {
 
         let (status, models) = call(
             &app,
-            Request::get("/api/agent/models")
+            Request::get("/api/agent/models?provider=grok")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -3847,28 +3847,36 @@ mod grok_tests {
         let (state, _runner) =
             task_state_with_agents(RootedFs::new(root.path()).unwrap(), codex).await;
         let app = router(state);
-        let (status, models) = call(
+        let (status, grok) = call(
             &app,
-            Request::get("/api/agent/models")
+            Request::get("/api/agent/models?provider=grok")
                 .body(Body::empty())
                 .unwrap(),
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "{models}");
+        assert_eq!(status, StatusCode::OK, "{grok}");
+        assert_eq!(grok["models"], json!([]), "{grok}");
         assert!(
-            models["models"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|model| model["provider"] == "codex")
+            grok["unavailable"]
+                .as_str()
+                .is_some_and(|message| !message.is_empty()),
+            "{grok}"
         );
+        let (status, codex) = call(
+            &app,
+            Request::get("/api/agent/models?provider=codex")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{codex}");
         assert!(
-            models["unavailable"]
+            codex["models"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|agent| agent["provider"] == "grok"),
-            "{models}"
+                .any(|model| model["provider"] == "codex"),
+            "{codex}"
         );
         let (status, refused) = call(
             &app,

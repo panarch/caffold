@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { actionHintDialog } from "../support/action-hints.js";
-import { installAgentCatalog } from "../support/agent-catalog-fixture.js";
+import {
+  AGENT_MODELS_ROUTE,
+  fulfillAgentModels,
+  installAgentCatalog,
+} from "../support/agent-catalog-fixture.js";
 import {
   createdTaskFixture,
   installTaskApiFixture,
@@ -115,9 +119,9 @@ const GROK_PERMISSIONS = {
 };
 
 async function installGrokAgent(page) {
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({ json: { models: GROK_MODELS, unavailable: [] } }),
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, { json: { models: GROK_MODELS, unavailable: [] } }),
   );
   await page.unroute("**/api/agent/permissions*");
   await page.route("**/api/agent/permissions*", (route) =>
@@ -140,9 +144,9 @@ function grokTaskDetail(overrides = {}) {
 // `answer` receives the model the list was asked for and the route to answer
 // on, so a test can delay or refuse one list without restating the agent.
 async function installClaudeAgent(page, answer) {
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({ json: { models: CLAUDE_MODELS, unavailable: [] } }),
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, { json: { models: CLAUDE_MODELS, unavailable: [] } }),
   );
   await page.unroute("**/api/agent/permissions*");
   await page.route("**/api/agent/permissions*", (route) => {
@@ -521,8 +525,8 @@ test("a model's Ultrafast is chosen and sent like Fast and drawn as a rocket", {
   page,
 }) => {
   await installTaskApiFixture(page);
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {
@@ -786,9 +790,9 @@ test("approval modes follow the agent the chosen model belongs to", { tag: "@ser
   // The ways an agent can be allowed to work are its own. A list left over
   // from the previous choice offers modes the chosen agent never heard of.
   await installTaskApiFixture(page);
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {
@@ -876,9 +880,9 @@ test("a model that works at one depth offers no depth to choose", { tag: "@all-v
   // Haiku carries no effort levels. An empty "Reasoning level" section and a
   // summary reading "Haiku · Reasoning" both present a choice that is not one.
   await installTaskApiFixture(page);
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {
@@ -1085,9 +1089,9 @@ test("switching to a model without Fast support normalizes to Normal and hides S
   page,
 }) => {
   await installTaskApiFixture(page);
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {
@@ -2380,9 +2384,9 @@ test("keeps a tall follow-up model menu inside the conversation pane", { tag: "@
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 360 });
   await installTaskApiFixture(page);
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: Array.from({ length: 12 }, (_, index) => ({
           provider: "codex",

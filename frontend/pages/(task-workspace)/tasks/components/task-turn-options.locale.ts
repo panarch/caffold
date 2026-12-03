@@ -4,7 +4,7 @@ export const copy = {
   noAgentOfferedModel: {
     en: "No agent offered a model.",
     ko: "사용 가능한 모델을 제공한 에이전트가 없습니다.",
-    ja: "代理店はモデルを提供していません。",
+    ja: "モデルを提供したエージェントはありません。",
     es: "Ningún agente ofreció un modelo.",
     "zh-Hans": "没有智能体提供模型。",
     "zh-Hant": "沒有代理程式提供模型。",

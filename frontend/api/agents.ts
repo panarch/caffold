@@ -1,13 +1,23 @@
 import { requestJson } from "./request.js";
 
-export async function getAgentModels() {
-  return requestJson<AgentModels>("/api/agent/models");
+// The agents whose models are asked for, each on a request of its own, in the
+// order their models are offered.
+export const AGENT_PROVIDERS = [
+  "codex",
+  "claude",
+  "grok",
+  "antigravity",
+  "copilot",
+] as const;
+
+export async function getAgentModels(provider: string) {
+  return requestJson<AgentModels>("/api/agent/models", { provider });
 }
 
-// The models the agents offer, and the agents that could not be asked.
+// The models one agent offers, or why it could not be asked.
 export interface AgentModels {
   models: AgentModel[];
-  unavailable: Array<{ provider: string; message: string }>;
+  unavailable: string | null;
 }
 
 export interface AgentModel {

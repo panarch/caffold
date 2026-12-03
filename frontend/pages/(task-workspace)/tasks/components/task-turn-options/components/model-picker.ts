@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import {
@@ -54,9 +54,19 @@ export interface ModelPickerOption {
   speeds: SpeedOption[];
 }
 
+// An agent the menu lists, and whether its models are still on their way,
+// answered, or could not be read and why.
+export interface ModelPickerAgent {
+  provider: string;
+  state: "pending" | "answered" | "failed";
+  reason: string;
+}
+
 export interface ModelPickerSnapshot {
   offered: ModelPickerOption[];
-  providers: string[];
+  agents: ModelPickerAgent[];
+  // The agent the menu opens on.
+  browse: string;
   selected: ModelPickerOption | null;
   effort: string;
   speed: string;
@@ -184,7 +194,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         @click=${this.handleClick}
       >
         <div class="task-model-popover-content">${
-          offered.length
+          this.state.agents.length
             ? this.modelBrowser(offered, selected)
             : html`<section>
                 <p>${translate(copy.model)}</p>
@@ -254,70 +264,74 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
     offered: ModelPickerOption[],
     model: ModelPickerOption | null,
   ) {
-    const { providers } = this.state;
-    const provider = providers.includes(this.browsedProvider)
-      ? this.browsedProvider
-      : (model?.provider ?? providers[0]);
-    const handoff = Boolean(
-      this.state.provider && provider !== this.state.provider,
-    );
+    const { agents } = this.state;
+    const browsed =
+      agents.find((agent) => agent.provider === this.browsedProvider) ??
+      agents.find((agent) => agent.provider === this.state.browse) ??
+      agents[0];
+    const provider = browsed?.provider ?? "";
     const label = PROVIDER_LABELS[provider] ?? provider;
+    // An agent whose models are still on their way, or could not be read,
+    // says so in their place; another agent of an existing Task offers the
+    // handoff; otherwise the agent's models and the chosen one's settings.
+    let content: TemplateResult;
+    if (browsed?.state !== "answered") {
+      content = html`<section>
+        <p>${translate(copy.model)}</p>
+        ${modelFallback(browsed?.reason ?? "")}
+      </section>`;
+    } else if (this.state.provider && provider !== this.state.provider) {
+      content = html`<section class="task-model-handoff" aria-label=${translate(copy.continueWithLabel, { label })}>
+        <h3>${translate(copy.continueWithLabel, { label })}</h3>
+        <p>${translate(copy.startNewTaskInSameDirectoryLabelReadsConversation, { label })}</p>
+        <button
+          ${this.hints.button({ id: `handoff:${provider}`, label: translate(copy.continueWithLabel, { label }), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-right" })}
+          type="button" class="task-model-handoff-button"
+          data-turn-options-action="handoff" data-provider=${provider}
+        >${inlineIcon("ArrowRight", "", "task-model-handoff-icon")}<span>${translate(copy.continueWithLabel, { label })}</span></button>
+      </section>`;
+    } else {
+      content = html`<section class="task-models" aria-label=${translate(copy.models)}>
+        <p>${translate(copy.model)}</p>
+        <div
+          ${drawn(this.modelList)}
+          ${this.surfaces.surface({
+            id: "models",
+            label: () => translate(copy.models),
+            axes: ["vertical"],
+          })}
+          class="task-model-list"
+        >${repeat(
+          offered.filter((option) => option.provider === provider),
+          (option) => `${option.provider}:${option.model}`,
+          (option) =>
+            modelOption(option, model, this.hints, () => [
+              this.modelList.value,
+            ]),
+        )}</div>
+      </section>
+      <div class="task-model-settings">${
+        model?.provider === provider
+          ? modelSettings(
+              model,
+              this.state.effort,
+              this.state.speed,
+              this.hints,
+            )
+          : nothing
+      }</div>`;
+    }
     return html`
       <div class="task-model-browser">
         <section class="task-provider-options" aria-label=${translate(copy.providers)}>
           <p>${translate(copy.provider)}</p>
           <div class="task-provider-list">${repeat(
-            providers,
-            (value) => value,
-            (value) => providerOption(value, provider, this.hints),
+            agents,
+            (agent) => agent.provider,
+            (agent) => providerOption(agent, provider, this.hints),
           )}</div>
         </section>
-        <div class="task-provider-models">
-          ${
-            handoff
-              ? html`
-            <section class="task-model-handoff" aria-label=${translate(copy.continueWithLabel, { label })}>
-              <h3>${translate(copy.continueWithLabel, { label })}</h3>
-              <p>${translate(copy.startNewTaskInSameDirectoryLabelReadsConversation, { label })}</p>
-              <button
-                ${this.hints.button({ id: `handoff:${provider}`, label: translate(copy.continueWithLabel, { label }), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-right" })}
-                type="button" class="task-model-handoff-button"
-                data-turn-options-action="handoff" data-provider=${provider}
-              >${inlineIcon("ArrowRight", "", "task-model-handoff-icon")}<span>${translate(copy.continueWithLabel, { label })}</span></button>
-            </section>`
-              : html`
-          <section class="task-models" aria-label=${translate(copy.models)}>
-            <p>${translate(copy.model)}</p>
-            <div
-              ${drawn(this.modelList)}
-              ${this.surfaces.surface({
-                id: "models",
-                label: () => translate(copy.models),
-                axes: ["vertical"],
-              })}
-              class="task-model-list"
-            >${repeat(
-              offered.filter((option) => option.provider === provider),
-              (option) => `${option.provider}:${option.model}`,
-              (option) =>
-                modelOption(option, model, this.hints, () => [
-                  this.modelList.value,
-                ]),
-            )}</div>
-          </section>
-          <div class="task-model-settings">${
-            model?.provider === provider
-              ? modelSettings(
-                  model,
-                  this.state.effort,
-                  this.state.speed,
-                  this.hints,
-                )
-              : nothing
-          }</div>
-          `
-          }
-        </div>
+        <div class="task-provider-models">${content}</div>
       </div>
     `;
   }
@@ -330,7 +344,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         event.preventDefault();
         return;
       }
-      this.browsedProvider = this.state.selected?.provider ?? "";
+      this.browsedProvider = this.state.browse;
       this.requestUpdate();
       this.performUpdate();
       this.emitIntent({ type: "open" });
@@ -373,7 +387,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
   }
 
   private browseProvider(provider: string) {
-    if (!this.state.providers.includes(provider)) {
+    if (!this.state.agents.some((agent) => agent.provider === provider)) {
       return;
     }
     this.browsedProvider = provider;
@@ -434,12 +448,16 @@ function speedIcon(speed: string) {
   return speed === "ultrafast" ? "Rocket" : "Zap";
 }
 
+// An agent whose models could not be read keeps its place in red, with the
+// reason in its tooltip as well as beside the list once it is browsed.
 function providerOption(
-  provider: string,
+  agent: ModelPickerAgent,
   browsedProvider: string,
   hints: ActionHints,
 ) {
+  const { provider } = agent;
   const label = PROVIDER_LABELS[provider] ?? provider;
+  const failed = agent.state === "failed";
   return html`<button
     ${hints.button({
       id: `provider:${encodeURIComponent(provider)}`,
@@ -448,7 +466,16 @@ function providerOption(
       badgeAt: "center-right",
     })}
     type="button"
-    class="task-model-option task-provider-option"
+    class=${buttonClasses("task-model-option task-provider-option", {
+      "is-unavailable": failed,
+    })}
+    title=${
+      failed
+        ? translate(copy.modelsCouldNotBeLoadedUnavailableReason, {
+            unavailableReason: agent.reason,
+          })
+        : nothing
+    }
     data-turn-options-action="browse-provider"
     data-provider=${provider}
     aria-pressed=${provider === browsedProvider ? "true" : "false"}

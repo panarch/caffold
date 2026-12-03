@@ -76,13 +76,35 @@ export function agentPermissionModes(provider, model, catalog = AGENT_CATALOG) {
   return CODEX_PERMISSION_MODES;
 }
 
-// Answers the model list and each permission list from the catalog. `answer`
-// receives the list a request asked for, so a test can hold or refuse one list
-// without restating the others.
+// The agents whose models are asked for, each on a request of its own.
+export const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot"];
+
+// Every request for one agent's models, whichever agent it names.
+export const AGENT_MODELS_ROUTE = /\/api\/agent\/models(?:\?|$)/;
+
+// Answers one agent's model request the way the server does: with that
+// agent's share of a catalog that lists every agent. An agent the catalog does
+// not name answers with no models.
+export function fulfillAgentModels(route, { json: catalog, ...response }) {
+  const provider = new URL(route.request().url()).searchParams.get("provider");
+  return route.fulfill({
+    ...response,
+    json: {
+      models: catalog.models.filter((model) => model.provider === provider),
+      unavailable:
+        (catalog.unavailable ?? []).find((agent) => agent.provider === provider)
+          ?.message ?? null,
+    },
+  });
+}
+
+// Answers each agent's model list and each permission list from the catalog.
+// `answer` receives the list a request asked for, so a test can hold or refuse
+// one list without restating the others.
 export async function installAgentCatalog(page, { answer } = {}) {
-  await page.unroute("**/api/agent/models");
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({ json: AGENT_CATALOG }),
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, { json: AGENT_CATALOG }),
   );
   await page.unroute("**/api/agent/permissions*");
   await page.route("**/api/agent/permissions*", (route) => {

@@ -17,6 +17,7 @@ import {
   mockAgentModels,
   scrollTop,
 } from "../support/task-fixtures.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -676,9 +677,9 @@ test("hands create M to the native model popover and P to prompt editing", { tag
   await expect(modelButton).toContainText("high");
 
   const refresh = Promise.withResolvers();
-  await page.route(/\/api\/agent\/models(?:\?|$)/, async (route) => {
+  await page.route(AGENT_MODELS_ROUTE, async (route) => {
     await refresh.promise;
-    await route.fulfill({ json: {
+    await fulfillAgentModels(route, { json: {
       ...AGENT_MODELS_FIXTURE,
       models: AGENT_MODELS_FIXTURE.models.map((option, index) => index === 0
         ? { ...option, displayName: `${option.displayName} Refreshed` }
@@ -811,8 +812,8 @@ test("switches a session-bound popover to Scroll with S and recaptures hints wit
   page,
 }) => {
   await installActionHintFixture(page, []);
-  await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-    route.fulfill({ json: manyAgentModels(40) })
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, { json: manyAgentModels(40) })
   );
   await page.goto("/tasks");
 
@@ -874,8 +875,8 @@ test("keeps same-named models distinct by provider through native selection", { 
   page,
 }) => {
   await installActionHintFixture(page, []);
-  await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-    route.fulfill({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {
