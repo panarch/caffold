@@ -1,0 +1,8 @@
+#!/bin/sh
+
+if [ "$*" != "--server --stdio --no-auto-update" ]; then
+  echo "unexpected arguments: $*" >&2
+  exit 2
+fi
+
+while read -r _; do :; done

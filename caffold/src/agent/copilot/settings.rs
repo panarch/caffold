@@ -1,7 +1,7 @@
 //! Query the CLI under its signed-in account and the policy applying to this directory.
 
 use super::{
-    CopilotClient, CopilotStatus, installation, permission::PendingPermissions, sdk_error,
+    CopilotClient, CopilotStatus, connect, installation, permission::PendingPermissions, sdk_error,
 };
 use crate::agent::{
     AgentError, NORMAL_SPEED, PermissionModes, TurnOptions, TurnRejected,
@@ -11,7 +11,12 @@ use crate::agent::{
     runner::RunnerStatus,
 };
 use copilot_sdk::CreateSessionOptions;
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::time::timeout;
 
 impl CopilotClient {
     pub(crate) async fn installation(&self) -> AgentInstallation {
@@ -34,27 +39,13 @@ impl CopilotClient {
     pub(crate) async fn models(&self) -> Result<Vec<ModelOption>, AgentError> {
         let mut catalog = self.inner.catalog.lock().await;
         if let Some((fetched, models)) = &*catalog
-            && fetched.elapsed() < std::time::Duration::from_secs(60)
+            && fetched.elapsed() < Duration::from_secs(60)
         {
             return Ok(models.clone());
         }
 
-        let reader = self.reader().await?;
-        let auth = reader.get_auth_status().await.map_err(sdk_error)?;
-        if !auth.is_authenticated {
-            return Err(AgentError::Held(
-                "Sign in to GitHub with copilot login.".into(),
-            ));
-        }
-
-        let models: Vec<_> = reader
-            .list_models()
-            .await
-            .map_err(sdk_error)?
-            .into_iter()
-            .filter_map(installation::model_option)
-            .collect();
-        *catalog = Some((std::time::Instant::now(), models.clone()));
+        let models = read_models(&self.program()?, Duration::from_secs(30)).await?;
+        *catalog = Some((Instant::now(), models.clone()));
         Ok(models)
     }
 
@@ -167,5 +158,55 @@ impl CopilotClient {
             options,
             fixed_when_conversation_starts: false,
         })
+    }
+}
+
+/// What the signed-in account offers, asked of a CLI started for the question.
+///
+/// The SDK waits for an answer however long it takes, and the model list waits
+/// for every agent, so a CLI that never answers is given up on after `limit`.
+async fn read_models(program: &Path, limit: Duration) -> Result<Vec<ModelOption>, AgentError> {
+    let read = async {
+        let reader = connect(program).await?;
+        let auth = reader.get_auth_status().await.map_err(sdk_error)?;
+        if !auth.is_authenticated {
+            return Err(AgentError::Held(
+                "Sign in to GitHub with copilot login.".into(),
+            ));
+        }
+        Ok(reader
+            .list_models()
+            .await
+            .map_err(sdk_error)?
+            .into_iter()
+            .filter_map(installation::model_option)
+            .collect())
+    };
+    timeout(limit, read).await.unwrap_or_else(|_| {
+        Err(AgentError::TimedOut(
+            "Copilot CLI did not answer in time.".into(),
+        ))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn models_stop_waiting_for_a_cli_that_never_answers() {
+        let copilot = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/agent/copilot/settings/fixtures/fake-copilot-hang");
+
+        // Long enough for a CLI that failed to start to be seen failing, so
+        // only one still silent at the limit can end the read as timed out.
+        let read = timeout(
+            Duration::from_secs(10),
+            read_models(&copilot, Duration::from_secs(1)),
+        )
+        .await
+        .expect("the read ends at its own limit");
+
+        assert!(matches!(read, Err(AgentError::TimedOut(_))), "{read:?}");
     }
 }
