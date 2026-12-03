@@ -354,6 +354,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/navigation-history.js"
         )))),
+        "pages/navigation-history/machine.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/navigation-history/machine.js"
+        )))),
+        "pages/navigation-history/policy.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/navigation-history/policy.js"
+        )))),
         "pages/foreground-recovery.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/foreground-recovery.js"
@@ -2881,6 +2889,29 @@ fn plain_text(body: &'static str) -> StaticAsset {
 mod tests {
     use super::get;
     use serde_json::Value;
+
+    #[test]
+    fn serves_the_compiled_workspace_navigation_modules() {
+        let machine = get("pages/navigation-history/machine.js").expect("history execution module");
+        assert_eq!(machine.content_type, "text/javascript; charset=utf-8");
+        assert_eq!(
+            machine.body,
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/navigation-history/machine.js"
+            ))
+        );
+
+        let policy = get("pages/navigation-history/policy.js").expect("workspace policy module");
+        assert_eq!(policy.content_type, "text/javascript; charset=utf-8");
+        assert_eq!(
+            policy.body,
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/navigation-history/policy.js"
+            ))
+        );
+    }
 
     #[test]
     fn serves_shared_style_assets() {

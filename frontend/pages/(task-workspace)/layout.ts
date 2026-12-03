@@ -88,10 +88,8 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import type { PaneResizeDetail } from "../../components/pane-resizer.js";
 import type { ParsedRoute } from "../../navigation-routes.js";
-import type {
-  RequestTasksRouteDetail,
-  RequestWorkspaceRouteDetail,
-} from "../layout.js";
+import type { RequestTasksRouteDetail } from "../layout.js";
+import type { WorkspaceTab } from "../navigation-history.js";
 import type { CodexResetCreditConfirmedDetail } from "./codex-status/components/reset-credit-dialog.js";
 import type { WorkspaceNavigationIntentDetail } from "./components/navigation.js";
 import type { LiveConnectionReport } from "./live-updates.js";
@@ -106,12 +104,11 @@ import styles from "./layout.css.js";
 export interface RequestWorkspaceTabDetail {
   tab: WorkspaceTab | undefined;
   fallbackRoute: ParsedRoute;
+  detailInPlace: boolean;
 }
 
 const WORKSPACE_MASTER_DETAIL_MEDIA_QUERY = "(min-width: 900px)";
 const ROUTE_CONTROL_ICON = "task-workspace-route-control-icon";
-
-type WorkspaceTab = "tasks" | "notes" | "settings";
 
 // A workspace route as this layout reads it; each tab's screen reads the
 // rest.
@@ -124,6 +121,7 @@ interface WorkspaceRoute {
 
 // What the Tasks screen opens a route with.
 interface RouteOptions {
+  selectedTab?: WorkspaceTab;
   preserveLoadedTask?: boolean;
   defaultCwdPath?: string;
 }
@@ -163,6 +161,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   ];
 
   private mode: WorkspaceTab = "tasks";
+  private selectedTab: WorkspaceTab = "tasks";
   private route: WorkspaceRoute = { kind: "tasks" };
   private codexRestartState: CodexRuntimeRequestState = {
     state: "idle",
@@ -359,6 +358,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const previousMode = this.mode;
     this.route = route;
     this.mode = routeTab(route);
+    this.selectedTab = options.selectedTab ?? this.mode;
     if (previousMode === "tasks" && this.mode !== "tasks") {
       this.tasksPage.deactivate();
     }
@@ -953,40 +953,30 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   private chooseTab(event: CustomEvent<WorkspaceNavigationIntentDetail>) {
     event.stopPropagation();
     const tab = event.detail?.mode;
-    // Choosing the tab already shown returns to its list when the single pane
-    // shows an open screen in its place, where that screen's Back goes.
-    // Otherwise it keeps its route, an open Task included, and brings its
-    // list back to the top. A Notes pair keeps its hidden or choosing tree at
-    // the same position while both Notes show; the workspace width that
-    // decides that is a container query, so the detail pane says which.
-    if (tab === this.mode) {
+    // A wide navigator can scroll in place. A compact detail with a parent
+    // asks the shell to navigate. An empty Tasks home also occupies the detail
+    // pane, and a visible Notes pair keeps both documents in place.
+    let detailInPlace = false;
+    if (tab === this.selectedTab && tab === this.mode) {
       const pairShown =
         tab === "notes" &&
         this.notesWorkspace.sideBySide() &&
         this.detailPane.checkVisibility();
-      const listRoute =
+      detailInPlace =
         this.detailOpen &&
         !pairShown &&
-        !window.matchMedia(WORKSPACE_MASTER_DETAIL_MEDIA_QUERY).matches
-          ? parentRoute(this.route)
-          : null;
-      if (listRoute) {
-        this.dispatchEvent(
-          new CustomEvent<RequestWorkspaceRouteDetail>(
-            "caffold:request-workspace-route",
-            { bubbles: true, composed: true, detail: { route: listRoute } },
-          ),
-        );
-      } else if (tab === "notes") {
-        if (!pairShown) {
+        !window.matchMedia(WORKSPACE_MASTER_DETAIL_MEDIA_QUERY).matches &&
+        Boolean(parentRoute(this.route));
+      if (!detailInPlace) {
+        if (tab === "notes" && !pairShown) {
           this.notesNavigator.scrollToTop();
+        } else if (tab === "settings") {
+          this.settingsNavigator.scrollToTop();
+        } else if (tab === "tasks") {
+          this.taskNavigator.scrollToTop();
         }
-      } else if (tab === "settings") {
-        this.settingsNavigator.scrollToTop();
-      } else {
-        this.taskNavigator.scrollToTop();
+        return;
       }
-      return;
     }
     // Where a tab opens the first time it is used, before it has a route to
     // return to.
@@ -1002,7 +992,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         {
           bubbles: true,
           composed: true,
-          detail: { tab, fallbackRoute },
+          detail: { tab, fallbackRoute, detailInPlace },
         },
       ),
     );
@@ -1196,7 +1186,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             : target !== "review-file"),
       );
     this.syncPresentationState();
-    this.navigation.setMode(this.mode);
+    this.navigation.setMode(this.selectedTab);
   }
 
   private syncPresentationState() {

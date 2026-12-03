@@ -327,7 +327,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   );
 });
 
-test("opens a Note an agent message links in place, in the Notes tab", { tag: "@server-steady" }, async ({
+test("opens a Note an agent message links in place, keeping Tasks selected", { tag: "@server-steady" }, async ({
   page,
 }) => {
   const scenario = await seedNoteLinkTask(page, "thread_note_links");
@@ -349,7 +349,7 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
   await note.click();
   await expect(page).toHaveURL("/notes/storage");
-  await expect(tabs.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute(
+  await expect(tabs.getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute(
     "aria-current",
     "",
   );
@@ -357,9 +357,17 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   await page.goBack();
   await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
 
-  await note.click();
+  await page.goForward();
   await expect(page).toHaveURL("/notes/storage");
-  await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
+  const notesTab = tabs.getByRole("button", { name: "Notes", exact: true });
+  await notesTab.click();
+  await expect(page).toHaveURL("/notes");
+  await expect(notesTab).toHaveAttribute("aria-current", "");
+  const tasksTab = tabs.getByRole("button", { name: "Tasks", exact: true });
+  await tasksTab.click();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(tasksTab).toHaveAttribute("aria-current", "");
+  await tasksTab.click();
   await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
 
   await revealActionHintControl(pair);

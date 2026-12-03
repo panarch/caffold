@@ -832,8 +832,9 @@ The Notes surface only reads them.
 - An agent points the person at a Note, or at two Notes side by side, with a
   link. A link to a Note opens it in place wherever Caffold renders Markdown: a
   Task's conversation, another Note, a Markdown file preview, the current plan,
-  or a code block's Markdown preview. The Notes tab becomes current, and Back
-  follows the [history policy](../architecture/navigation.md#history-policy).
+  or a code block's Markdown preview. Following a Note link from a Task keeps
+  Tasks selected and Back returns to the link's source. The Notes tab reopens
+  the document or list last used there. [Workspace tabs](../architecture/navigation.md#workspace-tabs)
 - With no Notes, the tree explains that an agent in a Task can save one.
 - Entering Notes, or returning the app to the foreground while Notes is shown,
   reads the top of the tree, every directory already opened, and each open Note

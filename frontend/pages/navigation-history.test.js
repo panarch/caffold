@@ -5,7 +5,7 @@ globalThis.window = {
   location: { origin: "http://caffold.test" },
 };
 
-const { isWorkspaceList, parseRoute, routeEquals, routeSamePlace, routeUrl } = await import(
+const { parseRoute, routeEquals, routeUrl } = await import(
   "../navigation-routes.js"
 );
 const { NAVIGATION_HISTORY_ACTION, NavigationHistory } = await import(
@@ -18,15 +18,18 @@ const { PUSH, REPLACE, TRAVERSE, NONE } = NAVIGATION_HISTORY_ACTION;
 // browser was asked to do at each step.
 function walk(urls, { start = "/" } = {}) {
   const history = new NavigationHistory();
-  let current = parseRoute(start);
-  for (const entry of history.resolveEntry(null, current, true)) {
-    history.commit(entry);
-  }
+  let record;
+  const port = {
+    length: 1, firstRetainedDepth: 0,
+    write(_entry, next) { record = next; },
+    saveTabs() {},
+  };
+  history.arrive(parseRoute(start), null, "initial", port);
 
   const steps = [];
   for (const url of urls) {
     const route = parseRoute(url);
-    const entries = history.resolve(current, route);
+    const entries = history.plan({ type: "open-route", route }).entries;
     const decision = entries.at(-1);
     steps.push({
       url,
@@ -36,90 +39,77 @@ function walk(urls, { start = "/" } = {}) {
     if (decision.action === TRAVERSE) {
       continue;
     }
-    for (const entry of entries) {
-      history.commit(entry);
-    }
-    current = route;
+    history.apply(entries, port);
   }
 
-  return { history, steps, current };
+  return { history, steps, record };
 }
 
 // Plays route requests, links, tab choices, Back, and Forward against a list
 // standing in for the browser history, the way the App Shell drives it. Back
 // from the first entry answers null: it leaves the application.
-function browser(start = "/") {
+function browser(start = "/", initialRecord = null) {
   const history = new NavigationHistory();
-  const entries = [{ url: start, record: null }];
+  const entries = [{ url: start, record: initialRecord }];
   let index = 0;
   let current = parseRoute(start);
 
-  const write = (chain) => {
-    for (const entry of chain) {
-      history.commit(entry);
-      const written = { url: routeUrl(entry.route), record: history.record() };
+  const port = {
+    get index() { return index; },
+    get length() { return entries.length; },
+    firstRetainedDepth: 0,
+    write(entry, record) {
+      const written = { url: routeUrl(entry.route), record };
       if (entry.action === PUSH) {
         entries.splice(index + 1);
         entries.push(written);
-        index += 1;
+        index++;
       } else {
         entries[index] = written;
       }
-    }
+    },
+    go(distance) { index += distance; },
+    saveTabs() {},
   };
-  const arrive = () => {
+  function arrive(cause = "traversal") {
     const { url, record } = entries[index];
-    current = parseRoute(url);
-    history.restore(record, current);
+    const destination = history.arrive(parseRoute(url), record, cause, port);
+    if (!destination) return arrive();
+    if (!routeEquals(destination.route, parseRoute(entries[index].url))) {
+      history.apply(history.plan({ type: "canonicalize", route: destination.route }).entries, port);
+    }
+    current = destination.route;
     return routeUrl(current);
-  };
-
-  write(history.resolveEntry(null, current, true));
+  }
+  arrive("initial");
+  function navigate({ entries, destination }) {
+    if (history.apply(entries, port)) current = destination.route;
+    else arrive();
+  }
 
   return {
     history,
     get url() {
       return routeUrl(current);
     },
+    get selectedTab() { return history.selectedTab; },
+    get record() { return entries[index].record; },
     get length() {
       return entries.length;
     },
-    go(url, source) {
+    go(url, options) {
       const route = parseRoute(url);
-      const chain = history.resolve(current, route, source);
-      if (chain[0].action === TRAVERSE) {
-        const [first, ...then] = chain;
-        index -= first.steps ?? 1;
-        if (isWorkspaceList(first.route)) {
-          history.restore(entries[index].record, null);
-          write([history.workspaceListEntry(first.route), ...then]);
-          current = route;
-          return;
-        }
-        arrive();
-        // The screen asked for opens even when the entry shows it another way.
-        if (!routeEquals(current, route) && routeSamePlace(current, route)) {
-          write(history.resolveCorrection(route));
-          current = route;
-        }
-        return;
-      }
-      if (chain[0].action !== NONE) {
-        write(chain);
-      }
-      current = route;
+      navigate(history.plan({ type: options?.switchedTask ? "switch-task" : "open-route", route }));
     },
     follow(url) {
       const route = parseRoute(url);
       entries.splice(index + 1);
       entries.push({ url: routeUrl(route), record: null });
       index += 1;
-      write(history.resolveFollowedLink(current, route));
-      current = route;
+      arrive("navigation");
     },
     tab(name, fallback) {
-      const route = history.routeForTab(name, parseRoute(fallback));
-      this.go(routeUrl(route), "workspace-tab");
+      navigate(history.plan({ type: "select-tab", tab: name, route: parseRoute(fallback) }));
     },
     back() {
       if (index === 0) {
@@ -210,26 +200,23 @@ test("replaces the entry when only how the same screen is shown changes", () => 
 });
 
 test("rewinds going up when the entry under shows that screen", () => {
-  const { history, current } = walk([
+  const { history } = walk([
     "/tasks/thread/review",
     "/tasks/thread/review?file=src%2Flib.rs",
   ]);
 
-  const [up] = history.resolve(current, parseRoute("/tasks/thread/review"));
+  const [up] = history.plan({ type: "open-route", route: parseRoute("/tasks/thread/review") }).entries;
   assert.equal(up.action, TRAVERSE);
 });
 
 test("rewinds going up to a screen the entry under shows in another way", () => {
-  const { history, current } = walk([
+  const { history } = walk([
     "/tasks/thread/review",
     "/tasks/thread/review?file=src%2Flib.rs",
     "/tasks/thread/review?view=source&file=src%2Flib.rs",
   ]);
 
-  const [up] = history.resolve(
-    current,
-    parseRoute("/tasks/thread/review?view=source"),
-  );
+  const [up] = history.plan({ type: "open-route", route: parseRoute("/tasks/thread/review?view=source") }).entries;
   assert.equal(up.action, TRAVERSE);
 });
 
@@ -240,22 +227,17 @@ test("takes the entry's place going up when the entry under shows another screen
     "/tasks/thread/git/log?sha=abc",
     "/tasks/thread/git/log?sha=abc&file=a.rs",
   ]);
-  const [toLog] = deeper.history.resolve(
-    deeper.current,
-    parseRoute("/tasks/thread/git/log"),
-  );
+  const [toLog] = deeper.history.plan({ type: "open-route", route: parseRoute("/tasks/thread/git/log") }).entries;
   assert.equal(toLog.action, REPLACE);
 
   // Nothing is under the only entry.
-  const history = new NavigationHistory();
-  const file = parseRoute("/tasks/thread/review?file=a.rs");
-  history.commit({ route: file, action: REPLACE, beneath: null });
-  const [toReview] = history.resolve(file, parseRoute("/tasks/thread/review"));
+  const { history } = browser("/tasks/thread/review?file=a.rs", { beneath: null });
+  const [toReview] = history.plan({ type: "open-route", route: parseRoute("/tasks/thread/review") }).entries;
   assert.equal(toReview.action, REPLACE);
 });
 
 test("opens the last Settings page as one entry when choosing its tab", () => {
-  const { history, current } = walk([
+  const { history } = walk([
     "/tasks/thread/review",
     "/tasks/thread/review?file=src%2Flib.rs",
     "/notes/note-1",
@@ -264,11 +246,11 @@ test("opens the last Settings page as one entry when choosing its tab", () => {
   ]);
 
   assert.equal(
-    routeUrl(history.routeForTab("tasks")),
+    history.tabRoutes().tasks,
     "/tasks/thread/review?file=src%2Flib.rs",
   );
-  assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-1");
-  const toSettings = history.resolve(current, history.routeForTab("settings"), "workspace-tab");
+  assert.equal(history.tabRoutes().notes, "/notes/note-1");
+  const toSettings = history.plan({ type: "select-tab", tab: "settings", route: parseRoute("/settings") }).entries;
   assert.deepEqual(toSettings.map((entry) => routeUrl(entry.route)), [
     "/settings/voice",
   ]);
@@ -279,33 +261,34 @@ test("opens an unvisited tab at the route its owner supplies", () => {
   const { history } = walk([]);
 
   const fallback = parseRoute("/settings/codex");
-  assert.equal(routeUrl(history.routeForTab("settings", fallback)), "/settings/codex");
-  assert.equal(history.routeForTab("settings"), null);
+  const entries = history.plan({ type: "select-tab", tab: "settings", route: fallback }).entries;
+  assert.equal(routeUrl(entries.at(-1).route), "/settings/codex");
+  assert.equal(history.tabRoutes().settings, null);
 });
 
 test("repeats the current route without touching the history", () => {
-  const { history, current } = walk(["/tasks/thread"]);
+  const { history } = walk(["/tasks/thread"]);
 
-  const [decision] = history.resolve(current, parseRoute("/tasks/thread"));
+  const [decision] = history.plan({ type: "open-route", route: parseRoute("/tasks/thread") }).entries;
   assert.equal(decision.action, NONE);
 });
 
 test("replaces the entry for a correction and keeps the one under it", () => {
   const { history } = walk(["/tasks/thread", "/tasks/thread/review"]);
 
-  const [correction] = history.resolveCorrection(parseRoute("/"));
+  const [correction] = history.plan({ type: "canonicalize", route: parseRoute("/") }).entries;
   assert.equal(correction.action, REPLACE);
   assert.equal(routeUrl(correction.beneath), "/tasks/thread");
 });
 
 test("records a native link on top of the screen it was followed from", () => {
-  const { history, current } = walk(["/tasks/thread"]);
+  const { history } = walk(["/tasks/thread"]);
 
   for (const url of [
     "/tasks/thread/review?nav=files&view=source&file=planner.rs",
     "/notes/note-1",
   ]) {
-    const [link] = history.resolveFollowedLink(current, parseRoute(url));
+    const [link] = history.plan({ type: "follow-link", route: parseRoute(url), browserPushed: true }).entries;
     // The browser already holds the entry, so only its record is written.
     assert.equal(link.action, REPLACE, url);
     assert.equal(routeUrl(link.route), url);
@@ -335,7 +318,7 @@ test("writes the screens under a route the browser reached from outside", () => 
 
   for (const [url, expected] of cases) {
     const history = new NavigationHistory();
-    const entries = history.resolveEntry(null, parseRoute(url), true);
+    const entries = history.plan({ type: "open-address", route: parseRoute(url) }).entries;
     assert.deepEqual(entries.map((entry) => routeUrl(entry.route)), expected, url);
     // The entry the browser already holds is reused and the rest are added,
     // each recording the screen written before it.
@@ -357,11 +340,7 @@ test("opens a notification's Task over the screens it sits under", () => {
   // so Back reaches the Task list rather than what was on screen.
   const fromSettings = walk(["/settings/appearance"]);
   const task = parseRoute("/tasks/thread");
-  const overSettings = fromSettings.history.resolveEntry(
-    fromSettings.current,
-    task,
-    false,
-  );
+  const overSettings = fromSettings.history.plan({ type: "activate-task", route: task }).entries;
   assert.deepEqual(overSettings.map((entry) => routeUrl(entry.route)), [
     "/",
     "/tasks/thread",
@@ -374,7 +353,7 @@ test("opens a notification's Task over the screens it sits under", () => {
 
   // The Task list is already the entry being left, so it is not written twice.
   const fromHome = walk([]);
-  const overHome = fromHome.history.resolveEntry(fromHome.current, task, false);
+  const overHome = fromHome.history.plan({ type: "activate-task", route: task }).entries;
   assert.deepEqual(overHome.map((entry) => routeUrl(entry.route)), [
     "/tasks/thread",
   ]);
@@ -384,29 +363,23 @@ test("opens a notification's Task over the screens it sits under", () => {
 
 test("restores the record of the entry the browser reached", () => {
   const file = parseRoute("/tasks/thread/review?file=a.rs");
-  const { history } = walk(["/tasks/thread/review", routeUrl(file)]);
-  const record = history.record();
+  const { record } = walk(["/tasks/thread/review", routeUrl(file)]);
   assert.deepEqual(record, { beneath: "/tasks/thread/review", depth: 2 });
 
-  const reached = new NavigationHistory();
-  reached.restore(record, file);
-  const [up] = reached.resolve(file, parseRoute("/tasks/thread/review"));
+  const reached = browser(routeUrl(file), record);
+  const [up] = reached.history.plan({ type: "open-route", route: parseRoute("/tasks/thread/review") }).entries;
   assert.equal(up.action, TRAVERSE);
 
   // A record without the route under it, such as one written by an earlier
   // build, leaves nothing to rewind to.
-  const earlier = new NavigationHistory();
-  earlier.restore({ tabs: {}, descentRun: 2 }, parseRoute("/tasks/thread/review?file=a.rs"));
-  assert.deepEqual(earlier.record(), { beneath: null, depth: 0 });
+  const earlier = browser(routeUrl(file), { tabs: {}, descentRun: 2 });
+  earlier.go("/tasks/thread/review");
+  assert.deepEqual(earlier.record, { beneath: null, depth: 0 });
 });
 
 test("remembers each tab's last screen however it was reached", () => {
-  const history = new NavigationHistory();
-  history.commit({ route: parseRoute("/tasks/thread"), action: PUSH, beneath: null });
-  history.restore({ beneath: "/tasks/thread" }, parseRoute("/notes/note-1"));
-
-  assert.equal(routeUrl(history.routeForTab("tasks")), "/tasks/thread");
-  assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-1");
+  const { history } = browser("/tasks/thread");
+  history.arrive(parseRoute("/notes/note-1"), { beneath: "/tasks/thread" }, "traversal", { saveTabs() {} });
   assert.deepEqual(history.tabRoutes(), {
     tasks: "/tasks/thread",
     notes: "/notes/note-1",
@@ -422,9 +395,7 @@ test("takes back kept tab screens only for the tab each belongs to", () => {
     settings: "//elsewhere.test/settings/voice",
   });
 
-  assert.equal(history.routeForTab("tasks"), null);
-  assert.equal(routeUrl(history.routeForTab("notes")), "/notes/note-2");
-  assert.equal(history.routeForTab("settings"), null);
+  assert.deepEqual(history.tabRoutes(), { tasks: null, notes: "/notes/note-2", settings: null });
 
   for (const stored of [null, "text", 3, { tasks: 4 }]) {
     const empty = new NavigationHistory();
@@ -504,7 +475,7 @@ test("Back after choosing a remembered Settings or Task detail returns to the pr
   assert.equal(notes.back(), null);
 });
 
-test("a Note link returns to its Task and the Notes tab reopens that Note above the list", () => {
+test("after going Back from a Task link the Notes tab still reopens its own Note", () => {
   const link = browser();
   link.tab("notes", "/notes");
   link.go("/notes/note-0");
@@ -514,9 +485,125 @@ test("a Note link returns to its Task and the Notes tab reopens that Note above 
   assert.equal(link.back(), "/tasks/one");
   link.go("/tasks/two");
   link.tab("notes", "/notes");
-  assert.equal(link.url, "/notes/note-1");
+  assert.equal(link.url, "/notes/note-0");
   assert.equal(link.back(), "/notes");
   assert.equal(link.back(), null);
+});
+
+test("Tasks resumes linked Notes with their return path and independent Notes position", () => {
+  const visit = browser("/notes/draft");
+  visit.tab("tasks", "/");
+  visit.go("/tasks/one");
+  visit.follow("/notes/journal");
+  assert.equal(visit.selectedTab, "tasks");
+  visit.follow("/notes/next");
+  visit.go("/notes/next?beside=other");
+  assert.deepEqual(visit.history.tabRoutes(), {
+    tasks: { route: "/notes/next?beside=other", taskTrail: ["/tasks/one", "/notes/journal"] },
+    notes: "/notes/draft", settings: null,
+  });
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes/draft");
+  assert.equal(visit.selectedTab, "notes");
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/notes/next?beside=other");
+  assert.equal(visit.selectedTab, "tasks");
+  assert.equal(visit.back(), "/notes/journal");
+  assert.equal(visit.selectedTab, "tasks");
+  assert.equal(visit.back(), "/tasks/one");
+  assert.equal(visit.forward(), "/notes/journal");
+  assert.equal(visit.selectedTab, "tasks");
+});
+
+test("the same Note has separate owners and Back destinations", () => {
+  const visit = browser("/notes/same");
+  visit.tab("tasks", "/");
+  visit.go("/tasks/one");
+  visit.follow("/notes/same");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes/same");
+  assert.equal(visit.selectedTab, "notes");
+  assert.equal(visit.back(), "/notes");
+  assert.equal(visit.forward(), "/notes/same");
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/notes/same");
+  assert.equal(visit.selectedTab, "tasks");
+  assert.equal(visit.back(), "/tasks/one");
+});
+
+test("reselecting Tasks can retrace nested Notes after the browser evicts their entries", () => {
+  const visit = browser("/notes/journal", {
+    beneath: "/notes/first",
+    depth: 3,
+    taskTrail: ["/tasks/one", "/notes/first"],
+  });
+
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/notes/first");
+  assert.equal(visit.selectedTab, "tasks");
+  assert.deepEqual(visit.record, { beneath: null, depth: 0, taskTrail: ["/tasks/one"] });
+
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/tasks/one");
+  assert.equal(visit.selectedTab, "tasks");
+  assert.equal(visit.history.tabRoutes().notes, null);
+});
+
+test("a Task link leaves an unvisited Notes tab at its list", () => {
+  const visit = browser("/tasks/one");
+  visit.follow("/notes/journal");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes");
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/notes/journal");
+  visit.tab("tasks", "/");
+  assert.equal(visit.url, "/tasks/one");
+});
+
+test("restores a Task's linked Note only with a valid same-origin Task return path", () => {
+  const history = new NavigationHistory();
+  history.restoreTabRoutes({
+    tasks: { route: "/notes/log?beside=other", taskTrail: ["/tasks/one", "/notes/references"] },
+    notes: "/notes/draft",
+  });
+  assert.deepEqual(history.tabRoutes(), {
+    tasks: { route: "/notes/log?beside=other", taskTrail: ["/tasks/one", "/notes/references"] },
+    notes: "/notes/draft", settings: null,
+  });
+  const invalid = new NavigationHistory();
+  invalid.restoreTabRoutes({ tasks: { route: "/notes/log", taskTrail: ["https://elsewhere.test/tasks/one"] } });
+  assert.equal(invalid.tabRoutes().tasks, null);
+  invalid.restoreTabRoutes({ tasks: { route: "/notes/log", taskTrail: ["/notes/draft"] } });
+  assert.equal(invalid.tabRoutes().tasks, null);
+  invalid.restoreTabRoutes({ tasks: { route: "/notes/log", taskTrail: ["/tasks/one", "/settings"] } });
+  assert.equal(invalid.tabRoutes().tasks, null);
+  invalid.arrive(parseRoute("/notes/draft"), { beneath: "/tasks/one" }, "initial", { saveTabs() {} });
+  assert.equal(invalid.selectedTab, "notes");
+});
+
+test("a failed write only remembers the entries the browser accepted", () => {
+  const history = new NavigationHistory();
+  const target = parseRoute("/notes/draft");
+  const plan = history.plan({ type: "open-address", route: target }).entries;
+  const displayed = [];
+  let accepted;
+  const port = {
+    length: 1,
+    firstRetainedDepth: 0,
+    write(entry, record) {
+      if (entry.action === PUSH) {
+        throw new Error("write rejected");
+      }
+      accepted = record;
+    },
+    saveTabs() {},
+    showAfterInterruptedWrite: (route) => displayed.push(routeUrl(route)),
+  };
+  assert.throws(() => history.apply(plan, port), /write rejected/);
+  assert.deepEqual(displayed, ["/notes"]);
+  assert.equal(history.ready, true);
+  assert.deepEqual(history.tabRoutes(), { tasks: null, notes: "/notes", settings: null });
+  assert.deepEqual(accepted, { beneath: null, depth: 0 });
 });
 
 test("the Notes tab reopens the last Note reached by Back", () => {
@@ -589,10 +676,10 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
   const switched = browser("/notes/note-1");
   switched.go("/tasks/one");
   switched.go("/tasks/one/review?file=a.rs");
-  switched.go("/tasks/two", "task-switcher");
+  switched.go("/tasks/two", { switchedTask: true });
   switched.go("/tasks/two/review?file=old.rs");
   assert.equal(switched.back(), "/tasks/two");
-  switched.go("/tasks/three", "task-switcher");
+  switched.go("/tasks/three", { switchedTask: true });
   assert.equal(switched.forward(), null);
   switched.go("/tasks/three/review?file=b.rs");
   assert.equal(switched.back(), "/tasks/three");
@@ -605,7 +692,7 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
 test("choosing the same Task in the switcher keeps its existing Back destination", () => {
   const current = browser("/notes/note-1");
   current.go("/tasks/one");
-  current.go("/tasks/one", "task-switcher");
+  current.go("/tasks/one", { switchedTask: true });
   assert.equal(current.back(), "/notes/note-1");
 });
 

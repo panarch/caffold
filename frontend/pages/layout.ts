@@ -22,11 +22,9 @@ import "#app/keyboard-navigation/components/presentation.js";
 import "#app/keyboard-navigation/components/shortcut-dialog.js";
 import type { CaffoldKeyboardShortcutDialog } from "#app/keyboard-navigation/components/shortcut-dialog.js";
 import {
-  isWorkspaceList,
   type ParsedRoute,
   parseRoute,
   routeEquals,
-  routeSamePlace,
   routeUrl,
 } from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
@@ -63,10 +61,13 @@ import {
   type ForegroundRecoverySnapshot,
 } from "./foreground-recovery.js";
 import {
+  type HistoryBrowser,
   type HistoryEntry,
+  type HistoryRecord,
   NAVIGATION_HISTORY_ACTION,
   NavigationHistory,
-  type NavigationSource,
+  type WorkspaceIntent,
+  type WorkspacePlan,
 } from "./navigation-history.js";
 import { PwaUpdateLifecycle } from "./pwa-update-lifecycle.js";
 
@@ -77,10 +78,6 @@ export interface RequestTasksRouteDetail {
   route: ParsedRoute;
   correction?: boolean;
   switchedTask?: boolean;
-}
-
-export interface RequestWorkspaceRouteDetail {
-  route: ParsedRoute;
 }
 
 // The Navigation API as far as the shell and the workspace use it; TypeScript's
@@ -143,11 +140,6 @@ export class CaffoldAppShell extends CaffoldElement {
   private started = false;
   private currentRoute: ParsedRoute | null = null;
   private readonly navigationHistory = new NavigationHistory();
-  // Awaiting a parent on the preceding entry, or a workspace list on the
-  // first entry of this visit. Only the settled destination is presented.
-  private rewindingTo: { route: ParsedRoute; then: HistoryEntry[] } | null =
-    null;
-  private writingEntryChain = false;
   // History-only browsers expose the total length, including Forward entries.
   // Keep the oldest surviving depth when a push evicts entries in this visit.
   private historyVisit = performance.timeOrigin;
@@ -247,14 +239,22 @@ export class CaffoldAppShell extends CaffoldElement {
     this.navigationHistory.restoreTabRoutes(storedTabRoutes());
     // The entries this writes are the shell's own scaffolding, so they go in
     // while nothing is listening for navigation.
-    this.adoptInitialEntry(initialRoute);
+    const destination =
+      initialRoute &&
+      this.navigationHistory.arrive(
+        initialRoute,
+        this.readEntryRecord(),
+        "initial",
+        this.historyBrowser(),
+      );
     this.installNavigationHandlers();
 
-    if (initialRoute) {
+    if (destination) {
       this.keyboardNavigation.routeWillChange();
-      this.currentRoute = initialRoute;
-      this.taskWorkspace.prepareRoute(initialRoute, {
+      this.currentRoute = destination.route;
+      this.taskWorkspace.prepareRoute(destination.route, {
         defaultCwdPath: this.initialPath,
+        selectedTab: destination.tab,
       });
     }
 
@@ -274,7 +274,7 @@ export class CaffoldAppShell extends CaffoldElement {
       const request = event.detail;
       this.navigateToRoute(request?.route, {
         correction: Boolean(request?.correction),
-        source: request?.switchedTask ? "task-switcher" : undefined,
+        switchedTask: request?.switchedTask,
       });
     });
     this.addEventListener("caffold:request-settings-route", (event) => {
@@ -285,13 +285,14 @@ export class CaffoldAppShell extends CaffoldElement {
     });
     this.addEventListener("caffold:request-workspace-tab", (event) => {
       const request = event.detail;
-      this.navigateToRoute(
-        this.navigationHistory.routeForTab(
-          request?.tab,
-          request?.fallbackRoute,
-        ),
-        { source: "workspace-tab" },
-      );
+      if (request?.tab) {
+        this.navigate({
+          type: "select-tab",
+          route: request.fallbackRoute,
+          tab: request.tab,
+          detailInPlace: request.detailInPlace,
+        });
+      }
     });
     this.addEventListener(CAFFOLD_UPDATE_RELOAD_EVENT, (event) => {
       event.stopPropagation();
@@ -351,24 +352,31 @@ export class CaffoldAppShell extends CaffoldElement {
   // subject that turned out to be unreachable.
   navigateToRoute(
     route: ParsedRoute | null | undefined,
-    options: { correction?: boolean; source?: NavigationSource } = {},
+    options: Pick<RequestTasksRouteDetail, "correction" | "switchedTask"> = {},
   ) {
-    if (!route || this.rewindingTo) {
+    if (!route) {
       return false;
     }
+    if (options.correction) {
+      return this.navigate({ type: "correct-route", route });
+    }
+    return this.navigate({
+      type: options.switchedTask ? "switch-task" : "open-route",
+      route,
+    });
+  }
 
-    const entries =
-      options.correction && !isWorkspaceList(route)
-        ? this.navigationHistory.resolveCorrection(route)
-        : this.navigationHistory.resolve(
-            this.currentRoute,
-            route,
-            options.source,
-          );
+  private navigate(intent: WorkspaceIntent) {
+    return this.openPlannedRoute(this.navigationHistory.plan(intent));
+  }
+
+  private openPlannedRoute({ entries, destination }: WorkspacePlan) {
+    if (!this.navigationHistory.ready || !destination) {
+      return false;
+    }
     this.keyboardNavigation.routeWillChange();
-
-    if (this.commitRouteEntries(entries)) {
-      void this.applyRoute(route, { keyboardPrepared: true });
+    if (this.navigationHistory.apply(entries, this.historyBrowser())) {
+      void this.applyRoute(destination.route, { keyboardPrepared: true });
     }
     return true;
   }
@@ -648,12 +656,14 @@ export class CaffoldAppShell extends CaffoldElement {
   private installNavigationHandlers() {
     // On traversal, WebKit updates history.state after currententrychange.
     // popstate exposes the reached entry's record before a rewind continues.
-    window.addEventListener("popstate", () => this.arriveAtHistoryEntry());
+    window.addEventListener("popstate", () =>
+      this.arriveAtHistoryEntry("traversal"),
+    );
     const navigation = window.navigation;
     if (navigation?.addEventListener) {
       navigation.addEventListener("navigate", (navigate) => {
         const event = navigate as NavigateEvent;
-        if (this.writingEntryChain) {
+        if (this.navigationHistory.writing) {
           return;
         }
         if (
@@ -672,14 +682,20 @@ export class CaffoldAppShell extends CaffoldElement {
         if (!route) {
           return;
         }
-        if (
-          event.navigationType === "push" &&
-          event.cancelable &&
-          isWorkspaceList(route)
-        ) {
-          event.preventDefault();
-          this.navigateToRoute(route);
-          return;
+        if (event.navigationType === "push" && event.cancelable) {
+          const plan = this.navigationHistory.plan({
+            type: "follow-link",
+            route,
+          });
+          // Let the browser create the entry only when the link calls for a push.
+          if (
+            !this.navigationHistory.ready ||
+            plan.entries[0]?.action !== NAVIGATION_HISTORY_ACTION.PUSH
+          ) {
+            event.preventDefault();
+            this.openPlannedRoute(plan);
+            return;
+          }
         }
         // Keep the current document when the browser commits this navigation.
         event.intercept({});
@@ -688,7 +704,7 @@ export class CaffoldAppShell extends CaffoldElement {
         if ("navigationType" in event && event.navigationType === "traverse") {
           return;
         }
-        this.arriveAtHistoryEntry();
+        this.arriveAtHistoryEntry("navigation");
       });
       return;
     }
@@ -732,163 +748,44 @@ export class CaffoldAppShell extends CaffoldElement {
       return;
     }
     event.preventDefault();
-    if (isWorkspaceList(route)) {
-      this.navigateToRoute(route);
-    } else if (!this.rewindingTo) {
-      this.writeEntryChain(
-        this.navigationHistory.resolveFollowedLink(
-          this.currentRoute,
-          route,
-          false,
-        ),
-      );
-      void this.applyRoute(route);
-    }
+    this.navigate({ type: "follow-link", route });
   }
 
-  // A traversal finishes on the browser's arrival event. All other writes
-  // finish synchronously, including a rewind already at the retained start.
-  private commitRouteEntries(entries: HistoryEntry[]) {
-    const [first, ...then] = entries;
-    if (first.action !== NAVIGATION_HISTORY_ACTION.TRAVERSE || !first.route) {
-      if (first.action !== NAVIGATION_HISTORY_ACTION.NONE) {
-        this.writeEntryChain(entries);
-      }
-      return true;
-    }
-    const depth = this.navigationHistory.record().depth;
-    const available =
-      window.navigation?.currentEntry?.index ??
-      Math.min(
-        window.history.length - 1,
-        depth === undefined ? Infinity : depth - this.firstRetainedDepth,
-      );
-    const distance = Math.min(first.steps ?? 1, available);
-    if (distance <= 0) {
-      this.writeEntryChain([
-        {
-          route: first.route,
-          action: NAVIGATION_HISTORY_ACTION.REPLACE,
-          beneath: null,
-        },
-        ...then,
-      ]);
-      return true;
-    }
-    this.rewindingTo = { route: first.route, then };
-    window.history.go(-distance);
-    return false;
-  }
-
-  private arriveAtHistoryEntry() {
-    if (this.writingEntryChain) {
-      return;
-    }
+  private arriveAtHistoryEntry(cause: "traversal" | "navigation") {
     const route = parseRoute(window.location.href);
     if (!route) {
       return;
     }
-    const asked = this.rewindingTo;
-    this.rewindingTo = null;
-    let destination = route;
-    if (asked && isWorkspaceList(asked.route)) {
-      this.navigationHistory.restore(this.readEntryRecord(), null);
-      if (
-        !this.commitRouteEntries([
-          this.navigationHistory.workspaceListEntry(asked.route),
-          ...asked.then,
-        ])
-      ) {
-        return;
-      }
-      destination = asked.then.at(-1)?.route ?? asked.route;
-    } else {
-      this.adoptReachedEntry(route);
-      if (isWorkspaceList(route) && !this.restoreWorkspaceList(route)) {
-        return;
-      }
-      if (asked && routeSamePlace(asked.route, route)) {
-        destination = asked.route;
-      }
-    }
-    if (!this.currentRoute || !routeEquals(this.currentRoute, destination)) {
-      void this.applyRoute(destination);
-    }
-  }
-
-  // An existing list can be above older details in a restored visit or a
-  // notification's parent chain. A list already at the start needs no write.
-  private restoreWorkspaceList(route: ParsedRoute) {
-    const entry = this.navigationHistory.workspaceListEntry(route);
-    return (
-      entry.action !== NAVIGATION_HISTORY_ACTION.TRAVERSE ||
-      this.commitRouteEntries([entry])
+    const previousTab = this.navigationHistory.selectedTab;
+    const destination = this.navigationHistory.arrive(
+      route,
+      this.readEntryRecord(),
+      cause,
+      this.historyBrowser(),
     );
+    if (
+      destination &&
+      (!this.currentRoute ||
+        !routeEquals(this.currentRoute, destination.route) ||
+        previousTab !== destination.tab)
+    ) {
+      void this.applyRoute(destination.route);
+    }
   }
 
-  // The entry the browser reaches records the route under it, so arriving
-  // through Back, Forward, or a reload restores that instead of the shell
-  // deciding what the entry should have meant, and its screen becomes the last
-  // one its tab showed. An entry the browser created itself, following a
-  // native link, arrives without that record and is given one here: the entry
-  // is committed by now, which it is not yet while the navigation is being
-  // intercepted.
-  private adoptReachedEntry(route: ParsedRoute | null) {
-    const record = this.readEntryRecord();
-    if (record) {
-      this.navigationHistory.restore(record, route);
-      storeTabRoutes(this.navigationHistory.tabRoutes());
-      return;
-    }
-
-    if (!route) {
-      return;
-    }
-
-    this.writeEntryChain(
-      this.navigationHistory.resolveFollowedLink(this.currentRoute, route),
-    );
-  }
-
-  // A reload or a Back lands on an entry this shell wrote, so its record is
-  // restored. A route the browser reached from outside has no record and no
-  // entries under it, so the screens it sits under are written in beneath it;
-  // otherwise the system Back leaves the application from a screen that
-  // plainly has a parent.
-  private adoptInitialEntry(route: ParsedRoute | null) {
-    const record = this.readEntryRecord();
-    if (record) {
-      this.navigationHistory.restore(record, route);
-      storeTabRoutes(this.navigationHistory.tabRoutes());
-      if (route && isWorkspaceList(route)) {
-        this.restoreWorkspaceList(route);
-      }
-      return;
-    }
-
-    if (!route) {
-      return;
-    }
-
-    this.writeEntryChain(
-      this.navigationHistory.resolveEntry(null, route, true),
-    );
-  }
-
-  // Writing one entry reports an arrival at it, and a chain is written in one
-  // synchronous run, so the listeners are held off until it is complete rather
-  // than reading the shell's own scaffolding as a person navigating.
-  private writeEntryChain(entries: HistoryEntry[]) {
-    this.writingEntryChain = true;
-    try {
-      for (const entry of entries) {
-        this.navigationHistory.commit(entry, this.firstRetainedDepth);
-        this.writeHistoryEntry(entry);
-      }
-    } finally {
-      this.writingEntryChain = false;
-    }
-    storeTabRoutes(this.navigationHistory.tabRoutes());
+  private historyBrowser(): HistoryBrowser {
+    const shell = this;
+    return {
+      index: window.navigation?.currentEntry?.index,
+      length: window.history.length,
+      get firstRetainedDepth() {
+        return shell.firstRetainedDepth;
+      },
+      write: (entry, record) => this.writeHistoryEntry(entry, record),
+      go: (distance) => window.history.go(distance),
+      saveTabs: () => storeTabRoutes(this.navigationHistory.tabRoutes()),
+      showAfterInterruptedWrite: (route) => void this.applyRoute(route),
+    };
   }
 
   private readEntryRecord() {
@@ -915,9 +812,11 @@ export class CaffoldAppShell extends CaffoldElement {
   // readable through `navigation.currentEntry`, so one writer keeps the record
   // in one place. History-only browsers also need the visit identifier to
   // recover the oldest surviving depth after a reload.
-  private writeHistoryEntry({ route, action, browserPushed }: HistoryEntry) {
+  private writeHistoryEntry(
+    { route, action, browserPushed }: HistoryEntry,
+    record: HistoryRecord,
+  ) {
     const url = routeUrl(route);
-    const record = this.navigationHistory.record();
     const historyOnly = window.navigation?.currentEntry?.index == null;
     const state = {
       caffoldNavigation: historyOnly
@@ -989,7 +888,9 @@ export class CaffoldAppShell extends CaffoldElement {
     const currentRoute = parseRoute(window.location.href) ?? this.currentRoute;
     if (route && (!currentRoute || !routeEquals(currentRoute, route))) {
       progress.activatingRoute();
-      await this.applyRoute(route, { activation: true });
+      if (!(await this.applyRoute(route, { activation: true }))) {
+        return { retry: true };
+      }
     }
     if (!isCurrent()) {
       return { stale: true };
@@ -1064,21 +965,26 @@ export class CaffoldAppShell extends CaffoldElement {
     route: ParsedRoute,
     { keyboardPrepared = false, activation = false } = {},
   ) {
+    if (!this.navigationHistory.ready) {
+      return false;
+    }
     if (!keyboardPrepared) {
       this.keyboardNavigation.routeWillChange();
     }
-    const previousRoute = this.currentRoute;
-    this.currentRoute = route;
     if (window.location.pathname + window.location.search !== routeUrl(route)) {
-      this.writeEntryChain(
-        activation
-          ? this.navigationHistory.resolveEntry(previousRoute, route, false)
-          : this.navigationHistory.resolveCorrection(route),
-      );
+      const { entries } = this.navigationHistory.plan({
+        type: activation ? "activate-task" : "canonicalize",
+        route,
+      });
+      if (!this.navigationHistory.apply(entries, this.historyBrowser())) {
+        return false;
+      }
     }
+    this.currentRoute = route;
     this.setBootstrapError(null);
     await this.taskWorkspace.openRoute(route, {
       defaultCwdPath: this.initialPath || ".",
+      selectedTab: this.navigationHistory.selectedTab ?? undefined,
     });
     if (route.kind === "settings" && route.section === "about") {
       void this.pwaUpdateLifecycle.checkForUpdate();
@@ -1120,7 +1026,7 @@ function storedTabRoutes(): unknown {
   }
 }
 
-function storeTabRoutes(routes: Record<string, string | null>) {
+function storeTabRoutes(routes: ReturnType<NavigationHistory["tabRoutes"]>) {
   try {
     window.sessionStorage.setItem(TAB_ROUTES_KEY, JSON.stringify(routes));
   } catch {
@@ -1182,6 +1088,5 @@ declare global {
 
   interface HTMLElementEventMap {
     "caffold:request-tasks-route": CustomEvent<RequestTasksRouteDetail>;
-    "caffold:request-workspace-route": CustomEvent<RequestWorkspaceRouteDetail>;
   }
 }

@@ -12,7 +12,7 @@ import {
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "./components/document.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import type { RequestWorkspaceRouteDetail } from "../../layout.js";
+import type { ParsedRoute } from "#app/navigation-routes.js";
 import type {
   CaffoldNoteDocument,
   NoteDocumentIntent,
@@ -38,6 +38,10 @@ import styles from "./layout.css.js";
 // A level with nothing to show yet is marked loading only once its read
 // outlasts this wait, so a quick read never flashes a loading row.
 const LEVEL_LOADING_DELAY_MS = 180;
+
+interface RequestWorkspaceRouteDetail {
+  route: ParsedRoute;
+}
 
 interface NotesRoute {
   kind?: string;
@@ -653,5 +657,9 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
 declare global {
   interface HTMLElementTagNameMap {
     "caffold-notes-workspace": CaffoldNotesWorkspace;
+  }
+
+  interface HTMLElementEventMap {
+    "caffold:request-workspace-route": CustomEvent<RequestWorkspaceRouteDetail>;
   }
 }

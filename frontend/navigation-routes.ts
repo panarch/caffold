@@ -661,12 +661,16 @@ export function parseLinkRoute(href: unknown): ParsedRoute | null {
   return url.origin === routeOrigin() ? parseRoute(url.href) : null;
 }
 
+// Building and comparing an app route uses only its path and query. A fixed
+// base lets URL normalize them independently of the browser displaying it.
+const ROUTE_URL_BASE = "https://caffold.invalid";
+
 export function routeUrl(
   input: { kind: string; [field: string]: unknown } | null | undefined,
 ) {
   const route = input as ParsedRoute;
   const definition = routeDefinitionFor(route);
-  const url = new URL(routeOrigin());
+  const url = new URL(ROUTE_URL_BASE);
   if (!definition) {
     url.pathname = "/";
     return `${url.pathname}${url.search}`;
@@ -783,7 +787,7 @@ function routeDefinition(config: RouteConfig) {
 
 // A route's address without the parameters that keep its place.
 function placeUrl(route: ParsedRoute | null | undefined) {
-  const url = new URL(routeUrl(route), routeOrigin());
+  const url = new URL(routeUrl(route), ROUTE_URL_BASE);
   for (const query of routeDefinitionFor(route)?.query ?? []) {
     if (query.keepsPlace) {
       url.searchParams.delete(query.name);
