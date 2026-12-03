@@ -13,6 +13,7 @@ export const copy = {
     de: "Kein Diff für diese Datei.",
     it: "Niente diff per questo file.",
     ru: "Никакого диффа для этого файла.",
+    ar: "لا يوجد فرق لهذا الملف.",
   },
   gitDiff: {
     en: "Git diff",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Git diff",
     it: "Git diff",
     ru: "Гит Дифф",
+    ar: "Git Diff",
   },
   fileDiff: {
     en: "File diff",
@@ -39,5 +41,6 @@ export const copy = {
     de: "File Diff",
     it: "File diff",
     ru: "Дискография File Diff",
+    ar: "Diff للملف",
   },
 } satisfies Messages;

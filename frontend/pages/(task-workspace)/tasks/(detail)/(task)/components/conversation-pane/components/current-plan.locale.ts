@@ -13,6 +13,7 @@ export const copy = {
     de: "Offener Plan: {title}",
     it: "Piano aperto: {title}",
     ru: "Открытый план: {title}",
+    ar: "الشكل المفتوح: {title}",
   },
   openPlan: {
     en: "Open plan",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Offener Plan",
     it: "Aprire il piano",
     ru: "Открытый план",
+    ar: "مخطط مفتوح",
   },
   openChecklist: {
     en: "Open checklist",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Offene Checkliste",
     it: "Aprire la lista di controllo",
     ru: "Открытый контрольный список",
+    ar: "القائمة المرجعية المفتوحة",
   },
   openChecklistNoItems: {
     en: "Open checklist: no items",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Offene Checkliste: keine Artikel",
     it: "Elenco di controllo aperto: nessun articolo",
     ru: "Открытый контрольный список: нет предметов",
+    ar: "القائمة المرجعية المفتوحة: لا توجد بنود",
   },
   openChecklistCompletedTotalComplete: {
     en: "Open checklist: {completed} of {total} complete",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Offene Checkliste: {completed} von {total} komplett",
     it: "Elenco di controllo aperto: {completed} di {total} completo",
     ru: "Открытый контрольный список: {completed} {total} завершен",
+    ar: "افتح قائمة التحقق: اكتمل {completed} من {total}",
   },
   planStatusLabel: {
     en: "Plan status: {label}",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Planstatus: {label}",
     it: "Stato del piano: {label}",
     ru: "Статус: {label}",
+    ar: "حالة الخطة: {label}",
   },
   refreshing: {
     en: "Refreshing...",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Wird aktualisiert…",
     it: "Aggiornamento…",
     ru: "Обновление…",
+    ar: "...مثيرة",
   },
   refresh: {
     en: "Refresh",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Aktualisieren",
     it: "Aggiorna",
     ru: "Обновить",
+    ar: "تحديث",
   },
   currentPlan: {
     en: "Current plan",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Aktueller Plan",
     it: "Piano attuale",
     ru: "Текущий план",
+    ar: "الخطة الحالية",
   },
   planStatus: {
     en: "Plan status",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Planstatus",
     it: "Situazione del piano",
     ru: "Статус Плана",
+    ar: "حالة الخطة",
   },
   plan: {
     en: "Plan",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   checklist: {
     en: "Checklist",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Checkliste",
     it: "Lista di controllo",
     ru: "Контрольный список",
+    ar: "القائمة المرجعية",
   },
   noChecklistItems: {
     en: "No checklist items",
@@ -169,5 +181,6 @@ export const copy = {
     de: "Keine Checklisteneinträge",
     it: "Nessun elemento della lista di controllo",
     ru: "Нет контрольных пунктов",
+    ar: "لا توجد بنود في القائمة المرجعية",
   },
 } satisfies Messages;

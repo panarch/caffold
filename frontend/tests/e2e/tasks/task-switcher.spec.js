@@ -865,6 +865,58 @@ test("draws its header the way the other title-and-X dialogs draw theirs", { tag
   await captureReviewScreenshot(page, testInfo, "task-switcher-header");
 });
 
+test("keeps the close button at the left edge of Arabic title-and-X dialogs", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const tasks = switcherTasks();
+  await installSwitcherFixture(page, tasks);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/tasks/switcher_oldest");
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.locator(".task-conversation-pane")).toBeVisible();
+
+  const markdown = page.locator("caffold-task-markdown-preview-dialog");
+  await markdown.evaluate((element) => element.openMarkdown({ markdown: "# Reference" }));
+  const markdownDialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  await expect(markdownDialog).toBeVisible();
+  const markdownHeader = await dialogHeaderGeometry(markdownDialog, {
+    header: ".task-markdown-preview-header",
+    title: ".task-markdown-preview-title",
+    close: ".task-markdown-preview-close",
+  });
+  expect(markdownHeader.closeInset[1]).toBe(markdownHeader.closeInset[0]);
+  await markdownDialog.locator(".task-markdown-preview-close").click();
+  await expect(markdownDialog).toBeHidden();
+
+  const mermaid = page.locator("caffold-task-mermaid-preview-dialog");
+  await mermaid.evaluate((element) => element.openMermaid({}));
+  const mermaidDialog = page.locator("caffold-task-mermaid-preview-dialog > dialog");
+  await expect(mermaidDialog).toBeVisible();
+  const mermaidHeader = await dialogHeaderGeometry(mermaidDialog, {
+    header: ".task-mermaid-preview-header",
+    title: ".task-mermaid-preview-title",
+    close: ".task-mermaid-preview-close",
+  });
+  expect(mermaidHeader).toEqual(markdownHeader);
+  await mermaidDialog.locator(".task-mermaid-preview-close").click();
+  await expect(mermaidDialog).toBeHidden();
+
+  await page.getByRole("button", { name: "تغيير المهمة", exact: true }).click();
+  const dialog = page.locator("caffold-task-switcher-dialog > dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".task-switcher-header")).toHaveCSS("direction", "rtl");
+  const switcherHeader = await dialogHeaderGeometry(dialog, {
+    header: ".task-switcher-header",
+    title: ".task-switcher-title",
+    close: ".task-switcher-close",
+  });
+  expect(switcherHeader).toEqual(markdownHeader);
+  await captureReviewScreenshot(page, testInfo, "rtl-task-switcher-header");
+  await dialog.locator(".task-switcher-close").click();
+  await expect(dialog).toBeHidden();
+});
+
 test("shortcut help opened over the switcher takes Action Hints until it closes", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -996,10 +1048,13 @@ async function dialogHeaderGeometry(dialog, selectors) {
     const titleBox = titleElement.getBoundingClientRect();
     const titleStyle = getComputedStyle(titleElement);
     const closeBox = element.querySelector(close).getBoundingClientRect();
+    const rtl = getComputedStyle(headerElement).direction === "rtl";
+    const startOffset = (outer, inner) => rtl ? outer.right - inner.right : inner.left - outer.left;
+    const endOffset = (outer, inner) => rtl ? inner.left - outer.left : outer.right - inner.right;
     return {
       headerTop: round(headerBox.top - box.top),
       headerHeight: round(headerBox.height),
-      titleStart: round(titleBox.left - box.left),
+      titleStart: round(startOffset(box, titleBox)),
       titleCenter: round(titleBox.top + titleBox.height / 2 - headerBox.top),
       titleType: [
         titleStyle.fontSize,
@@ -1007,11 +1062,11 @@ async function dialogHeaderGeometry(dialog, selectors) {
         titleStyle.lineHeight,
       ],
       closeSize: [round(closeBox.width), round(closeBox.height)],
-      closeEnd: round(box.right - closeBox.right),
+      closeEnd: round(endOffset(box, closeBox)),
       closeCenter: round(closeBox.top + closeBox.height / 2 - headerBox.top),
       closeInset: [
         round(closeBox.top - headerBox.top),
-        round(headerBox.right - closeBox.right),
+        round(endOffset(headerBox, closeBox)),
         round(headerBox.bottom - headerBorder - closeBox.bottom),
       ],
     };

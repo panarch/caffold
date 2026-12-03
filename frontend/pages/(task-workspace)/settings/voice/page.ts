@@ -6,7 +6,7 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -328,7 +328,9 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
               ${drawn(this.keyInputs.of(provider))}
               ${this.hints.textbox({
                 id: `key:${provider}`,
-                label: translate(copy.focusNameAPIKey, { name }),
+                label: translate(copy.focusNameAPIKey, {
+                  name: directionalValue(name),
+                }),
                 action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
               })}
               id=${`settings-voice-${provider}-key`}
@@ -343,7 +345,9 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: `save-key:${provider}`,
-                label: translate(copy.saveNameAPIKey, { name }),
+                label: translate(copy.saveNameAPIKey, {
+                  name: directionalValue(name),
+                }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="submit"
@@ -352,7 +356,9 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: `remove-key:${provider}`,
-                label: translate(copy.removeNameAPIKey, { name }),
+                label: translate(copy.removeNameAPIKey, {
+                  name: directionalValue(name),
+                }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"

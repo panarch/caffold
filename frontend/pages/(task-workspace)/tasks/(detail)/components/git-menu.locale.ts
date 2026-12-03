@@ -13,6 +13,7 @@ export const copy = {
     de: "Open Git und GitHub",
     it: "Aprire Git e GitHub",
     ru: "Открытый Git и GitHub",
+    ar: "افتح Git وGitHub",
   },
   gitAndGitHubActions: {
     en: "Git and GitHub actions",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Git und GitHub Aktionen",
     it: "Azioni Git e GitHub",
     ru: "Действия Git и GitHub",
+    ar: "إجراءات Git وGitHub",
   },
   compare: {
     en: "Compare",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Vergleichen",
     it: "Confronta",
     ru: "Сравнить",
+    ar: "مقارنة",
   },
   log: {
     en: "Log",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Verlauf",
     it: "Cronologia",
     ru: "История",
+    ar: "السجل",
   },
   pullRequests: {
     en: "Pull Requests",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Pull Requests",
     it: "Pull request",
     ru: "Пул-реквесты",
+    ar: "طلبات الدمج",
   },
   issues: {
     en: "Issues",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Issues",
     it: "Issue",
     ru: "Тикеты",
+    ar: "المشكلات",
   },
 } satisfies Messages;

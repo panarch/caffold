@@ -13,6 +13,7 @@ export const copy = {
     de: "Prüfung fehlgeschlagen",
     it: "Controllare il guasto",
     ru: "Проверка провалилась",
+    ar: "فشل التحقق",
   },
   checking: {
     en: "Checking",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Überprüfung",
     it: "Controllo",
     ru: "Проверка",
+    ar: "التحقق",
   },
   unavailable: {
     en: "Unavailable",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   setupRequired: {
     en: "Setup required",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Setup erforderlich",
     it: "Impostazione richiesta",
     ru: "Требуемая настройка",
+    ar: "التكوين المطلوب",
   },
   updateRequired: {
     en: "Update required",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Update erforderlich",
     it: "Aggiornamento richiesto",
     ru: "Обновление необходимое",
+    ar: "تحديث مطلوب",
   },
   restartRequired: {
     en: "Restart required",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Neustart erforderlich",
     it: "Riavviare richiesto",
     ru: "Требуется перезагрузка",
+    ar: "تلزم إعادة التشغيل",
   },
   ready: {
     en: "Ready",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Fertig",
     it: "Pronti",
     ru: "Готовы",
+    ar: "جاهز",
   },
   unknown: {
     en: "Unknown",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   notConnected: {
     en: "Not connected",
@@ -117,6 +125,7 @@ export const copy = {
     de: "nicht verbunden",
     it: "Non collegato",
     ru: "Не подключено",
+    ar: "غير متصلة",
   },
   aPIKey: {
     en: "API key",
@@ -130,6 +139,7 @@ export const copy = {
     de: "API Schlüssel",
     it: "Chiave API",
     ru: "API ключ",
+    ar: "مفتاح API",
   },
   primaryLimit: {
     en: "Primary limit",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Primärgrenzwert",
     it: "Limiti primari",
     ru: "Первичный предел",
+    ar: "الحد الأولي",
   },
   secondaryLimit: {
     en: "Secondary limit",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Sekundäre Begrenzung",
     it: "Limite secondario",
     ru: "Вторичный лимит",
+    ar: "الحد الثانوي",
   },
   minutesMin: {
     en: "{minutes} min",
@@ -169,6 +181,7 @@ export const copy = {
     de: "{minutes} min",
     it: "{minutes} min",
     ru: "{minutes} мин.",
+    ar: "{minutes} دقيقة",
   },
   availableCountAvailable: {
     en: "{availableCount} available",
@@ -182,6 +195,7 @@ export const copy = {
     de: "{availableCount} verfügbar",
     it: "{availableCount} disponibile",
     ru: "{availableCount} доступен",
+    ar: "{availableCount} متاح",
   },
   signInRequired: {
     en: "Sign-in required",
@@ -195,5 +209,6 @@ export const copy = {
     de: "Sign-in erforderlich",
     it: "Registrazione necessaria",
     ru: "Требуется регистрация",
+    ar: "التسجيل مطلوب",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Unstagniert",
     it: "Instabile",
     ru: "незавершенный",
+    ar: "غير مرتبة",
   },
   staged: {
     en: "Staged",
@@ -26,6 +27,7 @@ export const copy = {
     de: "inszeniert",
     it: "Fase",
     ru: "постановочный",
+    ar: "مُجهّز",
   },
   loadingChanges: {
     en: "Loading changes...",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ladeänderungen...",
     it: "Cambiamenti di carico...",
     ru: "Загрузочные изменения...",
+    ar: "تحميل التغييرات...",
   },
   noChanges: {
     en: "No changes.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Keine Änderungen.",
     it: "Nessun cambiamento.",
     ru: "Никаких изменений.",
+    ar: "لا تغيير.",
   },
   oneChange: {
     en: "{count} change",
@@ -65,6 +69,7 @@ export const copy = {
     de: "{count} Änderung",
     it: "{count} modifica",
     ru: "Изменения ({count})",
+    ar: "عدد التغييرات: {count}",
   },
   changeCount: {
     en: "{count} changes",
@@ -78,6 +83,7 @@ export const copy = {
     de: "{count} Änderungen",
     it: "{count} modifiche",
     ru: "Изменения ({count})",
+    ar: "عدد التغييرات: {count}",
   },
   changes: {
     en: "Changes",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Änderungen",
     it: "Modifiche",
     ru: "Изменения",
+    ar: "التغييرات",
   },
   workingTreeChanges: {
     en: "Working tree changes",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Arbeitsbaumveränderungen",
     it: "Cambiamenti dell'albero di lavoro",
     ru: "Изменение рабочего дерева",
+    ar: "تغييرات شجرة العمل",
   },
   showDiffForRepoRelativePath: {
     en: "Show diff for {repoRelativePath}",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Show Diff für {repoRelativePath}",
     it: "Mostra diff per {repoRelativePath}",
     ru: "Дифф для {repoRelativePath}",
+    ar: "أظهر الفرق لـ {repoRelativePath}",
   },
 } satisfies Messages;

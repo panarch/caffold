@@ -13,6 +13,7 @@ export const copy = {
     de: "Einige frühere Nachrichten konnten nicht verbunden werden. Öffnen Sie die Aufgabe erneut, um ihre Geschichte aufzufrischen.",
     it: "Alcuni messaggi precedenti non potrebbero essere collegati. Riaprire il compito per aggiornare la sua storia.",
     ru: "Некоторые более ранние сообщения не могли быть связаны. Откройте Задание, чтобы обновить его историю.",
+    ar: "لم يكن من الممكن اتصال بعض الرسائل السابقة. أعيد فتح المهمة لتجديد تاريخها.",
   },
   historyDidNotProvideValidContinuationRetryLoadEarlier: {
     en: "History did not provide a valid continuation. Retry to load earlier messages.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Die Historie lieferte keine gültige Fortsetzung.",
     it: "La storia non ha fornito una continuazione valida.",
     ru: "История не обеспечила достоверного продолжения. Повторите загрузку более ранних сообщений.",
+    ar: "لم يقدم التاريخ استمراراً صحيحاً. حاول إعادة تحميل الرسائل السابقة.",
   },
   historyMadeNoProgressRetryLoadEarlierMessages: {
     en: "History made no progress. Retry to load earlier messages.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Die Geschichte hat keine Fortschritte gemacht. Versuchen Sie, frühere Nachrichten zu laden.",
     it: "La storia non ha fatto progressi. Cerca di caricare i messaggi precedenti.",
     ru: "История не продвинулась. Повторите загрузку предыдущих сообщений.",
+    ar: "لم يحقق التاريخ أي تقدم. حاول إعادة تحميل الرسائل السابقة.",
   },
 } satisfies Messages;

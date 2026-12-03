@@ -13,6 +13,7 @@ export const copy = {
     de: "Caffold bereitet den lokalen Task-Navigator vor, bevor die Aufgaben beginnen.",
     it: "Caffold sta preparando il navigatore locale delle attività prima dell'avvio delle attività.",
     ru: "Caffold готовит местный навигатор перед началом выполнения задач.",
+    ar: "Caffold يقوم بإعداد متصفح المهام المحلي قبل بدء المهام.",
   },
   caffoldCouldNotFinishPreparingLocalTaskNavigator: {
     en: "Caffold could not finish preparing the local Task navigator.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Caffold konnte die Vorbereitung des lokalen Task-Navigators nicht abschließen.",
     it: "Caffold non poteva finire di preparare il navigatore locale Task.",
     ru: "Caffold не смог закончить подготовку местного штурмана.",
+    ar: "تعذّر على Caffold إكمال تجهيز مستكشف المهام المحلي.",
   },
   finishesAutomaticallyWhenLocalUpgradeSucceeds: {
     en: "This finishes automatically when the local upgrade succeeds.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Dies endet automatisch, wenn das lokale Upgrade erfolgreich ist.",
     it: "Questo termina automaticamente quando l'aggiornamento locale riesce.",
     ru: "Это автоматически заканчивается, когда локальное обновление успешно.",
+    ar: "وينتهي هذا تلقائيا عندما ينجح الترقية المحلية.",
   },
   retryUpgradeExistingTaskDatabaseRemainsUnchangedUntilIt: {
     en: "Retry the upgrade. The existing Task database remains unchanged until it succeeds.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Wiederholen Sie das Upgrade. Die vorhandene Task-Datenbank bleibt unverändert, bis sie erfolgreich ist.",
     it: "Recuperare l'aggiornamento. Il database Task esistente rimane invariato fino a quando non riesce.",
     ru: "Перепроверьте обновление. Существующая база данных задач остается неизменной до тех пор, пока она не будет успешной.",
+    ar: "تظل قاعدة بيانات المهمة القائمة دون تغيير إلى أن تنجح عملية الترقية.",
   },
   taskSetup: {
     en: "Task setup",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aufgabenerstellung",
     it: "Impostazione delle attività",
     ru: "Настройка задачи",
+    ar: "إنشاء المهام",
   },
   retryTaskSetup: {
     en: "Retry Task setup",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Setup von Tasks",
     it: "Impostazione delle attività di ripristino",
     ru: "Настройка Retry Task",
+    ar: "إعادة محاولة",
   },
   preparing: {
     en: "Preparing…",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Vorbereitung...",
     it: "Preparare...",
     ru: "Подготовить...",
+    ar: "الإعداد ...",
   },
   taskDataUpgradeFailed: {
     en: "Task data upgrade failed",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Taskdaten-Upgrade fehlgeschlagen",
     it: "Aggiornamento dei dati di attività fallito",
     ru: "Обновление данных задачи провалилось",
+    ar: "فشل تحديث بيانات المهام",
   },
   preparingTasks: {
     en: "Preparing Tasks…",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Aufgaben vorbereiten...",
     it: "Preparare i compiti...",
     ru: "Подготовка заданий...",
+    ar: "إعداد المهام",
   },
 } satisfies Messages;

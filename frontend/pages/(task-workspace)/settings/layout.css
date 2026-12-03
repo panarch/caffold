@@ -48,7 +48,7 @@
   min-height: var(--task-workspace-header-size);
   border-bottom: 1px solid var(--border);
   padding: var(--interface-space-5) var(--interface-space-7);
-  padding-left: calc(
+  padding-inline-start: calc(
     var(--interface-space-7) +
     var(--task-header-leading-space, 0rem)
   );

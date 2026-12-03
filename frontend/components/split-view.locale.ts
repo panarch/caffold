@@ -13,6 +13,7 @@ export const copy = {
     de: "Show {pane}",
     it: "Mostra {pane}",
     ru: "Показать {pane}",
+    ar: "أظهر {pane}",
   },
   sidePanel: {
     en: "side panel",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Seitenteil",
     it: "pannello laterale",
     ru: "боковая панель",
+    ar: "لوحة جانبية",
   },
 } satisfies Messages;

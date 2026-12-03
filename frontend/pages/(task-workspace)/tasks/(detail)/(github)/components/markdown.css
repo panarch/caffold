@@ -106,14 +106,14 @@ pre code {
 }
 
 blockquote {
-  padding-left: 1rem;
-  border-left: 3px solid var(--border);
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--border);
   color: var(--muted);
 }
 
 ul,
 ol {
-  padding-left: 1.75rem;
+  padding-inline-start: 1.75rem;
 }
 
 li + li {

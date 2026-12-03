@@ -13,6 +13,7 @@ export const copy = {
     de: "Datei",
     it: "File",
     ru: "Файл",
+    ar: "ملف",
   },
   blocked: {
     en: "Blocked",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Blockiert",
     it: "Bloccato",
     ru: "Заблокированный",
+    ar: "محظور",
   },
   openDirectory: {
     en: "Open directory",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Offenes Verzeichnis",
     it: "Apri la directory",
     ru: "Открытый каталог",
+    ar: "مجلد مفتوح",
   },
   gitRepository: {
     en: "Git repository",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Git-Repository",
     it: "Repositore Git",
     ru: "Репозиторий Git",
+    ar: "مستودع Git",
   },
   directoryLink: {
     en: "Directory link",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Verzeichnislink",
     it: "Collegamenti di directory",
     ru: "Ссылка на директорию",
+    ar: "رابط إلى مجلد",
   },
   directory: {
     en: "Directory",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Verzeichnis",
     it: "Cartella",
     ru: "Каталог",
+    ar: "مجلد",
   },
   symbolicLink: {
     en: "Symbolic link",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Symbolischer Link",
     it: "Link simbolico",
     ru: "Символическая связь",
+    ar: "الرابطة الرمزية",
   },
   otherFile: {
     en: "Other file",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Sonstige Datei",
     it: "Altri file",
     ru: "Другой файл",
+    ar: "ملف آخر",
   },
   fileLink: {
     en: "File link",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Dateilink",
     it: "Link al file",
     ru: "Файловая ссылка",
+    ar: "رابط الملف",
   },
   commandOrLockFile: {
     en: "Command or lock file",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Befehls- oder Sperrdatei",
     it: "File di comando o di blocco",
     ru: "Командный или блокирующий файл",
+    ar: "ملف أمر أو قفل",
   },
   textDocument: {
     en: "Text document",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Textdokument",
     it: "Documento di testo",
     ru: "Текстовый документ",
+    ar: "وثيقة نصية",
   },
   jSONFile: {
     en: "JSON file",
@@ -156,6 +167,7 @@ export const copy = {
     de: "JSON-Datei",
     it: "File JSON",
     ru: "JSON файл",
+    ar: "ملف JSON",
   },
   sQLFile: {
     en: "SQL file",
@@ -169,6 +181,7 @@ export const copy = {
     de: "SQL-Datei",
     it: "File SQL",
     ru: "SQL файл",
+    ar: "ملف SQL",
   },
   configurationFile: {
     en: "Configuration file",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Konfigurationsdatei",
     it: "File di configurazione",
     ru: "Конфигурационный файл",
+    ar: "ملف التشكيل",
   },
   imageFile: {
     en: "Image file",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Bilddatei",
     it: "File immagine",
     ru: "Файл изображения",
+    ar: "ملف صورة",
   },
   archiveFile: {
     en: "Archive file",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Archivdatei",
     it: "File di archivio",
     ru: "Архивный файл",
+    ar: "ملف الأرشيف",
   },
   sourceFile: {
     en: "Source file",
@@ -221,5 +237,6 @@ export const copy = {
     de: "Quelltext",
     it: "File di origine",
     ru: "Исходный файл",
+    ar: "ملف المصدر",
   },
 } satisfies Messages;

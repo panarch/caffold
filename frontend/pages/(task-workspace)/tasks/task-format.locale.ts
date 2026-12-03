@@ -13,6 +13,7 @@ export const copy = {
     de: "Verzeichnis",
     it: "Cartella",
     ru: "Каталог",
+    ar: "مجلد",
   },
   otherWork: {
     en: "Other work",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Sonstige Arbeiten",
     it: "Altri lavori",
     ru: "Прочая работа",
+    ar: "أعمال أخرى",
   },
   justNow: {
     en: "just now",
@@ -39,6 +41,7 @@ export const copy = {
     de: "gerade jetzt",
     it: "solo ora",
     ru: "Только сейчас",
+    ar: "الآن فقط",
   },
   moreThan9YearsAgo: {
     en: "more than 9 years ago",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Vor mehr als 9 Jahren",
     it: "più di 9 anni fa",
     ru: "Более 9 лет назад",
+    ar: "منذ أكثر من 9 سنوات",
   },
   allow: {
     en: "Allow",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Erlauben",
     it: "Consenti",
     ru: "Разрешить",
+    ar: "السماح",
   },
   allowForSession: {
     en: "Allow for this session",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Für diese Sitzung erlauben",
     it: "Consenti per questa sessione",
     ru: "Разрешить для этого сеанса",
+    ar: "يسمح بهذه الدورة",
   },
   allowAlways: {
     en: "Allow Always",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Immer erlauben",
     it: "Consenti sempre",
     ru: "Разрешать всегда",
+    ar: "السماح دائماً",
   },
   deny: {
     en: "Deny",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Ablehnen",
     it: "Nega",
     ru: "Запретить",
+    ar: "رفض",
   },
   cancel: {
     en: "Cancel",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   denyAndStop: {
     en: "Deny and Stop",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Ablehnen und stoppen",
     it: "Nega e interrompi",
     ru: "Запретить и остановить",
+    ar: "رفض ووقف",
   },
   statusValue: {
     en: "Status: {status}",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Status: {status}",
     it: "Stato: {status}",
     ru: "Состояние: {status}",
+    ar: "الحالة: {status}",
   },
   statusCompleted: {
     en: "completed",
@@ -156,6 +167,7 @@ export const copy = {
     de: "abgeschlossen",
     it: "completato",
     ru: "завершено",
+    ar: "أنجزت",
   },
   statusFailed: {
     en: "failed",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "fallito",
     ru: "неудачный",
+    ar: "فشلت",
   },
   statusInProgress: {
     en: "in progress",
@@ -182,6 +195,7 @@ export const copy = {
     de: "im Gange",
     it: "in corso",
     ru: "прогрессировать",
+    ar: "قيد التنفيذ",
   },
   statusInterrupted: {
     en: "interrupted",
@@ -195,6 +209,7 @@ export const copy = {
     de: "unterbrochen",
     it: "interrotta",
     ru: "прерванный",
+    ar: "توقف",
   },
   statusPending: {
     en: "pending",
@@ -208,6 +223,7 @@ export const copy = {
     de: "anhängig",
     it: "in attesa",
     ru: "находящийся на рассмотрении",
+    ar: "لم يبت فيها",
   },
   statusRunning: {
     en: "running",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Laufen",
     it: "in esecuzione",
     ru: "бегать",
+    ar: "الجاري تنفيذها",
   },
   statusDeclined: {
     en: "declined",
@@ -234,6 +251,7 @@ export const copy = {
     de: "rückläufig",
     it: "declino",
     ru: "снижаться",
+    ar: "انخفضت",
   },
   statusUnknown: {
     en: "unknown",
@@ -247,6 +265,7 @@ export const copy = {
     de: "unbekannt",
     it: "sconosciuto sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   statusWaitingForApproval: {
     en: "waiting for approval",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Warten auf Genehmigung",
     it: "in attesa di approvazione",
     ru: "Ждать одобрения",
+    ar: "في انتظار الموافقة",
   },
   statusWaitingOnUserInput: {
     en: "waiting on user input",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Warten auf Benutzereingabe",
     it: "in attesa dell'ingresso dell'utente",
     ru: "Ожидание пользовательского ввода",
+    ar: "انتظار مدخلات المستخدم",
   },
   statusReady: {
     en: "ready",
@@ -286,6 +307,7 @@ export const copy = {
     de: "bereit",
     it: "pronto",
     ru: "готовый",
+    ar: "جاهز",
   },
   statusCancelled: {
     en: "cancelled",
@@ -299,6 +321,7 @@ export const copy = {
     de: "storniert",
     it: "Cancellazione",
     ru: "отмененный",
+    ar: "الملغاة",
   },
   statusIdle: {
     en: "idle",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Leerlauf",
     it: "Idle",
     ru: "простаивать",
+    ar: "خامل",
   },
   statusActive: {
     en: "active",
@@ -325,6 +349,7 @@ export const copy = {
     de: "aktiv",
     it: "attivo",
     ru: "активный",
+    ar: "النشطون",
   },
   statusQueued: {
     en: "queued",
@@ -338,6 +363,7 @@ export const copy = {
     de: "Warteschlange",
     it: "in coda",
     ru: "в очередях",
+    ar: "في الصف",
   },
   statusAccepted: {
     en: "accepted",
@@ -351,6 +377,7 @@ export const copy = {
     de: "akzeptiert",
     it: "accettato",
     ru: "принятый",
+    ar: "104-104 مقبولة",
   },
   statusSuccess: {
     en: "success",
@@ -364,5 +391,6 @@ export const copy = {
     de: "Erfolg",
     it: "successo",
     ru: "успех",
+    ar: "النجاح",
   },
 } satisfies Messages;

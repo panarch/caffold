@@ -13,5 +13,6 @@ export const copy = {
     de: "oder",
     it: "o",
     ru: "или",
+    ar: "أو",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Nutzung des Kontexts",
     it: "Uso contestuale",
     ru: "Использование контекста",
+    ar: "الاستخدام السياقي",
   },
   used: {
     en: "Used",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Verwendet",
     it: "Usato",
     ru: "использованный",
+    ar: "مستعملة",
   },
   window: {
     en: "Window",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Fenster",
     it: "Finestra",
     ru: "окно",
+    ar: "النافذة",
   },
   notReportedYet: {
     en: "Not reported yet.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Noch nicht gemeldet.",
     it: "Non ancora segnalato.",
     ru: "Пока не сообщается.",
+    ar: "لم يبلغ عنها بعد.",
   },
   contextUsageNotReportedYet: {
     en: "Context usage: not reported yet",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Nutzung des Kontexts: noch nicht gemeldet",
     it: "Uso del contesto: non ancora segnalato",
     ru: "Использование контекста: пока не сообщается",
+    ar: "الاستخدام السياقي: لم يُبلغ عنه بعد",
   },
   contextUsagePercent: {
     en: "Context usage: {percent}%",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Kontextnutzung: {percent}%",
     it: "Utilizzo del contesto: {percent}%",
     ru: "Использование контекста: {percent}%",
+    ar: "الاستخدام المستمر: {percent}%",
   },
   countTokensPercent: {
     en: "{count} tokens ({percent}%)",
@@ -91,6 +97,7 @@ export const copy = {
     de: "{count}-Token ({percent}%)",
     it: "Token {count} ({percent}%)",
     ru: "Токены {count} ({percent}%)",
+    ar: "الرموز: {count} ({percent}٪)",
   },
   countTokens: {
     en: "{count} tokens",
@@ -104,5 +111,6 @@ export const copy = {
     de: "{count}-Token",
     it: "Token {count}",
     ru: "Токены {count}",
+    ar: "عدد الرموز: {count}",
   },
 } satisfies Messages;

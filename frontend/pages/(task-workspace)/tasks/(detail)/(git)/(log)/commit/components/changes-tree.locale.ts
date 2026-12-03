@@ -13,6 +13,7 @@ export const copy = {
     de: "Loading Commit...",
     it: "Caricamento in corso...",
     ru: "Загрузка Обязательство...",
+    ar: "أنا أعرف...",
   },
   noFilesChanged: {
     en: "No files changed.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Es wurden keine Dateien geändert.",
     it: "Nessun file è cambiato.",
     ru: "Файлы не изменились.",
+    ar: "لم تتغير الملفات.",
   },
   oneFile: {
     en: "{count} file",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{count} Datei",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   fileCount: {
     en: "{count} files",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{count} Dateien",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   backLog: {
     en: "Back to log",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Zurück zum Log",
     it: "Ritorno al registro",
     ru: "Назад к логину",
+    ar: "العودة إلى السجل",
   },
   commit: {
     en: "Commit",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Verpflichtet",
     it: "Impegno",
     ru: "Обещать",
+    ar: "إيداع",
   },
   commitFiles: {
     en: "Commit files",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Übermittelungsdateien",
     it: "Emettere file",
     ru: "Совершать файлы",
+    ar: "تسليم الملفات",
   },
   additionsAdditionsAndDeletionsDeletions: {
     en: "{additions} additions and {deletions} deletions",
@@ -104,6 +111,7 @@ export const copy = {
     de: "{additions}-Additionen und {deletions}-Deletionen",
     it: "aggiunte {additions} e cancellazioni {deletions}",
     ru: "Добавления {additions} и делеции {deletions}",
+    ar: "الإضافات: {additions}، الحذف: {deletions}",
   },
   showCommitDiffForRepoRelativePath: {
     en: "Show commit diff for {repoRelativePath}",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Show Commit Diff für {repoRelativePath}",
     it: "Mostra diff per {repoRelativePath}",
     ru: "Оригинальное название: Deff for {repoRelativePath}",
+    ar: "أظهر تسليم diff ل {repoRelativePath}",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Fassung",
     it: "Versione",
     ru: "Версия",
+    ar: "النسخة",
   },
   path: {
     en: "Path",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Pfad",
     it: "Percorso",
     ru: "Путь",
+    ar: "المسار",
   },
   account: {
     en: "Account",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Konto",
     it: "Conto",
     ru: "Счет",
+    ar: "الحساب",
   },
   leader: {
     en: "Leader",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Führer",
     it: "Leader Leader",
     ru: "Лидер",
+    ar: "قائد",
   },
   leaderBuild: {
     en: "Leader build",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Leader Build",
     it: "Costruire il leader",
     ru: "Лидер строит",
+    ar: "بناء القادة",
   },
   socket: {
     en: "Socket",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Socket",
     it: "Presa",
     ru: "гнездо",
+    ar: "مقبس الاتصال",
   },
   grokCLIInstallationServerDrives: {
     en: "The Grok CLI installation this server drives.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Die Grok CLI-Installation, die dieser Server betreibt.",
     it: "L'installazione CLI Grok di questo server drive.",
     ru: "Установка Grok CLI этого сервера приводит в движение.",
+    ar: "نسخة Grok CLI التي يديرها هذا الخادم.",
   },
   serviceStatus: {
     en: "Service status",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Servicestatus",
     it: "Stato di servizio",
     ru: "Статус службы",
+    ar: "حالة الخدمة",
   },
   usage: {
     en: "Usage",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Verwendung",
     it: "Utilizzo",
     ru: "использование",
+    ar: "الاستخدام",
   },
   agent: {
     en: "Agent",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Agent",
     it: "Agente",
     ru: "Агент",
+    ar: "الوكالة",
   },
   connection: {
     en: "Connection",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Anschluss",
     it: "Connessione",
     ru: "Подключение",
+    ar: "الاتصال",
   },
   grokSettings: {
     en: "Grok settings",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Grok Einstellungen",
     it: "Impostazioni Grok",
     ru: "Настройка Grok",
+    ar: "إعدادات Grok",
   },
   unknown: {
     en: "Unknown",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   notDetected: {
     en: "Not detected",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Nicht erkannt",
     it: "Non rilevato",
     ru: "Не обнаружено",
+    ar: "لم يُكتشف",
   },
   signedOut: {
     en: "Signed out",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Abgezeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "توقيع",
   },
   cachedSignInPresentVerifiedOnceCaffoldConnected: {
     en: "Cached sign-in present — verified once Caffold is connected",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Cache-Anmeldung vorhanden - verifiziert, sobald Caffold verbunden ist",
     it: "Ceduto sign-in presente — verificato una volta Caffold è collegato",
     ru: "Cached sign-in present — верифицируется после подключения Caffold",
+    ar: "تسجيل الدخول المخزن في الخزانة موجود - يتم التحقق منه بمجرد اتصال Caffold",
   },
   signedOutNoCachedSignIn: {
     en: "Signed out — no cached sign-in",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Abgemeldet — kein zwischengespeichertes Sign-in",
     it: "Firmato — nessun segno cache",
     ru: "Подписано - без кэширования входа",
+    ar: "خروج - لا دخول مخزن",
   },
   reportedOnceCaffoldConnected: {
     en: "Reported once Caffold is connected",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Meldet, sobald Caffold verbunden ist",
     it: "Segnalato una volta che Caffold è collegato",
     ru: "Как только Caffold подключен",
+    ar: "يبلغ عنها بمجرد اتصال Caffold",
   },
   runningPidPid: {
     en: "Running · pid {pid}",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Laufen · pid {pid}",
     it: "Correre · pid {pid}",
     ru: "Бег · Pid {pid}",
+    ar: "تشغيل حامض {pid}",
   },
   running: {
     en: "Running",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Laufen",
     it: "Esecuzione",
     ru: "бегать",
+    ar: "التشغيل",
   },
   notRunningSocketFileRemainsAndReplacedOnNext: {
     en: "Not running — a socket file remains and is replaced on the next connection",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Nicht ausgeführt - eine Socket-Datei bleibt bestehen und wird bei der nächsten Verbindung ersetzt",
     it: "Non in esecuzione — un file socket rimane e viene sostituito sul collegamento successivo",
     ru: "Не работает — файл сокета остается и заменяется на следующем соединении",
+    ar: "ﻻ يعمل - يبقى ملف اتصال ويُستبدل في اﻻتصال التالي",
   },
   notRunningStartsWithFirstGrokTask: {
     en: "Not running — starts with the first Grok Task",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Nicht ausgeführt — beginnt mit der ersten Grok Task",
     it: "Non in esecuzione — inizia con il primo compito Grok",
     ru: "Не работает — начинается с первой задачи Grok",
+    ar: "لا يعمل - يبدأ بالمهمة الأولى Grok",
   },
   status: {
     en: "Status",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   serverDidNotAnswer: {
     en: "The server did not answer.",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Der Server antwortete nicht.",
     it: "Il server non ha risposto.",
     ru: "Сервер не ответил.",
+    ar: "ولم يرد حاسوب الخدمة.",
   },
   prepaid: {
     en: "Prepaid",
@@ -325,6 +349,7 @@ export const copy = {
     de: "Vorauszahlung",
     it: "Prepagato",
     ru: "предоплаченный",
+    ar: "مدفوعة سلفا",
   },
   noneReported: {
     en: "None reported",
@@ -338,6 +363,7 @@ export const copy = {
     de: "Keine Meldung",
     it: "Nessuna segnalazione",
     ru: "Никто не сообщил",
+    ar: "لم يبلغ عنها",
   },
   signedIn: {
     en: "Signed in",
@@ -351,6 +377,7 @@ export const copy = {
     de: "Unterzeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "موقعة",
   },
   versionDiffersFromInstalledInstalled: {
     en: "{version} — differs from the installed {installed}",
@@ -364,6 +391,7 @@ export const copy = {
     de: "{version} — unterscheidet sich vom installierten {installed}",
     it: "{version} — differisce da {installed} installato",
     ru: "{version} — отличается от установленного {installed}",
+    ar: "{version} - يختلف عن النموذج المركَّب {installed}",
   },
   connectedAgentAgentVersion: {
     en: "Connected · agent {agentVersion}",
@@ -377,6 +405,7 @@ export const copy = {
     de: "Verbunden · Agent {agentVersion}",
     it: "Collegato · agente {agentVersion}",
     ru: "Подключение · агент {agentVersion}",
+    ar: "متصل · الوكيل {agentVersion}",
   },
   connected: {
     en: "Connected",
@@ -390,6 +419,7 @@ export const copy = {
     de: "Verbunden",
     it: "Collegato",
     ru: "подключенный",
+    ar: "متصلة",
   },
   connecting: {
     en: "Connecting…",
@@ -403,6 +433,7 @@ export const copy = {
     de: "Anschluss...",
     it: "Collegamento...",
     ru: "Соединение...",
+    ar: "اتصال",
   },
   reconnecting: {
     en: "Reconnecting…",
@@ -416,6 +447,7 @@ export const copy = {
     de: "Wiederanbindung...",
     it: "Ricollegamento...",
     ru: "Воссоединение...",
+    ar: "إعادة الاتصال",
   },
   shuttingDown: {
     en: "Shutting down",
@@ -429,6 +461,7 @@ export const copy = {
     de: "Abschaltung",
     it: "Sta' zitto.",
     ru: "Закрыть",
+    ar: "إغلاق",
   },
   notConnected: {
     en: "Not connected",
@@ -442,6 +475,7 @@ export const copy = {
     de: "nicht verbunden",
     it: "Non collegato",
     ru: "Не подключено",
+    ar: "غير متصلة",
   },
   notConnectedConnectsWithFirstGrokTask: {
     en: "Not connected — connects with the first Grok Task",
@@ -455,6 +489,7 @@ export const copy = {
     de: "Nicht verbunden — verbindet sich mit der ersten Grok Task",
     it: "Non collegato — si collega con il primo compito Grok",
     ru: "Не подключен — подключается к первой задаче Grok",
+    ar: "غير متصل - يتصل بالمهمة الأولى Grok",
   },
   unavailableProblem: {
     en: "Unavailable — {problem}",
@@ -468,6 +503,7 @@ export const copy = {
     de: "Nicht verfügbar — {problem}",
     it: "Non disponibile — {problem}",
     ru: "Недоступно: {problem}",
+    ar: "غير متاح - {problem}",
   },
   signInMethods: {
     en: "Sign-in methods",
@@ -481,6 +517,7 @@ export const copy = {
     de: "Anmeldemethoden",
     it: "Metodi di iscrizione",
     ru: "Методы входа",
+    ar: "طرائق التسجيل",
   },
   loginMethod: {
     en: "Sign-in",
@@ -494,6 +531,7 @@ export const copy = {
     de: "Sign-in",
     it: "Iscrizione",
     ru: "Подпись",
+    ar: "التسجيل",
   },
   onDemand: {
     en: "On-demand",
@@ -507,5 +545,6 @@ export const copy = {
     de: "On-Demand",
     it: "On-demand",
     ru: "по требованию",
+    ar: "عند الطلب",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "{outcome} Readiness konnte nicht aktualisiert werden: {detail}",
     it: "{outcome} La disponibilità non potrebbe essere rinnovata: {detail}",
     ru: "{outcome} Readiness не обновлялся: {detail}",
+    ar: "{outcome} تعذّر تحديث حالة الجاهزية: {detail}",
   },
   appServerUpdated: {
     en: "App-server updated.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "App-Server aktualisiert.",
     it: "App-server aggiornato.",
     ru: "Обновление App-сервера.",
+    ar: "استكمال حاسوب خدمة التطبيقات.",
   },
   updatedVersion: {
     en: "App-server updated to {version}.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "App-Server aktualisiert auf {version}.",
     it: "App-server aggiornato a {version}.",
     ru: "Обновление App-сервера до {version}.",
+    ar: "تم تحديث حاسوب خدمة التطبيقات إلى {version}.",
   },
 } satisfies Messages;

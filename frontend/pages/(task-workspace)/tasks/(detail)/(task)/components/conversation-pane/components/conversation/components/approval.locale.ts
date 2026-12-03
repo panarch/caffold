@@ -13,6 +13,7 @@ export const copy = {
     de: "Genehmigung beantragt",
     it: "Approvazione richiesta",
     ru: "Запрошенное утверждение",
+    ar: "طلب الموافقة",
   },
   approvalCommand: {
     en: "Approval command",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Genehmigungsbefehl",
     it: "Comando dell'approvazione",
     ru: "Командование по утверждению",
+    ar: "أمر الموافقة",
   },
   networkDestination: {
     en: "Network destination",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Netzzugang",
     it: "Destinazione della rete",
     ru: "Сетевой пункт назначения",
+    ar: "الوجهة الشبكية",
   },
   networkRequest: {
     en: "Network request",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Netzanfrage",
     it: "Richiesta di rete",
     ru: "Сетевой запрос",
+    ar: "طلب شبكة",
   },
   server: {
     en: "Server",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Server",
     it: "Server",
     ru: "Сервер",
+    ar: "حاسوب خدمة الشبكة",
   },
   app: {
     en: "App",
@@ -78,6 +83,7 @@ export const copy = {
     de: "App.",
     it: "App",
     ru: "приложение",
+    ar: "التطبيق",
   },
   toolContext: {
     en: "Tool context",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Werkzeugkontext",
     it: "Contesto degli strumenti",
     ru: "Инструментальный контекст",
+    ar: "سياق الأداة",
   },
   toolArguments: {
     en: "Tool arguments",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Tool-Argument",
     it: "Argomenti degli strumenti",
     ru: "Инструментальные аргументы",
+    ar: "حجج الأدوات",
   },
   requestedPermissions: {
     en: "Requested permissions",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Beantragte Genehmigungen",
     it: "Permessi richiesti",
     ru: "Запрошенные разрешения",
+    ar: "الأذونات المطلوبة",
   },
   grantRoot: {
     en: "Grant root",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Subventionswurzel",
     it: "radice di sovvenzione",
     ru: "Грантовый корень",
+    ar: "جذر المنحة",
   },
   workingDirectory: {
     en: "Working directory",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Arbeitsverzeichnis",
     it: "Cartella di lavoro",
     ru: "Рабочий каталог",
+    ar: "دليل العمل",
   },
   environment: {
     en: "Environment",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Umwelt",
     it: "Ambiente",
     ru: "окружающая среда",
+    ar: "ألف - البيئة",
   },
   requestContext: {
     en: "Request context",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Anforderungskontext",
     it: "Richiesta contesto",
     ru: "Контекст запросов",
+    ar: "سياق الطلب",
   },
   percentSureNeedsYou: {
     en: "{percent}% sure this needs you",
@@ -182,6 +195,7 @@ export const copy = {
     de: "{percent}% sicher, dass Sie das brauchen",
     it: "{percent}% sicuro che questo ha bisogno di te",
     ru: "{percent}% уверен, что вам это нужно",
+    ar: "{percent} % متأكّدة أن هذا يحتاجك",
   },
   reviewerAnswer: {
     en: "Reviewer answer",
@@ -195,5 +209,6 @@ export const copy = {
     de: "Antwort des Prüfers",
     it: "Risposta del cliente",
     ru: "Ответ рецензента",
+    ar: "رد المستعرض",
   },
 } satisfies Messages;

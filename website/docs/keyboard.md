@@ -84,7 +84,7 @@ or Android.
 | Keys | Does |
 | --- | --- |
 | <span class="cf-keys"><kbd>⌘</kbd>+<kbd>J</kbd></span><br><span class="cf-keys"><kbd>Ctrl</kbd>+<kbd>&#96;</kbd></span> | opens the [terminal](tasks/terminal.md) of a Task or Section, or goes back from it |
-| <span class="cf-keys"><kbd>⌘</kbd>+<kbd>B</kbd></span><br><span class="cf-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd></span> | shows or hides the side panel, wherever the button in the top-left corner can |
+| <span class="cf-keys"><kbd>⌘</kbd>+<kbd>B</kbd></span><br><span class="cf-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd></span> | shows or hides the side panel when its corner button is available |
 | <span class="cf-keys"><kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>F</kbd></span><br><span class="cf-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></span> | puts codes on the actions, as <kbd>F</kbd> does |
 
 ## Turn it off

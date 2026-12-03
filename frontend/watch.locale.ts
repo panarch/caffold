@@ -13,5 +13,6 @@ export const copy = {
     de: "Live-Updates sind nicht verfügbar.",
     it: "Gli aggiornamenti dal vivo non sono disponibili.",
     ru: "Обновления в реальном времени недоступны.",
+    ar: "التحديثات الحية غير متاحة.",
   },
 } satisfies Messages;

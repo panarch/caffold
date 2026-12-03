@@ -13,6 +13,7 @@ export const copy = {
     de: "Neueste Seite",
     it: "Pagina più recente",
     ru: "Самая новая страница",
+    ar: "أحدث صفحة",
   },
   newerPage: {
     en: "Newer page",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Neuere Seite",
     it: "Pagina più recente",
     ru: "Новая страница",
+    ar: "الصفحة الأحدث",
   },
   olderPage: {
     en: "Older page",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ältere Seite",
     it: "Pagina precedente",
     ru: "Старая страница",
+    ar: "الصفحة السابقة",
   },
   oldestPage: {
     en: "Oldest page",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Älteste Seite",
     it: "Pagina più vecchia",
     ru: "Самая старая страница",
+    ar: "أقدم الصفحات",
   },
   loadingLog: {
     en: "Loading log...",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Ladeprotokoll...",
     it: "Carico registro...",
     ru: "Погрузочный бревно...",
+    ar: "أنا أحمل السجل...",
   },
   noCommits: {
     en: "No commits.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Keine Commits.",
     it: "Nessun impegno.",
     ru: "Никаких обязательств.",
+    ar: "لا توجد تعهدات.",
   },
   collapse: {
     en: "Collapse",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Kollaps",
     it: "Colpisco",
     ru: "обрушение",
+    ar: "طي",
   },
   expand: {
     en: "Expand",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Erweitern",
     it: "Espulsione",
     ru: "расширять",
+    ar: "توسيع",
   },
   openCommitDiffForShortSha: {
     en: "Open commit diff for {shortSha}",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Open Commit Diff für {shortSha}",
     it: "Aprire diff commit per {shortSha}",
     ru: "Открытый коммит дифф для {shortSha}",
+    ar: "افتح Diff للإيداع {shortSha}",
   },
   noSubject: {
     en: "(no subject)",
@@ -130,6 +139,7 @@ export const copy = {
     de: "(kein Thema)",
     it: "(non soggetto)",
     ru: "(без темы)",
+    ar: "(لا يوجد موضوع)",
   },
   verbCommitBodyForShortSha: {
     en: "{verb} commit body for {shortSha}",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{verb} Commit Body für {shortSha}",
     it: "{verb} corpo di commit per {shortSha}",
     ru: "{verb} Обязательный орган для {shortSha}",
+    ar: "{verb} نص الإيداع {shortSha}",
   },
   diff: {
     en: "Diff",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Diff",
     it: "Diff",
     ru: "Diff",
+    ar: "Diff",
   },
   logPagination: {
     en: "Log pagination",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Log-Pagination",
     it: "Impaginazione del registro",
     ru: "Заголовок страницы",
+    ar: "تسجيل الصفحات",
   },
   log: {
     en: "Log",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Verlauf",
     it: "Cronologia",
     ru: "История",
+    ar: "السجل",
   },
   fetchRemote: {
     en: "Fetch remote",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Remote abrufen",
     it: "Telecomando di fette",
     ru: "Принести пульт дистанционно",
+    ar: "استرجع عن بعد",
   },
   gitLog: {
     en: "Git log",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Git log",
     it: "Tronco Git",
     ru: "Гит-брейк",
+    ar: "سجل Git",
   },
   fetchingRemoteDefaultBranch: {
     en: "Fetching remote default branch",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Abrufen des Fernstandardzweigs",
     it: "Regime di default remoto",
     ru: "Отделение удаленного дефолта",
+    ar: "استعادة الفرع الافتراضي عن بعد",
   },
   fetchFailedReason: {
     en: "Fetch failed. {reason}",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Fetch fehlgeschlagen. {reason}",
     it: "Mancato. {reason}",
     ru: "Не получилось. {reason}",
+    ar: "فشل الجلب. {reason}",
   },
   fetchRemoteBranchAgain: {
     en: "Fetch {remote}/{branch} again",
@@ -247,6 +265,7 @@ export const copy = {
     de: "{remote}/{branch} erneut abrufen",
     it: "Fetch {remote}/{branch} di nuovo",
     ru: "{remote}/{branch} снова",
+    ar: "أعد جلب {remote}/{branch}",
   },
   fetchAgain: {
     en: "Fetch again",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Wiederholen",
     it: "Ancora una volta.",
     ru: "Снова привезите",
+    ar: "أحضر مرة أخرى",
   },
   fetchRemoteDefaultBranch: {
     en: "Fetch remote default branch",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Remote Default Branch abrufen",
     it: "Rendi il ramo di default remoto",
     ru: "Отделение удаленного дефолта",
+    ar: "أحضر الفرع الافتراضي عن بعد",
   },
   tryAgain: {
     en: "Try again.",
@@ -286,5 +307,6 @@ export const copy = {
     de: "Versuchen Sie es noch einmal.",
     it: "Riprova.",
     ru: "Попробуй еще раз.",
+    ar: "حاول مرة أخرى",
   },
 } satisfies Messages;

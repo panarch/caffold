@@ -23,6 +23,47 @@ test.beforeEach(async ({ page }) => {
   await mockAgentModels(page);
 });
 
+test("keeps shell commands and paths left to right in an Arabic conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const threadId = "thread_command_component";
+  const turnId = "turn_command_rtl";
+  const now = 1_767_450_000_000;
+  const task = activeTask(threadId, turnId, now);
+  const cwd = "/tmp/مشروع";
+  const script = `/bin/zsh -lc 'git status --short --branch ${"docs/long-directory/".repeat(12)}file.md | head -n 12'`;
+  const detail = taskDetail(task, [
+    turnEvent("event_turn_started", "turn_started", now, turnId, { status: "inProgress" }),
+    commandEvent(now + 1_000, turnId, { command: script, cwd, status: "completed", durationMs: 900 }),
+  ], 1);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: detail }),
+  );
+
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const row = page.locator("caffold-task-command .task-command-summary");
+  await expect(row).toHaveCSS("direction", "rtl");
+  const label = row.locator("code");
+  await expect(label).toHaveText(script);
+  await expect(label).toHaveCSS("direction", "ltr");
+  await expect(label).toHaveCSS("text-overflow", "ellipsis");
+  expect(await label.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "arabic-command-summary");
+
+  await row.locator("button").click();
+  const fields = page.locator("caffold-task-command-dialog .task-command-dialog-details code");
+  const command = fields.filter({ hasText: script });
+  await expect(command).toBeVisible();
+  await expect(command).toHaveCSS("direction", "ltr");
+  const workingDirectory = fields.filter({ hasText: cwd });
+  await expect(workingDirectory).toHaveCSS("direction", "ltr");
+});
+
 test("a running command is the row it ends as, so its ending moves nothing", { tag: ["@all-viewports", "@webkit"] }, async ({
   page,
 }, testInfo) => {

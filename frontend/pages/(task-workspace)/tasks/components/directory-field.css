@@ -57,7 +57,7 @@
    its glyph as far from the right edge as the folder glyph is from the left. */
 :host([data-keep-open]) .task-directory-field-box {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  padding-right: calc(
+  padding-inline-end: calc(
     var(--interface-space-5) -
     (var(--task-directory-field-edit-size) - var(--interface-icon-size)) /
     2

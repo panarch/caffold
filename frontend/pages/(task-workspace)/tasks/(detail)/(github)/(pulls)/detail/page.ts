@@ -8,7 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubPull } from "#app/api.js";
-import { countMessage, message } from "#app/localization.js";
+import { countMessage, directionalValue, message } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -189,7 +189,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
             ${this.hints.link({
               id: `${prefix}:commit:${encodeURIComponent(commit.sha)}`,
               label: message(copy.openCommitShortShaOnGitHubInNewTab, {
-                shortSha: commit.shortSha,
+                shortSha: directionalValue(commit.shortSha, "ltr"),
               }),
               action: ACTION_HINT_ACTION.LINK_OPEN,
               clipRoots: () => [this.details.value],

@@ -15,6 +15,7 @@ export const copy = {
     de: "Beginnen Sie mit einer Nur-Setup-Anfrage, wenn Sie möchten, dass diese Aufgabe von Ihrer Hauptabrechnung getrennt wird. Standardmäßig bereitet Caffold einen sauberen Worktree vor und lässt inszenierte, nicht gesetzte und nicht verfolgte Änderungen in Ihrer aktuellen Abrechnung. Die gleiche Einrichtungsanforderung funktioniert auch in einer vorhandenen Aufgabe.",
     it: "Per impostazione predefinita, Caffold prepara un worktree pulito e lascia in scena, non stagiato, e le modifiche non tracciate nel tuo checkout corrente. La stessa richiesta di configurazione funziona anche in un'attività esistente.",
     ru: "Начните с запроса только для установки, когда вы хотите, чтобы эта задача была отделена от вашей основной проверки. По умолчанию Caffold готовит чистое дерево и оставляет поэтапные, нестационарные и неотслеживаемые изменения в вашей текущей проверке. Тот же запрос установки также работает в существующей задаче.",
+    ar: "ابدأ بطلب إعداد فقط عندما تريد أن تكون هذه المهمة منفصلة عن عملية التفريغ الرئيسية. افتراضياً، Caffold يعد شجرة عمل نظيفة ويترك التغييرات المخططة، غير المخططة، وغير المتتبعة في عملية التفريغ الحالية. نفس طلب الإعداد يعمل أيضاً في مهمة قائمة.",
   },
   moveTaskIntoOwnWorktree: {
     en: "Move this task into its own worktree.",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Verschiebe diese Aufgabe in einen eigenen Arbeitsbaum.",
     it: "Sposta questa attività in un albero di lavoro dedicato.",
     ru: "Перенесите эту задачу в отдельное рабочее дерево.",
+    ar: "نقل هذه المهمة إلى شجرة عملها الخاصة.",
   },
   needCurrentChangesTooSayMoveTaskAndMy: {
     en: "Need the current changes too? Say “Move this task and my current changes into an isolated worktree.”",
@@ -43,6 +45,7 @@ export const copy = {
     de: 'Brauchen Sie auch die aktuellen Veränderungen? Sagen Sie "Verschieben Sie diese Aufgabe und meine aktuellen Veränderungen in einen isolierten Worktree."',
     it: "Avete bisogno anche dei cambiamenti attuali? Dite “Movi questo compito e i miei cambiamenti attuali in un piano di lavoro isolato”.",
     ru: "Скажите: «Переведите эту задачу и мои текущие изменения в изолированное дерево».",
+    ar: "لنقل التغييرات الحالية أيضًا، قل «انقل هذه المهمة وتغييراتي الحالية إلى شجرة عمل منفصلة».",
   },
   newTask: {
     en: "New Task",
@@ -56,6 +59,7 @@ export const copy = {
     de: "Neue Aufgabe",
     it: "Nuova attività",
     ru: "Новая задача",
+    ar: "مهمة جديدة",
   },
   workInIsolatedWorktree: {
     en: "Work in an isolated worktree",
@@ -69,6 +73,7 @@ export const copy = {
     de: "Arbeit in einem isolierten Worktree",
     it: "Lavorare in un trattato di lavoro isolato",
     ru: "Работа на изолированном дереве",
+    ar: "العمل في شجرة عمل معزولة",
   },
   prepareWorkspace: {
     en: "Prepare the workspace",
@@ -82,6 +87,7 @@ export const copy = {
     de: "Bereiten Sie den Workspace vor",
     it: "Preparare lo spazio di lavoro",
     ru: "Подготовьте рабочее пространство",
+    ar: "جهّز مساحة العمل",
   },
   exampleReviewRequest: {
     en: "Now review PR #123.",
@@ -95,6 +101,7 @@ export const copy = {
     de: "Jetzt überprüfen Sie PR #123.",
     it: "Ora recensione PR #123.",
     ru: "Обзор PR #123.",
+    ar: "الآن راجع PR #123",
   },
   continueInWorktree: {
     en: "Continue in the worktree",
@@ -108,5 +115,6 @@ export const copy = {
     de: "Weiter im Worktree",
     it: "Continuare nell'albero di lavoro",
     ru: "Продолжить на рабочем дереве",
+    ar: "مواصلة في شجرة العمل",
   },
 } satisfies Messages;

@@ -1,4 +1,4 @@
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { fileStatusPresentation } from "../file-status.js";
 import { fileNameFromPath, formatBytes, formatModified } from "./dom.js";
 import { copy } from "./file-viewer-presentation.locale.js";
@@ -265,7 +265,9 @@ function diffKindLabel(kind: string | undefined, fact = false) {
     });
   }
   if (kind.startsWith("vs ")) {
-    return message(copy.versusRef, { ref: kind.slice("vs ".length) });
+    return message(copy.versusRef, {
+      ref: directionalValue(kind.slice("vs ".length), "ltr"),
+    });
   }
 
   return kind;

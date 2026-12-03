@@ -2,7 +2,7 @@
   display: block;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -23,8 +23,8 @@
   min-height: 0;
   overflow: hidden;
   padding: 0.25rem 0.75rem;
-  padding-left: var(--review-navigator-header-padding-inline, 0.75rem);
-  padding-right: var(
+  padding-inline-start: var(--review-navigator-header-padding-inline, 0.75rem);
+  padding-inline-end: var(
     --review-pane-action-clearance,
     var(--task-workspace-edge-inset, 0.75rem)
   );
@@ -133,7 +133,7 @@ h2 {
   position: absolute;
   z-index: 1;
   top: min(0px, calc((100% - var(--interface-compact-hit-size)) / 2));
-  left: 0;
+  inset-inline-start: 0;
   grid-row: 1 / -1;
   width: 100%;
   height: max(100%, var(--interface-compact-hit-size));
@@ -227,7 +227,7 @@ h2 {
 
 @media (max-width: 560px) {
   :host {
-    border-right: 0;
+    border-inline-end: 0;
     border-bottom: 1px solid var(--border);
   }
 }
@@ -236,11 +236,11 @@ h2 {
    Integrated Review's Branch sets its own. */
 @media (max-width: 520px) {
   .compare-tree-panel > header {
-    padding-left: var(
+    padding-inline-start: var(
       --review-navigator-header-padding-inline,
       var(--task-workspace-edge-line)
     );
-    padding-right: var(
+    padding-inline-end: var(
       --review-pane-action-clearance,
       var(--task-workspace-edge-line)
     );

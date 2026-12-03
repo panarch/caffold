@@ -29,7 +29,7 @@ Open **Notes** at the bottom of the navigation pane. The tree lists folders
 first, then Notes, each by name. Choose a Note to read it, beside the tree on a
 wide screen or in its place on a phone, where **Back** returns to the tree.
 
-**Note details** at the top right shows when the Note was created and last
+**Note details** in the Note header shows when the Note was created and last
 changed, and which Task did each, with a link to that Task's conversation.
 
 In Note details, **Copy path** copies the Note's path and id to paste to an
@@ -57,24 +57,24 @@ On a wide screen:
 
 1. Open the Note you want to keep as a reference, then choose **View side by
    side**, the two-column icon in its header.
-2. Choose a second Note from the tree on the right. The reference stays on
-   the left.
-3. Choose the right Note's title to read another Note beside the same reference.
+2. Choose a second Note from the tree that opens beside the reference.
+3. Choose the second Note's title to read another Note beside the same reference.
    Either title can replace the Note in its own pane.
 
 Here, **Theme tokens** stays open while you choose **Announcement outline**
-to read next on the right.
+to read next beside it.
 
 ![Theme tokens stays open on the left while the right pane offers another Note, including Announcement outline](../assets/screenshots/notes-side-by-side-picker-light-foldable.png#only-light)
 ![Theme tokens stays open on the left while the right pane offers another Note, including Announcement outline](../assets/screenshots/notes-side-by-side-picker-dark-foldable.png#only-dark)
 
 The return arrow cancels selection and brings back the Note you were reading.
-**Close side by side** on the right returns to the tree and the left Note,
+**Close side by side** returns to the tree and the first Note,
 including when you are choosing a replacement.
 
-**Tasks**, **Notes**, and **Settings** stay at the bottom left. Switch away and
-return to Notes to keep the same pair and reading positions. On a narrow
-screen, the left Note fills the screen; widening it brings the pair back.
+**Tasks**, **Notes**, and **Settings** stay at the bottom of the navigation pane.
+Switch away and return to Notes to keep the same pair and reading positions.
+On a narrow screen, the first Note fills the screen. Widening it brings the
+pair back.
 
 ## Where Notes are kept
 

@@ -13,6 +13,7 @@ export const copy = {
     de: "Tailscale ist nicht installiert",
     it: "Tailscale non è installato",
     ru: "Tailscale не устанавливается",
+    ar: "Tailscale غير مركّب",
   },
   installTailscaleOnHostSetUpOptionalAccessFrom: {
     en: "Install Tailscale on this host to set up optional access from another device. Localhost remains fully available without it.",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Installieren Sie Tailscale auf diesem Host, um optionalen Zugriff von einem anderen Gerät aus einzurichten. Localhost bleibt ohne diesen vollständig verfügbar.",
     it: "Installare Tailscale su questo host per impostare l'accesso opzionale da un altro dispositivo. Localhost rimane completamente disponibile senza di esso.",
     ru: "Установите Tailscale на этом хосте, чтобы настроить дополнительный доступ с другого устройства. Localhost остается полностью доступным без него.",
+    ar: "تثبيت Tailscale على هذا المضيف لإنشاء الوصول الاختياري من جهاز آخر. المضيف المحلي يظل متاحاً بالكامل بدونه.",
   },
   tailscaleDisconnected: {
     en: "Tailscale is disconnected",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Tailscale ist getrennt",
     it: "Tailscale è disconnesso",
     ru: "Tailscale отключен",
+    ar: "Tailscale غير متصل",
   },
   connectHostTailnetBeforeEnablingCaffoldServe: {
     en: "Connect this host to a tailnet before enabling Caffold Serve.",
@@ -54,6 +57,7 @@ export const copy = {
     de: "Verbinden Sie diesen Host mit einem Tailnet, bevor Sie Caffold Serve aktivieren.",
     it: "Collegare questo host a un cofano prima di attivare Caffold Serve.",
     ru: "Подключите этот хост к сети, прежде чем включить Caffold Serve.",
+    ar: "صِل هذا المضيف بشبكة Tailscale قبل تفعيل Caffold Serve.",
   },
   readyEnable: {
     en: "Ready to enable",
@@ -67,6 +71,7 @@ export const copy = {
     de: "Ready to Enable",
     it: "Pronti per abilitare",
     ru: "Готовы дать возможность",
+    ar: "جاهز للتمكين",
   },
   tailscaleConnectedEnableCaffoldSPrivateTailnetOnlyServe: {
     en: "Tailscale is connected. Enable Caffold’s private, tailnet-only Serve mapping when you want access from another device.",
@@ -82,6 +87,7 @@ export const copy = {
     de: "Tailscale ist verbunden. Aktivieren Sie das private Serve-Mapping von Caffold, wenn Sie Zugriff von einem anderen Gerät wünschen.",
     it: "È collegato Tailscale. Abilita la mappatura privata di Serve di Caffold solo per la rete di coda quando si desidera l'accesso da un altro dispositivo.",
     ru: "Tailscale подключен. Включите приватное отображение Caffold только для сети, когда вам нужен доступ с другого устройства.",
+    ar: "Tailscale متصل. فعّل رابط Caffold Serve الخاص بشبكة Tailscale للوصول من جهاز آخر.",
   },
   configuringPrivateAccess: {
     en: "Configuring private access",
@@ -95,6 +101,7 @@ export const copy = {
     de: "Konfiguration des privaten Zugangs",
     it: "Configurazione dell'accesso privato",
     ru: "Конфигурация частного доступа",
+    ar: "تشكيل الوصول الخاص",
   },
   caffoldEnablingTailscaleServeMapping: {
     en: "Caffold is enabling its Tailscale Serve mapping.",
@@ -108,6 +115,7 @@ export const copy = {
     de: "Caffold aktiviert das Tailscale Serve-Mapping.",
     it: "Caffold consente la mappatura Tailscale Serve.",
     ru: "Caffold позволяет отображать Tailscale Serve.",
+    ar: "جارٍ تفعيل رابط Tailscale Serve الخاص بـ Caffold.",
   },
   turningPrivateAccessOff: {
     en: "Turning private access off",
@@ -121,6 +129,7 @@ export const copy = {
     de: "Private Access ausschalten",
     it: "Disattivare l'accesso privato",
     ru: "Отключение частного доступа",
+    ar: "إطفاء الوصول الخاص",
   },
   caffoldDisablingTailscaleServeMapping: {
     en: "Caffold is disabling its Tailscale Serve mapping.",
@@ -134,6 +143,7 @@ export const copy = {
     de: "Caffold deaktiviert seine Tailscale Serve-Zuordnung.",
     it: "Caffold sta disabilitando la sua mappatura Serve Tailscale.",
     ru: "Caffold отключает отображение Tailscale Serve.",
+    ar: "جارٍ تعطيل رابط Tailscale Serve الخاص بـ Caffold.",
   },
   privateAccessReady: {
     en: "Private access is ready",
@@ -147,6 +157,7 @@ export const copy = {
     de: "Privater Zugang ist bereit",
     it: "L'accesso privato è pronto",
     ru: "Частный доступ готов",
+    ar: "الوصول الخاص جاهز",
   },
   caffoldAvailablePermittedDevicesOnTailnet: {
     en: "Caffold is available to permitted devices on this tailnet.",
@@ -160,6 +171,7 @@ export const copy = {
     de: "Caffold ist für zugelassene Geräte in diesem Tailnet verfügbar.",
     it: "Caffold è disponibile per i dispositivi consentiti su questo codenet.",
     ru: "Caffold доступен для разрешенных устройств в этой сети.",
+    ar: "يتوفر Caffold للأجهزة المصرّح لها على شبكة Tailscale هذه.",
   },
   remoteAccessUnavailable: {
     en: "Remote access is unavailable",
@@ -173,6 +185,7 @@ export const copy = {
     de: "Remote Access ist nicht verfügbar",
     it: "L'accesso remoto non è disponibile",
     ru: "Дистанционный доступ недоступен",
+    ar: "الوصول عن بعد غير متاح",
   },
   caffoldCannotUseTailscaleServeRightNowAnotherTarget: {
     en: "Caffold cannot use Tailscale Serve right now. Another target may already own the private HTTPS mapping.",
@@ -188,6 +201,7 @@ export const copy = {
     de: "Caffold kann Tailscale Serve jetzt nicht verwenden. ein anderes Ziel besitzt möglicherweise bereits die private HTTPS-Zuordnung.",
     it: "Caffold non può utilizzare Tailscale Serve in questo momento. Un altro obiettivo può già possedere la mappatura privata HTTPS.",
     ru: "Caffold не может использовать Tailscale Serve прямо сейчас. Другая цель может уже владеть частным отображением HTTPS.",
+    ar: "يتعذّر على Caffold استخدام Tailscale Serve حاليًا. قد تكون وجهة أخرى مرتبطة بعنوان HTTPS الخاص.",
   },
   remoteAccessSetupFailed: {
     en: "Remote access setup failed",
@@ -201,6 +215,7 @@ export const copy = {
     de: "Einrichtung des Fernzugriffs fehlgeschlagen",
     it: "Configurazione dell'accesso remoto",
     ru: "Удаленная настройка доступа не удалась",
+    ar: "فشل تثبيت الوصول عن بعد",
   },
   latestTailscaleStatusCheckOrServeOperationDidNot: {
     en: "The latest Tailscale status check or Serve operation did not complete. Check Tailscale and retry.",
@@ -216,6 +231,7 @@ export const copy = {
     de: "Die letzte Tailscale-Statusprüfung oder der Serve-Vorgang wurde nicht abgeschlossen. Prüfe Tailscale und versuche es erneut.",
     it: "L’ultimo controllo dello stato di Tailscale o l’operazione Serve non è stato completato. Controlla Tailscale e riprova.",
     ru: "Последняя проверка состояния Tailscale или операция Serve не завершилась. Проверьте Tailscale и повторите попытку.",
+    ar: "ولم تكتمل آخر عملية تحقق من حالة Tailscale أو عملية سيرف، تحقق من الرقم Tailscale واستعادة الممتلكات.",
   },
   remoteAccessStatusUnavailable: {
     en: "Remote access status is unavailable",
@@ -229,6 +245,7 @@ export const copy = {
     de: "Remote Access Status ist nicht verfügbar",
     it: "Lo stato di accesso remoto non è disponibile",
     ru: "Статус удаленного доступа недоступен",
+    ar: "حالة الوصول عن بعد غير متاحة",
   },
   caffoldCouldNotReadCurrentTailscaleStatusRetryWhen: {
     en: "Caffold could not read the current Tailscale status. Retry when the host is reachable.",
@@ -242,6 +259,7 @@ export const copy = {
     de: "Caffold konnte den aktuellen Tailscale-Status nicht lesen und wiederholen, wenn der Host erreichbar ist.",
     it: "Caffold non ha potuto leggere lo stato attuale di Tailscale.",
     ru: "Caffold не смог прочитать текущий статус Tailscale. Повторите, когда хост доступен.",
+    ar: "لم يستطع Caffold قراءة الحالة الحالية لـ Tailscale. أعيد المحاولة عندما يتسنى الوصول إلى المضيف.",
   },
   checkingRemoteAccess: {
     en: "Checking remote access",
@@ -255,6 +273,7 @@ export const copy = {
     de: "Überprüfung des Fernzugriffs",
     it: "Controllo dell'accesso remoto",
     ru: "Проверка удаленного доступа",
+    ar: "التحقق من الوصول عن بعد",
   },
   readingTailscaleStatusFromCaffoldServer: {
     en: "Reading Tailscale status from the Caffold server.",
@@ -268,6 +287,7 @@ export const copy = {
     de: "Lesen des Tailscale Status vom Caffold Server.",
     it: "Leggere lo stato Tailscale dal server Caffold.",
     ru: "Чтение статуса Tailscale с сервера Caffold.",
+    ar: "قراءة حالة Tailscale من خادم Caffold",
   },
   copied: {
     en: "Copied",
@@ -281,6 +301,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyLink: {
     en: "Copy link",
@@ -294,6 +315,7 @@ export const copy = {
     de: "Kopierlink",
     it: "Copia il link",
     ru: "Ссылка для копирования",
+    ar: "نسخ الرابط",
   },
   linkCouldNotBeCopiedSelectAddressAndCopy: {
     en: "The link could not be copied. Select the address and copy it manually.",
@@ -307,6 +329,7 @@ export const copy = {
     de: "Der Link konnte nicht kopiert werden. Wählen Sie die Adresse und kopieren Sie sie manuell.",
     it: "Il link non può essere copiato. Selezionare l'indirizzo e copiarlo manualmente.",
     ru: "Ссылку не удалось скопировать. Выберите адрес и скопируйте его вручную.",
+    ar: "لم يكن من الممكن نسخ الرابط، يرجى اختيار العنوان ونسخه يدوياً.",
   },
   privateAccessAddressCopied: {
     en: "Private access address copied.",
@@ -320,6 +343,7 @@ export const copy = {
     de: "Private Zugangsadresse kopiert.",
     it: "Indirizzo privato di accesso copiato.",
     ru: "Адрес частного доступа скопирован.",
+    ar: "تم نسخ عنوان الدخول الخاص",
   },
   useTailscaleServeReachCaffoldServerPrivatelyFromAnother: {
     en: "Use Tailscale Serve to reach this Caffold server privately from another device.",
@@ -333,6 +357,7 @@ export const copy = {
     de: "Verwenden Sie Tailscale Serve, um diesen Caffold-Server privat von einem anderen Gerät aus zu erreichen.",
     it: "Utilizzare Tailscale Serve per raggiungere questo server Caffold in privato da un altro dispositivo.",
     ru: "Используйте Tailscale Serve, чтобы получить доступ к этому серверу Caffold в частном порядке с другого устройства.",
+    ar: "استخدم Tailscale Serve للوصول سرًا إلى خادم Caffold من جهاز آخر.",
   },
   remoteAccessOptionalCaffoldContinuesWorkLocallyOnHost: {
     en: "Remote access is optional. Caffold continues to work locally on this host without Tailscale.",
@@ -348,6 +373,7 @@ export const copy = {
     de: "Der Fernzugriff ist optional. Caffold funktioniert weiterhin lokal auf diesem Host ohne Tailscale.",
     it: "L'accesso remoto è facoltativo. Caffold continua a lavorare localmente su questo host senza Tailscale.",
     ru: "Удаленный доступ необязателен. Caffold продолжает локально работать на этом хосте без Tailscale.",
+    ar: "الوصول عن بُعد اختياري. يظل Caffold متاحًا محليًا على هذا المضيف دون Tailscale.",
   },
   refresh: {
     en: "Refresh",
@@ -361,6 +387,7 @@ export const copy = {
     de: "Aktualisieren",
     it: "Aggiorna",
     ru: "Обновить",
+    ar: "تحديث",
   },
   enable: {
     en: "Enable",
@@ -374,6 +401,7 @@ export const copy = {
     de: ".",
     it: "Abilitare",
     ru: "допускать",
+    ar: "تمكين",
   },
   disable: {
     en: "Disable",
@@ -387,6 +415,7 @@ export const copy = {
     de: "Deaktivierung",
     it: "Disattivare",
     ru: "инвалид",
+    ar: "تعطيل",
   },
   retry: {
     en: "Retry",
@@ -400,6 +429,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   serveSettingsAreReadOnlyFromDeviceChangeThem: {
     en: "Serve settings are read-only at this address. To change them, open Caffold on the host using its localhost address.",
@@ -415,6 +445,7 @@ export const copy = {
     de: "Serve-Einstellungen sind schreibgeschützt an dieser Adresse.Um sie zu ändern, öffnen Sie Caffold auf dem Host mit seiner localhost-Adresse.",
     it: "Per modificarli, aprire Caffold sull'host utilizzando il suo indirizzo localhost.",
     ru: "Настройки обслуживания читаются только по этому адресу. Чтобы изменить их, откройте Caffold на хосте, используя его адрес localhost.",
+    ar: "إعدادات الخادم قراءة فقط على هذا العنوان. لتغييرها، افتح Caffold على المضيف باستخدام عنوانه localhost.",
   },
   privateAccessAddress: {
     en: "Private access address",
@@ -428,6 +459,7 @@ export const copy = {
     de: "Private Zugangsadresse",
     it: "Indirizzo di accesso privato",
     ru: "Адрес частного доступа",
+    ar: "عنوان الوصول الخاص",
   },
   tailnetURLPrivateDevicesAndUsersPermittedOnSame: {
     en: "This Tailnet URL is private to devices and users permitted on the same tailnet.",
@@ -441,6 +473,7 @@ export const copy = {
     de: "Dieses Tailnet URL ist privat für Geräte und Benutzer, die im selben Tailnet zugelassen sind.",
     it: "Questo Tailnet URL è privato ai dispositivi e agli utenti consentiti sullo stesso codenet.",
     ru: "Этот Tailnet URL является приватным для устройств и пользователей, разрешенных в той же сети.",
+    ar: "هذا Tailnet URL هو خاص للأجهزة والمستخدمين المسموح لهم على نفس tailnet.",
   },
   openPrivateAccessAddressInNewTab: {
     en: "Open private access address in a new tab",
@@ -454,6 +487,7 @@ export const copy = {
     de: "Private Access-Adresse in einem neuen Tab öffnen",
     it: "Aprire l'indirizzo di accesso privato in una nuova scheda",
     ru: "Открытый адрес частного доступа в новой вкладке",
+    ar: "افتح عنوان الوصول الخاص في علامة تبويب جديدة",
   },
   openLink: {
     en: "Open link",
@@ -467,6 +501,7 @@ export const copy = {
     de: "Offener Link",
     it: "Aprire il link",
     ru: "Открытая ссылка",
+    ar: "فتح وصلة",
   },
   onOtherDevice: {
     en: "On the other device",
@@ -480,6 +515,7 @@ export const copy = {
     de: "Auf dem anderen Gerät",
     it: "Sull'altro dispositivo",
     ru: "На другом устройстве",
+    ar: "على الجهاز الآخر",
   },
   installTailscaleThenSignInAccountPermittedOnSame: {
     en: "Install Tailscale, then sign in to an account permitted on the same tailnet before scanning or opening this address.",
@@ -495,6 +531,7 @@ export const copy = {
     de: "Installieren Sie Tailscale und melden Sie sich dann bei einem Konto an, das im gleichen Tailnet zulässig ist, bevor Sie diese Adresse scannen oder öffnen.",
     it: "Installare Tailscale, quindi accedere a un account consentito sullo stesso codenet prima di eseguire la scansione o l'apertura di questo indirizzo.",
     ru: "Установите Tailscale, затем войдите в учетную запись, разрешенную в той же сети, прежде чем сканировать или открывать этот адрес.",
+    ar: "ثبّت Tailscale وسجّل الدخول بحساب مصرح له على الشبكة نفسها قبل مسح هذا العنوان أو فتحه.",
   },
   qRCodeForPrivateAccessAddress: {
     en: "QR code for the private access address",
@@ -508,6 +545,7 @@ export const copy = {
     de: "QR-Code für die private Zugangsadresse",
     it: "Codice QR per l'indirizzo di accesso privato",
     ru: "QR-код для адреса частного доступа",
+    ar: "رمز الوصلة السريعة لعنوان الوصول الخاص",
   },
   scanExactPrivateAccessAddressShownHere: {
     en: "Scan the exact private access address shown here.",
@@ -521,6 +559,7 @@ export const copy = {
     de: "Scannen Sie die genaue private Zugangsadresse, die hier gezeigt wird.",
     it: "Scansiona l'indirizzo di accesso privato esatto mostrato qui.",
     ru: "Сканируйте точный адрес частного доступа, указанный здесь.",
+    ar: "مسح العنوان الدقيق للدخول الخاص المبين هنا",
   },
   remoteAccessSettings: {
     en: "Remote access settings",
@@ -534,5 +573,6 @@ export const copy = {
     de: "Einstellungen für den Fernzugriff",
     it: "Impostazioni di accesso remoto",
     ru: "Настройки удаленного доступа",
+    ar: "إعدادات الوصول عن بعد",
   },
 } satisfies Messages;

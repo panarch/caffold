@@ -63,7 +63,7 @@ dialog::backdrop {
   width: var(--interface-control-hit-size);
   height: var(--interface-control-hit-size);
   place-items: center;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 0;
   border: 0;
   background: transparent;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Markdown wird dargestellt…",
     it: "Rendering di Markdown…",
     ru: "Отображение Markdown…",
+    ar: "جارٍ عرض Markdown…",
   },
   languageCodeBlockOrdinal: {
     en: "{language} code block {ordinal}",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{language}-Codeblock {ordinal}",
     it: "{language} codice blocco {ordinal}",
     ru: "{language} код {ordinal}",
+    ar: "كتلة كود {language} رقم {ordinal}",
   },
   value1CodeBlockOrdinal: {
     en: "{language} code block {ordinal}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{language}-Codeblock {ordinal}",
     it: "{language} codice blocco {ordinal}",
     ru: "{language} код {ordinal}",
+    ar: "كتلة كود {language} رقم {ordinal}",
   },
   markdownTableOrdinal: {
     en: "Markdown table {ordinal}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Markdown Tabelle {ordinal}",
     it: "Tabella Markdown tabella {ordinal}",
     ru: "Markdown {ordinal}",
+    ar: "جدول Markdown رقم {ordinal}",
   },
   plainText: {
     en: "Plain text",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Klartext",
     it: "Testo in bianco",
     ru: "Простой текст",
+    ar: "نص بسيط",
   },
 } satisfies Messages;

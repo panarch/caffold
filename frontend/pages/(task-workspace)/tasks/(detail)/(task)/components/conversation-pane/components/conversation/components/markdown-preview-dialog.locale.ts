@@ -13,6 +13,7 @@ export const copy = {
     de: "Markdown Vorschau",
     it: "Anteprima Markdown",
     ru: "Markdown Preview",
+    ar: "معاينة Markdown",
   },
   closeMarkdownPreview: {
     en: "Close Markdown preview",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Markdown Vorschau",
     it: "Anteprima di Markdown",
     ru: "Закрыть Markdown Preview",
+    ar: "اغلق ملف Markdown",
   },
 } satisfies Messages;

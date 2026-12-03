@@ -13,6 +13,7 @@ export const copy = {
     de: "Codex Laufzeit neu starten?",
     it: "Riavviare Codex runtime?",
     ru: "Перезагрузить время выполнения Codex?",
+    ar: "هل تريد إعادة تشغيل وقت التنفيذ Codex؟",
   },
   waitForRunningTasksAndTestsFinishRestartsShared: {
     en: "Wait for running Tasks and tests to finish. This restarts the shared Codex runtime Caffold is connected to and may interrupt active work here or in other connected Codex clients.",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Warten Sie, bis das Ausführen von Aufgaben und Tests abgeschlossen ist, indem die gemeinsam genutzte Codex-Laufzeit Caffold neu gestartet wird und die aktive Arbeit hier oder in anderen verbundenen Codex-Clients unterbrochen werden kann.",
     it: "Questo riavvia il tempo di esecuzione condiviso Codex Caffold è collegato e può interrompere il lavoro attivo qui o in altri client connessi Codex.",
     ru: "Это перезапускает совместно используемую среду выполнения Codex Caffold и может прерывать активную работу здесь или в других подключенных клиентах Codex.",
+    ar: "انتظر حتى تنتهي المهام والاختبارات الجاري تنفيذها. وهذا سيعيد تشغيل وقت التنفيذ المشترك Codex Caffold وهو متصل وقد يتوقف العمل النشط هنا أو في زبائن Codex الآخرين المتصلين.",
   },
   cancel: {
     en: "Cancel",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   restartCodex: {
     en: "Restart Codex",
@@ -54,5 +57,6 @@ export const copy = {
     de: "Starten Sie Codex",
     it: "Riavviare Codex",
     ru: "Запуск Codex",
+    ar: "إعادة تشغيل Codex",
   },
 } satisfies Messages;

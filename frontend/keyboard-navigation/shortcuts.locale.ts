@@ -13,6 +13,7 @@ export const copy = {
     de: "Öffnen Sie das Terminal oder kehren Sie von ihm zurück",
     it: "Aprire il terminale, o tornare da esso",
     ru: "Откройте терминал или вернитесь с него.",
+    ar: "فتح المحطة الطرفية أو العودة منها",
   },
   showOrHideSidePanel: {
     en: "Show or hide the side panel",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zeigen oder Ausblenden der Seitenplatte",
     it: "Mostrare o nascondere il pannello laterale",
     ru: "Показать или скрыть боковую панель",
+    ar: "أظهر أو أخفي النافذة الجانبية",
   },
   showAvailableActions: {
     en: "Show available actions",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Verfügbare Aktionen anzeigen",
     it: "Mostra le azioni disponibili",
     ru: "Показать доступные действия",
+    ar: "أظهر الإجراءات المتاحة",
   },
   navigation: {
     en: "Navigation",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Navigation",
     it: "Navigazione",
     ru: "Навигация",
+    ar: "التنقل",
   },
   showNamesInCodeThatCanGoDefinition: {
     en: "Show the names in code that can go to a definition",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Zeigen Sie die Namen im Code an, die zu einer Definition gehen können",
     it: "Mostra i nomi in codice che possono andare a una definizione",
     ru: "Показать имена в коде, которые могут перейти к определению",
+    ar: "أظهر الأسماء في الرموز التي يمكن أن تذهب إلى تعريف",
   },
   selectScrollArea: {
     en: "Select a scroll area",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Wählen Sie einen Scroll-Bereich",
     it: "Seleziona un'area di scorrimento",
     ru: "Выберите область прокрутки",
+    ar: "انتقِ منطقة تصفح",
   },
   switchRecentlyActiveTask: {
     en: "Switch to a recently active task",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Wechseln Sie zu einer kürzlich aktiven Aufgabe",
     it: "Passare a un compito recentemente attivo",
     ru: "Переход на недавно активную задачу",
+    ar: "الانتقال إلى مهمة نشطة مؤخراً",
   },
   openOrCloseKeyboardShortcutHelp: {
     en: "Open or close keyboard shortcut help",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Öffnen oder Schließen von Keyboard Shortcut Hilfe",
     it: "Aprire o chiudere il collegamento della tastiera",
     ru: "Открытый или закрытый ярлык клавиатуры",
+    ar: "فتح أو إغلاق مساعدة اختصارات لوحة المفاتيح",
   },
   leaveEditorWhenSurfaceSupportsIt: {
     en: "Leave the editor when its surface supports it",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Lassen Sie den Editor, wenn seine Oberfläche ihn unterstützt",
     it: "Lasciare l'editor quando la sua superficie lo supporta",
     ru: "Оставьте редактор, когда его поверхность поддерживает его.",
+    ar: "إغلاق المحرر عندما يدعم سطحه ذلك",
   },
   choosingTarget: {
     en: "Choosing a target",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Auswahl eines Ziels",
     it: "Scegliere un obiettivo",
     ru: "Выбираем цель",
+    ar: "اختيار هدف",
   },
   shownCode: {
     en: "shown code",
@@ -143,6 +153,7 @@ export const copy = {
     de: "gezeigter Code",
     it: "codice mostrato",
     ru: "показанный код",
+    ar: "الرمز المبين",
   },
   chooseMatchingActionOrScrollArea: {
     en: "Choose the matching action or scroll area",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Wählen Sie die passende Aktion oder den Scroll-Bereich",
     it: "Scegli l'azione corrispondente o l'area di scorrimento",
     ru: "Выберите подходящее действие или область прокрутки",
+    ar: "اختار الإجراء المطابق أو منطقة التنقل",
   },
   switchScrollingSurfaceYouAreIn: {
     en: "Switch to scrolling the surface you are in",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Wechseln Sie zum Scrollen der Oberfläche, in der Sie sich befinden",
     it: "Passare per scorrere la superficie che si è in",
     ru: "Переключитесь на прокрутку поверхности, в которой вы находитесь",
+    ar: "تغير إلى تصفح السطح الذي أنت فيه",
   },
   removeLastTypedLetter: {
     en: "Remove the last typed letter",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Entfernen Sie den letzten getippten Buchstaben",
     it: "Rimuovere l'ultima lettera digitata",
     ru: "Удалить последнюю напечатанную букву",
+    ar: "حذف آخر حرف مطبوع",
   },
   exitTargetSelection: {
     en: "Exit target selection",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Auswahl der Ausstiegsziele",
     it: "Selezione target di uscita",
     ru: "Выбор цели выхода",
+    ar: "الخروج من اختيار الهدف",
   },
   scrolling: {
     en: "Scrolling",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Scrollen",
     it: "Scorrelazione",
     ru: "прокрутка",
+    ar: "التنقل",
   },
   scrollDownOrUp: {
     en: "Scroll down or up",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Scrollen Sie nach unten oder oben",
     it: "Scorri verso il basso o verso l'alto",
     ru: "Прокрутить вниз или вверх",
+    ar: "حركة إلى الأسفل أو إلى الأعلى",
   },
   scrollDownOrUpByHalfPage: {
     en: "Scroll down or up by half a page",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Scrollen Sie nach unten oder nach oben um eine halbe Seite",
     it: "Scorrere verso il basso o verso l'alto per metà pagina",
     ru: "Прокрутите вниз или вверх на половину страницы",
+    ar: "التنقل إلى الأسفل أو إلى الأعلى بنصف صفحة",
   },
   scrollLeftOrRight: {
     en: "Scroll left or right",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Scrollen Sie nach links oder rechts",
     it: "Scorrere a sinistra o a destra",
     ru: "Прокрутить влево или вправо",
+    ar: "حركة يمينا أو يسارا",
   },
   switchAvailableActions: {
     en: "Switch to available actions",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Wechsel zu verfügbaren Aktionen",
     it: "Passare alle azioni disponibili",
     ru: "Переключение на доступные действия",
+    ar: "الانتقال إلى الإجراءات المتاحة",
   },
   selectAnotherScrollArea: {
     en: "Select another scroll area",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Wählen Sie einen anderen Scrollbereich",
     it: "Selezionare un'area di scorrimento",
     ru: "Выберите другую область прокрутки",
+    ar: "انتقِ منطقة تصفح أخرى",
   },
   exitScrollMode: {
     en: "Exit Scroll mode",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Exit Scroll-Modus",
     it: "Modalità Scroll di uscita",
     ru: "Режим Exit Scroll",
+    ar: "الخروج من وضع التمرير",
   },
   keyCombinations: {
     en: "Key combinations",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Schlüsselkombinationen",
     it: "Combinazioni chiave",
     ru: "Ключевые комбинации",
+    ar: "مجموعات المفاتيح",
   },
   workWhileTypingInTerminalAndWithKeyboardNavigation: {
     en: "Work while typing, in the terminal, and with keyboard navigation off.",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Arbeiten Sie beim Tippen, im Terminal und mit ausgeschalteter Tastaturnavigation.",
     it: "Lavorare durante la digitazione, nel terminale, e con la navigazione della tastiera off.",
     ru: "Работайте при наборе текста, в терминале и с выключенной навигацией по клавиатуре.",
+    ar: "العمل أثناء الكتابة، في الطرفية، مع تصفح لوحة المفاتيح مطفأة.",
   },
   inTerminalEscGoesProgramRunningThere: {
     en: "In the terminal, Esc goes to the program running there.",
@@ -325,5 +349,6 @@ export const copy = {
     de: "Im Terminal geht Esc zu dem dort laufenden Programm.",
     it: "Nel terminal, Esc va al programma in esecuzione lì.",
     ru: "В терминале Эск переходит к запущенной там программе.",
+    ar: "في الطرفية، Esc يذهب إلى البرنامج الذي يعمل هناك.",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Zeigen Sie die Quelle an und erstellen Sie dann eine Aufgabe mit ihrem Konversationsverlauf.",
     it: "Anteprima la fonte, quindi creare un Task con la sua storia di conversazione.",
     ru: "Просмотрите источник, затем создайте Задание с его историей разговора.",
+    ar: "انظر المصدر، ثم أنشئ مهمة مع تاريخ المحادثة.",
   },
   noRecentConversationMessagesWereAvailable: {
     en: "No recent conversation messages were available.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Es waren keine aktuellen konversationsnachrichten verfügbar.",
     it: "Non sono stati disponibili messaggi di conversazione recenti.",
     ru: "Никаких недавних сообщений для разговора не было.",
+    ar: "لم تكن هناك رسائل محادثات حديثة متاحة.",
   },
   you: {
     en: "You",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Sie",
     it: "Tu sei",
     ru: "Ты",
+    ar: "أنت",
   },
   agent: {
     en: "Agent",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Agent",
     it: "Agente",
     ru: "Агент",
+    ar: "الوكالة",
   },
   failed: {
     en: "Failed",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "Fatta.",
     ru: "неудачник",
+    ar: "فشلت",
   },
   threadID: {
     en: "Thread ID",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Thread ID",
     it: "File ID",
     ru: "Обсуждение ID",
+    ar: "معرّف المحادثة",
   },
   sessionID: {
     en: "Session ID",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Sitzung ID",
     it: "Sessione ID",
     ru: "Сессия ID",
+    ar: "الجلسة ID",
   },
   forking: {
     en: "Forking…",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Gabelung...",
     it: "Forking...",
     ru: "Раздвоение...",
+    ar: "..الشفر",
   },
   openForkedTask: {
     en: "Open forked task",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Offene forkierte Aufgabe",
     it: "Aprire il task forked",
     ru: "Открытая раздвоенная задача",
+    ar: "مهمة مفتوحة",
   },
   forkTask: {
     en: "Fork task",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Aufgabe duplizieren",
     it: "Duplica attività",
     ru: "Дублировать задачу",
+    ar: "مهمة الشفرة",
   },
   unknown: {
     en: "Unknown",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   forkConversation: {
     en: "Fork a conversation",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Fork ein Gespräch",
     it: "Forcella una conversazione",
     ru: "Вилка для разговора",
+    ar: ". تحدث",
   },
   forkPreview: {
     en: "Fork preview",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Gabelvorschau",
     it: "Anteprima della forcella",
     ru: "Вилка предварительный просмотр",
+    ar: "معاينة النسخة",
   },
   targetSection: {
     en: "Target Section",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Zielabschnitt",
     it: "Sezione obiettivo",
     ru: "Целевой раздел",
+    ar: "القسم المستهدف",
   },
   projectRoot: {
     en: "Project root",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Projektwurzel",
     it: "Radice del progetto",
     ru: "Корень проекта",
+    ar: "جذور المشروع",
   },
   chooseSourceAgent: {
     en: "Choose source agent",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Wählen Sie Source Agent",
     it: "Scegli l'agente sorgente",
     ru: "Выберите исходного агента",
+    ar: "اختار وكيل المصدر",
   },
   focusIdLabel: {
     en: "Focus {idLabel}",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Fokus {idLabel}",
     it: "Focus {idLabel}",
     ru: "Фокус {idLabel}",
+    ar: "انقل التركيز إلى {idLabel}",
   },
   threadIDOrCodexThreads: {
     en: "Thread ID or codex://threads/…",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Thread ID oder codex://threads/…",
     it: "Filettatura ID o codex://threads/…",
     ru: "ID или codex://threads/…",
+    ar: "سلسلة ID أو codex://threads/…",
   },
   sessionUUID: {
     en: "Session UUID",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Sitzung UUID",
     it: "Sessione UUID",
     ru: "Сессия UUID",
+    ar: "الدورة",
   },
   loading: {
     en: "Loading…",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Beladung...",
     it: "Caricamento...",
     ru: "Загрузка...",
+    ar: "جارٍ التحميل…",
   },
   previewConversation: {
     en: "Preview conversation",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Preview-Konversation",
     it: "Anteprima conversazione",
     ru: "Предварительный разговор",
+    ar: "رؤية المحادثة",
   },
   loadingConversation: {
     en: "Loading the conversation…",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Das Gespräch laden...",
     it: "Caricamento della conversazione...",
     ru: "Загрузить разговор...",
+    ar: "تحميل المحادثة",
   },
   conversationPreview: {
     en: "Conversation preview",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Gesprächsvorschau",
     it: "Anteprima conversazione",
     ru: "Предварительный просмотр беседы",
+    ar: "عرض مسبق للمحادثة",
   },
   provider: {
     en: "Provider",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Anbieter",
     it: "Fornitore",
     ru: "поставщик",
+    ar: "مقدم الخدمة",
   },
   name: {
     en: "Name",
@@ -325,6 +349,7 @@ export const copy = {
     de: "Name",
     it: "Nome",
     ru: "Имя",
+    ar: "الاسم",
   },
   status: {
     en: "Status",
@@ -338,6 +363,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   lastActivity: {
     en: "Last activity",
@@ -351,6 +377,7 @@ export const copy = {
     de: "Letzte Aktivität",
     it: "Ultima attività",
     ru: "Последняя активность",
+    ar: "آخر نشاط",
   },
   sourceProject: {
     en: "Source project",
@@ -364,6 +391,7 @@ export const copy = {
     de: "Quellenprojekt",
     it: "Progetto sorgente",
     ru: "Источник проекта",
+    ar: "المشروع المصدر",
   },
   summary: {
     en: "Summary",
@@ -377,6 +405,7 @@ export const copy = {
     de: "Zusammenfassung",
     it: "Sintesi",
     ru: "Резюме",
+    ar: "موجز تنفيذي",
   },
   recentHistory: {
     en: "Recent history",
@@ -390,6 +419,7 @@ export const copy = {
     de: "Jüngste Geschichte",
     it: "Storia recente",
     ru: "Недавняя история",
+    ar: "التاريخ الحديث",
   },
   conversation: {
     en: "Conversation",
@@ -403,6 +433,7 @@ export const copy = {
     de: "Unterhaltung",
     it: "Conversazione",
     ru: "Переписка",
+    ar: "المحادثة",
   },
   cancel: {
     en: "Cancel",
@@ -416,6 +447,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   enterProviderIdLabel: {
     en: "Enter a {provider} {idLabel}.",
@@ -429,6 +461,7 @@ export const copy = {
     de: "Geben Sie ein {provider} {idLabel} ein.",
     it: "Inserisci un {provider} {idLabel}.",
     ru: "Введите {provider} {idLabel}.",
+    ar: "أدخل {idLabel} لـ {provider}.",
   },
   forkedTaskDidNotMatchRequestedConversationAndSection: {
     en: "The forked Task did not match the requested conversation and Section.",
@@ -442,6 +475,7 @@ export const copy = {
     de: "Die forked task stimmte nicht mit der angeforderten konversation und dem abschnitt überein.",
     it: "Il task forked non corrispondeva alla conversazione richiesta e Sezione.",
     ru: "Раздвоенное Задание не соответствовало запрошенной беседе и Разделу.",
+    ar: "لم تكن المهمة المتفرعة متطابقة مع المحادثة المطلوبة والقسم.",
   },
   forkedTaskWasCreatedButCouldNotBeOpened: {
     en: "The forked Task was created but could not be opened. Retry to open the same Task.",
@@ -455,6 +489,7 @@ export const copy = {
     de: "Die gegabelte Aufgabe wurde erstellt, konnte aber nicht geöffnet werden.",
     it: "Il task forked è stato creato, ma non poteva essere aperto.",
     ru: "Раздвоенная задача была создана, но не могла быть открыта. Попробуй открыть ту же задачу.",
+    ar: "تم إنشاء المهمة المتفرعة ولكن لم يمكن فتحها. حاول إعادة فتح نفس المهمة.",
   },
   forkResultCouldNotBeConfirmedCheckTaskList: {
     en: "The fork result could not be confirmed. Check the Task list before trying again.",
@@ -468,6 +503,7 @@ export const copy = {
     de: "Das Gabelergebnis konnte nicht bestätigt werden. Überprüfen Sie die Aufgabenliste, bevor Sie es erneut versuchen.",
     it: "Il risultato della forcella non poteva essere confermato. Controllare l'elenco delle attività prima di provare di nuovo.",
     ru: "Результат вилки не может быть подтвержден. Проверь список задач, прежде чем пытаться снова.",
+    ar: "لم يكن من الممكن التأكد من نتيجة التفرع. تحقق من قائمة المهام قبل المحاولة مرة أخرى.",
   },
   agentReturnedInvalidConversationPreview: {
     en: "The agent returned an invalid conversation preview.",
@@ -481,6 +517,7 @@ export const copy = {
     de: "Der Agent gab eine ungültige Konversationsvorschau zurück.",
     it: "L'agente ha restituito un'anteprima di conversazione non valida.",
     ru: "Агент вернул недействительный предварительный просмотр разговора.",
+    ar: "أعاد الوكيل صورة مسبقة غير صحيحة للمحادثة",
   },
   idle: {
     en: "Idle",
@@ -494,6 +531,7 @@ export const copy = {
     de: "Idle",
     it: "Idle",
     ru: "безделье",
+    ar: "خامل",
   },
   liveStatusUnavailable: {
     en: "Live status unavailable",
@@ -507,6 +545,7 @@ export const copy = {
     de: "Live-Status nicht verfügbar",
     it: "Stato dal vivo non disponibile",
     ru: "Живой статус недоступен",
+    ar: "الحالة الحية غير متاحة",
   },
   waitingForApproval: {
     en: "Waiting for approval",
@@ -520,6 +559,7 @@ export const copy = {
     de: "Warten auf Genehmigung",
     it: "Attendere l'approvazione",
     ru: "В ожидании одобрения",
+    ar: "في انتظار الموافقة",
   },
   waitingForInput: {
     en: "Waiting for input",
@@ -533,6 +573,7 @@ export const copy = {
     de: "Warten auf Input",
     it: "Attendere l'ingresso",
     ru: "В ожидании ввода",
+    ar: "في انتظار الحصول على مدخلات",
   },
   active: {
     en: "Active",
@@ -546,6 +587,7 @@ export const copy = {
     de: "Aktiv",
     it: "Attivo",
     ru: "Активный",
+    ar: "نشطة",
   },
   systemError: {
     en: "System error",
@@ -559,6 +601,7 @@ export const copy = {
     de: "Systemfehler",
     it: "Errore di sistema",
     ru: "Системная ошибка",
+    ar: "خطأ في النظام",
   },
   forkingUnavailableWhileConversationActive: {
     en: "Forking is unavailable while the conversation is active.",
@@ -572,6 +615,7 @@ export const copy = {
     de: "Forking ist nicht verfügbar, während das gespräch aktiv ist.",
     it: "Forking non è disponibile mentre la conversazione è attiva.",
     ru: "Разветвление недоступно, пока разговор активен.",
+    ar: "التفريع غير متاح بينما المحادثة نشطة.",
   },
   agentReportedSystemErrorForConversation: {
     en: "The agent reported a system error for this conversation.",
@@ -585,6 +629,7 @@ export const copy = {
     de: "Der Agent meldete einen Systemfehler für dieses Gespräch.",
     it: "L'agente ha segnalato un errore di sistema per questa conversazione.",
     ru: "Агент сообщил о системной ошибке для этого разговора.",
+    ar: "أبلغ الوكيل عن خطأ في النظام لهذه المحادثة",
   },
   agentReportedConversationStatusThatCaffoldCannotFork: {
     en: "The agent reported a conversation status that Caffold cannot fork.",
@@ -598,5 +643,6 @@ export const copy = {
     de: "Der Agent meldete einen Konversationsstatus, den Caffold nicht forken kann.",
     it: "L'agente ha riferito uno stato di conversazione che Caffold non può fork.",
     ru: "Агент сообщил о статусе разговора, что Caffold не может виляться.",
+    ar: "أبلغ الوكيل عن حالة محادثة يتعذّر على Caffold تكرارها.",
   },
 } satisfies Messages;

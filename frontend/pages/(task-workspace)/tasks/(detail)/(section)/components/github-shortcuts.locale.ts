@@ -13,6 +13,7 @@ export const copy = {
     de: "GitHub Abkürzungen",
     it: "Scorciatoie GitHub",
     ru: "Ярлыки GitHub",
+    ar: "اختصارات GitHub",
   },
   openGitHubWork: {
     en: "Open GitHub work",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Offene GitHub Arbeit",
     it: "Lavoro aperto GitHub",
     ru: "Открытая работа GitHub",
+    ar: "افتح أعمال GitHub",
   },
   openGitHubIssues: {
     en: "Open GitHub Issues",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Open GitHub Probleme",
     it: "Problemi aperti di GitHub",
     ru: "Открытые выпуски GitHub",
+    ar: "قضايا GitHub",
   },
   issues: {
     en: "Issues",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Issues",
     it: "Issue",
     ru: "Тикеты",
+    ar: "المشكلات",
   },
   openGitHubPullRequests: {
     en: "Open GitHub Pull Requests",
@@ -65,6 +69,7 @@ export const copy = {
     de: "GitHub Pull Requests öffnen",
     it: "Apri richieste di estrazione GitHub",
     ru: "Открытый запрос GitHub Pull",
+    ar: "افتح طلبات الدمج على GitHub",
   },
   pullRequests: {
     en: "Pull Requests",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Pull Requests",
     it: "Pull request",
     ru: "Пул-реквесты",
+    ar: "طلبات الدمج",
   },
 } satisfies Messages;

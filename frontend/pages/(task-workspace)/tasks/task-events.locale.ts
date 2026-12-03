@@ -13,5 +13,6 @@ export const copy = {
     de: "User prompt",
     it: "Segnale utente",
     ru: "Подсказка пользователя",
+    ar: "نداءات المستخدم",
   },
 } satisfies Messages;

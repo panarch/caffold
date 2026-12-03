@@ -1093,7 +1093,16 @@ async function showTaskNotification(
     badge: "/assets/icons/favicon-32.png",
     data: { route, threadId: notice.threadId },
   };
-  await worker.registration.showNotification(notice.title, options);
+  if (payload.displayLocale === "ar") {
+    options.lang = "ar";
+    options.dir = "rtl";
+    await worker.registration.showNotification(
+      `\u2068${notice.title}\u2069`,
+      options,
+    );
+  } else {
+    await worker.registration.showNotification(notice.title, options);
+  }
 }
 
 // The classic worker can present an offline failure or a push while there
@@ -1175,6 +1184,13 @@ const WORKER_COPY = {
     failed: ["Ошибка", "Ошибка при выполнении задачи"],
     interrupted: ["Прервана", "Задача прервана"],
     approval: "Требуется разрешение",
+  },
+  ar: {
+    shellUnavailable: "تعذّر تحميل Caffold.",
+    completed: ["اكتملت", "اكتملت المهمة"],
+    failed: ["فشلت", "فشلت المهمة"],
+    interrupted: ["توقفت", "توقفت المهمة"],
+    approval: "الموافقة مطلوبة",
   },
 } satisfies Record<
   string,

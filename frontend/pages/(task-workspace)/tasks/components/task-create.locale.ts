@@ -13,6 +13,7 @@ export const copy = {
     de: "Arbeitsverzeichnis",
     it: "Cartella di lavoro",
     ru: "Рабочий каталог",
+    ar: "دليل العمل",
   },
   taskCreationFailed: {
     en: "Task creation failed",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Aufgabenerstellung fehlgeschlagen",
     it: "Creazione delle attività fallite",
     ru: "Создание задачи провалилось",
+    ar: "فشل إنشاء المهمة",
   },
   askAgentWorkFromCurrentDirectory: {
     en: "Ask an agent to work from the current directory",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Bitte einen Agenten, im aktuellen Verzeichnis zu arbeiten",
     it: "Chiedi a un agente di lavorare nella cartella corrente",
     ru: "Попросите агента работать в текущем каталоге",
+    ar: "أطلب من وكيل العمل من الدليل الحالي",
   },
   newTaskPrompt: {
     en: "New task prompt",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Nachricht für eine neue Aufgabe",
     it: "Messaggio per una nuova attività",
     ru: "Сообщение для новой задачи",
+    ar: "وصف المهمة الجديدة",
   },
   startTask: {
     en: "Start task",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Starten der Aufgabe",
     it: "Avviare attività",
     ru: "Задать задачу",
+    ar: "بدء المهمة",
   },
   taskPromptCouldNotBePreparedForCreation: {
     en: "The Task prompt could not be prepared for creation.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Die Task-Prompt konnte nicht für die Erstellung vorbereitet werden.",
     it: "Il prompt dei compiti non poteva essere preparato per la creazione.",
     ru: "Оперативная задача не могла быть подготовлена к созданию.",
+    ar: "تعذّر تجهيز نص المهمة لإنشائها.",
   },
   anotherTaskAlreadyStarting: {
     en: "Another Task is already starting.",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Eine weitere Aufgabe beginnt bereits.",
     it: "Un altro compito sta già iniziando.",
     ru: "Еще одна задача уже начинается.",
+    ar: "مهمة أخرى بدأت بالفعل",
   },
 } satisfies Messages;

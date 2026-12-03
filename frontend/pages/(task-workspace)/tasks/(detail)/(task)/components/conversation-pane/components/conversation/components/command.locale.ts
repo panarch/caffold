@@ -13,5 +13,6 @@ export const copy = {
     de: "View Output",
     it: "Visualizza l'output",
     ru: "Просмотр результатов",
+    ar: "عرض الناتج",
   },
 } satisfies Messages;

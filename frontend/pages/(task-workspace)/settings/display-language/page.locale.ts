@@ -13,6 +13,7 @@ export const copy = {
     de: "Diese Sprache gilt für alle Oberflächen auf diesem Caffold-Host.",
     it: "Questa lingua si applica a tutte le schermate di questo host Caffold.",
     ru: "Этот язык используется на всех экранах этого хоста Caffold.",
+    ar: "تنطبق هذه اللغة على جميع شاشات Caffold المتصلة بهذا المضيف.",
   },
   saveFailed: {
     en: "Could not save the display language. Choose a language to try again.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Die Anzeigesprache konnte nicht gespeichert werden. Wähle eine Sprache, um es erneut zu versuchen.",
     it: "Impossibile salvare la lingua dell’interfaccia. Seleziona una lingua per riprovare.",
     ru: "Не удалось сохранить язык интерфейса. Выберите язык, чтобы повторить попытку.",
+    ar: "لم يكن من الممكن حفظ لغة العرض. يرجى اختيار لغة للمحاولة مرة أخرى.",
   },
   unavailable: {
     en: "Could not read the host's display language.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Die Anzeigesprache des Hosts konnte nicht gelesen werden.",
     it: "Impossibile leggere la lingua dell’interfaccia dell’host.",
     ru: "Не удалось прочитать язык интерфейса хоста.",
+    ar: "لم يكن من الممكن قراءة لغة عرض المضيف.",
   },
   retry: {
     en: "Retry",
@@ -52,5 +55,6 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
 } satisfies Messages;

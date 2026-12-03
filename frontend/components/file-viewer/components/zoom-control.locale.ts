@@ -13,6 +13,7 @@ export const copy = {
     de: "Passungsbreite",
     it: "Larghezza di montaggio",
     ru: "ширина",
+    ar: "ملاءمة العرض",
   },
   fitPage: {
     en: "Fit page",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Passform",
     it: "Pagina di montaggio",
     ru: "Подходящая страница",
+    ar: "ملاءمة الصفحة",
   },
   zoomOut: {
     en: "Zoom out",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Zoom raus",
     it: "Zoom fuori",
     ru: "Забудь.",
+    ar: "تصغير",
   },
   zoomText: {
     en: "Zoom ({text})",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Zoom ({text})",
     it: "Zoom ({text})",
     ru: "Zoom ({text})",
+    ar: "زوم ({text})",
   },
   zoom: {
     en: "Zoom",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Zoom",
     it: "Zoom Zoom",
     ru: "Зум",
+    ar: "التكبير",
   },
   zoomIn: {
     en: "Zoom in",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Zoom in",
     it: "Zoom in",
     ru: "Взбейте.",
+    ar: "تكبير",
   },
   zoomPercent: {
     en: "Zoom percent",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Zoom %",
     it: "Zoom per cento",
     ru: "Зум процент",
+    ar: "نسبة التكبير",
   },
   fit: {
     en: "Fit",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Passform",
     it: "Adatta",
     ru: "приличный",
+    ar: "ملاءمة",
   },
   choose: {
     en: "Choose",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Wählen Sie",
     it: "Scegli",
     ru: "Выбрать",
+    ar: "اختيار",
   },
 } satisfies Messages;

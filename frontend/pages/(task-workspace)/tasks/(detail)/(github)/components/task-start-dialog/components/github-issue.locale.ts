@@ -13,6 +13,7 @@ export const copy = {
     de: "Verladezweige ...",
     it: "Caricamento di rami...",
     ru: "Загрузка веток...",
+    ar: "تحميل الفروع...",
   },
   branchesUnavailable: {
     en: "Branches unavailable",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zweigniederlassungen nicht verfügbar",
     it: "Fili non disponibili",
     ru: "Отделения недоступны",
+    ar: "الفروع غير متاحة",
   },
   baseBranch: {
     en: "Base branch",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Basis-Branch",
     it: "Branch di base",
     ru: "Базовая ветка",
+    ar: "فرع القاعدة",
   },
   chooseBaseBranch: {
     en: "Choose Base branch",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Wählen Sie Basiszweig",
     it: "Scegli il ramo Base",
     ru: "Выберите ветку Base",
+    ar: "الفرع الأساسي",
   },
   newIssueBranchStartsFromRefYourCurrentCheckout: {
     en: "The new issue branch starts from this ref. Your current checkout stays in place.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Der neue Issue Branch beginnt mit dieser Ref. Ihr aktueller Checkout bleibt an Ort und Stelle.",
     it: "Il nuovo ramo di emissione parte da questo ref. Il vostro attuale checkout rimane in vigore.",
     ru: "Отделение новых выпусков начинается с этого реферата. Ваш текущий кассовый сбор остается на месте.",
+    ar: "يبدأ فرع الإصدار الجديد من هذا المرجع. تظل عملية التحقق الحالية في مكانها.",
   },
   retry: {
     en: "Retry",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   noBranchAvailableAsTaskBase: {
     en: "No branch is available as a Task base.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Kein Branch ist als Task Base verfügbar.",
     it: "Nessun ramo è disponibile come base di attività.",
     ru: "Ни один филиал не доступен в качестве базы задач.",
+    ar: "لا يوجد فرع متاح كقاعدة مهام.",
   },
   current: {
     en: "Current",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Aktuell",
     it: "Corrente",
     ru: "текущий",
+    ar: "الوظائف الحالية",
   },
   remote: {
     en: "Remote",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Abgelegen",
     it: "Telecomando",
     ru: "удаленный",
+    ar: "المستودع البعيد",
   },
   local: {
     en: "Local",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Örtlich",
     it: "Locale locale",
     ru: "местный",
+    ar: "محلية",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Scrollen: {surface}",
     it: "Scorri: {surface}",
     ru: "Прокрутить: {surface}",
+    ar: "تمرير: {surface}",
   },
   pressQuestionMarkForKeyboardShortcuts: {
     en: "Press question mark for keyboard shortcuts",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Drücken Sie Fragezeichen für Tastenkombinationen",
     it: "Premere il punto interrogativo per le scorciatoie della tastiera",
     ru: "Нажмите вопросительный знак для ярлыков клавиатуры",
+    ar: "اضغط على علامة الاستفهام للحصول على الاختصارات على لوحة المفاتيح",
   },
 } satisfies Messages;

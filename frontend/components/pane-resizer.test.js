@@ -122,6 +122,7 @@ test("remembers the chosen width under its storage key", () => {
       parentElement: { getBoundingClientRect: () => ({ width: 1280 }) },
       getAttribute: (name) => attributes[name] ?? null,
       getClientRects: () => [{}],
+      matches: () => false,
       setAttribute() {},
       dispatchEvent() {},
     });

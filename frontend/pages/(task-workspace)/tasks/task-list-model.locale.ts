@@ -13,6 +13,7 @@ export const copy = {
     de: "Verzeichnis",
     it: "Cartella",
     ru: "Каталог",
+    ar: "مجلد",
   },
   worktree: {
     en: "Worktree",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Arbeitsbaum",
     it: "Albero di lavoro",
     ru: "Рабочее дерево",
+    ar: "شجرة العمل",
   },
 } satisfies Messages;

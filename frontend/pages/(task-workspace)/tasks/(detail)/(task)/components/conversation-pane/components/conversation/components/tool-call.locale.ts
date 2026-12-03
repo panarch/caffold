@@ -13,5 +13,6 @@ export const copy = {
     de: "Angaben zur Darstellung",
     it: "Visualizza dettagli",
     ru: "Посмотреть детали",
+    ar: "انظر التفاصيل",
   },
 } satisfies Messages;

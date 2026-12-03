@@ -76,7 +76,7 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
         .attachments=${this.attachments}
       ></caffold-task-message-attachments>
       <div class="task-user-message-content" ?hidden=${!this.text}>
-        <div class="task-user-message-text">${messageText(
+        <div class="task-user-message-text" dir="auto">${messageText(
           this.text,
           lines,
           this.uploadProgress,

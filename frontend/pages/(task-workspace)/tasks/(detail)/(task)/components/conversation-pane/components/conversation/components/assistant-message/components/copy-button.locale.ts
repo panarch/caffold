@@ -13,6 +13,7 @@ export const copy = {
     de: "Kopiermeldung",
     it: "Messaggio di copiatura",
     ru: "Копирование сообщения",
+    ar: "نسخ الرسالة",
   },
   copied: {
     en: "Copied",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyFailedRetryCopyMessage: {
     en: "Copy failed. Retry copy message",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Kopierfehler. Kopiervorlage wiederholen",
     it: "Copia fallita. Ripristina messaggio copia",
     ru: "Копия не удалась.",
+    ar: "فشل النسخ. حاول إعادة نسخ الرسالة",
   },
   copyFailedRetry: {
     en: "Copy failed — retry",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Kopierfehler — Wiederholung",
     it: "Copia fallita — riprovazione",
     ru: "Копия не удалась — повтор",
+    ar: "فشل النسخ - حاول مرة أخرى",
   },
   copyMessage: {
     en: "Copy message",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Nachricht kopieren",
     it: "Copia messaggio",
     ru: "Скопировать сообщение",
+    ar: "نسخة من الرسالة",
   },
 } satisfies Messages;

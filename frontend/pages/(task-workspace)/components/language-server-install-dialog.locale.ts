@@ -13,6 +13,7 @@ export const copy = {
     de: "Dieser Caffold-Host stellt kein Home-Verzeichnis bereit, in dem die Installation starten kann.",
     it: "Questo host Caffold non offre una cartella home in cui avviare l’installazione.",
     ru: "На этом хосте Caffold нет домашнего каталога, из которого можно начать установку.",
+    ar: "Caffold لا يخدم أي مجلد منزلي، لذلك ليس لديه مكان لبدء التثبيت.",
   },
   languageServerInstall: {
     en: "Language server install",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Sprachserver installieren",
     it: "Installazione del server di lingua",
     ru: "Языковой сервер установить",
+    ar: "تركيب خادم اللغة",
   },
   cancel: {
     en: "Cancel",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   startInstall: {
     en: "Start Install",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Starten Sie Installieren",
     it: "Avviare Installazione",
     ru: "Начать установку",
+    ar: "بدء التركيب",
   },
   starting: {
     en: "Starting...",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Beginnen...",
     it: "Cominciare...",
     ru: "Начало...",
+    ar: "بدءاً من...",
   },
   anotherTaskStillBeingCreated: {
     en: "Another Task is still being created.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Eine weitere Aufgabe wird noch geschaffen.",
     it: "Un altro compito è ancora in fase di creazione.",
     ru: "Еще одна задача все еще создается.",
+    ar: "ولا يزال العمل جاريا في إنشاء مهمة أخرى.",
   },
   installServerName: {
     en: "Install {serverName}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Installieren Sie {serverName}",
     it: "Installare {serverName}",
     ru: "Установить {serverName}",
+    ar: "تثبيت {serverName}",
   },
   installLanguageServers: {
     en: "Install language servers",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Sprachserver installieren",
     it: "Installare server di lingua",
     ru: "Установите языковые серверы",
+    ar: "تثبيت خوادم اللغة",
   },
   agentInstallsServerNameInNewTaskInYourHome: {
     en: "An agent installs {serverName} in a new Task in your home folder, then checks that it runs.",
@@ -119,6 +127,7 @@ export const copy = {
     de: "Ein Agent installiert {serverName} in einem neuen Task in Ihrem Home-Ordner und überprüft dann, ob er ausgeführt wird.",
     it: "Un agente installa {serverName} in una nuova attività nella cartella di casa, quindi controlla che esegue.",
     ru: "Агент устанавливает {serverName} в новую папку «Задание в вашем доме», а затем проверяет, что она работает.",
+    ar: "يثبّت وكيل {serverName} في مهمة جديدة داخل مجلدك الرئيسي، ثم يتحقق من تشغيله.",
   },
   agentInstallsTheseInNewTaskInYourHome: {
     en: "An agent installs these in a new Task in your home folder, then checks that each runs.",
@@ -134,6 +143,7 @@ export const copy = {
     de: "Ein Agent installiert diese in einem neuen Task in Ihrem Home-Ordner und überprüft dann, ob jeder ausgeführt wird.",
     it: "Un agente installa questi in una nuova attività nella cartella di casa, quindi controlla che ogni esecuzione.",
     ru: "Агент устанавливает их в новую папку «Задание» в вашей домашней папке, а затем проверяет, что каждая из них работает.",
+    ar: "يقوم وكيل بتركيب هذه في مهمة جديدة في مجلد منزلك، ثم يتحقق من أن كل منها يعمل.",
   },
   serverNameForToolchainToolchain: {
     en: "{serverName} for the {toolchain} toolchain",
@@ -147,5 +157,6 @@ export const copy = {
     de: "{serverName} für die {toolchain} Toolchain",
     it: "{serverName} per il toolchain {toolchain}",
     ru: "{serverName} для набора инструментов {toolchain}",
+    ar: "{serverName} لسلسلة الأدوات {toolchain}",
   },
 } satisfies Messages;

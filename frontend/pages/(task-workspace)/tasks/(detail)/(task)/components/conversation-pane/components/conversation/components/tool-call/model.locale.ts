@@ -13,6 +13,7 @@ export const copy = {
     de: "Instrumentenanruf",
     it: "Chiamata dello strumento",
     ru: "Звонок из инструмента",
+    ar: "استدعاء الأدوات",
   },
   completed: {
     en: "Completed",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Abgeschlossen",
     it: "Completo",
     ru: "Завершено",
+    ar: "أنجزت",
   },
   failed: {
     en: "Failed",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "Fatta.",
     ru: "неудачник",
+    ar: "فشلت",
   },
   declined: {
     en: "Declined",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Abgelehnt",
     it: "Declinato",
     ru: "уменьшившийся",
+    ar: "مرفوض",
   },
   inProgress: {
     en: "In progress",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Im Gange",
     it: "In corso",
     ru: "В процессе",
+    ar: "قيد التنفيذ",
   },
 } satisfies Messages;

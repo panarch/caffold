@@ -13,6 +13,7 @@ export const copy = {
     de: "Markdown Vorschau",
     it: "Anteprima Markdown",
     ru: "Markdown Preview",
+    ar: "معاينة Markdown",
   },
   renderingMarkdown: {
     en: "Rendering Markdown...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Markdown wird dargestellt…",
     it: "Rendering di Markdown…",
     ru: "Отображение Markdown…",
+    ar: "جارٍ عرض Markdown…",
   },
   codeBlockOrdinal: {
     en: "code block {ordinal}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Codeblock {ordinal}",
     it: "codice blocco {ordinal}",
     ru: "кодовый блок {ordinal}",
+    ar: "كتلة الرمز {ordinal}",
   },
   markdownTableOrdinal: {
     en: "Markdown table {ordinal}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Markdown Tabelle {ordinal}",
     it: "Tabella Markdown tabella {ordinal}",
     ru: "Markdown {ordinal}",
+    ar: "جدول Markdown رقم {ordinal}",
   },
   imageAlt: {
     en: "[Image: {alt}]",
@@ -65,6 +69,7 @@ export const copy = {
     de: "[Bild: {alt}]",
     it: "[Immagine: {alt}]",
     ru: "[Изображение: {alt}]",
+    ar: "[صورة: {alt}]",
   },
   image: {
     en: "[Image]",
@@ -78,6 +83,7 @@ export const copy = {
     de: "[Bild]",
     it: "[Image]",
     ru: "[Изображение]",
+    ar: "[صورة]",
   },
   loadingImage: {
     en: "Loading image...",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Ladebild...",
     it: "Caricamento immagine...",
     ru: "Загрузка изображения...",
+    ar: "جارٍ تحميل الصورة…",
   },
 } satisfies Messages;

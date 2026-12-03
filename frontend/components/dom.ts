@@ -1,6 +1,30 @@
 import { forDisplayLocale, message } from "#app/localization.js";
 import { copy } from "./dom.locale.js";
 
+export function setMarkdownDirection(content: ParentNode) {
+  for (const code of content.querySelectorAll("pre, code, kbd, samp")) {
+    code.setAttribute("dir", "ltr");
+  }
+  const lists = "ol, ul, dl";
+  // Blocks in list items contribute to the list direction so its content,
+  // markers, and gutter agree.
+  for (const block of content.querySelectorAll(
+    "p, h1, h2, h3, h4, h5, h6, blockquote, table, th, td, summary",
+  )) {
+    if (!block.closest(lists)) {
+      block.setAttribute("dir", "auto");
+      if (block.localName === "blockquote") {
+        // Resolve the quote's border edge before its child blocks get their own
+        // direction. HTML skips children with a dir attribute during auto detection.
+        block.setAttribute("dir", block.matches(":dir(rtl)") ? "rtl" : "ltr");
+      }
+    }
+  }
+  for (const list of content.querySelectorAll(lists)) {
+    list.setAttribute("dir", "auto");
+  }
+}
+
 const IMAGE_TYPES: Readonly<Record<string, (typeof copy)["image"]>> = {
   avif: copy.avifImage,
   gif: copy.gifImage,

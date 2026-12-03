@@ -13,6 +13,7 @@ export const copy = {
     de: "Review Navigator",
     it: "recensione navigatore",
     ru: "Навигатор обзора",
+    ar: "استعراض الملاح",
   },
   resizePane: {
     en: "Resize review navigator",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Größenüberprüfungsnavigator",
     it: "Ridimensiona il navigatore di revisione",
     ru: "Навигатор Resize Review",
+    ar: "إعادة حجم الملتقى الاستعراضي",
   },
   taskReview: {
     en: "Task review",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Aufgabenüberprüfung",
     it: "Analisi delle attività",
     ru: "Рассмотрение задач",
+    ar: "استعراض المهام",
   },
   reviewNavigator: {
     en: "Review navigator",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Überprüfungsnavigator",
     it: "Navigatore di revisione",
     ru: "Обзор навигатора",
+    ar: "مستكشف المراجعة",
   },
   reviewFile: {
     en: "Review file",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Überprüfungsunterlagen",
     it: "File di revisione",
     ru: "Файл обзора",
+    ar: "ملف المراجعة",
   },
   files: {
     en: "Files",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   branchChanges: {
     en: "Branch changes",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Zweigstellenänderungen",
     it: "Cambiamenti di ramificazione",
     ru: "Изменение ветви",
+    ar: "التغييرات في الفروع",
   },
   workingTreeChanges: {
     en: "Working tree changes",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Arbeitsbaumveränderungen",
     it: "Cambiamenti dell'albero di lavoro",
     ru: "Изменение рабочего дерева",
+    ar: "تغييرات شجرة العمل",
   },
   changes: {
     en: "Changes",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Änderungen",
     it: "Modifiche",
     ru: "Изменения",
+    ar: "التغييرات",
   },
   show: {
     en: "Show",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Anzeigen",
     it: "Mostra",
     ru: "Показать",
+    ar: "عرض",
   },
   diff: {
     en: "Diff",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Diff",
     it: "Diff",
     ru: "Diff",
+    ar: "Diff",
   },
   visual: {
     en: "Visual",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Bild",
     it: "Immagine",
     ru: "Изображение",
+    ar: "صورة",
   },
   source: {
     en: "Source",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Quelltext",
     it: "Codice",
     ru: "Код",
+    ar: "المصدر",
   },
   preview: {
     en: "Preview",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Vorschau",
     it: "Anteprima",
     ru: "Просмотр",
+    ar: "معاينة",
   },
   reviewViewer: {
     en: "Review viewer",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Review Viewer",
     it: "Visualizzatore di recensione",
     ru: "Просмотрщик обзора",
+    ar: "ناظر استعراض",
   },
   branchComparison: {
     en: "Branch comparison",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Zweigstellenvergleich",
     it: "Confronto tra i rami",
     ru: "Сравнение ветвей",
+    ar: "مقارنة الفروع",
   },
   workingTree: {
     en: "Working tree",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Arbeitsbaum",
     it: "Albero di lavoro",
     ru: "Рабочее дерево",
+    ar: "شجرة العمل",
   },
   failedUpdateFailedMessage: {
     en: "{failed} update failed: {message}",
@@ -234,6 +251,7 @@ export const copy = {
     de: "{failed}-Update fehlgeschlagen: {message}",
     it: "Aggiornamento {failed} fallito: {message}",
     ru: "Обновление {failed} провалилось: {message}",
+    ar: "فشل تحديث {failed}: {message}",
   },
   noDefinitionFound: {
     en: "No definition found.",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Keine Definition gefunden.",
     it: "Nessuna definizione trovata.",
     ru: "Определения не найдено.",
+    ar: "لم يوجد تعريف.",
   },
   noReferencesFound: {
     en: "No references found.",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Keine Referenzen gefunden.",
     it: "Nessun riferimento trovato.",
     ru: "Никаких ссылок не найдено.",
+    ar: "لم توجد مراجع.",
   },
   definedInFileNameLineLineOutsideFolderCaffoldServes: {
     en: "Defined in {fileName}, line {line}, outside the folder Caffold serves.",
@@ -273,5 +293,6 @@ export const copy = {
     de: "Definiert in {fileName}, Zeile {line}, außerhalb des Ordners Caffold dient.",
     it: "Definito in {fileName}, linea {line}, al di fuori della cartella Caffold serve.",
     ru: "Определяется в {fileName}, строке {line}, вне папки Caffold служит.",
+    ar: "التعريف في {fileName}، السطر {line}، خارج المجلد الذي يتيحه Caffold.",
   },
 } satisfies Messages;

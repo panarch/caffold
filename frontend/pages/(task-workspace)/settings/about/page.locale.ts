@@ -13,6 +13,7 @@ export const copy = {
     de: "UI Build",
     it: "UI costruire",
     ru: "UI сборка",
+    ar: "بنية الواجهة",
   },
   serverBuild: {
     en: "Server build",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Serveraufbau",
     it: "Costruzioni server",
     ru: "Серверная сборка",
+    ar: "بناء حاسوب خدمة الشبكة",
   },
   unavailable: {
     en: "Unavailable",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   built: {
     en: "Built",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Gebaut",
     it: "Costruito",
     ru: "построенный",
+    ar: "المشيدة",
   },
   status: {
     en: "Status",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   preparedUpdate: {
     en: "Prepared update",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Vorbereitete Aktualisierung",
     it: "Aggiornamento preparato",
     ru: "Подготовлено обновление",
+    ar: "أعد تحديث",
   },
   ready: {
     en: "Ready",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Fertig",
     it: "Pronti",
     ru: "Готовы",
+    ar: "جاهز",
   },
   openTextReleaseInNewTab: {
     en: "Open the {text} release in a new tab",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Öffnen Sie die {text}-Version in einem neuen Tab",
     it: "Aprire il rilascio di {text} in una nuova scheda",
     ru: "Откройте релиз {text} в новой вкладке",
+    ar: "افتح إصدار {text} في علامة تبويب جديدة",
   },
   updateCaffold: {
     en: "Update Caffold",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Caffold aktualisieren",
     it: "Aggiorna Caffold",
     ru: "Обновить Caffold",
+    ar: "تحديث Caffold",
   },
   checkForUpdates: {
     en: "Check for Updates",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Überprüfen Sie auf Updates",
     it: "Controllare gli aggiornamenti",
     ru: "Проверьте для обновлений",
+    ar: "التحقق من التحديثات",
   },
   reviewFirstWorkspaceForAgentAssistedDevelopment: {
     en: "A review-first workspace for agent-assisted development.",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Ein Review-First Workspace für agentengestützte Entwicklung.",
     it: "Un primo spazio di lavoro per lo sviluppo assistito da agenti.",
     ru: "Обзорное рабочее пространство для разработки с помощью агентов.",
+    ar: "مساحة عمل لمراجعة تطوير البرمجيات بمساعدة الوكلاء.",
   },
   updates: {
     en: "Updates",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Aktualisierungen",
     it: "Aggiornamenti",
     ru: "Обновления",
+    ar: "التحديثات",
   },
   version: {
     en: "Version",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Fassung",
     it: "Versione",
     ru: "Версия",
+    ar: "النسخة",
   },
   latestVersion: {
     en: "Latest version",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Letzte Fassung",
     it: "Ultima versione",
     ru: "Последняя версия",
+    ar: "آخر نسخة",
   },
   lastUpdate: {
     en: "Last update",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Letzte Aktualisierung",
     it: "Ultimo aggiornamento",
     ru: "Последнее обновление",
+    ar: "آخر تحديث",
   },
   window: {
     en: "This window",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Dieses Fenster",
     it: "Questa finestra",
     ru: "Это окно",
+    ar: "هذه النافذة",
   },
   reloadUpdate: {
     en: "Reload to update",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Reload zum Update",
     it: "Ricaricare per aggiornare",
     ru: "Перезагрузка для обновления",
+    ar: "إعادة تحميل للتحديث",
   },
   copyDiagnostics: {
     en: "Copy diagnostics",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Kopierdiagnosen",
     it: "Diagnostica di copia",
     ru: "Копирование диагностики",
+    ar: "تشخيص النسخ",
   },
   collecting: {
     en: "Collecting…",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Sammeln...",
     it: "Raccogliere...",
     ru: "Собирая...",
+    ar: "جمع",
   },
   requestFailed: {
     en: "Request failed.",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Request fehlgeschlagen.",
     it: "La richiesta e' fallita.",
     ru: "Запрос провалился.",
+    ar: "فشل الطلب.",
   },
   copied: {
     en: "Copied",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyFailed: {
     en: "Copy failed",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Kopieren fehlgeschlagen",
     it: "Copia non riuscita",
     ru: "Не удалось скопировать",
+    ar: "فشل النسخ",
   },
   uIBuildId: {
     en: "UI build: {id}",
@@ -299,6 +321,7 @@ export const copy = {
     de: "UI Build: {id}",
     it: "UI costruire: {id}",
     ru: "Разработчик: {id}",
+    ar: "بنية الواجهة: {id}",
   },
   serverBuildBuild: {
     en: "Server build: {build}",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Server Build: {build}",
     it: "Creazione server: {build}",
     ru: "Серверная сборка {build}",
+    ar: "صيغة الخادوم: {build}",
   },
   updateLifecycleState: {
     en: "Update lifecycle: {state}",
@@ -325,6 +349,7 @@ export const copy = {
     de: "Update Lifecycle: {state}",
     it: "ciclo di vita di aggiornamento: {state}",
     ru: "Обновление жизненного цикла: {state}",
+    ar: "دورة حياة التحديث: {state}",
   },
   preparedUpdateState: {
     en: "Prepared update: {state}",
@@ -338,6 +363,7 @@ export const copy = {
     de: "Vorbereitetes Update: {state}",
     it: "Aggiornamento preparato: {state}",
     ru: "Обновление: {state}",
+    ar: "أعد تحديث: {state}",
   },
   updateHandoffStage: {
     en: "Update handoff: {stage}",
@@ -351,6 +377,7 @@ export const copy = {
     de: "Update Handoff: {stage}",
     it: "Mano di aggiornamento: {stage}",
     ru: "Обновление: {stage}",
+    ar: "تحديث التسليم: {stage}",
   },
   updateTargetBuild: {
     en: "Update target: {build}",
@@ -364,6 +391,7 @@ export const copy = {
     de: "Update-Ziel: {build}",
     it: "Obiettivo di aggiornamento: {build}",
     ru: "Цель обновления: {build}",
+    ar: "هدف التحديث: {build}",
   },
   serviceWorkerControllerBuild: {
     en: "Service Worker controller: {build}",
@@ -377,6 +405,7 @@ export const copy = {
     de: "Service Worker Controller: {build}",
     it: "Controllore del lavoratore di servizio: {build}",
     ru: "Рабочий контроллер {build}",
+    ar: "المراقبة من قبل عامل خدمة: {build}",
   },
   serviceWorkerActiveBuild: {
     en: "Service Worker active: {build}",
@@ -390,6 +419,7 @@ export const copy = {
     de: "Service Worker aktiv: {build}",
     it: "Funzionamento di servizio attivo: {build}",
     ru: "Активный рабочий: {build}",
+    ar: "عامل خدمات نشط: {build}",
   },
   serviceWorkerWaitingBuild: {
     en: "Service Worker waiting: {build}",
@@ -403,6 +433,7 @@ export const copy = {
     de: "Service Worker wartet: {build}",
     it: "Service Worker in attesa: {build}",
     ru: "Служебный работник ждет: {build}",
+    ar: "عامل خدمة في انتظار: {build}",
   },
   updateNavigationAttemptsNavigationAttemptCount: {
     en: "Update navigation attempts: {navigationAttemptCount}",
@@ -416,6 +447,7 @@ export const copy = {
     de: "Navigationsversuche aktualisieren: {navigationAttemptCount}",
     it: "Aggiornamento dei tentativi di navigazione: {navigationAttemptCount}",
     ru: "Попытки обновления навигации: {navigationAttemptCount}",
+    ar: "محاولات تحديث المﻻحة: {navigationAttemptCount}",
   },
   lastUpdateNavigationTargetBuild: {
     en: "Last update navigation target: {build}",
@@ -429,6 +461,7 @@ export const copy = {
     de: "Navigationsziel des letzten Updates: {build}",
     it: "Ultimo obiettivo di navigazione di aggiornamento: {build}",
     ru: "Навигационная цель последнего обновления: {build}",
+    ar: "آخر تحديث للهدف الملاحي: {build}",
   },
   aboutCaffold: {
     en: "About Caffold",
@@ -442,6 +475,7 @@ export const copy = {
     de: "Über Caffold",
     it: "Informazioni su Caffold",
     ru: "О Caffold",
+    ar: "عن Caffold",
   },
   checkingForUpdates: {
     en: "Checking for updates…",
@@ -455,6 +489,7 @@ export const copy = {
     de: "Nach Updates suchen...",
     it: "Controllare gli aggiornamenti...",
     ru: "Проверка обновлений...",
+    ar: "التحقق من التحديثات...",
   },
   checking: {
     en: "Checking…",
@@ -468,6 +503,7 @@ export const copy = {
     de: "Überprüfung ...",
     it: "Controllare...",
     ru: "Проверить...",
+    ar: ".. أتحقق",
   },
   caffoldCouldNotCheckForUpdatesReason: {
     en: "Caffold could not check for updates.\n{reason}",
@@ -481,6 +517,7 @@ export const copy = {
     de: "Caffold konnte nicht nach Updates suchen.\n{reason}",
     it: "Caffold non ha potuto verificare la disponibilità di aggiornamenti.\n{reason}",
     ru: "Caffold не удалось проверить наличие обновлений.\n{reason}",
+    ar: "تعذّر على Caffold التحقق من التحديثات.\n{reason}",
   },
   updatingCaffoldTarget: {
     en: "Updating to Caffold {target}…",
@@ -494,6 +531,7 @@ export const copy = {
     de: "Aktualisieren auf Caffold {target}...",
     it: "Aggiornamento a Caffold {target}...",
     ru: "Обновление до Caffold {target}...",
+    ar: "جارٍ تحديث Caffold إلى {target}…",
   },
   updatingCaffold: {
     en: "Updating Caffold…",
@@ -507,6 +545,7 @@ export const copy = {
     de: "Aktualisieren von Caffold...",
     it: "Aggiornamento Caffold...",
     ru: "Обновление Caffold...",
+    ar: "جارٍ تحديث Caffold…",
   },
   caffoldUpDate: {
     en: "Caffold is up to date.",
@@ -520,6 +559,7 @@ export const copy = {
     de: "Caffold ist auf dem neuesten Stand.",
     it: "Caffold è aggiornato.",
     ru: "Caffold обновляется.",
+    ar: "Caffold هو مستكمل.",
   },
   caffoldTextAvailableInstallItFromReleasePage: {
     en: "Caffold {text} is available. Install it from the release page.",
@@ -533,6 +573,7 @@ export const copy = {
     de: "Caffold {text} ist verfügbar. Installieren Sie es von der Release-Seite.",
     it: "Caffold {text} è disponibile. Installarlo dalla pagina di rilascio.",
     ru: "Доступен Caffold {text}. Установите его со страницы выпуска.",
+    ar: "إصدار Caffold {text} متوفر. ثبّته من صفحة الإصدار.",
   },
   caffoldTextAvailableMenuBarAppCanAlsoUpdate: {
     en: "Caffold {text} is available. The menu-bar app can also update it.",
@@ -546,6 +587,7 @@ export const copy = {
     de: "Caffold {text} ist verfügbar. Die Menüleisten-App kann sie auch aktualisieren.",
     it: "Caffold {text} è disponibile. L'applicazione menu-bar può anche aggiornarla.",
     ru: "Доступен Caffold {text}. Приложение меню-бар также может обновить его.",
+    ar: "Caffold {text} متاح. ويمكن أيضاً تحديثه بواسطة تطبيق شريط القائمة.",
   },
   updatedToVersion: {
     en: "Updated to {toVersion}",
@@ -559,6 +601,7 @@ export const copy = {
     de: "Aktualisiert auf {toVersion}",
     it: "Aggiornato a {toVersion}",
     ru: "Обновлено до {toVersion}",
+    ar: "تم التحديث إلى {toVersion}",
   },
   rolledBackFromReason: {
     en: "Rolled back to {from} — {reason}",
@@ -572,6 +615,7 @@ export const copy = {
     de: "Zurück zu {from} — {reason}",
     it: "Ripiegato su {from} — {reason}",
     ru: "Обновление {from} — {reason}",
+    ar: "أعيدت إلى {from} - {reason}",
   },
   homebrewCouldNotUpdate: {
     en: "Homebrew could not update",
@@ -585,6 +629,7 @@ export const copy = {
     de: "Homebrew konnte nicht aktualisiert werden",
     it: "Homebrew non potrebbe aggiornare",
     ru: "HomeНовостиНовостиНе удалось обновить",
+    ar: "لم يتمكن Homebrew من التحديث",
   },
   couldNotDownloadUpdate: {
     en: "Could not download the update",
@@ -598,6 +643,7 @@ export const copy = {
     de: "Das Update konnte nicht heruntergeladen werden",
     it: "Non è possibile scaricare l'aggiornamento",
     ru: "Не удалось скачать обновление",
+    ar: "لم يكن من الممكن تنزيل التحديث",
   },
   alreadyUpDate: {
     en: "Already up to date",
@@ -611,6 +657,7 @@ export const copy = {
     de: "Schon jetzt up to date",
     it: "Fino ad oggi",
     ru: "Уже в актуальном состоянии",
+    ar: "مستكملة بالفعل",
   },
   couldNotRestoreFrom: {
     en: "Could not restore {from}",
@@ -624,6 +671,7 @@ export const copy = {
     de: "Kann {from} nicht wiederherstellen",
     it: "Non poteva ripristinare {from}",
     ru: "Не удалось восстановить {from}",
+    ar: "تعذّر استعادة {from}",
   },
   interrupted: {
     en: "Interrupted",
@@ -637,6 +685,7 @@ export const copy = {
     de: "Unterbrochen",
     it: "Interrotta",
     ru: "Прерванный",
+    ar: "توقف",
   },
   caffoldVersionVersion: {
     en: "Caffold version: {version}",
@@ -650,6 +699,7 @@ export const copy = {
     de: "Caffold Version: {version}",
     it: "Versione Caffold: {version}",
     ru: "Версия Caffold: {version}",
+    ar: "إصدار Caffold: {version}",
   },
   latestReleaseRelease: {
     en: "Latest release: {release}",
@@ -663,6 +713,7 @@ export const copy = {
     de: "Neueste Version: {release}",
     it: "Ultima versione: {release}",
     ru: "Последний релиз: {release}",
+    ar: "آخر إصدار: {release}",
   },
   lastUpdateAttempt: {
     en: "Last update: {attempt}",
@@ -676,6 +727,7 @@ export const copy = {
     de: "Letztes Update: {attempt}",
     it: "Ultimo aggiornamento: {attempt}",
     ru: "Последнее обновление: {attempt}",
+    ar: "آخر تحديث: {attempt}",
   },
   updateReady: {
     en: "Update ready",
@@ -689,6 +741,7 @@ export const copy = {
     de: "Update bereit",
     it: "Aggiornamento pronto",
     ru: "Обновления готовы",
+    ar: "التحديث جاهز",
   },
   serverUnavailable: {
     en: "Server unavailable",
@@ -702,6 +755,7 @@ export const copy = {
     de: "Server nicht verfügbar",
     it: "Server non disponibile",
     ru: "Сервер недоступен",
+    ar: "الخادوم غير متاح",
   },
   checkingForUpdate: {
     en: "Checking for update",
@@ -715,6 +769,7 @@ export const copy = {
     de: "Überprüfung der Aktualisierung",
     it: "Controllare per l'aggiornamento",
     ru: "Проверка обновлений",
+    ar: "التحقق من التحديث",
   },
   reloadRequired: {
     en: "Reload required",
@@ -728,6 +783,7 @@ export const copy = {
     de: "Reload erforderlich",
     it: "Reload richiesto",
     ru: "Требуемая перезагрузка",
+    ar: "يلزم إعادة التحميل",
   },
   current: {
     en: "Current",
@@ -741,6 +797,7 @@ export const copy = {
     de: "Aktuell",
     it: "Corrente",
     ru: "текущий",
+    ar: "الوظائف الحالية",
   },
   codexAppServerVersion: {
     en: "Codex app-server: {version}",
@@ -754,6 +811,7 @@ export const copy = {
     de: "Codex App-Server: {version}",
     it: "Codex App-server: {version}",
     ru: "Приложение-сервер Codex: {version}",
+    ar: "خادم تطبيق Codex: {version}",
   },
   codexRuntimeGenerationGeneration: {
     en: "Codex runtime generation: {generation}",
@@ -767,6 +825,7 @@ export const copy = {
     de: "Codex Laufzeitgeneration: {generation}",
     it: "Generazione di runtime Codex: {generation}",
     ru: "Генерация среды выполнения Codex: {generation}",
+    ar: "جيل بيئة Codex: {generation}",
   },
   codexMCPDiagnosticsUnavailableReason: {
     en: "Codex MCP diagnostics: unavailable{reason}",
@@ -780,6 +839,7 @@ export const copy = {
     de: "Codex MCP Diagnose: nicht verfügbar{reason}",
     it: "Diagnostica Codex MCP: non disponibile{reason}",
     ru: "Codex MCP-диагностика: недоступна {reason}",
+    ar: "تشخيص Codex MCP: غير متاح{reason}",
   },
   codexMCPDiagnosticsAvailable: {
     en: "Codex MCP diagnostics: available",
@@ -793,6 +853,7 @@ export const copy = {
     de: "Codex MCP-Diagnose: verfügbar",
     it: "Diagnostica Codex MCP: disponibile",
     ru: "Codex MCP диагностика: доступно",
+    ar: "تشخيص Codex MCP: متاح",
   },
   codexMCPLoadedManagedThreadsLength: {
     en: "Codex MCP loaded managed threads: {length}",
@@ -806,6 +867,7 @@ export const copy = {
     de: "Codex MCP geladene verwaltete Threads: {length}",
     it: "Codex MCP caricato filetti gestiti: {length}",
     ru: "Codex MCP загруженные управляемые потоки: {length}",
+    ar: "المحادثات المُدارة التي حمّلها Codex MCP: {length}",
   },
   codexMCPThreadThreadIdUnavailableReason: {
     en: "Codex MCP thread {threadId}: unavailable{reason}",
@@ -819,6 +881,7 @@ export const copy = {
     de: "Codex MCP Thread {threadId}: nicht verfügbar{reason}",
     it: "Codex MCP thread {threadId}: non disponibile{reason}",
     ru: "Codex MCP поток {threadId}: недоступен {reason}",
+    ar: "محادثة Codex MCP {threadId}: غير متاحة{reason}",
   },
   codexMCPThreadThreadIdNoServersReported: {
     en: "Codex MCP thread {threadId}: no servers reported",
@@ -832,6 +895,7 @@ export const copy = {
     de: "Codex MCP Thread {threadId}: keine Server gemeldet",
     it: "Codex MCP thread {threadId}: nessun server segnalato",
     ru: "Codex MCP поток {threadId} не сообщается серверов",
+    ar: "محادثة Codex MCP {threadId}: لا توجد خوادم مسجّلة",
   },
   diagnosticBuildTime: {
     en: "Built: {time}",
@@ -845,6 +909,7 @@ export const copy = {
     de: "Gebaut: {time}",
     it: "Costruito: {time}",
     ru: "Разработчик: {time}",
+    ar: "المبنى: {time}",
   },
   diagnosticNone: {
     en: "none",
@@ -858,6 +923,7 @@ export const copy = {
     de: "nicht",
     it: "Nessuno",
     ru: "ни одного",
+    ar: "لا شيء",
   },
   diagnosticReady: {
     en: "ready",
@@ -871,6 +937,7 @@ export const copy = {
     de: "bereit",
     it: "pronto",
     ru: "готовый",
+    ar: "جاهز",
   },
   diagnosticUnavailable: {
     en: "unavailable",
@@ -884,6 +951,7 @@ export const copy = {
     de: "nicht verfügbar",
     it: "non disponibile",
     ru: "недоступный",
+    ar: "غير متاح",
   },
   diagnosticUnknown: {
     en: "unknown",
@@ -897,6 +965,7 @@ export const copy = {
     de: "unbekannt",
     it: "sconosciuto sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   diagnosticChecking: {
     en: "checking",
@@ -910,6 +979,7 @@ export const copy = {
     de: "Überprüfung",
     it: "controllo",
     ru: "проверка",
+    ar: "التحقق",
   },
   diagnosticReleaseError: {
     en: "unavailable ({error})",
@@ -923,6 +993,7 @@ export const copy = {
     de: "nicht verfügbar ({error})",
     it: "non disponibile ({error})",
     ru: "Недоступно ({error})",
+    ar: "غير متاح ({error})",
   },
   diagnosticLastAttempt: {
     en: "{outcome} {from} -> {to} at {time}",
@@ -936,6 +1007,7 @@ export const copy = {
     de: "{outcome} {from} -> {to} bei {time}",
     it: "{outcome} {from} -> {to} a {time}",
     ru: "{outcome} {from} -> {to} в {time}",
+    ar: "{outcome}، من {from} إلى {to} في {time}",
   },
   diagnosticStatus: {
     en: "Status: {status}",
@@ -949,6 +1021,7 @@ export const copy = {
     de: "Status: {status}",
     it: "Stato: {status}",
     ru: "Состояние: {status}",
+    ar: "الحالة: {status}",
   },
   diagnosticMcpServer: {
     en: "Codex MCP thread {thread}, server {server}: runtime={runtime}; auth={auth}",
@@ -964,5 +1037,6 @@ export const copy = {
     de: "Codex MCP Thread {thread}, Server {server}: runtime={runtime}; auth={auth}",
     it: "Codex MCP thread {thread}, server {server}: runtime={runtime}; auth={auth}",
     ru: "Codex MCP поток {thread}, сервер {server}: runtime={runtime}; auth={auth}",
+    ar: "محادثة Codex MCP {thread}، الخادم {server}: بيئة التشغيل={runtime}؛ المصادقة={auth}",
   },
 } satisfies Messages;

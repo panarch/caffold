@@ -65,7 +65,7 @@ dialog::backdrop {
 
 .task-image-preview-header form {
   flex: 0 0 auto;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .task-image-preview-close {

@@ -13,6 +13,7 @@ export const copy = {
     de: "Ladescheine...",
     it: "Carico note...",
     ru: "Загрузочные ноты...",
+    ar: "جارٍ تحميل الملاحظات…",
   },
   noNotesYetAskAgentInTaskSaveOne: {
     en: "No notes yet. Ask an agent in a Task to save one.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Bitten Sie einen Agenten in einer Aufgabe, einen zu speichern.",
     it: "Chiedi ad un agente in un compito di salvarne uno.",
     ru: "Пока никаких заметок, попросите агента спасти одну из них.",
+    ar: "لا توجد ملاحظات بعد. اطلب من وكيل حفظ ملاحظة في إحدى المهام.",
   },
   cancelNoteSelection: {
     en: "Cancel note selection",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Annullierung der Notenauswahl",
     it: "Cancella la selezione della nota",
     ru: "Отмена выбора примечаний",
+    ar: "إلغاء اختيار الملاحظة",
   },
   closeSideBySide: {
     en: "Close side by side",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Seite an Seite schließen",
     it: "Lato vicino per lato",
     ru: "Рядом сбоку",
+    ar: "إغلاق جانبا",
   },
   notes: {
     en: "Notes",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Notizen",
     it: "Note",
     ru: "Заметки",
+    ar: "الملاحظات",
   },
   returnOpenNote: {
     en: "Return to the open note",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Zurück zur offenen Note",
     it: "Ritorno alla nota aperta",
     ru: "Вернуться в Открытая нота",
+    ar: "العودة إلى المذكرة المفتوحة",
   },
   chooseNoteReadAlongside: {
     en: "Choose a note to read alongside",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Wählen Sie eine Notiz zum Lesen neben",
     it: "Scegli una nota da leggere insieme",
     ru: "Выберите записку для чтения рядом",
+    ar: "اختار ملاحظة تقرأ جنبا إلى جنب",
   },
   chooseAnotherNote: {
     en: "Choose another note",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Wählen Sie eine andere Note",
     it: "Scegli un'altra nota",
     ru: "Выберите другую ноту",
+    ar: "اختار ملاحظة أخرى",
   },
   retryLoadingNotes: {
     en: "Retry loading notes",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Ladescheine für den Versuch",
     it: "Recuperare le note di carico",
     ru: "Записи о повторной загрузке",
+    ar: "أعد محاولة تحميل الملاحظات",
   },
   retry: {
     en: "Retry",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
 } satisfies Messages;

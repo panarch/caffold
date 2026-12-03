@@ -1,4 +1,4 @@
-import { localizedError } from "#app/localization.js";
+import { directionalValue, localizedError } from "#app/localization.js";
 import { reportOriginReachable } from "../origin-reachability.js";
 import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
 import { responseError, type TaskResponseError } from "./response-error.js";
@@ -300,7 +300,9 @@ export function uploadTaskFile(
       settle(() => {
         reject(
           Object.assign(
-            localizedError(copy.couldNotReachCaffoldUploadName, { name }),
+            localizedError(copy.couldNotReachCaffoldUploadName, {
+              name: directionalValue(name),
+            }),
             {
               code: "upload_unreachable",
               status: 0,

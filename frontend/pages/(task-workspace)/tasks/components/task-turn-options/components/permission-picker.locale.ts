@@ -13,6 +13,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   chooseApprovalMode: {
     en: "Choose approval mode",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Wählen Sie den Genehmigungsmodus",
     it: "Scegli la modalità di approvazione",
     ru: "Выберите режим утверждения",
+    ar: "اختيار طريقة الموافقة",
   },
   permissionOptions: {
     en: "Permission options",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Genehmigungsoptionen",
     it: "Opzioni di autorizzazione",
     ru: "Варианты разрешений",
+    ar: "خيارات الأذونات",
   },
   approvalModes: {
     en: "Approval modes",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Freigabemodi",
     it: "Modalità di approvazione",
     ru: "Режимы подтверждения",
+    ar: "طرائق الموافقة",
   },
   permissions: {
     en: "Permissions",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Berechtigungen",
     it: "Autorizzazioni",
     ru: "Разрешения",
+    ar: "الأذونات",
   },
   approvalModeCanBeChangedAfterActiveTurnFinishes: {
     en: "Approval mode can be changed after the active turn finishes.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Der Freigabemodus lässt sich nach dem laufenden Durchlauf ändern.",
     it: "Puoi cambiare la modalità di approvazione al termine del turno in corso.",
     ru: "Режим подтверждения можно изменить после завершения текущего хода.",
+    ar: "ويمكن تغيير طريقة الموافقة بعد انتهاء الدوران النشط.",
   },
   loadingPermissionModes: {
     en: "Loading permission modes",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Ladeberechtigungsmodi",
     it: "Modalità di autorizzazione di caricamento",
     ru: "Режимы разрешения на загрузку",
+    ar: "طرائق الإذن بالتحميل",
   },
   permissionModesCouldNotBeLoadedError: {
     en: "Permission modes could not be loaded. {error}",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Berechtigungsmodi konnten nicht geladen werden. {error}",
     it: "Le modalità di permissione non potrebbero essere caricate. {error}",
     ru: "Режимы разрешений не могут быть загружены. {error}",
+    ar: "تعذّر تحميل أوضاع الأذونات. {error}",
   },
   noApprovalModeAvailableHere: {
     en: "No approval mode is available here.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Ein Genehmigungsmodus ist hier nicht verfügbar.",
     it: "Nessuna modalità di approvazione è disponibile qui.",
     ru: "Режим одобрения здесь не доступен.",
+    ar: "لا يوجد طريقة موافقة متاحة هنا.",
   },
   fullAccessRemovesSandboxRestrictionsAndApprovalPromptsFor: {
     en: "Full access removes sandbox restrictions and approval prompts for subsequent turns. Continue?",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Der Vollzugriff hebt für die folgenden Durchläufe die Sandbox-Beschränkungen und Freigabeanfragen auf. Fortfahren?",
     it: "L’accesso completo rimuove le restrizioni della sandbox e le richieste di approvazione nei turni successivi. Continuare?",
     ru: "Полный доступ снимает ограничения песочницы и отключает запросы подтверждения для следующих ходов. Продолжить?",
+    ar: "يزيل الوصول الكامل القيود المتعلقة بالحيز الرمليّ وطلبات الموافقة على الدورات اللاحقة.",
   },
   loadingPermissionModes2: {
     en: "Loading permission modes...",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Ladeberechtigungsmodi...",
     it: "Caricamento delle modalità di autorizzazione...",
     ru: "Режимы разрешений на загрузку...",
+    ar: "تحميل أنماط الإذن...",
   },
   permissionModesCouldNotBeLoadedErrorReloadPage: {
     en: "Permission modes could not be loaded. {error} Reload the page to try again.",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Berechtigungsmodi konnten nicht geladen werden. {error} Laden Sie die Seite neu, um es erneut zu versuchen.",
     it: "Le modalità di permissione non potrebbero essere caricate. {error} Ricaricare la pagina per provare di nuovo.",
     ru: "Режимы разрешений не могут быть загружены. {error} Перезагрузите страницу, чтобы попробовать еще раз.",
+    ar: "تعذّر تحميل أوضاع الأذونات. {error} أعد تحميل الصفحة للمحاولة مجددًا.",
   },
   askApproval: {
     en: "Ask approval",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Bitte um Genehmigung",
     it: "Chiedi l'approvazione",
     ru: "Запросить одобрение",
+    ar: "طلب الموافقة",
   },
   autoReview: {
     en: "Auto review",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Auto-Review",
     it: "Recensione automatica",
     ru: "Автоматический обзор",
+    ar: "الاستعراض التلقائي",
   },
   fullAccess: {
     en: "Full access",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Vollzugriff",
     it: "Accesso completo",
     ru: "Полный доступ",
+    ar: "الوصول الكامل",
   },
   grokFixesPermissionModeWhenConversationStartsStartNew: {
     en: "Grok fixes the permission mode when the conversation starts; start a new Task to change it.",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Grok legt den Berechtigungsmodus zu Beginn der Unterhaltung fest. Starte eine neue Aufgabe, um ihn zu ändern.",
     it: "Grok fissa la modalità di autorizzazione all’inizio della conversazione. Avvia una nuova attività per cambiarla.",
     ru: "Grok фиксирует режим разрешений в начале переписки. Создайте новую задачу, чтобы изменить его.",
+    ar: "يثبّت Grok وضع الأذونات عند بدء المحادثة. ابدأ مهمة جديدة لتغييره.",
   },
   askForApproval: {
     en: "Ask for approval",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Um Freigabe bitten",
     it: "Chiedi approvazione",
     ru: "Запрашивать подтверждение",
+    ar: "طلب الموافقة",
   },
   askForApprovalDescription: {
     en: "Work in the workspace and ask before crossing its boundary.",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Arbeitet im Arbeitsbereich und fragt nach, bevor Aktionen über dessen Grenzen hinausgehen.",
     it: "Lavora nell’area di lavoro e chiede il permesso prima di uscire dai suoi confini.",
     ru: "Работает в рабочей области и запрашивает разрешение перед выходом за её пределы.",
+    ar: "1- العمل في مكان العمل والسؤال قبل عبور حدوده.",
   },
   approveForMe: {
     en: "Approve for me",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Für mich freigeben",
     it: "Approva per me",
     ru: "Подтверждать за меня",
+    ar: "توافق عليّ",
   },
   approveForMeDescription: {
     en: "Keep the workspace boundary and review eligible requests automatically.",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Beachtet die Grenzen des Arbeitsbereichs und prüft geeignete Anfragen automatisch.",
     it: "Rispetta i confini dell’area di lavoro e valuta automaticamente le richieste idonee.",
     ru: "Сохраняет границы рабочей области и автоматически проверяет подходящие запросы.",
+    ar: "10 - الحفاظ على حدود حيز العمل واستعراض الطلبات المؤهلة تلقائيا.",
   },
   fullAccessDescription: {
     en: "Run without sandbox restrictions or approval prompts.",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Führt Aktionen ohne Sandbox-Beschränkungen und Freigabeanfragen aus.",
     it: "Esegue le azioni senza restrizioni della sandbox né richieste di approvazione.",
     ru: "Выполняет действия без ограничений песочницы и запросов подтверждения.",
+    ar: "تشغيل بدون قيود صندوق الرمال أو نداءات الموافقة.",
   },
   automatic: {
     en: "Automatic",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Automatik",
     it: "Automatico",
     ru: "автоматический",
+    ar: "تلقائي",
   },
   automaticDescription: {
     en: "The model decides what needs asking about, and asks only for that.",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Das Modell entscheidet, wann eine Freigabe nötig ist, und fragt nur dann nach.",
     it: "Il modello decide quando serve un’autorizzazione e la chiede solo in quei casi.",
     ru: "Модель сама определяет, какие действия требуют разрешения, и спрашивает только о них.",
+    ar: "ويقرر النموذج ما يحتاج إلى سؤال عنه، ولا يطلب سوى ذلك.",
   },
   askEachTime: {
     en: "Ask each time",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Fragen Sie jedes Mal",
     it: "Chiedi ogni volta",
     ru: "Спрашивайте каждый раз",
+    ar: "اسألي كل مرة",
   },
   askEachTimeDescription: {
     en: "Stops for permission before every tool call it is not sure about.",
@@ -325,6 +349,7 @@ export const copy = {
     de: "Stoppt für die erlaubnis, bevor jedes tool aufruft, ist es nicht sicher.",
     it: "Si ferma per il permesso prima di ogni chiamata strumento non è sicuro.",
     ru: "Остановки для разрешения перед каждым вызовом инструмента не уверены.",
+    ar: "يتوقف للحصول على إذن قبل كل نداء أداة لا يكون متأكدا منه.",
   },
   acceptEdits: {
     en: "Accept edits",
@@ -338,6 +363,7 @@ export const copy = {
     de: "Akzeptieren von Edits",
     it: "Accettare modifiche",
     ru: "Принять правки",
+    ar: "قبول التعديلات",
   },
   acceptEditsDescription: {
     en: "Edits files without asking. Still stops for commands and anything reaching outside the workspace.",
@@ -353,6 +379,7 @@ export const copy = {
     de: "Bearbeitet Dateien ohne zu fragen. Stoppt immer noch für Befehle und alles, was außerhalb des Arbeitsbereichs erreicht wird.",
     it: "Modifica i file senza chiedere. Ancora si ferma per i comandi e tutto ciò che raggiunge fuori lo spazio di lavoro.",
     ru: "Редактирует файлы, не спрашивая. Все еще останавливается для команд и всего, что выходит за пределы рабочего пространства.",
+    ar: "يحرر الملفات دون سؤال. ما زال يتوقف للأوامر وأي شيء يخرج عن حيز العمل.",
   },
   planOnly: {
     en: "Plan only",
@@ -366,6 +393,7 @@ export const copy = {
     de: "Nur Plan",
     it: "Piano unico",
     ru: "План только",
+    ar: "الخطة فقط",
   },
   planOnlyDescription: {
     en: "Reads and reasons, and changes nothing until you accept a plan.",
@@ -379,6 +407,7 @@ export const copy = {
     de: "Lesen und Gründe, und ändert nichts, bis Sie einen Plan akzeptieren.",
     it: "Legge e motivi, e non cambia nulla finché non accetti un piano.",
     ru: "Читает и причины, и ничего не меняет, пока не примете план.",
+    ar: "يقرأ و يفكر ولا يغير شيئاً حتى تقبل الخطة",
   },
   claudeFullAccessDescription: {
     en: "Never asks. Every tool call runs, including ones that reach outside the workspace.",
@@ -392,6 +421,7 @@ export const copy = {
     de: "Führt alle Werkzeugaufrufe ohne Rückfrage aus, auch außerhalb des Arbeitsbereichs.",
     it: "Esegue tutte le chiamate agli strumenti senza chiedere il permesso, anche fuori dall’area di lavoro.",
     ru: "Выполняет все вызовы инструментов без подтверждения, в том числе за пределами рабочей области.",
+    ar: "لا تسأل أبدا. كل استدعاء أداة ينفذ، بما في ذلك تلك التي تصل خارج حيز العمل.",
   },
   askFirst: {
     en: "Ask first",
@@ -405,6 +435,7 @@ export const copy = {
     de: "Fragen Sie zuerst",
     it: "Chiedi prima",
     ru: "Спрашивай первым",
+    ar: "اسأل أولاً",
   },
   askFirstDescription: {
     en: "Grok asks before anything its own policy does not already allow.",
@@ -418,6 +449,7 @@ export const copy = {
     de: "Grok fragt vor allem, was seine eigene Richtlinie nicht bereits erlaubt.",
     it: "Grok chiede prima di qualsiasi cosa la sua politica non già permette.",
     ru: "Grok задает вопросы раньше всего, что его собственная политика уже не позволяет.",
+    ar: "Grok يطلب قبل أي شيء سياسته الخاصة لا تسمح بالفعل.",
   },
   grokDecides: {
     en: "Grok decides",
@@ -431,6 +463,7 @@ export const copy = {
     de: "Grok entscheidet",
     it: "Grok decide",
     ru: "Grok принимает решение",
+    ar: "Grok تقرر",
   },
   grokDecidesDescription: {
     en: "Grok decides what to allow, and asks nobody.",
@@ -444,6 +477,7 @@ export const copy = {
     de: "Grok entscheidet, was erlaubt ist, und fragt niemanden.",
     it: "Grok decide cosa permettere, e non chiede nessuno.",
     ru: "Grok решает, что разрешить, и никого не спрашивает.",
+    ar: "Grok يقرر ماذا يسمح، ولا يسأل أحداً.",
   },
   grokAllowAll: {
     en: "Allow all",
@@ -457,6 +491,7 @@ export const copy = {
     de: "Lassen Sie alle",
     it: "Consentire tutto",
     ru: "Разрешить всем",
+    ar: "السماح بجميع",
   },
   grokAllowAllDescription: {
     en: "Every tool call runs. Grok does not ask.",
@@ -470,6 +505,7 @@ export const copy = {
     de: "Jeder Werkzeugaufruf läuft. Grok fragt nicht.",
     it: "Ogni chiamata di strumento funziona. Grok non chiede.",
     ru: "Каждый вызов инструмента выполняется. Grok не запрашивает.",
+    ar: "ينفّذ Grok كل استدعاءات الأدوات دون طلب موافقة.",
   },
   manual: {
     en: "Manual",
@@ -483,6 +519,7 @@ export const copy = {
     de: "Handbuch",
     it: "Manuale",
     ru: "Ручной",
+    ar: "دليل",
   },
   manualDescription: {
     en: "Ask when Copilot needs permission.",
@@ -496,6 +533,7 @@ export const copy = {
     de: "Fragen Sie, wann Copilot eine Erlaubnis benötigt.",
     it: "Chiedi quando Copilot ha bisogno del permesso.",
     ru: "Спросите, когда Copilot нуждается в разрешении.",
+    ar: "اطلب الموافقة حين يحتاج Copilot إلى إذن.",
   },
   assisted: {
     en: "Assisted",
@@ -509,6 +547,7 @@ export const copy = {
     de: "Unterstützt",
     it: "Assistente",
     ru: "Помогать",
+    ar: "المساعدون",
   },
   assistedDescription: {
     en: "Let Copilot assess tool requests.",
@@ -522,6 +561,7 @@ export const copy = {
     de: "Lassen Sie Copilot Werkzeuganforderungen bewerten.",
     it: "Lascia che Copilot valuti le richieste degli strumenti.",
     ru: "Пусть Copilot оценивает запросы на инструменты.",
+    ar: "دع Copilot يقوم بتقييم طلبات الأدوات.",
   },
   copilotAllowAllDescription: {
     en: "Allow all tool requests.",
@@ -535,6 +575,7 @@ export const copy = {
     de: "Erlauben Sie alle Tool Requests.",
     it: "Consentire tutte le richieste di strumenti.",
     ru: "Разрешить все запросы на инструменты.",
+    ar: "السماح بجميع طلبات الأدوات.",
   },
   bypassPermissions: {
     en: "Bypass permissions",
@@ -548,6 +589,7 @@ export const copy = {
     de: "Umgehungsberechtigungen",
     it: "Permessi di bypass",
     ru: "Обходить разрешения",
+    ar: "تصاريح الالتفاف",
   },
   bypassPermissionsDescription: {
     en: "Skip all native permission prompts. Restarts the idle CLI session when changed.",
@@ -562,6 +604,7 @@ export const copy = {
     de: "Überspringt alle nativen Berechtigungsabfragen. Eine Änderung startet die inaktive CLI-Sitzung neu.",
     it: "Ignora tutte le richieste di autorizzazione native. La modifica riavvia la sessione CLI inattiva.",
     ru: "Пропускает все встроенные запросы разрешений. При изменении настройки неактивный сеанс CLI перезапускается.",
+    ar: "تخطى جميع الإذن الأصلية نداء. إعادة تشغيل الجلسة CLI خامل عند تغيير.",
   },
   caffoldDecides: {
     en: "Caffold decides",
@@ -575,6 +618,7 @@ export const copy = {
     de: "Caffold entscheidet",
     it: "Decide Caffold",
     ru: "Решает Caffold",
+    ar: "Caffold تقرر",
   },
   reviewedDescription: {
     en: "Asks about everything. {reviewer} allows the routine ones.",
@@ -588,6 +632,7 @@ export const copy = {
     de: "Fragt nach allem. {reviewer} erlaubt die Routine.",
     it: "{reviewer} permette a quelli di routine.",
     ru: "Спрашивает обо всем. {reviewer} допускает рутинные.",
+    ar: "يطلب الموافقة على كل شيء. يسمح {reviewer} بالطلبات الروتينية.",
   },
   needsApprovalKey: {
     en: "Add a key in Settings → Approval Model.",
@@ -601,6 +646,7 @@ export const copy = {
     de: "Füge unter Einstellungen → Freigabemodell einen Schlüssel hinzu.",
     it: "Aggiungi una chiave in Impostazioni → Modello di approvazione.",
     ru: "Добавьте ключ в разделе «Настройки → Модель подтверждения».",
+    ar: "إضافة مفتاح في الإعدادات → نموذج الموافقة.",
   },
   profileUnavailable: {
     en: "The permission profile this needs is not allowed here.",
@@ -614,6 +660,7 @@ export const copy = {
     de: "Das Berechtigungsprofil, das dafür benötigt wird, ist hier nicht erlaubt.",
     it: "Il profilo di autorizzazione di cui ha bisogno non è consentito qui.",
     ru: "Профиль разрешения, который вам нужен, здесь не допускается.",
+    ar: "نبذة الإذن التي يحتاجها هذا غير مسموح بها هنا.",
   },
   modelUnavailable: {
     en: "This model cannot decide permissions for itself.",
@@ -627,6 +674,7 @@ export const copy = {
     de: "Dieses Modell kann Berechtigungen nicht für sich selbst entscheiden.",
     it: "Questo modello non può decidere le autorizzazioni per se stesso.",
     ru: "Данная модель не может самостоятельно решать вопросы получения разрешений.",
+    ar: "لا يستطيع هذا النموذج أن يقرر الإذن بنفسه.",
   },
   copilotPolicy: {
     en: "Disabled by Copilot policy.",
@@ -640,6 +688,7 @@ export const copy = {
     de: "Deaktiviert durch die Copilot-Richtlinie.",
     it: "Disabilitato dalla politica Copilot.",
     ru: "Отключено политикой Copilot.",
+    ar: "معطل بموجب سياسة Copilot.",
   },
   notAvailableHere: {
     en: "This is not available here.",
@@ -653,5 +702,6 @@ export const copy = {
     de: "Dies ist hier nicht verfügbar.",
     it: "Questo non è disponibile qui.",
     ru: "Этого здесь нет.",
+    ar: "وهذا غير متاح هنا.",
   },
 } satisfies Messages;

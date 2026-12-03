@@ -13,6 +13,7 @@ export const copy = {
     de: "Ladedateien...",
     it: "Caricamento di file...",
     ru: "Загрузка файлов...",
+    ar: "جارٍ تحميل الملفات…",
   },
   files: {
     en: "Files",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   oneEntry: {
     en: "{count} entry",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{count} Eintrag",
     it: "{count} elemento",
     ru: "Элементы ({count})",
+    ar: "عدد العناصر: {count}",
   },
   entryCount: {
     en: "{count} entries",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{count} Einträge",
     it: "{count} elementi",
     ru: "Элементы ({count})",
+    ar: "عدد العناصر: {count}",
   },
   liveUpdatesUnavailableRefreshManually: {
     en: "Live updates unavailable. Refresh manually.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Live-Updates nicht verfügbar. manuell aktualisieren.",
     it: "Aggiornamenti dal vivo non disponibili. Rifiuta manualmente.",
     ru: "Обновления в реальном времени недоступны. Обновить вручную.",
+    ar: "التحديثات الفورية غير متاحة. حدّث القائمة يدويًا.",
   },
   refreshFiles: {
     en: "Refresh files",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Aktualisierte Dateien",
     it: "File di aggiornamento",
     ru: "Обновить файлы",
+    ar: "تحديث الملفات",
   },
   detached: {
     en: "detached",
@@ -91,6 +97,7 @@ export const copy = {
     de: "nicht gelöst",
     it: "indipendente",
     ru: "отделенный",
+    ar: "منفصل",
   },
   gitBranchChanges: {
     en: "Git {branch}, changes",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Git {branch}, Änderungen",
     it: "Git {branch}, modifiche",
     ru: "Git {branch}, изменения",
+    ar: "فرع Git {branch}، توجد تغييرات",
   },
   gitBranchClean: {
     en: "Git {branch}, clean",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Git {branch}, sauber",
     it: "Git {branch}, pulito",
     ru: "Git {branch}, чистый",
+    ar: "فرع Git {branch}، لا توجد تغييرات",
   },
   loadingRepository: {
     en: "Loading repository...",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Laderepository...",
     it: "Caricamento del repository...",
     ru: "Загрузка репозитория...",
+    ar: "جارٍ تحميل المستودع…",
   },
   ignoredByGit: {
     en: " ignored by Git",
@@ -143,6 +153,7 @@ export const copy = {
     de: " Ignoriert von Git",
     it: " ignorato da Git",
     ru: " Игнорируемый Git",
+    ar: "يتجاهله Git",
   },
   goParentDirectory: {
     en: "Go to parent directory",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Gehen Sie zum Parent Directory",
     it: "Vai alla directory dei genitori",
     ru: "Перейти в родительский каталог",
+    ar: "انتقل إلى المجلد الأعلى",
   },
   parentDirectory: {
     en: "Parent directory",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Elternverzeichnis",
     it: "Elenco dei componenti",
     ru: "Родительский справочник",
+    ar: "المجلد الأعلى",
   },
   pathResolvesOutsideRoot: {
     en: "This path resolves outside the root",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Dieser Pfad löst sich außerhalb der Wurzel auf",
     it: "Questo percorso si risolve al di fuori della radice",
     ru: "Этот путь проходит вне корня.",
+    ar: "يؤدي هذا المسار إلى خارج المجلد الجذر",
   },
   ignoredByGit2: {
     en: "Ignored by Git",
@@ -195,5 +209,6 @@ export const copy = {
     de: "Ignoriert von Git",
     it: "Ignorato da Git",
     ru: "Игнорируемый Git",
+    ar: "يتجاهله Git",
   },
 } satisfies Messages;

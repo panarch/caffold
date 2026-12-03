@@ -13,6 +13,7 @@ export const copy = {
     de: 'Ein Pfad kann nicht "..." enthalten.',
     it: "Un sentiero non può contenere “..”.",
     ru: "Путь не может содержать «...».",
+    ar: 'لا يمكن أن يحتوي المسار على "..".',
   },
   typePathInsideServerRootWithoutOrInFront: {
     en: "Type the path inside the server root, without / or ~ in front.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Geben Sie den Pfad innerhalb der Server-Root ein, ohne / oder ~ vorne.",
     it: "Digitare il percorso all'interno della radice del server, senza / o ~ davanti.",
     ru: "Введите путь внутри корня сервера, без / или ~ спереди.",
+    ar: "اكتب المسار داخل جذر الخادم، بدون / أو ~ في المقدمة.",
   },
   serverHasNoHomeDirectoryStartPathWith: {
     en: "This server has no home directory. Start the path with /.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Dieser Server hat kein Heimverzeichnis. Starten Sie den Pfad mit /.",
     it: "Questo server non ha directory home. Inizia il percorso con /.",
     ru: "У этого сервера нет домашней директории. Начните путь с /.",
+    ar: "لا يتوفر مجلد رئيسي لهذا الخادم. ابدأ المسار بـ /.",
   },
   startPathWith: {
     en: "Start the path with /.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Starten Sie den Pfad mit /.",
     it: "Avviare il percorso con /.",
     ru: "Начните путь с /.",
+    ar: "ابدأ المسار مع /.",
   },
   startPathWithOr: {
     en: "Start the path with / or ~.",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Starten Sie den Pfad mit / oder ~.",
     it: "Iniziare il percorso con / o ~.",
     ru: "Начните путь с / или ~.",
+    ar: "ابدأ المسار بـ / أو ~.",
   },
 } satisfies Messages;

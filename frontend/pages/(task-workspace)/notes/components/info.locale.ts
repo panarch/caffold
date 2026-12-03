@@ -13,6 +13,7 @@ export const copy = {
     de: "Notizdetails",
     it: "Dettagli della nota",
     ru: "Сведения о заметке",
+    ar: "تفاصيل الملاحظة",
   },
   updated: {
     en: "Updated",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Aktualisiert",
     it: "Aggiornato",
     ru: "Обновлено",
+    ar: "تم التحديث",
   },
   created: {
     en: "Created",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Geschaffen",
     it: "Creato",
     ru: "созданный",
+    ar: "أنشئت",
   },
   createdIn: {
     en: "Created in",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Erstellt in",
     it: "Creato in",
     ru: "Создан в",
+    ar: "أنشئت في",
   },
   changedIn: {
     en: "Changed in",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Geändert in",
     it: "Variazione",
     ru: "Изменился в",
+    ar: "تغيرت في",
   },
   deletedTask: {
     en: "a deleted task",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Eine gelöschte Aufgabe",
     it: "un'attività cancellata",
     ru: "Удалённая задача",
+    ar: "مهمة محذوفة",
   },
   archivedTask: {
     en: "{name} (archived)",
@@ -91,5 +97,6 @@ export const copy = {
     de: "{name} (archiviert)",
     it: "{name} (archiviato)",
     ru: "{name} (архив)",
+    ar: "{name} (مؤرشف)",
   },
 } satisfies Messages;

@@ -2,7 +2,7 @@
   --file-tree-status-column-width: 0rem;
   --file-tree-guide-origin: calc(
     0.1875rem +
-    var(--file-tree-padding-left) +
+    var(--file-tree-padding-inline-start) +
     var(--file-tree-status-column-width) +
     var(--file-tree-icon-slot-size) /
     2
@@ -50,8 +50,9 @@
   min-width: 0;
   min-height: var(--file-tree-row-height);
   align-items: center;
-  padding: var(--file-tree-padding-y) var(--file-tree-padding-right)
-    var(--file-tree-padding-y) calc(0.1875rem + var(--file-tree-padding-left));
+  padding-block: var(--file-tree-padding-y);
+  padding-inline: calc(0.1875rem + var(--file-tree-padding-inline-start))
+    var(--file-tree-padding-inline-end);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -59,7 +60,7 @@
   cursor: pointer;
   font-family: var(--font-code);
   font-size: var(--file-tree-font-size);
-  text-align: left;
+  text-align: start;
 }
 
 /* Every row, a loading or error message's included, leaves the column's
@@ -87,7 +88,7 @@
 .file-tree-guide {
   position: absolute;
   inset-block: 0;
-  left: calc(
+  inset-inline-start: calc(
     var(--file-tree-guide-origin) +
     var(--tree-guide-depth) *
     var(--file-tree-indent)
@@ -105,7 +106,7 @@
 
 [data-file-tree-parent-key] .file-tree-guides::before {
   inset-block: 0;
-  left: calc(
+  inset-inline-start: calc(
     var(--file-tree-guide-origin) +
     (var(--tree-depth, 0) - 1) *
     var(--file-tree-indent)
@@ -123,7 +124,7 @@
 
 [data-file-tree-parent-key] .file-tree-guides::after {
   top: 50%;
-  left: calc(
+  inset-inline-start: calc(
     var(--file-tree-guide-origin) +
     (var(--tree-depth, 0) - 1) *
     var(--file-tree-indent) +
@@ -205,7 +206,7 @@
   gap: var(--file-tree-column-gap);
   align-items: center;
   min-width: 0;
-  margin-left: calc(var(--tree-depth, 0) * var(--file-tree-indent));
+  margin-inline-start: calc(var(--tree-depth, 0) * var(--file-tree-indent));
 }
 
 .file-tree-icon {
@@ -267,17 +268,17 @@
   min-width: 0;
   min-height: var(--file-tree-row-height);
   align-items: center;
-  padding: var(--file-tree-padding-y) var(--file-tree-padding-right)
-    var(--file-tree-padding-y)
-    calc(
-      0.1875rem +
-      var(--file-tree-padding-left) +
-      var(--file-tree-status-column-width) +
-      var(--file-tree-icon-slot-size) +
-      var(--file-tree-column-gap) +
-      var(--file-tree-status-name-depth) *
-      var(--file-tree-indent)
-    );
+  padding-block: var(--file-tree-padding-y);
+  padding-inline-end: var(--file-tree-padding-inline-end);
+  padding-inline-start: calc(
+    0.1875rem +
+    var(--file-tree-padding-inline-start) +
+    var(--file-tree-status-column-width) +
+    var(--file-tree-icon-slot-size) +
+    var(--file-tree-column-gap) +
+    var(--file-tree-status-name-depth) *
+    var(--file-tree-indent)
+  );
   color: var(--muted);
   /* The status column is a letter of the code font wide, so the row measures
      in that font as the rows above do; its message keeps the interface's. */
@@ -307,14 +308,14 @@
    edge line, and so does the icon of a row that has no letter column. */
 @media (max-width: 520px) {
   :host {
-    --file-tree-padding-left: calc(
+    --file-tree-padding-inline-start: calc(
       var(--task-workspace-edge-line, 0.5625rem) -
       0.1875rem
     );
   }
 
   :host(:not([data-status-column="true"])) {
-    --file-tree-padding-left: calc(
+    --file-tree-padding-inline-start: calc(
       var(--task-workspace-edge-line, 0.5625rem) -
       0.1875rem -
       (var(--file-tree-icon-slot-size) - var(--file-tree-icon-size)) /
@@ -323,6 +324,6 @@
   }
 
   .file-tree-group {
-    padding-left: var(--task-workspace-edge-line, 0.75rem);
+    padding-inline-start: var(--task-workspace-edge-line, 0.75rem);
   }
 }

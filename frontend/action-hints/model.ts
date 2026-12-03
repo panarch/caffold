@@ -681,6 +681,7 @@ export function reconcileActionHintTargets<
 
 export function sortByVisualOrder<Target extends { visibleRect: Rect }>(
   targets: Target[],
+  rightToLeft = false,
 ) {
   return targets
     .map((target, index) => ({ target, index }))
@@ -692,7 +693,9 @@ export function sortByVisualOrder<Target extends { visibleRect: Rect }>(
       }
       const horizontal =
         left.target.visibleRect.left - right.target.visibleRect.left;
-      return Math.abs(horizontal) > 0.5 ? horizontal : left.index - right.index;
+      return Math.abs(horizontal) > 0.5
+        ? horizontal * (rightToLeft ? -1 : 1)
+        : left.index - right.index;
     })
     .map(({ target }) => target);
 }

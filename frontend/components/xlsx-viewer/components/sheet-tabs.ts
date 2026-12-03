@@ -3,7 +3,7 @@ import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { type ActionHintPull, ActionHints } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./sheet-tabs.locale.js";
 
 import styles from "./sheet-tabs.css.js";
@@ -46,7 +46,9 @@ export class CaffoldXlsxSheetTabs extends CaffoldElement {
         html`<button
           ${this.hints.button({
             id: `sheet:${sheet.index}`,
-            label: message(copy.showSheetName, { name: sheet.name }),
+            label: message(copy.showSheetName, {
+              name: directionalValue(sheet.name),
+            }),
             when: sheet.index !== selected,
           })}
           type="button"

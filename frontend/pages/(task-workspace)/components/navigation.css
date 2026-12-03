@@ -76,8 +76,8 @@ button + button::before {
 }
 
 button + button::before {
-  left: 0;
-  transform: translate(-0.5px, -50%);
+  inset-inline-start: 0;
+  transform: translate(calc(-0.5px * var(--interface-direction-sign, 1)), -50%);
 }
 
 button[aria-current] + button::before,
@@ -97,7 +97,7 @@ button + button[aria-current]::before {
 button[data-update-available] [data-workspace-navigation-icon]::after {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: var(--interface-space-3);
   height: var(--interface-space-3);
   border-radius: 50%;

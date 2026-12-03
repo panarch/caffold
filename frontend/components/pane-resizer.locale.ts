@@ -13,5 +13,6 @@ export const copy = {
     de: "Scheibengröße ändern",
     it: "Ridimensiona il riquadro",
     ru: "Резервное покрытие",
+    ar: "غيّر عرض اللوحة",
   },
 } satisfies Messages;

@@ -6,7 +6,7 @@ import {
 } from "#app/action-hint-scope.js";
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import { copy } from "./code-names.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
@@ -174,7 +174,10 @@ export class CodeNames {
         targets.push({
           id: `${scopeId}:name:${line}:${character}`,
           actionId: ACTION_HINT_ACTION.CODE_NAME,
-          label: translate(copy.nameLineLine, { name, line }),
+          label: translate(copy.nameLineLine, {
+            name: directionalValue(name),
+            line,
+          }),
           invalidationOwner: this.host,
           controlKind: "button",
           control: element,
@@ -183,7 +186,7 @@ export class CodeNames {
           // A name's badge sits on the name's own line, over its first
           // letters, so it reads as that name's and leaves the lines around
           // it.
-          badgeAt: "center-left",
+          badgeAt: "center-start",
           activate: () =>
             this.show(
               { element, line, character, name, message: null },

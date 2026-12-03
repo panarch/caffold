@@ -13,6 +13,7 @@ export const copy = {
     de: "GitHub Pull Requests sind nicht verfügbar.",
     it: "Le richieste di estrazione GitHub non sono disponibili.",
     ru: "Запросы на тягу GitHub недоступны.",
+    ar: "ولا تتوفر طلبات سحب من شركة GitHub.",
   },
   onePR: {
     en: "{repository} · {count} PR",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{repository} · {count} PR",
     it: "{repository} · {count} PR",
     ru: "{repository} · PR ({count})",
+    ar: "{repository} · طلبات الدمج: {count}",
   },
   countPRs: {
     en: "{repository} · {count} PRs",
@@ -39,5 +41,6 @@ export const copy = {
     de: "{repository} · {count} PRs",
     it: "{repository} · {count} PR",
     ru: "{repository} · PR ({count})",
+    ar: "{repository} · طلبات الدمج: {count}",
   },
 } satisfies Messages;

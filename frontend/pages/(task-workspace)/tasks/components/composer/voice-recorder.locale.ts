@@ -13,6 +13,7 @@ export const copy = {
     de: "Die Spracheingabe erfordert HTTPS oder localhost.",
     it: "L'ingresso vocale richiede HTTPS o localhost.",
     ru: "Голосовой ввод требует HTTPS или localhost.",
+    ar: "المدخلات الصوتية تتطلب HTTPS أو localhost.",
   },
   browserDoesNotSupportMicrophoneCapture: {
     en: "This browser does not support microphone capture.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Dieser Browser unterstützt keine Mikrofonaufnahme.",
     it: "Questo browser non supporta la cattura del microfono.",
     ru: "Этот браузер не поддерживает захват микрофона.",
+    ar: "هذا المتصفح لا يدعم التقاط الميكروفون.",
   },
   browserDoesNotSupportWebAudioCapture: {
     en: "This browser does not support Web Audio capture.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Dieser Browser unterstützt keine Web-Audio-Erfassung.",
     it: "Questo browser non supporta la cattura di Web Audio.",
     ru: "Этот браузер не поддерживает захват веб-аудио.",
+    ar: "هذا المتصفح لا يدعم التقاط الصوت على الويب.",
   },
   browserDoesNotSupportAudioWorkletCapture: {
     en: "This browser does not support AudioWorklet capture.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Dieser Browser unterstützt keine AudioWorklet-Erfassung.",
     it: "Questo browser non supporta la cattura di AudioWorklet.",
     ru: "Этот браузер не поддерживает захват AudioWorklet.",
+    ar: "هذا المتصفح لا يدعم التقاط AudioWorklet.",
   },
   voiceRecordingAlreadyActive: {
     en: "Voice recording is already active.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Die Sprachaufzeichnung ist bereits aktiv.",
     it: "La registrazione vocale è già attiva.",
     ru: "Запись голоса уже активна.",
+    ar: "التسجيل الصوتي نشط بالفعل.",
   },
   voiceRecordingNotActive: {
     en: "Voice recording is not active.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Die Sprachaufzeichnung ist nicht aktiv.",
     it: "La registrazione vocale non è attiva.",
     ru: "Запись голоса не активна.",
+    ar: "التسجيل الصوتي غير نشط.",
   },
   recordingDidNotContainAnyAudio: {
     en: "The recording did not contain any audio.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Die Aufnahme enthielt kein Audio.",
     it: "La registrazione non contiene alcun audio.",
     ru: "Запись не содержала никакого звука.",
+    ar: "ولم يتضمن التسجيل أي صوت.",
   },
   microphoneSampleRateNotSupported: {
     en: "The microphone sample rate is not supported.",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Die Mikrofon-Samplerate wird nicht unterstützt.",
     it: "La frequenza del campione del microfono non è supportata.",
     ru: "Скорость выборки микрофона не поддерживается.",
+    ar: "معدل عينة الميكروفون غير مدعوم.",
   },
 } satisfies Messages;

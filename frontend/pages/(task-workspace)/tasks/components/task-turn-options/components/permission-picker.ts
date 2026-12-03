@@ -309,7 +309,7 @@ function permissionOption(
       id: `permission:${encodeURIComponent(option.mode)}`,
       label: optionLabel(`${text.label} ${description}`, selected),
       action: ACTION_HINT_ACTION.PERMISSION_SELECT,
-      badgeAt: "center-right",
+      badgeAt: "center-end",
     })}
     type="button"
     class=${`task-permission-option${option.dangerous ? " is-dangerous" : ""}`}

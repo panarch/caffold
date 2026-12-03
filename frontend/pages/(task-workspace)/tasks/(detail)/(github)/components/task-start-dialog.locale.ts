@@ -13,6 +13,7 @@ export const copy = {
     de: "Erstellt eine Aufgabe und bereitet einen sauberen Worktree vor. Die Arbeit hört auf, wenn sie fertig ist.",
     it: "Crea un Task e prepara un worktree pulito. Il lavoro si ferma quando pronto.",
     ru: "Создает задание и готовит чистое дерево. Работа останавливается, когда готова.",
+    ar: "يخلق مهمة ويعد شجرة عمل نظيفة. يتوقف العمل عندما يكون جاهزاً.",
   },
   gitHubTaskSetup: {
     en: "GitHub Task setup",
@@ -26,6 +27,7 @@ export const copy = {
     de: "GitHub Task Setup",
     it: "Configurazione delle attività GitHub",
     ru: "Настройка задачи GitHub",
+    ar: "إعداد مهمة GitHub",
   },
   cancel: {
     en: "Cancel",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   starting: {
     en: "Starting...",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Beginnen...",
     it: "Cominciare...",
     ru: "Начало...",
+    ar: "بدءاً من...",
   },
   startTask: {
     en: "Start Task",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aufgabe starten",
     it: "Avviare attività",
     ru: "Задание на старт",
+    ar: "بدء المهمة",
   },
   createdTaskCouldNotTakeOwnershipPrompt: {
     en: "The created Task could not take ownership of its prompt.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Die erstellte Aufgabe konnte nicht das Eigentum an ihrer Aufforderung übernehmen.",
     it: "Il task creato non poteva prendere la proprietà del suo prompt.",
     ru: "Созданная задача не могла взять на себя ответственность за ее быстроту.",
+    ar: "لم تستطع المهمة التي تم إنشاؤها أن تحصل على ملكية التعليمة الخاصة بها.",
   },
   startTaskForPRNumber: {
     en: "Start Task for PR #{number}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Start Aufgabe für PR #{number}",
     it: "Start Task per PR #{number}",
     ru: "Задачи для PR #{number}",
+    ar: "ابدأ مهمة لطلب الدمج رقم {number}",
   },
   startTaskForNumber: {
     en: "Start Task for #{number}",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Start Aufgabe für #{number}",
     it: "Start Task per #{number}",
     ru: "Задачи для запуска #{number}",
+    ar: "بدء العمل برقم {number}",
   },
 } satisfies Messages;

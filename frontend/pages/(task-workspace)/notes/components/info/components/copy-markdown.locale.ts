@@ -13,6 +13,7 @@ export const copy = {
     de: "Markdown kopieren",
     it: "Copia Markdown",
     ru: "Скопировать Markdown",
+    ar: "نسخ Markdown",
   },
   description: {
     en: "Copies its content as Markdown.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Kopiert seinen Inhalt als Markdown.",
     it: "Copia il suo contenuto come Markdown.",
     ru: "Копирует контент как Markdown.",
+    ar: "ينسخ محتوياته على شكل Markdown.",
   },
   copied: {
     en: "Copied",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   failed: {
     en: "Copy failed — retry",
@@ -52,5 +55,6 @@ export const copy = {
     de: "Kopierfehler — Wiederholung",
     it: "Copia fallita — riprovazione",
     ru: "Копия не удалась — повтор",
+    ar: "فشل النسخ - حاول مرة أخرى",
   },
 } satisfies Messages;

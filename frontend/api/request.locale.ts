@@ -13,5 +13,6 @@ export const copy = {
     de: "Zeitüberschreitung bei der Anfrage.",
     it: "La richiesta è scaduta.",
     ru: "Истекло время ожидания запроса.",
+    ar: "انتهت مهلة الطلب.",
   },
 } satisfies Messages;

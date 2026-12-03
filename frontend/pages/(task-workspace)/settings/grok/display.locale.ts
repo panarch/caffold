@@ -13,6 +13,7 @@ export const copy = {
     de: "Verwendung",
     it: "Utilizzo",
     ru: "использование",
+    ar: "الاستخدام",
   },
   percentUsed: {
     en: "{percent}% used",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{percent}% verwendet",
     it: "{percent}% usato",
     ru: "{percent}% используется",
+    ar: "{percent}% إستخدمت",
   },
   percentResetsReset: {
     en: "{percent} · resets {reset}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{percent} · setzt {reset} zurück",
     it: "{percent} · reimposta {reset}",
     ru: "{percent} · сброс {reset}",
+    ar: "{percent} · موعد إعادة الضبط {reset}",
   },
   resetsReset: {
     en: "resets {reset}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Zurücksetzen von {reset}",
     it: "reset {reset}",
     ru: "Обновление {reset}",
+    ar: "موعد إعادة الضبط {reset}",
   },
   usedUsed: {
     en: "{used} used",
@@ -65,6 +69,7 @@ export const copy = {
     de: "{used} verwendet",
     it: "{used} usato",
     ru: "{used} используется",
+    ar: "المستخدم: {used}",
   },
   capCap: {
     en: "cap {cap}",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Kappe {cap}",
     it: "cap {cap}",
     ru: "{cap}",
+    ar: "الحدّ {cap}",
   },
   weekly: {
     en: "Weekly",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Wochenweise",
     it: "Settimanale",
     ru: "еженедельно",
+    ar: "أسبوعيا",
   },
   monthly: {
     en: "Monthly",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Monatlich",
     it: "Mensile",
     ru: "ежемесячно",
+    ar: "شهريا",
   },
   allModels: {
     en: "All Models",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Alle Modelle",
     it: "Tutti i modelli",
     ru: "Все модели",
+    ar: "جميع النماذج",
   },
 } satisfies Messages;

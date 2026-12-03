@@ -431,6 +431,30 @@ test("offers New Task and both reorder modes from the Task list actions menu", {
   await expect(popover).toBeHidden();
 });
 
+test("starts Arabic Task action menu rows beside the right edge", { tag: "@server-steady" }, async ({ page }, testInfo) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  await installTaskLists(page, {
+    active: [initialNavigatorTask("thread_menu_alpha", "Menu Alpha")],
+  });
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/tasks");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.locator(".task-list-actions").click();
+  const menu = page.locator(".task-list-actions-popover:popover-open");
+  const reorder = menu.getByRole("button", { name: "إعادة ترتيب المهام", exact: true });
+  await expect(reorder).toBeVisible();
+  const button = await reorder.boundingBox();
+  const icon = await reorder.locator("svg").boundingBox();
+  const label = await reorder.locator(":scope > span:not(.sr-only)").boundingBox();
+  const endPadding = await reorder.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingLeft));
+  expect(label.x + label.width).toBeLessThan(icon.x);
+  expect(button.x + button.width - icon.x - icon.width).toBeLessThan(endPadding);
+  await captureReviewScreenshot(page, testInfo, "rtl-task-action-menu");
+});
+
 test("guides an empty Active list to New Task above the Archived list", { tag: ["@desktop", "@phone"] }, async ({
   page,
 }, testInfo) => {
@@ -1739,6 +1763,31 @@ test("stands a phone's Task list on the edge line, with this host's meerkat wher
   await onEnd(
     archivedList.getByRole("button", { name: "Delete Archived work" }).locator("svg"),
   );
+});
+
+test("keeps Task titles inside the Arabic section's start edge", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
+  const { alphaIdle } = await installFoldFixture(page);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/tasks");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const section = foldGroup(page, "section-alpha");
+  const title = section.locator(".task-row-title").getByText(alphaIdle.title, { exact: true });
+  await expect(title).toBeVisible();
+  const header = await section.locator(".task-repository-header").boundingBox();
+  const row = await section.locator(".task-row").filter({ hasText: alphaIdle.title }).boundingBox();
+  expect(row.x + row.width).toBeCloseTo(header.x + header.width, 0);
+  const titleEnd = await title.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().right;
+  });
+  expect(titleEnd).toBeLessThan(header.x + header.width);
+  if (testInfo.project.name === "phone") {
+    const icon = await section.locator(".task-repository-icon").boundingBox();
+    expect(titleEnd).toBeCloseTo(icon.x + icon.width, 0);
+  }
 });
 
 test("keeps the meerkat off a wide Task list", { tag: "@desktop" }, async ({

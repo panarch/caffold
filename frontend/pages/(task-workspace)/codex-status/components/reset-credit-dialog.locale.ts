@@ -13,6 +13,7 @@ export const copy = {
     de: "Wiederholen Sie diese Reset-Anforderung?",
     it: "Ripristinare questa richiesta di reset?",
     ru: "Повторите этот запрос на сброс?",
+    ar: "هل تريد إعادة طلب إعادة التشغيل؟",
   },
   useCodexResetCredit: {
     en: "Use a Codex reset credit?",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Verwenden Sie ein Codex-Reset-Guthaben?",
     it: "Utilizzare un credito di reset Codex?",
     ru: "Используйте кредит Codex?",
+    ar: "هل تريد استخدام رصيد لإعادة ضبط حد Codex؟",
   },
   caffoldWillRetrySameRequestSoCodexWillNot: {
     en: "Caffold will retry the same request, so Codex will not spend another credit if it already completed.",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Caffold wiederholt die gleiche Anfrage, so dass Codex kein weiteres Guthaben ausgibt, wenn es bereits abgeschlossen ist.",
     it: "Caffold riproverà la stessa richiesta, così Codex non spenderà un altro credito se già completato.",
     ru: "Caffold повторит тот же запрос, поэтому Codex не будет тратить другой кредит, если он уже завершен.",
+    ar: "Caffold سوف يحاول إعادة نفس الطلب، لذلك Codex لن ينفق رصيد آخر إذا كان قد تم بالفعل.",
   },
   codexWillUseOneResetCreditIfEligibleRate: {
     en: "Codex will use one reset credit if an eligible rate-limit window can be reset. A used credit cannot be restored.",
@@ -56,6 +59,7 @@ export const copy = {
     de: "Codex verwendet ein Reset-Guthaben, wenn ein anrechenbares Zinslimit-Fenster zurückgesetzt werden kann.",
     it: "Codex utilizzerà un credito di reset se è possibile ripristinare una finestra del limite di tasso eleggibile.",
     ru: "Codex будет использовать один кредит сброса, если может быть сброшено окно с приемлемой ставкой.",
+    ar: "وسيستخدم Codex رصيدا واحدا لإعادة الحساب إذا أمكن إعادة حساب نافذة حد المعدل المؤهلة.",
   },
   expiresExpiry: {
     en: "· expires {expiry}",
@@ -69,6 +73,7 @@ export const copy = {
     de: "· verfällt {expiry}",
     it: "· scade {expiry}",
     ru: "Срок действия {expiry}",
+    ar: "· تنتهي الصلاحية في {expiry}",
   },
   expirationUnknown: {
     en: " · expiration unknown",
@@ -82,6 +87,7 @@ export const copy = {
     de: " · Ablauf unbekannt",
     it: " · scadenza sconosciuta",
     ru: " • истечение неизвестного",
+    ar: "تاريخ انتهاء الصلاحية غير معروف",
   },
   codexWillChooseAvailableCreditExpirationNotKnownIn: {
     en: "Codex will choose an available credit. Its expiration is not known in advance.",
@@ -95,6 +101,7 @@ export const copy = {
     de: "Codex wählt einen verfügbaren Kredit aus. Sein Ablauf ist im Voraus nicht bekannt.",
     it: "Codex sceglierà un credito disponibile. La sua scadenza non è conosciuta in anticipo.",
     ru: "Codex выберет доступный кредит. Его истечение заранее неизвестно.",
+    ar: "سيختار Codex رصيدا متاحا، ﻻ يعرف تاريخ انتهائه مسبقا.",
   },
   retryRequest: {
     en: "Retry request",
@@ -108,6 +115,7 @@ export const copy = {
     de: "Antrag auf Rückgabe",
     it: "Richiesta di riprovazione",
     ru: "Запрос на повторную попытку",
+    ar: "طلب إعادة محاولة",
   },
   useResetCredit: {
     en: "Use reset credit",
@@ -121,6 +129,7 @@ export const copy = {
     de: "Verwendungsrückstellungskredite",
     it: "Utilizzare il credito di reset",
     ru: "Используйте Reset Credit",
+    ar: "استخدام رصيد إعادة الحساب",
   },
   cancel: {
     en: "Cancel",
@@ -134,6 +143,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   rateLimitReset: {
     en: "Rate-limit reset",
@@ -147,5 +157,6 @@ export const copy = {
     de: "Rücksetzung des Zinslimits",
     it: "Ristabilimento del limite di tariffa",
     ru: "Сброс предельных ставок",
+    ar: "إعادة تحديد حد المعدل",
   },
 } satisfies Messages;

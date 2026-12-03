@@ -75,7 +75,7 @@
   flex: 1 1 auto;
   gap: var(--interface-space-3);
   max-width: 38rem;
-  text-align: left;
+  text-align: start;
 }
 
 .task-current-plan-checklist-action,

@@ -777,6 +777,28 @@ test("resizes from its top left corner within the body and keeps the size on thi
   expect(Math.abs(kept.height - 20 * rem)).toBeLessThanOrEqual(1);
 });
 
+test("resizes the Arabic floating conversation from its top right corner", { tag: "@desktop" }, async ({ page }) => {
+  const { openButton, card, floating } = await openWorkingTreeFile(page);
+  await openButton.click();
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS("direction", "rtl");
+  const handle = floating.locator(".floating-conversation-resize");
+  const before = await card.boundingBox();
+  const corner = await handle.boundingBox();
+  expect(corner.x + corner.width / 2).toBeGreaterThan(before.x + before.width - 4);
+  await dragHandle(page, handle, 80, -60);
+  const grown = await card.boundingBox();
+  expect(Math.round(grown.width - before.width)).toBe(80);
+  expect(Math.round(grown.height - before.height)).toBe(60);
+  expect(Math.round(grown.x)).toBe(Math.round(before.x));
+  expect(Math.round(grown.y + grown.height)).toBe(Math.round(before.y + before.height));
+  await handle.press("ArrowRight");
+  await expect.poll(async () => Math.round((await card.boundingBox()).width - grown.width)).toBe(24);
+  await handle.press("ArrowLeft");
+  await expect.poll(async () => Math.round((await card.boundingBox()).width)).toBe(Math.round(grown.width));
+});
+
 test("resizes with the arrow keys on its handle", { tag: "@server-steady" }, async ({ page }) => {
   const { openButton, card, floating } = await openWorkingTreeFile(page);
   await openButton.click();

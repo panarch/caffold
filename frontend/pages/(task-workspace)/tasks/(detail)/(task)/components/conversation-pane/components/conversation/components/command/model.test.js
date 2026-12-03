@@ -25,6 +25,7 @@ test("flattens a multi-line script into one row line", () => {
   );
 
   assert.equal(presentation.commandLine, "sed -n '1,3p' a.md printf 'x' git status");
+  assert.equal(presentation.commandDirection, "ltr");
 
   const blank = commandPresentation(event("completed", { command: "  \n  " }));
   assert.equal(
@@ -32,6 +33,7 @@ test("flattens a multi-line script into one row line", () => {
     "(command unavailable)",
     "a command that is only whitespace falls back on a placeholder",
   );
+  assert.equal(blank.commandDirection, "auto");
 });
 
 test("presents a running command as the row it ends as, in progress", () => {
@@ -40,6 +42,7 @@ test("presents a running command as the row it ends as, in progress", () => {
     {
       commandKey: "item:thread_command::command_item",
       commandLine: "cargo test",
+      commandDirection: "ltr",
       metadata: "",
       status: "inProgress",
       statusLabel: "In progress",

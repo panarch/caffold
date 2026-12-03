@@ -56,7 +56,7 @@ ul {
 
 .settings-language-servers-message {
   padding: var(--interface-space-5) var(--interface-space-6);
-  border-left: 3px solid var(--danger);
+  border-inline-start: 3px solid var(--danger);
   background: var(--surface-subtle);
   color: var(--muted);
   font-size: var(--settings-text-size);

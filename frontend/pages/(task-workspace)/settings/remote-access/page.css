@@ -156,12 +156,12 @@ button:disabled {
 .settings-remote-message {
   margin-top: var(--interface-space-5);
   padding: var(--interface-space-5) var(--interface-space-6);
-  border-left: 3px solid var(--border-strong);
+  border-inline-start: 3px solid var(--border-strong);
   background: var(--surface-subtle);
 }
 
 .settings-remote-message {
-  border-left-color: var(--danger);
+  border-inline-start-color: var(--danger);
 }
 
 .settings-remote-ready {
@@ -247,7 +247,7 @@ figcaption {
 
   figcaption {
     max-width: 13rem;
-    text-align: left;
+    text-align: start;
   }
 }
 

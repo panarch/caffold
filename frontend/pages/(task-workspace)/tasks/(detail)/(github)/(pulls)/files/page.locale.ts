@@ -13,6 +13,7 @@ export const copy = {
     de: "Überprüfungsseitenblatt",
     it: "pannello laterale",
     ru: "обзорная боковая панель",
+    ar: "اللوحة الجانبية للمراجعة",
   },
   resizePane: {
     en: "Resize review side panel",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Resize Review Seitenteil",
     it: "Ridimensiona il pannello laterale di revisione",
     ru: "Побочная панель обзора размеров",
+    ar: "تغيير حجم اللوحة الجانبية للمراجعة",
   },
   backPRFiles: {
     en: "Back to PR files",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Zurück zu PR-Dateien",
     it: "Torna ai file PR",
     ru: "Вернуться в PR файлы",
+    ar: "العودة إلى ملفات العلاقات العامة",
   },
   diffUnavailable: {
     en: "Diff unavailable.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Diff nicht verfügbar.",
     it: "Diff non disponibile.",
     ru: "Diff недоступен.",
+    ar: "Diff غير متاح.",
   },
   pullRequestFiles: {
     en: "Pull request files",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Pull Request Dateien",
     it: "Estrarre i file di richiesta",
     ru: "Запросить файлы Pull",
+    ar: "ملفات طلبات الاستخراج",
   },
   changes: {
     en: "Changes",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Änderungen",
     it: "Modifiche",
     ru: "Изменения",
+    ar: "التغييرات",
   },
 } satisfies Messages;

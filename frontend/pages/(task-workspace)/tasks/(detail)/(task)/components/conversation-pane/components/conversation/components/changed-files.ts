@@ -27,7 +27,7 @@ export class CaffoldTaskChangedFiles extends CaffoldElement {
         return html`<li
           data-file-identity=${file.fileIdentity}
           data-file-change-path=${file.originalPath}
-        ><code title=${title}>${file.displayPath}</code></li>`;
+        ><code dir="ltr" title=${title}>${file.displayPath}</code></li>`;
       },
     )}</ul>`;
   }

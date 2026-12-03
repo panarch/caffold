@@ -105,7 +105,7 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
           <div class="changes-tree-meta-row">
             ${
               repository
-                ? html`<span class=${branchClass}>${branch}${
+                ? html`<span class=${branchClass} dir="ltr">${branch}${
                     repository.dirty ? " *" : ""
                   }</span>`
                 : html`<span></span>`
@@ -116,8 +116,8 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
                     class="change-line-stats"
                     aria-label=${stats.label}
                   >
-                    <span class="is-addition">${stats.additions}</span>
-                    <span class="is-deletion">${stats.deletions}</span>
+                    <span class="is-addition" dir="ltr">${stats.additions}</span>
+                    <span class="is-deletion" dir="ltr">${stats.deletions}</span>
                   </span>`
                 : nothing
             }

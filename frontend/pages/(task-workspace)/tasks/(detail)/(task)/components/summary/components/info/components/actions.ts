@@ -12,7 +12,7 @@ import type {
   Task,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import type { LanguageServerInstall } from "#app/pages/(task-workspace)/components/language-server-install-dialog.js";
 import { languageServerMemory } from "#app/pages/(task-workspace)/language-servers.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -201,7 +201,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     const installLabel =
       missingServers.length === 1
         ? message(copy.askAgentInstallServerName, {
-            serverName: missingServers[0].serverName,
+            serverName: directionalValue(missingServers[0].serverName),
           })
         : message(copy.askAgentInstallLengthServers, {
             length: missingServers.length,
@@ -332,7 +332,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                                 id: `${threadId}:language-server-install`,
                                 label: installLabel,
                                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                                badgeAt: "top-right",
+                                badgeAt: "top-end",
                               })}
                               type="button"
                               class="task-secondary-button task-detail-follow-up"
@@ -415,7 +415,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                         id: `${threadId}:force-archive`,
                         label: message(copy.discardChangesAndArchive),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                        badgeAt: "top-right",
+                        badgeAt: "top-end",
                       })}
                       type="button"
                       class="task-secondary-button task-detail-follow-up"
@@ -553,40 +553,44 @@ function languageServerStatus(server: LanguageServerStatus) {
     case "starting":
       return server.progress
         ? message(copy.nameGettingReadyProgress, {
-            name,
+            name: directionalValue(name),
             progress: server.progress,
           })
-        : message(copy.nameGettingReady, { name });
+        : message(copy.nameGettingReady, { name: directionalValue(name) });
     case "ready": {
       const memory = languageServerMemory(server.memoryBytes);
-      return [message(copy.nameReady, { name }), server.serverName, memory]
+      return [
+        message(copy.nameReady, { name: directionalValue(name) }),
+        server.serverName,
+        memory,
+      ]
         .filter(Boolean)
         .join(" · ");
     }
     case "sleeping":
-      return message(copy.nameSleeping, { name });
+      return message(copy.nameSleeping, { name: directionalValue(name) });
     case "failed": {
       const failure = server.failure;
       if (failure?.kind === "notInstalled") {
         return failure.toolchain
           ? message(copy.nameServerNameNotInstalledForToolchainToolchain, {
-              name,
-              serverName: server.serverName,
+              name: directionalValue(name),
+              serverName: directionalValue(server.serverName),
               toolchain: failure.toolchain,
             })
           : message(copy.nameServerNameNotInstalled, {
-              name,
-              serverName: server.serverName,
+              name: directionalValue(name),
+              serverName: directionalValue(server.serverName),
             });
       }
       return failure?.kind === "stopped"
         ? message(copy.nameServerNameStopped, {
-            name,
-            serverName: server.serverName,
+            name: directionalValue(name),
+            serverName: directionalValue(server.serverName),
           })
         : message(copy.nameServerNameCouldNotStart, {
-            name,
-            serverName: server.serverName,
+            name: directionalValue(name),
+            serverName: directionalValue(server.serverName),
           });
     }
     default:

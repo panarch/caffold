@@ -13,6 +13,7 @@ export const copy = {
     de: "Task Detail Live-Updates erfordern einen Thread ID.",
     it: "Dettaglio attività aggiornamenti dal vivo richiedono un thread ID.",
     ru: "Для обновления Task Detail требуется поток ID.",
+    ar: "تحديثات تفاصيل المهمة الحية تتطلب خيط ID.",
   },
   liveUpdatesAreUnavailable: {
     en: "Live updates are unavailable.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Live-Updates sind nicht verfügbar.",
     it: "Gli aggiornamenti dal vivo non sono disponibili.",
     ru: "Обновления в реальном времени недоступны.",
+    ar: "التحديثات الحية غير متاحة.",
   },
   liveGatewayDidNotIdentifyItsConnection: {
     en: "Live gateway did not identify its connection.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Live gateway hat seine verbindung nicht identifiziert.",
     it: "Live gateway non ha identificato la sua connessione.",
     ru: "Живой шлюз не идентифицировал свою связь.",
+    ar: "لم تحدد البوابة الحية وصلتها.",
   },
   channelUnavailable: {
     en: "{channel} live updates are unavailable.",
@@ -52,5 +55,6 @@ export const copy = {
     de: "{channel} Live-Updates sind nicht verfügbar.",
     it: "Gli aggiornamenti in tempo reale di {channel} non sono disponibili.",
     ru: "Обновления {channel} в реальном времени недоступны.",
+    ar: "{channel} على الهواء غير متاح.",
   },
 } satisfies Messages;

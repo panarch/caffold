@@ -13,6 +13,7 @@ export const copy = {
     de: "Caffold konnte seinen Namen und sein Icon nicht lesen.",
     it: "Caffold non poteva leggere il suo nome e l'icona.",
     ru: "Caffold не мог прочитать свое имя и иконку.",
+    ar: "تعذّر على Caffold قراءة اسمه وأيقونته.",
   },
   changeCouldNotBeSaved: {
     en: "The change could not be saved.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Die Veränderung konnte nicht gerettet werden.",
     it: "Il cambiamento non poteva essere salvato.",
     ru: "Перемены не удалось спасти.",
+    ar: "لم يكن من الممكن حفظ التغيير.",
   },
   caffoldReturnedInvalidServerSettings: {
     en: "Caffold returned invalid server settings.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Caffold hat ungültige Servereinstellungen zurückgegeben.",
     it: "Caffold ha restituito le impostazioni del server non valide.",
     ru: "Caffold возвращает недействительные настройки сервера.",
+    ar: "أعاد Caffold إعدادات خادم غير صالحة.",
   },
 } satisfies Messages;

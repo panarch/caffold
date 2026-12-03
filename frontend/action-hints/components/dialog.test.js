@@ -69,7 +69,20 @@ test("shows only the badges whose codes still match what was typed", () => {
   assert.match(cleared, /aria-live="polite" ><\/output/);
 });
 
-test("places each badge where its target asks on the visible rect", () => {
+test("places each badge on the visible rect in its anchor's direction", (t) => {
+  const previousGetComputedStyle = globalThis.getComputedStyle;
+  const anchor = { direction: "ltr" };
+  globalThis.getComputedStyle = (element) => {
+    assert.equal(element, anchor);
+    return { direction: anchor.direction };
+  };
+  t.after(() => {
+    if (previousGetComputedStyle === undefined) {
+      delete globalThis.getComputedStyle;
+    } else {
+      globalThis.getComputedStyle = previousGetComputedStyle;
+    }
+  });
   const button = {
     style: {},
     getBoundingClientRect: () => ({ width: 20, height: 10 }),
@@ -79,26 +92,30 @@ test("places each badge where its target asks on the visible rect", () => {
     targets: [
       {
         ...target("A", "Allow"),
+        anchor,
         visibleRect: { left: 10, top: 6, right: 90, bottom: 30 },
       },
     ],
     viewportRect: { left: 0, top: 0, right: 100, bottom: 100 },
   });
 
-  for (const [badgeAt, left, top] of [
-    ["top-left", 10, 6],
-    ["top-right", 70, 6],
-    ["center-left", 10, 13],
-    ["center-right", 70, 13],
-    ["center", 40, 13],
+  for (const [badgeAt, ltrLeft, rtlLeft, top] of [
+    ["top-start", 10, 70, 6],
+    ["top-end", 70, 10, 6],
+    ["center-start", 10, 70, 13],
+    ["center-end", 70, 10, 13],
+    ["bottom-start", 10, 70, 20],
+    ["bottom-end", 70, 10, 20],
+    ["center", 40, 40, 13],
   ]) {
     owner.targets[0].badgeAt = badgeAt;
+    anchor.direction = "ltr";
     dialog.positionBadges.call(owner);
-    assert.deepEqual(
-      button.style,
-      { left: `${left}px`, top: `${top}px` },
-      badgeAt,
-    );
+    assert.deepEqual(button.style, { left: `${ltrLeft}px`, top: `${top}px` }, `LTR ${badgeAt}`);
+
+    anchor.direction = "rtl";
+    dialog.positionBadges.call(owner);
+    assert.deepEqual(button.style, { left: `${rtlLeft}px`, top: `${top}px` }, `RTL ${badgeAt}`);
   }
 });
 
@@ -151,7 +168,7 @@ function target(code, label) {
   return {
     code,
     label,
-    badgeAt: "top-left",
+    badgeAt: "top-start",
     visibleRect: { left: 0, top: 0, right: 10, bottom: 10 },
   };
 }

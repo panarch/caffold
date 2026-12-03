@@ -26,7 +26,7 @@
   min-height: 0;
   overflow: hidden;
   padding: 0.25rem 0.75rem;
-  padding-right: var(--task-workspace-edge-inset, 0.75rem);
+  padding-inline-end: var(--task-workspace-edge-inset, 0.75rem);
   border-bottom: 1px solid var(--border);
 }
 
@@ -120,7 +120,7 @@ h2 {
   width: 100%;
   min-height: max(2.375rem, var(--interface-target-floor));
   align-items: center;
-  border-left: var(--log-entry-mark-width) solid transparent;
+  border-inline-start: var(--log-entry-mark-width) solid transparent;
   background: transparent;
   color: var(--text);
   padding: 0.3125rem 0.75rem 0.3125rem 0.625rem;
@@ -130,7 +130,7 @@ h2 {
   display: grid;
   gap: 0.1875rem;
   min-width: 0;
-  text-align: left;
+  text-align: start;
 }
 
 .log-summary-toggle {
@@ -182,7 +182,7 @@ h2 {
   min-width: 0;
   margin: 0.1875rem 0 0.4375rem 0.25rem;
   padding: 0.1875rem 0 0.1875rem 0.7rem;
-  border-left: 2px solid var(--border);
+  border-inline-start: 2px solid var(--border);
   overflow: hidden;
   color: var(--muted);
   font-size: 0.74rem;
@@ -251,12 +251,12 @@ h2 {
    start of the row's share. */
 @media (max-width: 520px) {
   .log-list-panel > header {
-    padding-left: var(--task-workspace-edge-line);
+    padding-inline-start: var(--task-workspace-edge-line);
   }
 
   .log-entry {
-    padding-right: var(--task-workspace-edge-line);
-    padding-left: calc(
+    padding-inline-end: var(--task-workspace-edge-line);
+    padding-inline-start: calc(
       var(--task-workspace-edge-line) -
       var(--log-entry-mark-width)
     );

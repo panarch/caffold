@@ -13,6 +13,7 @@ export const copy = {
     de: "Schnittstellenschrift",
     it: "Interfaccia font",
     ru: "Шрифт интерфейса",
+    ar: "خط الواجهة",
   },
   interfaceTextAndConversations: {
     en: "Interface text and conversations.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Interface-Text und Gespräche.",
     it: "Interfaccia testo e conversazioni.",
     ru: "Интерфейс текста и разговоров.",
+    ar: "نص الواجهة ومحادثات.",
   },
   interface: {
     en: "the interface",
@@ -39,6 +41,7 @@ export const copy = {
     de: "die Schnittstelle",
     it: "l'interfaccia",
     ru: "интерфейс",
+    ar: "الوصلة البينية",
   },
   codeFont: {
     en: "Code font",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Codeschrift",
     it: "Carattere del codice",
     ru: "Шрифт кода",
+    ar: "رمز الخط",
   },
   codeDiffsTerminalsAndCommandOutput: {
     en: "Code, diffs, terminals, and command output.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Code, Diffs, Terminals und Befehlsausgabe.",
     it: "Codice, diffs, terminali e output di comando.",
     ru: "Код, диффы, терминалы и выход команд.",
+    ar: "شفرة، وتفاوتات، ومحطات طرفية، ومخرج الأوامر.",
   },
   interface2: {
     en: "Interface",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Oberfläche",
     it: "Interfaccia",
     ru: "Интерфейс",
+    ar: "الواجهة",
   },
   bold700File: {
     en: "Bold (700) file",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Bold (700) Datei",
     it: "File Bold (700)",
     ru: "Смелый (700) файл",
+    ar: "ملف الخط العريض (700)",
   },
   addBoldFile: {
     en: "Add Bold file",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Add Bold Datei",
     it: "Aggiungere il file Bold",
     ru: "Добавить файл Bold",
+    ar: "إضافة ملف بالخط الداكن",
   },
   regular400File: {
     en: "Regular (400) file",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Reguläre (400) Datei",
     it: "Regolare (400) file",
     ru: "Обычный (400) файл",
+    ar: "ملف عادي (400)",
   },
   addRegularFile: {
     en: "Add Regular file",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Reguläre Datei hinzufügen",
     it: "Aggiungere file regolari",
     ru: "Добавить обычный файл",
+    ar: "إضافة ملف عادي",
   },
   download: {
     en: "Download",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Download",
     it: "Scarica",
     ru: "скачать",
+    ar: "تنزيل",
   },
   cancel: {
     en: "Cancel",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   delete: {
     en: "Delete",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Löschen",
     it: "Elimina",
     ru: "Удалить",
+    ar: "حذف",
   },
   chooseFontsBrowserUsesGeistBuiltInOtherFonts: {
     en: "Choose the fonts this browser uses. Geist is built in. Other fonts are downloaded to this host or uploaded to it, and every browser that opens this host can use them.",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Wählen Sie die Schriftarten, die dieser Browser verwendet. Geist ist eingebaut. Andere Schriftarten werden auf diesen Host heruntergeladen oder hochgeladen, und jeder Browser, der diesen Host öffnet, kann sie verwenden.",
     it: "Scegli i font che questo browser utilizza. Geist è costruito in. Altri font sono scaricati su questo host o caricati ad esso, e ogni browser che apre questo host può usarli.",
     ru: "Выберите шрифты, которые использует этот браузер. Geist встроен. Другие шрифты загружаются на этот хост или загружаются на него, и каждый браузер, который открывает этот хост, может использовать их.",
+    ar: "اختر الخطوط التي يستخدمها هذا المتصفح. خط Geist مضمّن. تُنزّل الخطوط الأخرى إلى هذا المضيف أو تُرفع إليه، ويمكن لأي متصفح يفتح هذا المضيف استخدامها.",
   },
   retryLoadingFonts: {
     en: "Retry loading fonts",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Schriftarten zum Verladen von Versuchen",
     it: "Ripristinare i caratteri di caricamento",
     ru: "Повторно загружать шрифты",
+    ar: "حاول تحميل الخط مرة أخرى",
   },
   retry: {
     en: "Retry",
@@ -210,6 +225,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   browser: {
     en: "This browser",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Dieser Browser",
     it: "Questo browser",
     ru: "Этот браузер",
+    ar: "هذا المتصفح",
   },
   eachMenuListsBuiltInFontsAndFontsOn: {
     en: "Each menu lists the built-in fonts and the fonts on this host that can be used for it.",
@@ -236,6 +253,7 @@ export const copy = {
     de: "Jedes Menü listet die eingebauten Schriftarten und die Schriftarten auf diesem Host auf, die dafür verwendet werden können.",
     it: "Ogni menu elenca i font incorporati e i font su questo host che possono essere utilizzati per esso.",
     ru: "В каждом меню перечислены встроенные шрифты и шрифты на этом хосте, которые могут быть использованы для него.",
+    ar: "كل قائمة تحتوي على قائمة الخطوات الداخلية والخطوات على هذا المضيف التي يمكن استخدامها له.",
   },
   soDrawnTextUsesFallback: {
     en: "so {drawnText} uses {fallback}",
@@ -249,6 +267,7 @@ export const copy = {
     de: "{drawnText} verwendet {fallback}",
     it: "così {drawnText} utilizza {fallback}",
     ru: "{drawnText} использует {fallback}",
+    ar: "لذا {drawnText} يستخدم {fallback}",
   },
   nameIsnTOnHostInsteadUntilItDownloaded: {
     en: "{name} isn't on this host, {instead} until it is downloaded.",
@@ -262,6 +281,7 @@ export const copy = {
     de: "{name} ist nicht auf diesem Host, {instead}, bis es heruntergeladen wird.",
     it: "{name} non è su questo host, {instead} fino a quando non è scaricato.",
     ru: "{name} не находится на этом хосте, {instead}, пока он не будет загружен.",
+    ar: "{name} ليس على هذا المضيف، {instead} حتى يتم تنزيله.",
   },
   nameNeedsFileInstead: {
     en: "{name} needs its {file}, {instead}.",
@@ -275,6 +295,7 @@ export const copy = {
     de: "{name} benötigt seine {file}, {instead}.",
     it: "{name} ha bisogno del suo {file}, {instead}.",
     ru: "{name} нуждается в {file}, {instead}.",
+    ar: "يحتاج {name} إلى الملف {file}، {instead}.",
   },
   chosenFontIsnTOnHostInstead: {
     en: "The chosen font isn't on this host, {instead}.",
@@ -288,6 +309,7 @@ export const copy = {
     de: "Die gewählte Schriftart befindet sich nicht auf diesem Host, {instead}.",
     it: "Il carattere scelto non è su questo host, {instead}.",
     ru: "Выбранный шрифт не на этом хосте, {instead}.",
+    ar: "الخط المختار ليس على هذا المضيف {instead}",
   },
   browserCanTReadNameInstead: {
     en: "This browser can't read {name}, {instead}.",
@@ -301,6 +323,7 @@ export const copy = {
     de: "Dieser Browser kann {name}, {instead} nicht lesen.",
     it: "Questo browser non può leggere {name}, {instead}.",
     ru: "Этот браузер не может читать {name}, {instead}.",
+    ar: "تعذّر على هذا المتصفح قراءة {name}، {instead}.",
   },
   chooseLowerLabelCurrentName: {
     en: "Choose {lowerLabel} (current {name})",
@@ -314,6 +337,7 @@ export const copy = {
     de: "Wählen Sie {lowerLabel} (aktuelles {name})",
     it: "Scegliere {lowerLabel} (attuale {name})",
     ru: "Выберите {lowerLabel} (текущий {name})",
+    ar: "اختر {lowerLabel} (الحالي {name})",
   },
   resetLowerLabel: {
     en: "Reset {lowerLabel}",
@@ -327,6 +351,7 @@ export const copy = {
     de: "{lowerLabel} zurücksetzen",
     it: "Ripristina {lowerLabel}",
     ru: "Сбросить {lowerLabel}",
+    ar: "أعد ضبط {lowerLabel}",
   },
   fontPreview: {
     en: "Font preview",
@@ -340,6 +365,7 @@ export const copy = {
     de: "Schriftvorschau",
     it: "Anteprima del carattere",
     ru: "Предварительный просмотр шрифта",
+    ar: "عرض مسبق للخط",
   },
   availableDownloadSizeOnHost: {
     en: "Available to download · {size} on this host",
@@ -353,6 +379,7 @@ export const copy = {
     de: "Verfügbar zum Download · {size} auf diesem Host",
     it: "Disponibile per il download · {size} su questo host",
     ru: "Доступно для загрузки · {size} на этом хосте",
+    ar: "متاحة للتنزيل؛ {size} في هذا البلد المضيف",
   },
   availableDownload: {
     en: "Available to download",
@@ -366,6 +393,7 @@ export const copy = {
     de: "Verfügbar zum Download",
     it: "Disponibile per il download",
     ru: "Доступно для скачивания",
+    ar: "متاحة للتنزيل",
   },
   downloadInstallsFontOnHostFromProjectListedBelow: {
     en: "Download installs a font on this host from the project listed below.",
@@ -379,6 +407,7 @@ export const copy = {
     de: "Download installiert eine Schriftart auf diesem Host aus dem unten aufgeführten Projekt.",
     it: "Scarica installa un carattere su questo host dal progetto elencato di seguito.",
     ru: "Download устанавливает шрифт на этом хосте из проекта, перечисленного ниже.",
+    ar: "تنزيل يقوم بتركيب خط على هذا المضيف من المشروع المذكور أدناه.",
   },
   downloadingPercentSize: {
     en: "Downloading {percent}% of {size}",
@@ -392,6 +421,7 @@ export const copy = {
     de: "Download von {percent}% von {size}",
     it: "Scarica {percent}% di {size}",
     ru: "Загрузка {percent}% от {size}",
+    ar: "تحميل {percent}% من {size}",
   },
   downloaded: {
     en: "Downloaded",
@@ -405,6 +435,7 @@ export const copy = {
     de: "Heruntergeladen",
     it: "Scaricato",
     ru: "Загруженный",
+    ar: "تم التنزيل",
   },
   uploadedSize: {
     en: "Uploaded · {size}",
@@ -418,6 +449,7 @@ export const copy = {
     de: "Hochgeladen · {size}",
     it: "Caricato · {size}",
     ru: "Загрузка · {size}",
+    ar: "حمولة: {size}",
   },
   uploaded: {
     en: "Uploaded",
@@ -431,6 +463,7 @@ export const copy = {
     de: "Hochgeladen",
     it: "Caricato",
     ru: "Загруженный",
+    ar: "تم الرفع",
   },
   uploadFonts: {
     en: "Upload fonts",
@@ -444,6 +477,7 @@ export const copy = {
     de: "Schriftarten hochladen",
     it: "Caricare i font",
     ru: "Загрузить шрифты",
+    ar: "تحميل الخطوط",
   },
   uploading: {
     en: "Uploading…",
@@ -457,6 +491,7 @@ export const copy = {
     de: "Hochladen...",
     it: "Caricamento...",
     ru: "Загрузить...",
+    ar: "جارٍ الرفع…",
   },
   tTFOrOTFFilesUp100MBCaffoldReads: {
     en: "TTF or OTF files up to 100 MB. Caffold reads each file to see where it can be used:",
@@ -472,6 +507,7 @@ export const copy = {
     de: "TTF- oder OTF-Dateien bis zu 100 MB. Caffold liest jede Datei, um zu sehen, wo sie verwendet werden kann:",
     it: "TTF o file OTF fino a 100 MB. Caffold legge ogni file per vedere dove può essere utilizzato:",
     ru: "Файлы TTF или OTF до 100 МБ. Caffold считывает каждый файл, чтобы увидеть, где он может использоваться:",
+    ar: "ملفات TTF أو OTF حتى 100 ميغابايت. يقرأ Caffold كل ملف لتحديد مواضع استخدامه:",
   },
   variableFontCoveringWeights400700: {
     en: ": a variable font covering weights 400 to 700.",
@@ -485,6 +521,7 @@ export const copy = {
     de: ": eine variable Schrift, die Gewichte von 400 bis 700 abdeckt.",
     it: ": un carattere variabile che copre i pesi da 400 a 700.",
     ru: ": переменный шрифт, покрывающий вес от 400 до 700.",
+    ar: ": خط متغير يغطي أوزاناً تتراوح بين 400 و700.",
   },
   monospacedFontAsOneVariableFileOrRegular400: {
     en: ": a monospaced font, as one variable file or a Regular (400) and a Bold (700) file.",
@@ -500,6 +537,7 @@ export const copy = {
     de: ": eine monospaced Schriftart, als eine variable Datei oder eine reguläre (400) und eine fette (700) Datei.",
     it: ": un carattere monospazio, come un file variabile o un file regolare (400) e un file Bold (700).",
     ru: "Монопространственный шрифт, как один переменный файл или обычный (400) и смелый (700) файл.",
+    ar: ": خط ثابت العرض، إما ملف متغيّر واحد أو ملف عادي (400) وآخر عريض (700).",
   },
   filesOneFamilyAreKeptTogetherAsOneFont: {
     en: "Files of one family are kept together as one font.",
@@ -513,6 +551,7 @@ export const copy = {
     de: "Dateien einer Familie werden als eine Schriftart zusammengehalten.",
     it: "I file di una famiglia sono tenuti insieme come un carattere.",
     ru: "Файлы одной семьи хранятся вместе как один шрифт.",
+    ar: "تُحفظ ملفات عائلة الخط الواحدة معًا كخط واحد.",
   },
   none: {
     en: "None.",
@@ -526,6 +565,7 @@ export const copy = {
     de: "Keine.",
     it: "Nessuno.",
     ru: "Ни одного.",
+    ar: "لا شيء.",
   },
   regularAndBold: {
     en: "Regular and Bold",
@@ -539,6 +579,7 @@ export const copy = {
     de: "Regulär und mutig",
     it: "Regolare e audace",
     ru: "Регулярный и смелый",
+    ar: "العادية والبارزة",
   },
   variable: {
     en: "Variable",
@@ -552,6 +593,7 @@ export const copy = {
     de: "Variabel",
     it: "Variabile",
     ru: "переменный",
+    ar: "المتغير",
   },
   fileNeeded: {
     en: "{file} needed",
@@ -565,6 +607,7 @@ export const copy = {
     de: "{file} benötigt",
     it: "{file} necessario",
     ru: "{file} должен быть",
+    ar: "الملف {file} مطلوب",
   },
   fontsSettings: {
     en: "Fonts settings",
@@ -578,6 +621,7 @@ export const copy = {
     de: "Schriftarteneinstellungen",
     it: "Impostazioni caratteri",
     ru: "Настройки шрифтов",
+    ar: "إعدادات الخطوط",
   },
   downloadName: {
     en: "Download {name}",
@@ -591,6 +635,7 @@ export const copy = {
     de: "{name} herunterladen",
     it: "Scarica {name}",
     ru: "Скачать {name}",
+    ar: "حمولة {name}",
   },
   cancelDownloadingName: {
     en: "Cancel downloading {name}",
@@ -604,6 +649,7 @@ export const copy = {
     de: "Abbrechen des Downloads von {name}",
     it: "Annullare il download di {name}",
     ru: "Отменить загрузку {name}",
+    ar: "ألغِ تنزيل {name}",
   },
   deleteName: {
     en: "Delete {name}",
@@ -617,6 +663,7 @@ export const copy = {
     de: "{name} löschen",
     it: "Eliminare {name}",
     ru: "Удалить {name}",
+    ar: "تحذف {name}",
   },
   forName: {
     en: "for {name}",
@@ -630,6 +677,7 @@ export const copy = {
     de: "für {name}",
     it: "per {name}",
     ru: "для {name}",
+    ar: "لـ {name}",
   },
   unavailableFont: {
     en: "Unavailable font",
@@ -643,6 +691,7 @@ export const copy = {
     de: "Nicht verfügbare Schriftart",
     it: "font non disponibile",
     ru: "Недоступный шрифт",
+    ar: "غير متاح",
   },
   code: {
     en: "Code",
@@ -656,6 +705,7 @@ export const copy = {
     de: "Code",
     it: "Codice",
     ru: "Код",
+    ar: "الكود",
   },
   codeText: {
     en: "code",
@@ -669,5 +719,6 @@ export const copy = {
     de: "Code",
     it: "codice codice",
     ru: "код",
+    ar: "الرمز",
   },
 } satisfies Messages;

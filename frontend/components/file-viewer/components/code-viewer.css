@@ -49,7 +49,7 @@
   z-index: 1;
   grid-area: 1 / 1 / -1;
   width: var(--code-line-number-width);
-  border-right: var(--code-gutter-border-width) solid var(--border);
+  border-inline-end: var(--code-gutter-border-width) solid var(--border);
   background: var(--code-gutter);
   pointer-events: none;
 }
@@ -141,7 +141,7 @@ slot[name="end-room"] {
   -webkit-user-select: none;
   user-select: none;
   background: var(--code-gutter);
-  border-right: var(--code-gutter-border-width) solid var(--border);
+  border-inline-end: var(--code-gutter-border-width) solid var(--border);
   color: var(--code-gutter-text);
   padding: 0 var(--code-line-number-padding);
   text-align: right;

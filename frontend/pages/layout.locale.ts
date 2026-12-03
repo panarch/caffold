@@ -13,6 +13,7 @@ export const copy = {
     de: "Arbeitsbereich",
     it: "Area di lavoro",
     ru: "Рабочая область",
+    ar: "حيز العمل",
   },
   caffoldUnavailable: {
     en: "Caffold is unavailable",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Caffold ist nicht verfügbar",
     it: "Caffold non è disponibile",
     ru: "Caffold недоступен",
+    ar: "Caffold غير متاح",
   },
   retry: {
     en: "Retry",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   connectionIssue: {
     en: "Connection issue",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Verbindungsproblem",
     it: "Problema di connessione",
     ru: "Проблема с подключением",
+    ar: "مسألة الاتصال",
   },
   noNetworkConnectionWaitingReconnect: {
     en: "No network connection. Waiting to reconnect...",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Keine Netzwerkverbindung. Warten auf die Wiederverbindung...",
     it: "Nessuna connessione di rete, in attesa di riconnettersi...",
     ru: "Нет подключения к сети. Жду переподключения...",
+    ar: "لا اتصال بالشبكة، في انتظار إعادة الاتصال...",
   },
   caffoldServerUnavailable: {
     en: "Caffold server unavailable.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Caffold Server nicht verfügbar.",
     it: "Server Caffold non disponibile.",
     ru: "Сервер Caffold недоступен.",
+    ar: "Caffold خادم غير متاح.",
   },
   reconnectingCaffoldServer: {
     en: "Reconnecting to Caffold server...",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Wiederverbindung mit Caffold Server...",
     it: "Ricollegamento al server Caffold...",
     ru: "Подключение к серверу Caffold...",
+    ar: "جارٍ إعادة الاتصال بخادم Caffold…",
   },
   requestFailed: {
     en: "Request failed.",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Request fehlgeschlagen.",
     it: "La richiesta e' fallita.",
     ru: "Запрос провалился.",
+    ar: "فشل الطلب.",
   },
 } satisfies Messages;

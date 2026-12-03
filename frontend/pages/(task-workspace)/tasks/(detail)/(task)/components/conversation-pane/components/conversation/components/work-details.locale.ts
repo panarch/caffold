@@ -13,6 +13,7 @@ export const copy = {
     de: "Einzelheiten der Arbeiten",
     it: "Dettagli del lavoro",
     ru: "Подробная информация о работе",
+    ar: "تفاصيل العمل",
   },
   collapse: {
     en: "Collapse",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Kollaps",
     it: "Colpisco",
     ru: "обрушение",
+    ar: "طي",
   },
   expand: {
     en: "Expand",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Erweitern",
     it: "Espulsione",
     ru: "расширять",
+    ar: "توسيع",
   },
   collapsed: {
     en: "Collapsed",
@@ -52,6 +55,7 @@ export const copy = {
     de: "kollabiert",
     it: "Collasso",
     ru: "развалился",
+    ar: "انهار",
   },
   expanded: {
     en: "Expanded",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Erweitert",
     it: "Espansione",
     ru: "расширенный",
+    ar: "الموسعة",
   },
   count1Update: {
     en: "1 update",
@@ -78,6 +83,7 @@ export const copy = {
     de: "1 Aktualisierung",
     it: "1 aggiornamento",
     ru: "1 обновление",
+    ar: "تحديث واحد",
   },
   countUpdates: {
     en: "{count} updates",
@@ -91,6 +97,7 @@ export const copy = {
     de: "{count} Updates",
     it: "Aggiornamenti {count}",
     ru: "Обновления {count}",
+    ar: "عدد التحديثات: {count}",
   },
   labelOutputOutput: {
     en: "{label} output {output}",
@@ -104,6 +111,7 @@ export const copy = {
     de: "{label} Ausgang {output}",
     it: "Uscita {label} {output}",
     ru: "Производитель {label} {output}",
+    ar: "ناتج {label} {output}",
   },
   filesChanged: {
     en: "Files changed",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Dateien geändert",
     it: "I file sono cambiati",
     ru: "Файлы изменились",
+    ar: "الملفات التي تغيرت",
   },
   thinking: {
     en: "Thinking",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Denken",
     it: "Pensare",
     ru: "размышление",
+    ar: "التفكير",
   },
   plan: {
     en: "Plan",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   error: {
     en: "Error",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Fehler",
     it: "Errore",
     ru: "Ошибка",
+    ar: "خطأ",
   },
   latestStatusStatus: {
     en: "Latest status: {status}",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Letzter Status: {status}",
     it: "Ultimo stato: {status}",
     ru: "Оригинальное название: {status}",
+    ar: "آخر حالة: {status}",
   },
   count1FileChangeUpdate: {
     en: "1 file change update",
@@ -182,6 +195,7 @@ export const copy = {
     de: "1 Dateiänderung Update",
     it: "1 aggiornamento della modifica del file",
     ru: "1 обновление файла",
+    ar: "تحديث واحد لتغيير الملف",
   },
   lengthFileChangeUpdates: {
     en: "{length} file change updates",
@@ -195,6 +209,7 @@ export const copy = {
     de: "{length} Dateiänderung Updates",
     it: "Aggiornamento della modifica del file {length}",
     ru: "Обновления {length} для изменения файлов",
+    ar: "تحديث ملفات {length}",
   },
   latestChangedFile: {
     en: "Latest: 1 changed file",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Neueste: 1 geänderte Datei",
     it: "Ultimi: 1 file modificato",
     ru: "Последнее: 1 измененный файл",
+    ar: "آخر: ملف واحد تغير",
   },
   latestChangedFiles: {
     en: "Latest: {count} changed files",
@@ -221,5 +237,6 @@ export const copy = {
     de: "Neueste: {count} hat Dateien geändert",
     it: "Ultimi: {count} ha cambiato file",
     ru: "{count} изменил файлы",
+    ar: "عدد الملفات في آخر تغيير: {count}",
   },
 } satisfies Messages;

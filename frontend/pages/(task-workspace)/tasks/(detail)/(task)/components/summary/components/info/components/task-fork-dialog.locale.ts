@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabe duplizieren",
     it: "Duplica attività",
     ru: "Дублировать задачу",
+    ar: "مهمة الشفرة",
   },
   forking: {
     en: "Forking…",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Gabelung...",
     it: "Forking...",
     ru: "Раздвоение...",
+    ar: "..الشفر",
   },
   openForkedTask: {
     en: "Open forked task",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Offene forkierte Aufgabe",
     it: "Aprire il task forked",
     ru: "Открытая раздвоенная задача",
+    ar: "مهمة مفتوحة",
   },
   copiesTaskSConversationIntoNewTaskInFolder: {
     en: "Copies this Task's conversation into a new Task in the folder you choose.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Kopiert die Konversation dieser Aufgabe in eine neue Aufgabe in dem von Ihnen ausgewählten Ordner.",
     it: "Copie la conversazione di questa attività in una nuova attività nella cartella che si sceglie.",
     ru: "Сопоставляет разговор этой задачи в новую задачу в выбранной вами папке.",
+    ar: "تنسخ محادثة هذه المهمة إلى مهمة جديدة في المجلد الذي اخترته.",
   },
   newTaskWonTHaveChangesInTaskS: {
     en: "The new Task won't have the changes in this Task's worktree.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Die neue Aufgabe hat keine Änderungen am Worktree dieser Aufgabe.",
     it: "Il nuovo compito non avrà i cambiamenti nel corso del lavoro di questo compito.",
     ru: "Новая задача не будет иметь изменений в рабочем дереве этой задачи.",
+    ar: "لن تحتوي المهمة الجديدة على التغييرات في شجرة عمل هذه المهمة.",
   },
   filesAreNotCopied: {
     en: "Files are not copied.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Dateien werden nicht kopiert.",
     it: "I file non sono copiati.",
     ru: "Файлы не копируются.",
+    ar: "ولا يتم نسخ الملفات.",
   },
   folder: {
     en: "Folder",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Ordner",
     it: "Cartella",
     ru: "Папка",
+    ar: "مجلد",
   },
   cancel: {
     en: "Cancel",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   agentDidNotReturnDistinctForkedTask: {
     en: "The agent did not return a distinct forked Task.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Der Agent hat keine eindeutig gegabelte Aufgabe zurückgegeben.",
     it: "L'agente non ha restituito un'operazione forfaita distinta.",
     ru: "Агент не вернул отдельное раздвоенное задание.",
+    ar: "لم يرد الوكيل مهمة متفرعة متميزة.",
   },
   forkedTaskWasCreatedButCouldNotBeOpened: {
     en: "The forked Task was created but could not be opened. Retry to open the same Task.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Die gegabelte Aufgabe wurde erstellt, konnte aber nicht geöffnet werden.",
     it: "Il task forked è stato creato, ma non poteva essere aperto.",
     ru: "Раздвоенная задача была создана, но не могла быть открыта. Попробуй открыть ту же задачу.",
+    ar: "تم إنشاء المهمة المتفرعة ولكن لم يمكن فتحها. حاول إعادة فتح نفس المهمة.",
   },
   forkResultUnknownCheckTaskListBeforeRetrying: {
     en: " The fork result is unknown. Check the Task list before retrying.",
@@ -143,5 +153,6 @@ export const copy = {
     de: " Das Fork-Ergebnis ist unbekannt. Überprüfen Sie die Aufgabenliste, bevor Sie erneut versuchen.",
     it: " Il risultato della forcella è sconosciuto. Controllare l'elenco delle attività prima di riprovare.",
     ru: " Результат вилки неизвестен. Проверьте список задач перед повторным использованием.",
+    ar: "= نتيجة الفرع غير معروفة. راجع قائمة المهام قبل المحاولة من جديد.",
   },
 } satisfies Messages;

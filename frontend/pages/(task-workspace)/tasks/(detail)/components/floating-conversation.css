@@ -37,7 +37,7 @@
 :host([data-presentation="floating"]:not([data-open]))
   .floating-conversation-open {
   position: absolute;
-  right: var(--task-detail-floating-inset);
+  inset-inline-end: var(--task-detail-floating-inset);
   bottom: calc(var(--task-detail-floating-inset) + env(safe-area-inset-bottom));
   display: grid;
   place-items: center;
@@ -103,7 +103,7 @@
 :host([data-presentation="floating"][data-open])
   :is(.floating-conversation-card, .floating-conversation-frame) {
   position: absolute;
-  right: var(--task-detail-floating-inset);
+  inset-inline-end: var(--task-detail-floating-inset);
   bottom: calc(var(--task-detail-floating-inset) + env(safe-area-inset-bottom));
   box-sizing: border-box;
   width: min(
@@ -203,7 +203,7 @@
 .floating-conversation-resize {
   position: absolute;
   top: -10px;
-  left: -10px;
+  inset-inline-start: -10px;
   width: 26px;
   height: 26px;
   padding: 0;
@@ -230,7 +230,7 @@
 .floating-conversation-resize-mark {
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 30px;
   height: 30px;
   overflow: visible;
@@ -257,8 +257,16 @@
 .floating-conversation-resize-side[data-side="left"] {
   top: var(--floating-conversation-radius);
   bottom: var(--floating-conversation-radius);
-  left: -1px;
+  inset-inline-start: -1px;
   width: 3px;
+}
+
+:host(:dir(rtl)) .floating-conversation-resize {
+  cursor: nesw-resize;
+}
+
+:host(:dir(rtl)) .floating-conversation-resize-mark {
+  scale: -1 1;
 }
 
 :host([data-resizing]) .floating-conversation-resize,

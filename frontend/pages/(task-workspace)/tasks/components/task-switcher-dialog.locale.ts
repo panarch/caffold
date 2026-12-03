@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabenumschalter schließen",
     it: "Interruttore di attività chiuso",
     ru: "Близкий переключатель задач",
+    ar: "إغلاق محول المهام",
   },
   switchTask: {
     en: "Switch task",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Aufgabe wechseln",
     it: "Cambia attività",
     ru: "Переключить задачу",
+    ar: "تغيير المهمة",
   },
   recentTasks: {
     en: "Recent tasks",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Jüngste Aufgaben",
     it: "Compiti recenti",
     ru: "Последние задачи",
+    ar: "المهام التي اضطلع بها مؤخرا",
   },
   noActiveTasks: {
     en: "No active tasks.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Keine aktiven Aufgaben.",
     it: "Nessun compito attivo.",
     ru: "Никаких активных заданий.",
+    ar: "لا توجد مهام نشطة.",
   },
   activeTasksHaveNotLoaded: {
     en: "Active tasks have not loaded.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aktive Aufgaben wurden nicht geladen.",
     it: "Le attività attive non sono state caricate.",
     ru: "Активные задачи не загружены.",
+    ar: "لم يتم تحميل المهام النشطة.",
   },
   openTaskTitleInSectionName: {
     en: "Open task: {title} in {sectionName}",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Offene Aufgabe: {title} in {sectionName}",
     it: "Attività aperta: {title} in {sectionName}",
     ru: "Открытое задание: {title} в {sectionName}",
+    ar: "المهمة المفتوحة: {title} و {sectionName}",
   },
   openTaskTitle: {
     en: "Open task: {title}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Offene Aufgabe: {title}",
     it: "Attività aperta: {title}",
     ru: "Открытое задание: {title}",
+    ar: "المهمة المفتوحة: {title}",
   },
   completedNotViewed: {
     en: "Completed - not viewed",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Abgeschlossen - nicht angesehen",
     it: "Completato - non visualizzato",
     ru: "Завершено - не просматривается",
+    ar: "أنجزت - لم تطلع عليها",
   },
 } satisfies Messages;

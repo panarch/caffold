@@ -47,7 +47,7 @@ summary::marker {
   display: inline-block;
   width: 0.375rem;
   height: 0.375rem;
-  border-right: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   flex: 0 0 0.375rem;
   transform: rotate(-45deg);
@@ -58,7 +58,7 @@ details[open] .task-thinking-disclosure-chevron {
 }
 
 time {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .task-thinking-content {

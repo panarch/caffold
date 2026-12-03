@@ -10,7 +10,11 @@ import {
   type DirectoryListing,
   listDirectory,
 } from "#app/api.js";
-import { countMessage, message as translate } from "#app/localization.js";
+import {
+  countMessage,
+  directionalValue,
+  message as translate,
+} from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -198,7 +202,7 @@ export class CaffoldFileList extends CaffoldElement {
               ? html`
                   <span
                     class="git-summary${git.dirty ? " is-dirty" : ""}"
-                    title=${translate(git.dirty ? copy.gitBranchChanges : copy.gitBranchClean, { branch })}
+                    title=${translate(git.dirty ? copy.gitBranchChanges : copy.gitBranchClean, { branch: directionalValue(branch, "ltr") })}
                   >
                     ${branch}${git.dirty ? " *" : ""}
                   </span>

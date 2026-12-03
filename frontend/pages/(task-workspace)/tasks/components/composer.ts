@@ -7,6 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  directionalValue,
   type LocalizedText,
   localizedError,
   message,
@@ -648,6 +649,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
               when: !fieldDisabled,
             })}
             name="prompt"
+            dir="auto"
             rows="1"
             placeholder=${composerLabel(context.placeholder)}
             aria-label=${composerLabel(context.ariaLabel)}
@@ -1287,7 +1289,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
       }
       if (file.size > MAX_ATTACHMENT_BYTES) {
         error = file.name
-          ? localizedError(copy.nameLargerThan5GB, { name: file.name })
+          ? localizedError(copy.nameLargerThan5GB, {
+              name: directionalValue(file.name),
+            })
           : localizedError(copy.unnamedFileLargerThan5GB);
         continue;
       }
@@ -1312,7 +1316,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
           attachment.dataUrl = await readFileAsDataUrl(file);
         } catch {
           error = localizedError(copy.couldNotReadName, {
-            name: attachment.name,
+            name: directionalValue(attachment.name),
           });
           continue;
         }

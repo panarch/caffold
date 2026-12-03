@@ -68,7 +68,7 @@ header p {
 
 header form {
   flex: 0 0 auto;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 [data-current-plan-dialog-action="retry"] {

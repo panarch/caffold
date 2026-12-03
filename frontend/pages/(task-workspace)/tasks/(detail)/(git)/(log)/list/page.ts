@@ -8,7 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitLog } from "#app/api.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -136,7 +136,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
             .join(" ");
           const verb = expanded ? message(copy.collapse) : message(copy.expand);
           const openLabel = message(copy.openCommitDiffForShortSha, {
-            shortSha: commit.shortSha,
+            shortSha: directionalValue(commit.shortSha, "ltr"),
           });
           const summary = html`
             <span class="log-subject">${commit.subject || message(copy.noSubject)}</span>
@@ -151,7 +151,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
                         id: `commit-body:${encodeURIComponent(commit.sha)}`,
                         label: message(copy.verbCommitBodyForShortSha, {
                           verb,
-                          shortSha: commit.shortSha,
+                          shortSha: directionalValue(commit.shortSha, "ltr"),
                         }),
                         action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
                         clipRoots: () => [this.list.value],
@@ -161,7 +161,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
                       data-action="toggle-commit-body"
                       data-commit-sha=${commit.sha}
                       aria-expanded=${expanded ? "true" : "false"}
-                      aria-label=${message(copy.verbCommitBodyForShortSha, { verb, shortSha: commit.shortSha })}
+                      aria-label=${message(copy.verbCommitBodyForShortSha, { verb, shortSha: directionalValue(commit.shortSha, "ltr") })}
                       title=${commit.subject}
                       @click=${() => this.toggleCommitBody(commit.sha)}
                     >${summary}</button>`
@@ -374,7 +374,10 @@ function fetchActionTitle(state: FetchState) {
   if (state.status === "ready") {
     const { remote, branch } = state.result;
     return remote && branch
-      ? message(copy.fetchRemoteBranchAgain, { remote, branch })
+      ? message(copy.fetchRemoteBranchAgain, {
+          remote,
+          branch: directionalValue(branch, "ltr"),
+        })
       : message(copy.fetchAgain);
   }
   return message(copy.fetchRemoteDefaultBranch);

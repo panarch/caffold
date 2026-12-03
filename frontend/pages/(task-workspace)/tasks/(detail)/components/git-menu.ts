@@ -155,7 +155,7 @@ export class CaffoldTaskDetailGit extends CaffoldElement {
             intent.surface === "git"
               ? ACTION_HINT_ACTION.GIT_DESTINATION
               : ACTION_HINT_ACTION.GITHUB_DESTINATION,
-          badgeAt: "center-right",
+          badgeAt: "center-end",
         })}
         type="button"
         popovertarget=${this.popoverId}

@@ -13,6 +13,7 @@ export const copy = {
     de: "Führen Sie Antigravity Tasks mit der installierten Antigravity CLI aus.",
     it: "Eseguire le attività Antigravity con il CLI installato Antigravity.",
     ru: "Запустите Antigravity Tasks с установленным Antigravity CLI.",
+    ar: "شغّل مهام Antigravity عبر واجهة سطر الأوامر المثبّتة لـ Antigravity.",
   },
   serviceStatus: {
     en: "Service status",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Servicestatus",
     it: "Stato di servizio",
     ru: "Статус службы",
+    ar: "حالة الخدمة",
   },
   usage: {
     en: "Usage",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Verwendung",
     it: "Utilizzo",
     ru: "использование",
+    ar: "الاستخدام",
   },
   version: {
     en: "Version",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Fassung",
     it: "Versione",
     ru: "Версия",
+    ar: "النسخة",
   },
   installation: {
     en: "Installation",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Installation",
     it: "Installazione",
     ru: "Установка",
+    ar: "التركيب",
   },
   unavailable: {
     en: "Unavailable",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   ready: {
     en: "Ready",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Fertig",
     it: "Pronti",
     ru: "Готовы",
+    ar: "جاهز",
   },
   updateRequired: {
     en: "Update required",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Update erforderlich",
     it: "Aggiornamento richiesto",
     ru: "Обновление необходимое",
+    ar: "تحديث مطلوب",
   },
   notInstalled: {
     en: "Not installed",
@@ -117,6 +125,7 @@ export const copy = {
     de: "nicht installiert",
     it: "Non installato",
     ru: "Не установлен",
+    ar: "لم تتركَّب",
   },
   path: {
     en: "Path",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Pfad",
     it: "Percorso",
     ru: "Путь",
+    ar: "المسار",
   },
   installCli: {
     en: "Install Antigravity CLI {minimumVersion} or newer and make {command} available on PATH. Refresh after installation or update.",
@@ -145,6 +155,7 @@ export const copy = {
     de: "Installieren Sie Antigravity CLI {minimumVersion} oder neuer und stellen Sie {command} auf PATH zur Verfügung.",
     it: "Installare Antigravity CLI {minimumVersion} o più recente e rendere {command} disponibile su PATH. Rifiutare dopo l'installazione o l'aggiornamento.",
     ru: "Установите Antigravity CLI {minimumVersion} или новее и сделайте {command} доступным на PATH.",
+    ar: "ثبّت Antigravity CLI الإصدار {minimumVersion} أو أحدث، وأتح الأمر {command} في PATH. حدّث الصفحة بعد التثبيت أو التحديث.",
   },
   googleAccount: {
     en: "Google account",
@@ -158,6 +169,7 @@ export const copy = {
     de: "Google-Konto",
     it: "account Google",
     ru: "Аккаунт Google",
+    ar: "حساب Google",
   },
   authentication: {
     en: "Authentication",
@@ -171,6 +183,7 @@ export const copy = {
     de: "Authentifizierung",
     it: "Autenticazione",
     ru: "аутентификация",
+    ar: "التوثيق",
   },
   signedIn: {
     en: "Signed in",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Unterzeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "موقعة",
   },
   signInWithCLI: {
     en: "Sign in with CLI",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Melden Sie sich mit CLI an",
     it: "Accedi con CLI",
     ru: "Зарегистрируйтесь в CLI",
+    ar: "تسجيل الدخول باستخدام CLI",
   },
   notChecked: {
     en: "Not checked",
@@ -210,6 +225,7 @@ export const copy = {
     de: "Nicht geprüft",
     it: "Non controllato",
     ru: "Не проверено",
+    ar: "لم يتم التحقق منها",
   },
   plan: {
     en: "Plan",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   notReported: {
     en: "Not reported",
@@ -236,6 +253,7 @@ export const copy = {
     de: "Nicht gemeldet",
     it: "Non riportato",
     ru: "Не сообщается",
+    ar: "لم يبلغ عنها",
   },
   signInInstructions: {
     en: "Uses the CLI's saved authentication. Run {command} in a terminal on this server to sign in, then refresh.",
@@ -251,6 +269,7 @@ export const copy = {
     de: "Führen Sie {command} in einem Terminal auf diesem Server aus, um sich anzumelden und dann zu aktualisieren.",
     it: "Utilizza l'autenticazione salvata del CLI. Eseguire {command} in un terminale su questo server per accedere, quindi aggiornare.",
     ru: "Использует сохраненную аутентификацию CLI. Запустите {command} в терминале на этом сервере, чтобы войти, а затем обновить.",
+    ar: "يستخدم بيانات المصادقة المحفوظة لواجهة سطر الأوامر. شغّل {command} في طرفية على هذا الخادم لتسجيل الدخول، ثم حدّث الصفحة.",
   },
   models: {
     en: "Models",
@@ -264,6 +283,7 @@ export const copy = {
     de: "Modelle",
     it: "Modelli",
     ru: "Модели",
+    ar: "النماذج",
   },
   catalog: {
     en: "Catalog",
@@ -277,6 +297,7 @@ export const copy = {
     de: "Katalog",
     it: "Catalogo",
     ru: "Каталог",
+    ar: "الدليل",
   },
   refreshing: {
     en: "Refreshing…",
@@ -290,6 +311,7 @@ export const copy = {
     de: "Wird aktualisiert…",
     it: "Aggiornamento…",
     ru: "Обновление…",
+    ar: "جارٍ التحديث…",
   },
   available: {
     en: "Available",
@@ -303,6 +325,7 @@ export const copy = {
     de: "verfügbar",
     it: "Disponibile",
     ru: "Доступный",
+    ar: "متاح",
   },
   notYetLoaded: {
     en: "Not yet loaded",
@@ -316,6 +339,7 @@ export const copy = {
     de: "Noch nicht geladen",
     it: "Non ancora caricato",
     ru: "Еще не загруженный",
+    ar: "لم يُحمّل بعد",
   },
   runtime: {
     en: "Runtime",
@@ -329,6 +353,7 @@ export const copy = {
     de: "Laufzeit",
     it: "Tempo di esecuzione",
     ru: "Время выполнения",
+    ar: "وقت التنفيذ",
   },
   restartingStopsRunnerAndEveryAntigravitySessionItHolds: {
     en: "Restarting stops the runner and every Antigravity session it holds. Conversations resume from their files as their Tasks are opened.",
@@ -344,6 +369,7 @@ export const copy = {
     de: "Der Neustart stoppt den Läufer und jede Antigravity-Sitzung, die er abhält. Gespräche werden aus ihren Dateien fortgesetzt, wenn ihre Aufgaben geöffnet werden.",
     it: "Riavviare arresta il corridore e ogni sessione Antigravity che tiene. Le conversazioni riprendono dai loro file come i loro compiti sono aperti.",
     ru: "Перезапуск останавливает бегуна и каждый сеанс Antigravity, который он проводит. Разговоры возобновляются из их файлов по мере открытия их Заданий.",
+    ar: "توقف إعادة التشغيل المشغّل وكل جلسات Antigravity التابعة له. تُستأنف المحادثات من ملفاتها عند فتح مهامها.",
   },
   antigravityRunnerRestarted: {
     en: "Antigravity runner restarted.",
@@ -357,6 +383,7 @@ export const copy = {
     de: "Antigravity-Läufer neu gestartet.",
     it: "Antigravity corridore riavviato.",
     ru: "Бегун Antigravity перезапущен.",
+    ar: "أُعيد تشغيل مشغّل Antigravity.",
   },
   antigravitySettings: {
     en: "Antigravity settings",
@@ -370,6 +397,7 @@ export const copy = {
     de: "Antigravity Einstellungen",
     it: "Impostazioni Antigravity",
     ru: "Настройка Antigravity",
+    ar: "إعدادات Antigravity",
   },
   count5Hours: {
     en: "5 hours",
@@ -383,6 +411,7 @@ export const copy = {
     de: "5 Stunden",
     it: "5 ore",
     ru: "5 часов",
+    ar: "5 ساعات",
   },
   weekly: {
     en: "Weekly",
@@ -396,6 +425,7 @@ export const copy = {
     de: "Wochenweise",
     it: "Settimanale",
     ru: "еженедельно",
+    ar: "أسبوعيا",
   },
   percentUsed: {
     en: "{percent}% used",
@@ -409,6 +439,7 @@ export const copy = {
     de: "{percent}% verwendet",
     it: "{percent}% usato",
     ru: "{percent}% используется",
+    ar: "{percent}% إستخدمت",
   },
   percentResetsReset: {
     en: "{percent} · resets {reset}",
@@ -422,6 +453,7 @@ export const copy = {
     de: "{percent} · setzt {reset} zurück",
     it: "{percent} · reimposta {reset}",
     ru: "{percent} · сброс {reset}",
+    ar: "{percent} · موعد إعادة الضبط {reset}",
   },
   serverDidNotConfirmActionRefreshStatusBeforeTrying: {
     en: "The server did not confirm this action. Refresh status before trying again.",
@@ -435,5 +467,6 @@ export const copy = {
     de: "Der Server hat diese Aktion nicht bestätigt. Status auffrischen, bevor Sie es erneut versuchen.",
     it: "Il server non ha confermato questa azione. Aggiorna lo stato prima di provare di nuovo.",
     ru: "Сервер не подтвердил это действие. Обновите статус, прежде чем пытаться снова.",
+    ar: "لم يؤكد الخادم هذا الإجراء. تحديث الحالة قبل المحاولة مرة أخرى.",
   },
 } satisfies Messages;

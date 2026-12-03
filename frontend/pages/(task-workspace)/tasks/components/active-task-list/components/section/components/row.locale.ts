@@ -13,6 +13,7 @@ export const copy = {
     de: "Bestellen Sie {title} neu. Verwenden Sie Pfeiltasten nach oben und unten, um sich zu bewegen.",
     it: "Reorder {title}. Utilizzare i tasti freccia su e giù per muoversi.",
     ru: "Переупорядочив {title}. Используйте клавиши со стрелками вверх и вниз для перемещения.",
+    ar: "أعد ترتيب {title}. استخدم سهمي الأعلى والأسفل للنقل.",
   },
   reorder: {
     en: "Reorder",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Neubestellung",
     it: "Reorder",
     ru: "заказывать",
+    ar: "إعادة الترتيب",
   },
   openTaskRecoveryTitle: {
     en: "Open task recovery: {title}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Offene Aufgabenwiederherstellung: {title}",
     it: "Ripristino delle attività aperte: {title}",
     ru: "Восстановление открытой задачи: {title}",
+    ar: "استعادة المهمة المفتوحة: {title}",
   },
   openTaskTitle: {
     en: "Open task: {title}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Offene Aufgabe: {title}",
     it: "Attività aperta: {title}",
     ru: "Открытое задание: {title}",
+    ar: "المهمة المفتوحة: {title}",
   },
   linkedWorktree: {
     en: "Linked worktree",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Verbundener Baum",
     it: "Lavorazione collegata",
     ru: "Связанное дерево",
+    ar: "شجرة العمل المرتبطة",
   },
   archivedInCodex: {
     en: "Archived in Codex",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Archiviert in Codex",
     it: "Archiviato in Codex",
     ru: "Архивировано в Codex",
+    ar: "محفوظة في Codex",
   },
   threadUnavailable: {
     en: "Thread unavailable",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Thread nicht verfügbar",
     it: "Discussione non disponibile",
     ru: "Thread недоступен",
+    ar: "غير متاح",
   },
   temporarilyUnavailable: {
     en: "Temporarily unavailable",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Vorübergehend nicht verfügbar",
     it: "Temporaneamente non disponibile",
     ru: "Временно недоступен",
+    ar: "غير متاح مؤقتا",
   },
   sectionPlacementPending: {
     en: "Section placement pending",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Abschnittsplatzierung anhängig",
     it: "Posizione della sezione in attesa",
     ru: "Раздельное размещение в ожидании",
+    ar: "لم يبت بعد في تنسيب القسم",
   },
   recoveryRequired: {
     en: "Recovery required",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Wiedereinziehung erforderlich",
     it: "Recupero richiesto",
     ru: "Восстановление необходимо",
+    ar: "المبالغ المطلوب استردادها",
   },
 } satisfies Messages;

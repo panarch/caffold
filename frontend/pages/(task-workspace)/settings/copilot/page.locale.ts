@@ -13,6 +13,7 @@ export const copy = {
     de: "Der Copilot-Status konnte nicht gelesen werden.",
     it: "Non poteva leggere lo stato Copilot.",
     ru: "Не смог прочитать статус Copilot.",
+    ar: "لم يكن من الممكن قراءة حالة Copilot.",
   },
   copilotRunnerRestarted: {
     en: "Copilot runner restarted.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Copilot-Läufer neu gestartet.",
     it: "Copilot corridore riavviato.",
     ru: "Бегун Copilot перезапущен.",
+    ar: "أُعيد تشغيل مشغّل Copilot.",
   },
   couldNotRestartCopilotRuntime: {
     en: "Could not restart the Copilot runtime.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Die Copilot-Laufzeit konnte nicht neu gestartet werden.",
     it: "Non poteva riavviare il runtime Copilot.",
     ru: "Не удалось перезапустить время выполнения Copilot.",
+    ar: "تعذّر إعادة تشغيل بيئة Copilot.",
   },
   couldNotReadCopilotRunner: {
     en: "Could not read the Copilot runner.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Ich konnte den Copilot-Läufer nicht lesen.",
     it: "Non poteva leggere il corridore Copilot.",
     ru: "Не смог прочитать бегун Copilot.",
+    ar: "تعذّر قراءة حالة مشغّل Copilot.",
   },
   notInstalled: {
     en: "Not installed",
@@ -65,6 +69,7 @@ export const copy = {
     de: "nicht installiert",
     it: "Non installato",
     ru: "Не установлен",
+    ar: "لم تتركَّب",
   },
   unavailable: {
     en: "Unavailable",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   signedIn: {
     en: "Signed in",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Unterzeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "موقعة",
   },
   signedOut: {
     en: "Signed out",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Abgezeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "توقيع",
   },
   loading: {
     en: "Loading…",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Beladung...",
     it: "Caricamento...",
     ru: "Загрузка...",
+    ar: "جارٍ التحميل…",
   },
   gitHubAccount: {
     en: "GitHub account",
@@ -130,6 +139,7 @@ export const copy = {
     de: "GitHub-Konto",
     it: "account GitHub",
     ru: "Счет GitHub",
+    ar: "حساب GitHub",
   },
   plan: {
     en: "Plan",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   cLIVersion: {
     en: "CLI version",
@@ -156,6 +167,7 @@ export const copy = {
     de: "CLI-Version",
     it: "Versione CLI",
     ru: "Версия CLI",
+    ar: "إصدار واجهة سطر الأوامر",
   },
   cLIPath: {
     en: "CLI path",
@@ -169,6 +181,7 @@ export const copy = {
     de: "CLI-Pfad",
     it: "sentiero CLI",
     ru: "Путь CLI",
+    ar: "مسار واجهة سطر الأوامر",
   },
   sDKProtocol: {
     en: "SDK protocol",
@@ -182,6 +195,7 @@ export const copy = {
     de: "SDK-Protokoll",
     it: "Protocollo SDK",
     ru: "Протокол SDK",
+    ar: "بروتوكول SDK",
   },
   noUsageReported: {
     en: "No usage reported.",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Keine Nutzung gemeldet.",
     it: "Nessun utilizzo segnalato.",
     ru: "Об использовании не сообщается.",
+    ar: "لم يبلغ عن أي استخدام.",
   },
   usesGitHubAccountSignedInCopilotCLIOnServer: {
     en: "Uses the GitHub account signed in to Copilot CLI on this server.",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Verwendet das GitHub-Konto, das auf diesem Server bei Copilot CLI angemeldet ist.",
     it: "Utilizza l'account GitHub firmato a Copilot CLI su questo server.",
     ru: "Использует учетную запись GitHub, зарегистрированную на Copilot CLI на этом сервере.",
+    ar: "يستخدم حساب GitHub المسجّل في Copilot CLI على هذا الخادم.",
   },
   serviceStatus: {
     en: "Service status",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Servicestatus",
     it: "Stato di servizio",
     ru: "Статус службы",
+    ar: "حالة الخدمة",
   },
   usage: {
     en: "Usage",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Verwendung",
     it: "Utilizzo",
     ru: "использование",
+    ar: "الاستخدام",
   },
   agent: {
     en: "Agent",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Agent",
     it: "Agente",
     ru: "Агент",
+    ar: "الوكالة",
   },
   runtime: {
     en: "Runtime",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Laufzeit",
     it: "Tempo di esecuzione",
     ru: "Время выполнения",
+    ar: "وقت التنفيذ",
   },
   modelsLength: {
     en: "Models ({length})",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Modelle ({length})",
     it: "Modelli ({length})",
     ru: "Модели ({length})",
+    ar: "النماذج ({length})",
   },
   models: {
     en: "Models",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Modelle",
     it: "Modelli",
     ru: "Модели",
+    ar: "النماذج",
   },
   noModelsAvailable: {
     en: "No models available.",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Keine Modelle verfügbar.",
     it: "Nessun modello disponibile.",
     ru: "Модели отсутствуют.",
+    ar: "لا توجد نماذج متاحة.",
   },
   gitHubCopilotSettings: {
     en: "GitHub Copilot settings",
@@ -312,6 +335,7 @@ export const copy = {
     de: "GitHub Copilot Einstellungen",
     it: "Impostazioni GitHub Copilot",
     ru: "Настройка GitHub Copilot",
+    ar: "إعدادات GitHub Copilot",
   },
   restartDescription: {
     en: "Restarting stops the Copilot runner and its Task processes. Tasks reopen their saved conversations with the installed CLI.",
@@ -327,5 +351,6 @@ export const copy = {
     de: "Der Neustart stoppt den Copilot-Läufer und seine Task-Prozesse. Aufgaben öffnen ihre gespeicherten Gespräche mit der installierten CLI wieder.",
     it: "Riavviare arresta il corridore Copilot e i suoi processi di attività.",
     ru: "Перезапуск останавливает бегун Copilot и его процессы Task. Задачи вновь открывают сохраненные разговоры с установленным CLI.",
+    ar: "توقف إعادة التشغيل مشغّل Copilot وعمليات مهامه. تعيد المهام فتح محادثاتها المحفوظة بواجهة سطر الأوامر المثبّتة.",
   },
 } satisfies Messages;

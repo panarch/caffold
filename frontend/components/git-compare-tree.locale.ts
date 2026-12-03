@@ -13,6 +13,7 @@ export const copy = {
     de: "Ladevergleich...",
     it: "Caricamento confronto...",
     ru: "Сравнение нагрузки...",
+    ar: "جارٍ تحميل المقارنة…",
   },
   noFilesChanged: {
     en: "No files changed.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Es wurden keine Dateien geändert.",
     it: "Nessun file è cambiato.",
     ru: "Файлы не изменились.",
+    ar: "لم تتغير الملفات.",
   },
   compareWithBaseRef: {
     en: "Compare with {baseRef}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Vergleichen Sie mit {baseRef}",
     it: "Confronta con {baseRef}",
     ru: "Сравнение с {baseRef}",
+    ar: "مقارنة مع {baseRef}",
   },
   chooseComparisonBaseCurrentValue: {
     en: "Choose comparison base (current {value})",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Wählen Sie die Vergleichsbasis (aktuelles {value})",
     it: "Scegliere la base di confronto (corrente {value})",
     ru: "Выберите базу сравнения (текущая {value})",
+    ar: "قاعدة المقارنة للاختيار (المعيار {value})",
   },
   chooseComparisonBase: {
     en: "Choose comparison base",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Wählen Sie Vergleichsbasis",
     it: "Scegli la base di confronto",
     ru: "Выберите базу сравнения",
+    ar: "اختيار أساس المقارنة",
   },
   baseBaseRef: {
     en: "Base {baseRef}",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Basis {baseRef}",
     it: "Base {baseRef}",
     ru: "База {baseRef}",
+    ar: "المرجع الأساسي {baseRef}",
   },
   base: {
     en: "Base",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Basis",
     it: "Base",
     ru: "База",
+    ar: "المرجع الأساسي",
   },
   oneFile: {
     en: "{count} file",
@@ -104,6 +111,7 @@ export const copy = {
     de: "{count} Datei",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   fileCount: {
     en: "{count} files",
@@ -117,6 +125,7 @@ export const copy = {
     de: "{count} Dateien",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   compare: {
     en: "Compare",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Vergleichen",
     it: "Confronta",
     ru: "Сравнить",
+    ar: "مقارنة",
   },
   files: {
     en: "Files",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   vs: {
     en: "vs",
@@ -156,6 +167,7 @@ export const copy = {
     de: "vs",
     it: "vs.",
     ru: "vs",
+    ar: "مقابل",
   },
   baseRef: {
     en: "Base ref",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Basis-Ref",
     it: "Base ref",
     ru: "Базовый реф",
+    ar: "المرجع الأساسي",
   },
   branchComparisonBase: {
     en: "Branch comparison base",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Zweigvergleichsbasis",
     it: "Base di confronto Branch",
     ru: "База сравнения ветвей",
+    ar: "أساس المقارنة بين الفروع",
   },
   headHeadRef: {
     en: "Head {headRef}",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Kopf {headRef}",
     it: "Testa {headRef}",
     ru: "Руководитель {headRef}",
+    ar: "مرجع HEAD {headRef}",
   },
   head: {
     en: "Head",
@@ -208,6 +223,7 @@ export const copy = {
     de: "HEAD",
     it: "HEAD",
     ru: "HEAD",
+    ar: "HEAD",
   },
   headRef: {
     en: "Head ref",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Kopf Ref.",
     it: "Capo",
     ru: "Руководитель",
+    ar: "مرجع HEAD",
   },
   comparedFiles: {
     en: "Compared files",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Vergleichsdateien",
     it: "File comparati",
     ru: "Сравнение файлов",
+    ar: "الملفات المقارَنة",
   },
   chooseNameRefCurrentRef: {
     en: "Choose {name} ref (current {ref})",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Wählen Sie {name} ref (aktuell {ref})",
     it: "Scegliere {name} ref (corrente {ref})",
     ru: "Выберите {name} ref (текущий {ref})",
+    ar: "اختر المرجع {name} (الحالي {ref})",
   },
   chooseNameRef: {
     en: "Choose {name} ref",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Wählen {name} ref",
     it: "Scegliere {name} ref",
     ru: "Выберите {name} Ref",
+    ar: "اختر المرجع {name}",
   },
   current: {
     en: "Current",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Aktuell",
     it: "Corrente",
     ru: "текущий",
+    ar: "الوظائف الحالية",
   },
   remote: {
     en: "Remote",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Abgelegen",
     it: "Telecomando",
     ru: "удаленный",
+    ar: "المستودع البعيد",
   },
   local: {
     en: "Local",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Örtlich",
     it: "Locale locale",
     ru: "местный",
+    ar: "محلية",
   },
   showCompareDiffForRepoRelativePath: {
     en: "Show compare diff for {repoRelativePath}",
@@ -312,5 +335,6 @@ export const copy = {
     de: "Vergleichen Sie Diff für {repoRelativePath}",
     it: "Mostra confronto diff per {repoRelativePath}",
     ru: "Сравнительный дифф для {repoRelativePath}",
+    ar: "عرض Diff للمقارنة في {repoRelativePath}",
   },
 } satisfies Messages;

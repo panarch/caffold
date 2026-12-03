@@ -13,6 +13,7 @@ export const copy = {
     de: "Für diese Aufgabe wird bereits eine Aufforderung eingereicht.",
     it: "Un prompt è già in fase di presentazione per questo compito.",
     ru: "Для выполнения этой задачи уже подана справка.",
+    ar: "ويجري بالفعل تقديم طلب للقيام بهذه المهمة.",
   },
   agentAcceptedPromptForDifferentTask: {
     en: "The agent accepted the prompt for a different task.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Der Agent akzeptierte die Aufforderung für eine andere Aufgabe.",
     it: "L'agente ha accettato il prompt per un compito diverso.",
     ru: "Агент принял подсказку для другой задачи.",
+    ar: "وقبل العميل الطلب بمهمة مختلفة",
   },
   agentAcceptedPromptWithoutIdentifyingUserMessage: {
     en: "The agent accepted the prompt without identifying its user message.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Der Agent akzeptierte die Eingabeaufforderung, ohne seine Benutzernachricht zu identifizieren.",
     it: "L'agente ha accettato il prompt senza identificare il suo messaggio utente.",
     ru: "Агент принял предложение, не идентифицировав сообщение пользователя.",
+    ar: "وقبل الوكيل الطلب دون تحديد رسالة المستخدم.",
   },
 } satisfies Messages;

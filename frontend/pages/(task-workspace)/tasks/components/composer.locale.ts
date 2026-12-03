@@ -13,6 +13,7 @@ export const copy = {
     de: "Fügen Sie bis zu {MAX_ATTACHMENTS}-Dateien an.",
     it: "Collegare fino a file {MAX_ATTACHMENTS}.",
     ru: "Прикрепление к файлам {MAX_ATTACHMENTS}.",
+    ar: "أرفق حتى {MAX_ATTACHMENTS} ملفات.",
   },
   taskPrompt: {
     en: "Task prompt",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Aufgabenanweisung",
     it: "Procedimento dell'operazione",
     ru: "Быстрая задача",
+    ar: "وصف المهمة",
   },
   sendPrompt: {
     en: "Send prompt",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Senden Sie prompt",
     it: "Invia richiesta",
     ru: "Отправить Быстрый",
+    ar: "إرسال الطلب",
   },
   caffoldServerReconnecting: {
     en: "Caffold server is reconnecting.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Caffold Server wird wieder verbunden.",
     it: "Il server Caffold si sta riconnettendo.",
     ru: "Сервер Caffold снова подключается.",
+    ar: "جارٍ إعادة الاتصال بخادم Caffold.",
   },
   sendingPrompt: {
     en: "Sending prompt",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Versenden von prompt",
     it: "Inviare il prompt",
     ru: "Отправляем быстро",
+    ar: "إرسال الطلب",
   },
   stopCurrentTurn: {
     en: "Stop current turn",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Stoppstromdrehung",
     it: "Interrompere il turno corrente",
     ru: "Остановите текущий поворот",
+    ar: "إيقاف التحول الحالي",
   },
   finishVoiceInputAndSend: {
     en: "Finish voice input and send",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Beenden Sie die Spracheingabe und senden Sie",
     it: "Termina l'ingresso vocale e invia",
     ru: "Закончите голосовой ввод и отправьте",
+    ar: "إكمال الإدخال الصوتي وإرساله",
   },
   cancelUpload: {
     en: "Cancel upload",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Upload abbrechen",
     it: "Annulla l'upload",
     ru: "Отменить загрузку",
+    ar: "إلغاء التحميل",
   },
   stoppingCurrentTurn: {
     en: "Stopping current turn",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Stoppen der Stromumschaltung",
     it: "Bloccaggio della corrente",
     ru: "Остановить текущий поворот",
+    ar: "إيقاف الدوران الحالي",
   },
   editNewTaskPrompt: {
     en: "Edit new task prompt",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Bearbeiten einer neuen Task prompt",
     it: "Modifica del nuovo prompt dei task",
     ru: "Редактировать новую задачу Быстрый",
+    ar: "تحرير نافذة المهمة الجديدة",
   },
   editFollowUpPrompt: {
     en: "Edit follow-up prompt",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Bearbeiten Sie Follow-up-Prompt",
     it: "Modifica del prompt dei follow-up",
     ru: "Редактирование последующих действий",
+    ar: "تحرير نافذة المتابعة",
   },
   startingTask: {
     en: "Starting the task...",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Beginnen Sie die Aufgabe...",
     it: "Avviare il compito...",
     ru: "Начало задачи...",
+    ar: "بدء المهمة...",
   },
   attachFiles: {
     en: "Attach files",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Anhängedateien",
     it: "File di aggancio",
     ru: "Прикрепить файлы",
+    ar: "إرفاق الملفات",
   },
   cancel: {
     en: "Cancel",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   recordingDurationDuration: {
     en: "Recording duration {duration}",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Aufzeichnungsdauer {duration}",
     it: "Durata della registrazione {duration}",
     ru: "Продолжительность записи {duration}",
+    ar: "مدة التسجيل {duration}",
   },
   cancelVoiceInput: {
     en: "Cancel voice input",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Spracheingabe abbrechen",
     it: "Annullare l'ingresso vocale",
     ru: "Отменить голосовой ввод",
+    ar: "إلغاء المدخلات الصوتية",
   },
   foldersCannotBeAttached: {
     en: "Folders cannot be attached.",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Ordner können nicht angehängt werden.",
     it: "Le cartelle non possono essere attaccate.",
     ru: "Папки не могут быть прикреплены.",
+    ar: "لا يمكن إرفاق الملفات.",
   },
   nameLargerThan5GB: {
     en: "{name} is larger than 5 GB.",
@@ -234,6 +251,7 @@ export const copy = {
     de: "{name} ist größer als 5 GB.",
     it: "{name} è più grande di 5 GB.",
     ru: "{name} больше 5 ГБ.",
+    ar: "يتجاوز حجم {name} 5 غيغابايت.",
   },
   couldNotReadName: {
     en: "Could not read {name}.",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Ich konnte {name} nicht lesen.",
     it: "Non poteva leggere {name}.",
     ru: "Я не могу читать {name}.",
+    ar: "لم يكن بالإمكان قراءة {name}.",
   },
   stopRecording: {
     en: "Stop recording",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Aufzeichnen des Stopps",
     it: "Smettere di registrare",
     ru: "Прекратить запись",
+    ar: "توقّف التسجيل",
   },
   transcribingRecording: {
     en: "Transcribing recording",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Transkribierende Aufzeichnung",
     it: "Registrazione transcribing",
     ru: "Расшифровка записи",
+    ar: "نسخ التسجيل",
   },
   waitingForMicrophoneAccess: {
     en: "Waiting for microphone access",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Warten auf Mikrofonzugang",
     it: "Attendere l'accesso al microfono",
     ru: "В ожидании микрофонного доступа",
+    ar: "في انتظار الوصول إلى الميكروفون",
   },
   checkingVoiceInput: {
     en: "Checking voice input",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Prüfung der Spracheingabe",
     it: "Controllo dell'ingresso vocale",
     ru: "Проверка голосового ввода",
+    ar: "التحقق من المدخلات الصوتية",
   },
   voiceInputUnavailable: {
     en: "Voice input unavailable",
@@ -312,6 +335,7 @@ export const copy = {
     de: "Voice Input nicht verfügbar",
     it: "Ingresso vocale non disponibile",
     ru: "Голосовой ввод недоступен",
+    ar: "المدخلات الصوتية غير متاحة",
   },
   startVoiceInput: {
     en: "Start voice input",
@@ -325,6 +349,7 @@ export const copy = {
     de: "Starten Sie die Sprachausgabe",
     it: "Avviare l'ingresso vocale",
     ru: "Запуск голосового ввода",
+    ar: "بدء الإدخال الصوتي",
   },
   setUpVoiceInput: {
     en: "Set up voice input",
@@ -338,6 +363,7 @@ export const copy = {
     de: "Einrichten der Spracheingabe",
     it: "Impostare l'ingresso vocale",
     ru: "Настройка голосового ввода",
+    ar: "إعداد المدخلات الصوتية",
   },
   voiceInputUnavailable2: {
     en: "Voice input is unavailable.",
@@ -351,6 +377,7 @@ export const copy = {
     de: "Voice Input ist nicht verfügbar.",
     it: "L'ingresso vocale non è disponibile.",
     ru: "Голосовой ввод недоступен.",
+    ar: "المدخلات الصوتية غير متاحة.",
   },
   couldNotReadImage: {
     en: "Could not read image",
@@ -364,6 +391,7 @@ export const copy = {
     de: "konnte kein Bild lesen",
     it: "Non poteva leggere l'immagine",
     ru: "Не уметь читать изображения",
+    ar: "لم يكن بالإمكان قراءة الصورة",
   },
   unnamedFileLargerThan5GB: {
     en: "A file is larger than 5 GB.",
@@ -377,5 +405,6 @@ export const copy = {
     de: "Eine Datei ist größer als 5 GB.",
     it: "Un file è più grande di 5 GB.",
     ru: "Файл больше, чем 5 ГБ.",
+    ar: "الملف أكبر من 5 جيجابايت.",
   },
 } satisfies Messages;

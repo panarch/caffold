@@ -13,6 +13,7 @@ export const copy = {
     de: "Wöchentlich · {model}",
     it: "Settimanale · {model}",
     ru: "Еженедельно · {model}",
+    ar: "أسبوعيًا · {model}",
   },
   session: {
     en: "Session",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Sitzung",
     it: "Sessione",
     ru: "Заседание",
+    ar: "الدورة",
   },
   weekly: {
     en: "Weekly",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Wochenweise",
     it: "Settimanale",
     ru: "еженедельно",
+    ar: "أسبوعيا",
   },
   percentUsed: {
     en: "{percent}% used",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{percent}% verwendet",
     it: "{percent}% usato",
     ru: "{percent}% используется",
+    ar: "{percent}% إستخدمت",
   },
   percentResetsReset: {
     en: "{percent} · resets {reset}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "{percent} · setzt {reset} zurück",
     it: "{percent} · reimposta {reset}",
     ru: "{percent} · сброс {reset}",
+    ar: "{percent} · موعد إعادة الضبط {reset}",
   },
   minutesMin: {
     en: "{minutes} min",
@@ -78,6 +83,7 @@ export const copy = {
     de: "{minutes} min",
     it: "{minutes} min",
     ru: "{minutes} мин.",
+    ar: "{minutes} دقيقة",
   },
   seconds: {
     en: "{seconds}s",
@@ -91,5 +97,6 @@ export const copy = {
     de: "{seconds}s",
     it: "{seconds}s",
     ru: "{seconds}s",
+    ar: "{seconds} ث",
   },
 } satisfies Messages;

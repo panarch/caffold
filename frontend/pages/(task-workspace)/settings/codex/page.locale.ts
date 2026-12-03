@@ -13,6 +13,7 @@ export const copy = {
     de: "Überprüfung",
     it: "Controllo",
     ru: "Проверка",
+    ar: "التحقق",
   },
   connected: {
     en: "Connected",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Verbunden",
     it: "Collegato",
     ru: "подключенный",
+    ar: "متصلة",
   },
   unavailable: {
     en: "Unavailable",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   on: {
     en: "On",
@@ -52,6 +55,7 @@ export const copy = {
     de: "am",
     it: "Su",
     ru: "Включено",
+    ar: "انه",
   },
   off: {
     en: "Off",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Ausgeschaltet",
     it: "Fuori!",
     ru: "Остановиться",
+    ar: "قف",
   },
   anotherVersion: {
     en: "another version",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Eine andere Version",
     it: "altra versione",
     ru: "Другая версия",
+    ar: "نسخة أخرى",
   },
   caffoldEnablesExplicitRuntimeRestartOnlyWhenBackendReports: {
     en: "Caffold enables an explicit runtime restart only when the backend reports a supported restart target.",
@@ -93,6 +99,7 @@ export const copy = {
     de: "Caffold ermöglicht einen expliziten Laufzeitneustart nur dann, wenn das Backend ein unterstütztes Neustartziel meldet.",
     it: "Caffold consente un riavvio esplicito dei tempi di esecuzione solo quando il backend segnala un obiettivo di riavvio supportato.",
     ru: "Caffold обеспечивает явный перезапуск времени выполнения только тогда, когда бэкэнд сообщает о поддерживаемой цели перезапуска.",
+    ar: "يتيح Caffold إعادة تشغيل بيئة التشغيل عند إبلاغ الخادم عن هدف يدعمها.",
   },
   restarting: {
     en: "Restarting",
@@ -106,6 +113,7 @@ export const copy = {
     de: "Wiederanlauf",
     it: "Riavviare",
     ru: "Перезапуск",
+    ar: "إعادة البدء",
   },
   restartRuntime: {
     en: "Restart runtime",
@@ -119,6 +127,7 @@ export const copy = {
     de: "Laufzeit neu starten",
     it: "Riavviare i tempi di esecuzione",
     ru: "Перезагрузить Runtime",
+    ar: "إعادة تشغيل وقت التنفيذ",
   },
   connectionAccountPlanAndLocalAppServerUsage: {
     en: "Connection, account, plan, and local app-server usage.",
@@ -132,6 +141,7 @@ export const copy = {
     de: "Verbindung, konto, plan und lokale app-server-nutzung.",
     it: "Collegamento, conto, piano e uso locale dell'app-server.",
     ru: "Подключение, учетная запись, план и использование локального сервера приложений.",
+    ar: "الاتصال والحساب والخطة واستخدام خادم التطبيق المحلي.",
   },
   serviceStatus: {
     en: "Service status",
@@ -145,6 +155,7 @@ export const copy = {
     de: "Servicestatus",
     it: "Stato di servizio",
     ru: "Статус службы",
+    ar: "حالة الخدمة",
   },
   usage: {
     en: "Usage",
@@ -158,6 +169,7 @@ export const copy = {
     de: "Verwendung",
     it: "Utilizzo",
     ru: "использование",
+    ar: "الاستخدام",
   },
   agent: {
     en: "Agent",
@@ -171,6 +183,7 @@ export const copy = {
     de: "Agent",
     it: "Agente",
     ru: "Агент",
+    ar: "الوكالة",
   },
   runtime: {
     en: "Runtime",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Laufzeit",
     it: "Tempo di esecuzione",
     ru: "Время выполнения",
+    ar: "وقت التنفيذ",
   },
   cLIAndDiagnostics: {
     en: "CLI and diagnostics",
@@ -197,6 +211,7 @@ export const copy = {
     de: "CLI und Diagnose",
     it: "CLI e diagnostica",
     ru: "CLI и диагностика",
+    ar: "سطر الأوامر والتشخيص",
   },
   cLIConnectsAndManagesAppServerVersionCanDiffer: {
     en: "The CLI connects to and manages the App-server. Its version can differ from the App-server version.",
@@ -212,6 +227,7 @@ export const copy = {
     de: "Die CLI verbindet sich mit und verwaltet den App-Server. Seine Version kann sich von der App-Server-Version unterscheiden.",
     it: "Il CLI si collega a e gestisce l'App-server, la sua versione può differire dalla versione App-server.",
     ru: "CLI подключается и управляет App-сервером. Его версия может отличаться от версии App-сервера.",
+    ar: 'ويقوم واجهة المستخدم بالاتصال بـ " خادم التطبيقات " ويديرها، وقد تختلف نسخته عن نسخة خادم التطبيقات.',
   },
   diagnostic: {
     en: "Diagnostic",
@@ -225,6 +241,7 @@ export const copy = {
     de: "Diagnose",
     it: "Diagnostica diagnostica",
     ru: "диагностический",
+    ar: "التشخيص",
   },
   reasonCode: {
     en: "Reason code",
@@ -238,6 +255,7 @@ export const copy = {
     de: "Grundcode",
     it: "Codice ragioneria",
     ru: "Код причины",
+    ar: "رمز السبب",
   },
   detail: {
     en: "Detail",
@@ -251,6 +269,7 @@ export const copy = {
     de: "Detailangaben",
     it: "Dettaglio",
     ru: "Подробнее",
+    ar: "التفاصيل",
   },
   codexSettings: {
     en: "Codex settings",
@@ -264,6 +283,7 @@ export const copy = {
     de: "Codex Einstellungen",
     it: "Impostazioni Codex",
     ru: "Настройка Codex",
+    ar: "إعدادات Codex",
   },
   copied: {
     en: "Copied",
@@ -277,6 +297,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyFailed: {
     en: "Copy failed",
@@ -290,6 +311,7 @@ export const copy = {
     de: "Kopieren fehlgeschlagen",
     it: "Copia non riuscita",
     ru: "Не удалось скопировать",
+    ar: "فشل النسخ",
   },
   copyCommand: {
     en: "Copy command",
@@ -303,6 +325,7 @@ export const copy = {
     de: "Befehl zum Kopieren",
     it: "Copia comando",
     ru: "Командующий копией",
+    ar: "أمر النسخ",
   },
   requiredOfficialInstallOrUpdateCommand: {
     en: "Required official install or update command",
@@ -316,6 +339,7 @@ export const copy = {
     de: "Erforderlicher offizieller Installations- oder Aktualisierungsbefehl",
     it: "Requisito comando di installazione o aggiornamento ufficiale",
     ru: "Требуется официальная команда установки или обновления",
+    ar: "أمر التشغيل أو التحديث الرسمي المطلوب",
   },
   officialCodexCLIGuide: {
     en: "Official Codex CLI guide",
@@ -329,6 +353,7 @@ export const copy = {
     de: "Offizieller Codex CLI Guide",
     it: "Guida ufficiale Codex CLI",
     ru: "Официальный гид Codex CLI",
+    ar: "الدليل الرسمي Codex CLI",
   },
   couldNotRefreshResetCreditsTryRefresh: {
     en: "Could not refresh reset credits. Try Refresh.",
@@ -342,6 +367,7 @@ export const copy = {
     de: "Es konnte keine Reset-Credits aktualisieren. Versuchen Sie Refresh.",
     it: "Non potrebbe aggiornare i crediti di reset. Provare Refresh.",
     ru: "Не могу обновить кредитные скидки.",
+    ar: "لم يكن من الممكن تحديث إعادة الأرصدة. حاول تحديث.",
   },
   codexDidNotReportResetCreditAvailability: {
     en: "Codex did not report reset credit availability.",
@@ -355,6 +381,7 @@ export const copy = {
     de: "Codex hat die Verfügbarkeit von Reset-Krediten nicht gemeldet.",
     it: "Codex non ha segnalato la disponibilità di credito di reset.",
     ru: "Codex не сообщил о доступности сбрасываемого кредита.",
+    ar: "ولم تبلغ Codex عن إعادة توافر الائتمان.",
   },
   noResetCreditsAvailable: {
     en: "No reset credits available.",
@@ -368,6 +395,7 @@ export const copy = {
     de: "Keine Reset Credits verfügbar.",
     it: "Non sono disponibili crediti di reset.",
     ru: "Кредиты на перезагрузку отсутствуют.",
+    ar: "لا توجد أرصدة دائنة متاحة لإعادة الحساب.",
   },
   resetCredits: {
     en: "Reset credits",
@@ -381,6 +409,7 @@ export const copy = {
     de: "Reset Credits",
     it: "Reset credits",
     ru: "Сброс кредитов",
+    ar: "إعادة حساب الأرصدة الدائنة",
   },
   letCodexChooseReset: {
     en: "Let Codex choose a reset",
@@ -394,6 +423,7 @@ export const copy = {
     de: "Lassen Sie Codex einen Reset auswählen",
     it: "Lascia che Codex scelga un reset",
     ru: "Пусть Codex выберет сброс",
+    ar: "دع Codex يختار إعادة الضبط",
   },
   retryPreviousResetRequest: {
     en: "Retry previous reset request",
@@ -407,6 +437,7 @@ export const copy = {
     de: "Vorherige Reset-Anforderung wiederholen",
     it: "Ripristina la richiesta di ripristino precedente",
     ru: "Перезагрузить предыдущий запрос Reset",
+    ar: "إعادة محاولة طلب إعادة التشغيل السابق",
   },
   notProvidedByCodex: {
     en: "not provided by Codex",
@@ -420,6 +451,7 @@ export const copy = {
     de: "nicht bereitgestellt von Codex",
     it: "non fornito da Codex",
     ru: "Не предоставлено Codex",
+    ar: "لم يقدمها Codex",
   },
   expiresExpiry: {
     en: "Expires {expiry}",
@@ -433,6 +465,7 @@ export const copy = {
     de: "Läuft ab {expiry}",
     it: "Scade {expiry}",
     ru: "Обновление {expiry}",
+    ar: "تنتهي الصلاحية في {expiry}",
   },
   useReset: {
     en: "Use this reset",
@@ -446,6 +479,7 @@ export const copy = {
     de: "Verwenden Sie diesen Reset",
     it: "Utilizzare questo reset",
     ru: "Используйте этот сброс",
+    ar: "استخدم هذه الإرجاع",
   },
   updating: {
     en: "Updating",
@@ -459,6 +493,7 @@ export const copy = {
     de: "Aktualisierung",
     it: "Aggiornamento",
     ru: "Обновление",
+    ar: "تحديث",
   },
   updateCodex: {
     en: "Update Codex",
@@ -472,6 +507,7 @@ export const copy = {
     de: "Update Codex",
     it: "Aggiornamento Codex",
     ru: "Обновление Codex",
+    ar: "تحديث Codex",
   },
   checking2: {
     en: "Checking…",
@@ -485,6 +521,7 @@ export const copy = {
     de: "Überprüfung ...",
     it: "Controllare...",
     ru: "Проверить...",
+    ar: ".. أتحقق",
   },
   unknown: {
     en: "Unknown",
@@ -498,6 +535,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   updates: {
     en: "Updates",
@@ -511,6 +549,7 @@ export const copy = {
     de: "Aktualisierungen",
     it: "Aggiornamenti",
     ru: "Обновления",
+    ar: "التحديثات",
   },
   latestVersion: {
     en: "Latest version",
@@ -524,6 +563,7 @@ export const copy = {
     de: "Letzte Fassung",
     it: "Ultima versione",
     ru: "Последняя версия",
+    ar: "آخر نسخة",
   },
   automaticUpdates: {
     en: "Automatic updates",
@@ -537,6 +577,7 @@ export const copy = {
     de: "Automatische Updates",
     it: "Aggiornamenti automatici",
     ru: "Автоматические обновления",
+    ar: "التحديثات التلقائية",
   },
   caffoldCouldNotCheckForCodexUpdateUpdatesProblem: {
     en: "Caffold could not check for a Codex update. {updatesProblem}",
@@ -550,6 +591,7 @@ export const copy = {
     de: "Caffold konnte nicht nach einem Codex-Update suchen. {updatesProblem}",
     it: "Caffold non ha potuto verificare la disponibilità di un aggiornamento di Codex. {updatesProblem}",
     ru: "Caffold не удалось проверить наличие обновления Codex. {updatesProblem}",
+    ar: "تعذّر على Caffold التحقق من وجود تحديث Codex. {updatesProblem}",
   },
   checkingForUpdates: {
     en: "Checking for updates…",
@@ -563,6 +605,7 @@ export const copy = {
     de: "Nach Updates suchen...",
     it: "Controllare gli aggiornamenti...",
     ru: "Проверка обновлений...",
+    ar: "التحقق من التحديثات...",
   },
   caffoldCouldNotCheckForCodexUpdateReason: {
     en: "Caffold could not check for a Codex update. {reason}",
@@ -576,6 +619,7 @@ export const copy = {
     de: "Caffold konnte nicht nach einem Codex-Update suchen. {reason}",
     it: "Caffold non ha potuto verificare la disponibilità di un aggiornamento di Codex. {reason}",
     ru: "Caffold не удалось проверить наличие обновления Codex. {reason}",
+    ar: "تعذّر على Caffold التحقق من وجود تحديث Codex. {reason}",
   },
   caffoldCouldNotCheckForCodexUpdate: {
     en: "Caffold could not check for a Codex update.",
@@ -589,6 +633,7 @@ export const copy = {
     de: "Caffold konnte nicht nach einem Codex-Update suchen.",
     it: "Caffold non poteva controllare un aggiornamento Codex.",
     ru: "Caffold не может проверить наличие обновления Codex.",
+    ar: "تعذّر على Caffold التحقق من وجود تحديث Codex.",
   },
   readiness: {
     en: "Readiness",
@@ -602,6 +647,7 @@ export const copy = {
     de: "Bereitschaft",
     it: "Prontezza",
     ru: "Готовность",
+    ar: "الاستعداد",
   },
   connection: {
     en: "Connection",
@@ -615,6 +661,7 @@ export const copy = {
     de: "Anschluss",
     it: "Connessione",
     ru: "Подключение",
+    ar: "الاتصال",
   },
   account: {
     en: "Account",
@@ -628,6 +675,7 @@ export const copy = {
     de: "Konto",
     it: "Conto",
     ru: "Счет",
+    ar: "الحساب",
   },
   plan: {
     en: "Plan",
@@ -641,6 +689,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   minimumAppServerVersion: {
     en: "Minimum App-server version",
@@ -654,6 +703,7 @@ export const copy = {
     de: "Mindest-App-Server-Version",
     it: "Versione minima del server di App",
     ru: "Минимальная версия App-сервера",
+    ar: "الحد الأدنى من إصدارات تطبيقات حاسوب خدمة الشبكة",
   },
   installedAppServerVersion: {
     en: "Installed App-server version",
@@ -667,6 +717,7 @@ export const copy = {
     de: "Installierte App-Server Version",
     it: "Versione installata App-server",
     ru: "Установленная версия App-сервера",
+    ar: "إصدار خادم التطبيق المثبّت",
   },
   cLIVersion: {
     en: "CLI version",
@@ -680,6 +731,7 @@ export const copy = {
     de: "CLI-Version",
     it: "Versione CLI",
     ru: "Версия CLI",
+    ar: "إصدار واجهة سطر الأوامر",
   },
   notDetected: {
     en: "Not detected",
@@ -693,6 +745,7 @@ export const copy = {
     de: "Nicht erkannt",
     it: "Non rilevato",
     ru: "Не обнаружено",
+    ar: "لم يُكتشف",
   },
   cLIPath: {
     en: "CLI path",
@@ -706,6 +759,7 @@ export const copy = {
     de: "CLI-Pfad",
     it: "sentiero CLI",
     ru: "Путь CLI",
+    ar: "مسار واجهة سطر الأوامر",
   },
   minimumCLIVersion: {
     en: "Minimum CLI version",
@@ -719,6 +773,7 @@ export const copy = {
     de: "Mindest-CLI-Version",
     it: "Versione minima CLI",
     ru: "Минимальная версия CLI",
+    ar: "الحد الأدنى لإصدار واجهة سطر الأوامر",
   },
   percentUsed: {
     en: "{percent} used",
@@ -732,6 +787,7 @@ export const copy = {
     de: "{percent} verwendet",
     it: "{percent} usato",
     ru: "{percent} используется",
+    ar: "المستخدم: {percent}",
   },
   usedResetsReset: {
     en: "{used} · resets {reset}",
@@ -745,6 +801,7 @@ export const copy = {
     de: "{used} · setzt {reset} zurück",
     it: "{used} · reimposta {reset}",
     ru: "{used} · сброс {reset}",
+    ar: "{used} · موعد إعادة الضبط {reset}",
   },
   detectedCLILacksAppServerDaemonCommandsCaffoldUses: {
     en: "The detected CLI lacks the app-server daemon commands Caffold uses to manage Task connections. Install or update the official standalone CLI with the required command below.",
@@ -760,6 +817,7 @@ export const copy = {
     de: "Der erkannten CLI fehlen die App-Server-Daemon-Befehle, die Caffold zum Verwalten von Task-Verbindungen verwendet. Installieren oder aktualisieren Sie die offizielle Standalone-CLI mit dem erforderlichen Befehl unten.",
     it: "Il CLI rilevato manca dei comandi daemon app-server Caffold utilizza per gestire le connessioni Task. Installare o aggiornare il CLI standalone ufficiale con il comando richiesto di seguito.",
     ru: "Обнаруженному CLI не хватает команд демона приложения-сервера Caffold, используемых для управления соединениями задач.Установите или обновите официальный автономный CLI с требуемой командой ниже.",
+    ar: "يفتقر واجهة المستخدم القائمة على الخط المكتشفة إلى أوامر خدمة الخادم التابع للتطبيقات التي يستخدمها Caffold لإدارة اتصالات المهام. قم بتركيب أو تحديث واجهة المستخدم القائمة على الخط الرسمية المستقلة باستخدام الأمر المطلوب أدناه.",
   },
   codexTasksRequireOfficialStandaloneCLIBecauseItIncludes: {
     en: "Codex Tasks require the official standalone CLI because it includes the app-server daemon commands used for managed connections. Install it below, then run codex and sign in.",
@@ -775,6 +833,7 @@ export const copy = {
     de: "Codex Tasks erfordern die offizielle Standalone-CLI, da sie die App-Server-Daemon-Befehle enthält, die für verwaltete Verbindungen verwendet werden.",
     it: "Codex Tasks richiedono il CLI standalone ufficiale perché include i comandi diemon dell'app-server utilizzati per le connessioni gestite.",
     ru: "Задачи Codex требуют официального автономного CLI, поскольку он включает в себя команды демона приложения-сервера, используемые для управляемых соединений. Установите его ниже, затем запустите кодекс и войдите.",
+    ar: "Codex تتطلب المهام واجهة المستخدم القائمة بذاتها الرسمية لأنها تتضمن أوامر خدمة التطبيقات الخادمة المستخدمة للاتصالات المدارة. قم بتثبيتها أدناه، ثم تشغيل codex وتسجيل الدخول.",
   },
   installationDoesNotProvideSupportedAppServerDaemonInstall: {
     en: "This installation does not provide a supported app-server daemon. Install the official standalone CLI with the required command below.",
@@ -790,6 +849,7 @@ export const copy = {
     de: "Diese Installation bietet keinen unterstützten App-Server-Daemon. Installieren Sie die offizielle Standalone-CLI mit dem erforderlichen Befehl unten.",
     it: "Questa installazione non fornisce un daemon app-server supportato. Installare il CLI standalone ufficiale con il comando richiesto di seguito.",
     ru: "Эта установка не обеспечивает поддерживаемого демона сервера приложений.Установите официальный автономный CLI с требуемой командой ниже.",
+    ar: "هذا التركيب لا يوفر خدمة داعمة لخدمات التطبيقات. قم بتركيب واجهة المستخدم القائمة بذاتها الرسمية باستخدام الأمر المطلوب أدناه.",
   },
   updateOfficialStandaloneCLIWithRequiredCommandBelowCaffold: {
     en: "Update the official standalone CLI with the required command below. Caffold rejects older versions before starting the app-server daemon.",
@@ -805,6 +865,7 @@ export const copy = {
     de: "Aktualisieren Sie die offizielle Standalone-CLI mit dem erforderlichen Befehl unten. Caffold lehnt ältere Versionen ab, bevor Sie den App-Server-Daemon starten.",
     it: "Aggiornare il CLI standalone ufficiale con il comando richiesto di seguito. Caffold rifiuta le versioni precedenti prima di avviare il demone dell'app-server.",
     ru: "Обновите официальный автономный CLI с требуемой командой ниже. Caffold отклоняет более старые версии перед запуском демона приложения-сервера.",
+    ar: "تحديث واجهة المستخدم القائمة بذاتها الرسمية بالأمر المطلوب أدناه. Caffold يرفض الإصدارات القديمة قبل بدء خدمة خادم التطبيق.",
   },
   runCodexInTerminalAndCompleteSignInThen: {
     en: "Run codex in a terminal and complete sign-in, then refresh this page.",
@@ -818,6 +879,7 @@ export const copy = {
     de: "Führen Sie den Codex in einem Terminal aus und schließen Sie die Anmeldung ab, und aktualisieren Sie dann diese Seite.",
     it: "Esegui il codex in un terminale e completa l'accesso, quindi aggiorna questa pagina.",
     ru: "Запустите кодекс в терминале и заполните вход, а затем обновите эту страницу.",
+    ar: "تشغيل codex في محطة طرفية وإكمال الدخول، ثم تحديث هذه الصفحة.",
   },
   confirmSharedRuntimeRestartBelowUseInstalledCodexVersion: {
     en: "Confirm a shared runtime restart below to use the installed Codex version.",
@@ -831,6 +893,7 @@ export const copy = {
     de: "Bestätigen Sie unten einen freigegebenen Laufzeitneustart, um die installierte Codex-Version zu verwenden.",
     it: "Confermare un riavvio di runtime condiviso di seguito per utilizzare la versione installata Codex.",
     ru: "Подтвердите общий перезапуск среды выполнения ниже, чтобы использовать установленную версию Codex.",
+    ar: "أكد إعادة تشغيل وقت التنفيذ المشترك أدناه لاستخدام النسخة المركبة Codex.",
   },
   installedVersionPassedMinimumCheckButRequiredAppServer: {
     en: "The installed version passed the minimum check, but the required app-server protocol did not initialize.",
@@ -845,6 +908,7 @@ export const copy = {
     de: "Die installierte Version hat die Mindestprüfung bestanden, aber das erforderliche App-Server-Protokoll wurde nicht initialisiert.",
     it: "La versione installata ha superato il controllo minimo, ma il protocollo app-server richiesto non ha inizializzato.",
     ru: "Установленная версия прошла минимальную проверку, но требуемый протокол App-Server не был инициализирован.",
+    ar: "اجتاز الإصدار المثبّت فحص الحد الأدنى، لكن بروتوكول خادم التطبيق المطلوب لم يبدأ.",
   },
   retryReadinessCheckDiagnosticBelowCanHelpIdentifyUnclassified: {
     en: "Retry the readiness check. The diagnostic below can help identify an unclassified runtime failure.",
@@ -858,6 +922,7 @@ export const copy = {
     de: "Wiederholen Sie die Bereitschaftsprüfung, die Diagnose kann helfen, einen nicht klassifizierten Laufzeitausfall zu identifizieren.",
     it: "La diagnostica qui sotto può aiutare a identificare un guasto di runtime non classificato.",
     ru: "Повторите проверку готовности. Диагностика ниже может помочь выявить несекретный сбой во время выполнения.",
+    ar: "حاول إعادة التحقق من الاستعداد - يمكن أن يساعد التشخيص أدناه في تحديد فشل غير مصنف في وقت التنفيذ.",
   },
   refreshCanonicalCodexReadinessDiagnosis: {
     en: "Refresh the canonical Codex readiness diagnosis.",
@@ -871,6 +936,7 @@ export const copy = {
     de: "Erfrischen Sie die kanonische Codex-Bereitschaftsdiagnose.",
     it: "Aggiornare la diagnosi di prontezza canonica Codex.",
     ru: "Обновите канонический диагноз готовности Codex.",
+    ar: "حدّث تشخيص جاهزية Codex من المصدر.",
   },
   unlistedCredit: {
     en: "{count} credit cannot be selected individually from Codex's details.",
@@ -884,6 +950,7 @@ export const copy = {
     de: "{count}-Guthaben können nicht einzeln aus den Details von Codex ausgewählt werden.",
     it: "Il credito {count} non può essere selezionato singolarmente dai dettagli di Codex.",
     ru: "Кредит {count} не может быть выбран индивидуально из данных Codex.",
+    ar: "يتعذّر اختيار الرصيد ({count}) منفردًا من تفاصيل Codex.",
   },
   unlistedCredits: {
     en: "{count} credits cannot be selected individually from Codex's details.",
@@ -897,6 +964,7 @@ export const copy = {
     de: "{count}-Credits können nicht einzeln aus den Details von Codex ausgewählt werden.",
     it: "I crediti {count} non possono essere selezionati singolarmente dai dettagli di Codex.",
     ru: "Кредиты {count} не могут быть выбраны индивидуально из данных Codex.",
+    ar: "يتعذّر اختيار الأرصدة ({count}) منفردة من تفاصيل Codex.",
   },
   theSharedCodexRuntimeIsReadyYouCan: {
     en: "The shared Codex runtime is ready.\nYou can restart it manually after confirmation.",
@@ -911,6 +979,7 @@ export const copy = {
     de: "Die freigegebene Codex-Laufzeit ist bereit. Sie können sie nach der Bestätigung manuell neu starten.",
     it: "Il tempo di esecuzione condiviso Codex è pronto. È possibile riavviarlo manualmente dopo la conferma.",
     ru: "Общее время выполнения Codex готово. Вы можете перезапустить его вручную после подтверждения.",
+    ar: "بيئة تشغيل Codex المشتركة جاهزة.\nيمكنك إعادة تشغيلها يدويًا بعد التأكيد.",
   },
   rateLimitReset: {
     en: "Rate-limit reset",
@@ -924,6 +993,7 @@ export const copy = {
     de: "Rücksetzung des Zinslimits",
     it: "Ristabilimento del limite di tariffa",
     ru: "Сброс предельных ставок",
+    ar: "إعادة تحديد حد المعدل",
   },
   appServerIsUpToDate: {
     en: "App-server is up to date.",
@@ -937,6 +1007,7 @@ export const copy = {
     de: "Der App-Server ist auf dem neuesten Stand.",
     it: "App-server è aggiornato.",
     ru: "App-сервер обновлен.",
+    ar: "خدمة التطبيقات مستكملة.",
   },
   appServerVersion: {
     en: "App-server version",
@@ -950,6 +1021,7 @@ export const copy = {
     de: "App-Server Version",
     it: "Versione di App-server",
     ru: "Версия для App-сервера",
+    ar: "نسخة حاسوب خدمة التطبيقات",
   },
   appServerPath: {
     en: "App-server path",
@@ -963,6 +1035,7 @@ export const copy = {
     de: "App-Server-Pfad",
     it: "Sentiero dell'appserver",
     ru: "Путь App-сервера",
+    ar: "مسار خادم التطبيقات",
   },
   targetVersion: {
     en: "target",
@@ -976,6 +1049,7 @@ export const copy = {
     de: "Ziel",
     it: "Obiettivo",
     ru: "цель",
+    ar: "الهدف",
   },
   runningOlderVersion: {
     en: "App-server {installed} is installed while runtime {running} is still running.",
@@ -989,6 +1063,7 @@ export const copy = {
     de: "Der App-Server {installed} ist installiert, während die Laufzeit von {running} noch läuft.",
     it: "App-server {installed} è installato mentre il runtime {running} è ancora in funzione.",
     ru: "Приложение-сервер {installed} устанавливается, в то время как время выполнения {running} все еще работает.",
+    ar: "إصدار خادم التطبيق المثبّت {installed}، وإصدار بيئة التشغيل الحالية {running}.",
   },
   installedWhileRunning: {
     en: "App-server {installedVersion} is installed while the runtime is on {runningVersion}.",
@@ -1004,6 +1079,7 @@ export const copy = {
     de: "Der App-Server {installedVersion} ist installiert, während die Laufzeit auf {runningVersion} liegt.",
     it: "App-server {installedVersion} è installato mentre il runtime è su {runningVersion}.",
     ru: "Приложение-сервер {installedVersion} устанавливается во время выполнения на {runningVersion}.",
+    ar: "يقوم بتركيب خادم التطبيقات {installedVersion} بينما يكون وقت التشغيل على {runningVersion}.",
   },
   availableWhileRunning: {
     en: "App-server {latestVersion} is available. The runtime is on {runningVersion}.",
@@ -1019,6 +1095,7 @@ export const copy = {
     de: "Der App-Server {latestVersion} ist verfügbar. Die Laufzeit ist auf {runningVersion}.",
     it: "App-server {latestVersion} è disponibile. Il runtime è su {runningVersion}.",
     ru: "Доступен App-сервер {latestVersion}. Время выполнения на {runningVersion}.",
+    ar: "خدمة التطبيقات {latestVersion} متاحة، ووقت التشغيل على {runningVersion}.",
   },
   availableWhileInstalled: {
     en: "App-server {latestVersion} is available. App-server {installedVersion} is installed.",
@@ -1034,5 +1111,6 @@ export const copy = {
     de: "App-Server {latestVersion} ist verfügbar. App-Server {installedVersion} ist installiert.",
     it: "App-server {latestVersion} è disponibile. App-server {installedVersion} è installato.",
     ru: "Доступен App-сервер {latestVersion}. Установлен App-сервер {installedVersion}.",
+    ar: "توفر حاسوب خدمة التطبيقات {latestVersion}، وتركيب حاسوب خدمة التطبيقات {installedVersion}.",
   },
 } satisfies Messages;

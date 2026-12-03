@@ -13,6 +13,7 @@ export const copy = {
     de: "Aktionshinweise",
     it: "Azioni",
     ru: "Подсказки к действию",
+    ar: "تلميحات الإجراءات",
   },
   typeShownCodePressForKeyboardShortcutsOrEscape: {
     en: "Type a shown code. Press ? for keyboard shortcuts or Escape to cancel.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Geben Sie einen angezeigten Code ein. Drücken Sie ? für Tastenkombinationen oder Escape zum Abbrechen.",
     it: "Digitare un codice mostrato. Premere ? per le scorciatoie da tastiera o Escape per annullare.",
     ru: "Введите показанный код. Нажмите ? для ярлыков клавиатуры или Escape, чтобы отменить.",
+    ar: "اكتب أحد الرموز المعروضة. اضغط ? لاختصارات لوحة المفاتيح أو Escape للإلغاء.",
   },
   typedBuffer: {
     en: "Typed {buffer}",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Typisiert {buffer}",
     it: "Tipo {buffer}",
     ru: "Тип {buffer}",
+    ar: "الرمز المدخل: {buffer}",
   },
 } satisfies Messages;

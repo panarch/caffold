@@ -83,6 +83,15 @@ const ARCHIVE_EXTENSIONS = new Set([
   "zst",
 ]);
 
+// These glyphs describe navigation or the start pane.
+const READING_DIRECTION_ICONS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ChevronLeft",
+  "ChevronRight",
+  "PanelLeft",
+]);
+
 export function warmIcons() {
   if (lucideModule) {
     return Promise.resolve(lucideModule);
@@ -221,6 +230,9 @@ function iconSvg(name: string, className: string) {
     "aria-hidden": "true",
     width: "18",
     height: "18",
+    ...(READING_DIRECTION_ICONS.has(name) && {
+      style: "scale: var(--interface-direction-sign, 1) 1;",
+    }),
   }).outerHTML;
 }
 

@@ -13,5 +13,6 @@ export const copy = {
     de: "Die Tastenverknüpfungshilfe wurde nicht geöffnet.",
     it: "Tastiera scorciatoia aiuto non ha aperto.",
     ru: "Помощник ярлыка клавиатуры не открылся.",
+    ar: "لم تفتح مساعدة اختصارات لوحة المفاتيح.",
   },
 } satisfies Messages;

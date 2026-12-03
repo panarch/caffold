@@ -13,6 +13,7 @@ export const copy = {
     de: "Hochladen von {percent}%",
     it: "Caricamento {percent}%",
     ru: "Загрузка {percent}%",
+    ar: "تحميل {percent}%",
   },
   sending: {
     en: "Sending...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Versenden...",
     it: "Invio...",
     ru: "Отправить...",
+    ar: "إرسال...",
   },
   acceptedSyncing: {
     en: "Accepted - syncing...",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Akzeptiert - Synchronisieren...",
     it: "Accettato - sincronizzazione...",
     ru: "Принято - синхронизация...",
+    ar: "قبول - تزامن...",
   },
   deliveryUnconfirmed: {
     en: "Delivery unconfirmed",
@@ -52,5 +55,6 @@ export const copy = {
     de: "Lieferung nicht bestätigt",
     it: "Consegna non confermata",
     ru: "Доставка неподтвержденная",
+    ar: "التسليم غير مؤكد",
   },
 } satisfies Messages;

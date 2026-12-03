@@ -25,7 +25,7 @@ Task's unseen-completion dot; their accessible names say which.
 At workspace widths up to 640px, the navigation fills a separate bar at the
 bottom of the workspace. The bar stays under an open Note or Settings page and
 is absent while Tasks shows anything other than its list. At wider widths, the
-same three labeled buttons float at the bottom left of the navigation pane and
+same three labeled buttons float at the bottom of the navigation pane and
 are hidden whenever the pane is. Its three equal buttons use the width needed
 by the widest icon and label with padding in the selected interface font.
 Widening the pane leaves that width unchanged. The content fills the pane's
@@ -54,8 +54,8 @@ A divider in keyboard focus takes the arrow keys, Home, and End to change the
 width, and `Escape` leaves it.
 
 Wherever a split pane's list sits beside its detail, a button in the
-workspace's top-left corner hides the list so the detail takes the full width,
-and shows it again at the width it had. The list hides only while the detail
+workspace's top corner above the navigation pane hides the list so the detail
+takes the full width. The button shows the list again at the width it had. The list hides only while the detail
 has something open: a Task, New Task, a Note, a Settings page, or a file.
 Otherwise the button stays in its place but is unavailable. Each kind of pane
 remembers whether it was hidden, the same way it remembers its width. Beside
@@ -70,7 +70,7 @@ Task's header, and its Back is the only one. On a phone that heading takes two
 rows, Back and the path over its change summary, then the file's view choice
 at the start and its buttons at the end. A Pull Request file keeps the Task's
 header and the GitHub header above its own. Up to 1,060 px, an open file takes
-the width and the list folds into a strip at its left edge, as wide as the
+the width and the list folds into a strip at the navigator's edge, as wide as the
 corner button's column, naming the list and how many files it holds. The strip
 or the corner button opens the list over the file as a drawer, between 320 px
 and 70% of the screen at the list's remembered width; choosing a file, the
@@ -345,8 +345,8 @@ return to New Task and an open Review stays on its files.
 
 On a Task screen that shows a file (Working Tree, Branch, a Git commit, Git
 Compare, and GitHub Pull Files) the Task's conversation is a round button with
-the Conversation icon at the bottom right, whose fill alone lets the code show
-through; whether the Task is working shows in the header as everywhere. A turn
+the Conversation icon at the bottom of the file. Its translucent fill shows
+the code beneath it. The header shows whether the Task is working. A turn
 that finishes while the conversation is not showing puts the Task list's green
 dot, without its blink, on the button, and its name says so, until the card
 opens or the Conversation screen shows, here or on another device. It opens
@@ -355,7 +355,7 @@ on the Conversation screen, over the file without changing its width and over
 everything on that screen, a foldable's list drawer included. The focus
 goes to the card's header, which carries the same icon, not to the Composer. The
 card opens at a third of the screen's width and two thirds of its height, never
-smaller than 25rem by 32.5rem; its top left corner resizes it, and the device
+smaller than 25rem by 32.5rem. A handle at its top corner resizes it, and the device
 keeps the size. On a phone it opens as a sheet over the whole screen and leaves
 the keyboard down. The card's header folds it, as does `Escape` outside the
 Composer; in the Composer and on the resize handle, `Escape` first leaves for
@@ -806,14 +806,14 @@ The Notes surface only reads them.
   in view.
 - Choosing a Note opens it beside the tree on desktop and foldable layouts and
   in place of the tree on a phone, where Back returns to the tree.
-- View side by side in the open Note's header moves it to the left and opens
-  the Note tree on the right to choose a companion. The return arrow cancels
-  selection. Once both are open, each title chooses a replacement for that
-  pane; the Note in the other pane is unavailable in the tree. Closing the
-  right pane returns to the ordinary tree and the last committed left Note,
+- View side by side in the open Note's header moves it above the workspace
+  tabs and opens the Note tree beside it to choose a companion. The return
+  arrow cancels selection. Once both are open, each title chooses a replacement
+  for that pane. The Note in the other pane is unavailable in the tree. Closing the
+  companion pane returns to the ordinary tree and the last committed primary Note,
   including when a replacement selection is still open.
 - A pair uses the two existing columns without adding a common header or
-  document tabs. The workspace tabs remain once, at the bottom left, and
+  document tabs. The workspace tabs remain below the primary Note, and
   switching away and back retains the pair and reading positions. Where two
   usable columns do not fit, Notes shows the primary Note. Widening the
   surface restores the pair and any open selector.
@@ -860,7 +860,8 @@ Settings includes:
 - Appearance controls for System/Light/Dark theme, Interface scale,
   Conversation text, and Code text;
 - Display Language sets the host’s display language across its open screens.
-  The first browser supplies the initial preference;
+  The first browser supplies the initial preference. Arabic places navigation
+  and panels at the right-hand start of the workspace;
 - Fonts, which chooses the Interface and Code fonts this browser draws with,
   lists each preset's upstream project and version, manages downloads with
   **Download**, **Cancel**, and **Delete**, and keeps uploaded fonts with **Upload fonts**. Geist Sans and

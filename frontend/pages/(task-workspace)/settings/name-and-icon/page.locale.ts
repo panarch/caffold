@@ -15,6 +15,7 @@ export const copy = {
     de: "Benennen Sie diesen Host und wählen Sie sein Symbol. Browser-Registerkarten, installierte Apps und Benachrichtigungen zeigen sie an, sodass dieser Host von einem anderen unterschieden werden kann.",
     it: "Nome questo host e scegliere la sua icona. Sfoglia le schede, le app installate e le notifiche mostrano loro, in modo che questo host può essere detto a parte un altro.",
     ru: "Назовите этот хост и выберите его значок. Закладки браузера, установленные приложения и уведомления показывают их, поэтому этот хост можно отличить от другого.",
+    ar: "اسم هذا المضيف واختار أيقونته. علامات التبويب المتصفح، والتطبيقات المنشأة، والإخطارات تظهرهم، لذلك هذا المضيف يمكن التعرف عليه بمعزل عن الآخر.",
   },
   appsInstalledEarlierKeepNameAndIconTheyWere: {
     en: "Apps installed earlier keep the name and icon they were installed with until you install them again.",
@@ -29,6 +30,7 @@ export const copy = {
     de: "Apps, die zuvor installiert wurden, behalten den Namen und das Symbol, mit dem sie installiert wurden, bis Sie sie erneut installieren.",
     it: "Le app installate in precedenza tengono il nome e l'icona con cui sono stati installati fino a quando non li si installa di nuovo.",
     ru: "Приложения, установленные ранее, сохраняют имя и значок, с которыми они были установлены, до тех пор, пока вы не установите их снова.",
+    ar: "التطبيقات التي تم تركيبها سابقا تحتفظ بالاسم والأيقونة التي تم تركيبها بها حتى تقوم بتركيبها مرة أخرى.",
   },
   retryLoadingNameAndIcon: {
     en: "Retry loading the name and icon",
@@ -42,6 +44,7 @@ export const copy = {
     de: "Laden Sie erneut den Namen und das Icon",
     it: "Ripristina il caricamento del nome e dell'icona",
     ru: "Retry загружает имя и иконку",
+    ar: "حاول تحميل الاسم والأيقونة مجدداً",
   },
   retry: {
     en: "Retry",
@@ -55,6 +58,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   name: {
     en: "Name",
@@ -68,6 +72,7 @@ export const copy = {
     de: "Name",
     it: "Nome",
     ru: "Имя",
+    ar: "الاسم",
   },
   focusName: {
     en: "Focus Name",
@@ -81,6 +86,7 @@ export const copy = {
     de: "Fokusname",
     it: "Nome del fuoco",
     ru: "Фокусное имя",
+    ar: "اسم المحور",
   },
   saveName: {
     en: "Save the name",
@@ -94,6 +100,7 @@ export const copy = {
     de: "Speichern Sie den Namen",
     it: "Salvare il nome",
     ru: "Сохранить имя",
+    ar: "حفظ الاسم",
   },
   save: {
     en: "Save",
@@ -107,6 +114,7 @@ export const copy = {
     de: "Speichern",
     it: "Salva",
     ru: "Сохранить",
+    ar: "حفظ",
   },
   icon: {
     en: "Icon",
@@ -120,6 +128,7 @@ export const copy = {
     de: "Icon",
     it: "Icona",
     ru: "икона",
+    ar: "الأيقونة",
   },
   useLabelIcon: {
     en: "Use the {label} icon",
@@ -133,6 +142,7 @@ export const copy = {
     de: "Verwenden Sie das {label}-Icon",
     it: "Utilizzare l'icona {label}",
     ru: "Используйте значок {label}",
+    ar: "استخدم أيقونة {label}",
   },
   nameAndIconSettings: {
     en: "Name and icon settings",
@@ -146,6 +156,7 @@ export const copy = {
     de: "Name und Icon Einstellungen",
     it: "Impostazioni nome e icona",
     ru: "Настройки имени и значка",
+    ar: "إعدادات الاسم والأيقونة",
   },
   iconDefault: {
     en: "Default",
@@ -159,6 +170,7 @@ export const copy = {
     de: "Ausfall",
     it: "Predefinito",
     ru: "по умолчанию",
+    ar: "الافتراضي",
   },
   iconRed: {
     en: "Red",
@@ -172,6 +184,7 @@ export const copy = {
     de: "rot",
     it: "Rosso",
     ru: "красный",
+    ar: "الأحمر",
   },
   iconOrange: {
     en: "Orange",
@@ -185,6 +198,7 @@ export const copy = {
     de: "Orange",
     it: "Arancione",
     ru: "Оранжевый",
+    ar: "البرتقالي",
   },
   iconGold: {
     en: "Gold",
@@ -198,6 +212,7 @@ export const copy = {
     de: "Gold",
     it: "Oro",
     ru: "Золото",
+    ar: "الذهب",
   },
   iconLime: {
     en: "Lime",
@@ -211,6 +226,7 @@ export const copy = {
     de: "Kalk",
     it: "Lime.",
     ru: "Лайм",
+    ar: "ليموني",
   },
   iconGreen: {
     en: "Green",
@@ -224,6 +240,7 @@ export const copy = {
     de: "Grüngrün",
     it: "Verde",
     ru: "Зеленый",
+    ar: "أخضر",
   },
   iconTeal: {
     en: "Teal",
@@ -237,6 +254,7 @@ export const copy = {
     de: "Teig",
     it: "Teal",
     ru: "Тил",
+    ar: "أخضر مزرق",
   },
   iconSky: {
     en: "Sky",
@@ -250,6 +268,7 @@ export const copy = {
     de: "Himmel",
     it: "Cielo",
     ru: "Небо",
+    ar: "سماوي",
   },
   iconBlue: {
     en: "Blue",
@@ -263,6 +282,7 @@ export const copy = {
     de: "Blau",
     it: "Blu blu",
     ru: "голубой",
+    ar: "أزرق",
   },
   iconViolet: {
     en: "Violet",
@@ -276,6 +296,7 @@ export const copy = {
     de: "Violett",
     it: "Violet.",
     ru: "Вайолет",
+    ar: "بنفسجي فاتح",
   },
   iconPurple: {
     en: "Purple",
@@ -289,6 +310,7 @@ export const copy = {
     de: "Purpur",
     it: "Viola",
     ru: "фиолетовый",
+    ar: "أرجواني",
   },
   iconPink: {
     en: "Pink",
@@ -302,5 +324,6 @@ export const copy = {
     de: "Rosarot",
     it: "Rosa",
     ru: "розовый",
+    ar: "وردي",
   },
 } satisfies Messages;

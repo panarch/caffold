@@ -13,6 +13,7 @@ export const copy = {
     de: "{count}",
     it: "Impegno {count}",
     ru: "{count} скачать",
+    ar: "عدد الإيداعات: {count}",
   },
   commits: {
     en: "{count} commits",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{count} verpflichtet sich",
     it: "Impegni {count}",
     ru: "{count} совершает",
+    ar: "عدد الإيداعات: {count}",
   },
   remoteUnavailable: {
     en: "Remote unavailable",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Remote nicht verfügbar",
     it: "Telecomando non disponibile",
     ru: "Удаленная недоступность",
+    ar: "المستودع البعيد غير متاح",
   },
   remoteDefault: {
     en: "remote default",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Remote-Standard",
     it: "predefinito remoto",
     ru: "удаленный дефолт",
+    ar: "افتراضي",
   },
   upDateWithBranch: {
     en: "Up to date with {branch}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aktuell mit {branch}",
     it: "Fino ad oggi con {branch}",
     ru: "Обновление {branch}",
+    ar: "حديثة مع {branch}",
   },
   aheadAheadBehindBehindBranch: {
     en: "{ahead} ahead, {behind} behind {branch}",
@@ -78,6 +83,7 @@ export const copy = {
     de: "{ahead} voraus, {behind} hinter {branch}",
     it: "{ahead} avanti, {behind} dietro {branch}",
     ru: "{ahead} впереди, {behind} позади {branch}",
+    ar: "{branch} · المتقدّمة: {ahead}، المتأخّرة: {behind}",
   },
   aheadAheadBranch: {
     en: "{ahead} ahead of {branch}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "{ahead} vor {branch}",
     it: "{ahead} prima di {branch}",
     ru: "{ahead} опережает {branch}",
+    ar: "المتقدّمة على {branch}: {ahead}",
   },
   behindBehindBranch: {
     en: "{behind} behind {branch}",
@@ -104,5 +111,6 @@ export const copy = {
     de: "{behind} hinter {branch}",
     it: "{behind} dietro {branch}",
     ru: "{behind} от {branch}",
+    ar: "المتأخّرة عن {branch}: {behind}",
   },
 } satisfies Messages;

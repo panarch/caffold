@@ -15,6 +15,7 @@ export const copy = {
     de: "Laufende Aufgaben laufen weiter, während Caffold neu gestartet wird. Claude-Sitzungen werden gestoppt, wenn es länger als 10 Minuten dauert. Offene Terminals schließen sich.",
     it: "Le attività in esecuzione continuano a funzionare mentre Caffold riavvia. Le sessioni Claude si fermano se ci vogliono più di 10 minuti.",
     ru: "Задания продолжают работать, пока Caffold перезагружается. Сеансы Claude прекращаются, если это занимает более 10 минут. Открытые терминалы закрываются.",
+    ar: "تستمر المهام الجارية خلال إعادة تشغيل Caffold. تتوقف جلسات Claude إذا تجاوزت إعادة التشغيل 10 دقائق. تُغلق الطرفيات المفتوحة.",
   },
   letAgentRecoverCaffoldEvenIfRestoreFailsChoose: {
     en: "To let the agent recover Caffold even if the restore fails, choose the mode that allows everything (Full access or Allow all). Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides.",
@@ -30,6 +31,7 @@ export const copy = {
     de: "Damit der Agent Caffold wiederherstellen kann, auch wenn die Wiederherstellung fehlschlägt, wählen Sie den Modus, der alles erlaubt (Vollzugriff oder Alle zulassen). Andere Modi können beim Update-Befehl anhalten und niemand kann Genehmigungen beantworten, während Caffold neu startet, einschließlich Caffold entscheidet.",
     it: "Per consentire all'agente di recuperare Caffold anche se il ripristino non riesce, scegliere la modalità che consente tutto (accesso completo o Consenti tutti). Altre modalità possono arrestarsi al comando di aggiornamento, e nessuno può rispondere alle approvazioni mentre Caffold riavvia, tra cui Caffold decide.",
     ru: "Чтобы позволить агенту восстановить Caffold, даже если восстановление не удается, выберите режим, который позволяет все (Полный доступ или Разрешить все). Другие режимы могут остановиться в команде обновления, и никто не может ответить на утверждения, пока Caffold перезагружается, включая Caffold решает.",
+    ar: "لترك الوكيل يسترد Caffold حتى لو فشل الاسترداد، اختر الوضع الذي يسمح بكل شيء (الوصول الكامل أو السماح بكل شيء). ويمكن أن تتوقف الوضعيات الأخرى عند أمر التحديث، ولا يمكن لأحد الرد على الموافقات بينما يعيد Caffold بدء التشغيل، بما في ذلك Caffold يقرر.",
   },
   agentRunsUpdateInNewTaskIfDoesNot: {
     en: "An agent runs the update in a new Task. If {to} does not start, the previous version is restored.",
@@ -45,6 +47,7 @@ export const copy = {
     de: "Ein Agent führt das Update in einer neuen Aufgabe aus. Wenn {to} nicht gestartet wird, wird die vorherige Version wiederhergestellt.",
     it: "Se {to} non si avvia, la versione precedente viene ripristinata.",
     ru: "Агент запускает обновление в новой задаче.Если {to} не запускается, предыдущая версия восстанавливается.",
+    ar: "يقوم وكيل بتشغيل التحديث في مهمة جديدة. إذا لم يبدأ {to}، يتم استعادة النسخة السابقة.",
   },
   updateCaffold: {
     en: "Update Caffold to {to}",
@@ -58,6 +61,7 @@ export const copy = {
     de: "Aktualisieren Caffold auf {to}",
     it: "Aggiorna Caffold a {to}",
     ru: "Обновление Caffold до {to}",
+    ar: "حدّث Caffold إلى {to}",
   },
   caffoldUpdate: {
     en: "Caffold update",
@@ -71,6 +75,7 @@ export const copy = {
     de: "Caffold Update",
     it: "Aggiornamento Caffold",
     ru: "Обновление Caffold",
+    ar: "تحديث Caffold",
   },
   cancel: {
     en: "Cancel",
@@ -84,6 +89,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   startUpdate: {
     en: "Start Update",
@@ -97,6 +103,7 @@ export const copy = {
     de: "Start-Update",
     it: "Aggiornamento di avvio",
     ru: "Начать обновление",
+    ar: "بدء التحديث",
   },
   starting: {
     en: "Starting...",
@@ -110,6 +117,7 @@ export const copy = {
     de: "Beginnen...",
     it: "Cominciare...",
     ru: "Начало...",
+    ar: "بدءاً من...",
   },
   anotherTaskStillBeingCreated: {
     en: "Another Task is still being created.",
@@ -123,5 +131,6 @@ export const copy = {
     de: "Eine weitere Aufgabe wird noch geschaffen.",
     it: "Un altro compito è ancora in fase di creazione.",
     ru: "Еще одна задача все еще создается.",
+    ar: "ولا يزال العمل جاريا في إنشاء مهمة أخرى.",
   },
 } satisfies Messages;

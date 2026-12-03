@@ -32,7 +32,7 @@ test("draws a failed command's details and output, and only the details it has",
   const drawn = html(commandDialog);
   assert.match(drawn, /<dialog aria-labelledby="task-command-dialog-title" data-command-status="failed"/);
   assert.match(drawn, /<p data-command-dialog-status>Failed<\/p>/);
-  assert.match(drawn, /<dt>Command<\/dt><dd><code>npm test<\/code><\/dd>/);
+  assert.match(drawn, /<dt>Command<\/dt><dd dir="ltr"><code>npm test<\/code><\/dd>/);
   assert.match(drawn, /<dt>Exit code<\/dt><dd><code>1<\/code><\/dd>/);
   assert.doesNotMatch(drawn, /Working directory|Duration|Timeline time/);
   assert.match(drawn, /<pre>\(No output\)<\/pre>/);

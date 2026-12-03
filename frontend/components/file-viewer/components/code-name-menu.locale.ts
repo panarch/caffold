@@ -13,6 +13,7 @@ export const copy = {
     de: "Vorbereiten",
     it: "Prepararsi",
     ru: "Приготовиться",
+    ar: "جارٍ التجهيز",
   },
   goDefinition: {
     en: "Go to definition",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Gehen Sie zur Definition",
     it: "Vai alla definizione",
     ru: "Перейти к определению",
+    ar: "انتقل إلى التعريف",
   },
   findReferences: {
     en: "Find references",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Referenzen finden",
     it: "Trova i riferimenti",
     ru: "Найти ссылки",
+    ar: "ابحث عن المراجع",
   },
 } satisfies Messages;

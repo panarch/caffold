@@ -2,7 +2,7 @@ import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./runtime-restart-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -34,9 +34,9 @@ export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
         @close=${this.handleClose}
       >
         <form method="dialog" class="runtime-dialog-card">
-          <h2 id="runtime-dialog-title">${message(copy.restartAgentNameRuntime, { agentName: this.agentName })}</h2>
+          <h2 id="runtime-dialog-title">${message(copy.restartAgentNameRuntime, { agentName: directionalValue(this.agentName) })}</h2>
           <p id="runtime-dialog-description">
-            ${message(copy.stopsAgentNameRunnerAndEndsEveryRunningAgentName2Turn, { agentName: this.agentName, agentName2: this.agentName })}
+            ${message(copy.stopsAgentNameRunnerAndEndsEveryRunningAgentName2Turn, { agentName: directionalValue(this.agentName), agentName2: this.agentName })}
           </p>
           <footer>
             <button
@@ -53,13 +53,13 @@ export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
               ${this.hints.button({
                 id: "restart",
                 label: message(copy.restartAgentName, {
-                  agentName: this.agentName,
+                  agentName: directionalValue(this.agentName),
                 }),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="restart"
-            >${message(copy.restartAgentName, { agentName: this.agentName })}</button>
+            >${message(copy.restartAgentName, { agentName: directionalValue(this.agentName) })}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

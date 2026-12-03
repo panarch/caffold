@@ -13,6 +13,7 @@ export const copy = {
     de: "Download",
     it: "Scarica",
     ru: "скачать",
+    ar: "تنزيل",
   },
   description: {
     en: "Saves its Markdown as a file.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Speichert seine Markdown als Datei.",
     it: "Salva il suo Markdown come file.",
     ru: "Сохраняет Markdown в виде файла.",
+    ar: "يحفظ محتوى Markdown في ملف.",
   },
 } satisfies Messages;

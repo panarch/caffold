@@ -108,6 +108,7 @@ export class CaffoldCodeViewer extends CaffoldElement {
             clipRoots: () => [this, this.scrollport.value],
           })}
           class="code-lines"
+          dir="ltr"
           @scroll=${{ handleEvent: () => this.recordReading(), passive: true }}
           role="region"
           aria-label=${translate(copy.fileContent)}

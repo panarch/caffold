@@ -3,7 +3,7 @@ import { customElement } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./task-switcher-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
@@ -255,7 +255,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
         aria-describedby=${indicatorsId}
         @click=${() => this.select({ threadId, recovery })}
       >
-        <span class="task-switcher-row-title">${task.title}</span>
+        <span class="task-switcher-row-title"><bdi>${task.title}</bdi></span>
         <span class="task-switcher-row-context" title=${sectionName}
           >${sectionName}</span
         >
@@ -335,8 +335,11 @@ function taskCompletedMs(task: ListedTask) {
 /** The Section is what tells two similarly named Tasks apart, so it is said. */
 function rowLabel(title: string, sectionName: string) {
   return sectionName
-    ? message(copy.openTaskTitleInSectionName, { title, sectionName })
-    : message(copy.openTaskTitle, { title });
+    ? message(copy.openTaskTitleInSectionName, {
+        title: directionalValue(title),
+        sectionName: directionalValue(sectionName),
+      })
+    : message(copy.openTaskTitle, { title: directionalValue(title) });
 }
 
 /**
@@ -366,6 +369,7 @@ function rowMeta(task: ListedTask, open: boolean) {
   const age = formatRelativeAgePresentation(ms);
   return html`<time
     class="task-switcher-row-meta task-switcher-row-time"
+    dir="ltr"
     datetime=${Number.isNaN(date.getTime()) ? "" : date.toISOString()}
     aria-label=${age.label}
   >${age.text}</time>`;

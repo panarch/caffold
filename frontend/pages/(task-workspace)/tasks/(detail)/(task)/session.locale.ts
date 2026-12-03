@@ -13,6 +13,7 @@ export const copy = {
     de: "Task-Detail-Stream-Bootstrap zeitlich abgelaufen.",
     it: "Dettaglio attività ruscello bootstrap timed out.",
     ru: "Задачи детали потока бутстрап отсрочены.",
+    ar: "انتهى وقت بدء تدفق تفاصيل المهمة.",
   },
   taskDetailFallbackDidNotReturnReadableTask: {
     en: "Task detail fallback did not return a readable Task.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Task-Detail-Fallback hat keine lesbare Task zurückgegeben.",
     it: "Il dettaglio delle attività fallback non ha restituito un compito leggibile.",
     ru: "Резервное копирование деталей задачи не возвращало читаемую задачу.",
+    ar: "لم يعد الخيار الاحتياطي لتفاصيل المهمة مهمة مقروءة.",
   },
   taskDetailFallbackCouldNotBeApplied: {
     en: "Task detail fallback could not be applied.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Task-Detail-Fallback konnte nicht angewendet werden.",
     it: "Il ricaduta dei dettagli del compito non poteva essere applicato.",
     ru: "Резервное копирование деталей задачи не может быть применено.",
+    ar: "لم يتسن تطبيق الخيار الاحتياطي لتفاصيل المهام.",
   },
 } satisfies Messages;

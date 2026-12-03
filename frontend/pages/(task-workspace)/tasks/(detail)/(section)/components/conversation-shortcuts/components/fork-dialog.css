@@ -182,12 +182,12 @@ dd {
   display: grid;
   gap: var(--interface-space-2);
   padding: var(--interface-space-4) var(--interface-space-5);
-  border-left: 2px solid var(--border-strong);
+  border-inline-start: 2px solid var(--border-strong);
   background: var(--surface-subtle);
 }
 
 .conversation-fork-history article[data-role="failure"] {
-  border-left-color: var(--danger);
+  border-inline-start-color: var(--danger);
 }
 
 .conversation-fork-history-empty {

@@ -73,13 +73,13 @@
   }
 
   & blockquote {
-    padding-left: 0.75rem;
-    border-left: 3px solid var(--border);
+    padding-inline-start: 0.75rem;
+    border-inline-start: 3px solid var(--border);
     color: var(--muted);
   }
 
   & :is(ul, ol) {
-    padding-left: 1.5rem;
+    padding-inline-start: 1.5rem;
   }
 
   & li + li {
@@ -103,7 +103,7 @@
     padding: 0.25rem 0.4375rem;
     border: 1px solid var(--border);
     overflow-wrap: normal;
-    text-align: left;
+    text-align: start;
     vertical-align: top;
     white-space: nowrap;
   }

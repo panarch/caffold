@@ -13,6 +13,7 @@ export const copy = {
     de: "{browser} unter {platform}{device}",
     it: "{browser} su {platform}{device}",
     ru: "{browser} на {platform}{device}",
+    ar: "{browser} على {platform}{device}",
   },
   browser: {
     en: "Browser",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Browser",
     it: "Browser",
     ru: "Браузер",
+    ar: "المتصفح",
   },
   device: {
     en: "Device",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Vorrichtung",
     it: "Dispositivo",
     ru: "Устройство",
+    ar: "الجهاز",
   },
 } satisfies Messages;

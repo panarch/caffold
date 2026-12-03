@@ -13,6 +13,7 @@ export const copy = {
     de: "Vorschau Markdown",
     it: "Anteprima Markdown",
     ru: "Предварительный просмотр Markdown",
+    ar: "معاينة Markdown",
   },
   previewMermaid: {
     en: "Preview Mermaid",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Vorschau Mermaid",
     it: "Anteprima Mermaid",
     ru: "Предварительный просмотр Mermaid",
+    ar: "معاينة Mermaid",
   },
   plainText: {
     en: "Plain text",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Klartext",
     it: "Testo in bianco",
     ru: "Простой текст",
+    ar: "نص بسيط",
   },
   stopWrappingCodeLines: {
     en: "Stop wrapping code lines",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Stop wraping code lines",
     it: "Smettere di avvolgere le linee di codice",
     ru: "Прекратите обертывать строки кода",
+    ar: "إيقاف التفاف أسطر الكود",
   },
   wrapCodeLines: {
     en: "Wrap code lines",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Umschlagcodezeilen",
     it: "Linee di codice Wrap",
     ru: "Оберните строки кода",
+    ar: "التفاف أسطر الكود",
   },
   codeBlock: {
     en: "Code block",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Codeblock",
     it: "Blocco codice",
     ru: "Блокировка кода",
+    ar: "كتلة الرموز",
   },
   copyingCode: {
     en: "Copying code",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Kopiercode",
     it: "Codice di copia",
     ru: "Копирование кода",
+    ar: "نسخ الرمز",
   },
   copied: {
     en: "Copied",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyFailedRetryCopyCode: {
     en: "Copy failed. Retry copy code",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Kopierfehler, Kopiercode wiederholen",
     it: "Copia fallita. Recuperare il codice copia",
     ru: "Копия не удалась.",
+    ar: "فشل النسخ، حاول إعادة نسخ رمز",
   },
   copyFailedRetry: {
     en: "Copy failed — retry",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Kopierfehler — Wiederholung",
     it: "Copia fallita — riprovazione",
     ru: "Копия не удалась — повтор",
+    ar: "فشل النسخ - حاول مرة أخرى",
   },
   copyCode: {
     en: "Copy code",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Code kopieren",
     it: "Copia codice",
     ru: "Скопировать код",
+    ar: "نسخ الرمز",
   },
 } satisfies Messages;

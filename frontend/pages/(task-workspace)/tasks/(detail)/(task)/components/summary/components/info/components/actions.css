@@ -122,7 +122,7 @@
 
 /* What a server that did not start said sits under its line, set back. */
 .task-detail-action-under > .task-detail-language-server-said {
-  padding-left: var(--interface-space-6);
+  padding-inline-start: var(--interface-space-6);
   color: var(--muted-subtle);
 }
 

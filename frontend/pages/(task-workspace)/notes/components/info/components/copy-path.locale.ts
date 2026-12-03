@@ -13,6 +13,7 @@ export const copy = {
     de: "Pfad kopieren",
     it: "Copia percorso",
     ru: "Скопировать путь",
+    ar: "نسخ المسار",
   },
   description: {
     en: "Copies its folders, name, and id, for an agent.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Kopiert Ordner, Name und ID für einen Agenten.",
     it: "Copisce le sue cartelle, il suo nome, e id, per un agente.",
     ru: "Копирует свои папки, имя и идентификатор для агента.",
+    ar: "تنسخ ملفاتها، اسمها، و رمزها، لعميل.",
   },
   copied: {
     en: "Copied",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   failed: {
     en: "Copy failed — retry",
@@ -52,5 +55,6 @@ export const copy = {
     de: "Kopierfehler — Wiederholung",
     it: "Copia fallita — riprovazione",
     ru: "Копия не удалась — повтор",
+    ar: "فشل النسخ - حاول مرة أخرى",
   },
 } satisfies Messages;

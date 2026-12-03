@@ -15,7 +15,11 @@ import {
   type ActiveTaskTopPlacement,
   getTasks,
 } from "#app/api.js";
-import { localizedError, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  localizedError,
+  message as translate,
+} from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./active-task-list.locale.js";
@@ -1009,7 +1013,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     if (direction === "up" && index === 0) {
       this.announce(
         translate(copy.titleAlreadyFirstInWhere, {
-          title: context.task.title,
+          title: directionalValue(context.task.title),
           where,
         }),
       );
@@ -1018,7 +1022,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     if (direction === "down" && index === section.tasks.length - 1) {
       this.announce(
         translate(copy.titleAlreadyLastInWhere, {
-          title: context.task.title,
+          title: directionalValue(context.task.title),
           where,
         }),
       );
@@ -1140,7 +1144,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     if (context) {
       this.announce(
         translate(copy.titleMovedPositionPositionLengthInSection, {
-          title: context.task.title,
+          title: directionalValue(context.task.title),
           position: context.index + 1,
           length: context.section.tasks.length,
           section: listedSectionLabel(context.section),

@@ -13,5 +13,6 @@ export const copy = {
     de: "Kann diesen Ordner nicht öffnen.",
     it: "Incapace di aprire questa cartella.",
     ru: "Невозможно открыть эту папку.",
+    ar: "لا يمكن فتح هذا المجلد.",
   },
 } satisfies Messages;

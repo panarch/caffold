@@ -13,6 +13,7 @@ export const copy = {
     de: "Wählen Sie ein Problem aus, um es zu untersuchen.",
     it: "Selezionare un problema per controllarlo.",
     ru: "Выберите вопрос для его проверки.",
+    ar: "انقر على مشكلة للتفتيش عليها.",
   },
   issueNumber: {
     en: "Issue #{number}",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Thema #{number}",
     it: "Numero {number}",
     ru: "Проблема #{number}",
+    ar: "المشكلة رقم {number}",
   },
   loadingIssueNumber: {
     en: "Loading issue #{number}...",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ladeproblem #{number}...",
     it: "Caricamento numero #{number}...",
     ru: "Загрузка #{number}...",
+    ar: "قضية تحديد الموقع رقم {number}",
   },
   startTaskForIssueNumber: {
     en: "Start Task for issue #{number}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Start Aufgabe für Ausgabe #{number}",
     it: "Start Task per il problema #{number}",
     ru: "Задачи для запуска #{number}",
+    ar: "بدء مهمة القضية #{number}",
   },
   startTask: {
     en: "Start Task",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aufgabe starten",
     it: "Avviare attività",
     ru: "Задание на старт",
+    ar: "بدء المهمة",
   },
   openIssueNumberOnGitHubInNewTab: {
     en: "Open issue #{number} on GitHub in a new tab",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Offene Ausgabe #{number} auf GitHub in einem neuen Tab",
     it: "numero aperto #{number} su GitHub in una nuova scheda",
     ru: "Открытый выпуск #{number} на GitHub в новой вкладке",
+    ar: "فتح العدد #{number} على GitHub في علامة تبويب جديدة",
   },
   oneComment: {
     en: "{count} comment",
@@ -91,6 +97,7 @@ export const copy = {
     de: "{count} Kommentar",
     it: "{count} commento",
     ru: "Комментарии ({count})",
+    ar: "عدد التعليقات: {count}",
   },
   commentCount: {
     en: "{count} comments",
@@ -104,6 +111,7 @@ export const copy = {
     de: "{count} Kommentare",
     it: "{count} commenti",
     ru: "Комментарии ({count})",
+    ar: "عدد التعليقات: {count}",
   },
   noDescription: {
     en: "No description.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Keine Beschreibung.",
     it: "Nessuna descrizione.",
     ru: "Никакого описания.",
+    ar: "لا يوجد وصف.",
   },
   issueDescription: {
     en: "Issue description",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Beschreibung des Problems",
     it: "Descrizione del fascicolo",
     ru: "Описание проблемы",
+    ar: "وصف المسألة",
   },
 } satisfies Messages;

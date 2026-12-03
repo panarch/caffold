@@ -786,6 +786,7 @@ export class ActionHintController {
             ): descriptor is DescriptorState & { visibleRect: Rect } =>
               descriptor.actionable && descriptor.visibleRect !== null,
           ),
+          globalThis.document?.documentElement?.dir === "rtl",
         ),
         { reserved: reservedCodes },
       );
@@ -901,10 +902,12 @@ function sameActionHintBinding(
 }
 
 const BADGE_PLACEMENTS: Record<ActionHintBadgePlacement, true> = {
-  "top-left": true,
-  "top-right": true,
-  "center-left": true,
-  "center-right": true,
+  "top-start": true,
+  "top-end": true,
+  "center-start": true,
+  "center-end": true,
+  "bottom-start": true,
+  "bottom-end": true,
   center: true,
 };
 
@@ -965,7 +968,7 @@ function normalizeDescriptors(targets: unknown) {
       occlusionRoots,
       badgeAt: Object.hasOwn(BADGE_PLACEMENTS, target.badgeAt)
         ? target.badgeAt
-        : "top-left",
+        : "top-start",
     });
   }
   return descriptors;

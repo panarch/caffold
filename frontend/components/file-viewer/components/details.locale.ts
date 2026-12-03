@@ -13,6 +13,7 @@ export const copy = {
     de: "Details für {name} anzeigen",
     it: "Mostra dettagli per {name}",
     ru: "Детали для {name}",
+    ar: "عرض تفاصيل {name}",
   },
   hidePaths: {
     en: "Hide paths",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Pfade ausblenden",
     it: "Nascondi i sentieri",
     ru: "Спрятанные пути",
+    ar: "إخفاء المسارات",
   },
   showPaths: {
     en: "Show paths",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Pfade anzeigen",
     it: "Mostra i percorsi",
     ru: "Показывать пути",
+    ar: "إظهار المسارات",
   },
   showDetails: {
     en: "Show details",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Einzelheiten",
     it: "Mostra dettagli",
     ru: "Показать детали",
+    ar: "عرض التفاصيل",
   },
   fileDetails: {
     en: "File details",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Dateiangaben",
     it: "Dettagli del file",
     ru: "Файлы с информацией",
+    ar: "تفاصيل الملف",
   },
   path: {
     en: "path",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Wegstrecke",
     it: "sentiero",
     ru: "путь",
+    ar: "المسار",
   },
   repositoryPath: {
     en: "repository path",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Datenspeicherpfad",
     it: "percorso del repository",
     ru: "путь репозитория",
+    ar: "مسار المستودع",
   },
   unknown: {
     en: "Unknown",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   download: {
     en: "Download",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Download",
     it: "Scarica",
     ru: "скачать",
+    ar: "تنزيل",
   },
   savesFileDevice: {
     en: "Saves the file to this device.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Speichert die Datei auf diesem Gerät.",
     it: "Salva il file su questo dispositivo.",
     ru: "Сохранит файл на этом устройстве.",
+    ar: "يحفظ الملف على هذا الجهاز.",
   },
   loading: {
     en: "Loading…",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Beladung...",
     it: "Caricamento...",
     ru: "Загрузка...",
+    ar: "جارٍ التحميل…",
   },
 } satisfies Messages;

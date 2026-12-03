@@ -13,6 +13,7 @@ export const copy = {
     de: "Ausgewählt",
     it: "Selezionato",
     ru: "выбранный",
+    ar: "مختارة",
   },
   textSelected: {
     en: "{text} Selected",
@@ -26,5 +27,6 @@ export const copy = {
     de: "{text} ausgewählt",
     it: "{text} Selezionato",
     ru: "{text} Выберите",
+    ar: "المحدد: {text}",
   },
 } satisfies Messages;

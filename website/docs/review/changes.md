@@ -24,7 +24,7 @@ agent works.
 
 ## Find a file
 
-The left side lists either:
+The file navigator has two views.
 
 - **Changes**, the changed files grouped by folder, each marked with its kind
   of change; or
@@ -32,13 +32,12 @@ The left side lists either:
 
 **Settings → Files** chooses whether folders come before files in these trees.
 
-On a foldable or a tablet held upright, the list folds into a strip on the left
-edge; tap it to open the list over the file, and choosing a file closes it.
+On a foldable or a tablet held upright, the list folds into a strip at its
+screen edge. Tap it to open the list over the file. Choosing a file closes it.
 
 ## Read a file
 
-The right side shows the selected file in one of these ways, as the file
-allows:
+The file viewer offers the modes the selected file supports.
 
 - **Diff**, the unified diff of the change;
 - **Visual**, for images, the picture before and after the change: **Side by
@@ -51,13 +50,12 @@ allows:
   PowerPoint decks (`.pptx`), Excel workbooks (`.xlsx`, `.xlsm`), and Hangul
   documents (`.hwp`, `.hwpx`).
 
-In **Source** and **Preview**, **Show details** at the top right of the file
+In **Source** and **Preview**, **Show details** in the file header
 has **Download**, which saves the file to your device, including a large or
 binary file that Caffold cannot show.
 
-For images and PDF, Word, PowerPoint, and Hangul documents, **Zoom** at the top
-right of the file fits the preview to the width or the page, or makes it larger
-or smaller.
+For images and PDF, Word, PowerPoint, and Hangul documents, **Zoom** in the file
+header fits the preview to the width or the page, or makes it larger or smaller.
 
 On a phone, the file list and the file take turns on the screen; **Back**
 returns from the file to the list.
@@ -137,10 +135,10 @@ turns one off.
 
 ## Act on what you found
 
-Open the conversation with the button at the bottom right and tell the agent
+Open the conversation with the floating button at the bottom and tell the agent
 what comes next: a fix for what you found, or a commit. It opens over the file,
-so you stay where you were. Drag its top left corner to resize it; this device
-keeps the size.
+so you stay where you were. Drag the resize handle at its top corner. This
+device keeps the size.
 
 ![The conversation open over a file in Working Tree, with a prompt to commit](../assets/screenshots/review-floating-conversation-light-desktop.png#only-light)
 ![The conversation open over a file in Working Tree, with a prompt to commit](../assets/screenshots/review-floating-conversation-dark-desktop.png#only-dark)

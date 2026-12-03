@@ -124,8 +124,8 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
             ${
               stats
                 ? html`<span class="commit-line-stats" aria-label=${stats.label}>
-                    <span class="is-addition">+${stats.additions}</span>
-                    <span class="is-deletion">-${stats.deletions}</span>
+                    <span class="is-addition" dir="ltr">+${stats.additions}</span>
+                    <span class="is-deletion" dir="ltr">-${stats.deletions}</span>
                   </span>`
                 : nothing
             }

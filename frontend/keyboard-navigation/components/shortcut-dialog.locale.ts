@@ -13,6 +13,7 @@ export const copy = {
     de: "Schließen Sie Tastenkombinationen",
     it: "Chiudere le scorciatoie della tastiera",
     ru: "Закрыть клавишные ярлыки",
+    ar: "اختصارات لوحة المفاتيح",
   },
   keyboardShortcuts: {
     en: "Keyboard shortcuts",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Tastenkürzel",
     it: "Tasti di scelta rapida",
     ru: "Ярлыки клавиатуры",
+    ar: "اختصارات لوحة المفاتيح",
   },
   keyboardNavigationAvailableOutsideEditingFields: {
     en: "Keyboard navigation is available outside editing fields.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Die Tastaturnavigation ist außerhalb von Bearbeitungsfeldern verfügbar.",
     it: "La navigazione della tastiera è disponibile al di fuori dei campi di editing.",
     ru: "Навигация по клавиатуре доступна вне полей редактирования.",
+    ar: "التنقل باستخدام لوحة المفاتيح متاح خارج حقول التحرير.",
   },
 } satisfies Messages;

@@ -1004,7 +1004,7 @@ test("revalidation rejects a changed context or presentation binding", () => {
   }
 });
 
-test("snapshot capture keeps a known badge placement and puts any other at the top left", () => {
+test("snapshot capture keeps known badge placements and falls back to top-start", () => {
   const restoreGlobals = installDomGlobals();
   try {
     const descriptor = (id, badgeAt, left) => {
@@ -1017,14 +1017,18 @@ test("snapshot capture keeps a known badge placement and puts any other at the t
       };
     };
     const scope = {
-      targets: [descriptor("icon", "center", 0), descriptor("unknown", "middle", 40)],
+      targets: [
+        descriptor("icon", "center", 0),
+        descriptor("end", "bottom-end", 20),
+        descriptor("unknown", "middle", 40),
+      ],
     };
     const controller = new ActionHintController({
       workspace: new FakeHTMLElement(), dialog: new FakeDialog(), collectScope: () => scope,
     });
     assert.deepEqual(
       controller.captureSnapshot(scope).targets.map(({ id, badgeAt }) => [id, badgeAt]),
-      [["icon", "center"], ["unknown", "top-left"]],
+      [["icon", "center"], ["end", "bottom-end"], ["unknown", "top-start"]],
     );
   } finally {
     restoreGlobals();

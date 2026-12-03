@@ -13,6 +13,7 @@ export const copy = {
     de: "Das Config-Verzeichnis konnte nicht gespeichert werden.",
     it: "La directory di configurazione non poteva essere salvata.",
     ru: "Каталог конфигураций не удалось сохранить.",
+    ar: "لم يكن من الممكن حفظ دليل التكوين.",
   },
   caffoldCouldNotReadClaudeSConfigDirectory: {
     en: "Caffold could not read Claude's config directory.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Caffold konnte das Konfigurationsverzeichnis von Claude nicht lesen.",
     it: "Caffold non poteva leggere la directory di configurazione di Claude.",
     ru: "Caffold не мог читать каталог конфигураций Claude.",
+    ar: "تعذّر على Caffold قراءة مجلد إعدادات Claude.",
   },
   caffoldReturnedInvalidClaudeSettings: {
     en: "Caffold returned invalid Claude settings.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Caffold hat ungültige Claude-Einstellungen zurückgegeben.",
     it: "Caffold ha restituito le impostazioni non valide di Claude.",
     ru: "Caffold возвращает недействительные настройки Claude.",
+    ar: "أعاد Caffold إعدادات Claude غير صالحة.",
   },
 } satisfies Messages;

@@ -13,5 +13,6 @@ export const copy = {
     de: "Zurück zum Navigator",
     it: "Torna al navigatore",
     ru: "Вернуться в Навигатор",
+    ar: "الرجوع إلى المستكشف",
   },
 } satisfies Messages;

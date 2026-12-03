@@ -14,7 +14,7 @@ import {
   type Health,
 } from "#app/api.js";
 import { BUILD_INFO } from "#app/build-info.js";
-import { displayLocale, message } from "#app/localization.js";
+import { directionalValue, displayLocale, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import {
   ServerIdentityController,
@@ -320,7 +320,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     const none = message(copy.diagnosticNone);
     return [
       `Caffold ${BUILD_INFO.version}`,
-      message(copy.uIBuildId, { id: BUILD_INFO.id }),
+      message(copy.uIBuildId, { id: directionalValue(BUILD_INFO.id, "ltr") }),
       message(copy.serverBuildBuild, {
         build: this.health?.buildId ?? message(copy.diagnosticUnavailable),
       }),
@@ -712,7 +712,7 @@ function codexMcpDiagnosticLines(diagnostics: CodexMcpDiagnostics | null) {
     if (!thread?.available) {
       lines.push(
         message(copy.codexMCPThreadThreadIdUnavailableReason, {
-          threadId,
+          threadId: directionalValue(threadId, "ltr"),
           reason: diagnosticErrorSuffix(thread?.error),
         }),
       );
@@ -721,7 +721,9 @@ function codexMcpDiagnosticLines(diagnostics: CodexMcpDiagnostics | null) {
     const servers = Array.isArray(thread.servers) ? thread.servers : [];
     if (servers.length === 0) {
       lines.push(
-        message(copy.codexMCPThreadThreadIdNoServersReported, { threadId }),
+        message(copy.codexMCPThreadThreadIdNoServersReported, {
+          threadId: directionalValue(threadId, "ltr"),
+        }),
       );
       continue;
     }

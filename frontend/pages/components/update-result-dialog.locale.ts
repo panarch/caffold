@@ -13,6 +13,7 @@ export const copy = {
     de: "OK",
     it: "Va bene.",
     ru: "Хорошо.",
+    ar: "حسناً",
   },
   seeSettingsAboutCaffoldForDetails: {
     en: "See Settings → About Caffold for details.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Siehe Einstellungen → Über Caffold für Details.",
     it: "Vedere Impostazioni → Circa Caffold per i dettagli.",
     ru: "См. Настройки → О Caffold для подробностей.",
+    ar: "راجع «الإعدادات ← حول Caffold» لمزيد من التفاصيل.",
   },
   caffoldUpdateWasRolledBack: {
     en: "Caffold update was rolled back",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Caffold Update wurde zurückgesetzt",
     it: "L'aggiornamento di Caffold è stato rirottato",
     ru: "Обновление Caffold откатилось назад",
+    ar: "تم إلغاء التحديث Caffold",
   },
   reasonSoCaffoldFromWasRestoredDetails: {
     en: "{reason}, so Caffold {from} was restored. {details}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{reason}. Daher wurde Caffold {from} wiederhergestellt. {details}",
     it: "{reason}. È stata quindi ripristinata la versione {from} di Caffold. {details}",
     ru: "{reason}. Восстановлена версия Caffold {from}. {details}",
+    ar: "{reason}، لذا استُعيد إصدار Caffold {from}. {details}",
   },
   caffoldUpdateFailed: {
     en: "Caffold update failed",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Caffold Update fehlgeschlagen",
     it: "Aggiornamento Caffold fallito",
     ru: "Обновление Caffold провалилось",
+    ar: "فشل تحديث Caffold",
   },
 } satisfies Messages;

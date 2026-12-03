@@ -13,6 +13,7 @@ export const copy = {
     de: "Das Live-Abonnement bot keinen Lifecycle-Handle.",
     it: "L'abbonamento live non ha fornito una maniglia del ciclo di vita.",
     ru: "Прямая подписка не обеспечивала ручку жизненного цикла.",
+    ar: "ولم توفر الاشتراكات الحية معالجة لدورة الحياة.",
   },
   taskStreamReconciliationFailed: {
     en: "Task stream reconciliation failed.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Taskstream-Versöhnung fehlgeschlagen.",
     it: "La riconciliazione del flusso di lavoro è fallita.",
     ru: "Примирение целевого потока провалилось.",
+    ar: "فشل تسوية تدفق المهام.",
   },
 } satisfies Messages;

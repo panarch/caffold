@@ -221,7 +221,7 @@
 
 .task-tool-card header time,
 .task-file-change header time {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--interface-meta-font-size);
 }
 

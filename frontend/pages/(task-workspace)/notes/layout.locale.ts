@@ -13,6 +13,7 @@ export const copy = {
     de: "Caffold konnte keine Notizen laden.",
     it: "Caffold non poteva caricare le note.",
     ru: "Caffold не мог загружать заметки.",
+    ar: "تعذّر على Caffold تحميل الملاحظات.",
   },
   caffoldCouldNotLoadNote: {
     en: "Caffold could not load this note.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Caffold konnte diese Notiz nicht laden.",
     it: "Caffold non poteva caricare questa nota.",
     ru: "Caffold не смог загрузить эту заметку.",
+    ar: "تعذّر على Caffold تحميل هذه الملاحظة.",
   },
 } satisfies Messages;

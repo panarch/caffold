@@ -13,6 +13,7 @@ export const copy = {
     de: "Klemmeneingang",
     it: "Ingresso del terminale",
     ru: "Входные данные терминала",
+    ar: "إدخال الطرفية",
   },
   hrefDidNotLoadStatus: {
     en: "{href} did not load ({status}).",
@@ -26,5 +27,6 @@ export const copy = {
     de: "{href} wurde nicht geladen ({status}).",
     it: "{href} non ha caricato ({status}).",
     ru: "{href} не загружался ({status}).",
+    ar: "تعذّر تحميل {href} ({status}).",
   },
 } satisfies Messages;

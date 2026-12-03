@@ -13,6 +13,7 @@ export const copy = {
     de: "Ausfahrt {exitCode}",
     it: "Uscita {exitCode}",
     ru: "Выход {exitCode}",
+    ar: "رمز الخروج {exitCode}",
   },
   commandUnavailable: {
     en: "(command unavailable)",
@@ -26,6 +27,7 @@ export const copy = {
     de: "(Befehl nicht verfügbar)",
     it: "(comandi non disponibili)",
     ru: "(командир недоступен)",
+    ar: "(الأمر غير متاح)",
   },
   completed: {
     en: "Completed",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Abgeschlossen",
     it: "Completo",
     ru: "Завершено",
+    ar: "أنجزت",
   },
   failed: {
     en: "Failed",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "Fatta.",
     ru: "неудачник",
+    ar: "فشلت",
   },
   declined: {
     en: "Declined",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Abgelehnt",
     it: "Declinato",
     ru: "уменьшившийся",
+    ar: "مرفوض",
   },
   inProgress: {
     en: "In progress",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Im Gange",
     it: "In corso",
     ru: "В процессе",
+    ar: "قيد التنفيذ",
   },
 } satisfies Messages;

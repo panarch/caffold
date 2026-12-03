@@ -285,7 +285,7 @@
   color: var(--text);
   font-size: var(--settings-detail-value-size);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
 }
 
 .settings-text-preview {
@@ -325,7 +325,7 @@
 }
 
 .settings-conversation-message[data-message-role="user"] time {
-  text-align: right;
+  text-align: end;
 }
 
 .settings-conversation-message h3,
@@ -357,11 +357,11 @@
 }
 
 .settings-code-preview-line-number {
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   background: var(--code-gutter);
   color: var(--code-gutter-text);
   padding: 0 var(--interface-space-4);
-  text-align: right;
+  text-align: end;
   -webkit-user-select: none;
   user-select: none;
 }

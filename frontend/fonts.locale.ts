@@ -13,6 +13,7 @@ export const copy = {
     de: "System",
     it: "Sistema",
     ru: "Системная",
+    ar: "النظام",
   },
   systemMono: {
     en: "System Mono",
@@ -26,5 +27,6 @@ export const copy = {
     de: "System Mono",
     it: "Sistema Mono",
     ru: "Система Моно",
+    ar: "خط النظام ثابت العرض",
   },
 } satisfies Messages;

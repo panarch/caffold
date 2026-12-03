@@ -7,7 +7,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { fetchInChunks } from "#app/chunked-fetch.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./message-attachments.locale.js";
@@ -118,7 +118,7 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
                     ${this.hints.button({
                       id: `preview:${index + 1}`,
                       label: message(copy.previewName, {
-                        name: attachment.name,
+                        name: directionalValue(attachment.name),
                       }),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
@@ -126,7 +126,7 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
                     class="task-message-attachment-preview"
                     data-attachment-action="preview"
                     data-attachment-index=${index}
-                    aria-label=${message(copy.previewName, { name: attachment.name })}
+                    aria-label=${message(copy.previewName, { name: directionalValue(attachment.name) })}
                     title=${message(copy.previewImage)}
                     @click=${() => this.preview(index)}
                   >${picture(

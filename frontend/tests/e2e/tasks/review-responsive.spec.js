@@ -27,6 +27,82 @@ test("keeps the repository menu above active Review controls", { tag: "@all-view
   await expect(popover).toBeHidden();
 });
 
+test("mirrors the Arabic Review navigator and keeps the code and selected file readable", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  const setLanguage = (locale) => page.evaluate(async (value) => {
+    (await import("/assets/localization.js")).applyDisplayLocale(value);
+  }, locale);
+  await setLanguage("ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const split = taskReview.locator("caffold-split-view");
+  const list = split.locator(".split-view-list");
+  const detail = split.locator(".split-view-detail");
+
+  if (testInfo.project.name !== "phone") {
+    const title = tasksPage.locator(".task-detail-heading h2");
+    const navigation = page.locator(".task-workspace-side-pane-toggle svg");
+    await expect(title).toBeVisible();
+    await expect(navigation).toBeVisible();
+    const titleBox = await title.boundingBox();
+    expect(titleBox.x + titleBox.width).toBeLessThan((await navigation.boundingBox()).x);
+  }
+
+  if (testInfo.project.name === "desktop") {
+    await expect(list).toBeVisible();
+    expect((await list.boundingBox()).x).toBeGreaterThan((await detail.boundingBox()).x);
+    const separator = split.getByRole("separator");
+    const initialWidth = Number(await separator.getAttribute("aria-valuenow"));
+    await separator.press("ArrowLeft");
+    await expect(separator).toHaveAttribute("aria-valuenow", String(initialWidth + 24));
+    const start = await separator.boundingBox();
+    const y = start.y + start.height / 2;
+    await page.mouse.move(start.x + start.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + start.width / 2 + 28, y);
+    await page.mouse.up();
+    await expect.poll(async () => Number(await separator.getAttribute("aria-valuenow")))
+      .toBeLessThan(initialWidth + 24);
+    const minimum = await separator.getAttribute("aria-valuemin");
+    await separator.press("Home");
+    await expect(separator).toHaveAttribute("aria-valuenow", minimum);
+    await separator.press("ArrowLeft");
+    await expect(separator).toHaveAttribute("aria-valuenow", String(Number(minimum) + 24));
+    await separator.press("ArrowRight");
+    await expect(separator).toHaveAttribute("aria-valuenow", minimum);
+    const maximum = await separator.getAttribute("aria-valuemax");
+    await separator.press("End");
+    await expect(separator).toHaveAttribute("aria-valuenow", maximum);
+  }
+
+  await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+  const code = taskReview.locator(".diff-lines");
+  await expect(code).toBeVisible();
+  await expect(code).toHaveCSS("direction", "ltr");
+  await expect(taskReview.locator(".viewer-line-stats .is-addition")).toHaveCSS("direction", "ltr");
+  await expect(taskReview.locator('.viewer-adjacent-files[slot="end"]')).toHaveCSS("direction", "rtl");
+  const selected = page.url();
+
+  if (testInfo.project.name === "foldable") {
+    const strip = split.locator(".split-view-strip");
+    await expect(strip).toBeVisible();
+    expect((await strip.boundingBox()).x).toBeGreaterThan((await detail.boundingBox()).x);
+    await strip.click();
+    await expect(split).toHaveAttribute("drawer-open", "");
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(strip).toBeVisible();
+  } else if (testInfo.project.name === "phone") {
+    await expect(list).toBeHidden();
+    await expect(detail).toBeVisible();
+  }
+  await captureReviewScreenshot(page, testInfo, "rtl-task-review");
+  await setLanguage("en");
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(page).toHaveURL(selected);
+  await expect(code).toHaveCSS("direction", "ltr");
+});
+
 test("uses two panes off phone and a semantic navigator/viewer split on phone", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {

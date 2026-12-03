@@ -13,6 +13,7 @@ export const copy = {
     de: "Referenzen",
     it: "Referenze",
     ru: "Ссылки",
+    ar: "المراجع",
   },
   definitions: {
     en: "Definitions",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Begriffsbestimmungen",
     it: "Definizioni",
     ru: "Определения",
+    ar: "ألف - التعاريف",
   },
   noReferencesFound: {
     en: "No references found.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Keine Referenzen gefunden.",
     it: "Nessun riferimento trovato.",
     ru: "Никаких ссылок не найдено.",
+    ar: "لم توجد مراجع.",
   },
   noDefinitionFound: {
     en: "No definition found.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Keine Definition gefunden.",
     it: "Nessuna definizione trovata.",
     ru: "Определения не найдено.",
+    ar: "لم يوجد تعريف.",
   },
   closeTitle: {
     en: "Close {title}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Schließen {title}",
     it: "Chiudi {title}",
     ru: "Закрыть {title}",
+    ar: "إغلاق {title}",
   },
   places: {
     en: "Places",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Orte",
     it: "Luoghi e luoghi",
     ru: "Места",
+    ar: "الأماكن",
   },
   askingLanguageServer: {
     en: "Asking the language server",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Fragen Sie den Sprachserver",
     it: "Chiedere il server di lingua",
     ru: "Задать вопрос языковому серверу",
+    ar: "سؤال خادم اللغة",
   },
   fileNameLineLine: {
     en: "{fileName}, line {line}",
@@ -104,5 +111,6 @@ export const copy = {
     de: "{fileName}, Linie {line}",
     it: "{fileName}, linea {line}",
     ru: "{fileName}, линия {line}",
+    ar: "{fileName}، السطر {line}",
   },
 } satisfies Messages;

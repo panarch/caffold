@@ -1,6 +1,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
+  directionalValue,
   type LocalizedText,
   localizedError,
   message as translate,
@@ -502,7 +503,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             ${inlineIcon(closeIcon, closeLabel, "viewer-close-icon")}
           </button>
           <div class="viewer-title-block">
-            <h2 title=${title}>${title}</h2>
+            <h2 title=${title}><bdi>${title}</bdi></h2>
             ${
               subtitle || lineStats
                 ? html`<div class="viewer-subtitle-row">
@@ -520,10 +521,12 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                             <span
                               class="is-addition"
                               aria-hidden="true"
+                              dir="ltr"
                             >${lineCounts.additions}</span>
                             <span
                               class="is-deletion"
                               aria-hidden="true"
+                              dir="ltr"
                             >${lineCounts.deletions}</span>
                           </span>`
                         : nothing
@@ -632,7 +635,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
               ${this.surfaces.surface({
                 id: "notice:scroll",
                 label: (name) =>
-                  translate(copy.titleNotice, { title: state.title || name }),
+                  translate(copy.titleNotice, {
+                    title: directionalValue(state.title || name),
+                  }),
                 clipRoots: () => [this, this.noticeContent.value],
               })}
               class="viewer-notice-content"
@@ -703,7 +708,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
               ${this.surfaces.surface({
                 id: "image:scroll",
                 label: (name) =>
-                  translate(copy.nameImage, { name: state.image.name || name }),
+                  translate(copy.nameImage, {
+                    name: directionalValue(state.image.name || name),
+                  }),
                 axes: ["vertical", "horizontal"],
                 clipRoots: () => [this, this.imageStage.value],
               })}
@@ -1114,20 +1121,35 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     return mergeScrollSurfaceScopes(
       own,
       this.codeViewer.value?.scrollSurfaceScope(
-        child("source", translate(copy.titleSource, { title })),
+        child(
+          "source",
+          translate(copy.titleSource, { title: directionalValue(title) }),
+        ),
       ),
       this.diffViewer.value?.scrollSurfaceScope(
-        child("diff", translate(copy.titleDiff, { title })),
+        child(
+          "diff",
+          translate(copy.titleDiff, { title: directionalValue(title) }),
+        ),
       ),
       this.visualDiff.value?.scrollSurfaceScope(
-        child("visual", translate(copy.titleVisual, { title })),
+        child(
+          "visual",
+          translate(copy.titleVisual, { title: directionalValue(title) }),
+        ),
       ),
       this.preview.value?.scrollSurfaceScope(
-        child("preview", translate(copy.titlePreview, { title })),
+        child(
+          "preview",
+          translate(copy.titlePreview, { title: directionalValue(title) }),
+        ),
       ),
       state.status === "document"
         ? this.documentViewer.value?.scrollSurfaceScope(
-            child(state.document.kind, translate(copy.titlePreview, { title })),
+            child(
+              state.document.kind,
+              translate(copy.titlePreview, { title: directionalValue(title) }),
+            ),
           )
         : null,
     );
@@ -1302,7 +1324,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                   ? this.hints.button({
                       id: "adjacent:previous",
                       label: translate(copy.previousFileName, {
-                        name: previous.name,
+                        name: directionalValue(previous.name),
                       }),
                       action: ACTION_HINT_ACTION.FILE_OPEN,
                     })
@@ -1318,7 +1340,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 "",
                 "viewer-adjacent-icon",
               )}${translate(copy.previous)}</span>
-              <span class="viewer-adjacent-name">${previous.name}</span>
+              <span class="viewer-adjacent-name"><bdi>${previous.name}</bdi></span>
               <span class="viewer-adjacent-folder"
                 ><span dir="ltr">${previous.folder}</span></span
               >
@@ -1332,7 +1354,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 actionable
                   ? this.hints.button({
                       id: "adjacent:next",
-                      label: translate(copy.nextFileName, { name: next.name }),
+                      label: translate(copy.nextFileName, {
+                        name: directionalValue(next.name),
+                      }),
                       action: ACTION_HINT_ACTION.FILE_OPEN,
                     })
                   : nothing
@@ -1347,7 +1371,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 "",
                 "viewer-adjacent-icon",
               )}</span>
-              <span class="viewer-adjacent-name">${next.name}</span>
+              <span class="viewer-adjacent-name"><bdi>${next.name}</bdi></span>
               <span class="viewer-adjacent-folder"
                 ><span dir="ltr">${next.folder}</span></span
               >

@@ -416,7 +416,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
                 id: "new-task",
                 label: message(copy.newTask),
                 action: ACTION_HINT_ACTION.TASK_CREATE,
-                badgeAt: "center-right",
+                badgeAt: "center-end",
               })}
               type="button"
               data-task-action="open-new"
@@ -432,7 +432,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
                 id: "tasks",
                 label: message(copy.reorderTasks),
                 action: ACTION_HINT_ACTION.REORDER_SELECT,
-                badgeAt: "center-right",
+                badgeAt: "center-end",
               })}
               type="button"
               data-task-action="select-reorder-mode"
@@ -448,7 +448,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
                 id: "sections",
                 label: message(copy.reorderSections),
                 action: ACTION_HINT_ACTION.REORDER_SELECT,
-                badgeAt: "center-right",
+                badgeAt: "center-end",
               })}
               type="button"
               data-task-action="select-reorder-mode"

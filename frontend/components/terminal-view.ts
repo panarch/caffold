@@ -170,7 +170,7 @@ export class CaffoldTerminalView extends CaffoldElement {
 
   // xterm.js draws everything inside the screen.
   override render() {
-    return html`<div ${drawn(this.screen)} class="terminal-view-screen"></div>`;
+    return html`<div ${drawn(this.screen)} class="terminal-view-screen" dir="ltr"></div>`;
   }
 
   protected override updateLocalizedContent() {

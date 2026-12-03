@@ -13,6 +13,7 @@ export const copy = {
     de: "Ältere Nachrichten sind vorübergehend nicht verfügbar.",
     it: "I messaggi più vecchi sono temporaneamente non disponibili.",
     ru: "Старые сообщения временно недоступны.",
+    ar: "الرسائل القديمة غير متاحة مؤقتا.",
   },
   retryLoadingOlderMessages: {
     en: "Retry loading older messages",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Laden Sie ältere Nachrichten erneut",
     it: "Caricare i messaggi più vecchi",
     ru: "Перезагрузка старых сообщений",
+    ar: "حاول إعادة تحميل الرسائل القديمة",
   },
   loadingOlderMessages: {
     en: "Loading older messages...",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ältere Nachrichten laden...",
     it: "Caricamento di messaggi vecchi...",
     ru: "Загрузка старых сообщений...",
+    ar: "جارٍ تحميل الرسائل السابقة…",
   },
   loadOlderMessages: {
     en: "Load older messages",
@@ -52,5 +55,6 @@ export const copy = {
     de: "Ältere Nachrichten laden",
     it: "Caricare messaggi vecchi",
     ru: "Загружайте старые сообщения",
+    ar: "تحميل الرسائل القديمة",
   },
 } satisfies Messages;

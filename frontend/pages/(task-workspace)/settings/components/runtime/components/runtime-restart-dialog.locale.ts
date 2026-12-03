@@ -13,6 +13,7 @@ export const copy = {
     de: "{agentName} Laufzeit neu starten?",
     it: "Riavviare {agentName} runtime?",
     ru: "Перезагрузить время выполнения {agentName}?",
+    ar: "هل تريد إعادة تشغيل وقت التنفيذ {agentName}؟",
   },
   stopsAgentNameRunnerAndEndsEveryRunningAgentName2Turn: {
     en: "This stops the {agentName} runner and ends every running {agentName2} turn. Conversations resume from their files as their Tasks are opened.",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Dies stoppt den {agentName}-Läufer und beendet jede laufende {agentName2}-Wende. Gespräche werden von ihren Dateien fortgesetzt, wenn ihre Aufgaben geöffnet werden.",
     it: "Questo blocca il corridore {agentName} e termina ogni volta in esecuzione {agentName2}. Le conversazioni riprendono dai loro file mentre i loro compiti sono aperti.",
     ru: "Это останавливает бегуна {agentName} и завершает каждый ход {agentName2}. Разговоры возобновляются из их файлов по мере открытия их Заданий.",
+    ar: "هذا يوقف الجاري {agentName} وينتهي كل دور {agentName2} الجاري. تستأنف المحادثات من ملفاتها عندما تفتح مهامها.",
   },
   cancel: {
     en: "Cancel",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   restartAgentName: {
     en: "Restart {agentName}",
@@ -54,5 +57,6 @@ export const copy = {
     de: "Starten Sie {agentName}",
     it: "Riavviare {agentName}",
     ru: "Запуск {agentName}",
+    ar: "إعادة تشغيل {agentName}",
   },
 } satisfies Messages;

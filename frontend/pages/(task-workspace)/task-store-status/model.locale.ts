@@ -13,6 +13,7 @@ export const copy = {
     de: "Neue Aufgabe",
     it: "Nuova attività",
     ru: "Новая задача",
+    ar: "مهمة جديدة",
   },
   taskDataUpgradeFailed: {
     en: "Task data upgrade failed",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Taskdaten-Upgrade fehlgeschlagen",
     it: "Aggiornamento dei dati di attività fallito",
     ru: "Обновление данных задачи провалилось",
+    ar: "فشل تحديث بيانات المهام",
   },
   caffoldCouldNotFinishPreparingTaskStore: {
     en: "Caffold could not finish preparing the Task store.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Caffold konnte die Vorbereitung des Task-Stores nicht abschließen.",
     it: "Caffold non poteva finire di preparare il Task store.",
     ru: "Caffold не смог закончить подготовку магазина Task.",
+    ar: "لم يتمكن Caffold من إكمال إعداد مخزن المهمة.",
   },
   preparingTasks: {
     en: "Preparing Tasks…",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Aufgaben vorbereiten...",
     it: "Preparare i compiti...",
     ru: "Подготовка заданий...",
+    ar: "إعداد المهام",
   },
   caffoldPreparingLocalTaskNavigator: {
     en: "Caffold is preparing the local Task navigator.",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Caffold bereitet den lokalen Task-Navigator vor.",
     it: "Caffold sta preparando il navigatore locale Task.",
     ru: "Caffold готовит местный навигатор задач.",
+    ar: "Caffold يقوم بإعداد محرك المهام المحلي",
   },
 } satisfies Messages;

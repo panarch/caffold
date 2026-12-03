@@ -13,6 +13,7 @@ export const copy = {
     de: "Caffold Update bereit",
     it: "Aggiornamento Caffold pronto",
     ru: "Обновление Caffold готово",
+    ar: "Caffold استكمال جاهز",
   },
   newBuildReady: {
     en: "The new build is ready.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Der neue Build ist fertig.",
     it: "La nuova costruzione è pronta.",
     ru: "Новое здание готово.",
+    ar: "البناء الجديد جاهز",
   },
   reloadNowUseItOrKeepUsingCurrentBuild: {
     en: "Reload now to use it, or keep using the current build.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Laden Sie jetzt neu, um es zu verwenden, oder verwenden Sie den aktuellen Build weiter.",
     it: "Ricaricare ora di usarlo, o continuare a usare la build corrente.",
     ru: "Перезагрузите сейчас, чтобы использовать его, или продолжайте использовать текущую сборку.",
+    ar: "أعد تحميل الآن لاستخدامه، أو الإستمرار في استخدام النسخة الحالية.",
   },
   later: {
     en: "Later",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Später",
     it: "Più tardi.",
     ru: "Позже",
+    ar: "لاحقا",
   },
   reload: {
     en: "Reload",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Neu laden",
     it: "Ricarica",
     ru: "Перезагрузить",
+    ar: "إعادة التحميل",
   },
 } satisfies Messages;

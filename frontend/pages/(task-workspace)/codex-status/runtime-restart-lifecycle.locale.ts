@@ -13,6 +13,7 @@ export const copy = {
     de: "Codex meldet weiterhin, dass die freigegebene Laufzeit neu gestartet werden muss.",
     it: "Codex riporta ancora che il tempo di esecuzione condiviso deve essere riavviato.",
     ru: "Codex по-прежнему сообщает, что общее время выполнения должно быть перезапущено.",
+    ar: "لا يزال Codex يشير إلى ضرورة إعادة تشغيل بيئة التشغيل المشتركة.",
   },
   codexRuntimeRestarted: {
     en: "Codex runtime restarted.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Codex Laufzeit neu gestartet.",
     it: "Codex runtime riavviata.",
     ru: "Время выполнения Codex перезапущено.",
+    ar: "أُعيد تشغيل بيئة Codex.",
   },
   codexRuntimeRestartedButReadinessCouldNotBeRefreshed: {
     en: "Codex runtime restarted, but readiness could not be refreshed: {detail}",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Codex Laufzeit neu gestartet, aber Bereitschaft konnte nicht aktualisiert werden: {detail}",
     it: "Codex runtime riavviato, ma la disponibilità non potrebbe essere rinfrescata: {detail}",
     ru: "Время выполнения Codex перезапущено, но готовность не может быть обновлена: {detail}",
+    ar: "أُعيد تشغيل بيئة Codex، لكن تعذّر تحديث حالة الجاهزية: {detail}",
   },
 } satisfies Messages;

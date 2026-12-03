@@ -13,5 +13,6 @@ export const copy = {
     de: "Seitenteil",
     it: "pannello laterale",
     ru: "боковая панель",
+    ar: "لوحة جانبية",
   },
 } satisfies Messages;

@@ -13,5 +13,6 @@ export const copy = {
     de: "Word Document Preview",
     it: "Anteprima del documento di Word",
     ru: "Предварительный просмотр документа Word",
+    ar: "معاينة مستند Word",
   },
 } satisfies Messages;

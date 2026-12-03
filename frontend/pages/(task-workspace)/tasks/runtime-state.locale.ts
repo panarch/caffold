@@ -13,6 +13,7 @@ export const copy = {
     de: "Warten auf Genehmigung",
     it: "Attendere l'approvazione",
     ru: "В ожидании одобрения",
+    ar: "في انتظار الموافقة",
   },
   waitingForInput: {
     en: "Waiting for input",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Warten auf Input",
     it: "Attendere l'ingresso",
     ru: "В ожидании ввода",
+    ar: "في انتظار الحصول على مدخلات",
   },
   waitingForApproval2: {
     en: "waiting for approval",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Warten auf Genehmigung",
     it: "in attesa di approvazione",
     ru: "Ждать одобрения",
+    ar: "في انتظار الموافقة",
   },
   waitingForInput2: {
     en: "waiting for input",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Warten auf Input",
     it: "in attesa di ingresso",
     ru: "Ожидание ввода",
+    ar: "في انتظار المدخلات",
   },
   backgroundWork: {
     en: "background work",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Hintergrundarbeiten",
     it: "lavoro di sfondo",
     ru: "справочная работа",
+    ar: "ألف - الأعمال الأساسية",
   },
   notLoaded: {
     en: "not loaded",
@@ -78,6 +83,7 @@ export const copy = {
     de: "nicht beladen",
     it: "non caricato",
     ru: "не загруженный",
+    ar: "غير محملة",
   },
   approvalBadge: {
     en: "approval",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Genehmigung",
     it: "approvazione",
     ru: "официальное утверждение",
+    ar: "الموافقة",
   },
   backgroundBadge: {
     en: "background",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Hintergrund",
     it: "sfondo",
     ru: "фон",
+    ar: "معلومات أساسية",
   },
   failedBadge: {
     en: "failed",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "fallito",
     ru: "неудачный",
+    ar: "فشلت",
   },
   inputBadge: {
     en: "input",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Eingang",
     it: "ingresso",
     ru: "входной вход",
+    ar: "المدخلات",
   },
   runningBadge: {
     en: "running",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Laufen",
     it: "in esecuzione",
     ru: "бегать",
+    ar: "الجاري تنفيذها",
   },
 } satisfies Messages;

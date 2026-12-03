@@ -8,7 +8,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubPulls, GitHubStatus } from "#app/api.js";
-import { countMessage, message as translate } from "#app/localization.js";
+import {
+  countMessage,
+  directionalValue,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -129,7 +133,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
               id: `pull:${pull.number}`,
               label: translate(copy.openPullRequestNumberTitle, {
                 number: pull.number,
-                title: pull.title || translate(copy.noTitle),
+                title: directionalValue(pull.title || translate(copy.noTitle)),
               }),
               action: ACTION_HINT_ACTION.PULL_OPEN,
               when: pull.number !== this.selectedPullNumber,

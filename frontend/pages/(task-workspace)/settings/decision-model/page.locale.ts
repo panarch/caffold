@@ -13,6 +13,7 @@ export const copy = {
     de: "Sendet jede Berechtigungsanfrage an TypeSafe mit dem hier gespeicherten API-Schlüssel.",
     it: "Invia ogni richiesta di autorizzazione a TypeSafe con la chiave API salvata qui.",
     ru: "Отправка каждого запроса на разрешение в TypeSafe с сохраненным здесь ключом API.",
+    ar: "يُرسل كل طلب إذن إلى TypeSafe باستخدام مفتاح API المحفوظ هنا.",
   },
   sendsEachPermissionRequestOpenAIWithAPIKeySaved: {
     en: "Sends each permission request to OpenAI with the API key saved here.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Sendet jede Berechtigungsanfrage an OpenAI mit dem hier gespeicherten API-Schlüssel.",
     it: "Invia ogni richiesta di autorizzazione a OpenAI con la chiave API salvata qui.",
     ru: "Отправка каждого запроса на разрешение в OpenAI с сохраненным здесь ключом API.",
+    ar: "يُرسل كل طلب إذن إلى OpenAI باستخدام مفتاح API المحفوظ هنا.",
   },
   modelChosenHereAnswersRoutinePermissionRequestsTaskWhose: {
     en: "The model chosen here answers the routine permission requests of a Task whose composer chooses Caffold decides, so only the rest reach you.",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Das hier gewählte Modell beantwortet die routinemäßigen Berechtigungsanforderungen einer Task, deren Komponist Caffold wählt, so dass nur der Rest Sie erreicht.",
     it: "Il modello scelto qui risponde alle richieste di autorizzazione di routine di un Task il cui compositore sceglie Caffold decide, quindi solo il resto ti raggiunge.",
     ru: "Модель, выбранная здесь, отвечает на обычные запросы на разрешение Задания, композитор которого выбирает Caffold, поэтому только остальные достигают вас.",
+    ar: "يردّ هذا النموذج على طلبات الأذونات الروتينية للمهام التي اختير فيها «يقرّر Caffold»، وتصل إليك الطلبات الأخرى.",
   },
   underThatModeEachRequestSentChosenModelS: {
     en: "Under that mode each request is sent to the chosen model's provider with these rules. Under every other mode nothing leaves this host.",
@@ -56,6 +59,7 @@ export const copy = {
     de: "In diesem Modus wird jede Anfrage mit diesen Regeln an den Anbieter des ausgewählten Modells gesendet. In jedem anderen Modus verlässt nichts diesen Host.",
     it: "In questa modalità ogni richiesta viene inviata al fornitore del modello scelto con queste regole. In ogni altra modalità nulla lascia questo host.",
     ru: "В этом режиме каждый запрос отправляется поставщику выбранной модели с этими правилами. В любом другом режиме ничто не покидает этого хоста.",
+    ar: "تحت هذا الوضع يتم إرسال كل طلب إلى مقدم النموذج المختار مع هذه القواعد. تحت كل وضع آخر لا يترك شيء هذا المضيف.",
   },
   retryLoadingDecisionModelSettings: {
     en: "Retry loading Approval Model settings",
@@ -69,6 +73,7 @@ export const copy = {
     de: "Einstellungen des Genehmigungsmodells für das erneute Laden",
     it: "Ripristinare le impostazioni del modello di approvazione",
     ru: "Настройки модели утверждения Approval Model settings",
+    ar: "إعادة محاولة تحميل إعدادات نموذج الموافقة",
   },
   retry: {
     en: "Retry",
@@ -82,6 +87,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   approvalModel: {
     en: "Approval Model",
@@ -95,6 +101,7 @@ export const copy = {
     de: "Freigabemodell",
     it: "Modello di approvazione",
     ru: "Модель подтверждения",
+    ar: "نموذج الموافقة",
   },
   useLabelForPermissionDecisions: {
     en: "Use {label} for permission decisions",
@@ -108,6 +115,7 @@ export const copy = {
     de: "Verwenden von {label} für Berechtigungsentscheidungen",
     it: "Utilizzare {label} per le decisioni di autorizzazione",
     ru: "Использование {label} для принятия решений о разрешении",
+    ar: "استخدم {label} لاتخاذ قرارات الأذونات",
   },
   replaceAPIKey: {
     en: "Replace API key",
@@ -121,6 +129,7 @@ export const copy = {
     de: "Ersetzen Sie API Schlüssel",
     it: "Sostituisci la chiave API",
     ru: "Заменить ключ API",
+    ar: "استبدال مفتاح API",
   },
   aPIKey: {
     en: "API key",
@@ -134,6 +143,7 @@ export const copy = {
     de: "API Schlüssel",
     it: "Chiave API",
     ru: "API ключ",
+    ar: "مفتاح API",
   },
   focusLabelAPIKey: {
     en: "Focus {label} API key",
@@ -147,6 +157,7 @@ export const copy = {
     de: "Fokus {label} API Schlüssel",
     it: "Chiave di messa a fuoco {label} API",
     ru: "Фокус {label} API",
+    ar: "انقل التركيز إلى مفتاح API لـ {label}",
   },
   enterNewKeyReplaceSavedOne: {
     en: "Enter a new key to replace the saved one",
@@ -160,6 +171,7 @@ export const copy = {
     de: "Geben Sie einen neuen Schlüssel ein, um den gespeicherten zu ersetzen",
     it: "Inserire una nuova chiave per sostituire quella salvata",
     ru: "Введите новый ключ, чтобы заменить сохраненный",
+    ar: "أدخل مفتاح جديد ليحل محل المفتاح المحفوظ",
   },
   saveLabelAPIKey: {
     en: "Save the {label} API key",
@@ -173,6 +185,7 @@ export const copy = {
     de: "Speichern Sie den {label} API-Schlüssel",
     it: "Salvare la chiave {label} API",
     ru: "Сохранить ключ {label} API",
+    ar: "احفظ مفتاح API لـ {label}",
   },
   saveKey: {
     en: "Save key",
@@ -186,6 +199,7 @@ export const copy = {
     de: "Speicherschlüssel",
     it: "Salvare la chiave",
     ru: "Сохранить ключ",
+    ar: "مفتاح الحفظ",
   },
   removeLabelAPIKey: {
     en: "Remove the {label} API key",
@@ -199,6 +213,7 @@ export const copy = {
     de: "Entfernen Sie den {label} API Schlüssel",
     it: "Rimuovere la chiave {label} API",
     ru: "Удалить ключ {label} API",
+    ar: "أزِل مفتاح API لـ {label}",
   },
   removeKey: {
     en: "Remove key",
@@ -212,6 +227,7 @@ export const copy = {
     de: "Schlüssel entfernen",
     it: "Rimuovi la chiave",
     ru: "Удалить ключ",
+    ar: "أزل المفتاح",
   },
   extraRules: {
     en: "Extra rules",
@@ -225,6 +241,7 @@ export const copy = {
     de: "Zusätzliche Regeln",
     it: "Regole extra",
     ru: "Дополнительные правила",
+    ar: "قواعد إضافية",
   },
   optionalChosenModelAlreadyJudgesStandardCodingAgentS: {
     en: "Optional. The chosen model already judges to the standard of a coding agent's automatic permission mode. Write here only what you want to add to that, or take away from it.",
@@ -240,6 +257,7 @@ export const copy = {
     de: "Optional. Das gewählte Modell urteilt bereits nach dem Standard des automatischen Berechtigungsmodus eines Codieragenten. Schreiben Sie hier nur das, was Sie hinzufügen möchten, oder nehmen Sie es weg.",
     it: "Opzionale. Il modello scelto già giudica lo standard della modalità di autorizzazione automatica di un agente di codifica. Scrivere qui solo quello che si desidera aggiungere a quello, o toglierlo.",
     ru: "Опционально. Выбранная модель уже судит по стандарту автоматического режима разрешения кодирующего агента. Напишите здесь только то, что вы хотите добавить к этому, или отнимите у него.",
+    ar: "اختياري. النموذج المختار يحكم بالفعل على معيار نمط الإذن التلقائي لوكيل الترميز. اكتب هنا فقط ما تريد إضافته إلى ذلك، أو إزالته منه.",
   },
   focusExtraRules: {
     en: "Focus Extra rules",
@@ -253,6 +271,7 @@ export const copy = {
     de: "Focus Extra Regeln",
     it: "Focus Regole extra",
     ru: "Дополнительные правила Focus",
+    ar: "قواعد التركيز الإضافية",
   },
   saveExtraRules: {
     en: "Save the extra rules",
@@ -266,6 +285,7 @@ export const copy = {
     de: "Speichern Sie die zusätzlichen Regeln",
     it: "Salvare le regole extra",
     ru: "Сохранить дополнительные правила",
+    ar: "حفظ القواعد الإضافية",
   },
   saveExtraRules2: {
     en: "Save extra rules",
@@ -279,6 +299,7 @@ export const copy = {
     de: "Sparen Sie zusätzliche Regeln",
     it: "Salvare le regole extra",
     ru: "Экономьте дополнительные правила",
+    ar: "حفظ قواعد إضافية",
   },
   decisionModelSettings: {
     en: "Approval Model settings",
@@ -292,6 +313,7 @@ export const copy = {
     de: "Einstellungen des Genehmigungsmodells",
     it: "Impostazioni del modello di approvazione",
     ru: "Настройки модели утверждения",
+    ar: "إعدادات نموذج الموافقة",
   },
   saved: {
     en: "Saved",
@@ -305,6 +327,7 @@ export const copy = {
     de: "Gerettet",
     it: "Salvataggio",
     ru: "Спасенный",
+    ar: "تم إنقاذها",
   },
   notSaved: {
     en: "Not saved",
@@ -318,6 +341,7 @@ export const copy = {
     de: "Nicht gerettet",
     it: "Non salvato",
     ru: "Не спасли",
+    ar: "لم يُحفظ",
   },
   lastCheck: {
     en: "Last check",
@@ -331,6 +355,7 @@ export const copy = {
     de: "Letzte Kontrolle",
     it: "Ultimo controllo",
     ru: "Последняя проверка",
+    ar: "آخر تحقق",
   },
   noKeyCheck: {
     en: "No key to check",
@@ -344,6 +369,7 @@ export const copy = {
     de: "Kein Schlüssel zur Überprüfung",
     it: "Nessuna chiave per controllare",
     ru: "Нет ключа для проверки",
+    ar: "لا مفتاح للتحقق",
   },
   notCheckedSinceCaffoldStarted: {
     en: "Not checked since Caffold started",
@@ -357,6 +383,7 @@ export const copy = {
     de: "Nicht überprüft seit Caffold gestartet",
     it: "Non controllato da Caffold iniziato",
     ru: "Не проверяли с тех пор, как Caffold начал работать",
+    ar: "لم يُفحص منذ تشغيل Caffold",
   },
   answeredByLabel: {
     en: "Answered by {label}",
@@ -370,6 +397,7 @@ export const copy = {
     de: "Beantwortet von {label}",
     it: "Risposta da {label}",
     ru: "Ответы на вопросы {label}",
+    ar: "أجابت {label}",
   },
   keyDidNotWork: {
     en: "The key did not work.",
@@ -383,5 +411,6 @@ export const copy = {
     de: "Der Schlüssel funktionierte nicht.",
     it: "La chiave non ha funzionato.",
     ru: "Ключ не сработал.",
+    ar: "المفتاح لم يعمل",
   },
 } satisfies Messages;

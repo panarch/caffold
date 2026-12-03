@@ -13,6 +13,7 @@ export const copy = {
     de: "Neuer Caffold Build verfügbar ({serverLabel}).",
     it: "Nuova costruzione Caffold disponibile ({serverLabel}).",
     ru: "Доступна новая сборка Caffold ({serverLabel}).",
+    ar: "بنية جديدة من Caffold متاحة ({serverLabel}).",
   },
   reload: {
     en: "Reload",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Neu laden",
     it: "Ricarica",
     ru: "Перезагрузить",
+    ar: "إعادة التحميل",
   },
 } satisfies Messages;

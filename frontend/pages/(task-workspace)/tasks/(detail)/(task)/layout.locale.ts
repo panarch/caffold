@@ -13,6 +13,7 @@ export const copy = {
     de: "Nicht verfügbar, während die Aufgabe archiviert wird.",
     it: "Non disponibile durante l'archiviazione del Task.",
     ru: "Недоступно, пока задача архивируется.",
+    ar: "غير متاح أثناء حفظ المهمة.",
   },
   workspaceLiveUpdatesAreUnavailable: {
     en: "Workspace live updates are unavailable.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Workspace Live Updates sind nicht verfügbar.",
     it: "Gli aggiornamenti dal vivo dello spazio di lavoro non sono disponibili.",
     ru: "Обновления Workspace Live недоступны.",
+    ar: "التحديثات الحية لحيز العمل غير متاحة.",
   },
   taskDetailsCouldNotFinishLoading: {
     en: "Task details could not finish loading.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Aufgabendetails konnten das Laden nicht beenden.",
     it: "I dettagli delle attività non potevano terminare il caricamento.",
     ru: "Детали задания не могли закончить погрузку.",
+    ar: "لم يكن من الممكن إكمال تحميل تفاصيل المهمة.",
   },
   taskDetailRecoveryFailed: {
     en: "Task detail recovery failed.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Task Detail Recovery ist fehlgeschlagen.",
     it: "Il recupero dei dettagli delle attività è fallito.",
     ru: "Задача детального восстановления не удалась.",
+    ar: "فشل استرداد تفاصيل المهمة.",
   },
   couldNotIdentifyTaskPrompt: {
     en: "Could not identify this task prompt.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Konnte diese Aufgabe nicht sofort identifizieren.",
     it: "Non è possibile identificare questo prompt dei compiti.",
     ru: "Не удалось выявить эту задачу оперативно.",
+    ar: "لم يكن بالإمكان تحديد هذا النداء للمهمة.",
   },
   promptBelongsTaskThatNoLongerSelected: {
     en: "This prompt belongs to a task that is no longer selected.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Dieser Prompt gehört zu einer Aufgabe, die nicht mehr ausgewählt ist.",
     it: "Questo prompt appartiene a un'attività che non è più selezionata.",
     ru: "Эта подсказка относится к задаче, которая больше не выбирается.",
+    ar: "ينتمي هذا الطلب إلى مهمة لم تعد مختارة.",
   },
   caffoldServerUnavailableWaitForTaskReconnect: {
     en: "Caffold server is unavailable. Wait for the task to reconnect.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Caffold Server ist nicht verfügbar.",
     it: "Il server Caffold non è disponibile. Attendere che l'attività venga ricollegata.",
     ru: "Сервер Caffold недоступен. Подождите, пока задача пересоединится.",
+    ar: "الخادم Caffold غير متاح. انتظر حتى تعيد المهمة الاتصال.",
   },
   serverReturnedNoResultForStopRequest: {
     en: "The server returned no result for the Stop request.",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Der Server hat kein Ergebnis für die Stop-Anfrage zurückgegeben.",
     it: "Il server non ha restituito alcun risultato per la richiesta Stop.",
     ru: "Сервер не ответил на запрос Stop.",
+    ar: "لم يرد الخادم أي نتيجة لطلب التوقف.",
   },
   taskCouldNotBeStopped: {
     en: "The Task could not be stopped.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Die Aufgabe konnte nicht gestoppt werden.",
     it: "Il compito non poteva essere fermato.",
     ru: "Задачу не удалось остановить.",
+    ar: "لم يكن من الممكن إيقاف المهمة.",
   },
   taskCouldNotBeArchived: {
     en: "The Task could not be archived.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Die Aufgabe konnte nicht archiviert werden.",
     it: "Il compito non poteva essere archiviato.",
     ru: "Задание не может быть архивировано.",
+    ar: "لم يكن من الممكن حفظ المهمة.",
   },
   loadingConversation: {
     en: "Loading conversation…",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Ladegespräche...",
     it: "Caricamento della conversazione...",
     ru: "Загрузка разговора...",
+    ar: "تحميل المحادثة...",
   },
 } satisfies Messages;

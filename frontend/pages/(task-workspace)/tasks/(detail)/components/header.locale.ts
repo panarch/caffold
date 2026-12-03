@@ -13,6 +13,7 @@ export const copy = {
     de: "Unterhaltung",
     it: "Conversazione",
     ru: "Переписка",
+    ar: "المحادثة",
   },
   newTask: {
     en: "New Task",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Neue Aufgabe",
     it: "Nuova attività",
     ru: "Новая задача",
+    ar: "مهمة جديدة",
   },
   branch: {
     en: "Branch",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Branch",
     it: "Branch",
     ru: "Ветка",
+    ar: "الفرع",
   },
   compareWithBase: {
     en: "Compare with {base}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Vergleichen Sie mit {base}",
     it: "Confronta con {base}",
     ru: "Сравнение с {base}",
+    ar: "مقارنة مع {base}",
   },
   workingTree: {
     en: "Working Tree",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Arbeitsbaum",
     it: "Albero di lavoro",
     ru: "Рабочее дерево",
+    ar: "شجرة العمل",
   },
   review: {
     en: "Review",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Review",
     it: "Revisione",
     ru: "Проверка",
+    ar: "ألف - الاستعراض",
   },
   taskView: {
     en: "Task view",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Aufgabenansicht",
     it: "Osservazione delle attività",
     ru: "Вид задачи",
+    ar: "عرض المهام",
   },
   sectionView: {
     en: "Section view",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Schnittansicht",
     it: "Vista della sezione",
     ru: "Раздел Взгляд",
+    ar: "عرض القسم",
   },
   open: {
     en: "Open",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Öffnen",
     it: "Apri",
     ru: "Открыть",
+    ar: "فتح",
   },
   theDefaultBranch: {
     en: "the default branch",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Standard-Zweig",
     it: "il ramo predefinito",
     ru: "ветвь по умолчанию",
+    ar: "الفرع الافتراضي",
   },
 } satisfies Messages;

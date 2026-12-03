@@ -202,17 +202,19 @@ test("reorders existing rows while preserving structural and reconciled state", 
   }));
 });
 
-for (const themeMode of ["light", "dark"]) {
-  test(`draws ${themeMode} tree guides from each directory's icon to its last child`, { tag: ["@desktop", "@phone"] }, async ({
+for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "light"], ["ar", "dark"]]) {
+  test(`draws ${language} ${themeMode} tree guides from each directory's icon to its last child`, { tag: ["@desktop", "@phone"] }, async ({
     page,
   }) => {
     await page.goto("/settings/files");
-    await page.evaluate(async (mode) => {
+    await page.evaluate(async ({ language, themeMode }) => {
       await import("/assets/components/file-tree.js");
       const { warmIcons } = await import("/assets/components/icons.js");
       await warmIcons();
       const { setThemeMode } = await import("/assets/settings.js");
-      setThemeMode(mode);
+      const { applyDisplayLocale } = await import("/assets/localization.js");
+      applyDisplayLocale(language);
+      setThemeMode(themeMode);
       const ready = (nodes) => ({ status: "ready", nodes });
       const directory = (name, children) => ({
         key: `directory:${name}`,
@@ -262,7 +264,7 @@ for (const themeMode of ["light", "dark"]) {
         ],
       });
       await document.fonts.load(getComputedStyle(changes.shadowRoot.querySelector(".file-tree-entry")).font);
-    }, themeMode);
+    }, { language, themeMode });
     const viewport = page.viewportSize();
     await page.mouse.move(viewport.width - 1, viewport.height - 1);
 
@@ -283,8 +285,9 @@ for (const themeMode of ["light", "dark"]) {
         const offset = (y * bitmap.width + Math.floor(x)) * 4;
         return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
       };
+      const inlineSign = document.documentElement.dir === "rtl" ? -1 : 1;
       const contrast = (x, y, background) => Math.max(
-        ...[x, x + 1].flatMap((column) =>
+        ...[x, x + inlineSign].flatMap((column) =>
           color(column, y).map((channel, index) => Math.abs(channel - background[index]))
         ),
       );
@@ -316,7 +319,7 @@ for (const themeMode of ["light", "dark"]) {
               const background = color(betweenGuides, y);
               return columns.map((x) => contrast(x, y, background) >= 6);
             });
-            const branchX = (depth > 0 ? columns[depth - 1] : columns[0] - indent) + 4;
+            const branchX = (depth > 0 ? columns[depth - 1] : columns[0] - indent) + 4 * inlineSign;
             const branchBackground = color(branchX, Math.ceil(rect.top) + 1);
             const middle = Math.floor(rect.top + rect.height / 2);
             const result = {
@@ -358,13 +361,15 @@ for (const themeMode of ["light", "dark"]) {
   });
 }
 
-for (const statusColumn of [false, true]) {
-  test(`places a status row's message on its branch guide below its folder's name${statusColumn ? " beside a status column" : ""}`, { tag: ["@desktop", "@phone"] }, async ({
+for (const [language, statusColumn] of [["en", false], ["en", true], ["ar", false], ["ar", true]]) {
+  test(`places an ${language} status row's message below its folder's name${statusColumn ? " beside a status column" : ""}`, { tag: ["@desktop", "@phone"] }, async ({
     page,
   }) => {
     await page.goto("/settings/files");
-    const offsets = await page.evaluate(async (statusColumn) => {
+    const offsets = await page.evaluate(async ({ language, statusColumn }) => {
       await import("/assets/components/file-tree.js");
+      const { applyDisplayLocale } = await import("/assets/localization.js");
+      applyDisplayLocale(language);
       const directory = (name, children) => ({
         key: `directory:${name}`,
         kind: "directory",
@@ -390,7 +395,9 @@ for (const statusColumn of [false, true]) {
         ),
       );
       const entry = (key) => tree.shadowRoot.querySelector(`[data-file-tree-key="${key}"]`);
-      const nameLeft = (key) => entry(key).querySelector(".file-tree-name").getBoundingClientRect().left;
+      const rightToLeft = document.documentElement.dir === "rtl";
+      const inlineStart = (rect) => rightToLeft ? rect.right : rect.left;
+      const nameStart = (key) => inlineStart(entry(key).querySelector(".file-tree-name").getBoundingClientRect());
 
       return Object.fromEntries(rows.map((row) => {
         const message = document.createRange();
@@ -399,20 +406,20 @@ for (const statusColumn of [false, true]) {
         const rect = row.getBoundingClientRect();
         const parentKey = row.dataset.fileTreeParentKey;
         const icon = parentKey ? entry(parentKey).querySelector(".file-tree-icon").getBoundingClientRect() : null;
-        const stemLeft = parentKey
-          ? rect.left + Number.parseFloat(getComputedStyle(row.querySelector(".file-tree-guides"), "::before").left)
-          : 0;
+        const stemStyles = getComputedStyle(row.querySelector(".file-tree-guides"), "::before");
+        const stemInset = Number.parseFloat(stemStyles.insetInlineStart);
+        const stem = inlineStart(rect) + (rightToLeft ? -stemInset : stemInset);
         return [row.dataset.fileTreeRowKey, {
           // The branch guide is drawn at the middle of the row.
           guide: text.top + text.height / 2 - (rect.top + rect.height / 2),
           // A message under a folder starts below that folder's name; a
           // top-level one keeps the top-level name column.
-          column: text.left - nameLeft(parentKey ?? "directory:loading"),
+          column: inlineStart(text) - nameStart(parentKey ?? "directory:loading"),
           // The branch comes down from the middle of the folder's icon.
-          stem: icon ? stemLeft - (icon.left + icon.width / 2) : 0,
+          stem: icon ? stem - (icon.left + icon.width / 2) : 0,
         }];
       }));
-    }, statusColumn);
+    }, { language, statusColumn });
 
     expect(Object.keys(offsets).sort()).toEqual([
       "directory:loading:children-state",

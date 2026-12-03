@@ -13,6 +13,7 @@ export const copy = {
     de: "Macht Steuerelemente, Symbole, Abstand und Schnittstellentext größer oder kleiner.",
     it: "Rende i controlli, le icone, la spaziatura e il testo dell'interfaccia più grande o più piccolo.",
     ru: "Делает элементы управления, иконки, интервалы и текст интерфейса больше или меньше.",
+    ar: "يجعل الضوابط، الأيقونات، المسافات، ونص الواجهة أكبر أو أصغر.",
   },
   changesSizeTaskConversationsAndLongFormReviews: {
     en: "Changes the size of task conversations and long-form reviews.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Ändert die Größe von Aufgabengesprächen und Long-Form-Reviews.",
     it: "Cambia la dimensione delle conversazioni di compito e le recensioni di lunga durata.",
     ru: "Изменяется размер заданий, разговоров и длинных обзоров.",
+    ar: "يغير حجم المحادثات المتعلقة بالمهام والاستعراضات الطويلة.",
   },
   changesSizeCodeDiffsAndCommandOutput: {
     en: "Changes the size of code, diffs, and command output.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ändert die Größe von Code, Diffs und Befehlsausgabe.",
     it: "Modifica la dimensione del codice, diffs e l'output di comando.",
     ru: "Изменяет размер кода, диффов и командного вывода.",
+    ar: "يغير حجم الشفرة، وتفاوتات، ومخرج الأمر.",
   },
   chooseCaffoldSThemeThenAdjustInterfaceAndText: {
     en: "Choose Caffold's theme, then adjust interface and text size.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Wählen Sie das Caffold-Thema und passen Sie dann die Benutzeroberfläche und die Textgröße an.",
     it: "Scegliere il tema di Caffold, quindi regolare l'interfaccia e la dimensione del testo.",
     ru: "Выберите тему Caffold, а затем настройте интерфейс и размер текста.",
+    ar: "اختر سمة Caffold ثم اضبط أحجام الواجهة والنص.",
   },
   resetAll: {
     en: "Reset all",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Alle zurücksetzen",
     it: "Ripristinare tutto",
     ru: "Перезагрузить все",
+    ar: "إعادة تعيين الجميع",
   },
   appearanceSettings: {
     en: "Appearance settings",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Aussehenseinstellungen",
     it: "Impostazioni di apparizione",
     ru: "Параметры внешнего вида",
+    ar: "إعدادات المظهر",
   },
   useLabelTheme: {
     en: "Use {label} theme",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Verwenden Sie {label} Theme",
     it: "Utilizzare il tema {label}",
     ru: "Использование темы {label}",
+    ar: "استخدم سمة {label}",
   },
   theme: {
     en: "Theme",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Thema",
     it: "Tema",
     ru: "Тема",
+    ar: "الموضوع",
   },
   useYourSystemSettingOrAlwaysUseLightOr: {
     en: "Use your system setting, or always use Light or Dark.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Verwenden Sie Ihre Systemeinstellung oder verwenden Sie immer Licht oder Dunkelheit.",
     it: "Utilizzare l'impostazione del sistema, o utilizzare sempre Light o Dark.",
     ru: "Используйте настройки системы или всегда используйте свет или темноту.",
+    ar: "استخدم إعدادات النظام الخاصة بك، أو دائما استخدام النور أو الظلام.",
   },
   resetTheme: {
     en: "Reset theme",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Reset-Thema",
     it: "Tema Reset",
     ru: "Тема перезагрузки",
+    ar: "أعد الموضوع",
   },
   conversationAndCodePreview: {
     en: "Conversation and code preview",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Conversation und Code Preview",
     it: "Conversazione e anteprima del codice",
     ru: "Беседа и предварительный просмотр кода",
+    ar: "المحادثة والعرض المسبق للرمز",
   },
   exampleReviewRequest: {
     en: "Keep the review focused.",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Halten Sie die Überprüfung konzentriert.",
     it: "Tenere la recensione concentrata.",
     ru: "Сосредоточьтесь на обзоре.",
+    ar: "10- إبقاء الاستعراض مركزاً.",
   },
   reviewComplete: {
     en: "Review complete",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Prüfung abgeschlossen",
     it: "Recensione completa",
     ru: "Полный обзор",
+    ar: "الاستعراض كامل",
   },
   changedBehaviorCoveredByFocusedTest: {
     en: "The changed behavior is covered by a focused test.",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Das veränderte Verhalten wird durch einen fokussierten Test abgedeckt.",
     it: "Il comportamento cambiato è coperto da un test focalizzato.",
     ru: "Измененное поведение покрывается сфокусированным тестом.",
+    ar: "السلوك المتغير مغطى باختبار مركز.",
   },
   adjustLabelValueText: {
     en: "Adjust {label} ({valueText})",
@@ -195,6 +209,7 @@ export const copy = {
     de: "{label} ({valueText}) einstellen",
     it: "Regolare {label} ({valueText})",
     ru: "Настройка {label} ({valueText})",
+    ar: "اضبط {label} ({valueText})",
   },
   resetSetting: {
     en: "Reset {setting}",
@@ -208,5 +223,6 @@ export const copy = {
     de: "Zurücksetzen {setting}",
     it: "Ripristino {setting}",
     ru: "Сброс {setting}",
+    ar: "أعد ضبط {setting}",
   },
 } satisfies Messages;

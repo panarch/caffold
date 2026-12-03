@@ -13,6 +13,7 @@ export const copy = {
     de: "Excel Vorschau",
     it: "Anteprima di Excel",
     ru: "Предварительный просмотр Excel",
+    ar: "معاينة Excel",
   },
   loadingDocument: {
     en: "Loading document...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Ladedokument ...",
     it: "Documento di caricamento...",
     ru: "Загрузочный документ...",
+    ar: "جارٍ تحميل المستند…",
   },
   documentCouldNotBeDisplayed: {
     en: "This document could not be displayed.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Dieses Dokument konnte nicht angezeigt werden.",
     it: "Questo documento non potrebbe essere visualizzato.",
     ru: "Этот документ не мог быть показан.",
+    ar: "تعذّر عرض هذا المستند.",
   },
   nameSheets: {
     en: "{name} sheets",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{name}-Blätter",
     it: "Fogli {name}",
     ru: "Лист {name}",
+    ar: "أوراق {name}",
   },
   workbookHasNoVisibleSheet: {
     en: "the workbook has no visible sheet",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Die Arbeitsmappe hat kein sichtbares Blatt",
     it: "la cartella di lavoro non ha foglio visibile",
     ru: "Рабочая тетрадь не имеет видимого листа",
+    ar: "لا يوجد في دفتر العمل أي صفحة مرئية",
   },
 } satisfies Messages;

@@ -1,6 +1,10 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { countMessage, message as translate } from "#app/localization.js";
+import {
+  countMessage,
+  directionalValue,
+  message as translate,
+} from "#app/localization.js";
 import {
   type ActionHintPull,
   ActionHints,
@@ -128,12 +132,16 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     const headRef = head.enabled
       ? head.value
       : `${(state.status === "loading" ? state.headRef : compare?.headRef) ?? ""}`;
-    let baseTitle = translate(copy.compareWithBaseRef, { baseRef });
+    let baseTitle = translate(copy.compareWithBaseRef, {
+      baseRef: directionalValue(baseRef, "ltr"),
+    });
     let baseChoice = base.value
       ? translate(copy.chooseComparisonBaseCurrentValue, { value: base.value })
       : translate(copy.chooseComparisonBase);
     if (range) {
-      baseTitle = translate(copy.baseBaseRef, { baseRef });
+      baseTitle = translate(copy.baseBaseRef, {
+        baseRef: directionalValue(baseRef, "ltr"),
+      });
       baseChoice = refChoiceLabel(translate(copy.base), base.value);
     }
     const fileCount = compare
@@ -191,7 +199,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
                     <span
                       ${drawn(this.compareHead)}
                       class="compare-head"
-                      title=${headRef ? translate(copy.headHeadRef, { headRef }) : nothing}
+                      title=${headRef ? translate(copy.headHeadRef, { headRef: directionalValue(headRef, "ltr") }) : nothing}
                     >
                       <span class="compare-head-label" ?hidden=${!headRef}
                         ><span class="compare-head-ref">${headRef}</span></span
@@ -475,8 +483,11 @@ function refSelection({ refs, value }: RefSelectionInput): RefSelection {
 
 function refChoiceLabel(name: string, ref: string) {
   return ref
-    ? translate(copy.chooseNameRefCurrentRef, { name, ref })
-    : translate(copy.chooseNameRef, { name });
+    ? translate(copy.chooseNameRefCurrentRef, {
+        name: directionalValue(name),
+        ref: directionalValue(ref, "ltr"),
+      })
+    : translate(copy.chooseNameRef, { name: directionalValue(name) });
 }
 
 function refOptions(refs: CompareRef[]) {

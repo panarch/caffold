@@ -1,6 +1,10 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { localizedError, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  localizedError,
+  message as translate,
+} from "#app/localization.js";
 import {
   hasActionHintLayoutBox,
   linkActionHintLabel,
@@ -147,7 +151,10 @@ class CaffoldXlsxViewer extends CaffoldElement {
                 ${drawn(this.tabStrip)}
                 ${this.surfaces.surface({
                   id: "sheets",
-                  label: (name) => translate(copy.nameSheets, { name }),
+                  label: (name) =>
+                    translate(copy.nameSheets, {
+                      name: directionalValue(name),
+                    }),
                   axes: ["horizontal"],
                   when: tabbed,
                   clipRoots: () => [this],

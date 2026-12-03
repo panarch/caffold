@@ -102,12 +102,14 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       const range = document.createRange();
       range.selectNodeContents(time);
       const { left, right } = range.getBoundingClientRect();
-      const icon = time.parentElement.querySelector(".task-row-worktree");
-      return { label: time.textContent, lines: range.getClientRects().length, left, right,
-        iconEnd: icon.getBoundingClientRect().right,
-        rowEnd: time.closest("button").getBoundingClientRect().right };
+      const icon = time.parentElement.querySelector(".task-row-worktree").getBoundingClientRect();
+      const row = time.closest("button").getBoundingClientRect();
+      const fits = getComputedStyle(time.closest("button")).direction === "rtl"
+        ? right <= icon.left && left >= row.left
+        : left >= icon.right && right <= row.right;
+      return { label: time.textContent, lines: range.getClientRects().length, fits };
     });
-    assert.ok(elapsed.lines === 1 && elapsed.left >= elapsed.iconEnd && elapsed.right <= elapsed.rowEnd,
+    assert.ok(elapsed.lines === 1 && elapsed.fits,
       JSON.stringify({ locale, viewport: page.viewportSize(), ...elapsed }));
     for (const action of ["copy-path", "copy-markdown"]) {
       const row = page.locator(`.notes-info-${action}-button`);
@@ -202,6 +204,8 @@ test("source and Diff line numbers keep every digit on one line", async (t) => {
   await page.route("http://caffold.test/**", serveComponent);
   await page.goto("http://caffold.test/");
   await page.evaluate(async () => {
+    const { applyDisplayLocale } = await import("/assets/localization.js");
+    applyDisplayLocale("ar");
     await import("/assets/components/file-viewer/components/code-viewer.js");
     await import("/assets/components/file-viewer/components/diff-viewer.js");
     const code = document.createElement("caffold-code-viewer");
@@ -256,14 +260,16 @@ async function assertCopyRowFits(row, context) {
       return { left, right, top, bottom, scroll: part.scrollWidth, width: part.clientWidth };
     };
     const popover = button.getRootNode().host.closest("[popover]");
-    return { panel: bounds(popover), icon: bounds(icon), label: bounds(label), description: bounds(description) };
+    const rtl = getComputedStyle(button).direction === "rtl";
+    return { panel: bounds(popover), icon: bounds(icon), label: bounds(label), description: bounds(description), rtl };
   });
-  const { panel, icon, label, description } = measurements;
+  const { panel, icon, label, description, rtl } = measurements;
   const details = JSON.stringify({ ...context, ...measurements });
   assert.ok(label.width > 0 && description.width > 0, details);
   assert.ok(label.scroll <= label.width && description.scroll <= description.width, details);
-  assert.ok(icon.right <= label.left && label.left === description.left, details);
-  assert.ok(label.bottom <= description.top && description.right <= panel.right, details);
+  assert.ok(rtl ? icon.left >= label.right && label.right === description.right
+    : icon.right <= label.left && label.left === description.left, details);
+  assert.ok(label.bottom <= description.top && description.left >= panel.left && description.right <= panel.right, details);
 }
 
 // Use the app's import map, compiled modules, scoped CSS and fonts. Only the

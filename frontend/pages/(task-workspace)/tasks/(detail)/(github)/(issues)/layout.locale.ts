@@ -13,6 +13,7 @@ export const copy = {
     de: "GitHub-Probleme sind nicht verfügbar.",
     it: "I problemi GitHub non sono disponibili.",
     ru: "Проблемы GitHub недоступны.",
+    ar: "مشكلات GitHub غير متاحة.",
   },
   oneIssue: {
     en: "{repository} · {count} issue",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{repository} · {count} Ausgabe",
     it: "{repository} · Emissione {count}",
     ru: "{repository} · {count}",
+    ar: "{repository} · عدد المشكلات: {count}",
   },
   countIssues: {
     en: "{repository} · {count} issues",
@@ -39,5 +41,6 @@ export const copy = {
     de: "{repository} · {count} Probleme",
     it: "{repository} · problemi {count}",
     ru: "{repository} · {count} проблемы",
+    ar: "{repository} · عدد المشكلات: {count}",
   },
 } satisfies Messages;

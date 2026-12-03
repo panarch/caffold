@@ -21,6 +21,7 @@ import {
   type ScrollSurfaceScope,
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
+import { setMarkdownDirection } from "#components/dom.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./markdown.locale.js";
 
@@ -86,6 +87,7 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
     const template = document.createElement("template");
     template.innerHTML = this.html || "";
     sanitizeChildren(template.content);
+    setMarkdownDirection(template.content);
     wrapTables(template.content);
     this.content = template.content;
   }

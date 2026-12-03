@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
@@ -11,6 +12,40 @@ import {
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
+});
+
+test("starts every wrapped changed-file path at the left in an Arabic conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: "انتهت المراجعة." });
+  await fixture.seedCompletedTask();
+  const longPath = `frontend/${"nested-directory/".repeat(14)}command.ts`;
+  const terminal = fixture.events.at(-1);
+  fixture.events = [...fixture.events, {
+    id: "changed-file-rtl",
+    threadId: fixture.threadId,
+    type: "file_change",
+    summary: "Files changed",
+    payload: { paths: [longPath, "/tmp/مشروع.ts"], status: "completed" },
+    position: { anchorMs: terminal.position.anchorMs + 1, index: 0 },
+  }];
+
+  await page.goto(`/tasks/${fixture.threadId}`);
+  const card = page.locator(".task-file-change");
+  await expect(card.locator("header")).toHaveCSS("direction", "rtl");
+  const paths = card.locator("caffold-task-changed-files code");
+  await expect(paths).toHaveText([longPath, "/tmp/مشروع.ts"]);
+  await expect(paths.first()).toHaveCSS("direction", "ltr");
+  const lines = await paths.first().evaluate((code) => {
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    return Array.from(range.getClientRects(), (line) => line.left);
+  });
+  expect(lines.length).toBeGreaterThan(1);
+  expect(new Set(lines).size).toBe(1);
+  await expect(paths.last()).toHaveCSS("direction", "ltr");
+  await captureReviewScreenshot(page, testInfo, "arabic-changed-file-paths");
 });
 
 test("renders managed Task file changes relative in live cards and Work details", { tag: "@all-viewports" }, async ({

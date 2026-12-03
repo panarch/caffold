@@ -1231,7 +1231,12 @@ export class KeyboardNavigationController {
     });
     let surfaces: CodedScrollSurface[];
     try {
-      surfaces = allocateScrollSurfaceCodes(orderScrollSurfaces(visible));
+      surfaces = allocateScrollSurfaceCodes(
+        orderScrollSurfaces(
+          visible,
+          globalThis.document?.documentElement?.dir === "rtl",
+        ),
+      );
     } catch {
       return null;
     }

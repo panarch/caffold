@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabendetails konnten nicht aktualisiert werden.",
     it: "I dettagli delle attività non potrebbero essere rinfrescati.",
     ru: "Детали задания не могли быть обновлены.",
+    ar: "لم يتسن تحديث تفاصيل المهام.",
   },
   retry: {
     en: "Retry",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   taskConversation: {
     en: "Task conversation",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Aufgabengespräch",
     it: "Conversazione del compito",
     ru: "Обсуждение задач",
+    ar: "محادثة مهمة",
   },
   conversation: {
     en: "Conversation",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Unterhaltung",
     it: "Conversazione",
     ru: "Переписка",
+    ar: "المحادثة",
   },
   labelOutput: {
     en: "{label} output",
@@ -65,6 +69,7 @@ export const copy = {
     de: "{label}-Ausgang",
     it: "Uscita {label}",
     ru: "Производитель {label}",
+    ar: "ناتج {label}",
   },
   toolOutput: {
     en: "Tool output",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Werkzeugausgabe",
     it: "Uscita dello strumento",
     ru: "Вывод инструмента",
+    ar: "ناتج الأدوات",
   },
   filesChanged: {
     en: "Files changed",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Dateien geändert",
     it: "I file sono cambiati",
     ru: "Файлы изменились",
+    ar: "الملفات التي تغيرت",
   },
   pendingApprovals: {
     en: "Pending approvals",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Ausstehende Genehmigungen",
     it: "Approvazioni in sospeso",
     ru: "В ожидании одобрения",
+    ar: "الموافقات المعلقة",
   },
 } satisfies Messages;

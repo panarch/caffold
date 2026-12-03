@@ -13,6 +13,7 @@ export const copy = {
     de: "Zusammenbruch {section}",
     it: "Colpo {section}",
     ru: "Обрушение {section}",
+    ar: "اطوِ {section}",
   },
   expandSection: {
     en: "Expand {section}",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{section} ausklappen",
     it: "Espandi {section}",
     ru: "Развернуть {section}",
+    ar: "وسّع {section}",
   },
   unnamedSection: {
     en: "section",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Abschnitt",
     it: "sezione",
     ru: "раздел",
+    ar: "الباب 1",
   },
   issueDescription: {
     en: "Issue description",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Beschreibung des Problems",
     it: "Descrizione del fascicolo",
     ru: "Описание проблемы",
+    ar: "وصف المسألة",
   },
   codeBlockOrdinal: {
     en: "code block {ordinal}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Codeblock {ordinal}",
     it: "codice blocco {ordinal}",
     ru: "кодовый блок {ordinal}",
+    ar: "كتلة الرمز {ordinal}",
   },
   markdownTableOrdinal: {
     en: "Markdown table {ordinal}",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Markdown Tabelle {ordinal}",
     it: "Tabella Markdown tabella {ordinal}",
     ru: "Markdown {ordinal}",
+    ar: "جدول Markdown رقم {ordinal}",
   },
 } satisfies Messages;

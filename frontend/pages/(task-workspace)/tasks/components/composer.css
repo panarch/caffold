@@ -203,7 +203,7 @@
   font-size: var(--interface-meta-font-size);
   font-variant-numeric: lining-nums tabular-nums;
   line-height: var(--interface-compact-visual-size);
-  text-align: left;
+  text-align: start;
   text-box: trim-both cap alphabetic;
   white-space: nowrap;
 }

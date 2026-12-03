@@ -50,7 +50,8 @@ dialog::backdrop {
 
 .task-markdown-preview-close-form {
   flex: 0 0 auto;
-  margin: 0 0 0 auto;
+  margin: 0;
+  margin-inline-start: auto;
 }
 
 .task-markdown-preview-close {

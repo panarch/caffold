@@ -212,11 +212,12 @@ export class CaffoldPaneResizer extends CaffoldElement {
     }
 
     const step = event.shiftKey ? 72 : 24;
+    const towardEnd = this.matches(":dir(rtl)") ? -step : step;
     let nextValue = this.currentValue;
     if (event.key === "ArrowLeft") {
-      nextValue -= step;
+      nextValue -= towardEnd;
     } else if (event.key === "ArrowRight") {
-      nextValue += step;
+      nextValue += towardEnd;
     } else if (event.key === "Home") {
       nextValue = this.minimumValue();
     } else if (event.key === "End") {
@@ -237,7 +238,11 @@ export class CaffoldPaneResizer extends CaffoldElement {
     }
 
     const rect = container.getBoundingClientRect();
-    this.updateValue(event.clientX - rect.left);
+    this.updateValue(
+      this.matches(":dir(rtl)")
+        ? rect.right - event.clientX
+        : event.clientX - rect.left,
+    );
   }
 
   private updateValue(value: number) {

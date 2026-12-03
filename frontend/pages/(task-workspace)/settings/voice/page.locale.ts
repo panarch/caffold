@@ -13,6 +13,7 @@ export const copy = {
     de: "Transkriptiert auf diesem Host nach einem einmaligen Modell-Download.",
     it: "Trascrive su questo host dopo un download di un modello di una volta.",
     ru: "Транскрипты на этом хосте после одноразовой загрузки модели.",
+    ar: "يقوم بالنسخ على هذا المضيف بعد تنزيل النموذج مرة واحدة.",
   },
   sendsEachRecordingOpenAIWithAPIKeySavedHere: {
     en: "Sends each recording to OpenAI with the API key saved here.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Sendet jede Aufzeichnung an OpenAI mit dem hier gespeicherten API-Schlüssel.",
     it: "Invia ogni registrazione a OpenAI con la chiave API salvata qui.",
     ru: "Отправляет каждую запись в OpenAI с сохраненным здесь ключом API.",
+    ar: "يرسل كل تسجيل إلى OpenAI مع مفتاح API مخزن هنا.",
   },
   sendsEachRecordingGoogleGeminiWithAPIKeySaved: {
     en: "Sends each recording to Google Gemini with the API key saved here.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Sendet jede Aufnahme an Google Gemini mit dem hier gespeicherten API-Schlüssel.",
     it: "Invia ogni registrazione a Google Gemini con la chiave API salvata qui.",
     ru: "Отправляет каждую запись в Google Gemini с сохраненным здесь ключом API.",
+    ar: "يرسل كل تسجيل إلى جوجل جيميني مع مفتاح API محفوظ هنا.",
   },
   sendsEachRecordingGrokWithAPIKeySavedHere: {
     en: "Sends each recording to Grok with the API key saved here.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Sendet jede Aufzeichnung an Grok mit dem hier gespeicherten API-Schlüssel.",
     it: "Invia ogni registrazione a Grok con la chiave API salvata qui.",
     ru: "Отправляет каждую запись в Grok с сохраненным здесь ключом API.",
+    ar: "يرسل كل تسجيل إلى Grok مع مفتاح API مخزن هنا.",
   },
   model: {
     en: "Model",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Modell",
     it: "Modello",
     ru: "Модель",
+    ar: "النموذج",
   },
   revision: {
     en: "Revision",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Revision",
     it: "Revisione",
     ru: "Пересмотр",
+    ar: "التنقيح",
   },
   status: {
     en: "Status",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   chooseHowVoiceInputFromTaskComposerBecomesText: {
     en: "Choose how voice input from the Task composer becomes text.",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Wählen Sie aus, wie die Spracheingabe des Task-Komponisten zu Text wird.",
     it: "Scegliere come l'ingresso vocale dal compositore Task diventa testo.",
     ru: "Выберите, как голосовой ввод от композитора задачи становится текстом.",
+    ar: "اختار كيف تتحول المدخلات الصوتية من مكون المهمة إلى نص.",
   },
   whisperRunsOnHostOpenAIGeminiAndGrokReceive: {
     en: "Whisper runs on this host. OpenAI, Gemini, and Grok receive each recording from this Caffold server.",
@@ -119,6 +127,7 @@ export const copy = {
     de: "Whisper läuft auf diesem Host. OpenAI, Gemini und Grok erhalten jede Aufzeichnung von diesem Caffold-Server.",
     it: "OpenAI, Gemini e Grok ricevono ogni registrazione da questo server Caffold.",
     ru: "OpenAI, Gemini и Grok получают каждую запись с этого сервера Caffold.",
+    ar: "يعمل Whisper على هذا المضيف. تتلقى OpenAI وGemini وGrok كل تسجيل من خادم Caffold هذا.",
   },
   onIPhoneOrIPadSafariKeepsAskingForMicrophone: {
     en: "On an iPhone or iPad, Safari keeps asking for the microphone unless you choose Allow under Apps → Safari → Microphone in the Settings app, which allows it for every website.",
@@ -134,6 +143,7 @@ export const copy = {
     de: "Auf einem iphone oder ipad fragt safari immer wieder nach dem mikrofon, es sei denn, sie wählen unter apps → safari → mikrofon in der einstellungs-app erlauben, was es für jede website ermöglicht.",
     it: "Su un iPhone o iPad, Safari continua a chiedere il microfono a meno che tu non scelga Consenti sotto Apps → Safari → Microfono nell'app Impostazioni, che lo permette per ogni sito web.",
     ru: "На iPhone или iPad Safari продолжает запрашивать микрофон, если вы не выберете «Разрешить» в приложении «Приложения» → «Сафари» → «Микрофон в настройках», который позволяет использовать его для каждого веб-сайта.",
+    ar: "على iPhone أو iPad، يستمر Safari في طلب الميكروفون ما لم تختار السماح تحت التطبيقات → Safari → الميكروفون في تطبيق الإعدادات، مما يسمح بذلك لكل موقع ويب.",
   },
   retryLoadingVoiceSettings: {
     en: "Retry loading voice settings",
@@ -147,6 +157,7 @@ export const copy = {
     de: "Lade-Spracheinstellungen versuchen",
     it: "Ripristina impostazioni vocali di caricamento",
     ru: "Retry загрузка голосовых настроек",
+    ar: "حاول تحميل الإعدادات الصوتية مجدداً",
   },
   retry: {
     en: "Retry",
@@ -160,6 +171,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   speechTextProvider: {
     en: "Speech-to-text provider",
@@ -173,6 +185,7 @@ export const copy = {
     de: "Speech-to-Text Anbieter",
     it: "Fornitore vocale-testo",
     ru: "Поставщик текстовых сообщений",
+    ar: "مزود تحويل الكلام إلى نص",
   },
   useLabelForVoiceInput: {
     en: "Use {label} for voice input",
@@ -186,6 +199,7 @@ export const copy = {
     de: "Verwenden Sie {label} für die Spracheingabe",
     it: "Utilizzare {label} per l'ingresso vocale",
     ru: "Использование {label} для голосового ввода",
+    ar: "استخدم {label} للمدخلات الصوتية",
   },
   downloadWhisperModel: {
     en: "Download the Whisper model",
@@ -199,6 +213,7 @@ export const copy = {
     de: "Download des Whisper-Modells",
     it: "Scarica il modello Whisper",
     ru: "Скачать модель Whisper",
+    ar: "تنزيل نموذج Whisper",
   },
   download: {
     en: "Download",
@@ -212,6 +227,7 @@ export const copy = {
     de: "Download",
     it: "Scarica",
     ru: "скачать",
+    ar: "تنزيل",
   },
   cancelWhisperDownload: {
     en: "Cancel the Whisper download",
@@ -225,6 +241,7 @@ export const copy = {
     de: "Abbrechen des Whisper Downloads",
     it: "Cancellare il Whisper scaricare",
     ru: "Cancel the Whisper скачать бесплатно",
+    ar: "إلغاء تنزيل Whisper",
   },
   cancelDownload: {
     en: "Cancel download",
@@ -238,6 +255,7 @@ export const copy = {
     de: "Download abbrechen",
     it: "Annullare il download",
     ru: "Отменить загрузку",
+    ar: "إلغاء التنزيل",
   },
   deleteWhisperModel: {
     en: "Delete the Whisper model",
@@ -251,6 +269,7 @@ export const copy = {
     de: "Löschen Sie das Whisper-Modell",
     it: "Eliminare il modello Whisper",
     ru: "Удалить модель Whisper",
+    ar: "حذف نموذج Whisper",
   },
   deleteModel: {
     en: "Delete model",
@@ -264,6 +283,7 @@ export const copy = {
     de: "Löschmodell",
     it: "Cancella modello",
     ru: "Удалить модель",
+    ar: 'تحذف عبارة " النموذج "',
   },
   voiceInputSettings: {
     en: "Voice Input settings",
@@ -277,6 +297,7 @@ export const copy = {
     de: "Einstellungen für die Spracheingabe",
     it: "Impostazioni di ingresso vocale",
     ru: "Настройки ввода голоса",
+    ar: "إعدادات المدخلات الصوتية",
   },
   aPIKey: {
     en: "API key",
@@ -290,6 +311,7 @@ export const copy = {
     de: "API Schlüssel",
     it: "Chiave API",
     ru: "API ключ",
+    ar: "مفتاح API",
   },
   saved: {
     en: "Saved",
@@ -303,6 +325,7 @@ export const copy = {
     de: "Gerettet",
     it: "Salvataggio",
     ru: "Спасенный",
+    ar: "تم إنقاذها",
   },
   notSaved: {
     en: "Not saved",
@@ -316,6 +339,7 @@ export const copy = {
     de: "Nicht gerettet",
     it: "Non salvato",
     ru: "Не спасли",
+    ar: "لم يُحفظ",
   },
   enterNewKeyReplaceSavedOne: {
     en: "Enter a new key to replace the saved one",
@@ -329,6 +353,7 @@ export const copy = {
     de: "Geben Sie einen neuen Schlüssel ein, um den gespeicherten zu ersetzen",
     it: "Inserire una nuova chiave per sostituire quella salvata",
     ru: "Введите новый ключ, чтобы заменить сохраненный",
+    ar: "أدخل مفتاح جديد ليحل محل المفتاح المحفوظ",
   },
   replaceAPIKey: {
     en: "Replace API key",
@@ -342,6 +367,7 @@ export const copy = {
     de: "Ersetzen Sie API Schlüssel",
     it: "Sostituisci la chiave API",
     ru: "Заменить ключ API",
+    ar: "استبدال مفتاح API",
   },
   focusNameAPIKey: {
     en: "Focus {name} API key",
@@ -355,6 +381,7 @@ export const copy = {
     de: "Fokus {name} API Schlüssel",
     it: "Chiave di messa a fuoco {name} API",
     ru: "Фокус {name} API",
+    ar: "انقل التركيز إلى مفتاح API لـ {name}",
   },
   saveNameAPIKey: {
     en: "Save the {name} API key",
@@ -368,6 +395,7 @@ export const copy = {
     de: "Speichern Sie den {name} API-Schlüssel",
     it: "Salvare la chiave {name} API",
     ru: "Сохранить ключ {name} API",
+    ar: "احفظ مفتاح API لـ {name}",
   },
   saveKey: {
     en: "Save key",
@@ -381,6 +409,7 @@ export const copy = {
     de: "Speicherschlüssel",
     it: "Salvare la chiave",
     ru: "Сохранить ключ",
+    ar: "مفتاح الحفظ",
   },
   removeNameAPIKey: {
     en: "Remove the {name} API key",
@@ -394,6 +423,7 @@ export const copy = {
     de: "Entfernen Sie den {name} API Schlüssel",
     it: "Rimuovere la chiave {name} API",
     ru: "Удалить ключ {name} API",
+    ar: "أزِل مفتاح API لـ {name}",
   },
   removeKey: {
     en: "Remove key",
@@ -407,6 +437,7 @@ export const copy = {
     de: "Schlüssel entfernen",
     it: "Rimuovi la chiave",
     ru: "Удалить ключ",
+    ar: "أزل المفتاح",
   },
   downloadingSize: {
     en: "Downloading ({size})",
@@ -420,6 +451,7 @@ export const copy = {
     de: "Download ({size})",
     it: "Download ({size})",
     ru: "Скачать ({size})",
+    ar: "تنزيل ({size})",
   },
   notDownloadedSize: {
     en: "Not downloaded ({size})",
@@ -433,6 +465,7 @@ export const copy = {
     de: "Nicht heruntergeladen ({size})",
     it: "Non scaricato ({size})",
     ru: "Не загружается ({size})",
+    ar: "لم تنـزَّل ({size})",
   },
   loadedInMemory: {
     en: "Loaded in memory",
@@ -446,6 +479,7 @@ export const copy = {
     de: "Im Speicher geladen",
     it: "Caricato in memoria",
     ru: "Загруженный в память",
+    ar: "محمّل في الذاكرة",
   },
   downloaded: {
     en: "Downloaded",
@@ -459,5 +493,6 @@ export const copy = {
     de: "Heruntergeladen",
     it: "Scaricato",
     ru: "Загруженный",
+    ar: "تم التنزيل",
   },
 } satisfies Messages;

@@ -35,7 +35,7 @@ Tasks are doing, and each browser remembers what you folded.
 
 ## Pin a Task
 
-Open the Task, choose **Task details** at its top right, and choose
+Open the Task, choose **Task details** in its header, and choose
 **Pin task**. The Task moves to **Pinned** at the top of the Task list and to
 the top of the [Task Switcher](../keyboard.md#switch-tasks-t). Choose
 **Unpin task** to return it to the top of its Section. Archiving a Task unpins

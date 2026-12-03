@@ -13,6 +13,7 @@ export const copy = {
     de: "Zurück zum Log",
     it: "Ritorno al registro",
     ru: "Назад к логину",
+    ar: "العودة إلى السجل",
   },
   backTasks: {
     en: "Back to tasks",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zurück zu den Aufgaben",
     it: "Torna ai compiti",
     ru: "Вернуться к задачам",
+    ar: "العودة إلى المهام",
   },
   toggleSidePane: {
     en: "Toggle side pane",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Seitenscheibe des Kipphebels",
     it: "Rivestimento laterale",
     ru: "боковая панель переключения",
+    ar: "تبديل إظهار اللوحة الجانبية",
   },
   switchTask: {
     en: "Switch task",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Aufgabe wechseln",
     it: "Cambia attività",
     ru: "Переключить задачу",
+    ar: "تغيير المهمة",
   },
   taskWorkspace: {
     en: "Task workspace",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aufgabenarbeitsbereich",
     it: "Spazio di lavoro",
     ru: "Рабочее пространство задачи",
+    ar: "حيز عمل المهام",
   },
   workspaceNavigation: {
     en: "Workspace navigation",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Arbeitsbereichsnavigation",
     it: "Navigazione spazi di lavoro",
     ru: "Навигация в рабочем пространстве",
+    ar: "التنقل في حيز العمل",
   },
   resizeNavigationPane: {
     en: "Resize navigation pane",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Größe des Navigationsbereichs ändern",
     it: "Ridimensiona il pannello di navigazione",
     ru: "Панель навигации размера",
+    ar: "تغيير حجم لوحة التنقل",
   },
   restartingClaudeRunner: {
     en: "Restarting the Claude runner…",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Starten Sie den Claude Runner...",
     it: "Riavviare il runner Claude...",
     ru: "Перезапуск бегуна Claude...",
+    ar: "جارٍ إعادة تشغيل مشغّل Claude…",
   },
   claudeRunnerRestartedConversationsResumeAsTheirTasksAre: {
     en: "Claude runner restarted. Conversations resume as their Tasks are opened.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Claude runner neu gestartet. Gespräche werden fortgesetzt, wenn ihre Aufgaben geöffnet werden.",
     it: "Claude corridore riavviato. Conversazioni riprendere come i loro compiti sono aperti.",
     ru: "Перезапуск бегуна Claude. Разговоры возобновляются по мере открытия их Заданий.",
+    ar: "أُعيد تشغيل مشغّل Claude. تُستأنف المحادثات عند فتح مهامها.",
   },
   restartFailed: {
     en: "The restart failed.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Der Neustart ist fehlgeschlagen.",
     it: "Il riavvio è fallito.",
     ru: "Перезапуск провалился.",
+    ar: "فشلت عملية إعادة التشغيل.",
   },
   navigationPane: {
     en: "navigation pane",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Navigationsfenster",
     it: "pannello di navigazione",
     ru: "навигационная панель",
+    ar: "لوحة التنقل",
   },
   showPane: {
     en: "Show {pane}",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Show {pane}",
     it: "Mostra {pane}",
     ru: "Показать {pane}",
+    ar: "أظهر {pane}",
   },
   hidePane: {
     en: "Hide {pane}",
@@ -169,5 +181,6 @@ export const copy = {
     de: "Verstecken {pane}",
     it: "Nascondi {pane}",
     ru: "Скрыть {pane}",
+    ar: "إخفاء {pane}",
   },
 } satisfies Messages;

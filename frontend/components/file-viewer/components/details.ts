@@ -9,7 +9,7 @@ import {
 import { downloadUrl, readFileFacts } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./details.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
@@ -85,7 +85,9 @@ export class CaffoldFileDetails extends CaffoldElement {
     if (!details) {
       return nothing;
     }
-    const label = message(copy.showDetailsForName, { name: details.name });
+    const label = message(copy.showDetailsForName, {
+      name: directionalValue(details.name),
+    });
     const pathsLabel = this.pathsOpen
       ? message(copy.hidePaths)
       : message(copy.showPaths);
@@ -138,7 +140,7 @@ export class CaffoldFileDetails extends CaffoldElement {
               "Folder",
               "",
               "file-details-location-icon",
-            )}<span>${details.folder}</span></span>
+            )}<span dir="auto">${details.folder}</span></span>
             <span class="file-details-chevron" aria-hidden="true">${inlineIcon(
               "ChevronDown",
               "",
@@ -154,7 +156,7 @@ export class CaffoldFileDetails extends CaffoldElement {
               ({ name, label, path }) => html`
                 <div class="file-details-path" data-file-details-path=${name}>
                   <span class="file-details-path-name">${label}</span>
-                  <span class="file-details-path-value">${path
+                  <span class="file-details-path-value" dir="ltr">${path
                     .split("/")
                     .map((part, index) =>
                       index === 0 ? part : html`/<wbr>${part}`,

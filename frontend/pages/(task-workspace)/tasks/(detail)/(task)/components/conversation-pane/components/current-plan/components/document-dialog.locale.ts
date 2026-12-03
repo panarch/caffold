@@ -13,6 +13,7 @@ export const copy = {
     de: "Dokument",
     it: "Documento",
     ru: "Документация",
+    ar: "الوثيقة",
   },
   labelDocument: {
     en: "{label} document",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{label} Dokument",
     it: "Documento {label}",
     ru: "{label} документация",
+    ar: "مستند {label}",
   },
   closeDocument: {
     en: "Close document",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Abschlussdokument",
     it: "Documento di chiusura",
     ru: "Закрытый документ",
+    ar: "إغلاق الوثيقة",
   },
   plan: {
     en: "Plan",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   refreshingDocument: {
     en: "Refreshing document...",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Erfrischungsdokument ...",
     it: "Documento rinfrescante...",
     ru: "Обновленный документ...",
+    ar: "وثيقة مستكملة...",
   },
   loadingDocument: {
     en: "Loading document...",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Ladedokument ...",
     it: "Documento di caricamento...",
     ru: "Загрузочный документ...",
+    ar: "جارٍ تحميل المستند…",
   },
   retry: {
     en: "Retry",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
 } satisfies Messages;

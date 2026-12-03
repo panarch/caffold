@@ -132,7 +132,7 @@ export class CaffoldDiffViewer extends CaffoldElement {
               <span class="diff-new-line"></span>
               <span class="diff-prefix"></span>
             </span>
-            <span class="diff-code">${translate(EMPTY_DIFF_MESSAGE)}</span>
+            <span class="diff-code" dir="auto">${translate(EMPTY_DIFF_MESSAGE)}</span>
           </div>
         `;
     return html`
@@ -145,6 +145,7 @@ export class CaffoldDiffViewer extends CaffoldElement {
             clipRoots: () => [this, this.scrollport.value],
           })}
           class="diff-lines"
+          dir="ltr"
           @scroll=${{ handleEvent: () => this.recordReading(), passive: true }}
           style="
             --diff-old-number-columns: ${oldDigits}ch;
