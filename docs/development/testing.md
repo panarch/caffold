@@ -233,7 +233,7 @@ suffixes, and a runtime project-name skip is not a coverage declaration.
 Pull-request, `main`, and release checks run the six projects in the same
 independent Ubuntu matrix jobs; only the webkit job installs WebKit and its
 Linux dependencies. Each job starts its own server, selects only its coverage
-tags, and uses one worker against its own fixture workspace. All six jobs must
+tags, and uses two workers against its own fixture workspace. All six jobs must
 pass. Tests have no retries, and each project uploads its
 failure artifacts. Tracing keeps the existing `on-first-retry` setting, so
 ordinary runs with zero retries do not record traces. For a targeted diagnostic
