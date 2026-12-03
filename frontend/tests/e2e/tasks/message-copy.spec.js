@@ -172,6 +172,9 @@ test("copies each message's Markdown source exactly with bounded success and ret
   const pausedAt = await page.evaluate(() => Date.now() + 60_000);
   await page.clock.pauseAt(pausedAt);
   await expect(finalMessage.locator("h2")).toHaveText("Planner review");
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(finalCopy).toHaveAccessibleName("메시지 복사");
+  await expect(finalCopy.locator("svg rect")).toBeVisible();
 
   // Copying is clipboard-only; a request seen from here on would be its own.
   const requests = [];
@@ -182,6 +185,9 @@ test("copies each message's Markdown source exactly with bounded success and ret
   });
   await finalCopy.focus();
   await page.keyboard.press("Enter");
+  await expect(finalCopy).toHaveAccessibleName("복사됨");
+  await expect(finalCopy.locator('svg path[d="m20 6-11 11-5-5"]')).toBeVisible();
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await expect(finalCopy).toHaveAttribute("aria-label", "Copied");
   await expect(finalCopy).toHaveAttribute("data-copy-state", "copied");
   await expect(finalStatus).toHaveAttribute("role", "status");

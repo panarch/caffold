@@ -68,7 +68,6 @@ export const copy = {
     ja: "アーカイブに移す",
     es: "Mover a Archivado",
   },
-  archive: { en: "Archive", ko: "보관", ja: "アーカイブ", es: "Archivar" },
   removeFromCaffold: {
     en: "Remove from Caffold",
     ko: "Caffold에서 제거",

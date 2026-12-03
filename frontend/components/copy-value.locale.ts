@@ -26,6 +26,4 @@ export const copy = {
     ja: "{label}をコピー",
     es: "Copiar {label}",
   },
-  check: { en: "Check", ko: "확인", ja: "確認", es: "Comprobar" },
-  copy: { en: "Copy", ko: "복사", ja: "コピー", es: "Copiar" },
 } satisfies Messages;

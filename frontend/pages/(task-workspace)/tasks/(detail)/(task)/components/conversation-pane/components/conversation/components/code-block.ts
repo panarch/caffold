@@ -336,12 +336,12 @@ function copyPresentation(state: CopyState) {
 
 function copyIcon(state: CopyState) {
   if (state === "copied") {
-    return message(localeCopy.check);
+    return "Check";
   }
   if (state === "failed") {
     return "TriangleAlert";
   }
-  return message(localeCopy.copy);
+  return "Copy";
 }
 
 declare global {
