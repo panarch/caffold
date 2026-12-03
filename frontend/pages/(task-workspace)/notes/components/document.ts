@@ -20,6 +20,7 @@ import "#components/markdown-preview.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
 import "./info.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import type { NoteBackTarget } from "#app/pages/navigation-history.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { moveIntoPane } from "../move-into-pane.js";
 import type { CaffoldNotesInfo } from "./info.js";
@@ -42,6 +43,7 @@ export interface NoteDocumentSnapshot {
   noteId: string;
   result: NoteRead;
   side: NoteSide;
+  backTarget: NoteBackTarget;
   split: boolean;
   paired: boolean;
   readable: boolean;
@@ -57,12 +59,18 @@ const IDLE_DOCUMENT: NoteDocumentSnapshot = {
   noteId: "",
   result: { state: "idle", note: null, message: "" },
   side: "primary",
+  backTarget: "list",
   split: false,
   paired: false,
   readable: false,
 };
 
 const ICON = "note-document-icon";
+const BACK_LABEL: Record<NoteBackTarget, string> = {
+  task: "Back to task",
+  note: "Back to previous note",
+  list: "Back to notes",
+};
 
 let documentInstanceId = 0;
 
@@ -131,7 +139,8 @@ export class CaffoldNoteDocument extends CaffoldElement {
     const statusText = loading
       ? html`<caffold-loading-text>${statusMessage}</caffold-loading-text>`
       : statusMessage;
-    const backIcon = inlineIcon("ArrowLeft", "Back to notes", ICON);
+    const backLabel = BACK_LABEL[this.snapshot.backTarget];
+    const backIcon = inlineIcon("ArrowLeft", backLabel, ICON);
     const chevron = inlineIcon("ChevronDown", "", ICON);
     const splitIcon = inlineIcon("Columns2", "View side by side", ICON);
     const closeIcon = inlineIcon("X", "Close side by side", ICON);
@@ -147,14 +156,14 @@ export class CaffoldNoteDocument extends CaffoldElement {
           <button
             ${this.hints.button({
               id: "back",
-              label: "Back to notes",
+              label: backLabel,
               action: ACTION_HINT_ACTION.PARENT,
             })}
             type="button"
             class="note-document-back"
             data-action="back"
-            title="Back to notes"
-            aria-label="Back to notes"
+            title=${backLabel}
+            aria-label=${backLabel}
             @click=${this.intent}
           >${backIcon}</button>
           <h1 id=${this.titleId} title=${title}><span

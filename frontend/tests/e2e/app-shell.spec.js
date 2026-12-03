@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { waitForActionHintTarget } from "./support/action-hints.js";
+import { activateActionHint, waitForActionHintTarget } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { seedNoteLinkTask } from "./support/task-note-link-fixture.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
 
 test.beforeEach(async ({ page }) => {
@@ -42,6 +43,8 @@ test("serves one Task workspace shell and only active static assets", { tag: "@s
   );
   for (const asset of [
     "/assets/pages/layout.js",
+    "/assets/pages/navigation-history/machine.js",
+    "/assets/pages/navigation-history/policy.js",
     "/assets/pages/pwa-update-lifecycle.js",
     "/assets/pages/pwa-update-lifecycle/machine.js",
     "/assets/pages/pwa-update-lifecycle/runtime.js",
@@ -172,11 +175,146 @@ test("returns a workspace tab to the screen it last showed", { tag: "@server-ste
   await tab("settings").click();
   await expect(page).toHaveURL("/settings/appearance");
 
-  // Choosing a tab is one move: Back returns to where it was chosen.
+  // Back from the reopened Settings page returns to Tasks.
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
   await expect(page).toHaveURL("/settings/appearance");
+});
+
+test("Tasks and Notes resume their own documents and Back destinations", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  const source = await seedNoteLinkTask(page, "thread_note_reentry");
+  await page.goto("data:text/html,<title>Before Caffold</title>");
+  await page.goto("/notes");
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  const tasks = tabs.getByRole("button", { name: "Tasks", exact: true });
+  const notes = tabs.getByRole("button", { name: "Notes", exact: true });
+  const tree = page.locator("caffold-notes-navigator");
+  const heading = page.locator('caffold-note-document[data-note-side="primary"] caffold-markdown-preview h1');
+  await tree.getByRole("button", { name: "Inbox", exact: true }).click();
+  await expect(heading).toHaveText("Inbox");
+  await tasks.click();
+  await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
+  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage beside Inbox" });
+  await link.click();
+  await expect(page).toHaveURL("/notes/storage?beside=inbox");
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await page.goBack();
+  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(link).toBeVisible();
+  await page.goForward();
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+
+  await notes.click();
+  await expect(page).toHaveURL("/notes/inbox");
+  await expect(heading).toHaveText("Inbox");
+  await expect(notes).toHaveAttribute("aria-current", "");
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+  await expect(tree.getByRole("button", { name: "Storage decision", exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(heading).toHaveText("Inbox");
+  await page.reload();
+  await expect(heading).toHaveText("Inbox");
+
+  await tasks.click();
+  await expect(page).toHaveURL("/notes/storage?beside=inbox");
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await page.reload();
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await page.goBack();
+  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(link).toBeVisible();
+  await page.goForward();
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await notes.click();
+  await expect(heading).toHaveText("Inbox");
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
+});
+
+test("the Note Back button retraces Task links and preserves the Notes tab", { tag: "@phone" }, async ({ page }) => {
+  const source = await seedNoteLinkTask(page, "thread_note_back_control");
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  const tasks = tabs.getByRole("button", { name: "Tasks", exact: true });
+  const notes = tabs.getByRole("button", { name: "Notes", exact: true });
+  const document = page.locator('caffold-note-document[data-note-side="primary"]');
+  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
+
+  await page.goto("/notes/inbox");
+  await expect(document.getByRole("button", { name: "Back to notes" })).toBeVisible();
+  await tasks.click();
+  await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
+  await link.click();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(document.getByRole("button", { name: "Back to task" })).toBeVisible();
+  await document.getByRole("link", { name: "Inbox" }).click();
+  await expect(page).toHaveURL("/notes/inbox");
+  await page.reload();
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  const backToNote = document.getByRole("button", { name: "Back to previous note" });
+  await expect(backToNote).toHaveAttribute("title", "Back to previous note");
+  await activateActionHint(page, "Back to previous note");
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await document.getByRole("button", { name: "Back to task" }).click();
+  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(link).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(document.getByRole("button", { name: "Back to task" })).toBeVisible();
+  await notes.click();
+  await expect(page).toHaveURL("/notes/inbox");
+  await expect(notes).toHaveAttribute("aria-current", "");
+  await document.getByRole("button", { name: "Back to notes" }).click();
+  await expect(page).toHaveURL("/notes");
+  await expect(page.locator("caffold-notes-navigator").getByRole("button", { name: "Inbox" })).toBeVisible();
+});
+
+test("the History API restores the same Note URL in either tab", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "navigation", { configurable: true, value: undefined });
+  });
+  const source = await seedNoteLinkTask(page, "thread_note_same_address");
+  await page.goto("/notes/storage");
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  const tasks = tabs.getByRole("button", { name: "Tasks", exact: true });
+  const notes = tabs.getByRole("button", { name: "Notes", exact: true });
+  const heading = page.locator('caffold-note-document[data-note-side="primary"] caffold-markdown-preview h1');
+  await expect(heading).toHaveText("Storage");
+  await tasks.click();
+  await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
+  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
+  await link.click();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await notes.click();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(notes).toHaveAttribute("aria-current", "");
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/storage");
+  await tasks.click();
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await page.reload();
+  await expect(heading).toHaveText("Storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await page.goBack();
+  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(link).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(tasks).toHaveAttribute("aria-current", "");
 });
 
 test("opens another tab's page from a request as one move", { tag: "@server-changes" }, async ({
@@ -190,7 +328,7 @@ test("opens another tab's page from a request as one move", { tag: "@server-chan
     await route.continue();
   });
   // Opening Voice Input setup from a Task names a Settings page directly, and
-  // Back returns to where it was opened from, as after a tab change.
+  // Back returns to where it was opened from.
   try {
     await page.goto("/");
     await healthRequested.promise;
@@ -222,7 +360,7 @@ test("opens another tab's page from a request as one move", { tag: "@server-chan
 });
 
 // Exercise the History fallback even when the browser has a Navigation API.
-test("keeps tab depth and Back on the History fallback path", { tag: ["@server-steady", "@webkit"] }, async ({
+test("keeps tab depth and Back on the History fallback path", { tag: ["@server-changes", "@webkit"] }, async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -255,6 +393,20 @@ test("keeps tab depth and Back on the History fallback path", { tag: ["@server-s
 
   await page.goBack();
   await expect(page).toHaveURL("/");
+  await page.goBack();
+  await expect(page).toHaveTitle("Before Caffold");
+  await page.goForward();
+  await expect(page).toHaveURL("/");
+  await tab("notes").click();
+  await expect(page).toHaveURL("/notes/linked");
+  await page.reload();
+  await waitForAppShellBootstrap(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/linked");
+  await page.goBack();
+  await expect(page).toHaveURL("/notes");
   await page.goBack();
   await expect(page).toHaveTitle("Before Caffold");
 });

@@ -225,18 +225,13 @@ the dialog first closes a background Hint or Scroll session; the user presses
 `F` again inside the dialog, and the coordinator never predicts an automatic
 handoff.
 
-The app shell owns one `NavigationHistory` behind the public
-`navigation-history.ts` entry point. It answers what a requested route does to
-the browser history, which entries a route arriving from outside needs beneath
-it, and where each bottom tab reopens, reading only the route schema's
-declared parents, tabs, and the query fields that keep a screen's place. The
-shell keeps the browser calls, the entry record it writes and reads, the
-screen a rewind it asked for is going up to, and the guard that ignores a
-request while that rewind is still arriving. It also keeps where each tab
-reopens in `sessionStorage` for the browser tab. It names the route it is
-writing before each entry, so its own scaffolding is never read back as a
-person navigating, and it writes an address the browser loaded before
-installing its navigation listeners.
+The App Shell owns one `NavigationHistory`. Its workspace policy maps a tab
+choice, link, or other navigation action to a destination, selected tab, and
+required history entries. Its execution machine sequences browser writes and
+rewinds. The shell supplies browser observations, performs the writes, saves
+confirmed tab positions in `sessionStorage`, and passes the settled screen
+and tab to Task Workspace. [Workspace transitions](navigation.md#workspace-transitions)
+and [history transitions](navigation.md#history-transitions)
 
 The app shell owns one `ForegroundRecoveryLifecycle` behind the public
 `foreground-recovery.ts` entry point. It normalizes browser activation and
@@ -489,8 +484,8 @@ and preserves the same buttons, input paths, and semantic selection.
 owns:
 
 - the shared master/detail presentation;
-- Tasks, Notes, and Settings modes, read from the route schema's tab
-  assignment;
+- Tasks, Notes, and Settings content for the current route and the bottom tab
+  selected by the App Shell
 - Task, Notes, and Settings navigators;
 - the user-resizable desktop navigation pane;
 - the side pane toggle in the top-left corner;
@@ -2331,13 +2326,12 @@ revision lifetimes are independent.
 
 ## Route ownership
 
-`frontend/navigation-routes.ts` owns the pure schema and metadata, including
-each route's tab and how any two routes stand to each other. App Shell forwards
-and owns the browser history behind `frontend/pages/navigation-history.ts`;
-Task Workspace selects Tasks/Notes/Settings; Tasks selects its subject; the
-common Detail layout selects the subject or shared child; Git and GitHub select
-their domain-local modes and leaves. A screen requests a route and never
-decides whether that route is worth a history entry.
+`frontend/navigation-routes.ts` defines each route's workspace and its place
+in the route hierarchy. The App Shell forwards the route and selected tab to
+Task Workspace. Tasks selects its subject, the common Detail layout selects
+the subject or shared child, and Git and GitHub select their domain-local
+modes and leaves. Each screen requests a route and leaves the history
+decision to the App Shell's navigation owner.
 
 Task-scoped Git/GitHub routes always carry `threadId` and never route `cwd`.
 Section routes carry a Managed Section ID in the root query and resolve

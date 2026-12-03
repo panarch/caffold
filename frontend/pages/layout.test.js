@@ -161,7 +161,7 @@ test("cleans keyboard state before route state, URL, and workspace mutations", a
     navigationHistory: new NavigationHistory(),
     historyVisit: 1,
     firstRetainedDepth: 0,
-    writeEntryChain: appShell.writeEntryChain,
+    historyBrowser: appShell.historyBrowser,
     writeHistoryEntry: appShell.writeHistoryEntry,
     set currentRoute(value) {
       calls.push(`route:${value.kind}`);
@@ -186,8 +186,8 @@ test("cleans keyboard state before route state, URL, and workspace mutations", a
   await appShell.applyRoute.call(owner, { kind: "tasks" });
   assert.deepEqual(calls, [
     "keyboard-cleanup",
-    "route:tasks",
     "history-replace",
+    "route:tasks",
     "bootstrap-clear",
     "workspace-open",
   ]);
@@ -232,7 +232,7 @@ for (const [label, currentRoute, locationHref, locationPathname, expected] of [
       navigationHistory: new NavigationHistory(),
       historyVisit: 1,
       firstRetainedDepth: 0,
-      writeEntryChain: appShell.writeEntryChain,
+      historyBrowser: appShell.historyBrowser,
       writeHistoryEntry: appShell.writeHistoryEntry,
       keyboardNavigation: { routeWillChange: () => {} },
       setBootstrapError: () => {},
@@ -253,6 +253,7 @@ for (const [label, currentRoute, locationHref, locationPathname, expected] of [
       replaceState: (_entry, _title, url) => calls.push(`history-replace:${url}`),
     };
 
+    owner.navigationHistory.arrive(currentRoute, { beneath: null, depth: 0 }, "initial", owner.historyBrowser());
     const recovery = await appShell.recoverForeground.call(owner, {
       activationRoute: "/tasks/thread-1",
       initialActivation: false,
@@ -290,13 +291,10 @@ function historyOwner({ currentUrl, beneath, calls }) {
     },
   };
   const navigationHistory = new NavigationHistory();
-  navigationHistory.restore({ beneath, depth: beneath ? 1 : 0 }, parseRoute(currentUrl));
   const owner = Object.create(appShell, Object.getOwnPropertyDescriptors({
     currentRoute: parseRoute(currentUrl),
     initialPath: "",
     navigationHistory,
-    rewindingTo: null,
-    writingEntryChain: false,
     historyVisit: 1,
     firstRetainedDepth: 0,
     keyboardNavigation: { routeWillChange: () => {} },
@@ -305,6 +303,7 @@ function historyOwner({ currentUrl, beneath, calls }) {
       openRoute: async (route) => calls.push(`open:${routeUrl(route)}`),
     },
   }));
+  navigationHistory.arrive(owner.currentRoute, { beneath, depth: beneath ? 1 : 0 }, "initial", owner.historyBrowser());
   owner.installNavigationHandlers();
   // The browser reaching an entry: its address, its state, then the event.
   const reach = (url, state) => {
@@ -324,6 +323,36 @@ function locationAt(url) {
     search: parsed.search,
   };
 }
+
+test("returning to the same Note URL under Tasks refreshes its Back control when the link source changes", () => {
+  const { owner, reach } = historyOwner({
+    currentUrl: "/notes/journal",
+    beneath: "/notes",
+    calls: [],
+  });
+  const targets = [];
+  owner.taskWorkspace.openRoute = (_route, options) => {
+    targets.push(options.noteBackTarget);
+  };
+
+  reach("/notes/journal", {
+    caffoldNavigation: {
+      beneath: "/tasks/one",
+      depth: 2,
+      taskTrail: ["/tasks/one"],
+    },
+  });
+  assert.deepEqual(targets, ["task"]);
+
+  reach("/notes/journal", {
+    caffoldNavigation: {
+      beneath: "/notes/draft",
+      depth: 4,
+      taskTrail: ["/tasks/one", "/notes/journal", "/notes/draft"],
+    },
+  });
+  assert.deepEqual(targets, ["task", "note"]);
+});
 
 test("going up rewinds one entry and opens the screen asked for", async () => {
   const calls = [];
@@ -353,7 +382,7 @@ test("going up rewinds one entry and opens the screen asked for", async () => {
   assert.deepEqual(globalThis.window.history.state, {
     caffoldNavigation: { beneath: "/", visit: 1 },
   });
-  assert.equal(owner.rewindingTo, null);
+  assert.equal(owner.navigationHistory.ready, true);
 });
 
 test("rewinds legacy entries to the first Caffold screen before presenting the list", () => {
@@ -374,6 +403,76 @@ test("rewinds legacy entries to the first Caffold screen before presenting the l
   });
 });
 
+test("a notification waits for an in-flight rewind before opening its Task", async () => {
+  const calls = [];
+  const { owner, reach } = historyOwner({ currentUrl: "/tasks/one", beneath: "/", calls });
+  owner.taskWorkspace.recoverForeground = async () => ({ recovered: true });
+  const notification = {
+    activationRoute: "/tasks/notified",
+    initialActivation: true,
+    isCurrent: () => true,
+    progress: { activatingRoute() {} },
+  };
+
+  owner.navigateToRoute(parseRoute("/notes"));
+  assert.deepEqual(await owner.recoverForeground(notification), { retry: true });
+  assert.deepEqual(calls, ["history-go:-1"]);
+  assert.equal(routeUrl(owner.currentRoute), "/tasks/one");
+
+  reach("/", { caffoldNavigation: { beneath: null, depth: 0 } });
+  assert.deepEqual(await owner.recoverForeground(notification), { recovered: true });
+  assert.deepEqual(calls, [
+    "history-go:-1",
+    "history-replace:/notes",
+    "open:/notes",
+    "history-push:/",
+    "history-push:/tasks/notified",
+    "open:/tasks/notified",
+  ]);
+});
+
+test("an unrelated traversal during a Notes list request restores the reached Note's Task", () => {
+  const calls = [];
+  const { owner, reach } = historyOwner({ currentUrl: "/tasks/one", beneath: "/", calls });
+
+  owner.navigateToRoute(parseRoute("/notes"));
+  assert.deepEqual(calls, ["history-go:-1"]);
+  assert.equal(owner.navigationHistory.tabRoutes().notes, null);
+
+  reach("/notes/other", {
+    caffoldNavigation: { beneath: "/tasks/two", depth: 2, taskTrail: ["/tasks/two"] },
+  });
+  assert.deepEqual(calls, ["history-go:-1", "open:/notes/other"]);
+  assert.equal(owner.navigationHistory.selectedTab, "tasks");
+  assert.deepEqual(owner.navigationHistory.tabRoutes(), {
+    tasks: { route: "/notes/other", taskTrail: ["/tasks/two"] },
+    notes: null,
+    settings: null,
+  });
+});
+
+test("an interrupted entry chain shows the screen the browser accepted and resumes from it", async () => {
+  const calls = [];
+  const { owner } = historyOwner({ currentUrl: "/settings/voice", beneath: "/settings", calls });
+  const pushState = window.history.pushState;
+  const task = parseRoute("/tasks/notified");
+  window.history.pushState = (state, title, url) => {
+    if (url === "/tasks/notified") {
+      throw new Error("write rejected");
+    }
+    pushState(state, title, url);
+  };
+
+  await assert.rejects(owner.applyRoute(task, { activation: true }), /write rejected/);
+  assert.equal(window.location.pathname, "/");
+  assert.equal(routeUrl(owner.currentRoute), "/");
+  assert.deepEqual(calls, ["history-push:/", "open:/"]);
+
+  window.history.pushState = pushState;
+  await owner.applyRoute(task, { activation: true });
+  assert.deepEqual(calls, ["history-push:/", "open:/", "history-push:/tasks/notified", "open:/tasks/notified"]);
+});
+
 test("records the screen a native link was followed from", async () => {
   const calls = [];
   const { reach } = historyOwner({
@@ -389,7 +488,7 @@ test("records the screen a native link was followed from", async () => {
     "open:/notes/note-1",
   ]);
   assert.deepEqual(globalThis.window.history.state, {
-    caffoldNavigation: { beneath: "/tasks/one", depth: 2, visit: 1 },
+    caffoldNavigation: { beneath: "/tasks/one", depth: 2, taskTrail: ["/tasks/one"], visit: 1 },
   });
 });
 

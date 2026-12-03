@@ -116,6 +116,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/component-styles/busy-spin.css.js",
   "/assets/pages/layout.js",
   "/assets/pages/navigation-history.js",
+  "/assets/pages/navigation-history/machine.js",
+  "/assets/pages/navigation-history/policy.js",
   "/assets/pages/foreground-recovery.js",
   "/assets/pages/foreground-recovery/browser-signals.js",
   "/assets/pages/foreground-recovery/lifecycle.js",

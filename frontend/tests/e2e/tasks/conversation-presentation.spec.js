@@ -3,6 +3,7 @@ import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
+import { seedNoteLinkTask } from "../support/task-note-link-fixture.js";
 import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
 import {
@@ -326,11 +327,11 @@ test("opens resolved Markdown file links through Task Review with native link se
   );
 });
 
-test("opens a Note an agent message links in place, in the Notes tab", { tag: "@server-steady" }, async ({
+test("opens a Note an agent message links in place, keeping Tasks selected", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  await stubLinkedNotes(page);
   const scenario = await seedNoteLinkTask(page, "thread_note_links");
+  await page.goto(`/tasks/${scenario.threadId}`);
   const markdown = noteLinkMarkdown(page);
   const note = markdown.getByRole("link", { name: "Storage decision" });
   const pair = markdown.getByRole("link", { name: "Storage beside Inbox" });
@@ -348,7 +349,7 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
   await note.click();
   await expect(page).toHaveURL("/notes/storage");
-  await expect(tabs.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute(
+  await expect(tabs.getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute(
     "aria-current",
     "",
   );
@@ -356,9 +357,17 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   await page.goBack();
   await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
 
-  await note.click();
+  await page.goForward();
   await expect(page).toHaveURL("/notes/storage");
-  await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
+  const notesTab = tabs.getByRole("button", { name: "Notes", exact: true });
+  await notesTab.click();
+  await expect(page).toHaveURL("/notes");
+  await expect(notesTab).toHaveAttribute("aria-current", "");
+  const tasksTab = tabs.getByRole("button", { name: "Tasks", exact: true });
+  await tasksTab.click();
+  await expect(page).toHaveURL("/notes/storage");
+  await expect(tasksTab).toHaveAttribute("aria-current", "");
+  await tasksTab.click();
   await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
 
   await revealActionHintControl(pair);
@@ -368,24 +377,24 @@ test("opens a Note an agent message links in place, in the Notes tab", { tag: "@
   expect(scenario.pageErrors).toEqual([]);
 });
 
-test("returns from a linked Note to the Notes list and leaves Caffold on Back", { tag: "@phone" }, async ({
+test("returns to the conversation from its linked Note pair on a phone", { tag: "@phone" }, async ({
   page,
 }) => {
-  await stubLinkedNotes(page);
-  const scenario = await seedNoteLinkTask(page, "thread_note_links_phone", {
-    enterFrom: "data:text/html,<title>Before Caffold</title>",
-  });
+  const scenario = await seedNoteLinkTask(page, "thread_note_links_phone");
+  await page.goto(`/tasks/${scenario.threadId}`);
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
 
-  await noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" }).click();
+  const pair = noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" });
+  await pair.click();
   await expect(page).toHaveURL("/notes/storage?beside=inbox");
   await expect(primaryNote.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await expect(page.locator('caffold-note-document[data-note-side="secondary"]')).toBeHidden();
-  await primaryNote.getByRole("button", { name: "Back to notes" }).click();
-  await expect(page).toHaveURL("/notes");
-  await expect(page.locator("caffold-notes-navigator")).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveTitle("Before Caffold");
+  await primaryNote.getByRole("button", { name: "Back to task" }).click();
+  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(pair).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL("/notes/storage?beside=inbox");
+  await expect(primaryNote.getByRole("button", { name: "Back to task" })).toBeVisible();
   expect(scenario.pageErrors).toEqual([]);
 });
 
@@ -669,48 +678,9 @@ function sourceLineIsVisible(row) {
   return rowRect.top >= scrollerRect.top && rowRect.bottom <= scrollerRect.bottom;
 }
 
-async function seedNoteLinkTask(page, threadId, { enterFrom } = {}) {
-  const scenario = await installTaskLoopFixture(page, {
-    completedAssistantResponse: [
-      "Saved it as [Storage decision](/notes/storage).",
-      "Compare it with [Storage beside Inbox](/notes/storage?beside=inbox).",
-      "[Settings](/settings)",
-    ].join("\n\n"),
-    threadId,
-  });
-  await scenario.seedCompletedTask();
-  if (enterFrom) {
-    await page.goto(enterFrom);
-  }
-  await page.goto(`/tasks/${scenario.threadId}`);
-  await expect(noteLinkMarkdown(page)).toHaveAttribute("data-render-state", "markdown");
-  return scenario;
-}
-
 function noteLinkMarkdown(page) {
   return page.locator(".task-assistant-message caffold-task-markdown").filter({
     hasText: "Saved it as",
-  });
-}
-
-async function stubLinkedNotes(page) {
-  const writer = { threadId: "task-writer", state: "active", displayName: "Write storage notes" };
-  const notes = {
-    storage: { id: "storage", name: "Storage decision", content: "# Storage\n\nKeep one copy.\n" },
-    inbox: { id: "inbox", name: "Inbox", content: "# Inbox\n" },
-  };
-  await page.route(/\/api\/notes\/[^/?]+(?:\?|$)/, (route) => {
-    const noteId = new URL(route.request().url()).pathname.split("/").pop();
-    return route.fulfill({
-      json: {
-        ...notes[noteId],
-        location: [],
-        createdAtMs: 1_000,
-        updatedAtMs: 2_000,
-        createdBy: writer,
-        updatedBy: writer,
-      },
-    });
   });
 }
 

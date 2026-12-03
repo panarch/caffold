@@ -96,9 +96,9 @@ is `/notes`. Opening or cancelling a selector changes only transient component
 state.
 
 The [Notes layout](frontend.md#notes) determines whether both panes fit. A
-narrow surface shows the primary Note without discarding the pair route, and
-its Back requests `/notes`. A missing Note displays its own missing state
-without replacing the other pane. Workspace tab history retains the pair URL.
+narrow surface shows the primary Note and keeps the pair route. A missing
+Note displays its own missing state without replacing the other pane.
+Workspace tab history retains the pair URL.
 
 ## Canonical Task context
 
@@ -251,7 +251,7 @@ not patch or reactivate a stale destination.
 
 ## Parent and Back behavior
 
-`parentRoute(route)` defines deterministic visible parents:
+`parentRoute(route)` maps each detail address to its parent.
 
 - Integrated Review file -> the same Review route without `file`;
 - Git Compare file -> Compare list with the same refs;
@@ -264,7 +264,9 @@ not patch or reactivate a stale destination.
 - Note -> Notes list;
 - Settings section -> Settings list.
 
-Visible Back requests the parent route. Browser Back follows the entries
+Visible Back requests the parent in the current tab. For a Note read under
+Tasks, that parent is the screen whose link opened the Note. For a Note read
+under Notes, it is the Notes list. Browser Back follows the entries
 described in [History policy](#history-policy). On compact layouts exactly one contextual
 Back is shown, with deepest-visible priority: file, domain detail, then the
 active Task, Section, or New Task. Desktop does not add a file Back when the
@@ -277,25 +279,14 @@ controls.
 
 ## Workspace tabs
 
-`routeTab(route)` assigns every route to the bottom-tab surface that presents
-it. `/notes*` belongs to Notes and `/settings*` to Settings; every Task,
-Section, Git, and GitHub route belongs to Tasks. The Task Workspace reads its
-current mode from that assignment rather than deriving one from route shape.
+`routeTab(route)` chooses the workspace that renders the address. The selected
+tab identifies the workflow that owns the current entry. The Notes workspace
+can display a journal while Tasks remains selected.
 
-Each tab keeps the last route it showed, however the person reached it: by a
-request, with browser Back or Forward, or through a link. Selecting a tab
-reopens that route, so a tab returns to the depth it was left at. A tab that
-has not been visited opens the route its owner supplies: Tasks and Notes open
-their own home, and Settings opens its Codex page while blocked Codex
-operations need repair. The App Shell keeps those routes in the browser tab's
-`sessionStorage` under `caffold:workspace-tab-routes`, so a reload keeps them
-and another window keeps its own.
-
-Selecting the tab already shown while a compact layout shows that tab's detail
-in place of its list requests the current route's parent, as Visible Back does,
-so the history treats it the same way. Otherwise it requests no route. Its route
-stays, an open Task included, and the Task Workspace scrolls that tab's
-navigator back to the top; a Notes pair shown side by side stays as it is.
+The App Shell saves each tab's last position in this browser tab's
+`sessionStorage` under `caffold:workspace-tab-routes`. An ordinary position
+is a route URL. A Task-owned Note also stores its return path from the Task.
+The bottom tab bar supplies the respective workspace list for a first visit.
 
 ## History policy
 
@@ -306,56 +297,39 @@ one action. A browser tab can return to the preceding site. An installed app
 hands Back to the platform. Scroll position and the panes visible beside the
 active route do not change where Back goes.
 
-A route request decides its own history treatment; individual screens request
-a route and do not choose whether it is worth an entry. The first rule that
-matches applies:
+### Workspace transitions
 
-1. The current route again leaves the history alone.
-2. Opening a workspace list reuses the first entry of the visit. A Section
-   selected at `/?section=...` and lists inside a Task have their own routes.
-3. Choosing a different Task from the Task Switcher while in a Task opens
-   its Conversation immediately above the Tasks list. Back returns to the
-   list after any number of switches. A file opened after switching still
-   has the chosen Task screen beneath it.
-4. A route that shows the same screen another way replaces the current entry.
-   Two routes show the same screen when `routeSamePlace` holds: they differ at
-   most in query fields that only change how a screen is shown. Those fields
-   are Integrated Review's `scope`, `nav`, `view`, `base`, `find`, and `at`;
-   Compare's `base` and `head`; the `page` that Log and GitHub routes carry;
-   New Task's `cwd`; and a Note's `beside` companion, in Task and Section
-   routes alike. A find lists its places in the navigator's place, so like
-   `nav` it keeps the place; where Review shows one pane at a time, its list
-   takes the file's place, which closes the file, so there it adds an entry.
-5. A route the current one sits under, as Visible Back requests, never adds an
-   entry. It rewinds one entry when the entry under the current one shows that
-   screen, so Forward returns to the screen left. The rewind opens the
-   requested route on the entry it reaches, so a field such as Review's `view`
-   that the person changed after coming down stays as they left it. When the
-   entry underneath shows another screen, the requested parent takes the
-   current entry's place.
-6. Every other route adds an entry: a screen below the current one, another
-   surface of the same Task or Section, another Task, Section, Note, or
-   Settings page, another file, line, commit, Issue, or Pull Request, and any
-   detail in another tab. Choosing a tab that remembers a detail adds that
-   detail directly.
+The [workspace policy](../../frontend/pages/navigation-history/policy.ts)
+takes the last confirmed entry, each tab's remembered position, and a semantic
+event. Its result names the screen to show, the tab to select, and the browser
+entries needed for Back. The shell passes the originating action even when two
+actions lead to the same URL.
 
-Two kinds of request are exempt because they are not moves from where the
-person was.
+| Action | Screen and selected tab | Browser history |
+| --- | --- | --- |
+| Open a route | The same address keeps its tab. A presentation change keeps the current screen and its owner. Other destinations select their route's tab. | Keep an identical entry. Reuse the visit's first retained entry for a workspace list. Replace a presentation change. Push an ordinary new screen above its source. |
+| Open a parent, including Visible Back | Open the parent in the current tab with its display options. | Back from a Task-owned Note rewinds one link in its return path. An address parent rewinds one entry when the entry underneath shows that parent, and otherwise replaces the current entry. A workspace list uses the visit's first retained entry. |
+| Choose a Task in the Task Switcher | Choosing a different Task from within a Task opens its Conversation in Tasks. Other choices use ordinary route rules. | Rebuild the different Task's Conversation immediately above the Tasks list. A later file opens above that Conversation. |
+| Choose the Notes tab | Resume its own Note, including its companion, or its list. The owner is Notes even if the same URL was open in Tasks. | Open a remembered Note immediately above the Notes list. Back reaches the list and Forward restores the Note. |
+| Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | A remembered ordinary detail opens directly. For a Task-owned Note, restore the source Task and each followed Note in order. Lists use the first retained entry. |
+| Reselect the current tab | From a Task-owned Note, return to the link's source under Tasks. From a compact detail occupying its own navigator, open its parent. | Retrace one link or apply the parent rule. A visible navigator scrolls to the top. A Notes pair shown side by side stays in place. |
+| Follow an internal link | Open the linked detail. A Note linked from a Task, or from another Note on that Task's return path, belongs to Tasks. | Keep the source immediately underneath. Record a push the browser already made in place. Links to workspace lists reuse the visit's first retained entry. |
+| Open an address or activate a Task from a notification | Open the destination in its route's tab. A shared Note address opens in Notes. | Write the declared parents beneath it. An initial address uses the entry the browser just loaded. A notification appends only the part of the parent chain still needed from the current screen. |
+| Correct a route or canonicalize its URL | Open the corrected screen. Updating a Task-owned Note's presentation keeps its owner. | A correction to a workspace list uses the first retained entry. Other corrections and canonical URL updates replace the current entry. |
+| Reload, Back or Forward | Adopt the owner and route of the entry the browser reached. | Restore its recorded position. A reached list with older entries underneath must finish its rewind before presentation. |
 
-A correction to a workspace list uses the first entry, including when an
-archived Task or a missing Section returns to Tasks home. Other corrections
-replace the current entry. Examples include Task recovery, a submitted New
-Task opening its Conversation, and a Section returning from Git to its
-fixed-context New Task after losing repository access. Canonical URL updates
-also replace their entry.
+A Section at `/?section=...` and lists inside a Task have their own routes.
+Two routes show the same place when `routeSamePlace` matches. Presentation
+fields include Integrated Review's `scope`, `nav`, `view`, `base`, `find`, and
+`at`, Compare's `base` and `head`, the `page` on Log and GitHub routes, New
+Task's `cwd`, and a Note's `beside` companion. These rules also apply within a
+Section. In a one-pane Review, showing a find list in place of the file closes
+the file and adds an entry. When a matched parent is reached by rewinding,
+the requested presentation fields apply to that entry.
 
-An arrival from outside, an address the browser loaded or a notification
-opening its Task, writes the screens the route sits under beneath it, so Back
-walks up them instead of leaving the application or returning to whatever the
-arrival interrupted. Screens already under the route are not written again. An
-address the browser loaded takes the entry the browser created as the chain
-grows from it. A route with no parent, such as Tasks home or either tab root,
-stays one entry.
+Route corrections include returning home from an archived Task or missing
+Section, opening a Conversation after submitting New Task, and reopening a
+Section's fixed-context New Task after repository access is lost.
 
 Every route writer preserves all fields owned by the active domain when
 changing one field.
@@ -365,25 +339,40 @@ can rewind to a list in one traversal. When an older entry records only its
 predecessor, the shell follows those records until the visit begins. A browser
 with the Navigation API exposes the current index. On the History API path,
 the shell records the oldest surviving depth for the visit when appending an
-entry evicts older ones. Intermediate screens in a rewind do not update a
-tab's remembered route. Each screen's content is recoverable from its URL
+entry evicts older ones. Each screen's content is recoverable from its URL
 and canonical Task or domain APIs.
 
-An entry the browser created itself, following a native link, arrives without a
-record and is given one once it is committed, which it is not yet while the
-navigation is being intercepted. An internal link to a detail records the
-screen the link was followed from, including across tabs. On the History API
-path, the shell handles same-window app links in the current document.
+For a native link that calls for a new entry, the shell lets the browser push
+and records the link's source on arrival. On the History API path, the shell
+handles same-window app links in the current document.
 
-Writing an entry reports an arrival at it, so while a chain is being written
-those reports are held off rather than read back as a person navigating. While
-a rewind the App Shell asked for is arriving, it ignores new route requests.
+### History transitions
 
-Entries are written through the History API on both paths. A chain of entries
-has to be written synchronously and repeatedly, and state written that way is
-not readable through `navigation.currentEntry`, so one writer keeps the record
-in one place. The shell observes navigation through `currententrychange` or,
-on the History API path, `popstate`.
+`NavigationHistory` hands the workspace policy's proposed entries to the
+[execution machine](../../frontend/pages/navigation-history/machine.ts). This
+machine tracks whether the browser can accept a request and which traversal
+is outstanding. The App Shell supplies the current index or retained depth,
+performs the writes and traversals, and renders the confirmed destination.
+
+A request leaves the selected tab and all remembered positions intact until
+the browser accepts a write or delivers the reached entry. An intermediate
+stop during a list rewind updates only the observed visit depth and predecessor.
+
+| Phase | Event | Result |
+| --- | --- | --- |
+| Ready | Route request | Keep the entry, enter Writing with a chain, or enter Traversing and ask the browser to go back. If the browser cannot go back, replace the current entry with the requested destination. |
+| Ready | Browser arrival or initial address | Adopt the reached record or resolve the link or external address. |
+| Writing | Arrival or further request during a write | Keep writing the same chain. |
+| Writing | Writes complete or a write throws | Return to Ready. If the chain stops partway, display the last entry the browser accepted. |
+| Traversing | App route request | Keep waiting. Foreground recovery retries a notification after the traversal. |
+| Traversing | Browser arrival | Return to Ready. Resume the pending request on its expected entry, or adopt the browser's new destination if a competing navigation superseded it. |
+| Traversing | Browser traversal throws | Return to Ready. |
+
+The App Shell writes through the History API on both paths. Back and Forward
+deliver their records at `popstate`. Other Navigation API changes deliver them
+at `currententrychange`. A Task-owned Note carries its return path in the
+entry's `history.state`. Reload and traversal restore its tab even when its
+URL also occurs in Notes. Entries from earlier versions use the tab of their URL.
 
 ## Server fallback and tests
 

@@ -12,7 +12,8 @@ import {
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "./components/document.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import type { RequestWorkspaceRouteDetail } from "../../layout.js";
+import type { ParsedRoute } from "#app/navigation-routes.js";
+import type { NoteBackTarget } from "../../navigation-history.js";
 import type {
   CaffoldNoteDocument,
   NoteDocumentIntent,
@@ -38,6 +39,10 @@ import styles from "./layout.css.js";
 // A level with nothing to show yet is marked loading only once its read
 // outlasts this wait, so a quick read never flashes a loading row.
 const LEVEL_LOADING_DELAY_MS = 180;
+
+interface RequestWorkspaceRouteDetail {
+  route: ParsedRoute;
+}
 
 interface NotesRoute {
   kind?: string;
@@ -71,6 +76,8 @@ interface PaneScopeOptions {
 // answer that is no longer wanted is dropped without touching the others.
 @customElement("caffold-notes-workspace")
 export class CaffoldNotesWorkspace extends CaffoldElement {
+  @state()
+  private accessor backTarget: NoteBackTarget = "list";
   @state()
   private accessor noteId = "";
   @state()
@@ -132,6 +139,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       noteId: this.noteId,
       result: this.noteState,
       side: "primary",
+      backTarget: this.backTarget,
       split,
       paired: Boolean(this.secondaryNoteId),
       readable: Boolean(this.noteState.note),
@@ -142,6 +150,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       noteId: this.secondaryNoteId,
       result: this.secondaryState,
       side: "secondary",
+      backTarget: this.backTarget,
       split,
       paired: true,
       readable: false,
@@ -218,7 +227,11 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     this.performUpdate();
   }
 
-  prepareRoute(route: NotesRoute | null | undefined) {
+  prepareRoute(
+    route: NotesRoute | null | undefined,
+    backTarget: NoteBackTarget = "list",
+  ) {
+    this.backTarget = backTarget;
     const noteId = route?.kind === "notes" ? `${route.noteId ?? ""}` : "";
     const secondaryNoteId =
       noteId && route?.secondaryNoteId !== noteId
@@ -423,7 +436,12 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     event.stopPropagation();
     const { type, side } = event.detail;
     if (type === "back") {
-      this.requestNote("");
+      this.dispatchEvent(
+        new Event("caffold:request-note-back", {
+          bubbles: true,
+          composed: true,
+        }),
+      );
     } else if (type === "close") {
       this.requestNote(this.noteId);
     } else if (type === "retry") {
@@ -653,5 +671,9 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
 declare global {
   interface HTMLElementTagNameMap {
     "caffold-notes-workspace": CaffoldNotesWorkspace;
+  }
+
+  interface HTMLElementEventMap {
+    "caffold:request-workspace-route": CustomEvent<RequestWorkspaceRouteDetail>;
   }
 }
