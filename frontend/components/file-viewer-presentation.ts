@@ -32,7 +32,8 @@ export interface FileDetailsPath {
   path: string;
 }
 
-// An empty size is one the read did not supply; File details looks it up.
+// An empty Size or Modified is one the read did not supply; File details looks
+// it up.
 export interface FileDetailsFact {
   field: "size" | "modified" | "diff";
   label: string;
@@ -47,6 +48,8 @@ export interface FilePlace {
   showPath: (path: string) => string;
 }
 
+// A file as it was read: a size or time left out was not read, and a null one
+// is one the server could not tell.
 export interface ViewerSource {
   path?: string;
   name?: string;
@@ -80,14 +83,15 @@ export function sourceViewerPresentation(
   const title = `${source.name || fileNameFromPath(path) || "File"}`;
   const facts: FileDetailsFact[] = [
     { field: "size", label: "Size", value: formatBytes(source.size) },
-  ];
-  if (Object.hasOwn(source, "modifiedMs")) {
-    facts.push({
+    {
       field: "modified",
       label: "Modified",
-      value: formatModified(source.modifiedMs) || "Unknown",
-    });
-  }
+      value:
+        source.modifiedMs === undefined
+          ? ""
+          : formatModified(source.modifiedMs) || "Unknown",
+    },
+  ];
   const language = Object.hasOwn(source, "language")
     ? `${source.language}`
     : "";

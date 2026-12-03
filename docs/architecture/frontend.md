@@ -1940,13 +1940,16 @@ that root goes by, as Task details names where the Task works, and how a path
 reads on the server, through `directoryPathDisplay`. A file directly in the root
 names the root. Every new viewer state closes the popover, which folds its
 paths and drops a size request.
-Source and Preview show the file on disk. File details takes Size from the
-text response or the fetched preview Blob. If neither supplies it, opening
-the popover requests the Content-Length with HEAD on its Download link,
-`/api/download`. That route streams the file's bytes as an attachment
-without the viewers' size limits or text checks, so a file no viewer can show
-can still be saved. A diff or Visual shows a change rather than a file on disk
-and offers no Download.
+Source and Preview show the file on disk. File details takes Size and
+Modified from the text response. For any other file, an image, a document,
+or one no viewer can read, opening the popover asks HEAD of its Download link,
+`/api/download`, which answers the file's Content-Length and Last-Modified;
+until then Size shows the fetched preview Blob's size when there is one.
+Modified reads "Unknown" only when the server does not say. `/api/download`
+streams the file's bytes as an attachment without the viewers' size limits or
+text checks, so a file no viewer can show can still be saved. A diff or Visual
+shows a change rather than a file on disk and offers neither Size, Modified,
+nor Download.
 
 Visual reads the two sides of the change from `/api/git/diff-versions`,
 `/api/git/commit-diff-versions`, or `/api/git/compare-diff-versions`, which run

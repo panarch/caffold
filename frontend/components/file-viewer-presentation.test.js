@@ -29,12 +29,28 @@ test("source presentation keeps a stable basename while facts become available",
   assert.equal(loaded.subtitle, loading.subtitle);
   assert.equal(loading.details.downloadPath, "src/planner/mod.rs");
   assert.equal(loaded.details.downloadPath, loading.details.downloadPath);
-  assert.deepEqual(loading.details.facts.map(({ field }) => field), ["size"]);
+  // Before the read arrives, both facts wait to be looked up.
+  assert.deepEqual(loading.details.facts, [
+    { field: "size", label: "Size", value: "" },
+    { field: "modified", label: "Modified", value: "" },
+  ]);
   assert.deepEqual(
-    loaded.details.facts.map(({ field }) => field),
-    ["size", "modified"],
+    loaded.details.facts.map(({ field, value }) => [field, Boolean(value)]),
+    [["size", true], ["modified", true]],
   );
   assert.equal(loaded.details.kind, "Rust");
+});
+
+test("a picture or document read without its time leaves Modified to be looked up", () => {
+  for (const source of [
+    { path: "assets/logo.png", name: "logo.png", imageType: "PNG image" },
+    { path: "docs/report.pdf", name: "report.pdf" },
+  ]) {
+    assert.deepEqual(
+      sourceViewerPresentation(source).details.facts.find(({ field }) => field === "modified"),
+      { field: "modified", label: "Modified", value: "" },
+    );
+  }
 });
 
 test("loaded source keeps explicit unknown facts instead of looking incomplete", () => {

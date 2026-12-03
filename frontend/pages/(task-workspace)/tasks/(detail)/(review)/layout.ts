@@ -905,9 +905,6 @@ export class CaffoldTaskReview extends CaffoldElement {
       logicalPath,
       representation: this.route.viewer,
       line: this.route.line,
-      entry: logicalPath
-        ? (this.fileNavigator.entryForPath(logicalPath) ?? null)
-        : null,
       changes: this.viewerChanges(logicalPath),
     };
   }

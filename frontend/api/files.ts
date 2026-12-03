@@ -77,11 +77,17 @@ export function downloadUrl(path: string) {
   return url.toString();
 }
 
-// The download advertises the size even when a viewer cannot read the file.
-export async function readFileSize(path: string, signal: AbortSignal) {
+// The download advertises the size and when the file last changed even when
+// a viewer cannot read the file. Each is null when the server does not say.
+export async function readFileFacts(path: string, signal: AbortSignal) {
   const response = await fetch(downloadUrl(path), { method: "HEAD", signal });
   const length = response.headers.get("Content-Length");
-  return response.ok && length !== null && /^\d+$/.test(length)
-    ? Number(length)
-    : null;
+  const modified = Date.parse(response.headers.get("Last-Modified") ?? "");
+  return {
+    size:
+      response.ok && length !== null && /^\d+$/.test(length)
+        ? Number(length)
+        : null,
+    modifiedMs: response.ok && Number.isFinite(modified) ? modified : null,
+  };
 }
