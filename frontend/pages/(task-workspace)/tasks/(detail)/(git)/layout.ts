@@ -6,6 +6,7 @@ import { routeMode } from "#app/navigation-routes.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { createRefreshCoordinator, subscribeToWatch } from "#app/watch.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import "./(log)/layout.js";
 import type { CaffoldGitLogLayout } from "./(log)/layout.js";
 import "./compare/page.js";
@@ -129,7 +130,11 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
   async activate(
     route: GitRoute,
     options: {
-      context?: { path?: string; repository?: GitRepository | null };
+      context?: {
+        path?: string;
+        repository?: GitRepository | null;
+        place?: FilePlace;
+      };
       routeOptions?: RouteOptions;
     } = {},
   ) {
@@ -260,9 +265,11 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
   private setContext({
     path,
     repository,
+    place,
   }: {
     path?: string;
     repository?: GitRepository | null;
+    place?: FilePlace;
   } = {}) {
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
@@ -271,8 +278,16 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       nextRepository?.rootPath !== this.repository?.rootPath;
     this.currentPath = nextPath;
     this.repository = nextRepository;
-    this.comparePage.setContext({ path: nextPath, repository: nextRepository });
-    this.logLayout.setContext({ path: nextPath, repository: nextRepository });
+    this.comparePage.setContext({
+      path: nextPath,
+      repository: nextRepository,
+      place,
+    });
+    this.logLayout.setContext({
+      path: nextPath,
+      repository: nextRepository,
+      place,
+    });
     this.setWatchScope(nextRepository?.rootPath ?? null);
     if (contextChanged) {
       this.pendingRefresh = false;

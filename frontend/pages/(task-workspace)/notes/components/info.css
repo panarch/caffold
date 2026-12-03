@@ -14,111 +14,99 @@
   height: var(--interface-icon-size);
 }
 
-.notes-info-popover {
-  position: fixed;
-  inset: auto;
-  position-area: block-end center;
-  position-try-fallbacks: flip-block;
-  width: max-content;
-  max-width: min(42rem, calc(100vw - 1.5rem));
-  max-height: min(75vh, 600px);
-  margin: var(--interface-space-3) var(--interface-space-5);
-  padding: 0.75rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 14px 34px rgb(var(--shadow-rgb) / 18%);
+/* The name, the line naming the directories that hold the Note, and the
+   divider before the actions read as Task details' title, location line, and
+   divider do. */
+.notes-info-name {
+  min-width: 0;
+  font-size: var(--workspace-header-title-size);
+  font-weight: 600;
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
 }
 
-.notes-info-popover::backdrop {
-  background: transparent;
-}
-
-.notes-info-popover dl {
+.notes-info-meta {
   display: grid;
-  grid-template-columns: max-content minmax(192px, 1fr);
-  gap: 0.5625rem 0.875rem;
-  margin: 0;
+  gap: var(--interface-space-1);
+  margin-top: var(--interface-space-3);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
 }
 
-.notes-info-popover dl div {
+.notes-info-location {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-2);
+  min-height: var(--interface-compact-control-size);
+  padding-block: var(--interface-space-2);
+  overflow-wrap: anywhere;
+}
+
+.notes-info-location-icon {
+  display: block;
+  flex: none;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+  color: var(--muted);
+}
+
+/* The facts' names share one column and each value starts where the longest
+   name ends; a long value wraps inside its own column. */
+.notes-info-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--interface-space-2) var(--interface-space-4);
+  margin: 0;
+  padding-block: var(--interface-space-2);
+}
+
+.notes-info-facts > div {
   display: contents;
 }
 
-.notes-info-popover dt {
-  color: var(--muted);
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
+.notes-info-facts > div[hidden] {
+  display: none;
 }
 
-.notes-info-popover dd {
+.notes-info-facts dt {
+  color: var(--muted);
+}
+
+.notes-info-facts dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
 }
 
-.notes-info-popover a {
+.notes-info-facts a {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-.notes-info-popover a:focus-visible {
+.notes-info-facts a:focus-visible {
   outline: none;
   text-decoration-thickness: 2px;
 }
 
 @media (hover: hover) {
-  .notes-info-popover a:hover {
+  .notes-info-facts a:hover {
     outline: none;
     text-decoration-thickness: 2px;
   }
 }
 
+.notes-info-divider {
+  height: 1px;
+  margin: var(--interface-space-5) 0 var(--interface-space-3);
+  border: 0;
+  background: var(--border);
+}
+
 .notes-info-actions {
   display: grid;
-  justify-items: start;
-  gap: max(
-    var(--interface-space-3),
-    calc(var(--interface-compact-hit-outset) * 2)
-  );
-  margin-top: var(--interface-space-6);
-  padding-top: var(--interface-space-5);
-  border-top: 1px solid var(--border);
 }
 
-@media (max-width: 520px) {
-  .notes-info-popover {
-    /* The initial `normal` anchors to the opener only with position-area set. */
-    position-anchor: auto;
-    position-area: none;
-    inset: auto var(--interface-space-4);
-    top: calc(anchor(bottom) + var(--interface-space-3));
-    width: auto;
-    margin: 0;
-  }
-
-  .notes-info-popover dl {
-    grid-template-columns: 1fr;
-    gap: 0.1875rem;
-  }
-
-  .notes-info-popover dl div {
-    display: grid;
-    gap: 0.125rem;
-  }
-
-  .notes-info-popover dl div + div {
-    margin-top: 0.5rem;
-  }
-}
-
-:host([hidden]),
-.notes-info-popover dl div[hidden] {
+:host([hidden]) {
   display: none;
 }

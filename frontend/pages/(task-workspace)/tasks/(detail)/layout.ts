@@ -20,12 +20,17 @@ import {
   mergeScrollSurfaceScopes,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import type { ComposerSubmission } from "../components/composer.js";
-import type { ServerPaths } from "../components/directory-path.js";
+import {
+  directoryPathDisplay,
+  type ServerPaths,
+} from "../components/directory-path.js";
 import {
   type TaskTransportState,
   taskThreadStatusType,
 } from "../runtime-state.js";
+import { sectionLabel } from "../task-format.js";
 import {
   type ListedTask,
   taskDetailThreadId,
@@ -803,11 +808,21 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (surface !== "terminal") {
       this.terminalPage.value?.deactivate();
     }
+    // Where the files Review, Git, and GitHub show sit, named as Task details
+    // names where the Task works, and how their paths read on this server.
+    const repository = this.subject.repository;
+    const rootPath = repository?.rootPath || this.subject.reviewRoot;
+    const place: FilePlace = {
+      rootPath,
+      rootName: sectionLabel(repository?.repositoryRootPath || rootPath),
+      showPath: (path) => directoryPathDisplay(path, this.serverPaths),
+    };
     if (surface === "git" || surface === "github") {
       return this.repositories.activate(
         surface,
         this.subject,
         this.liveUpdates,
+        place,
       );
     }
     this.repositories.deactivate();
@@ -826,8 +841,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
       review.setDetailContext({
         identity,
         path: this.subject.reviewRoot,
-        repository: this.subject.repository,
+        repository,
         route: routeForChild(this.subject),
+        place,
       });
       return review;
     }

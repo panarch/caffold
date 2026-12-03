@@ -195,7 +195,9 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
       .shadowRoot.querySelector("caffold-review-file-viewer")
       .shadowRoot.querySelector(".viewer-header");
     const viewerTitle = viewerHeader.querySelector("h2");
-    const viewerInfo = viewerHeader.querySelector(".viewer-info-button");
+    const viewerInfo = viewerHeader
+      .querySelector("caffold-file-details")
+      .shadowRoot.querySelector(".file-details-button");
     const viewerWrap = viewerHeader.querySelector(".viewer-wrap-button");
     const viewerAxis = review.shadowRoot.querySelector(
       '.task-review-viewer-axis caffold-segmented-control[data-review-axis="viewer"]',
@@ -208,7 +210,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
         right: rect.right - Number.parseFloat(style.right),
       };
     };
-    const viewerInfoBounds = visualBounds(viewerInfo, "::after");
+    const viewerInfoBounds = visualBounds(viewerInfo, "::before");
     const viewerWrapBounds = visualBounds(viewerWrap, "::before");
     return {
       viewerEndDelta: Math.abs(
@@ -289,7 +291,9 @@ test("puts a picture's Zoom between its details and the file view as the header'
       .shadowRoot.querySelector("caffold-review-file-viewer")
       .shadowRoot.querySelector(".viewer-header");
     const title = viewerHeader.querySelector("h2");
-    const info = viewerHeader.querySelector(".viewer-info-button");
+    const info = viewerHeader
+      .querySelector("caffold-file-details")
+      .shadowRoot.querySelector(".file-details-button");
     const zoom = viewerHeader.querySelector(".viewer-zoom-button");
     const axis = review.shadowRoot.querySelector(
       '.task-review-viewer-axis caffold-segmented-control[data-review-axis="viewer"]',
@@ -302,7 +306,7 @@ test("puts a picture's Zoom between its details and the file view as the header'
         right: rect.right - Number.parseFloat(style.right),
       };
     };
-    const infoBounds = visualBounds(info, "::after");
+    const infoBounds = visualBounds(info, "::before");
     const zoomBounds = visualBounds(zoom, "::before");
     const titleRect = title.getBoundingClientRect();
     const infoRect = info.getBoundingClientRect();
@@ -506,7 +510,7 @@ test("leads a phone screen with an open file's heading, Back and the path over t
   await expect(backButtons).toHaveAttribute("data-close-mode", "back");
   await expect(taskReview.locator(".task-review-mobile-back")).toHaveCount(0);
   await expect(
-    taskReview.locator("caffold-review-file-viewer .viewer-info-button"),
+    taskReview.locator("caffold-review-file-viewer .file-details-button"),
   ).toHaveCount(1);
   // The file's heading takes the Detail header's place, and its Back is the
   // screen's only one.
@@ -525,7 +529,9 @@ test("leads a phone screen with an open file's heading, Back and the path over t
     const glyph = (button) => button.querySelector("svg").getBoundingClientRect();
     const middle = (rect) => rect.top + rect.height / 2;
     const close = viewerHeader.querySelector(".viewer-close-button");
-    const info = viewerHeader.querySelector(".viewer-info-button");
+    const info = viewerHeader
+      .querySelector("caffold-file-details")
+      .shadowRoot.querySelector(".file-details-button");
     const wrap = viewerHeader.querySelector(".viewer-wrap-button");
     const title = viewerHeader.querySelector(".viewer-title-block").getBoundingClientRect();
     const axis = review.shadowRoot

@@ -70,18 +70,6 @@
   padding-bottom: 0;
 }
 
-:host([compact-chrome]) .viewer-info-button {
-  position: relative;
-  width: var(--interface-compact-hit-size);
-  height: var(--interface-compact-hit-size);
-}
-
-:host([compact-chrome]) .viewer-info-button::after {
-  position: absolute;
-  inset: var(--interface-compact-hit-outset);
-  content: "";
-}
-
 .viewer-title-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -168,19 +156,6 @@ h2 {
   color: var(--danger);
 }
 
-.viewer-info-button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--interface-compact-hit-size);
-  height: var(--interface-compact-hit-size);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--control-fg);
-  cursor: pointer;
-}
-
 .viewer-wrap-button,
 .viewer-zoom-button {
   margin-block: 0;
@@ -231,30 +206,6 @@ caffold-visual-diff {
   }
 }
 
-.viewer-info-button::after {
-  position: absolute;
-  inset: var(--interface-compact-hit-outset);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  content: "";
-}
-
-.viewer-info-button::after {
-  z-index: 0;
-}
-
-.viewer-info-button:focus-visible {
-  outline: none;
-}
-
-@media (hover: hover) {
-  .viewer-info-button:hover {
-    outline: none;
-  }
-}
-
-.viewer-info-button:focus-visible::after,
 .viewer-wrap-button:focus-visible::before,
 .viewer-zoom-button:focus-visible::before {
   border-color: var(--control-hover-bg);
@@ -262,7 +213,6 @@ caffold-visual-diff {
 }
 
 @media (hover: hover) {
-  .viewer-info-button:hover::after,
   .viewer-wrap-button:hover::before,
   .viewer-zoom-button:hover::before {
     border-color: var(--control-hover-bg);
@@ -279,11 +229,6 @@ caffold-visual-diff {
 /* A phone draws its buttons without a square, as the shared compact button
    style does; pressed keeps the fill. */
 @media (max-width: 520px) {
-  .viewer-info-button::after {
-    border-color: transparent;
-    background: transparent;
-  }
-
   .viewer-wrap-button[aria-pressed="true"]::before {
     border-color: transparent;
   }
@@ -297,45 +242,6 @@ caffold-visual-diff {
   height: var(--interface-icon-size);
 }
 
-.viewer-info-button:not(:has(svg))::before {
-  position: relative;
-  z-index: 1;
-  content: "i";
-  font-size: 0.86rem;
-  font-weight: 600;
-}
-
-.viewer-info-icon {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: var(--interface-icon-size);
-  height: var(--interface-icon-size);
-}
-
-.viewer-meta-popover {
-  position: fixed;
-  inset: auto;
-  position-area: block-end center;
-  position-try-fallbacks: flip-block;
-  width: max-content;
-  max-width: min(42rem, calc(100vw - 1.5rem));
-  max-height: min(60vh, 420px);
-  margin: var(--interface-space-3) var(--interface-space-5);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 14px 34px rgb(var(--shadow-rgb) / 18%);
-}
-
-.viewer-meta-popover::backdrop {
-  background: transparent;
-}
-
 /* Zoom opens below its button and reaches back across the header, the way
    the button sits at the header's end. */
 .viewer-zoom-popover {
@@ -344,115 +250,6 @@ caffold-visual-diff {
   position-area: block-end span-inline-start;
   position-try-fallbacks: flip-block, flip-inline;
   margin: var(--interface-space-3) 0;
-}
-
-.viewer-meta-popover dl {
-  display: grid;
-  grid-template-columns: minmax(12rem, max-content) max-content;
-  gap: 0.625rem 0.875rem;
-  margin: 0;
-}
-
-.viewer-meta-popover dl div {
-  display: grid;
-  gap: 0.125rem;
-  min-width: 0;
-}
-
-.viewer-meta-popover [data-field="path"],
-.viewer-meta-popover [data-field="modified"],
-.viewer-meta-popover [data-field="repository"] {
-  grid-column: 1;
-}
-
-.viewer-meta-popover [data-field="size"],
-.viewer-meta-popover [data-field="type"],
-.viewer-meta-popover [data-field="kind"],
-.viewer-meta-popover [data-field="language"] {
-  grid-column: 2;
-  min-width: 7ch;
-}
-
-.viewer-meta-actions {
-  display: grid;
-  justify-items: start;
-  margin-top: var(--interface-space-6);
-  padding-top: var(--interface-space-5);
-  border-top: 1px solid var(--border);
-}
-
-/* The button the Task and Note details popovers give their actions, with
-   its icon before the label. */
-.viewer-download-link {
-  position: relative;
-  isolation: isolate;
-  display: inline-grid;
-  grid-auto-flow: column;
-  gap: 0.3125rem;
-  align-items: center;
-  min-height: var(--interface-compact-hit-size);
-  margin-block: calc(0rem - var(--interface-compact-hit-outset));
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border-radius: 5px;
-  color: var(--control-fg);
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  text-decoration: none;
-}
-
-.viewer-download-link::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--interface-compact-hit-outset) 0;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  content: "";
-}
-
-.viewer-download-link:focus-visible {
-  outline: none;
-}
-
-@media (hover: hover) {
-  .viewer-download-link:hover {
-    outline: none;
-  }
-}
-
-.viewer-download-link:focus-visible::before {
-  border-color: var(--border-strong);
-}
-
-@media (hover: hover) {
-  .viewer-download-link:hover::before {
-    border-color: var(--border-strong);
-  }
-}
-
-.viewer-download-icon {
-  display: block;
-  width: var(--interface-icon-small-size);
-  height: var(--interface-icon-small-size);
-}
-
-.viewer-download-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  stroke-width: 2.2;
-}
-
-dt {
-  color: var(--muted);
-  font-size: 0.72rem;
-}
-
-dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 0.8rem;
 }
 
 .empty-panel {
@@ -540,19 +337,6 @@ dd {
     gap: 0.375rem;
   }
 
-  .viewer-info-button {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: var(--interface-compact-hit-size);
-    height: var(--interface-compact-hit-size);
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--control-fg);
-    cursor: pointer;
-  }
-
   .viewer-close-button {
     display: grid;
   }
@@ -616,27 +400,6 @@ dd {
   /* The line counts follow the summary rather than the row's end. */
   :host([compact-chrome]) .viewer-subtitle {
     flex: 0 1 auto;
-  }
-}
-
-@media (max-width: 520px) {
-  .viewer-meta-popover {
-    /* The initial `normal` anchors to the opener only with position-area set. */
-    position-anchor: auto;
-    position-area: none;
-    inset: auto var(--interface-space-4);
-    top: calc(anchor(bottom) + var(--interface-space-3));
-    width: auto;
-    margin: 0;
-  }
-
-  .viewer-meta-popover dl {
-    grid-template-columns: 1fr;
-  }
-
-  .viewer-meta-popover dl div {
-    grid-column: auto;
-    max-width: none;
   }
 }
 

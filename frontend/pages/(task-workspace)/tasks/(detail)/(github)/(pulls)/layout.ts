@@ -10,6 +10,7 @@ import {
 } from "#app/api.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { FilePlace } from "#components/file-viewer-presentation.js";
 import "./detail/page.js";
 import type { CaffoldGithubPullDetailPage } from "./detail/page.js";
 import "./files/page.js";
@@ -27,6 +28,7 @@ type PullsView = "list" | "detail" | "files";
 
 interface GithubContext {
   path?: string;
+  place?: FilePlace;
   repository?: GitRepository | null;
   githubStatus?: GitHubStatus | null;
 }
@@ -302,6 +304,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
     this.filesPage.setContext({
       path: this.currentPath,
       repository: this.repository,
+      place: options.place,
     });
     if (contextChanged) {
       this.pullListRequestId += 1;

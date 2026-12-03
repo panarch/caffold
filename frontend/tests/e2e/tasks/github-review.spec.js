@@ -2670,14 +2670,18 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   );
   expect(fixture.counts.pullFile).toBeGreaterThanOrEqual(2);
 
-  await activateActionHint(page, /Show details for .*review\.rs$/);
+  await activateActionHintIntoPopover(page, /Show details for .*review\.rs$/);
   const fileViewer = page.locator(
     "caffold-github-pull-files-page caffold-review-file-viewer:not([hidden])",
   );
-  const detailsPopover = fileViewer.locator(".viewer-meta-popover");
+  const detailsPopover = fileViewer.locator(".file-details-popover");
   await expect(detailsPopover).toBeVisible();
-  await page.keyboard.press("f");
-  await expect(actionHintDialog(page)).toBeHidden();
+  const detailsHints = popoverActionHintDialog(page);
+  await expect(detailsHints.getByRole("button", { name: / — Show paths$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detailsHints).toBeHidden();
+  await expect(detailsPopover).toBeHidden();
+  await fileViewer.locator(".file-details-button").click();
   await expect(detailsPopover).toBeVisible();
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);

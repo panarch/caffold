@@ -30,6 +30,7 @@ function viewerWith(state, children = {}) {
     documentViewer: { value: children.documentViewer },
     visualDiff: { value: children.visualDiff },
     changeControl: { value: children.changeControl },
+    details: { value: children.details },
   });
   return owner;
 }
@@ -63,6 +64,32 @@ test("merges the Action Hints of the Markdown preview it draws", () => {
       .targets.map(({ id }) => id),
     ["own"],
   );
+});
+
+test("merges File details' Action Hints under the viewer's own scope, with the actions it was given", () => {
+  let received;
+  const details = {
+    actionHintScope(pull) {
+      received = pull;
+      return { targets: [{ id: "details:open" }] };
+    },
+  };
+  const layout = { id: "layout" };
+  const actions = { details: "navigation.file-details.open" };
+  const owner = viewerWith({ status: "file" }, { details });
+
+  const scope = owner.actionHintScope({
+    scopeId: "review:viewer",
+    actions,
+    clipRoots: [layout],
+  });
+
+  assert.deepEqual(scope.targets.map(({ id }) => id), ["own", "details:open"]);
+  assert.deepEqual(received, {
+    scopeId: "review:viewer",
+    actions,
+    clipRoots: [owner, layout],
+  });
 });
 
 test("names the source surface after the file it shows", () => {
@@ -157,7 +184,7 @@ test("names where the leaf it shows was last read", () => {
 test("opens source or a diff where its owner kept it, and ignores another kind of place", () => {
   const owner = viewerWith({ status: "empty" });
   owner.previewFiles = new PreviewFiles(() => {});
-  owner.detailsPopover = { value: null };
+  owner.details = { value: null };
   owner.zoomControl = { value: null };
   const file = { path: "a.js", content: "a" };
   const kept = { anchor: { page: 40, fraction: 0.5 }, left: 3 };
@@ -223,7 +250,8 @@ function retainingViewer(state) {
     state,
     retainedContent: null,
     renders: [],
-    detailsPopover: { value: null },
+    closedDetails: 0,
+    details: { value: { deactivate: () => (owner.closedDetails += 1) } },
     zoomControl: { value: null },
     previewFiles: new PreviewFiles(() => {}),
     requestUpdate() {},
@@ -238,8 +266,6 @@ function retainingViewer(state) {
     "finishRetainedContent",
     "cancelRetainedContent",
     "deactivate",
-    "closeDetailsPopover",
-    "cancelSizeRequest",
     "closeZoomPopover",
     "setNotice",
     "setEmpty",
@@ -322,9 +348,9 @@ test("deactivation ends the wait and leaves the previous content shown", () => {
   const { owner, timers } = retainingViewer(shown);
 
   owner.setLoading({ title: "next.md" });
-  owner.closeDetailsPopover();
-  assert.equal(timers.size, 1, "closing the details popover, as every new state does, keeps the wait");
+  assert.equal(owner.closedDetails, 0, "a request alone leaves File details open");
   owner.deactivate();
+  assert.equal(owner.closedDetails, 1, "deactivation closes File details");
   assert.equal(timers.size, 0);
   assert.equal(owner.retainedContent, null);
   assert.equal(owner.state, shown);
@@ -351,48 +377,13 @@ function previewHost(t, status = "document") {
       ? { status, image: { path: "picture.png", name: "picture.png" } }
       : { status, document: { kind: "pdf", path: "document.pdf" } },
     previewFiles: new PreviewFiles((slot) => host.previewChanged(slot)),
-    detailsPopover: { value: null },
+    details: { value: null },
     zoomControl: { value: null },
     requestUpdate() {},
   });
   t.after(() => host.deactivate());
   return host;
 }
-
-test("a size read that finishes after changing files cannot replace the next size", async (t) => {
-  const host = previewHost(t);
-  const old = Promise.withResolvers();
-  const requests = [];
-  t.mock.method(globalThis, "fetch", (url, init) => {
-    requests.push({ path: new URL(url).searchParams.get("path"), ...init });
-    return requests.length === 1
-      ? old.promise
-      : Promise.resolve(new Response(null, { headers: { "Content-Length": "0" } }));
-  });
-
-  const opening = { newState: "open", currentTarget: null };
-  const first = host.toggleDetails(opening, "old.bin");
-  assert.equal(host.requestedSize, "Loading…");
-  host.setEmpty();
-  assert.equal(requests[0].signal.aborted, true);
-  await host.toggleDetails(opening, "empty.bin");
-  assert.equal(requests[1].path, "empty.bin");
-  assert.equal(requests[1].method, "HEAD");
-  assert.equal(host.requestedSize, "0 B");
-
-  old.resolve(new Response(null, { headers: { "Content-Length": "123" } }));
-  await first;
-  assert.equal(host.requestedSize, "0 B");
-});
-
-test("a missing file's error response length is unavailable as a file size", async (t) => {
-  const host = previewHost(t);
-  t.mock.method(globalThis, "fetch", async () =>
-    new Response(null, { status: 404, headers: { "Content-Length": "42" } }),
-  );
-  await host.toggleDetails({ newState: "open", currentTarget: null }, "missing.txt");
-  assert.equal(host.requestedSize, "Unknown");
-});
 
 test("hands the document viewer where the next file opens, and none for a file kept nowhere", async (t) => {
   fileServer(t, { "p1.pdf": { text: "first", version: "v1" } });

@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import type { Note } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 
 import styles from "./copy-path.css.js";
@@ -30,6 +31,7 @@ export class CaffoldNotesInfoCopyPath extends CaffoldElement {
   private path = "";
   private generation = 0;
   private feedbackTimer: number | undefined;
+  private readonly icon = new DrawnRef<HTMLSpanElement>(this);
   private readonly hints = new ActionHints(this);
   private readonly iconsReady = () => this.requestUpdate();
 
@@ -65,7 +67,8 @@ export class CaffoldNotesInfoCopyPath extends CaffoldElement {
           id: "copy-path",
           label: feedback || "Copy path",
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-          badgeAt: "top-right",
+          anchor: () => this.icon.value,
+          badgeAt: "center",
           when: Boolean(this.path) && this.copyState !== "copying",
         })}
         type="button"
@@ -74,12 +77,19 @@ export class CaffoldNotesInfoCopyPath extends CaffoldElement {
         data-copy-state=${this.copyState}
         @click=${this.copy}
       >
-        <span class="notes-info-copy-path-icon" aria-hidden="true">${inlineIcon(
+        <span
+          ${drawn(this.icon)}
+          class="notes-info-copy-path-icon"
+          aria-hidden="true"
+        >${inlineIcon(
           copyIcon(this.copyState),
           "",
           "notes-info-copy-path-svg",
         )}</span>
-        <span>${feedback || "Copy path"}</span>
+        <span class="notes-info-copy-path-label">${feedback || "Copy path"}</span>
+        <span class="notes-info-copy-path-description"
+          >Copies its folders, name, and id, for an agent.</span
+        >
       </button>
       <span
         class="notes-info-copy-path-status sr-only"

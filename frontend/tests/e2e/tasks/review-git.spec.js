@@ -79,7 +79,7 @@ test("names what each scope's diff compares with", { tag: "@server-steady" }, as
   const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
   const viewer = taskReview.locator("caffold-review-file-viewer");
   const subtitle = viewer.locator(".viewer-subtitle");
-  const comparedWith = viewer.locator('.viewer-meta-popover [data-field="kind"] dd');
+  const comparedWith = viewer.locator('.file-details-popover [data-file-details-fact="diff"] dd');
 
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await taskReview
@@ -87,7 +87,7 @@ test("names what each scope's diff compares with", { tag: "@server-steady" }, as
     .click();
   await expect(viewer.locator("caffold-diff-viewer")).toContainText("new planner behavior");
   await expect(subtitle).toHaveText("Modified · vs HEAD");
-  await viewer.locator(".viewer-info-button").click();
+  await viewer.locator(".file-details-button").click();
   await expect(comparedWith).toHaveText("vs HEAD");
   await page.keyboard.press("Escape");
 
@@ -95,7 +95,7 @@ test("names what each scope's diff compares with", { tag: "@server-steady" }, as
   await selectTaskReviewScope(tasksPage, "branch");
   await expect(viewer.locator("caffold-diff-viewer")).toContainText("new branch behavior");
   await expect(subtitle).toHaveText("Modified · vs origin/main");
-  await viewer.locator(".viewer-info-button").click();
+  await viewer.locator(".file-details-button").click();
   await expect(comparedWith).toHaveText("vs origin/main");
 });
 

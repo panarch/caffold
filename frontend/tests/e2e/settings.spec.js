@@ -3574,7 +3574,7 @@ test("applies extreme values to the retained Review code viewer", { tag: "@all-v
     "100%",
   );
   const fileToolbarTiers = await page.locator(
-    "caffold-review-file-viewer .viewer-info-button",
+    "caffold-review-file-viewer .file-details-button",
   ).evaluate((info) => {
     const tokenProbe = document.createElement("div");
     tokenProbe.style.cssText =

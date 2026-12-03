@@ -1,0 +1,41 @@
+/* A details popover below the button that opens it. It keeps one width
+   wherever it has room, so long names and paths wrap inside it instead of
+   widening it. On a phone it spreads from its left inset, no wider than the
+   viewport less 1.5rem. */
+:scope {
+  position: fixed;
+  inset: auto;
+  position-area: block-end center;
+  position-try-fallbacks: flip-block;
+  width: min(28rem, calc(100vw - 1.5rem));
+  max-width: calc(100vw - 1.5rem);
+  max-height: min(75vh, 600px);
+  margin: var(--interface-space-3) var(--interface-space-5);
+  padding: 0.75rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 14px 34px rgb(var(--shadow-rgb) / 18%);
+}
+
+:scope::backdrop {
+  background: transparent;
+}
+
+@media (max-width: 520px) {
+  :scope {
+    /* The initial `normal` anchors to the opener only with position-area set. */
+    position-anchor: auto;
+    position-area: none;
+    /* Longhands: the shared style is copied rule by rule, and an `inset`
+       holding a variable would not survive `top` overriding part of it. */
+    right: var(--interface-space-4);
+    left: var(--interface-space-4);
+    top: calc(anchor(bottom) + var(--interface-space-3));
+    width: auto;
+    margin: 0;
+  }
+}

@@ -15,14 +15,14 @@ const COPY_FEEDBACK_DURATION_MS = 1_800;
 type CopyState = "idle" | "copying" | "copied" | "failed";
 
 /**
- * Copy for one value in the Task details popover, such as the Task ID or a
- * path, drawn as the icon alone at the end of the value's line.
+ * Copy for one value in a details popover, such as a Task ID or a path, drawn
+ * as the icon alone at the end of the value's line.
  *
  * `label` names what is copied. The outcome shows on the icon for a moment;
  * a value that changes retires a copy still in flight.
  */
-@customElement("caffold-task-detail-info-copy-value")
-export class CaffoldTaskDetailInfoCopyValue extends CaffoldElement {
+@customElement("caffold-copy-value")
+export class CaffoldCopyValue extends CaffoldElement {
   @property({ attribute: false })
   accessor value = "";
   @property({ attribute: false })
@@ -67,21 +67,21 @@ export class CaffoldTaskDetailInfoCopyValue extends CaffoldElement {
           when: Boolean(this.value) && this.copyState !== "copying",
         })}
         type="button"
-        class="task-detail-copy"
+        class="copy-value-button"
         aria-disabled=${this.copyState === "copying"}
         data-copy-state=${this.copyState}
         aria-label=${presentation.actionLabel}
         title=${presentation.actionLabel}
         @click=${this.copy}
       >
-        <span class="task-detail-copy-icon">${inlineIcon(
+        <span class="copy-value-icon">${inlineIcon(
           copyIcon(this.copyState),
           "",
-          "task-detail-copy-svg",
+          "copy-value-svg",
         )}</span>
       </button>
       <span
-        class="task-detail-copy-status sr-only"
+        class="copy-value-status sr-only"
         role="status"
         aria-live="polite"
         aria-atomic="true"
@@ -166,6 +166,6 @@ function copyIcon(state: CopyState) {
 
 declare global {
   interface HTMLElementTagNameMap {
-    "caffold-task-detail-info-copy-value": CaffoldTaskDetailInfoCopyValue;
+    "caffold-copy-value": CaffoldCopyValue;
   }
 }

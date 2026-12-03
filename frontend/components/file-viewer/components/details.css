@@ -1,0 +1,245 @@
+:host {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+/* The button sits in the viewer's header beside Wrap and Zoom and looks as
+   they do. */
+.file-details-button {
+  margin-block: 0;
+  color: var(--control-fg);
+}
+
+.file-details-button:focus-visible::before {
+  border-color: var(--control-hover-bg);
+  background: var(--control-hover-bg);
+}
+
+@media (hover: hover) {
+  .file-details-button:hover::before {
+    border-color: var(--control-hover-bg);
+    background: var(--control-hover-bg);
+  }
+}
+
+.file-details-icon {
+  position: relative;
+  display: block;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
+/* The head, the folder's line and its paths, and Download read as Task
+   details' title, location line, paths, and action rows do. */
+.file-details-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--interface-space-6);
+}
+
+.file-details-name {
+  min-width: 0;
+  font-size: var(--workspace-header-title-size);
+  font-weight: 600;
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+.file-details-kind {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.file-details-meta {
+  display: grid;
+  gap: var(--interface-space-1);
+  margin-top: var(--interface-space-3);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.file-details-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--interface-space-4);
+  width: calc(100% + 2 * var(--interface-space-3));
+  min-height: var(--interface-compact-control-size);
+  margin-inline: calc(0rem - var(--interface-space-3));
+  padding: var(--interface-space-2) var(--interface-space-3);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  text-align: start;
+}
+
+.file-details-location:focus-visible {
+  background: var(--control-hover-bg);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .file-details-location:hover {
+    background: var(--control-hover-bg);
+  }
+}
+
+.file-details-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-details-location-icon {
+  display: block;
+  flex: none;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+  color: var(--muted);
+}
+
+.file-details-chevron {
+  display: block;
+  transition: transform 120ms ease;
+}
+
+.file-details-location[aria-expanded="true"] .file-details-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-details-chevron {
+    transition: none;
+  }
+}
+
+.file-details-paths {
+  display: grid;
+  gap: var(--interface-space-3);
+  padding: var(--interface-space-1) 0 var(--interface-space-3);
+}
+
+.file-details-paths[hidden] {
+  display: none;
+}
+
+.file-details-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--interface-space-4);
+}
+
+.file-details-path-name {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+
+.file-details-path-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The facts' names share one column and each value starts where the longest
+   name ends; a long value wraps inside its own column. */
+.file-details-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--interface-space-2) var(--interface-space-4);
+  margin: 0;
+  padding-block: var(--interface-space-2);
+}
+
+.file-details-facts > div {
+  display: contents;
+}
+
+.file-details-facts dt {
+  color: var(--muted);
+}
+
+.file-details-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-details-divider {
+  height: 1px;
+  margin: var(--interface-space-5) 0 var(--interface-space-3);
+  border: 0;
+  background: var(--border);
+}
+
+.file-details-action {
+  display: grid;
+  grid-template-columns: var(--interface-icon-small-size) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--interface-control-gap);
+  width: calc(100% + 2 * var(--interface-space-3));
+  margin-inline: calc(0rem - var(--interface-space-3));
+  padding: var(--interface-space-3);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  text-decoration: none;
+}
+
+.file-details-action:focus-visible {
+  background: var(--control-hover-bg);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .file-details-action:hover {
+    background: var(--control-hover-bg);
+  }
+}
+
+.file-details-action-icon {
+  display: block;
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+  margin-top: calc(
+    (
+      var(--interface-meta-font-size) *
+      var(--interface-line-height) -
+      var(--interface-icon-small-size)
+    ) /
+    2
+  );
+  color: var(--control-fg);
+}
+
+.file-details-action-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke-width: 2.2;
+}
+
+.file-details-action-label {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.file-details-action-description {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  color: var(--muted);
+}
