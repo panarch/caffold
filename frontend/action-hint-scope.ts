@@ -1,3 +1,5 @@
+import { message } from "#app/localization.js";
+import { copy } from "./action-hint-scope.locale.js";
 // The kinds of control an Action Hint target can be. Each kind has its own
 // activation: a press, a focus, or a native picker.
 export type ActionHintControlKind =
@@ -172,12 +174,12 @@ export function linkActionHintLabel(control: Element) {
     return "";
   }
   if (binding.href.trim().toLowerCase().startsWith("mailto:")) {
-    return `Open ${name} in an email app`;
+    return message(copy.openNameInEmailApp, { name });
   }
   if (binding.target?.toLowerCase() === "_blank") {
-    return `Open ${name} in a new tab`;
+    return message(copy.openNameInNewTab, { name });
   }
-  return `Open ${name}`;
+  return message(copy.openName, { name });
 }
 
 export function disclosureActionHintTarget({

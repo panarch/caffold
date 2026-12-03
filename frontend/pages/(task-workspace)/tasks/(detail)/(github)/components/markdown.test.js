@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 
+import { applyDisplayLocale, displayLocale } from "#app/localization.js";
 import {
   installCustomElementUnitRegistry,
 } from "../../../../../../tests/support/custom-element-unit.js";
@@ -10,7 +11,10 @@ await import("./markdown.js");
 const markdown = registry.element("caffold-github-markdown").prototype;
 after(() => registry.restore());
 
-test("composes retained Shadow DOM code and table scrollports", () => {
+test("composes retained Shadow DOM code and table scrollports", (t) => {
+  const initial = displayLocale();
+  t.after(() => applyDisplayLocale(initial));
+  applyDisplayLocale("en");
   const code = layoutElement();
   const table = layoutElement();
   const body = {
@@ -20,13 +24,11 @@ test("composes retained Shadow DOM code and table scrollports", () => {
   const codeRecord = {
     kind: "code",
     ordinal: 1,
-    label: "code block 1",
     scrollport: code,
   };
   const tableRecord = {
     kind: "table",
     ordinal: 1,
-    label: "Markdown table 1",
     scrollport: table,
   };
   const owner = layoutElement({
@@ -73,6 +75,16 @@ test("composes retained Shadow DOM code and table scrollports", () => {
     new Set(scope.mutationRoots),
     new Set([owner, renderRoot]),
   );
+  assert.deepEqual(scope.surfaces.slice(1).map(({ label }) => label), [
+    "Issue description code block 1",
+    "Issue description Markdown table 1",
+  ]);
+  applyDisplayLocale("ko");
+  const korean = markdown.scrollSurfaceScope.call(owner, { scopeId: pull.scopeId });
+  assert.deepEqual(korean.surfaces.slice(1).map(({ label }) => label), [
+    "이슈 설명 코드 블록 1",
+    "이슈 설명 Markdown 표 1",
+  ]);
   owner.scrollSurfaceRecords = [tableRecord];
   assert.deepEqual(
     markdown.scrollSurfaceScope.call(owner, pull).surfaces.map(({ id }) => id),
@@ -128,7 +140,10 @@ test("provides retained sanitized Shadow DOM links and table scroll roots", () =
   assert.deepEqual(markdown.actionHintScope.call(owner, pull).targets, []);
 });
 
-test("declares each folded section's summary and names it by its open state", () => {
+test("declares each folded section's summary and names it by its open state", (t) => {
+  const initial = displayLocale();
+  t.after(() => applyDisplayLocale(initial));
+  applyDisplayLocale("en");
   const calls = [];
   const body = treeElement("article");
   const details = treeElement("details", body, { open: false });
@@ -158,6 +173,12 @@ test("declares each folded section's summary and names it by its open state", ()
 
   details.open = true;
   assert.equal(scope().targets[0].label, "Collapse Test output");
+
+  applyDisplayLocale("ko");
+  assert.equal(scope().targets[0].label, "Test output 접기");
+  details.open = false;
+  summary.innerText = " ";
+  assert.equal(scope().targets[0].label, "섹션 펼치기");
 
   summary.getClientRects = () => [];
   assert.deepEqual(scope().targets, []);

@@ -7,6 +7,8 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message as translate } from "#app/localization.js";
+import { copy } from "./permission-picker.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -53,13 +55,6 @@ export interface PermissionPickerSnapshot {
   placement: "above" | "below";
 }
 
-// What the closed approval control shows once a list describes it.
-interface PermissionFace {
-  label: string;
-  dangerous: boolean;
-  unavailable: boolean;
-}
-
 /** The approval menu confirms a dangerous choice and keeps focus on the option after cancellation. */
 @customElement("caffold-task-permission-picker")
 export class CaffoldTaskPermissionPicker extends CaffoldElement {
@@ -81,7 +76,8 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
   private readonly keyboard = new KeyboardContexts(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly iconsReady = () => this.requestUpdate();
-  private shownPermission: PermissionFace | null = null;
+  // Undefined while loading, null when a settled catalog has no selection.
+  private shownPermission: PermissionOption | null | undefined;
 
   override connectedCallback() {
     super.connectedCallback();
@@ -116,16 +112,9 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
     this.state = state;
     // Keep the last label until the next model's list settles or the loading delay passes.
     if (state.list) {
-      const permission = state.selected;
-      this.shownPermission = {
-        label: permission
-          ? compactPermissionModeLabel(permission.mode, permission.label)
-          : "Unavailable",
-        dangerous: Boolean(permission?.dangerous),
-        unavailable: !permission,
-      };
+      this.shownPermission = state.selected;
     } else if (!state.hasModel || state.showLoading) {
-      this.shownPermission = null;
+      this.shownPermission = undefined;
     }
     this.requestUpdate();
     this.performUpdate();
@@ -140,7 +129,7 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
         ${drawn(this.button)}
         ${this.hints.button({
           id: "permission",
-          label: "Choose approval mode",
+          label: translate(copy.chooseApprovalMode),
           action: ACTION_HINT_ACTION.PERMISSION_OPEN,
         })}
         type="button"
@@ -152,7 +141,7 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
         style=${`anchor-name: --${this.popoverId}`}
         popovertarget=${this.popoverId}
         popovertargetaction="toggle"
-        aria-label="Choose approval mode"
+        aria-label=${translate(copy.chooseApprovalMode)}
         title=${permission.title}
         aria-busy=${permission.busy ? "true" : nothing}
         ?disabled=${permission.disabled}
@@ -171,7 +160,7 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
         ${drawn(this.menu)}
         ${this.keyboard.popover({
           id: "permission-options",
-          label: "Permission options",
+          label: translate(copy.permissionOptions),
           sessionBound: true,
         })}
         style=${`--task-menu-anchor: --${this.popoverId}`}
@@ -180,13 +169,13 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
         class="task-permission-popover"
         popover="auto"
         role="menu"
-        aria-label="Approval modes"
+        aria-label=${translate(copy.approvalModes)}
         @beforetoggle=${this.handleBeforeToggle}
         @caffold:keyboard-session-dismiss=${this.closeMenu}
         @click=${this.handleClick}
       >
         <div class="task-permission-popover-content">
-          <p class="task-permission-heading">Permissions</p>
+          <p class="task-permission-heading">${translate(copy.permissions)}</p>
           ${permissionBody(this.state.list, this.state.selected, this.hints)}
         </div>
         <caffold-keyboard-navigation-presentation
@@ -209,21 +198,30 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
     return {
       disabled: fixed || locked,
       busy: !settled,
-      pending: !shown,
-      deferred: !shown && !showLoading,
+      pending: shown === undefined,
+      deferred: shown === undefined && !showLoading,
       title: fixed
-        ? PERMISSION_FIXED_WHEN_CONVERSATION_STARTS
+        ? translate(PERMISSION_FIXED_WHEN_CONVERSATION_STARTS)
         : locked
           ? lockedReason ||
-            "Approval mode can be changed after the active turn finishes."
+            translate(copy.approvalModeCanBeChangedAfterActiveTurnFinishes)
           : !settled
-            ? "Loading permission modes"
+            ? translate(copy.loadingPermissionModes)
             : settled.error
-              ? `Permission modes could not be loaded. ${settled.error}`
-              : (selected?.label ?? "No approval mode is available here."),
-      label: shown?.label ?? "",
+              ? translate(copy.permissionModesCouldNotBeLoadedError, {
+                  error: settled.error,
+                })
+              : selected
+                ? permissionText(selected).label
+                : translate(copy.noApprovalModeAvailableHere),
+      label: shown
+        ? (COMPACT_PERMISSION_MODE_LABELS[shown.mode] ??
+          permissionText(shown).label)
+        : shown === null
+          ? translate(copy.unavailable)
+          : "",
       dangerous: Boolean(shown?.dangerous),
-      unavailable: Boolean(shown?.unavailable),
+      unavailable: shown === null,
     };
   }
 
@@ -255,7 +253,9 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
       option.dangerous &&
       this.state.selected?.mode !== option.mode &&
       !window.confirm(
-        "Full access removes sandbox restrictions and approval prompts for subsequent turns. Continue?",
+        translate(
+          copy.fullAccessRemovesSandboxRestrictionsAndApprovalPromptsFor,
+        ),
       )
     ) {
       this.restorePermissionOptionFocus(control, option.mode);
@@ -300,13 +300,14 @@ function permissionOption(
   hints: ActionHints,
 ) {
   const selected = option.mode === selectedMode;
-  // Why a mode is withheld is the agent's to say; the interface only shows it.
-  const unavailable = option.allowed ? "" : ` ${option.unavailableReason}`;
-  const description = `${option.description}${unavailable}`;
+  const text = permissionText(option);
+  const description = option.allowed
+    ? text.description
+    : `${text.description} ${text.reason}`;
   return html`<button
     ${hints.button({
       id: `permission:${encodeURIComponent(option.mode)}`,
-      label: optionLabel(`${option.label} ${description}`, selected),
+      label: optionLabel(`${text.label} ${description}`, selected),
       action: ACTION_HINT_ACTION.PERMISSION_SELECT,
       badgeAt: "center-right",
     })}
@@ -319,7 +320,7 @@ function permissionOption(
     ?disabled=${!option.allowed}
   >
     <span>
-      <strong>${option.label}</strong>
+      <strong>${text.label}</strong>
       <small>${description}</small>
     </span>
     ${selected ? selectedCheck() : nothing}
@@ -333,16 +334,19 @@ function permissionBody(
 ) {
   if (!list) {
     return html`<p class="task-permission-note"><caffold-loading-text
-        >Loading permission modes...</caffold-loading-text
+        >${translate(copy.loadingPermissionModes2)}</caffold-loading-text
       ></p>`;
   }
   if (list.error) {
-    const message = `Permission modes could not be loaded. ${list.error} Reload the page to try again.`;
+    const message = translate(
+      copy.permissionModesCouldNotBeLoadedErrorReloadPage,
+      { error: list.error },
+    );
     return html`<p class="task-permission-note">${message}</p>`;
   }
   if (!list.options.length) {
     return html`<p class="task-permission-note"
-      >No approval mode is available here.</p
+      >${translate(copy.noApprovalModeAvailableHere)}</p
     >`;
   }
   return repeat(
@@ -357,18 +361,134 @@ function permissionBody(
 // does not recognize is a mode an agent added, and it keeps the agent's own
 // label without Caffold shipping a line for it.
 const COMPACT_PERMISSION_MODE_LABELS: Record<string, string> = {
-  askForApproval: "Ask approval",
-  approveForMe: "Auto review",
-  fullAccess: "Full access",
+  get askForApproval() {
+    return translate(copy.askApproval);
+  },
+  get approveForMe() {
+    return translate(copy.autoReview);
+  },
+  get fullAccess() {
+    return translate(copy.fullAccess);
+  },
 };
 
 // Copy for the catalog kind that a conversation-create choice cannot change.
 // Grok is the agent that currently reports it.
 const PERMISSION_FIXED_WHEN_CONVERSATION_STARTS =
-  "Grok fixes the permission mode when the conversation starts; start a new Task to change it.";
+  copy.grokFixesPermissionModeWhenConversationStartsStartNew;
 
-function compactPermissionModeLabel(mode: string, label: string) {
-  return COMPACT_PERMISSION_MODE_LABELS[mode] ?? (label || mode);
+// Localize the fixed catalog entries our drivers present. A newly installed
+// agent can supply its own labels, descriptions, and diagnostics.
+const driverModes = [
+  {
+    mode: "askForApproval",
+    label: copy.askForApproval,
+    description: copy.askForApprovalDescription,
+    reason: copy.profileUnavailable,
+  },
+  {
+    mode: "approveForMe",
+    label: copy.approveForMe,
+    description: copy.approveForMeDescription,
+    reason: copy.profileUnavailable,
+  },
+  {
+    mode: "fullAccess",
+    label: copy.fullAccess,
+    description: copy.fullAccessDescription,
+    reason: copy.profileUnavailable,
+  },
+  {
+    mode: "auto",
+    label: copy.automatic,
+    description: copy.automaticDescription,
+    reason: copy.modelUnavailable,
+  },
+  {
+    mode: "default",
+    label: copy.askEachTime,
+    description: copy.askEachTimeDescription,
+  },
+  {
+    mode: "acceptEdits",
+    label: copy.acceptEdits,
+    description: copy.acceptEditsDescription,
+  },
+  { mode: "plan", label: copy.planOnly, description: copy.planOnlyDescription },
+  {
+    mode: "bypassPermissions",
+    label: copy.fullAccess,
+    description: copy.claudeFullAccessDescription,
+  },
+  { mode: "ask", label: copy.askFirst, description: copy.askFirstDescription },
+  {
+    mode: "autoMode",
+    label: copy.grokDecides,
+    description: copy.grokDecidesDescription,
+  },
+  {
+    mode: "yoloMode",
+    label: copy.grokAllowAll,
+    description: copy.grokAllowAllDescription,
+  },
+  {
+    mode: "manual",
+    label: copy.manual,
+    description: copy.manualDescription,
+    reason: copy.copilotPolicy,
+  },
+  {
+    mode: "assisted",
+    label: copy.assisted,
+    description: copy.assistedDescription,
+    reason: copy.copilotPolicy,
+  },
+  {
+    mode: "allow-all",
+    label: copy.grokAllowAll,
+    description: copy.copilotAllowAllDescription,
+    reason: copy.copilotPolicy,
+  },
+  {
+    mode: "bypassPermissions",
+    label: copy.bypassPermissions,
+    description: copy.bypassPermissionsDescription,
+  },
+];
+
+function permissionText(option: PermissionOption) {
+  let { label, description, unavailableReason: reason } = option;
+  if (option.mode === "caffold:decides") {
+    label = translate(copy.caffoldDecides);
+    // The host embeds the selected reviewer's name in this version of its API.
+    const [before, after] = copy.reviewedDescription.en.split("{reviewer}");
+    if (description.startsWith(before) && description.endsWith(after)) {
+      const reviewer = description.slice(before.length, -after.length);
+      description = translate(copy.reviewedDescription, { reviewer });
+    }
+    // Older hosts send the previous Settings page name in this reason.
+    if (
+      reason === copy.needsApprovalKey.en ||
+      reason === "Add a key in Settings → Decision Model."
+    )
+      reason = translate(copy.needsApprovalKey);
+  } else {
+    const known = driverModes.find(
+      (entry) => entry.mode === option.mode && entry.label.en === label,
+    );
+    if (known) {
+      label = translate(known.label);
+      if (description === known.description.en)
+        description = translate(known.description);
+      if (known.reason && reason === known.reason.en)
+        reason = translate(known.reason);
+    }
+  }
+  return {
+    label: label || option.mode,
+    description,
+    reason: reason || translate(copy.notAvailableHere),
+  };
 }
 
 declare global {

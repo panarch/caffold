@@ -10,6 +10,7 @@ import {
   type DirectoryListing,
   listDirectory,
 } from "#app/api.js";
+import { countMessage, message as translate } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -27,6 +28,7 @@ import {
   unloadedFileTreeChildren,
 } from "../../file-tree.js";
 import { inlineIcon, warmIcons } from "../../icons.js";
+import { copy } from "./list.locale.js";
 import "../../loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directoryFileStatus } from "#app/file-status.js";
@@ -123,7 +125,7 @@ export class CaffoldFileList extends CaffoldElement {
           : "file-list-panel";
       const message =
         state.status === "loading"
-          ? html`<caffold-loading-text>Loading files...</caffold-loading-text>`
+          ? html`<caffold-loading-text>${translate(copy.loadingFiles)}</caffold-loading-text>`
           : state.status === "error"
             ? state.error.message
             : "";
@@ -132,7 +134,7 @@ export class CaffoldFileList extends CaffoldElement {
           class=${panelClass}
           aria-busy=${state.status === "loading" ? "true" : nothing}
         >
-          <header><h2>Files</h2></header>
+          <header><h2>${translate(copy.files)}</h2></header>
           ${message ? html`<p class="surface-message">${message}</p>` : tree}
         </section>
       `;
@@ -140,8 +142,12 @@ export class CaffoldFileList extends CaffoldElement {
 
     const { directory } = state;
     const git = directory.git;
-    const branch = git?.branch ?? "detached";
-    const entryCount = `${directory.entries.length} entries`;
+    const branch = git?.branch ?? translate(copy.detached);
+    const entryCount = countMessage(
+      directory.entries.length,
+      copy.oneEntry,
+      copy.entryCount,
+    );
     const refreshClass = {
       idle: "file-refresh-button",
       refreshing: "file-refresh-button is-refreshing",
@@ -149,18 +155,18 @@ export class CaffoldFileList extends CaffoldElement {
     }[this.refreshState];
     const refreshTitle =
       this.refreshState === "unavailable"
-        ? "Live updates unavailable. Refresh manually."
-        : "Refresh files";
+        ? translate(copy.liveUpdatesUnavailableRefreshManually)
+        : translate(copy.refreshFiles);
     const refreshIcon = inlineIcon(
       "RefreshCw",
-      "Refresh files",
+      translate(copy.refreshFiles),
       "file-refresh-icon",
     );
     return html`
       <section class="file-list-panel" data-content="ready">
         <header>
           <div class="file-list-title-row">
-            <h2>Files</h2>
+            <h2>${translate(copy.files)}</h2>
             <div class="file-list-actions">
               <span class="entry-count">${entryCount}</span>
               ${
@@ -192,7 +198,7 @@ export class CaffoldFileList extends CaffoldElement {
               ? html`
                   <span
                     class="git-summary${git.dirty ? " is-dirty" : ""}"
-                    title=${`Git ${branch}, ${git.dirty ? "changes" : "clean"}`}
+                    title=${translate(git.dirty ? copy.gitBranchChanges : copy.gitBranchClean, { branch })}
                   >
                     ${branch}${git.dirty ? " *" : ""}
                   </span>
@@ -203,6 +209,10 @@ export class CaffoldFileList extends CaffoldElement {
         ${tree}
       </section>
     `;
+  }
+
+  protected override updateLocalizedContent() {
+    this.modelPending = true;
   }
 
   override updated() {
@@ -315,7 +325,10 @@ export class CaffoldFileList extends CaffoldElement {
     );
   }
 
-  scrollSurfaceScope({ label = "Files", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = translate(copy.files),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     return mergeScrollSurfaceScopes(
       this.surfaces.scope(pull),
       this.state.status === "ready"
@@ -576,7 +589,7 @@ function repositoryTreeNodes(
       nodes.push({
         key: "files:repository-state",
         kind: "status",
-        name: error?.message ?? "Loading repository...",
+        name: error?.message ?? translate(copy.loadingRepository),
         tone: error ? "error" : "muted",
         loading: !error,
       });
@@ -621,7 +634,7 @@ function entryNode(
   if (!keyByPath.has(entry.path)) {
     keyByPath.set(entry.path, key);
   }
-  const ignoredLabel = entry.gitIgnored ? " ignored by Git" : "";
+  const ignoredLabel = entry.gitIgnored ? translate(copy.ignoredByGit) : "";
   const node: FileTreeNode = {
     key,
     kind: entry.kind,
@@ -684,8 +697,8 @@ function parentNode(path: string): FileTreeNode[] {
       path: parentPath,
       variant: "parent",
       selection: false,
-      title: "Go to parent directory",
-      ariaLabel: "Parent directory",
+      title: translate(copy.goParentDirectory),
+      ariaLabel: translate(copy.parentDirectory),
       source: {
         name: "..",
         path: parentPath,
@@ -722,10 +735,10 @@ function isHiddenEntry(entry: DirectoryEntry) {
 
 function titleForEntry(entry: DirectoryEntry) {
   if (!entry.supported) {
-    return "This path resolves outside the root";
+    return translate(copy.pathResolvesOutsideRoot);
   }
   if (entry.gitIgnored) {
-    return "Ignored by Git";
+    return translate(copy.ignoredByGit2);
   }
   return "";
 }

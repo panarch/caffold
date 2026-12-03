@@ -6,6 +6,8 @@ import {
 } from "#app/action-hint-scope.js";
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message as translate } from "#app/localization.js";
+import { copy } from "./code-names.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
 import { DrawnRef, drawn } from "../drawn-refs.js";
@@ -38,10 +40,12 @@ export interface CodeNameIntentDetail extends CodeNamePosition {
 // How far a press may travel and still be a press rather than a selection.
 const PRESS_SLOP = 4;
 
+export type CodeNameMessage = string | (() => string);
+
 interface OpenName extends CodeNamePosition {
   element: HTMLElement;
   name: string;
-  message: string | null;
+  message: CodeNameMessage | null;
 }
 
 /**
@@ -80,7 +84,7 @@ export class CodeNames {
   menuTemplate() {
     return html`<caffold-code-name-menu
       ${drawn(this.menu)}
-      ${this.keyboard.popover({ id: "name", label: "Name" })}
+      ${this.keyboard.popover({ id: "name", label: translate(copy.name) })}
       popover="auto"
       .snapshot=${this.snapshot()}
       @beforetoggle=${returnPopoverFocus}
@@ -170,7 +174,7 @@ export class CodeNames {
         targets.push({
           id: `${scopeId}:name:${line}:${character}`,
           actionId: ACTION_HINT_ACTION.CODE_NAME,
-          label: `${name}, line ${line}`,
+          label: translate(copy.nameLineLine, { name, line }),
           invalidationOwner: this.host,
           controlKind: "button",
           control: element,
@@ -198,7 +202,7 @@ export class CodeNames {
 
   // Shows `message` at the name at `position`, as the owner's answer to an
   // intent that found nowhere to go.
-  showMessage(position: CodeNamePosition, message: string) {
+  showMessage(position: CodeNamePosition, message: CodeNameMessage) {
     const element = this.nameAt(position);
     if (!element) {
       return false;
@@ -256,8 +260,12 @@ export class CodeNames {
   }
 
   private snapshot(): CodeNameMenuSnapshot | null {
-    if (this.open?.message) {
-      return { status: "message", message: this.open.message };
+    const text = this.open?.message;
+    if (text) {
+      return {
+        status: "message",
+        message: typeof text === "string" ? text : text(),
+      };
     }
     return this.state;
   }

@@ -132,6 +132,8 @@
   --task-group-font-size: 0.75rem;
   --task-group-row-height: max(1.75rem, var(--interface-target-floor));
   --task-list-icon-size: 0.9375rem;
+  --task-list-time-slot: max(var(--interface-icon-slot-size), 3ch);
+  --task-list-indicators-width: 3rem;
   /* The Composer's prompt inset and the follow-up Composer's place in the
      Task column; text placed above that Composer starts where its prompt
      text does. Task Detail narrows the follow-up values for its column. */
@@ -381,6 +383,8 @@ html {
      rotating back. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 body {

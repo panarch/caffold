@@ -6,6 +6,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import {
   INITIAL_TASK_STORE_STATUS_SNAPSHOT,
   TASK_STORE_RETRY_REQUEST_EVENT,
@@ -13,17 +14,17 @@ import {
 } from "#app/pages/(task-workspace)/task-store-status.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./task-store-recovery.locale.js";
 
 import styles from "./task-store-recovery.css.js";
 
 const PREPARING_MESSAGE =
-  "Caffold is preparing the local Task navigator before Tasks start.";
-const FAILED_MESSAGE =
-  "Caffold could not finish preparing the local Task navigator.";
+  copy.caffoldPreparingLocalTaskNavigatorBeforeTasksStart;
+const FAILED_MESSAGE = copy.caffoldCouldNotFinishPreparingLocalTaskNavigator;
 const PREPARING_INSTRUCTION =
-  "This finishes automatically when the local upgrade succeeds.";
+  copy.finishesAutomaticallyWhenLocalUpgradeSucceeds;
 const FAILED_INSTRUCTION =
-  "Retry the upgrade. The existing Task database remains unchanged until it succeeds.";
+  copy.retryUpgradeExistingTaskDatabaseRemainsUnchangedUntilIt;
 
 /**
  * What the Tasks screen shows instead of Tasks while the Task store is being
@@ -60,7 +61,7 @@ export class CaffoldTaskStoreRecovery extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "task-store-recovery",
-    label = "Task setup",
+    label = message(copy.taskSetup),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -70,7 +71,9 @@ export class CaffoldTaskStoreRecovery extends CaffoldElement {
     const readiness = this.snapshot.readiness;
     const failed = readiness?.state === "failed";
     const diagnostic = readiness?.diagnosticMessage ?? "";
-    const retry = failed ? "Retry Task setup" : "Preparing…";
+    const retry = failed
+      ? message(copy.retryTaskSetup)
+      : message(copy.preparing);
     return html`
       <section
         ${drawn(this.surface)}
@@ -85,15 +88,19 @@ export class CaffoldTaskStoreRecovery extends CaffoldElement {
           class="task-store-recovery-card"
           data-task-store-state=${readiness?.state ?? ""}
         >
-          <p class="task-store-recovery-eyebrow">Task setup</p>
+          <p class="task-store-recovery-eyebrow">${message(copy.taskSetup)}</p>
           <h2 id="task-store-recovery-title" data-task-store-title>${
-            failed ? "Task data upgrade failed" : "Preparing Tasks…"
+            failed
+              ? message(copy.taskDataUpgradeFailed)
+              : message(copy.preparingTasks)
           }</h2>
           <p data-task-store-message role="status">${
-            failed ? FAILED_MESSAGE : PREPARING_MESSAGE
+            failed ? message(FAILED_MESSAGE) : message(PREPARING_MESSAGE)
           }</p>
           <p class="task-store-recovery-instruction">${
-            failed ? FAILED_INSTRUCTION : PREPARING_INSTRUCTION
+            failed
+              ? message(FAILED_INSTRUCTION)
+              : message(PREPARING_INSTRUCTION)
           }</p>
           <div class="task-store-recovery-actions">
             <button

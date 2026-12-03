@@ -7,6 +7,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { serverIconUrl } from "#app/server-identity.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
@@ -14,8 +15,24 @@ import {
   ServerSettingsLifecycle,
   type ServerSettingsSnapshot,
 } from "./lifecycle.js";
+import { copy } from "./page.locale.js";
 
 import styles from "./page.css.js";
+
+const iconNames = {
+  default: copy.iconDefault,
+  red: copy.iconRed,
+  orange: copy.iconOrange,
+  gold: copy.iconGold,
+  lime: copy.iconLime,
+  green: copy.iconGreen,
+  teal: copy.iconTeal,
+  sky: copy.iconSky,
+  blue: copy.iconBlue,
+  violet: copy.iconViolet,
+  purple: copy.iconPurple,
+  pink: copy.iconPink,
+} as const;
 
 @customElement("caffold-settings-name-and-icon-page")
 export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
@@ -83,26 +100,23 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
           <header>
             <div>
               <p>
-                Name this host and choose its icon. Browser tabs, installed
-                apps, and notifications show them, so this host can be told
-                apart from another.
+                ${translate(copy.nameHostAndChooseIconBrowserTabsInstalledApps)}
               </p>
               <p>
-                Apps installed earlier keep the name and icon they were
-                installed with until you install them again.
+                ${translate(copy.appsInstalledEarlierKeepNameAndIconTheyWere)}
               </p>
             </div>
             <button
               ${this.hints.button({
                 id: "retry",
-                label: "Retry loading the name and icon",
+                label: translate(copy.retryLoadingNameAndIcon),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="retry"
               ?hidden=${!retry}
               @click=${() => this.lifecycle.retry()}
-            >Retry</button>
+            >${translate(copy.retry)}</button>
           </header>
           <p
             class="settings-name-and-icon-message"
@@ -113,12 +127,12 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
             <label
               class="settings-field-label"
               for="settings-server-name"
-            >Name</label>
+            >${translate(copy.name)}</label>
             <div class="settings-name-control">
               <input
                 ${this.hints.textbox({
                   id: "name",
-                  label: "Focus Name",
+                  label: translate(copy.focusName),
                   action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
                 })}
                 id="settings-server-name"
@@ -134,35 +148,40 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: "save-name",
-                  label: "Save the name",
+                  label: translate(copy.saveName),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="submit"
                 data-action="save-name"
                 ?disabled=${!ready || !changed}
-              >Save</button>
+              >${translate(copy.save)}</button>
             </div>
           </form>
           <div class="settings-field">
             <span
               class="settings-field-label"
               id="settings-server-icon-label"
-            >Icon</span>
+            >${translate(copy.icon)}</span>
             <fieldset
               class="settings-icon-choices"
               aria-labelledby="settings-server-icon-label"
             >
-              <legend class="sr-only">Icon</legend>
-              ${(settings?.icons ?? []).map(
-                (icon) => html`
+              <legend class="sr-only">${translate(copy.icon)}</legend>
+              ${(settings?.icons ?? []).map((icon) => {
+                const iconName = Object.hasOwn(iconNames, icon.id)
+                  ? translate(iconNames[icon.id as keyof typeof iconNames])
+                  : icon.label;
+                return html`
                   <label
                     ${drawn(this.iconLabels.of(icon.id))}
-                    title=${icon.label}
+                    title=${iconName}
                   >
                     <input
                       ${this.hints.radio({
                         id: `icon:${icon.id}`,
-                        label: `Use the ${icon.label} icon`,
+                        label: translate(copy.useLabelIcon, {
+                          label: iconName,
+                        }),
                         action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
                         when: icon.id !== settings?.icon,
                         anchor: () => this.iconLabels.get(icon.id),
@@ -170,15 +189,15 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
                       type="radio"
                       name="server-icon"
                       value=${icon.id}
-                      aria-label=${icon.label}
+                      aria-label=${iconName}
                       .checked=${live(icon.id === settings?.icon)}
                       ?disabled=${!ready}
                       @change=${this.chooseIcon}
                     >
                     <img src=${serverIconUrl(icon.id, "icon-192.png")} alt="">
                   </label>
-                `,
-              )}
+                `;
+              })}
             </fieldset>
           </div>
         </div>
@@ -195,7 +214,7 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:name-and-icon",
-    label = "Name and icon settings",
+    label = translate(copy.nameAndIconSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

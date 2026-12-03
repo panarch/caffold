@@ -23,6 +23,7 @@ import {
   taskResponseError,
   unpinTask,
 } from "#app/api.js";
+import { localizedError, message as translate } from "#app/localization.js";
 import { routeDomain } from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -31,6 +32,7 @@ import {
   hasScrollLayoutBox,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./layout.locale.js";
 import "#components/loading-text.js";
 import type {
   ComposerSubmission,
@@ -100,7 +102,7 @@ import {
 
 import styles from "./layout.css.js";
 
-const ARCHIVING = "Unavailable while the Task is archiving.";
+const ARCHIVING = copy.unavailableWhileTaskArchiving;
 
 // The surface of the open Task that Detail shows.
 type TaskDetailView = "conversation" | "review" | "git" | "github" | "terminal";
@@ -177,7 +179,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly detailSession: TaskDetailSession = new TaskDetailSession({
     subscribe: (threadId, listener) => {
       if (!this.liveUpdates) {
-        throw new Error("Workspace live updates are unavailable.");
+        throw localizedError(copy.workspaceLiveUpdatesAreUnavailable);
       }
       return this.liveUpdates.subscribeTaskDetail(threadId, listener);
     },
@@ -498,7 +500,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     this.loading = false;
     this.detailLoadError = (outcome.error ??
-      new Error("Task details could not finish loading.")) as TaskResponseError;
+      localizedError(
+        copy.taskDetailsCouldNotFinishLoading,
+      )) as TaskResponseError;
     this.draw();
     this.finishInitialConversationLoad(threadId);
     return null;
@@ -771,7 +775,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       !outcome.absence &&
       error?.code !== INCOMPLETE_TASK_ARCHIVE_CODE
     ) {
-      throw outcome.error ?? new Error("Task detail recovery failed.");
+      throw outcome.error ?? localizedError(copy.taskDetailRecoveryFailed);
     }
     this.markDisplayedTaskSeen(
       this.selectedThreadId,
@@ -873,7 +877,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (!submissionId || !threadId || (!prompt && !attachments.length)) {
       resolve({
         status: "rejected",
-        error: new Error("Could not identify this task prompt."),
+        error: localizedError(copy.couldNotIdentifyTaskPrompt),
       });
       return;
     }
@@ -883,17 +887,15 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       resolve({
         status: "rejected",
-        error: new Error(
-          "This prompt belongs to a task that is no longer selected.",
-        ),
+        error: localizedError(copy.promptBelongsTaskThatNoLongerSelected),
       });
       return;
     }
     if (isTaskTransportStale(this.detailSession.state)) {
       resolve({
         status: "rejected",
-        error: new Error(
-          "Caffold server is unavailable. Wait for the task to reconnect.",
+        error: localizedError(
+          copy.caffoldServerUnavailableWaitForTaskReconnect,
         ),
       });
       return;
@@ -901,7 +903,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (this.archive.loading) {
       resolve({
         status: "rejected",
-        error: new Error(ARCHIVING),
+        error: localizedError(ARCHIVING),
       });
       return;
     }
@@ -928,11 +930,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
     try {
       response = await interruptTask(threadId);
       if (!response)
-        throw new Error("The server returned no result for the Stop request.");
+        throw localizedError(copy.serverReturnedNoResultForStopRequest);
     } catch (error) {
       const failure = taskResponseError(
         error,
-        "The Task could not be stopped.",
+        localizedError(copy.taskCouldNotBeStopped),
       );
       if (
         this.turnInterrupt.finish(request, failure) === "current" &&
@@ -973,7 +975,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     } catch (error) {
       const failure = taskResponseError(
         error,
-        "The Task could not be archived.",
+        localizedError(copy.taskCouldNotBeArchived),
       );
       const recovery = this.archive.refuse(request, failure);
       if (!recovery || this.reportTaskAbsence(threadId, failure)) return;
@@ -1184,7 +1186,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       uploading: this.promptSubmissions.isUploading(threadId),
       interrupting: this.turnInterrupt.loading,
       interruptError: this.turnInterrupt.error?.message ?? "",
-      unavailableReason: this.archive.loading ? ARCHIVING : "",
+      unavailableReason: this.archive.loading ? translate(ARCHIVING) : "",
     };
   }
 
@@ -1306,7 +1308,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
           : notice
       }</div>
       <caffold-loading-text ?hidden=${!this.waitsForConversation()}
-        >Loading conversation…</caffold-loading-text
+        >${translate(copy.loadingConversation)}</caffold-loading-text
       >
     `;
   }

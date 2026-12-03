@@ -9,7 +9,9 @@ import {
   withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
 import { type Health, restartClaudeRuntime } from "#app/api.js";
+import { refreshHostLocale } from "#app/host-locale.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message as translate } from "#app/localization.js";
 import {
   parentRoute,
   routeDomain,
@@ -25,6 +27,7 @@ import {
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./layout.locale.js";
 import "#components/pane-resizer.js";
 import type { CaffoldPaneResizer } from "#components/pane-resizer.js";
 import {
@@ -184,6 +187,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // or null when it serves none.
   private homePath: string | null = null;
   readonly liveUpdates = new WorkspaceLiveUpdates({
+    onDisplayLocaleInvalidated: refreshHostLocale,
     onConnectionReport: (report) => {
       this.dispatchEvent(
         new CustomEvent<LiveConnectionReport>(LIVE_CONNECTION_REPORT_EVENT, {
@@ -768,7 +772,9 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   override render() {
     const toggle = this.sidePaneToggleState;
     const mode = this.mode;
-    const backLabel = this.backToLog ? "Back to log" : "Back to tasks";
+    const backLabel = this.backToLog
+      ? translate(copy.backLog)
+      : translate(copy.backTasks);
     return html`
       <div
         ${drawn(this.parts.of("route-controls"))}
@@ -777,7 +783,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "side-pane:toggle",
-            label: toggle.label || "Toggle side pane",
+            label: toggle.label || translate(copy.toggleSidePane),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             owner: () => this.parts.get("route-controls"),
           })}
@@ -811,22 +817,22 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "task-switcher:open",
-            label: "Switch task",
+            label: translate(copy.switchTask),
             action: ACTION_HINT_ACTION.TASK_SWITCHER_OPEN,
             owner: () => this.parts.get("route-controls"),
           })}
           type="button"
           class="task-workspace-route-control task-workspace-switcher"
-          aria-label="Switch task"
-          title="Switch task"
+          aria-label=${translate(copy.switchTask)}
+          title=${translate(copy.switchTask)}
           ?hidden=${!this.showBack}
           @click=${this.openTaskSwitcher}
-        >${inlineIcon("History", "Switch task", ROUTE_CONTROL_ICON)}</button>
+        >${inlineIcon("History", translate(copy.switchTask), ROUTE_CONTROL_ICON)}</button>
       </div>
       <section
         ${drawn(this.parts.of("surface"))}
         class="task-workspace-surface"
-        aria-label="Task workspace"
+        aria-label=${translate(copy.taskWorkspace)}
         tabindex="-1"
       >
         <div
@@ -836,7 +842,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
           <aside
             ${drawn(this.parts.of("master-pane"))}
             class="task-workspace-master-pane"
-            aria-label="Workspace navigation"
+            aria-label=${translate(copy.workspaceNavigation)}
           >
             <caffold-task-navigator
               ${drawn(this.parts.of("task-navigator"))}
@@ -866,7 +872,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             end-min="520"
             storage-key="caffold:pane-width:task-workspace"
             collapsed-storage-key="caffold:pane-collapsed:task-workspace"
-            aria-label="Resize navigation pane"
+            aria-label=${translate(copy.resizeNavigationPane)}
             @caffold:pane-resize=${this.resizeNavigationPane}
           ></caffold-pane-resizer>
           <div
@@ -1067,19 +1073,28 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     event.stopPropagation();
     this.setClaudeRestartState({
       state: "restarting",
-      message: "Restarting the Claude runner…",
+      get message() {
+        return translate(copy.restartingClaudeRunner);
+      },
     });
     try {
       await restartClaudeRuntime();
       this.setClaudeRestartState({
         state: "restarted",
-        message:
-          "Claude runner restarted. Conversations resume as their Tasks are opened.",
+        get message() {
+          return translate(
+            copy.claudeRunnerRestartedConversationsResumeAsTheirTasksAre,
+          );
+        },
       });
     } catch (error) {
       this.setClaudeRestartState({
         state: "failed",
-        message: error instanceof Error ? error.message : "The restart failed.",
+        get message() {
+          return error instanceof Error
+            ? error.message
+            : translate(copy.restartFailed);
+        },
       });
     }
   }
@@ -1256,7 +1271,9 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   private navigationSidePane(): SidePane {
     if (this.mode === "notes" && this.notesWorkspace.sideBySide()) {
       return {
-        label: "navigation pane",
+        get label() {
+          return translate(copy.navigationPane);
+        },
         beside: false,
         collapsible: false,
         collapsed: false,
@@ -1264,7 +1281,9 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
     const collapsible = this.detailOpen;
     return {
-      label: "navigation pane",
+      get label() {
+        return translate(copy.navigationPane);
+      },
       beside: window.matchMedia(WORKSPACE_MASTER_DETAIL_MEDIA_QUERY).matches,
       collapsible,
       collapsed: collapsible && this.masterResizer.collapsed,
@@ -1312,7 +1331,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             shown: true,
             enabled: pane.collapsible,
             expanded: !pane.collapsed,
-            label: `${pane.collapsed ? "Show" : "Hide"} ${pane.label}`,
+            get label() {
+              return translate(pane.collapsed ? copy.showPane : copy.hidePane, {
+                pane: pane.label,
+              });
+            },
             side:
               !this.showsCodeSurface() && !pane.collapsed
                 ? "navigation"

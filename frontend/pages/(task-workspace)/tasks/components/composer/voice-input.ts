@@ -1,5 +1,7 @@
 import { getVoiceStatus, transcribeVoice } from "#app/api.js";
-import { VoiceRecorder, voiceCaptureSupport } from "./voice-recorder.js";
+import { displayFailure, localizedError } from "#app/localization.js";
+import { copy } from "./voice-input.locale.js";
+import { VoiceRecorder, voiceCaptureFailure } from "./voice-recorder.js";
 
 export interface VoiceInputSnapshot {
   readonly phase:
@@ -108,10 +110,7 @@ export class VoiceInput {
   }
 
   async start(insertTranscript: Recording["insertTranscript"]) {
-    if (
-      !this.state.ready ||
-      !this.move("start", { error: "", elapsedSeconds: 0 })
-    ) {
+    if (!this.state.ready || !this.move("start", { elapsedSeconds: 0 })) {
       return;
     }
 
@@ -144,7 +143,7 @@ export class VoiceInput {
     } catch (error) {
       if (this.recording !== recording) return;
       this.recording = null;
-      this.move("failed", { error: captureError(error) });
+      this.move("failed", { failure: captureError(error) });
       this.host.changed();
       return;
     }
@@ -168,14 +167,13 @@ export class VoiceInput {
       );
       if (this.recording !== recording) return;
       text = response.text.trim();
-      if (!text) throw new Error("No speech was detected in the recording.");
+      if (!text) throw localizedError(copy.noSpeechWasDetectedInRecording);
     } catch (error) {
       if (this.recording !== recording) return;
       this.recording = null;
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Could not transcribe the recording.";
+      const failure = displayFailure(error, copy.couldNotTranscribeRecording, {
+        allowEmpty: true,
+      });
       if (
         error instanceof Error &&
         "code" in error &&
@@ -183,11 +181,11 @@ export class VoiceInput {
       ) {
         this.move("notReady", {
           ready: false,
-          error: message,
+          failure,
           elapsedSeconds: 0,
         });
       } else {
-        this.move("failed", { error: message, elapsedSeconds: 0 });
+        this.move("failed", { failure, elapsedSeconds: 0 });
       }
       this.host.changed();
       return;
@@ -210,16 +208,16 @@ export class VoiceInput {
     recording.transcription.abort();
     // Once finishing, stop() already owns releasing the microphone.
     if (this.state.phase !== "transcribing") void recording.recorder.cancel();
-    return this.move("cancel", { error: "", elapsedSeconds: 0 });
+    return this.move("cancel", { elapsedSeconds: 0 });
   }
 
   private async checkStatus() {
-    if (!this.move("check", { error: "" })) return;
+    if (!this.move("check")) return;
     this.statusRequest?.abort();
     this.statusRequest = null;
-    const support = voiceCaptureSupport();
-    if (!support.supported) {
-      this.move("unsupported", { ready: false, error: support.message });
+    const failure = voiceCaptureFailure();
+    if (failure) {
+      this.move("unsupported", { ready: false, failure });
       this.host.changed();
       return;
     }
@@ -241,10 +239,9 @@ export class VoiceInput {
     } catch (error) {
       if (request.signal.aborted) return;
       this.move("failed", {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Voice input is unavailable.",
+        failure: displayFailure(error, copy.voiceInputUnavailable, {
+          allowEmpty: true,
+        }),
       });
     }
     this.statusRequest = null;
@@ -253,11 +250,23 @@ export class VoiceInput {
 
   private move(
     event: Event,
-    patch: Partial<Omit<VoiceInputSnapshot, "phase">> = {},
+    {
+      failure,
+      ...patch
+    }: Partial<Omit<VoiceInputSnapshot, "phase" | "error">> & {
+      failure?: Pick<Error, "message">;
+    } = {},
   ) {
     const phase = EDGES[this.state.phase][event];
     if (!phase) return false;
-    this.state = { ...this.state, ...patch, phase };
+    this.state = {
+      ...this.state,
+      ...patch,
+      phase,
+      get error() {
+        return failure?.message ?? "";
+      },
+    };
     return true;
   }
 }
@@ -266,13 +275,15 @@ function captureError(error: unknown) {
   const known = error instanceof Error || error instanceof DOMException;
   const name = known ? error.name : "";
   if (name === "NotAllowedError") {
-    return "Microphone access was denied. Allow it in the browser settings and try again.";
+    return localizedError(
+      copy.microphoneAccessWasDeniedAllowItInBrowserSettings,
+    );
   }
   if (name === "NotFoundError") {
-    return "No microphone was found on this device.";
+    return localizedError(copy.noMicrophoneWasFoundOnDevice);
   }
   if (name === "NotReadableError") {
-    return "The microphone is busy or unavailable.";
+    return localizedError(copy.microphoneBusyOrUnavailable);
   }
-  return known ? error.message : "Could not start microphone capture.";
+  return known ? error : localizedError(copy.couldNotStartMicrophoneCapture);
 }

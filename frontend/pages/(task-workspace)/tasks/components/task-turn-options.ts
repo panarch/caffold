@@ -12,6 +12,7 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message as translate } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { cleanLogicalPath } from "../task-format.js";
 import {
@@ -19,6 +20,7 @@ import {
   type ModelPickerOption,
   NORMAL_SPEED,
 } from "./task-turn-options/components/model-picker.js";
+import { copy } from "./task-turn-options.locale.js";
 import "./task-turn-options/components/permission-picker.js";
 import type {
   CaffoldTaskPermissionPicker,
@@ -836,7 +838,7 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     return (
       this.unavailableAgents.find(
         (agent) => agent.provider === this.context.provider,
-      )?.message || "No agent offered a model."
+      )?.message || translate(copy.noAgentOfferedModel)
     );
   }
 }
@@ -910,7 +912,7 @@ function sameSelection(
 function errorMessage(error: unknown) {
   return (
     (error instanceof Error ? error.message.trim() : "") ||
-    "The request failed."
+    translate(copy.requestFailed)
   );
 }
 
@@ -960,9 +962,7 @@ function permissionModes(response: AgentPermissionModes) {
               label: option.label.trim(),
               description: option.description.trim(),
               allowed: option.allowed,
-              unavailableReason: (
-                option.unavailableReason ?? "This is not available here."
-              ).trim(),
+              unavailableReason: (option.unavailableReason ?? "").trim(),
               dangerous: option.dangerous,
             },
           ]

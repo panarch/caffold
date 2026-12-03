@@ -8,9 +8,16 @@ import {
   getGitHubPull,
   getGitHubPulls,
 } from "#app/api.js";
+import {
+  displayLocale,
+  localizedError,
+  message,
+  pluralRules,
+} from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
+import { copy } from "./layout.locale.js";
 import "./detail/page.js";
 import type { CaffoldGithubPullDetailPage } from "./detail/page.js";
 import "./files/page.js";
@@ -127,14 +134,19 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
     return await this.loadPulls(this.page);
   }
 
+  private unavailableError() {
+    const detail = this.githubStatus?.message;
+    return detail == null
+      ? localizedError(copy.gitHubPullRequestsAreUnavailable)
+      : new Error(detail);
+  }
+
   setGithubStatus(status: GitHubStatus | null) {
     this.githubStatus = status;
     if (this.githubStatus && !this.pullsAvailable()) {
       this.pullListRequestId += 1;
       this.pullDetailRequestId += 1;
-      const error = new Error(
-        this.githubStatus.message ?? "GitHub pull requests are unavailable.",
-      );
+      const error = this.unavailableError();
       if (this.view === "detail") {
         this.detailPage.setError(this.currentPullNumber(), error);
       } else if (this.view === "files") {
@@ -159,12 +171,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
       this.selectedPullSummary = { number };
       this.setView("detail");
       this.listPage.setSelectedPull(number);
-      this.detailPage.setError(
-        number,
-        new Error(
-          this.githubStatus?.message ?? "GitHub pull requests are unavailable.",
-        ),
-      );
+      this.detailPage.setError(number, this.unavailableError());
       this.emitStateChange();
       return null;
     }
@@ -210,12 +217,9 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
       this.selectedPullSummary = { number };
       this.setView("files");
       this.listPage.setSelectedPull(number);
-      this.filesPage.setError(
-        new Error(
-          this.githubStatus?.message ?? "GitHub pull requests are unavailable.",
-        ),
-        { preserveView: Boolean(options.preserveViewer) },
-      );
+      this.filesPage.setError(this.unavailableError(), {
+        preserveView: Boolean(options.preserveViewer),
+      });
       this.emitStateChange();
       return null;
     }
@@ -393,8 +397,13 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
       return "GitHub";
     }
     const count = this.pulls?.totalPulls;
-    const countLabel = count === undefined ? "" : ` · ${count} PRs`;
-    return `${this.githubStatus.github.nameWithOwner}${countLabel}`;
+    const repository = this.githubStatus.github.nameWithOwner;
+    return count === undefined
+      ? repository
+      : message(
+          pluralRules().select(count) === "one" ? copy.onePR : copy.countPRs,
+          { repository, count: count.toLocaleString(displayLocale()) },
+        );
   }
 
   pullSubtitle() {

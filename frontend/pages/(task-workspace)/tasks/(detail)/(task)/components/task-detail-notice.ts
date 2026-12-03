@@ -11,8 +11,10 @@ import {
   type TaskResponseError,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./task-detail-notice.locale.js";
 import "#components/loading-text.js";
 import "./task-detail-notice/components/broken-delete-dialog.js";
 import type { CaffoldBrokenTaskDeleteDialog } from "./task-detail-notice/components/broken-delete-dialog.js";
@@ -39,10 +41,18 @@ export type TaskDetailNoticeSnapshot =
   | LoadErrorNotice;
 
 const ACTION_LABELS = {
-  archive: "Archive task",
-  "reconnect-section": "Reconnect Section folder",
-  "delete-broken-task": "Delete task",
-  "retry-task-detail": "Retry",
+  get archive() {
+    return translate(copy.archiveTask);
+  },
+  get "reconnect-section"() {
+    return translate(copy.reconnectSectionFolder);
+  },
+  get "delete-broken-task"() {
+    return translate(copy.deleteTask);
+  },
+  get "retry-task-detail"() {
+    return translate(copy.retry);
+  },
 } as const;
 
 type RecoveryAction = keyof typeof ACTION_LABELS;
@@ -97,7 +107,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
     action: RecoveryAction | null,
   ) {
     if (notice.kind === "select-task") {
-      return html`<p class="surface-message task-detail-state-message">Select a task.</p>`;
+      return html`<p class="surface-message task-detail-state-message">${translate(copy.selectTask)}</p>`;
     }
     if (notice.domain) {
       const title = notice.domain === "git" ? "Git" : "GitHub";
@@ -108,8 +118,8 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
           <p>${
             failed
               ? (notice.error.message ??
-                "Task details are temporarily unavailable.")
-              : html`<caffold-loading-text>Loading Task context...</caffold-loading-text>`
+                translate(copy.taskDetailsAreTemporarilyUnavailable))
+              : html`<caffold-loading-text>${translate(copy.loadingTaskContext)}</caffold-loading-text>`
           }</p>
           ${failed && action ? this.errorAction(notice, action) : nothing}
         </div>
@@ -118,10 +128,10 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
     const { error } = notice;
     const heading =
       error.code === INCOMPLETE_TASK_ARCHIVE_CODE
-        ? "Task archive is incomplete."
+        ? translate(copy.taskArchiveIncomplete)
         : Array.isArray(error.allowedActions)
-          ? "The task worktree is unavailable."
-          : "Task details are temporarily unavailable.";
+          ? translate(copy.taskWorktreeUnavailable)
+          : translate(copy.taskDetailsAreTemporarilyUnavailable);
     return html`<section class="task-detail-load-error" role="alert">
       <p>${heading}</p>
       <p class="task-detail-error-message">${error.message}</p>
@@ -146,7 +156,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
       data-task-action=${type}
       ?disabled=${busy}
       @click=${(event: MouseEvent) => this.requestAction(type, event)}
-    >${busy ? "Archiving..." : label}</button>`;
+    >${busy ? translate(copy.archiving) : label}</button>`;
     // Keep focus on the same action. A different action gets its own button.
     return html`${keyed(type, button)}${
       archive && notice.archiveError !== undefined

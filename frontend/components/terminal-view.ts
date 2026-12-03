@@ -7,6 +7,7 @@
 
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { localizedError, message } from "#app/localization.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { TYPEFACE_CHANGE_EVENT } from "../fonts.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
@@ -27,6 +28,7 @@ import {
   stretchFromWord,
   wordAt,
 } from "./terminal-view/word-range.js";
+import { copy } from "./terminal-view.locale.js";
 
 import styles from "./terminal-view.css.js";
 
@@ -171,6 +173,13 @@ export class CaffoldTerminalView extends CaffoldElement {
     return html`<div ${drawn(this.screen)} class="terminal-view-screen"></div>`;
   }
 
+  protected override updateLocalizedContent() {
+    this.terminal?.textarea?.setAttribute(
+      "aria-label",
+      message(copy.terminalInput),
+    );
+  }
+
   /** Opens a terminal unless one is open. Resolves with its size once it has a box. */
   async open() {
     await this.updateComplete;
@@ -284,6 +293,7 @@ export class CaffoldTerminalView extends CaffoldElement {
     this.stopTouch = followTouch(terminal);
     this.terminal = terminal;
     this.fitAddon = fitAddon;
+    this.updateLocalizedContent();
   }
 
   private emitInput(data: string, binary: boolean) {
@@ -394,7 +404,10 @@ function loadLibrary() {
 async function loadStylesheet(href: string) {
   const response = await fetch(href);
   if (!response.ok) {
-    throw new Error(`${href} did not load (${response.status}).`);
+    throw localizedError(copy.hrefDidNotLoadStatus, {
+      href,
+      status: response.status,
+    });
   }
   const stylesheet = new CSSStyleSheet();
   stylesheet.replaceSync(await response.text());

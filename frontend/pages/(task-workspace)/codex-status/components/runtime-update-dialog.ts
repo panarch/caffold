@@ -2,6 +2,8 @@ import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./runtime-update-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -30,34 +32,30 @@ export class CaffoldCodexRuntimeUpdateDialog extends CaffoldElement {
         @close=${this.handleClose}
       >
         <form method="dialog" class="codex-update-dialog-card">
-          <h2 id="codex-update-dialog-title">Update Codex?</h2>
+          <h2 id="codex-update-dialog-title">${message(copy.updateCodex)}</h2>
           <p id="codex-update-dialog-description">
-            Wait for running Tasks and tests to finish. Caffold runs the
-            official Codex App-server updater. When the installed App-server version changes, Codex
-            restarts the shared runtime Caffold is connected to, and work still
-            running after its shutdown grace period (60 seconds by default)
-            stops here and in other connected Codex clients.
+            ${message(copy.waitForRunningTasksAndTestsFinishCaffoldRuns)}
           </p>
           <footer>
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="cancel"
               autofocus
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "update",
-                label: "Update Codex",
+                label: message(copy.updateCodex2),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="update"
-            >Update Codex</button>
+            >${message(copy.updateCodex2)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

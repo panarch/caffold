@@ -8,6 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { eventIdentityKey } from "#tasks/task-events.js";
@@ -17,6 +18,7 @@ import {
   isCommandEvent,
   runGroupIdentity,
 } from "../finished-runs.js";
+import { copy } from "./run-group.locale.js";
 import "./command.js";
 import "./tool-call.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -92,7 +94,7 @@ export class CaffoldTaskRunGroup extends CaffoldElement {
           ${drawn(this.summary)}
           ${this.hints.disclosure({
             id: `disclosure:${encodeURIComponent(this.identity)}`,
-            label: `${open ? "Collapse" : "Expand"} ${presentation.label}`,
+            label: `${open ? message(copy.collapse) : message(copy.expand)} ${presentation.label}`,
             action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
             anchor: () => this.chevron.value,
             when: Boolean(this.identity),
@@ -111,12 +113,12 @@ export class CaffoldTaskRunGroup extends CaffoldElement {
             >
               ${inlineIcon(
                 "ChevronRight",
-                "Collapsed",
+                message(copy.collapsed),
                 `${CHEVRON} task-run-group-chevron-collapsed`,
               )}
               ${inlineIcon(
                 "ChevronDown",
-                "Expanded",
+                message(copy.expanded),
                 `${CHEVRON} task-run-group-chevron-expanded`,
               )}
             </span>
@@ -169,7 +171,7 @@ export class CaffoldTaskRunGroup extends CaffoldElement {
               data-item-key=${key}
             >
               <div class="task-run-group-thinking-row">
-                <span>Thinking</span>
+                <span>${message(copy.thinking)}</span>
                 <time ?hidden=${observedMs === null}>${
                   observedMs === null ? "" : formatDate(observedMs)
                 }</time>

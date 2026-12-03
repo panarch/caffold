@@ -6,12 +6,14 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import type { ActiveTaskRecovery } from "#app/api.js";
+import { message } from "#app/localization.js";
 import {
   type TaskOperationsPresentation,
   taskStoreOperationsPresentation,
 } from "#app/pages/(task-workspace)/task-store-status.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./row.locale.js";
 import "#tasks/components/task-status-chip.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -152,7 +154,9 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     const selected = threadId === selectedThreadId ? "true" : nothing;
     const busy = status === "running" ? "true" : nothing;
     if (this.snapshot.reorderMode && this.snapshot.reorderable) {
-      const label = `Reorder ${task.title}. Use Up and Down arrow keys to move.`;
+      const label = message(copy.reorderTitleUseUpAndDownArrowKeysMove, {
+        title: task.title,
+      });
       return html`<div
         class="task-row task-row-reorder-mode"
         data-thread-id=${threadId}
@@ -178,7 +182,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
           @pointerdown=${this.handlePointerDown}
         >${inlineIcon(
           "Grip",
-          "Reorder",
+          message(copy.reorder),
           "task-reorder-handle-icon",
         )}</button></span>
       </div>`;
@@ -195,8 +199,8 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       ${this.hints.button({
         id: `task:${threadId}`,
         label: recovery
-          ? `Open task recovery: ${task.title}`
-          : `Open task: ${task.title}`,
+          ? message(copy.openTaskRecoveryTitle, { title: task.title })
+          : message(copy.openTaskTitle, { title: task.title }),
         action: recovery
           ? ACTION_HINT_ACTION.TASK_OPEN_RECOVERY
           : ACTION_HINT_ACTION.TASK_OPEN,
@@ -221,7 +225,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         task.worktree === true
           ? html`<span class="task-row-worktree">${inlineIcon(
               "GitBranch",
-              "Linked worktree",
+              message(copy.linkedWorktree),
               "task-row-worktree-icon",
             )}</span>`
           : nothing
@@ -405,11 +409,11 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
 function recoveryCopy(task: ActiveTaskRecovery) {
   return (
     {
-      codexArchived: "Archived in Codex",
-      threadMissing: "Thread unavailable",
-      temporarilyUnavailable: "Temporarily unavailable",
-      sectionPlacementPending: "Section placement pending",
-    }[task.recovery.reason] ?? "Recovery required"
+      codexArchived: message(copy.archivedInCodex),
+      threadMissing: message(copy.threadUnavailable),
+      temporarilyUnavailable: message(copy.temporarilyUnavailable),
+      sectionPlacementPending: message(copy.sectionPlacementPending),
+    }[task.recovery.reason] ?? message(copy.recoveryRequired)
   );
 }
 

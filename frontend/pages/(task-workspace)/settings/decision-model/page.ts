@@ -6,8 +6,10 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
@@ -25,13 +27,15 @@ const PROVIDER_CHOICES: Readonly<
 > = Object.freeze({
   jev: {
     label: "Jev",
-    detail:
-      "Sends each permission request to TypeSafe with the API key saved here.",
+    get detail() {
+      return translate(copy.sendsEachPermissionRequestTypeSafeWithAPIKeySaved);
+    },
   },
   openai: {
     label: "OpenAI",
-    detail:
-      "Sends each permission request to OpenAI with the API key saved here.",
+    get detail() {
+      return translate(copy.sendsEachPermissionRequestOpenAIWithAPIKeySaved);
+    },
   },
 });
 
@@ -103,27 +107,23 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
           <header>
             <div>
               <p id="settings-decision-model-description">
-                The model chosen here answers the routine permission requests
-                of a Task whose composer chooses Caffold decides, so only the
-                rest reach you.
+                ${translate(copy.modelChosenHereAnswersRoutinePermissionRequestsTaskWhose)}
               </p>
               <p id="settings-decision-model-note">
-                Under that mode each request is sent to the chosen model's
-                provider with these rules. Under every other mode nothing
-                leaves this host.
+                ${translate(copy.underThatModeEachRequestSentChosenModelS)}
               </p>
             </div>
             <button
               ${this.hints.button({
                 id: "refresh",
-                label: "Retry loading Decision Model settings",
+                label: translate(copy.retryLoadingDecisionModelSettings),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               data-action="refresh"
               ?hidden=${!retry}
               @click=${this.refresh}
-            >Retry</button>
+            >${translate(copy.retry)}</button>
           </header>
           <p
             class="settings-decision-model-message"
@@ -135,7 +135,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
             aria-describedby=${PROVIDER_DESCRIPTION}
             aria-busy=${String(busy)}
           >
-            <legend class="sr-only">Decision model</legend>
+            <legend class="sr-only">${translate(copy.approvalModel)}</legend>
             ${DECISION_MODEL_PROVIDERS.map((provider) => {
               const choice = PROVIDER_CHOICES[provider];
               return html`
@@ -143,7 +143,9 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                   <input
                     ${this.hints.radio({
                       id: `provider:${provider}`,
-                      label: `Use ${choice.label} for permission decisions`,
+                      label: translate(copy.useLabelForPermissionDecisions, {
+                        label: choice.label,
+                      }),
                       action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
                       when: settings?.selected !== provider,
                       anchor: () => this.choiceLabels.get(provider),
@@ -183,15 +185,17 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                 >
                   <label for=${`settings-decision-model-${provider}-key`}>${
                     settings?.[provider].keyConfigured
-                      ? "Replace API key"
-                      : "API key"
+                      ? translate(copy.replaceAPIKey)
+                      : translate(copy.aPIKey)
                   }</label>
                   <div class="settings-decision-model-key-row">
                     <input
                       ${drawn(this.keyInputs.of(provider))}
                       ${this.hints.textbox({
                         id: `key:${provider}`,
-                        label: `Focus ${PROVIDER_CHOICES[provider].label} API key`,
+                        label: translate(copy.focusLabelAPIKey, {
+                          label: PROVIDER_CHOICES[provider].label,
+                        }),
                         action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
                       })}
                       id=${`settings-decision-model-${provider}-key`}
@@ -202,7 +206,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                       spellcheck="false"
                       placeholder=${
                         settings?.[provider].keyConfigured
-                          ? "Enter a new key to replace the saved one"
+                          ? translate(copy.enterNewKeyReplaceSavedOne)
                           : ""
                       }
                       ?disabled=${locked}
@@ -210,16 +214,20 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                     <button
                       ${this.hints.button({
                         id: `save-key:${provider}`,
-                        label: `Save the ${PROVIDER_CHOICES[provider].label} API key`,
+                        label: translate(copy.saveLabelAPIKey, {
+                          label: PROVIDER_CHOICES[provider].label,
+                        }),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="submit"
                       ?disabled=${locked}
-                    >Save key</button>
+                    >${translate(copy.saveKey)}</button>
                     <button
                       ${this.hints.button({
                         id: `remove-key:${provider}`,
-                        label: `Remove the ${PROVIDER_CHOICES[provider].label} API key`,
+                        label: translate(copy.removeLabelAPIKey, {
+                          label: PROVIDER_CHOICES[provider].label,
+                        }),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
@@ -228,7 +236,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                       ?hidden=${!settings?.[provider].keyConfigured}
                       ?disabled=${locked}
                       @click=${this.removeKey}
-                    >Remove key</button>
+                    >${translate(copy.removeKey)}</button>
                   </div>
                 </form>
               </section>
@@ -239,17 +247,15 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
             data-decision-model-form="criteria"
             @submit=${this.saveCriteria}
           >
-            <label for="settings-decision-model-criteria">Extra rules</label>
+            <label for="settings-decision-model-criteria">${translate(copy.extraRules)}</label>
             <p id="settings-decision-model-criteria-note">
-              Optional. The chosen model already judges to the standard of a
-              coding agent's automatic permission mode. Write here only what you
-              want to add to that, or take away from it.
+              ${translate(copy.optionalChosenModelAlreadyJudgesStandardCodingAgentS)}
             </p>
             <textarea
               ${drawn(this.criteria)}
               ${this.hints.textbox({
                 id: "criteria",
-                label: "Focus Extra rules",
+                label: translate(copy.focusExtraRules),
                 action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
               })}
               id="settings-decision-model-criteria"
@@ -264,12 +270,12 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
               <button
                 ${this.hints.button({
                   id: "save-criteria",
-                  label: "Save the extra rules",
+                  label: translate(copy.saveExtraRules),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="submit"
                 ?disabled=${locked}
-              >Save extra rules</button>
+              >${translate(copy.saveExtraRules2)}</button>
             </div>
           </form>
         </div>
@@ -294,7 +300,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:decision-model",
-    label = "Decision Model settings",
+    label = translate(copy.decisionModelSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -369,12 +375,16 @@ function providerRows(
   return [
     {
       key: "api-key",
-      label: "API key",
-      value: settings ? (saved ? "Saved" : "Not saved") : undefined,
+      label: translate(copy.aPIKey),
+      value: settings
+        ? saved
+          ? translate(copy.saved)
+          : translate(copy.notSaved)
+        : undefined,
     },
     {
       key: "check",
-      label: "Last check",
+      label: translate(copy.lastCheck),
       value: lastCheckSummary(provider, settings),
     },
   ] as const;
@@ -386,11 +396,13 @@ function lastCheckSummary(
 ) {
   if (!settings) return undefined;
   const { keyConfigured, lastCheck } = settings[provider];
-  if (!keyConfigured) return "No key to check";
-  if (!lastCheck) return "Not checked since Caffold started";
+  if (!keyConfigured) return translate(copy.noKeyCheck);
+  if (!lastCheck) return translate(copy.notCheckedSinceCaffoldStarted);
   return lastCheck.ok
-    ? `Answered by ${PROVIDER_CHOICES[provider].label}`
-    : (lastCheck.message ?? "The key did not work.");
+    ? translate(copy.answeredByLabel, {
+        label: PROVIDER_CHOICES[provider].label,
+      })
+    : (lastCheck.message ?? translate(copy.keyDidNotWork));
 }
 
 declare global {

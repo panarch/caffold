@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { displayLanguages } from "./localization.js";
 
 const source = readFileSync(
   new URL("./service-worker.js", import.meta.url),
@@ -56,6 +57,7 @@ function createHarness(options = {}) {
         return true;
       },
       keys: async () => options.cacheKeys ?? Object.keys(cacheEntries),
+      match: options.matchStorage ?? (async (path, { cacheName }) => cacheEntries[cacheName]?.get(path)),
       open: async (key) => {
         openedCaches.push(key);
         return openCache(key);
@@ -80,6 +82,7 @@ function createHarness(options = {}) {
         },
       },
       location: { origin: "https://caffold.test" },
+      navigator: { languages: options.languages ?? ["en-US"] },
       registration: {
         async showNotification(title, notificationOptions) {
           notifications.push([title, notificationOptions]);
@@ -91,9 +94,10 @@ function createHarness(options = {}) {
     },
     setTimeout: options.setTimeout ?? setTimeout,
   };
-  vm.runInNewContext(source, context);
+  const workerLanguages = vm.runInNewContext(source + "\nObject.keys(WORKER_COPY)", context);
 
   return {
+    workerLanguages,
     claimCalls,
     deletedCaches,
     openedCaches,
@@ -345,8 +349,60 @@ test("fails a missing shell request explicitly after the network bound", async (
     url: "https://caffold.test/assets/app.js",
   });
   assert.equal(response.status, 504);
+  assert.equal(response.headers.get("Content-Language"), "en");
   assert.equal(await response.text(), "Caffold app shell is unavailable.");
   assert.equal(timeoutDelay, 3000);
+});
+
+test("a missing offline app page uses the last confirmed host language ahead of the browser's", async () => {
+  const harness = createHarness({
+    cacheEntries: {
+      "caffold-host-display-language": new Map([
+        ["/.caffold/display-language", new Response("ko")],
+      ]),
+    },
+    languages: ["en-US"],
+    fetch: async () => { throw new Error("offline"); },
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/notes" });
+  assert.equal(response.status, 504);
+  assert.equal(response.headers.get("Content-Language"), "ko");
+  assert.equal(await response.text(), "Caffold 앱을 불러올 수 없습니다.");
+});
+
+test("an unreadable shell cache can still load the page from the network", async () => {
+  const harness = createHarness({
+    match: async () => { throw new Error("storage unavailable"); },
+    fetch: async () => new Response("fresh shell"),
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/notes" });
+  assert.equal(await response.text(), "fresh shell");
+});
+
+test("an offline browser without a known host language uses its first supported preference", async () => {
+  const harness = createHarness({
+    cacheEntries: {
+      "caffold-host-display-language": new Map([
+        ["/.caffold/display-language", new Response("unknown")],
+      ]),
+    },
+    languages: ["ja", "ko-KR", "en-US"],
+    fetch: async () => { throw new Error("offline"); },
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks" });
+  assert.equal(response.headers.get("Content-Language"), "ko");
+  assert.equal(await response.text(), "Caffold 앱을 불러올 수 없습니다.");
+});
+
+test("unavailable storage and unsupported browser languages leave the offline response in English", async () => {
+  const harness = createHarness({
+    matchStorage: async () => { throw new Error("storage unavailable"); },
+    languages: ["fr", "ja-JP"],
+    fetch: async () => { throw new Error("offline"); },
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
+  assert.equal(response.headers.get("Content-Language"), "en");
+  assert.equal(await response.text(), "Caffold app shell is unavailable.");
 });
 
 test("keeps API and unknown asset requests network-only", () => {
@@ -480,6 +536,33 @@ test("shows status-only terminal notifications even while clients are open", asy
   // No page draws a notification, so the server picks the icon it shows now.
   assert.equal(options.icon, "/icons/current/icon-192.png");
   assert.equal(options.badge, "/assets/icons/favicon-32.png");
+});
+
+test("uses the host language for a terminal turn with no open windows", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "failed",
+    taskName: "Original title", tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "Original title");
+  assert.equal(options.body, "실패");
+  assert.equal(options.data.route, "/tasks/thread-1");
+});
+
+test("the classic worker has copy for every supported app language", () => {
+  const { workerLanguages } = createHarness();
+  assert.deepEqual(Array.from(workerLanguages).sort(), Object.keys(displayLanguages).sort());
+});
+
+test("shows a Korean approval notification when the task has no name", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ko", kind: "actionRequired", threadId: "thread-1", taskName: null, tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "Caffold");
+  assert.equal(options.body, "승인 필요");
 });
 
 test("falls back to Caffold and status-only copy when the task name is unavailable", async () => {

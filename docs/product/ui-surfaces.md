@@ -281,7 +281,7 @@ with that agent in the selected cwd and binds the Task to it; later turns can
 choose only models from the same agent. Codex, Claude, Antigravity, and GitHub Copilot follow-up composers
 can still change permission mode between turns. Every agent's list also offers
 **Caffold decides**, which runs that agent under whichever of its own modes asks
-about the most and has the decision model chosen in Settings hold back only what
+about the most and has the approval model chosen in Settings hold back only what
 an automatic mode would stop for, plus whatever the extra rules in Settings
 or the person's last ten prompts in the Task name. Its description names that model. A Grok session fixes its mode when the conversation starts, so choosing
 it there changes who answers rather than what Grok asks about. A Grok Task's follow-up
@@ -844,15 +844,17 @@ The Notes surface only reads them.
 
 ## Settings
 
-The Settings list names four groups of pages: Interface (Appearance, Fonts,
+The Settings list names four groups of pages: Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input), Code (Files, Language Servers), Server (Name & Icon,
-Remote Access, Notifications), and Agents (Decision Model, Codex, Claude,
+Remote Access, Notifications), and Agents (Approval Model, Codex, Claude,
 Grok, Antigravity, GitHub Copilot). About Caffold comes last, outside them.
 
 Settings includes:
 
 - Appearance controls for System/Light/Dark theme, Interface scale,
   Conversation text, and Code text;
+- Display Language chooses English or Korean for this host and applies the
+  choice to its open windows. The first browser supplies the initial preference;
 - Fonts, which chooses the Interface and Code fonts this browser draws with,
   lists each preset's upstream project and version, manages downloads with
   **Download**, **Cancel**, and **Delete**, and keeps uploaded fonts with **Upload fonts**. Geist Sans and
@@ -888,7 +890,7 @@ Settings includes:
   the model each provider uses, Whisper's pinned revision, model download,
   cancellation, and deletion, and API keys that can be saved, replaced, or
   removed but never shown again;
-- Decision Model, where Jev or OpenAI is chosen as the decision model, each
+- Approval Model, where Jev or OpenAI is chosen as the approval model, each
   model's API key is saved, replaced, or removed but never shown again, and
   optional extra rules are written below both. The chosen model judges to the
   standard of a coding agent's automatic permission mode on its own, holding

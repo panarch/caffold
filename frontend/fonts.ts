@@ -1,4 +1,6 @@
+import { message } from "#app/localization.js";
 import { getFontFaces } from "./api.js";
+import { copy } from "./fonts.locale.js";
 
 export interface TypefacePreset {
   id: string;
@@ -47,7 +49,9 @@ export const UI_TYPEFACE_PRESETS: Readonly<Record<string, TypefacePreset>> =
     ),
     system: Object.freeze({
       id: "system",
-      label: "System",
+      get label() {
+        return message(copy.system);
+      },
       stack: SYSTEM_SANS_STACK,
     }),
   });
@@ -56,7 +60,9 @@ export const CODE_TYPEFACE_PRESETS: Readonly<Record<string, TypefacePreset>> =
   Object.freeze({
     "system-mono": Object.freeze({
       id: "system-mono",
-      label: "System Mono",
+      get label() {
+        return message(copy.systemMono);
+      },
       stack: SYSTEM_MONO_STACK,
     }),
     "geist-mono-nerd-font": Object.freeze({

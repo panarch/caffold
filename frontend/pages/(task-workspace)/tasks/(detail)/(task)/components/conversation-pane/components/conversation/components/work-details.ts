@@ -9,6 +9,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
+import { displayLocale, message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   mergeScrollSurfaceScopes,
@@ -37,6 +38,7 @@ import {
   groupFinishedRuns,
   runGroupIdentity,
 } from "../finished-runs.js";
+import { copy } from "./work-details.locale.js";
 import "./assistant-message.js";
 import type { CaffoldTaskAssistantMessage } from "./assistant-message.js";
 import "./changed-files.js";
@@ -103,7 +105,7 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   @property({ attribute: false })
   accessor identity = "";
   @property({ attribute: false })
-  accessor label = "Work details";
+  accessor label = "";
   @property({ attribute: false, hasChanged: changedEventList })
   accessor events: TaskEvent[] = [];
   @property({ attribute: false })
@@ -112,6 +114,7 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   static override styles = styles;
 
   private items: WorkItem[] = [];
+  private itemsLocale = displayLocale();
   private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
@@ -138,7 +141,12 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   }
 
   override willUpdate(changed: PropertyValues<this>) {
-    if (changed.has("events") || changed.has("filePathPresentationBase")) {
+    if (
+      changed.has("events") ||
+      changed.has("filePathPresentationBase") ||
+      this.itemsLocale !== displayLocale()
+    ) {
+      this.itemsLocale = displayLocale();
       this.items = workItems(this.events, this.filePathPresentationBase);
     }
   }
@@ -147,6 +155,7 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   // person chose.
   override render() {
     const open = this.disclosureState().get("root") ?? false;
+    const label = this.label.trim() || translate(copy.workDetails);
     const count = this.items.length;
     const outputs = outputOrdinals(this.items);
     const parts = {
@@ -165,8 +174,8 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
           ${drawn(this.summary)}
           ${this.hints.disclosure({
             id: `disclosure:${encodeURIComponent(this.identity)}:root`,
-            label: `${open ? "Collapse" : "Expand"} ${
-              this.label.trim() || "Work details"
+            label: `${open ? translate(copy.collapse) : translate(copy.expand)} ${
+              label
             }`,
             action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
             anchor: () => this.chevron.value,
@@ -175,7 +184,7 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
           @click=${this.toggleDisclosure}
         >
           <span class="task-work-details-label">
-            <span class="task-work-details-label-text">${this.label}</span>
+            <span class="task-work-details-label-text">${label}</span>
             <span
               ${drawn(this.chevron)}
               class="task-work-details-chevron"
@@ -183,17 +192,17 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
             >
               ${inlineIcon(
                 "ChevronRight",
-                "Collapsed",
+                translate(copy.collapsed),
                 `${CHEVRON} task-work-details-chevron-collapsed`,
               )}
               ${inlineIcon(
                 "ChevronDown",
-                "Expanded",
+                translate(copy.expanded),
                 `${CHEVRON} task-work-details-chevron-expanded`,
               )}
             </span>
           </span>
-          <span class="task-work-details-count">${count === 1 ? "1 update" : `${count} updates`}</span>
+          <span class="task-work-details-count">${count === 1 ? translate(copy.count1Update) : translate(copy.countUpdates, { count })}</span>
         </summary>
         <div ${drawn(this.body)} class="task-work-details-body">${repeat(
           this.items,
@@ -363,7 +372,11 @@ function workItemTemplate(
       ? html`<pre
           ${surfaces.surface({
             id: `raw:${output}`,
-            label: () => `${label || "Work details"} output ${output}`,
+            label: () =>
+              translate(copy.labelOutputOutput, {
+                label: label || translate(copy.workDetails),
+                output,
+              }),
             axes: ["horizontal"],
             clipRoots,
           })}
@@ -445,10 +458,10 @@ function workItemTemplate(
       data-file-change-work-identity=${item.identity}
     >
       <header>
-        <strong>Files changed</strong>
+        <strong>${translate(copy.filesChanged)}</strong>
         ${observedTime(item.event)}
       </header>
-      ${printed("Files changed", item.text)}
+      ${printed(translate(copy.filesChanged), item.text)}
       <caffold-task-changed-files
         .files=${item.files}
       ></caffold-task-changed-files>
@@ -526,7 +539,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
     if (combinedType === "reasoning" && latest) {
       shell(
         latest,
-        "Thinking",
+        translate(copy.thinking),
         combinedEvents.map(reasoningText).filter(Boolean).join("\n\n"),
       );
     } else if (combinedType === "file_change" && latest) {
@@ -587,7 +600,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
         event,
       });
     } else if (event.type === "plan") {
-      shell(event, "Plan", payload.text);
+      shell(event, translate(copy.plan), payload.text);
     } else if (event.type === "tool_call") {
       items.push({
         kind: "tool-call",
@@ -599,7 +612,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
       const work = otherWorkPresentation(payload);
       shell(event, work.label, work.text, work.tone);
     } else if (event.type === "task_failed") {
-      shell(event, "Error", event.summary, "danger");
+      shell(event, translate(copy.error), event.summary, "danger");
     } else {
       items.push({ kind: "other", key: `#${items.length}`, event });
     }
@@ -627,16 +640,18 @@ function combinedFileChangeText(events: TaskEvent[], latest: TaskEvent) {
   const latestSummary =
     typeof latestCount === "number"
       ? latestCount === 1
-        ? "Latest: 1 changed file"
-        : `Latest: ${latestCount} changed files`
+        ? translate(copy.latestChangedFile)
+        : translate(copy.latestChangedFiles, { count: latestCount })
       : "";
   const status = payload.status
-    ? `Latest status: ${formatStatus(payload.status)}`
+    ? translate(copy.latestStatusStatus, {
+        status: formatStatus(payload.status),
+      })
     : "";
   const updateText =
     events.length === 1
-      ? "1 file change update"
-      : `${events.length} file change updates`;
+      ? translate(copy.count1FileChangeUpdate)
+      : translate(copy.lengthFileChangeUpdates, { length: events.length });
   return [updateText, latestSummary, status].filter(Boolean).join("\n");
 }
 

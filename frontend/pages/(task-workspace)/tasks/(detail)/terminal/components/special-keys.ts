@@ -1,7 +1,9 @@
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy as localeCopy } from "./special-keys.locale.js";
 
 import styles from "./special-keys.css.js";
 
@@ -28,21 +30,43 @@ export interface TerminalClipboardDetail {
 const CLIPBOARD_FEEDBACK_DURATION_MS = 1_800;
 
 const KEYS = Object.freeze([
-  { key: "escape", label: "Esc", name: "Escape" },
-  { key: "tab", label: "Tab", name: "Tab" },
-  { key: "control", label: "Ctrl", name: "Control" },
-  { key: "left", label: "←", name: "Left arrow" },
-  { key: "up", label: "↑", name: "Up arrow" },
-  { key: "down", label: "↓", name: "Down arrow" },
-  { key: "right", label: "→", name: "Right arrow" },
+  { key: "escape", label: "Esc", name: localeCopy.escapeKey },
+  { key: "tab", label: "Tab", name: localeCopy.tabKey },
+  { key: "control", label: "Ctrl", name: localeCopy.controlKey },
+  { key: "left", label: "←", name: localeCopy.leftArrow },
+  { key: "up", label: "↑", name: localeCopy.upArrow },
+  { key: "down", label: "↓", name: localeCopy.downArrow },
+  { key: "right", label: "→", name: localeCopy.rightArrow },
 ]);
 
 type CopyResult = "idle" | "copied" | "failed";
 
 const COPY_LOOKS = Object.freeze({
-  idle: { name: "Copy", icon: "Copy", status: "" },
-  copied: { name: "Copied", icon: "Check", status: "Copied" },
-  failed: { name: "Copy failed", icon: "TriangleAlert", status: "Copy failed" },
+  idle: {
+    get name() {
+      return message(localeCopy.copy);
+    },
+    icon: "Copy",
+    status: "",
+  },
+  copied: {
+    get name() {
+      return message(localeCopy.copied);
+    },
+    icon: "Check",
+    get status() {
+      return message(localeCopy.copied);
+    },
+  },
+  failed: {
+    get name() {
+      return message(localeCopy.copyFailed);
+    },
+    icon: "TriangleAlert",
+    get status() {
+      return message(localeCopy.copyFailed);
+    },
+  },
 });
 
 @customElement("caffold-terminal-special-keys")
@@ -75,10 +99,13 @@ export class CaffoldTerminalSpecialKeys extends CaffoldElement {
     });
   }
 
+  protected override get defaultAccessibleName() {
+    return message(localeCopy.specialKeys);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
-    setAttribute(this, "role", "toolbar");
-    setAttribute(this, "aria-label", "Special keys");
+    this.setAttribute("role", "toolbar");
     window.addEventListener("caffold:icons-ready", this.iconsReady);
     void warmIcons();
   }
@@ -119,13 +146,15 @@ export class CaffoldTerminalSpecialKeys extends CaffoldElement {
 
   override render() {
     const copy = COPY_LOOKS[this.copyResult];
-    const paste = this.pasteFailed ? "Paste failed" : "Paste";
+    const paste = this.pasteFailed
+      ? message(localeCopy.pasteFailed)
+      : message(localeCopy.paste);
     return html`${KEYS.map(
       ({ key, label, name }) => html`<button
         type="button"
         class="terminal-special-key"
         data-terminal-special-key=${key}
-        aria-label=${name}
+        aria-label=${message(name)}
         aria-pressed=${
           key === "control" ? (this.controlPending ? "true" : "false") : nothing
         }
@@ -155,7 +184,7 @@ export class CaffoldTerminalSpecialKeys extends CaffoldElement {
         "",
         "terminal-special-key-icon",
       )}</button><span class="sr-only" role="status" aria-live="polite">${
-        this.pasteFailed ? "Paste failed" : copy.status
+        this.pasteFailed ? message(localeCopy.pasteFailed) : copy.status
       }</span>`;
   }
 
@@ -189,12 +218,6 @@ export class CaffoldTerminalSpecialKeys extends CaffoldElement {
         detail: { action },
       }),
     );
-  }
-}
-
-function setAttribute(element: Element, name: string, value: string) {
-  if (element.getAttribute(name) !== value) {
-    element.setAttribute(name, value);
   }
 }
 

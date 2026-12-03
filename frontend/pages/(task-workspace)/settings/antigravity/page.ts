@@ -13,8 +13,14 @@ import {
   restartAntigravityRuntime,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import {
+  displayFailure,
+  displayLocale,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import "../components/refresh-button.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
@@ -33,9 +39,9 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
   static override styles = styles;
   @state() private accessor control: Control = "inactive";
   @state() private accessor status: AntigravityStatus | null = null;
-  @state() private accessor error = "";
+  @state() private accessor error: Pick<Error, "message"> | null = null;
   @state() private accessor loading = false;
-  @state() private accessor restartMessage = "";
+  @state() private accessor didRestart = false;
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
   private readonly refreshButton = new DrawnRef<CaffoldSettingsRefreshButton>(
     this,
@@ -64,7 +70,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     this.reading = null;
     this.clearPoll();
     this.loading = false;
-    this.restartMessage = "";
+    this.didRestart = false;
     this.runtime.value?.close();
     // An accepted refresh or restart survives browser navigation.
   }
@@ -86,7 +92,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
       const status = await getAntigravityStatus({ signal: controller.signal });
       if (read !== this.readGeneration) return;
       this.accept(status);
-      this.error = "";
+      this.error = null;
     } catch (error) {
       if (read !== this.readGeneration || controller.signal.aborted) return;
       this.status = null;
@@ -123,83 +129,87 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
       <div class="settings-content-section">
         <header>
           <div>
-            <p>Run Antigravity Tasks with the installed Antigravity CLI.</p>
+            <p>${translate(copy.runAntigravityTasksWithInstalledAntigravityCLI)}</p>
             <a class="settings-service-status"
               ${this.hints.link({ id: "service-status", action: ACTION_HINT_ACTION.LINK_OPEN })}
-              href="https://aistudio.google.com/status" target="_blank" rel="noreferrer">Service status</a>
+              href="https://aistudio.google.com/status" target="_blank" rel="noreferrer">${translate(copy.serviceStatus)}</a>
           </div>
           <caffold-settings-refresh-button ${drawn(this.refreshButton)}
             .refreshing=${this.loading || request || status?.refreshing === true} .disabled=${request || status?.refreshing === true || status?.runtime.restarting === true}
             @caffold:settings-refresh-intent=${() => this.run(refreshAntigravity)}
           ></caffold-settings-refresh-button>
         </header>
-        <p role="status" class="problem" ?hidden=${!this.error}>${this.error}</p>
-        <section aria-labelledby="agy-usage-title"><h3 id="agy-usage-title">Usage</h3>
+        <p role="status" class="problem" ?hidden=${!this.error?.message}>${this.error?.message}</p>
+        <section aria-labelledby="agy-usage-title"><h3 id="agy-usage-title">${translate(copy.usage)}</h3>
           <caffold-settings-detail-list .rows=${this.usageRows()}></caffold-settings-detail-list>
           <p class="problem" role="status" ?hidden=${!status?.usage?.error}>${status?.usage?.error}</p>
         </section>
         <section aria-labelledby="agy-install-title"><h3 id="agy-install-title">CLI</h3>
           <caffold-settings-detail-list .rows=${[
-            { key: "version", label: "Version", value: installation?.version },
+            {
+              key: "version",
+              label: translate(copy.version),
+              value: installation?.version,
+            },
             {
               key: "installation",
-              label: "Installation",
+              label: translate(copy.installation),
               value: installation
                 ? installation.installed === null
-                  ? "Unavailable"
+                  ? translate(copy.unavailable)
                   : installation.ready
-                    ? "Ready"
+                    ? translate(copy.ready)
                     : installed
-                      ? "Update required"
-                      : "Not installed"
+                      ? translate(copy.updateRequired)
+                      : translate(copy.notInstalled)
                 : undefined,
             },
             {
               key: "path",
-              label: "Path",
+              label: translate(copy.path),
               value: installation?.executable ?? (status ? "—" : undefined),
               kind: "code",
             },
           ]}></caffold-settings-detail-list>
           <p class="problem" ?hidden=${!installation?.error}>${installation?.error}</p>
-          ${installation && !installation.ready ? html`<p>Install Antigravity CLI ${installation.minimumVersion} or newer and make <code>agy</code> available on PATH. Refresh after installation or update.</p>` : nothing}
+          ${installation && !installation.ready ? html`<p>${translate(copy.installAntigravityCLIMinimumVersionOrNewerAndMake, { minimumVersion: installation.minimumVersion })} <code>agy</code> ${translate(copy.availableOnPATHRefreshAfterInstallationOrUpdate)}</p>` : nothing}
         </section>
-        <section aria-labelledby="agy-account-title"><h3 id="agy-account-title">Google account</h3>
+        <section aria-labelledby="agy-account-title"><h3 id="agy-account-title">${translate(copy.googleAccount)}</h3>
           <caffold-settings-detail-list .rows=${[
             {
               key: "auth",
-              label: "Authentication",
+              label: translate(copy.authentication),
               value: auth
                 ? verified
                   ? verified.authenticated
-                    ? "Signed in"
-                    : "Sign in with CLI"
-                  : "Not checked"
+                    ? translate(copy.signedIn)
+                    : translate(copy.signInWithCLI)
+                  : translate(copy.notChecked)
                 : undefined,
             },
             {
               key: "tier",
-              label: "Plan",
+              label: translate(copy.plan),
               value: auth
                 ? verified
-                  ? (verified.tier?.name ?? "Not reported")
-                  : "Not checked"
+                  ? (verified.tier?.name ?? translate(copy.notReported))
+                  : translate(copy.notChecked)
                 : undefined,
             },
           ]}></caffold-settings-detail-list>
-          <p>Uses the CLI's saved authentication. Run <code>agy</code> in a terminal on this server to sign in, then refresh.</p>
+          <p>${translate(copy.usesCLISSavedAuthenticationRun)} <code>agy</code> ${translate(copy.inTerminalOnServerSignInThenRefresh)}</p>
         </section>
-        <section aria-labelledby="agy-model-title"><h3 id="agy-model-title">Models</h3>
-          <caffold-settings-detail-list .rows=${[{ key: "models", label: "Catalog", value: status ? (status.refreshing ? "Refreshing…" : status.modelsError ? "Unavailable" : status.modelsAvailable ? "Available" : "Not yet loaded") : undefined }]}></caffold-settings-detail-list>
+        <section aria-labelledby="agy-model-title"><h3 id="agy-model-title">${translate(copy.models)}</h3>
+          <caffold-settings-detail-list .rows=${[{ key: "models", label: translate(copy.catalog), value: status ? (status.refreshing ? translate(copy.refreshing) : status.modelsError ? translate(copy.unavailable) : status.modelsAvailable ? translate(copy.available) : translate(copy.notYetLoaded)) : undefined }]}></caffold-settings-detail-list>
           <p class="problem" role="status" ?hidden=${!status?.modelsError}>${status?.modelsError}</p>
         </section>
-        <section aria-label="Runtime">
+        <section aria-label=${translate(copy.runtime)}>
           <caffold-settings-runtime ${drawn(this.runtime)} .agentName=${"Antigravity"}
-            .description=${"Restarting stops the runner and every Antigravity session it holds. Conversations resume from their files as their Tasks are opened."}
+            .description=${translate(copy.restartingStopsRunnerAndEveryAntigravitySessionItHolds)}
             .rows=${runnerStatusRows(status?.runtime)} .disabled=${locked}
             .restarting=${status?.runtime.restarting === true || (request && this.requestAction === restartAntigravityRuntime)}
-            .message=${this.restartMessage}
-            @caffold:runtime-restart-confirmed=${() => this.run(restartAntigravityRuntime, "Antigravity runner restarted.")}
+            .message=${this.didRestart ? translate(copy.antigravityRunnerRestarted) : ""}
+            @caffold:runtime-restart-confirmed=${() => this.run(restartAntigravityRuntime)}
           ></caffold-settings-runtime>
         </section>
       </div></div>
@@ -233,7 +243,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
   }
   scrollSurfaceScope({
     scopeId = "settings:antigravity",
-    label = "Antigravity settings",
+    label = translate(copy.antigravitySettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -249,18 +259,18 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
       return [
         {
           key: "usage",
-          label: "Usage",
+          label: translate(copy.usage),
           value: usage?.error
-            ? "Unavailable"
+            ? translate(copy.unavailable)
             : this.status?.refreshing
-              ? "Refreshing…"
-              : "Not yet loaded",
+              ? translate(copy.refreshing)
+              : translate(copy.notYetLoaded),
         },
       ];
     }
     return usage.windows.map((window) => ({
       key: `${window.group}:${window.period}`,
-      label: `${window.group} · ${window.period === "fiveHours" ? "5 hours" : "Weekly"}`,
+      label: `${window.group} · ${window.period === "fiveHours" ? translate(copy.count5Hours) : translate(copy.weekly)}`,
       value: usageWindowValue(window),
     }));
   }
@@ -276,23 +286,20 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     this.control = target;
     return true;
   }
-  private async run(
-    action: () => Promise<AntigravityStatus>,
-    successMessage = "",
-  ) {
+  private async run(action: () => Promise<AntigravityStatus>) {
     if (!this.transition("request")) return;
     this.requestAction = action;
     this.clearPoll();
     this.readGeneration += 1;
     this.reading?.abort();
     const generation = ++this.generation;
-    this.error = "";
-    this.restartMessage = "";
+    this.error = null;
+    this.didRestart = false;
     try {
       const status = await action();
       if (generation === this.generation) {
         this.accept(status);
-        this.restartMessage = successMessage;
+        this.didRestart = action === restartAntigravityRuntime;
       }
     } catch (error) {
       if (generation === this.generation) this.error = message(error);
@@ -329,22 +336,26 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
 function usageWindowValue(
   window: AntigravityStatus["usage"]["windows"][number],
 ) {
-  const percent = `${Math.round(window.percent)}% used`;
+  const percent = translate(copy.percentUsed, {
+    percent: Math.round(window.percent),
+  });
   const date = new Date(window.resetsAt);
   if (Number.isNaN(date.getTime())) return percent;
   const sameDay = new Date().toDateString() === date.toDateString();
-  const reset = new Intl.DateTimeFormat(undefined, {
+  const reset = new Intl.DateTimeFormat(displayLocale(), {
     ...(sameDay ? {} : { month: "short", day: "numeric" }),
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
-  return `${percent} · resets ${reset}`;
+  return translate(copy.percentResetsReset, { percent, reset });
 }
 
 function message(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : "The server did not confirm this action. Refresh status before trying again.";
+  return displayFailure(
+    error,
+    copy.serverDidNotConfirmActionRefreshStatusBeforeTrying,
+    { allowEmpty: true },
+  );
 }
 
 declare global {

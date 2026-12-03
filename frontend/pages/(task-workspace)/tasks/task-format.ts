@@ -1,4 +1,6 @@
 import type { Task, TaskEventPayload } from "#app/api.js";
+import { displayLocale, forDisplayLocale, message } from "#app/localization.js";
+import { copy } from "./task-format.locale.js";
 
 export function normalizeTaskPath(path: unknown) {
   return `${path ?? ""}`
@@ -184,7 +186,9 @@ export function cleanLogicalPath(path: unknown) {
 
 // The last segment of a Section's logical path, or "Directory".
 export function sectionLabel(path: unknown) {
-  return `${path ?? ""}`.split("/").filter(Boolean).at(-1) ?? "Directory";
+  return (
+    `${path ?? ""}`.split("/").filter(Boolean).at(-1) ?? message(copy.directory)
+  );
 }
 
 // How one piece of other work reads.
@@ -204,22 +208,47 @@ export function otherWorkPresentation(payload: TaskEventPayload = {}): {
   const name = `${payload.name ?? ""}`.trim();
   const status = `${payload.status ?? ""}`.trim();
   return {
-    label: name || "Other work",
-    text: status ? `Status: ${formatStatus(status)}` : "",
+    label: name || message(copy.otherWork),
+    text: status
+      ? message(copy.statusValue, { status: formatStatus(status) })
+      : "",
     tone: status === "failed" ? "danger" : "neutral",
   };
 }
 
+const statusText = {
+  completed: copy.statusCompleted,
+  failed: copy.statusFailed,
+  in_progress: copy.statusInProgress,
+  interrupted: copy.statusInterrupted,
+  pending: copy.statusPending,
+  running: copy.statusRunning,
+  declined: copy.statusDeclined,
+  unknown: copy.statusUnknown,
+  waiting_for_approval: copy.statusWaitingForApproval,
+  waiting_on_user_input: copy.statusWaitingOnUserInput,
+  ready: copy.statusReady,
+  cancelled: copy.statusCancelled,
+  idle: copy.statusIdle,
+  active: copy.statusActive,
+  queued: copy.statusQueued,
+  accepted: copy.statusAccepted,
+  success: copy.statusSuccess,
+};
+
 export function formatStatus(status: unknown) {
   const normalized = `${status ?? ""}`.trim();
-  return `${normalized || "unknown"}`.replaceAll("_", " ");
+  const statusKey = normalized || "unknown";
+  return Object.hasOwn(statusText, statusKey)
+    ? message(statusText[statusKey as keyof typeof statusText])
+    : statusKey.replaceAll("_", " ");
 }
 
 export function formatRelativeAge(ms: unknown, now = Date.now()) {
   return formatRelativeAgePresentation(ms, now).text;
 }
 
-// How long ago `ms` was: short text for a list cell and a spoken label.
+// Task time cells share a three-character notation and a localized spoken label.
 export function formatRelativeAgePresentation(
   ms: unknown,
   now = Date.now(),
@@ -231,7 +260,7 @@ export function formatRelativeAgePresentation(
 
   const seconds = Math.max(0, Math.floor((now - value) / 1000));
   if (seconds < 60) {
-    return { text: "now", label: "just now" };
+    return { text: "now", label: message(copy.justNow) };
   }
 
   const minutes = Math.floor(seconds / 60);
@@ -256,25 +285,36 @@ export function formatRelativeAgePresentation(
 
   const years = Math.floor(months / 12);
   return years > 9
-    ? { text: "9y+", label: "more than 9 years ago" }
+    ? {
+        text: "9y+",
+        label: message(copy.moreThan9YearsAgo),
+      }
     : relativeAgePresentation(years, "y", "year");
 }
 
-function relativeAgePresentation(value: number, suffix: string, unit: string) {
+const relativeTime = forDisplayLocale(
+  (language) => new Intl.RelativeTimeFormat(language),
+);
+
+function relativeAgePresentation(
+  value: number,
+  suffix: string,
+  unit: Intl.RelativeTimeFormatUnit,
+) {
   return {
     text: `${value}${suffix}`,
-    label: `${value} ${unit}${value === 1 ? "" : "s"} ago`,
+    label: relativeTime().format(-value, unit),
   };
 }
 
 export function formatDecision(decision: string) {
   const labels: Record<string, string> = {
-    allow: "Allow",
-    allowForSession: "Allow for this session",
-    allowAlways: "Allow Always",
-    deny: "Deny",
-    cancel: "Cancel",
-    denyAndStop: "Deny and Stop",
+    allow: message(copy.allow),
+    allowForSession: message(copy.allowForSession),
+    allowAlways: message(copy.allowAlways),
+    deny: message(copy.deny),
+    cancel: message(copy.cancel),
+    denyAndStop: message(copy.denyAndStop),
   };
   return labels[decision] ?? decision;
 }
@@ -289,7 +329,7 @@ export function formatDate(ms: unknown) {
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(displayLocale(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -323,16 +363,40 @@ export function formatDuration(ms: unknown) {
 
   const parts: string[] = [];
   if (days > 0) {
-    parts.push(`${days}d`);
+    parts.push(shortTimeUnit(days, "d", "day"));
   }
   if (hours > 0) {
-    parts.push(`${hours}h`);
+    parts.push(shortTimeUnit(hours, "h", "hour"));
   }
   if (minutes > 0) {
-    parts.push(`${minutes}m`);
+    parts.push(shortTimeUnit(minutes, "m", "minute"));
   }
   if (remainingSeconds > 0) {
-    parts.push(`${remainingSeconds}s`);
+    parts.push(shortTimeUnit(remainingSeconds, "s", "second"));
   }
   return parts.join(" ");
+}
+
+const unitFormats = forDisplayLocale(
+  () => new Map<Intl.RelativeTimeFormatUnit, Intl.NumberFormat>(),
+);
+
+function shortTimeUnit(
+  value: number,
+  suffix: string,
+  unit: Intl.RelativeTimeFormatUnit,
+) {
+  const language = displayLocale();
+  if (language === "en") return String(value) + suffix;
+  const formats = unitFormats();
+  let format = formats.get(unit);
+  if (!format) {
+    format = new Intl.NumberFormat(language, {
+      style: "unit",
+      unit,
+      unitDisplay: "narrow",
+    });
+    formats.set(unit, format);
+  }
+  return format.format(value);
 }

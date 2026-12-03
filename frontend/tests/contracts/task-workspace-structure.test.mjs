@@ -488,7 +488,7 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(sectionGithubShortcuts, /statusRequestId/);
   assert.match(sectionGithubShortcuts, /caffold:section-detail-intent/);
   assert.match(sectionConversationShortcuts, /<caffold-conversation-fork-dialog\b/);
-  assert.match(sectionConversationShortcuts, /Fork conversation/);
+  assert.match(sectionConversationShortcuts, /message\(copy\.forkConversation\)/);
   assert.match(conversationForkDialog, /previewTaskForkSource/);
   assert.match(conversationForkDialog, /createTaskFork/);
   assert.match(conversationForkDialog, /caffold:task-created/);
@@ -535,7 +535,7 @@ test("Task Info keeps action presentation in its private leaf", () => {
   assert.match(actions, /data-task-info-action="fork"/);
   assert.match(actions, /data-task-info-action="archive"/);
   assert.match(actions, /caffold:task-detail-info-action-intent/);
-  assert.doesNotMatch(actions, /forkTask|archiveTask/);
+  assert.doesNotMatch(actions, /\b(?:forkTask|archiveTask)\s*\(/);
 });
 
 test("Tasks, Notes, and Settings navigators each name their tab in the header", () => {
@@ -556,9 +556,9 @@ test("Tasks, Notes, and Settings navigators each name their tab in the header", 
   );
 
   for (const [owner, title] of [
-    [taskNavigator, /<h2 class="task-list-title">Tasks<\/h2>/],
-    [notesNavigator, /<h2 class="notes-navigator-title" \?hidden=\$\{Boolean\(picker\)\}>Notes<\/h2>/],
-    [settingsNavigator, /<h2 class="settings-navigator-title">Settings<\/h2>/],
+    [taskNavigator, /<h2 class="task-list-title">\$\{message\(copy\.tasks\)\}<\/h2>/],
+    [notesNavigator, /<h2 class="notes-navigator-title" \?hidden=\$\{Boolean\(picker\)\}>\$\{translate\(copy\.notes\)\}<\/h2>/],
+    [settingsNavigator, /<h2 class="settings-navigator-title">\$\{message\(copy\.settings\)\}<\/h2>/],
   ]) {
     assert.match(owner, title);
     assert.doesNotMatch(owner, /caffold-workspace-brand/);
@@ -768,7 +768,7 @@ test("Task navigator keeps primary chrome outside its role-specific scrolling li
     navigator,
     /class="task-list-section-header task-list-primary-header"/,
   );
-  assert.match(navigator, /<h2 class="task-list-title">Tasks<\/h2>/);
+  assert.match(navigator, /<h2 class="task-list-title">\$\{message\(copy\.tasks\)\}<\/h2>/);
 });
 
 test("active and archived Task lists own distinct state and lifecycle boundaries", () => {
@@ -803,7 +803,7 @@ test("active and archived Task lists own distinct state and lifecycle boundaries
   assert.match(active, /@customElement\("caffold-active-task-list"\)/);
   assert.match(active, /getTasks/);
   assert.match(active, /TaskStreamLifecycle/);
-  assert.match(active, /aria-label", "Caffold Tasks"/);
+  assert.match(active, /get defaultAccessibleName\(\)\s*\{\s*return translate\(copy\.caffoldTasks\)/);
   assert.doesNotMatch(active, /getArchivedTasks|restoreTask|deleteTask/);
   assert.doesNotMatch(active, /load-more-tasks|taskListNextCursor/);
   assert.match(activeRow, /@customElement\("caffold-active-task-row"\)/);
@@ -920,9 +920,9 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.match(navigator, /const reordering = this\.reorderMode !== "none"/);
   assert.match(navigator, /aria-pressed=\$\{reordering\}/);
   assert.match(navigator, /popover="auto"/);
-  assert.match(navigator, />New Task<\/span>/);
-  assert.match(navigator, />Reorder Tasks<\/span/);
-  assert.match(navigator, />Reorder Sections<\/span/);
+  assert.match(navigator, />\$\{message\(copy\.newTask\)\}<\/span>/);
+  assert.match(navigator, />\$\{message\(copy\.reorderTasks\)\}<\/span/);
+  assert.match(navigator, />\$\{message\(copy\.reorderSections\)\}<\/span/);
   assert.match(navigator, /inlineIcon\("Menu"/);
   assert.match(navigator, /inlineIcon\("ArrowDownUp"/);
   assert.match(navigator, /activeList\.setReorderMode\(mode, \{/);
@@ -952,7 +952,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   );
   assert.match(active, /sectionComponentFor\(drag\.sectionId\)\?\.clearTaskDropTarget/);
   assert.doesNotMatch(active, /\.matches\("\.task-list"\)/);
-  assert.doesNotMatch(active, /inlineIcon\(\s*"Grip",\s*"Reorder Section"/);
+  assert.doesNotMatch(active, /inlineIcon\(\s*"Grip",\s*message\(copy\.reorderSection\)/);
   assert.doesNotMatch(active, /addEventListener\("pointer(?:down|move|up|cancel)"/);
   assert.doesNotMatch(active, /function renderTaskRowMeta|function patchTaskListRow/);
 
@@ -963,7 +963,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.doesNotMatch(row, /<button[^>]*class="task-row task-row-reorder-mode"/);
   assert.match(
     rowStyles,
-    /grid-template-columns: minmax\(0, 1fr\) 3rem/,
+    /grid-template-columns: minmax\(0, 1fr\) var\(--task-list-indicators-width\)/,
   );
   assert.match(
     rowStyles,
@@ -991,7 +991,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
     /^button\.task-repository-select \{[\s\S]*?position: absolute[\s\S]*?inset: 0/m,
   );
   assert.doesNotMatch(sectionStyles, /task-repository-count/);
-  assert.match(section, /inlineIcon\(\s*"Grip",\s*"Reorder Section"/);
+  assert.match(section, /inlineIcon\(\s*"Grip",\s*message\(copy\.reorderSection\)/);
   assert.match(section, /const POINTER_DRAG_THRESHOLD_PX = 5/);
   assert.match(section, /event\.isPrimary === false/);
   assert.match(section, /handle\.focus\(\{ preventScroll: true \}\)/);

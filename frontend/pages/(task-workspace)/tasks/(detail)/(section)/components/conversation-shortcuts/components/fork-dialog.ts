@@ -11,6 +11,8 @@ import {
   type TaskThreadStatus,
 } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { localizedError, message as translate } from "#app/localization.js";
+import { copy } from "./fork-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -70,14 +72,19 @@ const FORK_EDGES: Record<ForkNode, Partial<Record<ForkEvent, ForkNode>>> = {
 };
 
 const CODEX_THREAD_URI_PREFIX = "codex://threads/";
-const DESCRIPTION =
-  "Preview the source, then create a Task with its conversation history.";
-const NO_HISTORY = "No recent conversation messages were available.";
+const DESCRIPTION = copy.previewSourceThenCreateTaskWithConversationHistory;
+const NO_HISTORY = copy.noRecentConversationMessagesWereAvailable;
 const HISTORY_ROLES = new Set(["user", "assistant", "failure"]);
 const HISTORY_HEADINGS: Record<string, string> = {
-  user: "You",
-  assistant: "Agent",
-  failure: "Failed",
+  get user() {
+    return translate(copy.you);
+  },
+  get assistant() {
+    return translate(copy.agent);
+  },
+  get failure() {
+    return translate(copy.failed);
+  },
 };
 // A fork the server refused because the source moved on: its preview no
 // longer says what would be forked.
@@ -127,14 +134,16 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
       : this.threadIdText.trim();
   }
   private get idLabel() {
-    return this.provider === "codex" ? "Thread ID" : "Session ID";
+    return this.provider === "codex"
+      ? translate(copy.threadID)
+      : translate(copy.sessionID);
   }
   private get forkLabel() {
     return this.forkPending
-      ? "Forking…"
+      ? translate(copy.forking)
       : this.created
-        ? "Open forked task"
-        : "Fork task";
+        ? translate(copy.openForkedTask)
+        : translate(copy.forkTask);
   }
 
   // The sole writer of control state; request identities and provider status
@@ -236,7 +245,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
     const status = preview ? threadStatusLabel(preview.status) : "";
     const activity = preview?.lastActivityMs
       ? formatDate(preview.lastActivityMs)
-      : "Unknown";
+      : translate(copy.unknown);
     const history = preview?.recentHistory ?? [];
     const unavailable = preview ? forkUnavailableReason(preview.status) : "";
     return html`
@@ -255,29 +264,29 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
       >
         <form class="conversation-fork-card" @submit=${this.handleSubmit}>
           <header>
-            <h2 id="conversation-fork-title">Fork a conversation</h2>
-            <p id="conversation-fork-description">${DESCRIPTION}</p>
+            <h2 id="conversation-fork-title">${translate(copy.forkConversation)}</h2>
+            <p id="conversation-fork-description">${translate(DESCRIPTION)}</p>
           </header>
           <div
             ${drawn(this.body)}
             ${this.surfaces.surface({
               id: "preview",
-              label: () => "Fork preview",
+              label: () => translate(copy.forkPreview),
               clipRoots: () => [this.body.value],
             })}
             class="conversation-fork-body"
           >
             <dl class="conversation-fork-target">
               <div>
-                <dt>Target Section</dt>
-                <dd>${this.context.sectionPath.trim() || "Project root"}</dd>
+                <dt>${translate(copy.targetSection)}</dt>
+                <dd>${this.context.sectionPath.trim() || translate(copy.projectRoot)}</dd>
               </div>
             </dl>
             <div class="conversation-fork-source-control">
-              <label for="conversation-fork-provider">Agent</label>
+              <label for="conversation-fork-provider">${translate(copy.agent)}</label>
               <caffold-select>
                 <select
-                  ${this.hints.select({ id: "provider", label: "Choose source agent", action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN, clipRoots: () => [this.body.value] })}
+                  ${this.hints.select({ id: "provider", label: translate(copy.chooseSourceAgent), action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN, clipRoots: () => [this.body.value] })}
                   id="conversation-fork-provider"
                   .value=${live(this.provider)}
                   ?disabled=${this.forkPending || Boolean(this.created || this.createdTaskId)}
@@ -292,7 +301,9 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                   ${drawn(this.threadIdInput)}
                   ${this.hints.textbox({
                     id: "thread-id",
-                    label: `Focus ${this.idLabel}`,
+                    label: translate(copy.focusIdLabel, {
+                      idLabel: this.idLabel,
+                    }),
                     action: ACTION_HINT_ACTION.DIALOG_TEXTBOX_FOCUS,
                     clipRoots: () => [this.body.value],
                   })}
@@ -304,15 +315,15 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                   autofocus
                   .value=${live(this.threadIdText)}
                   ?disabled=${this.forkPending || Boolean(this.created || this.createdTaskId)}
-                  placeholder=${this.provider === "codex" ? "Thread ID or codex://threads/…" : "Session UUID"}
+                  placeholder=${this.provider === "codex" ? translate(copy.threadIDOrCodexThreads) : translate(copy.sessionUUID)}
                   @input=${this.threadIdChanged}
                 >
                 <button
                   ${this.hints.button({
                     id: "preview",
                     label: this.previewPending
-                      ? "Loading…"
-                      : "Preview conversation",
+                      ? translate(copy.loading)
+                      : translate(copy.previewConversation),
                     action: ACTION_HINT_ACTION.DIALOG_BUTTON,
                     clipRoots: () => [this.body.value],
                   })}
@@ -320,51 +331,51 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                   class="conversation-fork-button"
                   data-fork-dialog-action="preview"
                   ?disabled=${busy || Boolean(this.created || this.createdTaskId) || !this.sourceId}
-                >${this.previewPending ? "Loading…" : "Preview conversation"}</button>
+                >${this.previewPending ? translate(copy.loading) : translate(copy.previewConversation)}</button>
               </div>
             </div>
             <caffold-loading-text
               class="conversation-fork-loading"
               ?hidden=${!this.previewPending}
-            >Loading the conversation…</caffold-loading-text>
+            >${translate(copy.loadingConversation)}</caffold-loading-text>
             <section
               class="conversation-fork-preview"
-              aria-label="Conversation preview"
+              aria-label=${translate(copy.conversationPreview)}
               ?hidden=${!preview}
             >
               <dl class="conversation-fork-metadata">
                 <div>
-                  <dt>Provider</dt>
+                  <dt>${translate(copy.provider)}</dt>
                   <dd data-fork-preview="provider">${PROVIDERS[this.provider]}</dd>
                 </div>
                 <div>
-                  <dt>Name</dt>
+                  <dt>${translate(copy.name)}</dt>
                   <dd data-fork-preview="name">${
-                    preview?.displayName || "Unknown"
+                    preview?.displayName || translate(copy.unknown)
                   }</dd>
                 </div>
                 <div>
-                  <dt>Status</dt>
+                  <dt>${translate(copy.status)}</dt>
                   <dd data-fork-preview="status">${status}</dd>
                 </div>
                 <div>
-                  <dt>Last activity</dt>
+                  <dt>${translate(copy.lastActivity)}</dt>
                   <dd data-fork-preview="activity">${activity}</dd>
                 </div>
                 <div>
-                  <dt>Source project</dt>
-                  <dd data-fork-preview="cwd">${preview?.cwd || "Unknown"}</dd>
+                  <dt>${translate(copy.sourceProject)}</dt>
+                  <dd data-fork-preview="cwd">${preview?.cwd || translate(copy.unknown)}</dd>
                 </div>
               </dl>
               <div
                 class="conversation-fork-summary"
                 ?hidden=${!preview?.summary}
               >
-                <h3>Summary</h3>
+                <h3>${translate(copy.summary)}</h3>
                 <p>${preview?.summary || ""}</p>
               </div>
               <div class="conversation-fork-history">
-                <h3>Recent history</h3>
+                <h3>${translate(copy.recentHistory)}</h3>
                 <div class="conversation-fork-history-list">${
                   history.length
                     ? history.map(
@@ -373,13 +384,13 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                             message.role === "assistant"
                               ? PROVIDERS[this.provider]
                               : (HISTORY_HEADINGS[message.role] ??
-                                "Conversation")
+                                translate(copy.conversation))
                           }</h4
                           ><p>${message.text}</p></article
                         >`,
                       )
                     : html`<p class="conversation-fork-history-empty"
-                        >${NO_HISTORY}</p
+                        >${translate(NO_HISTORY)}</p
                       >`
                 }</div>
               </div>
@@ -394,9 +405,9 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                     ${
                       this.error.createdTaskId
                         ? html`<a
-                      ${this.hints.link({ id: "open-created", label: "Open forked task", action: ACTION_HINT_ACTION.LINK_OPEN })}
+                      ${this.hints.link({ id: "open-created", label: translate(copy.openForkedTask), action: ACTION_HINT_ACTION.LINK_OPEN })}
                       href=${`/tasks/${encodeURIComponent(this.error.createdTaskId)}`}
-                    >Open forked task</a>`
+                    >${translate(copy.openForkedTask)}</a>`
                         : nothing
                     }`
                 : nothing
@@ -407,7 +418,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
               ${drawn(this.cancelButton)}
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: translate(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="button"
@@ -415,7 +426,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
               data-fork-dialog-action="cancel"
               ?disabled=${this.forkPending}
               @click=${this.cancel}
-            >Cancel</button>
+            >${translate(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "fork",
@@ -450,9 +461,10 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
     }
     if (!sourceId) {
       this.preview = null;
-      this.error = new Error(
-        `Enter a ${PROVIDERS[this.provider]} ${this.idLabel}.`,
-      );
+      this.error = localizedError(copy.enterProviderIdLabel, {
+        provider: PROVIDERS[this.provider],
+        idLabel: this.idLabel,
+      });
       this.threadIdInput.value?.focus();
       return;
     }
@@ -515,8 +527,8 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
         childThreadId === sourceId ||
         created.activeTopPlacement?.section?.id !== sectionId
       ) {
-        throw new Error(
-          "The forked Task did not match the requested conversation and Section.",
+        throw localizedError(
+          copy.forkedTaskDidNotMatchRequestedConversationAndSection,
         );
       }
       this.created = created;
@@ -529,9 +541,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
         }),
       );
       if (!handoff.adopted) {
-        throw new Error(
-          "The forked Task was created but could not be opened. Retry to open the same Task.",
-        );
+        throw localizedError(copy.forkedTaskWasCreatedButCouldNotBeOpened);
       }
       if (requestId !== this.forkRequestId) {
         return;
@@ -554,8 +564,8 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
         this.move("edit");
         this.preview = null;
         if (!failure.status)
-          this.error = new Error(
-            "The fork result could not be confirmed. Check the Task list before trying again.",
+          this.error = localizedError(
+            copy.forkResultCouldNotBeConfirmedCheckTaskList,
           );
       }
     }
@@ -655,7 +665,7 @@ function normalizePreview(
     `${preview?.sourceId ?? ""}` !== requestedSourceId ||
     !preview?.status?.type
   ) {
-    throw new Error("The agent returned an invalid conversation preview.");
+    throw localizedError(copy.agentReturnedInvalidConversationPreview);
   }
   return {
     provider: requestedProvider,
@@ -683,25 +693,25 @@ function normalizePreview(
 
 function threadStatusLabel(status: TaskThreadStatus) {
   if (status?.type === "idle") {
-    return "Idle";
+    return translate(copy.idle);
   }
   if (status?.type === "notLoaded") {
-    return "Live status unavailable";
+    return translate(copy.liveStatusUnavailable);
   }
   if (status?.type === "active") {
     const flags = Array.isArray(status.activeFlags) ? status.activeFlags : [];
     if (flags.includes("waitingOnApproval")) {
-      return "Waiting for approval";
+      return translate(copy.waitingForApproval);
     }
     if (flags.includes("waitingOnUserInput")) {
-      return "Waiting for input";
+      return translate(copy.waitingForInput);
     }
-    return "Active";
+    return translate(copy.active);
   }
   if (status?.type === "systemError") {
-    return "System error";
+    return translate(copy.systemError);
   }
-  return "Unknown";
+  return translate(copy.unknown);
 }
 
 function forkUnavailableReason(status: TaskThreadStatus) {
@@ -709,12 +719,12 @@ function forkUnavailableReason(status: TaskThreadStatus) {
     return "";
   }
   if (status?.type === "active") {
-    return "Forking is unavailable while the conversation is active.";
+    return translate(copy.forkingUnavailableWhileConversationActive);
   }
   if (status?.type === "systemError") {
-    return "The agent reported a system error for this conversation.";
+    return translate(copy.agentReportedSystemErrorForConversation);
   }
-  return "The agent reported a conversation status that Caffold cannot fork.";
+  return translate(copy.agentReportedConversationStatusThatCaffoldCannotFork);
 }
 
 function canForkThreadStatus(status: TaskThreadStatus) {

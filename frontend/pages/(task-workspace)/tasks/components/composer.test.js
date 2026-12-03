@@ -9,6 +9,7 @@ import { templateHtml } from "../../../../tests/support/lit-template.js";
 const registry = installCustomElementUnitRegistry();
 await import("./composer.js");
 const { ActionHints } = await import("#app/action-hints.js");
+const { applyDisplayLocale } = await import("#app/localization.js");
 const Composer = registry.element("caffold-task-composer");
 after(() => registry.restore());
 
@@ -258,7 +259,7 @@ test("takes no text in its prompt field while dictating or creating", () => {
   assert.equal(locked(owner("idle", { mode: "create", submitting: true })), true);
 });
 
-test("puts messages that never reached the agent ahead of what was written since", () => {
+test("puts messages that never reached the agent ahead of what was written since", (t) => {
   const owner = composerHost();
   Object.assign(owner.state, {
     prompt: "written since",
@@ -276,7 +277,10 @@ test("puts messages that never reached the agent ahead of what was written since
     owner.state.attachments.map(({ id }) => id),
     Array.from({ length: 10 }, (_, index) => `returned-${index}`),
   );
-  assert.equal(owner.state.attachmentError, "Attach up to 10 files.");
+  assert.equal(owner.state.attachmentError.message, "Attach up to 10 files.");
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(owner.state.attachmentError.message, "파일을 최대 10개까지 첨부할 수 있습니다.");
 });
 
 test("attaches any file, showing only pictures every agent reads as thumbnails", async () => {
@@ -308,7 +312,7 @@ test("attaches any file, showing only pictures every agent reads as thumbnails",
         { name: "huge.png", imageInput: false, dataUrl: "" },
       ],
     );
-    assert.equal(owner.state.attachmentError, "too-big.zip is larger than 5 GB.");
+    assert.equal(owner.state.attachmentError.message, "too-big.zip is larger than 5 GB.");
 
     await owner.addAttachments([file("", "image/png")], { pasted: true });
     assert.equal(owner.state.attachments.at(-1).name, "clipboard-image-5.png");
@@ -317,7 +321,7 @@ test("attaches any file, showing only pictures every agent reads as thumbnails",
       Array.from({ length: 6 }, (_, index) => file(`${index}.txt`, "text/plain")),
     );
     assert.equal(owner.state.attachments.length, 10);
-    assert.equal(owner.state.attachmentError, "Attach up to 10 files.");
+    assert.equal(owner.state.attachmentError.message, "Attach up to 10 files.");
   } finally {
     restoreGlobal("FileReader", previousFileReader);
   }
@@ -328,7 +332,7 @@ test("takes the files of a drop and refuses the folders in it", async () => {
   const owner = composerHost({
     acceptsAttachments: () => true,
     async addAttachments(files, options) {
-      added.push({ names: files.map(({ name }) => name), error: options.error });
+      added.push({ names: files.map(({ name }) => name), error: options.error?.message ?? "" });
     },
   });
   const item = (name, directory) => ({
@@ -443,7 +447,7 @@ function composerHost(properties = {}) {
       state: {
         prompt: "",
         attachments: [],
-        attachmentError: "",
+        attachmentError: null,
         selectionStart: 0,
         selectionEnd: 0,
         activeSubmissionId: "",

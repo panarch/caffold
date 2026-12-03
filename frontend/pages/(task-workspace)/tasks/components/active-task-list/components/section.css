@@ -8,7 +8,7 @@
 .task-repository-header {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3rem;
+  grid-template-columns: minmax(0, 1fr) var(--task-list-indicators-width);
   align-items: center;
   gap: 0.25rem;
   min-height: var(--task-list-row-height);
@@ -46,7 +46,7 @@
 button.task-repository-select {
   position: absolute;
   inset: 0;
-  padding-inline-end: calc(3rem + 0.8125rem);
+  padding-inline-end: calc(var(--task-list-indicators-width) + 0.8125rem);
   cursor: pointer;
 }
 
@@ -79,6 +79,7 @@ button.task-repository-select:focus-visible,
 
 .task-repository-icon {
   display: block;
+  grid-area: 1 / 1;
   width: var(--task-list-icon-size);
   height: var(--task-list-icon-size);
   color: var(--muted);
@@ -94,6 +95,7 @@ button.task-repository-select:focus-visible,
    to it. */
 .task-repository-title {
   display: flex;
+  grid-area: 1 / 2;
   align-items: center;
   gap: var(--interface-space-2);
   min-width: 0;
@@ -152,7 +154,7 @@ button.task-repository-select:focus-visible,
   grid-row: 1;
   grid-template-columns:
     var(--task-list-icon-size)
-    max(var(--interface-icon-slot-size), 3ch);
+    var(--task-list-time-slot);
   align-items: center;
   justify-content: end;
   gap: 0.375rem;
@@ -305,7 +307,7 @@ button.task-repository-select:focus-visible,
   .task-repository-header {
     padding-inline-end: calc(
       var(--task-workspace-edge-line) -
-      (max(var(--interface-icon-slot-size), 3ch) - var(--interface-icon-size)) /
+      (var(--task-list-time-slot) - var(--interface-icon-size)) /
       2
     );
   }

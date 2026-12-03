@@ -1,3 +1,4 @@
+import { localizedError, message as translate } from "#app/localization.js";
 import { liveUpdatesUrl, updateLiveSubscriptions } from "../../api.js";
 import { reportOriginReachable } from "../../origin-reachability.js";
 import {
@@ -9,6 +10,7 @@ import {
   type LiveConnectionNode,
   transitionLiveConnection,
 } from "./live-updates/lifecycle.js";
+import { copy } from "./live-updates.locale.js";
 
 // What the workspace raises for each connection report, for the App Shell's
 // foreground recovery diagnostics.
@@ -114,6 +116,7 @@ export interface WorkspaceLiveUpdatesOptions {
   ) => Promise<unknown>;
   // Hears each physical connection open, answer, and end, by its number.
   onConnectionReport?: (report: LiveConnectionReport) => void;
+  onDisplayLocaleInvalidated?: () => void;
   connectionTimeoutMs?: number;
   reconnectTimeoutMs?: number;
   channelOpenTimeoutMs?: number;
@@ -130,6 +133,7 @@ export class WorkspaceLiveUpdates {
     WorkspaceLiveUpdatesOptions["publishSubscriptions"]
   >;
   private readonly onConnectionReport: (report: LiveConnectionReport) => void;
+  private readonly onDisplayLocaleInvalidated?: () => void;
   private readonly connectionTimeoutMs: number;
   private readonly reconnectTimeoutMs: number;
   private readonly channelOpenTimeoutMs: number;
@@ -167,6 +171,7 @@ export class WorkspaceLiveUpdates {
     this.publishSubscriptions =
       options.publishSubscriptions ?? updateLiveSubscriptions;
     this.onConnectionReport = options.onConnectionReport ?? (() => {});
+    this.onDisplayLocaleInvalidated = options.onDisplayLocaleInvalidated;
     this.connectionTimeoutMs =
       options.connectionTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUT_MS;
     this.reconnectTimeoutMs =
@@ -280,7 +285,7 @@ export class WorkspaceLiveUpdates {
   subscribeTaskDetail(threadId: string, listener: LiveSubscriptionListener) {
     const context = `${threadId ?? ""}`.trim();
     if (!context) {
-      throw new Error("Task Detail live updates require a thread ID.");
+      throw localizedError(copy.taskDetailLiveUpdatesRequireThreadID);
     }
     return this.bind("task-detail", context, listener);
   }
@@ -375,11 +380,14 @@ export class WorkspaceLiveUpdates {
     }
     queueMicrotask(() => {
       if (!binding.closed) {
-        binding.listener.onError?.(new Error("Live updates are unavailable."), {
-          closed: true,
-          exhausted: true,
-          physical: true,
-        });
+        binding.listener.onError?.(
+          localizedError(copy.liveUpdatesAreUnavailable),
+          {
+            closed: true,
+            exhausted: true,
+            physical: true,
+          },
+        );
       }
     });
   }
@@ -614,7 +622,7 @@ export class WorkspaceLiveUpdates {
       if (context.event === LIVE_CONNECTION_EVENT.EXHAUST) {
         this.notifyBindings(
           "onError",
-          new Error("Live updates are unavailable."),
+          localizedError(copy.liveUpdatesAreUnavailable),
           { closed: true, exhausted: true, physical: true },
         );
       }
@@ -639,10 +647,14 @@ export class WorkspaceLiveUpdates {
     ) {
       return;
     }
-    this.notifyBindings("onError", new Error("Live updates are unavailable."), {
-      closed: false,
-      physical: true,
-    });
+    this.notifyBindings(
+      "onError",
+      localizedError(copy.liveUpdatesAreUnavailable),
+      {
+        closed: false,
+        physical: true,
+      },
+    );
   }
 
   private openConnection() {
@@ -678,6 +690,10 @@ export class WorkspaceLiveUpdates {
     source.addEventListener("gateway-ready", (event) => {
       this.acceptGatewayReady(source, generation, event);
     });
+    source.addEventListener("display-locale-changed", () => {
+      if (this.isCurrentSource(source, generation))
+        this.onDisplayLocaleInvalidated?.();
+    });
     source.addEventListener("live-update", (event) => {
       this.acceptLiveUpdate(source, generation, event);
     });
@@ -704,11 +720,12 @@ export class WorkspaceLiveUpdates {
       this.connectionFailed(
         source,
         generation,
-        new Error("Live gateway did not identify its connection."),
+        localizedError(copy.liveGatewayDidNotIdentifyItsConnection),
       );
       return;
     }
     this.connectionId = connectionId;
+    this.onDisplayLocaleInvalidated?.();
     this.controlDirty = true;
     this.onConnectionReport({ kind: "answered", id: generation });
     this.dispatchConnection(LIVE_CONNECTION_EVENT.READY);
@@ -756,7 +773,7 @@ export class WorkspaceLiveUpdates {
         code?: string;
       } | null;
       const error: Error & { code?: string } = new Error(
-        payload?.message ?? `${channel} live updates are unavailable.`,
+        payload?.message ?? translate(copy.channelUnavailable, { channel }),
       );
       if (payload?.code) {
         error.code = payload.code;

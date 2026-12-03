@@ -7,8 +7,10 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { fetchInChunks } from "#app/chunked-fetch.js";
+import { message } from "#app/localization.js";
 import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./message-attachments.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { requestTaskImagePreview } from "#tasks/components/image-preview-dialog.js";
@@ -26,10 +28,10 @@ const NEARBY_PICTURES: IntersectionObserverInit & { scrollMargin: string } = {
 };
 
 const ATTACHMENT_ICONS = {
-  image: ["FileImage", "Attached image", "task-message-attachment-icon"],
+  image: ["FileImage", copy.attachedImage, "task-message-attachment-icon"],
   unavailable: [
     "ImageOff",
-    "Image preview unavailable",
+    copy.imagePreviewUnavailable,
     "task-message-attachment-placeholder-icon",
   ],
 } as const;
@@ -79,11 +81,12 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
   });
   private readonly pictures = new DrawnRefs<HTMLImageElement>(this);
 
+  protected override get defaultAccessibleName() {
+    return message(copy.attachedImages);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
-    if (!this.hasAttribute("aria-label")) {
-      this.setAttribute("aria-label", "Attached images");
-    }
     window.addEventListener("caffold:icons-ready", this.iconsReady);
     void warmIcons();
     if (this.hasUpdated) {
@@ -114,15 +117,17 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
                 ? html`<button
                     ${this.hints.button({
                       id: `preview:${index + 1}`,
-                      label: `Preview ${attachment.name}`,
+                      label: message(copy.previewName, {
+                        name: attachment.name,
+                      }),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     type="button"
                     class="task-message-attachment-preview"
                     data-attachment-action="preview"
                     data-attachment-index=${index}
-                    aria-label=${`Preview ${attachment.name}`}
-                    title="Preview image"
+                    aria-label=${message(copy.previewName, { name: attachment.name })}
+                    title=${message(copy.previewImage)}
                     @click=${() => this.preview(index)}
                   >${picture(
                     attachment.src,
@@ -136,7 +141,7 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
                       class="task-message-attachment-icon-slot"
                       data-attachment-icon="unavailable"
                     >${attachmentIcon("unavailable")}</span>
-                    <span>Preview unavailable</span>
+                    <span>${message(copy.previewUnavailable)}</span>
                   </div>`
             }
             <figcaption title=${attachment.name}>
@@ -272,7 +277,7 @@ function picture(src: string, fetched: DrawnRef<HTMLImageElement>) {
           alt=""
           hidden
         >
-        <caffold-loading-text>Loading image...</caffold-loading-text>
+        <caffold-loading-text>${message(copy.loadingImage)}</caffold-loading-text>
       `;
 }
 
@@ -283,7 +288,7 @@ function pictureLoading(picture: HTMLImageElement) {
 
 function attachmentIcon(kind: keyof typeof ATTACHMENT_ICONS) {
   const [name, label, className] = ATTACHMENT_ICONS[kind];
-  return inlineIcon(name, label, className);
+  return inlineIcon(name, message(label), className);
 }
 
 declare global {

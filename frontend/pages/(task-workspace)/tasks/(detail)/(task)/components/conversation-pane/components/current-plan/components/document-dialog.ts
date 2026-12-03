@@ -7,6 +7,8 @@ import {
 } from "#app/action-hints.js";
 import { readFile } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./document-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -85,7 +87,9 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
       return false;
     }
     this.current = {
-      label: `${label ?? document?.name ?? "Document"}`.trim() || "Document",
+      label:
+        `${label ?? document?.name ?? message(copy.document)}`.trim() ||
+        message(copy.document),
       path,
       displayPath: `${displayPath ?? ""}`.trim() || path,
       rootPath: `${rootPath ?? ""}`.trim(),
@@ -121,7 +125,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const label = this.current?.label ?? "Document";
+    const label = this.current?.label ?? message(copy.document);
     return this.keyboard.contexts({
       actionHints: (pull) =>
         mergeActionHintScopes(
@@ -136,7 +140,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
         this.preview.value?.scrollSurfaceScope({
           ...pull,
           scopeId: `${pull.scopeId}:preview`,
-          label: `${label} document`,
+          label: message(copy.labelDocument, { label }),
         }) ?? emptyScrollSurfaceScope(),
     });
   }
@@ -146,7 +150,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
     const phase = this.phase;
     const closeIcon = inlineIcon(
       "X",
-      "Close document",
+      message(copy.closeDocument),
       "current-plan-document-close-icon",
     );
     return html`<dialog
@@ -164,7 +168,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
         <header>
           <div>
             <h2 id="current-plan-document-title" data-current-plan-dialog-title
-              >${current?.label ?? "Plan"}</h2
+              >${current?.label ?? message(copy.plan)}</h2
             >
             <p data-current-plan-dialog-path title=${current?.path ?? nothing}
               >${current?.displayPath ?? ""}</p
@@ -174,13 +178,13 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "close",
-                label: "Close document",
+                label: message(copy.closeDocument),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               class="current-plan-document-close"
-              aria-label="Close document"
-              title="Close document"
+              aria-label=${message(copy.closeDocument)}
+              title=${message(copy.closeDocument)}
             >${closeIcon}</button>
           </form>
         </header>
@@ -191,13 +195,13 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
             data-current-plan-dialog-status
             ?hidden=${phase !== "refreshing"}
           >
-            Refreshing document...
+            ${message(copy.refreshingDocument)}
           </p>
           <caffold-loading-text
             class="current-plan-document-loading"
             data-current-plan-dialog-loading
             ?hidden=${phase !== "loading"}
-          >Loading document...</caffold-loading-text>
+          >${message(copy.loadingDocument)}</caffold-loading-text>
           <div
             class="current-plan-document-error"
             role="alert"
@@ -208,13 +212,13 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "retry",
-                label: "Retry",
+                label: message(copy.retry),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="button"
               data-current-plan-dialog-action="retry"
               @click=${this.retry}
-            >Retry</button>
+            >${message(copy.retry)}</button>
           </div>
           <caffold-markdown-preview
             ${drawn(this.preview)}

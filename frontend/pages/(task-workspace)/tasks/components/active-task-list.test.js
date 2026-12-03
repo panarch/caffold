@@ -105,7 +105,6 @@ test("names the Section of a pinned Task and draws the pinned Tasks first", () =
 
   const [pinned, section, recovery] = list.projectedSections();
   assert.equal(pinned.pinned, true);
-  assert.equal(pinned.label, "Pinned");
   assert.deepEqual(pinned.tasks.map(({ threadId }) => threadId), [
     "thread-pinned",
     "thread-gone",
@@ -505,8 +504,6 @@ async function until(condition) {
 function pinnedGroup(entries) {
   return {
     id: "pinned",
-    name: "Pinned Tasks",
-    label: "Pinned",
     repository: false,
     pinned: true,
     sectionIds: new Map(entries),

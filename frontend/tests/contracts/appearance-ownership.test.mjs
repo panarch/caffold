@@ -509,10 +509,10 @@ test("workspace header titles share semantic ownership", () => {
       /white-space: nowrap/,
     ]);
   }
-  assert.match(taskNavigatorView, /<h2 class="task-list-title">Tasks<\/h2>/);
+  assert.match(taskNavigatorView, /<h2 class="task-list-title">\$\{message\(copy\.tasks\)\}<\/h2>/);
   assert.match(
     settingsNavigatorView,
-    /<h2 class="settings-navigator-title">Settings<\/h2>/,
+    /<h2 class="settings-navigator-title">\$\{message\(copy\.settings\)\}<\/h2>/,
   );
   assert.doesNotMatch(
     appearanceView,
@@ -678,7 +678,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
   }
   assert.match(
     readFrontend("pages/(task-workspace)/settings/components/navigator.ts"),
-    /aria-label="Settings sections"/,
+    /aria-label=\$\{message\(copy\.sections\)\}/,
   );
   assert.doesNotMatch(
     readFrontend("pages/(task-workspace)/settings/components/navigator.ts"),
@@ -1290,7 +1290,8 @@ test("task rows use full-width selection and compact repository grouping", () =>
     row,
     /padding-inline-start: var\(--interface-space-8\)/,
   );
-  assert.match(row, /grid-template-columns: minmax\(0, 1fr\) 3rem/);
+  assert.match(cssBlock(readFrontend("styles.css"), ":root {"), /--task-list-indicators-width: 3rem/);
+  assert.match(row, /grid-template-columns: minmax\(0, 1fr\) var\(--task-list-indicators-width\)/);
   assert.match(row, /gap: 0\.25rem/);
   assert.match(selected, /background: var\(--selection-bg\)/);
   assert.doesNotMatch(selected, /color-mix/);
@@ -1299,8 +1300,9 @@ test("task rows use full-width selection and compact repository grouping", () =>
     const title = cssBlock(rowOwner, "\n.task-row-title");
     const indicators = cssBlock(rowOwner, "\n.task-row-indicators");
     assert.match(title, /font-weight: 500/);
-    assert.match(indicators, /width: 3rem/);
+    assert.match(indicators, /width: var\(--task-list-indicators-width\)/);
     assert.match(indicators, /min-width: 0/);
+    assert.match(cssBlock(rowOwner, "\n.task-row-time"), /white-space: nowrap/);
   }
   assert.match(
     cssBlock(activeList, "\n.task-repository-group + .task-repository-group {"),

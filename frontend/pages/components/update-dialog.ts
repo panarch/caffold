@@ -1,8 +1,10 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { ACTION_HINT_ACTION, ActionHints } from "../../action-hints.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
 import { KeyboardContexts } from "../../keyboard-navigation.js";
+import { copy } from "./update-dialog.locale.js";
 import "../../keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
@@ -31,31 +33,31 @@ export class CaffoldUpdateDialog extends CaffoldElement {
         @close=${this.handleClose}
       >
         <form method="dialog" class="update-dialog-card">
-          <h2 id="caffold-update-dialog-title">Caffold update ready</h2>
+          <h2 id="caffold-update-dialog-title">${message(copy.caffoldUpdateReady)}</h2>
           <p id="caffold-update-dialog-description">
-            The new build is ready.<br>
-            Reload now to use it, or keep using the current build.
+            ${message(copy.newBuildReady)}<br>
+            ${message(copy.reloadNowUseItOrKeepUsingCurrentBuild)}
           </p>
           <footer>
             <button
               ${this.hints.button({
                 id: "later",
-                label: "Later",
+                label: message(copy.later),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="later"
               autofocus
-            >Later</button>
+            >${message(copy.later)}</button>
             <button
               ${this.hints.button({
                 id: "reload",
-                label: "Reload",
+                label: message(copy.reload),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="reload"
-            >Reload</button>
+            >${message(copy.reload)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

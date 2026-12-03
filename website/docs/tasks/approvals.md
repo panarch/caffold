@@ -61,5 +61,5 @@ file, the button shows only a shield, red for such a mode.
   the mode but cannot change it; start a new Task to use another mode.
 
 Every agent's menu also offers **Caffold decides**, a mode of Caffold's own in
-which a decision model answers the routine requests and leaves the rest to you.
+which an approval model answers the routine requests and leaves the rest to you.
 See [Caffold decides](caffold-decides.md).

@@ -115,15 +115,17 @@ A finished turn's encrypted payload contains only:
 
 - Task conversation and turn IDs;
 - terminal status;
+- the host display language when saved;
 - the Task's Redb display name, truncated at a Unicode boundary;
 - the deterministic notification tag.
 
 A waiting Task's encrypted payload contains only its kind, the Task
-conversation ID, the same bounded display name, and the same deterministic tag.
+conversation ID, the same bounded display name, the saved display language, and the same deterministic tag.
 Which question is waiting is not sent at all: the approval identity travels
 only inside the hash the Push `Topic` is made of, which is enough to tell two
-questions apart and cannot be read back. The notification says
-`Approval required` without naming the tool, command, requested path, working
+questions apart and cannot be read back. The classic service worker renders the status or approval message in the
+host language carried by the payload. A missing or unknown language selects
+English. The approval notification omits the tool, command, requested path, working
 directory, network destination, or the agent's reason.
 
 Neither payload contains prompts, generated content, repository paths, or

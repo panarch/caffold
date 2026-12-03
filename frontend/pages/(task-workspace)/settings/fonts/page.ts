@@ -13,6 +13,7 @@ import {
   type TypefacePreset,
   type TypefaceRole,
 } from "#app/fonts.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import {
   CODE_TYPEFACE_PRESETS,
@@ -26,6 +27,7 @@ import {
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./page.locale.js";
 import "#components/select.js";
 import {
   type FontRole,
@@ -60,45 +62,72 @@ const CHOICES: Readonly<
   ui: Object.freeze({
     setting: "uiTypefacePreset",
     fontRole: "interface",
-    label: "Interface font",
-    description: "Interface text and conversations.",
+    get label() {
+      return translate(copy.interfaceFont);
+    },
+    get description() {
+      return translate(copy.interfaceTextAndConversations);
+    },
     builtIns: UI_TYPEFACE_PRESETS,
     fallback: "Geist Sans",
-    drawnText: "the interface",
+    get drawnText() {
+      return translate(copy.interface);
+    },
     apply: setUiTypefacePreset,
   }),
   code: Object.freeze({
     setting: "codeTypefacePreset",
     fontRole: "code",
-    label: "Code font",
-    description: "Code, diffs, terminals, and command output.",
+    get label() {
+      return translate(copy.codeFont);
+    },
+    get description() {
+      return translate(copy.codeDiffsTerminalsAndCommandOutput);
+    },
     builtIns: CODE_TYPEFACE_PRESETS,
     fallback: "GeistMono Nerd Font",
-    drawnText: "code",
+    get drawnText() {
+      return translate(copy.codeText);
+    },
     apply: setCodeTypefacePreset,
   }),
 });
 const ROLES = Object.keys(CHOICES) as TypefaceRole[];
 const SYSTEM_FONTS = new Set(["system", "system-mono"]);
 const ROLE_LABELS: Readonly<Record<FontRole, string>> = Object.freeze({
-  interface: "Interface",
-  code: "Code",
+  get interface() {
+    return translate(copy.interface2);
+  },
+  get code() {
+    return translate(copy.code);
+  },
 });
 const UPLOAD_TYPES = ".ttf,.otf,font/ttf,font/otf";
 // A static font's missing face, named with its weight where it is described.
 const MISSING_FACES = Object.freeze({
-  bold: Object.freeze({ file: "Bold (700) file", add: "Add Bold file" }),
+  bold: Object.freeze({
+    get file() {
+      return translate(copy.bold700File);
+    },
+    get add() {
+      return translate(copy.addBoldFile);
+    },
+  }),
   regular: Object.freeze({
-    file: "Regular (400) file",
-    add: "Add Regular file",
+    get file() {
+      return translate(copy.regular400File);
+    },
+    get add() {
+      return translate(copy.addRegularFile);
+    },
   }),
 });
-const PRESET_ACTIONS = Object.freeze({
+const PRESET_ACTIONS = {
   absent: "Download",
   failed: "Download",
   downloading: "Cancel",
   present: "Delete",
-} as const);
+} as const;
 
 @customElement("caffold-settings-fonts-page")
 export class CaffoldSettingsFontsPage extends CaffoldElement {
@@ -208,14 +237,12 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
         <div class="settings-content-section">
           <header>
             <p>
-              Choose the fonts this browser uses. Geist is built in. Other fonts
-              are downloaded to this host or uploaded to it, and every browser
-              that opens this host can use them.
+              ${translate(copy.chooseFontsBrowserUsesGeistBuiltInOtherFonts)}
             </p>
             <button
               ${this.hints.button({
                 id: "refresh",
-                label: "Retry loading fonts",
+                label: translate(copy.retryLoadingFonts),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
@@ -223,16 +250,15 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
               data-action="refresh"
               ?hidden=${!retry}
               @click=${() => void this.lifecycle.refresh()}
-            >Retry</button>
+            >${translate(copy.retry)}</button>
           </header>
           <p class="settings-fonts-message" role="alert" ?hidden=${!message}>${
             message
           }</p>
           <section aria-labelledby="settings-fonts-browser-title">
-            <h3 id="settings-fonts-browser-title">This browser</h3>
+            <h3 id="settings-fonts-browser-title">${translate(copy.browser)}</h3>
             <p class="settings-fonts-guide">
-              Each menu lists the built-in fonts and the fonts on this host
-              that can be used for it.
+              ${translate(copy.eachMenuListsBuiltInFontsAndFontsOn)}
             </p>
             <ul class="settings-fonts-list">
               ${ROLES.map((role) => {
@@ -273,22 +299,37 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 // Whether the host has it is the host's answer.
                 const preset = presets.find((font) => font.id === selected);
                 const upload = uploads.find((font) => font.id === selected);
-                const instead = `so ${choice.drawnText} uses ${choice.fallback}`;
+                const instead = translate(copy.soDrawnTextUsesFallback, {
+                  drawnText: choice.drawnText,
+                  fallback: choice.fallback,
+                });
                 let notice = "";
                 let noticeKind = "";
                 if (fonts && !Object.hasOwn(choice.builtIns, selected)) {
                   if (preset && preset.state !== "present") {
                     noticeKind = "not-on-host";
-                    notice = `${name} isn't on this host, ${instead} until it is downloaded.`;
+                    notice = translate(
+                      copy.nameIsnTOnHostInsteadUntilItDownloaded,
+                      { name, instead },
+                    );
                   } else if (upload?.missing) {
                     noticeKind = "missing-file";
-                    notice = `${name} needs its ${MISSING_FACES[upload.missing].file}, ${instead}.`;
+                    notice = translate(copy.nameNeedsFileInstead, {
+                      name,
+                      file: MISSING_FACES[upload.missing].file,
+                      instead,
+                    });
                   } else if (!preset && !upload) {
                     noticeKind = "not-on-host";
-                    notice = `The chosen font isn't on this host, ${instead}.`;
+                    notice = translate(copy.chosenFontIsnTOnHostInstead, {
+                      instead,
+                    });
                   } else if (hostTypefaceOutcome(role) === "unreadable") {
                     noticeKind = "unreadable";
-                    notice = `This browser can't read ${name}, ${instead}.`;
+                    notice = translate(copy.browserCanTReadNameInstead, {
+                      name,
+                      instead,
+                    });
                   }
                 }
                 const noticeDownload =
@@ -308,7 +349,10 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                             ${drawn(this.selects.of(choice.setting))}
                             ${this.hints.select({
                               id: `typeface:${choice.setting}`,
-                              label: `Choose ${lowerLabel} (current ${name})`,
+                              label: translate(
+                                copy.chooseLowerLabelCurrentName,
+                                { lowerLabel, name },
+                              ),
                               action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
                             })}
                             id=${id}
@@ -334,7 +378,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                             }
                             ${
                               uploaded.length > 0
-                                ? html`<optgroup label="Uploaded">${uploaded.map(
+                                ? html`<optgroup label=${translate(copy.uploaded)}>${uploaded.map(
                                     (font) => option(font.id, font.name),
                                   )}</optgroup>`
                                 : nothing
@@ -346,14 +390,16 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                           <button
                             ${this.hints.button({
                               id: `reset-typeface:${choice.setting}`,
-                              label: `Reset ${lowerLabel}`,
+                              label: translate(copy.resetLowerLabel, {
+                                lowerLabel,
+                              }),
                               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                             })}
                             type="button"
                             class="settings-fonts-reset"
                             data-action="reset-typeface"
                             data-typeface-setting=${choice.setting}
-                            title=${`Reset ${lowerLabel}`}
+                            title=${translate(copy.resetLowerLabel, { lowerLabel })}
                             ?disabled=${isDefault}
                             ?hidden=${isDefault}
                             @click=${() =>
@@ -363,7 +409,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                           >
                             ${inlineIcon(
                               "RotateCcw",
-                              `Reset ${lowerLabel}`,
+                              translate(copy.resetLowerLabel, { lowerLabel }),
                               "settings-fonts-icon",
                             )}
                           </button>
@@ -392,7 +438,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 `;
               })}
             </ul>
-            <div class="settings-fonts-preview" aria-label="Font preview">
+            <div class="settings-fonts-preview" aria-label=${translate(copy.fontPreview)}>
               <span>Latin · 한글 · 漢字 · ひらがな · カタカナ · 123</span>
               <code>const tree = "├─ src/main.rs";</code>
             </div>
@@ -400,11 +446,13 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
           <section aria-labelledby="settings-fonts-presets-title" data-fonts-presets>
             <h3 id="settings-fonts-presets-title">${
               downloadedBytes > 0
-                ? `Available to download · ${formatBytes(downloadedBytes)} on this host`
-                : "Available to download"
+                ? translate(copy.availableDownloadSizeOnHost, {
+                    size: formatBytes(downloadedBytes),
+                  })
+                : translate(copy.availableDownload)
             }</h3>
             <p class="settings-fonts-guide">
-              Download installs a font on this host from the project listed below.
+              ${translate(copy.downloadInstallsFontOnHostFromProjectListedBelow)}
             </p>
             <ul class="settings-fonts-list">
               ${presets.map((preset) => {
@@ -419,11 +467,12 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                   const percent = Math.floor(
                     (preset.received / preset.downloadBytes) * 100,
                   );
-                  detail = [role, `Downloading ${percent}% of ${size}`].join(
-                    " · ",
-                  );
+                  detail = [
+                    role,
+                    translate(copy.downloadingPercentSize, { percent, size }),
+                  ].join(" · ");
                 } else if (preset.state === "present") {
-                  detail = [role, "Downloaded", size].join(" · ");
+                  detail = [role, translate(copy.downloaded), size].join(" · ");
                 } else if (preset.state === "failed") {
                   detail = [role, preset.error, size].join(" · ");
                 }
@@ -460,13 +509,15 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
             <div class="settings-fonts-heading">
               <h3 id="settings-fonts-uploads-title">${
                 uploads.length > 0
-                  ? `Uploaded · ${formatBytes(uploadedBytes)}`
-                  : "Uploaded"
+                  ? translate(copy.uploadedSize, {
+                      size: formatBytes(uploadedBytes),
+                    })
+                  : translate(copy.uploaded)
               }</h3>
               <button
                 ${this.hints.button({
                   id: "upload",
-                  label: "Upload fonts",
+                  label: translate(copy.uploadFonts),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
@@ -476,7 +527,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 @click=${this.chooseFiles}
               >
                 ${inlineIcon("Upload", "", "settings-fonts-icon")}
-                <span>${uploading ? "Uploading…" : "Upload fonts"}</span>
+                <span>${uploading ? translate(copy.uploading) : translate(copy.uploadFonts)}</span>
               </button>
               <input
                 ${drawn(this.fileInput)}
@@ -495,20 +546,17 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
             </div>
             <div class="settings-fonts-guide">
               <p>
-                TTF or OTF files up to 100 MB. Caffold reads each file to see
-                where it can be used:
+                ${translate(copy.tTFOrOTFFilesUp100MBCaffoldReads)}
               </p>
               <ul>
                 <li>
-                  <strong>Interface font</strong>: a variable font covering
-                  weights 400 to 700.
+                  <strong>${translate(copy.interfaceFont)}</strong>${translate(copy.variableFontCoveringWeights400700)}
                 </li>
                 <li>
-                  <strong>Code font</strong>: a monospaced font, as one
-                  variable file or a Regular (400) and a Bold (700) file.
+                  <strong>${translate(copy.codeFont)}</strong>${translate(copy.monospacedFontAsOneVariableFileOrRegular400)}
                 </li>
               </ul>
-              <p>Files of one family are kept together as one font.</p>
+              <p>${translate(copy.filesOneFamilyAreKeptTogetherAsOneFont)}</p>
             </div>
             <ul
               class="settings-fonts-rejected"
@@ -521,15 +569,17 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
               )}
             </ul>
             <p class="settings-fonts-none" ?hidden=${!fresh || uploads.length > 0}>
-              None.
+              ${translate(copy.none)}
             </p>
             <ul class="settings-fonts-list">
               ${uploads.map((font) => {
-                let shape = "Regular and Bold";
+                let shape = translate(copy.regularAndBold);
                 if (font.variable) {
-                  shape = "Variable";
+                  shape = translate(copy.variable);
                 } else if (font.missing) {
-                  shape = `${MISSING_FACES[font.missing].file} needed`;
+                  shape = translate(copy.fileNeeded, {
+                    file: MISSING_FACES[font.missing].file,
+                  });
                 }
                 const detail = [
                   ...font.roles.map((role) => ROLE_LABELS[role]),
@@ -556,7 +606,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                       }
                       ${this.uploadButton(
                         font,
-                        "Delete",
+                        translate(copy.delete),
                         inlineIcon("Trash2", "", "settings-fonts-icon"),
                         "delete-upload",
                         () => void this.lifecycle.removeUpload(font.id),
@@ -592,7 +642,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:fonts",
-    label = "Fonts settings",
+    label = translate(copy.fontsSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -610,9 +660,9 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
       Delete: () => inlineIcon("Trash2", "", "settings-fonts-icon"),
     }[action]();
     const label = {
-      Download: `Download ${preset.name}`,
-      Cancel: `Cancel downloading ${preset.name}`,
-      Delete: `Delete ${preset.name}`,
+      Download: translate(copy.downloadName, { name: preset.name }),
+      Cancel: translate(copy.cancelDownloadingName, { name: preset.name }),
+      Delete: translate(copy.deleteName, { name: preset.name }),
     }[action];
     return html`
       <button
@@ -636,7 +686,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
         }}
       >
         ${icon}
-        <span>${action}</span>
+        <span>${translate({ Download: copy.download, Cancel: copy.cancel, Delete: copy.delete }[action])}</span>
       </button>
     `;
   }
@@ -649,7 +699,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
     activate: () => void,
   ) {
     const { busy, fresh } = this.snapshot;
-    const label = `${text} ${action === "delete-upload" ? font.name : `for ${font.name}`}`;
+    const label = `${text} ${action === "delete-upload" ? font.name : translate(copy.forName, { name: font.name })}`;
     return html`
       <button
         ${this.hints.button({
@@ -695,7 +745,7 @@ function fontName(
     builtIns[id]?.label ??
     fonts?.presets.find((font) => font.id === id)?.name ??
     fonts?.uploads.find((font) => font.id === id)?.name ??
-    (fonts ? "Unavailable font" : id)
+    (fonts ? translate(copy.unavailableFont) : id)
   );
 }
 

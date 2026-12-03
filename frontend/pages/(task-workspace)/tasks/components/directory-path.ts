@@ -1,4 +1,6 @@
+import { message } from "#app/localization.js";
 import { cleanLogicalPath } from "../task-format.js";
+import { copy } from "./directory-path.locale.js";
 
 // How a working directory reads, and how a typed one is understood.
 //
@@ -61,7 +63,7 @@ export function readTypedDirectoryPath(
   const name = parts.pop() ?? "";
   const folders = parts.filter((part) => part && part !== ".");
   if (name === ".." || folders.includes("..")) {
-    return { error: "A path cannot contain “..”." };
+    return { error: message(copy.pathCannotContain) };
   }
   return {
     folder: [start.base, ...folders].filter(Boolean).join("/"),
@@ -91,15 +93,14 @@ function typedStart(
   if (!absolutePaths(server)) {
     return typed.startsWith("/") || typed.startsWith("~")
       ? {
-          error:
-            "Type the path inside the server root, without / or ~ in front.",
+          error: message(copy.typePathInsideServerRootWithoutOrInFront),
         }
       : { base: "", rest: typed };
   }
   const home = homeDirectory(server);
   if (typed === "~" || typed.startsWith("~/")) {
     return home === null
-      ? { error: "This server has no home directory. Start the path with /." }
+      ? { error: message(copy.serverHasNoHomeDirectoryStartPathWith) }
       : { base: home, rest: typed.slice(2) };
   }
   if (typed.startsWith("/")) {
@@ -107,7 +108,9 @@ function typedStart(
   }
   return {
     error:
-      home === null ? "Start the path with /." : "Start the path with / or ~.",
+      home === null
+        ? message(copy.startPathWith)
+        : message(copy.startPathWithOr),
   };
 }
 

@@ -1,4 +1,5 @@
 import { type TaskAbsence, taskAbsence } from "#app/api.js";
+import { localizedError } from "#app/localization.js";
 import type {
   LiveSubscription,
   LiveSubscriptionListener,
@@ -15,6 +16,7 @@ import {
   type TaskStreamNode,
   transitionTaskStream,
 } from "./stream/machine.js";
+import { copy } from "./stream.locale.js";
 
 const DEFAULT_RETRY_DELAYS_MS = Object.freeze([250, 1_000, 3_000]);
 // Once its own retry budget is spent, a stream tries again at these delays;
@@ -422,9 +424,7 @@ export class TaskStreamLifecycle {
         },
       });
       if (!source?.close || !source?.retry) {
-        throw new Error(
-          "Live subscription did not provide a lifecycle handle.",
-        );
+        throw localizedError(copy.liveSubscriptionDidNotProvideLifecycleHandle);
       }
     } catch {
       this.queue.push({ type: EVENT.CHANNEL_FAILED });
@@ -506,7 +506,7 @@ export class TaskStreamLifecycle {
           result === false
             ? {
                 ok: false,
-                error: new Error("Task stream reconciliation failed."),
+                error: localizedError(copy.taskStreamReconciliationFailed),
               }
             : { ok: true, result },
         (error) => ({ ok: false, error }),

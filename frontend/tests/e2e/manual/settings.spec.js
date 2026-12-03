@@ -61,6 +61,7 @@ for (const theme of ["light", "dark"]) {
       await expect(appearance.getByRole("radio", { name: theme === "light" ? "Light" : "Dark" })).toBeChecked();
       await expect(appearance).toContainText("Interface size");
       await expect(appearance).toContainText("Code text");
+      await expect(page.locator('button[data-settings-section="display-language"] svg')).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `settings-appearance-${theme}`);
     });
@@ -79,11 +80,11 @@ for (const theme of ["light", "dark"]) {
       await captureReviewScreenshot(page, testInfo, `settings-fonts-${theme}`);
     });
 
-    test("Decision Model keeps the chosen model, a saved key, and extra rules", { tag: "@desktop" }, async ({ page }, testInfo) => {
+    test("Approval Model keeps the chosen model, a saved key, and extra rules", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto("/settings/decision-model");
 
       const decisionModel = page.locator("caffold-settings-decision-model-page");
-      await expect(page.getByRole("heading", { level: 1, name: "Decision Model" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Approval Model" })).toBeVisible();
       await expect(decisionModel.getByRole("radio", { name: /Jev/ })).toBeChecked();
       await expect(
         decisionModel.locator('section[data-provider="jev"] caffold-settings-detail-list [data-key="api-key"] dd'),

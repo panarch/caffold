@@ -86,9 +86,9 @@ test("offers the links out of the deck and to other slides on the slides drawn n
     rel: "noopener noreferrer",
   }, "Quarterly report");
   const bookmark = control("a", { href: "#notes" }, "Notes");
-  const jump = control("span", { role: "link", title: "Go to slide 3" }, "Appendix");
+  const jump = control("span", { role: "link", title: "Go to slide 3", "data-caffold-slide-target": "3" }, "Appendix");
   const tooltip = control("span", { role: "link", title: "Back to the start" }, "Summary");
-  const bare = control("span", { role: "link", title: "Go to slide 1" }, " ");
+  const bare = control("span", { role: "link", title: "Go to slide 1", "data-caffold-slide-target": "1" }, " ");
   // Whole shapes the renderer links, out of the deck and to another slide.
   const diagram = control("div", { role: "link", title: "https://example.com/diagram" }, "");
   const button = control("div", { role: "link", title: "mailto:team@example.com" }, "Write to us");

@@ -2,6 +2,8 @@ import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./reset-credit-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -36,15 +38,17 @@ export class CaffoldCodexResetCreditDialog extends CaffoldElement {
   override render() {
     const { creditId, title, expiry, retry = false } = this.request;
     const heading = retry
-      ? "Retry this reset request?"
-      : "Use a Codex reset credit?";
+      ? message(copy.retryResetRequest)
+      : message(copy.useCodexResetCredit);
     const description = retry
-      ? "Caffold will retry the same request, so Codex will not spend another credit if it already completed."
-      : "Codex will use one reset credit if an eligible rate-limit window can be reset. A used credit cannot be restored.";
+      ? message(copy.caffoldWillRetrySameRequestSoCodexWillNot)
+      : message(copy.codexWillUseOneResetCreditIfEligibleRate);
     const selection = creditId
-      ? `${title || "Rate-limit reset"}${expiry ? ` · expires ${expiry}` : " · expiration unknown"}`
-      : "Codex will choose an available credit. Its expiration is not known in advance.";
-    const action = retry ? "Retry request" : "Use reset credit";
+      ? `${title || message(copy.rateLimitReset)}${expiry ? message(copy.expiresExpiry, { expiry }) : message(copy.expirationUnknown)}`
+      : message(copy.codexWillChooseAvailableCreditExpirationNotKnownIn);
+    const action = retry
+      ? message(copy.retryRequest)
+      : message(copy.useResetCredit);
     return html`
       <dialog
         ${drawn(this.dialog)}
@@ -62,13 +66,13 @@ export class CaffoldCodexResetCreditDialog extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="cancel"
               autofocus
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "use",

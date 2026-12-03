@@ -336,6 +336,41 @@ test("keeps every row on one line at the narrowest supported width", { tag: "@ph
   await captureReviewScreenshot(page, testInfo, "task-switcher");
 });
 
+test("keeps compact ages on one line and announces them in Korean", { tag: "@phone" }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.clock.setFixedTime(NOW);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+  }));
+  const hour = 3_600_000;
+  await installSwitcherFixture(page, [
+    switcherTask("hours", "최근 작업", { lastCompletedMs: NOW - 15 * hour, recencyMs: NOW }),
+    switcherTask("days", "지난 작업", { lastCompletedMs: NOW - 13 * 24 * hour, recencyMs: NOW }),
+    switcherTask("months", "오래된 작업", { lastCompletedMs: NOW - 330 * 24 * hour, recencyMs: NOW }),
+  ]);
+  await page.goto("/tasks");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  await listSwitcherOpener(page).click();
+  const dialog = page.locator("caffold-task-switcher-dialog > dialog");
+  const rows = dialog.locator(".task-switcher-row");
+  await expect(rows.locator("time")).toHaveText(["15h", "13d", "11M"]);
+  await expect(rows.nth(0)).toHaveAccessibleDescription("15시간 전");
+  await expect(rows.nth(1)).toHaveAccessibleDescription("13일 전");
+  await expect(rows.nth(2)).toHaveAccessibleDescription("11개월 전");
+  const geometry = await rows.evaluateAll((items) => items.map((row) => {
+    const time = row.querySelector("time");
+    const range = document.createRange();
+    range.selectNodeContents(time);
+    return {
+      lines: range.getClientRects().length,
+      fits: range.getBoundingClientRect().right <= row.getBoundingClientRect().right,
+      height: row.getBoundingClientRect().height,
+    };
+  }));
+  expect(geometry.every((row) => row.lines === 1 && row.fits && row.height === geometry[0].height)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-ko");
+});
+
 test("jumps to another Task from the single visible pane", { tag: "@phone" }, async ({
   page,
 }) => {

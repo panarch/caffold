@@ -1,4 +1,6 @@
 import { html } from "lit";
+import { message } from "#app/localization.js";
+import { copy } from "./unseen-complete.locale.js";
 
 const ATTENTION_PHASE_COUNT = 8;
 const ATTENTION_PHASE_INTERVAL_MS = 300;
@@ -10,8 +12,8 @@ const ATTENTION_PHASE_INTERVAL_MS = 300;
 export function unseenCompleteMark(threadId: string, placement: string) {
   return html`<span
     class="${placement} task-unseen-complete"
-    title="Completed - not viewed"
-    aria-label="Completed - not viewed"
+    title=${message(copy.completedNotViewed)}
+    aria-label=${message(copy.completedNotViewed)}
     style="--task-unseen-attention-delay: ${attentionDelayMs(threadId)}ms"
   ></span>`;
 }

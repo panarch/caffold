@@ -1,6 +1,8 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
+import { copy } from "./active-turn.locale.js";
 import "#components/loading-text.js";
 import { activeTurnDuration } from "../active-turn.js";
 
@@ -13,7 +15,7 @@ export class CaffoldTaskActiveTurn extends CaffoldElement {
   @property({ attribute: false })
   accessor startedMs: number | null = null;
   @property({ attribute: false })
-  accessor state = "Thinking";
+  accessor state = "";
   @property({ attribute: false })
   accessor active = true;
   @state()
@@ -43,6 +45,7 @@ export class CaffoldTaskActiveTurn extends CaffoldElement {
 
   override render() {
     if (!this.active) return nothing;
+    const state = this.state || message(copy.thinking);
     return html`
       <span class="task-turn-active-duration">${activeTurnDuration(
         this.startedMs,
@@ -51,8 +54,8 @@ export class CaffoldTaskActiveTurn extends CaffoldElement {
       <caffold-loading-text
         class="task-turn-active-state"
         immediate
-        title=${this.state}
-      >${this.state}</caffold-loading-text>
+        title=${state}
+      >${state}</caffold-loading-text>
     `;
   }
 

@@ -19,6 +19,7 @@ use crate::{
     agent::codex::CodexMcpBindings,
     app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
     fs::RootedFs,
+    server_settings::DisplayLocaleReceiver,
     task_store::{TaskStoreError, migrate_task_store},
     watch::WatchHub,
 };
@@ -125,6 +126,7 @@ pub(in crate::app) struct PersistentTasksGateway {
     antigravity_mcp: HttpMcpHost,
     copilot_mcp: HttpMcpHost,
     watch_hub: WatchHub,
+    locale: DisplayLocaleReceiver,
     permission_reviewer: PermissionReviewer,
     terminals: TaskTerminals,
 }
@@ -146,6 +148,7 @@ impl PersistentTasksGateway {
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
         watch_hub: WatchHub,
+        locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
         terminals: TaskTerminals,
     ) -> Self {
@@ -182,6 +185,7 @@ impl PersistentTasksGateway {
             antigravity_mcp,
             copilot_mcp,
             watch_hub,
+            locale,
             permission_reviewer,
             terminals,
         }
@@ -203,6 +207,7 @@ impl PersistentTasksGateway {
                     self.antigravity_mcp.clone(),
                     self.copilot_mcp.clone(),
                     self.watch_hub.clone(),
+                    self.locale.clone(),
                     self.permission_reviewer.clone(),
                     self.terminals.clone(),
                 ) {

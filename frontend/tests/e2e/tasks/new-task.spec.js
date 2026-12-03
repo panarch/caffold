@@ -46,7 +46,7 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
     }),
   ).toBeVisible();
   await expect(worktreeGuide.locator("code")).toHaveText([
-    "Prepare this task in an isolated worktree. Leave my current checkout changes in place. Stop when the worktree is ready.",
+    "Move this task into its own worktree.",
     "Now review PR #123.",
   ]);
   await expect(worktreeGuide).toContainText(

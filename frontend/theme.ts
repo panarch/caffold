@@ -1,3 +1,5 @@
+import { message } from "#app/localization.js";
+import { copy } from "./theme.locale.js";
 export interface ThemeChangeDetail {
   themeMode: ThemeMode;
   resolvedTheme: ResolvedTheme;
@@ -15,15 +17,21 @@ export const THEME_MODES: Readonly<
 > = Object.freeze({
   system: Object.freeze({
     id: "system",
-    label: "System",
+    get label() {
+      return message(copy.system);
+    },
   }),
   light: Object.freeze({
     id: "light",
-    label: "Light",
+    get label() {
+      return message(copy.light);
+    },
   }),
   dark: Object.freeze({
     id: "dark",
-    label: "Dark",
+    get label() {
+      return message(copy.dark);
+    },
   }),
 });
 

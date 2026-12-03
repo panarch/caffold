@@ -1,12 +1,12 @@
-//! The decision model a person can put in front of their agents.
+//! The approval model a person can put in front of their agents.
 //!
 //! Caffold already turns every agent's permission request into one request
-//! written for a person to read. The decision model the person chose is asked
+//! written for a person to read. The approval model the person chose is asked
 //! one thing about each of them: whether the person should be asked before it
 //! runs. A request it finds no reason to ask about is allowed once; every other
-//! one stays the person's, exactly as it is without a decision model.
+//! one stays the person's, exactly as it is without an approval model.
 //!
-//! A decision model returns typed values rather than text, so it cannot write a
+//! An approval model returns typed values rather than text, so it cannot write a
 //! rule, a grant, or an explanation. That is why the only thing it is asked
 //! here is whether a sentence is true of a state, and why what it decides is an
 //! answer to a request rather than a permission.
@@ -112,7 +112,7 @@ async fn remove_decision_model_key(
     service.remove_key(provider).map(Json)
 }
 
-/// The decision models a person can choose between in Settings.
+/// The approval models a person can choose between in Settings.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum DecisionModelProvider {
@@ -174,7 +174,7 @@ const REACHABLE: Question = Question {
 
 /// How long a judgement may take before the request becomes the person's.
 ///
-/// The decision models answer in a few hundred milliseconds. The turn is
+/// The approval models answer in a few hundred milliseconds. The turn is
 /// already blocked while Caffold waits, but the person must not be, so the
 /// wait is bounded well above the expected answer and far below a person's
 /// patience.
@@ -186,7 +186,7 @@ const DIRECTORY: &str = "decision-model";
 /// Where a Caffold that asked only Jev kept them.
 const JEV_DIRECTORY: &str = "jev";
 
-/// What the approval runtime may ask of the decision model.
+/// What the approval runtime may ask of the approval model.
 ///
 /// This is deliberately smaller than the settings service beside it: the
 /// runtime judges requests, and cannot read, store, or clear the keys, the
@@ -247,7 +247,7 @@ impl PermissionReviewer {
                     provider = provider.name(),
                     failure = ?no_judgement.failure(),
                     elapsed_ms,
-                    "The decision model could not judge a permission request: {no_judgement}"
+                    "The approval model could not judge a permission request: {no_judgement}"
                 )
             })
             .ok()?;
@@ -264,7 +264,7 @@ impl PermissionReviewer {
             concern = judgement.concern,
             allows = judgement.allows,
             elapsed_ms,
-            "The decision model judged a permission request"
+            "The approval model judged a permission request"
         );
         Some(judgement)
     }
@@ -432,7 +432,7 @@ pub(super) struct ReviewedTool {
     pub(super) arguments: Map<String, Value>,
 }
 
-/// The probability a decision model gave one question, and which model gave
+/// The probability an approval model gave one question, and which model gave
 /// it.
 #[derive(Debug)]
 struct Reading {
@@ -440,7 +440,7 @@ struct Reading {
     probability: f64,
 }
 
-/// Why a decision model returned no judgement.
+/// Why an approval model returned no judgement.
 ///
 /// Every one of these ends the same way for a person — the request stays
 /// theirs to answer — but they are kept apart so Settings and the log can say
@@ -477,7 +477,7 @@ impl DecisionFailure {
     }
 }
 
-/// A call to a decision model that brought back no judgement, and what came
+/// A call to an approval model that brought back no judgement, and what came
 /// back instead.
 #[derive(Debug)]
 enum NoJudgement {
@@ -778,11 +778,11 @@ impl ApiError {
     }
 
     fn unreadable(detail: String) -> Self {
-        error!(%detail, "Decision model settings are unreadable");
+        error!(%detail, "Approval model settings are unreadable");
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             "decision_model_settings_unavailable",
-            "Caffold could not read its decision model settings.",
+            "Caffold could not read its approval model settings.",
         )
     }
 
@@ -811,11 +811,11 @@ impl ApiError {
     }
 
     fn write(error: impl fmt::Display) -> Self {
-        error!(%error, "Decision model settings could not be written");
+        error!(%error, "Approval model settings could not be written");
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             "decision_model_settings_write_failed",
-            "Caffold could not save its decision model settings.",
+            "Caffold could not save its approval model settings.",
         )
     }
 
@@ -823,7 +823,7 @@ impl ApiError {
         Self::new(
             StatusCode::FORBIDDEN,
             "decision_model_same_origin_required",
-            "Decision model settings changes require a same-origin request.",
+            "Approval model settings changes require a same-origin request.",
         )
     }
 }
@@ -939,12 +939,12 @@ fn adopt_jev_settings(legacy: &Path, directory: &Path) {
     if directory.exists() {
         warn!(
             legacy = %legacy.display(),
-            "Jev settings were left in place because decision model settings already exist"
+            "Jev settings were left in place because approval model settings already exist"
         );
         return;
     }
     match move_jev_settings(legacy, directory) {
-        Ok(()) => info!("Caffold moved its Jev settings into its decision model settings"),
+        Ok(()) => info!("Caffold moved its Jev settings into its approval model settings"),
         Err(error) => error!(%error, "Caffold could not move its Jev settings"),
     }
 }

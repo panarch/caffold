@@ -6,15 +6,17 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./refresh-button.locale.js";
 
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./refresh-button.css.js";
 
 export const SETTINGS_REFRESH_INTENT_EVENT = "caffold:settings-refresh-intent";
 
-const LABEL = "Refresh";
+const LABEL = copy.refresh;
 
 /**
  * The Refresh action beside a Settings page description. The page says when
@@ -55,7 +57,7 @@ export class CaffoldSettingsRefreshButton extends CaffoldElement {
       <button
         ${this.hints.button({
           id: "refresh",
-          label: LABEL,
+          label: message(LABEL),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
@@ -68,7 +70,7 @@ export class CaffoldSettingsRefreshButton extends CaffoldElement {
           "",
           "settings-refresh-icon",
         )}</span>
-        <span>${LABEL}</span>
+        <span>${message(LABEL)}</span>
       </button>
     `;
   }

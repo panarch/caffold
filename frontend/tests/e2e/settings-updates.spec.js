@@ -228,6 +228,7 @@ test("About offers its update action and the Settings list names the entry with 
   ]);
   await expect.poll(() => workspaceTargets(page, "settings:section:")).toEqual([
     ["appearance", "Open Appearance settings"],
+    ["display-language", "Open Display language settings"],
     ["fonts", "Open Fonts settings"],
     ["keyboard", "Open Keyboard settings"],
     ["voice", "Open Voice Input settings"],
@@ -236,7 +237,7 @@ test("About offers its update action and the Settings list names the entry with 
     ["name-and-icon", "Open Name & Icon settings"],
     ["remote-access", "Open Remote Access settings"],
     ["notifications", "Open Notifications settings"],
-    ["decision-model", "Open Decision Model settings"],
+    ["decision-model", "Open Approval Model settings"],
     ["codex", "Open Codex settings"],
     ["claude", "Open Claude settings"],
     ["grok", "Open Grok settings"],

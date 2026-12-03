@@ -6,6 +6,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import type { SettingsChangeDetail } from "#app/settings.js";
 import {
@@ -23,16 +24,21 @@ import {
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./page.locale.js";
 
 import styles from "./page.css.js";
 
 const SETTING_DESCRIPTIONS: Readonly<Record<AppearanceRangeName, string>> =
   Object.freeze({
-    interfaceScalePercent:
-      "Makes controls, icons, spacing, and interface text larger or smaller.",
-    conversationTextPx:
-      "Changes the size of task conversations and long-form reviews.",
-    codeTextPx: "Changes the size of code, diffs, and command output.",
+    get interfaceScalePercent() {
+      return message(copy.makesControlsIconsSpacingAndInterfaceTextLargerOr);
+    },
+    get conversationTextPx() {
+      return message(copy.changesSizeTaskConversationsAndLongFormReviews);
+    },
+    get codeTextPx() {
+      return message(copy.changesSizeCodeDiffsAndCommandOutput);
+    },
   });
 
 const INTERFACE_GROUP =
@@ -99,11 +105,11 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
       >
         <div class="settings-section">
           <header>
-            <p>Choose Caffold's theme, then adjust interface and text size.</p>
+            <p>${message(copy.chooseCaffoldSThemeThenAdjustInterfaceAndText)}</p>
             <button
               ${this.hints.button({
                 id: "reset-all",
-                label: "Reset all",
+                label: message(copy.resetAll),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
@@ -113,7 +119,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
               @click=${resetAppearanceSettings}
             >
               <span data-settings-icon="reset-all">${resetAllIcon}</span>
-              <span>Reset all</span>
+              <span>${message(copy.resetAll)}</span>
             </button>
           </header>
           ${this.themeSetting()}
@@ -135,7 +141,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:appearance",
-    label = "Appearance settings",
+    label = message(copy.appearanceSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -149,7 +155,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
           <input
             ${this.hints.radio({
               id: `theme:${theme.id}`,
-              label: `Use ${theme.label} theme`,
+              label: message(copy.useLabelTheme, { label: theme.label }),
               action: ACTION_HINT_ACTION.CONTROL_RADIO_SELECT,
               when: theme.id !== themeMode,
               anchor: () => this.themeLabels.get(theme.id),
@@ -172,9 +178,9 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
             <span
               class="settings-field-label"
               id="settings-theme-label"
-            >Theme</span>
+            >${message(copy.theme)}</span>
             <span id="settings-theme-description">
-              Use your system setting, or always use Light or Dark.
+              ${message(copy.useYourSystemSettingOrAlwaysUseLightOr)}
             </span>
           </div>
           <div class="settings-theme-control">
@@ -182,13 +188,13 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
               aria-labelledby="settings-theme-label"
               aria-describedby="settings-theme-description"
             >
-              <legend class="sr-only">Theme</legend>
+              <legend class="sr-only">${message(copy.theme)}</legend>
               ${options}
             </fieldset>
             ${resetAction(this.hints, {
               id: "reset-theme",
               action: "reset-theme",
-              label: "Reset theme",
+              label: message(copy.resetTheme),
               isDefault: themeMode === DEFAULT_APPEARANCE_SETTINGS.themeMode,
               reset: () => setThemeMode(DEFAULT_APPEARANCE_SETTINGS.themeMode),
             })}
@@ -206,7 +212,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
         <div class="settings-preview-field">
           <div
             class="settings-text-preview"
-            aria-label="Conversation and code preview"
+            aria-label=${message(copy.conversationAndCodePreview)}
           >
             <div class="settings-conversation-preview">
               <div
@@ -214,15 +220,15 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
                 data-message-role="user"
               >
                 <time>10:42</time>
-                <p>Keep the review focused.</p>
+                <p>${message(copy.exampleReviewRequest)}</p>
               </div>
               <div
                 class="settings-conversation-message"
                 data-message-role="assistant"
               >
                 <time>10:43</time>
-                <h3>Review complete</h3>
-                <p>The changed behavior is covered by a focused test.</p>
+                <h3>${message(copy.reviewComplete)}</h3>
+                <p>${message(copy.changedBehaviorCoveredByFocusedTest)}</p>
               </div>
             </div>
             <div class="settings-code-preview">
@@ -253,7 +259,10 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
           <input
             ${this.hints.range({
               id: `range:${name}`,
-              label: `Adjust ${definition.label} (${valueText})`,
+              label: message(copy.adjustLabelValueText, {
+                label: definition.label,
+                valueText,
+              }),
               action: ACTION_HINT_ACTION.CONTROL_RANGE_FOCUS,
             })}
             id=${id}
@@ -279,7 +288,9 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
           ${resetAction(this.hints, {
             id: `reset-setting:${name}`,
             action: "reset-setting",
-            label: `Reset ${definition.label.toLowerCase()}`,
+            label: message(copy.resetSetting, {
+              setting: definition.label.toLowerCase(),
+            }),
             setting: name,
             isDefault: value === definition.defaultValue,
             reset: () => resetAppearanceRangeSetting(name),

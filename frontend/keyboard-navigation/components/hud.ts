@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import {
   clampBadgePosition,
   normalizeRect,
@@ -8,6 +9,7 @@ import {
 } from "../../action-hints.js";
 import { CaffoldElement } from "../../caffold-element.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
+import { copy } from "./hud.locale.js";
 
 import styles from "./hud.css.js";
 
@@ -44,13 +46,13 @@ export class CaffoldScrollModeHud extends CaffoldElement {
         aria-live="polite"
       >
         <strong data-scroll-mode-label>${
-          this.label ? `Scroll: ${this.label}` : ""
+          this.label ? message(copy.scrollSurface, { surface: this.label }) : ""
         }</strong>
         <span aria-hidden="true">·</span>
         <span data-scroll-mode-shortcut-help>
           <span aria-hidden="true">?</span>
           <span class="sr-only"
-            >Press question mark for keyboard shortcuts</span
+            >${message(copy.pressQuestionMarkForKeyboardShortcuts)}</span
           >
         </span>
       </div>

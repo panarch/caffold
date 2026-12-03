@@ -6,9 +6,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { formatBytes } from "../../dom.js";
 import { DrawnRef, drawn } from "../../drawn-refs.js";
+import { copy } from "./visual-diff.locale.js";
 import "../../loading-text.js";
 import {
   type PageAnchor,
@@ -81,14 +83,26 @@ type Difference =
       height: number;
     };
 
-const SIDES: ReadonlyArray<readonly [SideKey, string]> = [
-  ["before", "Before"],
-  ["after", "After"],
+const SIDES: ReadonlyArray<readonly [SideKey, (typeof copy)["before"]]> = [
+  ["before", copy.before],
+  ["after", copy.after],
 ];
 
 const MODES = [
-  { value: "side", label: "Side by side", icon: "Columns2" },
-  { value: "difference", label: "Difference", icon: "Blend" },
+  {
+    value: "side",
+    get label() {
+      return message(copy.sideBySide);
+    },
+    icon: "Columns2",
+  },
+  {
+    value: "difference",
+    get label() {
+      return message(copy.difference);
+    },
+    icon: "Blend",
+  },
 ];
 
 // The pictures on each side of a change: side by side, or the pixels that
@@ -129,10 +143,10 @@ export class CaffoldVisualDiff extends CaffoldElement {
       return nothing;
     }
     const views = SIDES.filter(([key]) => sides[key]).map(([key, label]) =>
-      this.sideView(key, label),
+      this.sideView(key, message(label)),
     );
     if (views.length === 0) {
-      return html`<p class="surface-message">No change for this file.</p>`;
+      return html`<p class="surface-message">${message(copy.noChangeForFile)}</p>`;
     }
     const both = views.length === 2;
     const settled = views.every((view) => view.status !== "waiting");
@@ -158,7 +172,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
       >
         ${
           !settled
-            ? html`<caffold-loading-text>Loading images...</caffold-loading-text>`
+            ? html`<caffold-loading-text>${message(copy.loadingImages)}</caffold-loading-text>`
             : both && this.mode === "difference"
               ? this.renderDifference(views)
               : this.renderSideBySide(views)
@@ -170,8 +184,8 @@ export class CaffoldVisualDiff extends CaffoldElement {
 
   override updated() {
     this.modeControl.value?.setSnapshot({
-      label: "Visual comparison",
-      actionVerb: "Show",
+      label: message(copy.visualComparison),
+      actionVerb: message(copy.show),
       selected: this.mode,
       choices: MODES,
     });
@@ -226,7 +240,10 @@ export class CaffoldVisualDiff extends CaffoldElement {
     );
   }
 
-  scrollSurfaceScope({ label = "Visual", ...pull }: ScrollSurfacePull = {}) {
+  scrollSurfaceScope({
+    label = message(copy.visual),
+    ...pull
+  }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });
   }
 
@@ -258,7 +275,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
                   alt=${view.label}
                   style="--natural-width: ${view.width}; --natural-height: ${view.height};"
                 >`
-              : html`<p class="surface-message side-message">This picture could not be loaded.</p>`
+              : html`<p class="surface-message side-message">${message(copy.pictureCouldNotBeLoaded)}</p>`
           }
         </figure>`,
       )}
@@ -271,8 +288,8 @@ export class CaffoldVisualDiff extends CaffoldElement {
       .map((view) => view.label);
     if (failed.length > 0) {
       return html`<div class="surface-message difference-message">
-        <p>Difference needs both pictures.</p>
-        <p>${failed.join(" and ")} could not be loaded.</p>
+        <p>${message(copy.differenceNeedsBothPictures)}</p>
+        <p>${message(copy.sidesCouldNotBeLoaded, { sides: failed.join(" and ") })}</p>
       </div>`;
     }
     const [before, after] = views;
@@ -281,22 +298,21 @@ export class CaffoldVisualDiff extends CaffoldElement {
     }
     if (before.width !== after.width || before.height !== after.height) {
       return html`<div class="surface-message difference-message">
-        <p>Difference compares pictures of the same size.</p>
+        <p>${message(copy.differenceComparesPicturesSameSize)}</p>
         <p>
-          Before is ${before.width} × ${before.height} and After is
-          ${after.width} × ${after.height}. Side by side shows both.
+          ${message(copy.beforeWidthHeightAndAfterWidth3Height4SideBy, { width: before.width, height: before.height, width3: after.width, height4: after.height })}
         </p>
       </div>`;
     }
     const difference = this.difference;
     if (difference?.status !== "ready") {
-      return html`<caffold-loading-text>Comparing images...</caffold-loading-text>`;
+      return html`<caffold-loading-text>${message(copy.comparingImages)}</caffold-loading-text>`;
     }
     return html`<div class="difference" style=${sizeStyle([difference])}>
       <div class="difference-captions">
         <p class="caption">
-          <strong>Difference</strong>
-          <span>${formatChangedShare(difference.changed, difference.total)} of pixels changed</span>
+          <strong>${message(copy.difference)}</strong>
+          <span>${message(copy.percentPixelsChanged, { percent: formatChangedShare(difference.changed, difference.total) })}</span>
         </p>
         <p class="caption">
           <span
@@ -304,12 +320,12 @@ export class CaffoldVisualDiff extends CaffoldElement {
             style="--changed-color: rgb(${CHANGED_COLOR.join(" ")});"
             aria-hidden="true"
           ></span>
-          <span>Changed</span>
+          <span>${message(copy.changed)}</span>
         </p>
       </div>
       <img
         src=${difference.url}
-        alt="Changed pixels"
+        alt=${message(copy.changedPixels)}
         style="--natural-width: ${difference.width}; --natural-height: ${difference.height};"
       >
     </div>`;
@@ -393,8 +409,8 @@ export class CaffoldVisualDiff extends CaffoldElement {
     if (this.mode !== "difference") {
       return;
     }
-    const before = this.sideView("before", "Before");
-    const after = this.sideView("after", "After");
+    const before = this.sideView("before", message(copy.before));
+    const after = this.sideView("after", message(copy.after));
     if (
       before.status !== "drawn" ||
       after.status !== "drawn" ||

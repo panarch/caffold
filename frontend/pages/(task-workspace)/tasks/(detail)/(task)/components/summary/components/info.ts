@@ -11,6 +11,8 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./info.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import "#components/copy-value.js";
 import type { CaffoldCopyValue } from "#components/copy-value.js";
@@ -165,15 +167,17 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     const canonical = this.snapshot.canonicalTaskAvailable
       ? (task as Task)
       : null;
-    const statusLabel = canonical ? formatTaskStatus(task) : "unavailable";
+    const statusLabel = canonical
+      ? formatTaskStatus(task)
+      : message(copy.unavailable);
     const showsStatus = Boolean(canonical) && taskStatusView(task) !== null;
     const location = canonical
       ? taskLocation(canonical, this.snapshot.serverPaths)
       : null;
     const claudeConfigDir = canonical?.claudeConfigDir ?? "";
     const threadId = taskThreadId(task);
-    const taskIdLabel = "Task ID";
-    const label = `Task details, ${statusLabel}`;
+    const taskIdLabel = message(copy.taskID);
+    const label = message(copy.taskDetailsStatusLabel, { statusLabel });
     return html`
       <button
         ${drawn(this.infoButton)}
@@ -186,20 +190,20 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
         class="task-detail-info-button"
         popovertarget=${this.popoverId}
         aria-label=${label}
-        title=${`Status: ${statusLabel}`}
+        title=${message(copy.statusLabel, { status: statusLabel })}
       >${
         showsStatus
           ? html`<caffold-task-status-chip
               class="task-detail-status"
               .task=${task}
             ></caffold-task-status-chip>`
-          : inlineIcon("Info", "Task details", "task-action-icon")
+          : inlineIcon("Info", message(copy.taskDetails), "task-action-icon")
       }</button>
       <div
         ${drawn(this.infoPopover)}
         ${this.keyboard.popover({
           id: `${threadId}:details`,
-          label: "Task details",
+          label: message(copy.taskDetails),
           sessionBound: true,
         })}
         id=${this.popoverId}
@@ -207,7 +211,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
         popover="auto"
         @beforetoggle=${this.handleBeforeToggle}
         @caffold:keyboard-session-dismiss=${this.handleDismiss}
-        aria-label="Task details"
+        aria-label=${message(copy.taskDetails)}
       >
         <div class="task-detail-popover-head">
           <span
@@ -226,7 +230,9 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
                   <button
                     ${this.hints.disclosure({
                       id: `${threadId}:details:location`,
-                      label: this.pathsOpen ? "Hide paths" : "Show paths",
+                      label: this.pathsOpen
+                        ? message(copy.hidePaths)
+                        : message(copy.showPaths),
                       action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
                     })}
                     type="button"
@@ -234,7 +240,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
                     data-task-info-field="location"
                     aria-expanded=${this.pathsOpen ? "true" : "false"}
                     aria-controls=${this.pathsId}
-                    title=${this.pathsOpen ? "Hide paths" : "Show paths"}
+                    title=${this.pathsOpen ? message(copy.hidePaths) : message(copy.showPaths)}
                     @click=${this.togglePaths}
                   >
                     <span class="task-detail-location-parts">
@@ -255,7 +261,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
                       ${
                         location.linked
                           ? html`<span class="task-detail-location-worktree"
-                              >worktree</span
+                              >${message(copy.worktree)}</span
                             >`
                           : nothing
                       }
@@ -306,14 +312,14 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           ${
             claudeConfigDir
               ? html`<div class="task-detail-meta-line">
-                  <span class="task-detail-meta-name">Claude config</span>
+                  <span class="task-detail-meta-name">${message(copy.claudeConfig)}</span>
                   <span
                     class="task-detail-meta-value"
                     data-task-info-field="claude-config-dir">${claudeConfigDir}</span>
                   <caffold-copy-value
                     ${drawn(this.copies.of("claude-config-dir"))}
                     .value=${claudeConfigDir}
-                    .label=${"Claude config directory"}
+                    .label=${message(copy.claudeConfigDirectory)}
                   ></caffold-copy-value>
                 </div>`
               : nothing
@@ -506,15 +512,15 @@ function taskLocation(task: Task, server: ServerPaths) {
       place: sectionLabel(task.cwdPath ?? task.cwd),
       ref: "",
       linked: false,
-      paths: [taskPath("path", "Path", "path", directory)],
+      paths: [taskPath("path", message(copy.path), "path", directory)],
     };
   }
   const inside = cleanRelativeTaskPath(worktree.relativeCwd);
   const repository = worktree.repositoryRootPath || worktree.rootPath;
   const repositoryPath = taskPath(
     "repository",
-    "Repository",
-    "repository path",
+    message(copy.repository),
+    message(copy.repositoryPath),
     shown(repository),
   );
   const paths = worktree.linked
@@ -522,20 +528,20 @@ function taskLocation(task: Task, server: ServerPaths) {
         repositoryPath,
         taskPath(
           "worktree",
-          "Worktree",
-          "worktree path",
+          message(copy.worktree2),
+          message(copy.worktreePath),
           shown(worktree.rootPath),
         ),
       ]
     : inside
       ? [repositoryPath]
-      : [taskPath("path", "Path", "path", directory)];
+      : [taskPath("path", message(copy.path), "path", directory)];
   if (inside) {
     paths.push(
       taskPath(
         "working-directory",
-        "Working directory",
-        "working directory path",
+        message(copy.workingDirectory),
+        message(copy.workingDirectoryPath),
         directory,
       ),
     );

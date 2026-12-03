@@ -7,7 +7,9 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./header.locale.js";
 import "#components/segmented-control.js";
 import type { CaffoldSegmentedControl } from "#components/segmented-control.js";
 import "../(section)/components/summary.js";
@@ -161,30 +163,40 @@ function viewChoices(snapshot: DetailHeaderSnapshot) {
   const task = snapshot.kind === "task";
   const choices = [
     task
-      ? { value: "conversation", label: "Conversation", icon: "MessageSquare" }
-      : { value: "new", label: "New Task", icon: "Plus" },
+      ? {
+          value: "conversation",
+          label: message(copy.conversation),
+          icon: "MessageSquare",
+        }
+      : { value: "new", label: message(copy.newTask), icon: "Plus" },
   ];
   let selected = snapshot.surface;
   if (snapshot.repositoryAvailable) {
     const branch = {
       value: "branch",
-      label: "Branch",
+      label: message(copy.branch),
       icon: "GitCompare",
-      title: `Compare with ${snapshot.baseRef || "the default branch"}`,
+      title: message(copy.compareWithBase, {
+        base: snapshot.baseRef || message(copy.theDefaultBranch),
+      }),
     };
     choices.push(
-      { value: "working", label: "Working Tree", icon: "FileDiff" },
+      { value: "working", label: message(copy.workingTree), icon: "FileDiff" },
       branch,
     );
     if (selected === "review") {
       selected = snapshot.reviewScope === "branch" ? "branch" : "working";
     }
   } else if (snapshot.reviewAvailable) {
-    choices.push({ value: "review", label: "Review", icon: "FolderSearch" });
+    choices.push({
+      value: "review",
+      label: message(copy.review),
+      icon: "FolderSearch",
+    });
   }
   return {
-    label: task ? "Task view" : "Section view",
-    actionVerb: "Open",
+    label: task ? message(copy.taskView) : message(copy.sectionView),
+    actionVerb: message(copy.open),
     selected,
     choices,
   };

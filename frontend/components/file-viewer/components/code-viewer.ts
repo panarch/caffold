@@ -3,6 +3,7 @@ import { customElement, property } from "lit/decorators.js";
 import type { ActionHintPull } from "#app/action-hints.js";
 import type { LineChanges, SyntaxSpan } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "../../drawn-refs.js";
 import {
@@ -11,11 +12,13 @@ import {
   scrollToPageAnchor,
 } from "../../page-anchor.js";
 import {
+  type CodeNameMessage,
   type CodeNamePosition,
   CodeNames,
   type CodeNamesState,
 } from "../code-names.js";
 import { syntaxLine } from "../syntax-spans.js";
+import { copy } from "./code-viewer.locale.js";
 
 import styles from "./code-viewer.css.js";
 
@@ -107,7 +110,7 @@ export class CaffoldCodeViewer extends CaffoldElement {
           class="code-lines"
           @scroll=${{ handleEvent: () => this.recordReading(), passive: true }}
           role="region"
-          aria-label="File content"
+          aria-label=${translate(copy.fileContent)}
           style="--code-line-number-columns: ${lineNumberDigits(lines)}ch;"
         >
           <div class="code-gutter-backdrop" aria-hidden="true"></div>
@@ -170,7 +173,7 @@ export class CaffoldCodeViewer extends CaffoldElement {
 
   // Shows `message` at the name at `position`, when the definition the
   // owner was asked for leads nowhere.
-  showNameMessage(position: CodeNamePosition, message: string) {
+  showNameMessage(position: CodeNamePosition, message: CodeNameMessage) {
     return this.codeNames.showMessage(position, message);
   }
 
@@ -188,7 +191,7 @@ export class CaffoldCodeViewer extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "File content",
+    label = translate(copy.fileContent),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });

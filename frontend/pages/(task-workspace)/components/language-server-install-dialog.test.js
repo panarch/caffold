@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { applyDisplayLocale } from "#app/localization.js";
 
 import {
   installCustomElementUnitRegistry,
@@ -31,9 +32,10 @@ const TYPESCRIPT = {
 };
 const HOME = "Users/me";
 
-test("asks the agent to name the Task, then install and check each server", () => {
+test("asks the agent to name the Task, then install and check each server", (t) => {
+  const rust = languageServerInstallPrompt([RUST]);
   assert.equal(
-    languageServerInstallPrompt([RUST]),
+    rust,
     [
       "Install language servers on this host.",
       "",
@@ -55,6 +57,10 @@ test("asks the agent to name the Task, then install and check each server", () =
     both,
     /   - typescript-language-server\n     Install: `npm install --global typescript-language-server typescript`\n     Check: `typescript-language-server --version`/,
   );
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(languageServerInstallPrompt([RUST]), rust);
+  assert.equal(languageServerInstallPrompt([RUST, TYPESCRIPT]), both);
 });
 
 function dialogHost({ accept = true, completion = Promise.resolve({}) } = {}) {

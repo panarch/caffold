@@ -1,8 +1,10 @@
+import { localizedError } from "#app/localization.js";
+import { copy } from "./response-error.locale.js";
 export function responseError(payload: unknown, status: number) {
   const reported = (payload as { error?: { code?: string } } | null)?.error;
   const error = taskResponseError(
     reported,
-    `Request failed with HTTP ${status}`,
+    localizedError(copy.requestFailedWithHTTPStatus, { status }),
   );
   error.code = reported?.code ?? "request_failed";
   error.status = status;
@@ -13,16 +15,19 @@ export function responseError(payload: unknown, status: number) {
 // body with what it says the Task still allows.
 export function taskResponseError(
   value: unknown,
-  fallback = "Task details are temporarily unavailable.",
+  fallback?: Error | string,
 ): TaskResponseError {
   if (value instanceof Error) return value;
   const body = (value && typeof value === "object" ? value : {}) as Record<
     string,
     unknown
   >;
-  const error: TaskResponseError = new Error(
-    (body.message ?? (typeof value === "string" ? value : fallback)) as string,
-  );
+  const detail =
+    body.message ??
+    (typeof value === "string" ? value : fallback) ??
+    localizedError(copy.taskDetailsAreTemporarilyUnavailable);
+  const error: TaskResponseError =
+    detail instanceof Error ? detail : new Error(String(detail));
   for (const key of [
     "code",
     "allowedActions",

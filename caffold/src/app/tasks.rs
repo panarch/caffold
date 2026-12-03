@@ -35,6 +35,7 @@ use crate::{
     },
     app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
     fs::RootedFs,
+    server_settings::DisplayLocaleReceiver,
     task_store::TaskStore,
     watch::WatchHub,
 };
@@ -220,10 +221,11 @@ impl TasksApp {
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
         watch_hub: WatchHub,
+        locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
         terminals: TaskTerminals,
     ) -> anyhow::Result<Self> {
-        let push = PushRuntime::new(task_store.clone())?;
+        let push = PushRuntime::new(task_store.clone(), locale.clone())?;
         let notes_router = notes::router(task_store.clone());
         grok.attach_mcp(grok_mcp.bindings(), grok_mcp.endpoint());
         antigravity.attach_mcp(antigravity_mcp.bindings(), antigravity_mcp.endpoint());
@@ -261,7 +263,12 @@ impl TasksApp {
         Ok(Self {
             router: routes::router(state)
                 .merge(terminal_router)
-                .merge(live_updates::router(live_source, watch_hub, shutdown))
+                .merge(live_updates::router(
+                    live_source,
+                    watch_hub,
+                    locale,
+                    shutdown,
+                ))
                 .merge(notes_router),
             runtime,
             detail,
@@ -281,6 +288,7 @@ impl TasksApp {
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
         watch_hub: WatchHub,
+        locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
         terminals: TaskTerminals,
     ) -> anyhow::Result<Self> {
@@ -305,6 +313,7 @@ impl TasksApp {
             antigravity_mcp,
             copilot_mcp,
             watch_hub,
+            locale,
             permission_reviewer,
             terminals,
         )?;
@@ -324,6 +333,7 @@ impl TasksApp {
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
         watch_hub: WatchHub,
+        locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
         terminals: TaskTerminals,
     ) -> anyhow::Result<Self> {
@@ -343,6 +353,7 @@ impl TasksApp {
             antigravity_mcp,
             copilot_mcp,
             watch_hub,
+            locale,
             permission_reviewer,
             terminals,
         )

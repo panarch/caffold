@@ -1,7 +1,9 @@
+import { localizedError, message as translate } from "#app/localization.js";
 import type {
   LiveSubscription,
   WorkspaceLiveUpdates,
 } from "./pages/(task-workspace)/live-updates.js";
+import { copy } from "./watch.locale.js";
 
 export type RefreshState = "refreshing" | "idle" | "error";
 
@@ -59,7 +61,7 @@ export function subscribeToWatch(
   const liveUpdates = gateway as WatchGateway | null | undefined;
   if (!liveUpdates?.subscribeWatch) {
     queueMicrotask(() =>
-      listener.onError?.(new Error("Live updates are unavailable.")),
+      listener.onError?.(localizedError(copy.liveUpdatesAreUnavailable)),
     );
     return () => {};
   }
@@ -189,7 +191,7 @@ function connectScope(scope: WatchScope) {
       }
     },
     onInvalidated: () => {
-      markUnavailable(scope, new Error("Live updates are unavailable."));
+      markUnavailable(scope, localizedError(copy.liveUpdatesAreUnavailable));
     },
     onResume: () => {
       if (scope.ready) {
@@ -226,7 +228,7 @@ function acceptWatchEvent(scope: WatchScope, type: string, payload: unknown) {
       scope,
       new Error(
         (payload as { message?: string } | null)?.message ??
-          "Live updates are unavailable.",
+          translate(copy.liveUpdatesAreUnavailable),
       ),
     );
     scheduleWatchRetry(scope);

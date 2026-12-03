@@ -6,6 +6,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
+import { message as translate } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -17,6 +18,7 @@ import type {
   FileTreeSelectDetail,
 } from "#components/file-tree.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./navigator.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -54,8 +56,8 @@ export interface NotesNavigatorSnapshot {
   reveal: { noteId: string; keys: string[] };
 }
 
-const LOADING_MESSAGE = "Loading notes…";
-const EMPTY_MESSAGE = "No notes yet. Ask an agent in a Task to save one.";
+const LOADING_MESSAGE = copy.loadingNotes;
+const EMPTY_MESSAGE = copy.noNotesYetAskAgentInTaskSaveOne;
 const ICON = "notes-picker-icon";
 
 // The Notes tree in the workspace's navigation pane. The Notes workspace owns
@@ -139,48 +141,54 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       top?.state === "failed"
         ? top.message
         : !listing
-          ? LOADING_MESSAGE
+          ? translate(LOADING_MESSAGE)
           : isEmpty
-            ? EMPTY_MESSAGE
+            ? translate(EMPTY_MESSAGE)
             : "";
     const message =
-      statusMessage === LOADING_MESSAGE
+      statusMessage === translate(LOADING_MESSAGE)
         ? html`<caffold-loading-text>${statusMessage}</caffold-loading-text>`
         : statusMessage;
-    const cancelIcon = inlineIcon("ArrowLeft", "Cancel note selection", ICON);
-    const closeIcon = inlineIcon("X", "Close side by side", ICON);
+    const cancelIcon = inlineIcon(
+      "ArrowLeft",
+      translate(copy.cancelNoteSelection),
+      ICON,
+    );
+    const closeIcon = inlineIcon("X", translate(copy.closeSideBySide), ICON);
     return html`
       <header class="notes-navigator-header">
         <caffold-server-mark></caffold-server-mark>
-        <h2 class="notes-navigator-title" ?hidden=${Boolean(picker)}>Notes</h2>
+        <h2 class="notes-navigator-title" ?hidden=${Boolean(picker)}>${translate(copy.notes)}</h2>
         <button
           ${this.hints.button({
             id: "cancel",
-            label: "Cancel note selection",
+            label: translate(copy.cancelNoteSelection),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="notes-picker-back"
           data-picker-action="cancel"
-          aria-label="Cancel note selection"
-          title="Return to the open note"
+          aria-label=${translate(copy.cancelNoteSelection)}
+          title=${translate(copy.returnOpenNote)}
           ?hidden=${!picker}
           @click=${this.pickerAction}
         >${cancelIcon}</button>
         <h2 class="notes-picker-title" ?hidden=${!picker}>${
-          companion ? "Choose a note to read alongside" : "Choose another note"
+          companion
+            ? translate(copy.chooseNoteReadAlongside)
+            : translate(copy.chooseAnotherNote)
         }</h2>
         <button
           ${this.hints.button({
             id: "close",
-            label: "Close side by side",
+            label: translate(copy.closeSideBySide),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="notes-picker-close"
           data-picker-action="close"
-          aria-label="Close side by side"
-          title="Close side by side"
+          aria-label=${translate(copy.closeSideBySide)}
+          title=${translate(copy.closeSideBySide)}
           ?hidden=${picker !== "secondary" || companion}
           @click=${this.pickerAction}
         >${closeIcon}</button>
@@ -194,14 +202,14 @@ export class CaffoldNotesNavigator extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "retry",
-            label: "Retry loading notes",
+            label: translate(copy.retryLoadingNotes),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           data-action="retry-notes"
           ?hidden=${top?.state !== "failed"}
           @click=${this.retry}
-        >Retry</button>
+        >${translate(copy.retry)}</button>
       </div>
       <caffold-file-tree
         ${drawn(this.tree)}
@@ -254,7 +262,7 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       own,
       this.fileTree.scrollSurfaceScope({
         scopeId: `${scopeId}:tree`,
-        label: "Notes",
+        label: translate(copy.notes),
         clipRoots: [this, ...(pull.clipRoots ?? [])],
       }),
     );

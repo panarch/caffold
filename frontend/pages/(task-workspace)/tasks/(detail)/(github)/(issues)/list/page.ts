@@ -8,8 +8,10 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubIssues, GitHubStatus } from "#app/api.js";
+import { countMessage, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "#components/pagination.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -62,7 +64,8 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
       const message =
         state.status === "error"
           ? state.error.message
-          : (state.githubStatus?.message ?? "GitHub issues are unavailable.");
+          : (state.githubStatus?.message ??
+            translate(copy.gitHubIssuesAreUnavailable));
       return html`
         <section class="github-issues-panel error-panel">
           <p class="surface-message">${message}</p>
@@ -74,15 +77,15 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
       payload && payload.totalPages > 1
         ? html`<caffold-pagination
             ${drawn(this.pagination)}
-            aria-label="Issue pagination"
+            aria-label=${translate(copy.issuePagination)}
             page=${payload.page}
             total-pages=${payload.totalPages}
             ?has-previous=${payload.hasPrevious}
             ?has-next=${payload.hasNext}
-            first-label="Newest issue page"
-            previous-label="Newer issue page"
-            next-label="Older issue page"
-            last-label="Oldest issue page"
+            first-label=${translate(copy.newestIssuePage)}
+            previous-label=${translate(copy.newerIssuePage)}
+            next-label=${translate(copy.olderIssuePage)}
+            last-label=${translate(copy.oldestIssuePage)}
             @caffold:change-page=${this.changePage}
           ></caffold-pagination>`
         : nothing;
@@ -90,7 +93,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
       return html`
         <section class="github-issues-panel loading-panel" aria-busy="true">
           <p class="surface-message">
-            <caffold-loading-text>Loading issues...</caffold-loading-text>
+            <caffold-loading-text>${translate(copy.loadingIssues)}</caffold-loading-text>
           </p>
           ${pagination}
         </section>
@@ -104,9 +107,10 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
           <button
             ${this.hints.button({
               id: `issue:${issue.number}`,
-              label: `Open issue #${issue.number}: ${
-                issue.title || "(no title)"
-              }`,
+              label: translate(copy.openIssueNumberTitle, {
+                number: issue.number,
+                title: issue.title || translate(copy.noTitle),
+              }),
               action: ACTION_HINT_ACTION.ISSUE_OPEN,
               when: issue.number !== this.selectedIssueNumber,
             })}
@@ -122,7 +126,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
             <span class="github-issue-meta">
               #${issue.number}
               ${issue.author ? ` · ${issue.author}` : ""}
-              · ${issue.comments ? `${issue.comments} comments` : "0 comments"}
+              · ${countMessage(issue.comments ?? 0, copy.oneComment, copy.commentCount)}
             </span>
             ${
               issue.labels.length
@@ -149,7 +153,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
                 })}
                 class="github-issues-list"
               >${rows}</ol>`
-            : html`<p class="surface-message">No issues.</p>`
+            : html`<p class="surface-message">${translate(copy.noIssues)}</p>`
         }
         ${pagination}
       </section>
@@ -210,7 +214,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "github:issues",
-    label = "GitHub issues",
+    label = translate(copy.gitHubIssues),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

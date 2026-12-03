@@ -3,6 +3,17 @@
 This policy extends the common [Review Policy](policy.md) for changes
 to browser UI, layout, navigation, styling, and frontend component state.
 
+## Localization
+
+Update every supported display language in the PR that changes UI copy. Keep
+each complete message in the owning page, layout, or component's adjacent
+`*.locale.ts` file. These files hold private messages for the matching owner,
+including beside component entry points. Check named substitutions and the
+scope of the action in every language. Switch languages with the control open
+and check its tooltip and accessible name, including labels supplied by its
+parent. Keep icon identifiers and action values stable. Follow the
+[product glossary](frontend/glossary.md) for product terms.
+
 ## Frontend Review
 
 The UI is a work tool, not a marketing site. Review frontend changes for

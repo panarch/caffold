@@ -8,9 +8,11 @@ import {
   type GitRepository,
   getGitLog,
 } from "#app/api.js";
+import { displayLocale, message, pluralRules } from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
+import { copy } from "./layout.locale.js";
 import "./commit/page.js";
 import type { CaffoldGitLogCommitPage } from "./commit/page.js";
 import "./list/page.js";
@@ -355,14 +357,22 @@ export class CaffoldGitLogLayout extends CaffoldElement {
   private showHeader() {
     const repository = this.log?.repository ?? this.repository;
     const count = this.log?.totalCommits;
+    const fetchState = this.fetchState;
     const header: LogListHeader = {
       branch: repository ? (repository.branch ?? "HEAD") : "",
-      relationship: repository ? fetchRelationship(this.fetchState) : "",
-      count:
-        repository && count !== undefined
-          ? `${count} ${count === 1 ? "commit" : "commits"}`
-          : "",
-      fetchState: this.fetchState,
+      get relationship() {
+        return repository ? fetchRelationship(fetchState) : "";
+      },
+      get count() {
+        if (!repository || count === undefined) return "";
+        return message(
+          pluralRules().select(count) === "one" ? copy.oneCommit : copy.commits,
+          {
+            count: count.toLocaleString(displayLocale()),
+          },
+        );
+      },
+      fetchState,
     };
     this.list.setHeader(header);
   }
@@ -387,7 +397,7 @@ function normalizePage(page: number | string | null | undefined) {
 
 function fetchRelationship(state: FetchState) {
   if (state.status === "error") {
-    return "Remote unavailable";
+    return message(copy.remoteUnavailable);
   }
   const result =
     state.status === "ready"
@@ -398,19 +408,23 @@ function fetchRelationship(state: FetchState) {
   if (!result) {
     return "";
   }
-  const branch = result.branch || "remote default";
+  const branch = result.branch || message(copy.remoteDefault);
   const ahead = Number(result.ahead ?? 0);
   const behind = Number(result.behind ?? 0);
   if (ahead === 0 && behind === 0) {
-    return `Up to date with ${branch}`;
+    return message(copy.upDateWithBranch, { branch });
   }
   if (ahead > 0 && behind > 0) {
-    return `${ahead} ahead, ${behind} behind ${branch}`;
+    return message(copy.aheadAheadBehindBehindBranch, {
+      ahead,
+      behind,
+      branch,
+    });
   }
   if (ahead > 0) {
-    return `${ahead} ahead of ${branch}`;
+    return message(copy.aheadAheadBranch, { ahead, branch });
   }
-  return `${behind} behind ${branch}`;
+  return message(copy.behindBehindBranch, { behind, branch });
 }
 
 function transitionFetchState(

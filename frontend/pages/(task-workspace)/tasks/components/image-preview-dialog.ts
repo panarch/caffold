@@ -3,6 +3,8 @@ import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { fetchInChunks } from "#app/chunked-fetch.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./image-preview-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -85,7 +87,7 @@ export class CaffoldTaskImagePreviewDialog extends CaffoldElement {
     if (!src) {
       return false;
     }
-    this.name = `${image.name ?? ""}`.trim() || "Attached image";
+    this.name = `${image.name ?? ""}`.trim() || message(copy.attachedImage);
     this.releasePicture();
     const inline = src.startsWith("data:");
     // Until the picture is drawn, the preview says it is loading rather than
@@ -121,24 +123,24 @@ export class CaffoldTaskImagePreviewDialog extends CaffoldElement {
         <article class="task-image-preview-card">
           <header class="task-image-preview-header">
             <div>
-              <h2 id="task-image-preview-title">Image preview</h2>
+              <h2 id="task-image-preview-title">${message(copy.imagePreview)}</h2>
               <p data-task-image-preview-name>${this.name}</p>
             </div>
             <form method="dialog">
               <button
                 ${this.hints.button({
                   id: "close",
-                  label: "Close image preview",
+                  label: message(copy.closeImagePreview),
                   action: ACTION_HINT_ACTION.DIALOG_BUTTON,
                 })}
                 type="submit"
                 class="task-image-preview-close"
-                aria-label="Close image preview"
-                title="Close image preview"
+                aria-label=${message(copy.closeImagePreview)}
+                title=${message(copy.closeImagePreview)}
                 autofocus
               >${inlineIcon(
                 "X",
-                "Close image preview",
+                message(copy.closeImagePreview),
                 "task-image-preview-close-icon",
               )}</button>
             </form>
@@ -156,12 +158,12 @@ export class CaffoldTaskImagePreviewDialog extends CaffoldElement {
               <caffold-loading-text
                 data-task-image-preview-loading
                 ?hidden=${this.view !== "loading"}
-              >Loading image...</caffold-loading-text>
+              >${message(copy.loadingImage)}</caffold-loading-text>
               <p
                 class="task-image-preview-unavailable"
                 data-task-image-preview-unavailable
                 ?hidden=${this.view !== "unavailable"}
-              >Image preview unavailable.</p>
+              >${message(copy.imagePreviewUnavailable)}</p>
             </div>
           </div>
         </article>

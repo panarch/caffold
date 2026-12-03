@@ -2,7 +2,9 @@ import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import type { TaskFilePath } from "#tasks/task-format.js";
+import { copy } from "./changed-files.locale.js";
 
 import styles from "./changed-files.css.js";
 
@@ -16,7 +18,7 @@ export class CaffoldTaskChangedFiles extends CaffoldElement {
   static override styles = styles;
 
   override render() {
-    return html`<ul aria-label="Changed files">${repeat(
+    return html`<ul aria-label=${message(copy.changedFiles)}>${repeat(
       this.files,
       (file) => file.fileIdentity,
       (file) => {

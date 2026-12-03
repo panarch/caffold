@@ -188,6 +188,7 @@ export {
   getTailscaleStatus,
   getTaskStoreStatus,
   type Health,
+  type HostSettings,
   retryTaskStoreMigration,
   sendForegroundRecoveryDiagnostics,
   setTailscaleServe,

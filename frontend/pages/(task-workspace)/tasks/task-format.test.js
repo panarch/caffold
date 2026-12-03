@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { applyDisplayLocale } from "#app/localization.js";
 import {
   cleanRelativeTaskPath,
   effectiveTaskFileRoot,
@@ -15,6 +16,17 @@ import {
   taskEventObservedMs,
   otherWorkPresentation,
 } from "./task-format.js";
+
+test("Task age keeps its compact notation while its accessible label follows the host language", (t) => {
+  const now = 300000;
+  const then = now - 120000;
+  assert.deepEqual(formatRelativeAgePresentation(then, now), { text: "2m", label: "2 minutes ago" });
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.deepEqual(formatRelativeAgePresentation(then, now), { text: "2m", label: "2분 전" });
+  assert.deepEqual(formatRelativeAgePresentation(now, now), { text: "now", label: "방금" });
+  assert.equal(formatRelativeAge(now - 10 * 365 * 86400000, now), "9y+");
+});
 
 test("Task event time distinguishes direct evidence from a history placement anchor", () => {
   assert.equal(taskEventObservedMs({ observedMs: 120 }), 120);

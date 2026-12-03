@@ -89,6 +89,20 @@ function token(page, name) {
   );
 }
 
+test("the uploaded font group and code role follow the host language", { tag: "@server-steady" }, async ({ page }) => {
+  await installHostFonts(page, { fonts: { presets: [], uploads: [BERKELEY] } });
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+  }));
+  await page.goto("/settings/fonts");
+
+  const fonts = page.locator("caffold-settings-fonts-page");
+  const codeSelect = fonts.getByRole("combobox", { name: "코드 글꼴" });
+  const uploaded = codeSelect.locator('optgroup[label="업로드됨"]');
+  await expect(uploaded.locator("option")).toHaveText(["Berkeley Mono"]);
+  await expect(fonts.locator("li[data-upload] .settings-fonts-copy")).toContainText("코드");
+});
+
 test("lays out this browser's choices, the presets, and the uploads with their states", { tag: "@desktop" }, async ({
   page,
 }, testInfo) => {

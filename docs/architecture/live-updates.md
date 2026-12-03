@@ -79,6 +79,12 @@ unrelated producer error does not end the physical stream. Dropping the SSE
 response unregisters the `connectionId`, cancels all channel producers, and
 makes later control requests for that ID fail.
 
+The gateway sends `display-locale-changed` to connected workspaces after
+a changed host language has been saved. Each client reads the current host
+setting on that event and on `gateway-ready`, including after reconnecting.
+A later read supersedes earlier responses. Applying the locale updates the
+mounted components in place.
+
 ## Task channels
 
 Every agent's session changes reach the Task List and Task Detail channels

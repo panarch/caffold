@@ -8,9 +8,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitLog } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "#components/pagination.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -103,13 +105,13 @@ export class CaffoldGitLogListPage extends CaffoldElement {
     let pagination: TemplateResult | typeof nothing = nothing;
     if (state.status === "loading") {
       content = html`<p class="surface-message">
-        <caffold-loading-text>Loading log...</caffold-loading-text>
+        <caffold-loading-text>${message(copy.loadingLog)}</caffold-loading-text>
       </p>`;
     } else if (state.status === "error") {
       panelClass = "log-list-panel error-panel";
       content = html`<p class="surface-message">${state.error.message}</p>`;
     } else if (state.status === "ready" && !state.log.commits.length) {
-      content = html`<p class="surface-message">No commits.</p>`;
+      content = html`<p class="surface-message">${message(copy.noCommits)}</p>`;
     } else if (state.status === "ready") {
       content = html`<ol
         ${drawn(this.list)}
@@ -132,10 +134,12 @@ export class CaffoldGitLogListPage extends CaffoldElement {
           ]
             .filter(Boolean)
             .join(" ");
-          const verb = expanded ? "Collapse" : "Expand";
-          const openLabel = `Open commit diff for ${commit.shortSha}`;
+          const verb = expanded ? message(copy.collapse) : message(copy.expand);
+          const openLabel = message(copy.openCommitDiffForShortSha, {
+            shortSha: commit.shortSha,
+          });
           const summary = html`
-            <span class="log-subject">${commit.subject || "(no subject)"}</span>
+            <span class="log-subject">${commit.subject || message(copy.noSubject)}</span>
             <span class="log-meta">${meta}</span>
           `;
           return html`
@@ -145,7 +149,10 @@ export class CaffoldGitLogListPage extends CaffoldElement {
                   ? html`<button
                       ${this.hints.disclosure({
                         id: `commit-body:${encodeURIComponent(commit.sha)}`,
-                        label: `${verb} commit body for ${commit.shortSha}`,
+                        label: message(copy.verbCommitBodyForShortSha, {
+                          verb,
+                          shortSha: commit.shortSha,
+                        }),
                         action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
                         clipRoots: () => [this.list.value],
                       })}
@@ -154,7 +161,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
                       data-action="toggle-commit-body"
                       data-commit-sha=${commit.sha}
                       aria-expanded=${expanded ? "true" : "false"}
-                      aria-label=${`${verb} commit body for ${commit.shortSha}`}
+                      aria-label=${message(copy.verbCommitBodyForShortSha, { verb, shortSha: commit.shortSha })}
                       title=${commit.subject}
                       @click=${() => this.toggleCommitBody(commit.sha)}
                     >${summary}</button>`
@@ -177,8 +184,8 @@ export class CaffoldGitLogListPage extends CaffoldElement {
                 title=${openLabel}
                 @click=${() => this.openCommit(commit.sha)}
               >
-                ${inlineIcon("FileDiff", "Diff", "log-review-icon")}
-                <span class="log-review-label">Diff</span>
+                ${inlineIcon("FileDiff", message(copy.diff), "log-review-icon")}
+                <span class="log-review-label">${message(copy.diff)}</span>
               </button>
               ${expanded ? html`<p class="log-body">${body}</p>` : nothing}
             </li>
@@ -189,15 +196,15 @@ export class CaffoldGitLogListPage extends CaffoldElement {
     if (state.status === "ready" && state.log.totalPages > 1) {
       pagination = html`<caffold-pagination
         ${drawn(this.pagination)}
-        aria-label="Log pagination"
+        aria-label=${message(copy.logPagination)}
         page=${state.log.page}
         total-pages=${state.log.totalPages}
         ?has-previous=${state.log.hasPrevious}
         ?has-next=${state.log.hasNext}
-        first-label="Newest page"
-        previous-label="Newer page"
-        next-label="Older page"
-        last-label="Oldest page"
+        first-label=${message(copy.newestPage)}
+        previous-label=${message(copy.newerPage)}
+        next-label=${message(copy.olderPage)}
+        last-label=${message(copy.oldestPage)}
         @caffold:change-page=${this.changePage}
       ></caffold-pagination>`;
     }
@@ -208,7 +215,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
       >
         <header>
           <div class="log-list-primary">
-            <h2>Log</h2>
+            <h2>${message(copy.log)}</h2>
             <span
               class="log-list-branch"
               title=${header.branch || nothing}
@@ -237,7 +244,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
             title=${fetchTitle}
             ?disabled=${fetching}
             @click=${this.requestFetch}
-          >${inlineIcon("RefreshCw", "Fetch remote", "log-fetch-icon")}</button>
+          >${inlineIcon("RefreshCw", message(copy.fetchRemote), "log-fetch-icon")}</button>
         </header>
         ${content}
         ${pagination}
@@ -306,7 +313,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "git:log",
-    label = "Git log",
+    label = message(copy.gitLog),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -357,16 +364,20 @@ export class CaffoldGitLogListPage extends CaffoldElement {
 
 function fetchActionTitle(state: FetchState) {
   if (state.status === "fetching") {
-    return "Fetching remote default branch";
+    return message(copy.fetchingRemoteDefaultBranch);
   }
   if (state.status === "error") {
-    return `Fetch failed. ${state.error?.message ?? "Try again."}`;
+    return message(copy.fetchFailedReason, {
+      reason: state.error?.message ?? message(copy.tryAgain),
+    });
   }
   if (state.status === "ready") {
     const { remote, branch } = state.result;
-    return remote && branch ? `Fetch ${remote}/${branch} again` : "Fetch again";
+    return remote && branch
+      ? message(copy.fetchRemoteBranchAgain, { remote, branch })
+      : message(copy.fetchAgain);
   }
-  return "Fetch remote default branch";
+  return message(copy.fetchRemoteDefaultBranch);
 }
 
 function formatDate(ms: number) {

@@ -12,6 +12,7 @@ import type {
   Task,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import type { LanguageServerInstall } from "#app/pages/(task-workspace)/components/language-server-install-dialog.js";
 import { languageServerMemory } from "#app/pages/(task-workspace)/language-servers.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -28,6 +29,7 @@ import {
   LanguageServersLifecycle,
   type LanguageServersSnapshot,
 } from "./actions/language-servers.js";
+import { copy } from "./actions.locale.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import switchStyle from "#app/component-styles/switch.css.js";
@@ -36,8 +38,8 @@ import styles from "./actions.css.js";
 
 /** The agents whose conversations Caffold can fork. */
 const FORKING_PROVIDERS = ["codex", "claude", "grok", "copilot"];
-const IDLE_ONLY = "Available when the Task is idle.";
-const ARCHIVING = "Unavailable while the Task is archiving.";
+const IDLE_ONLY = copy.availableWhenTaskIdle;
+const ARCHIVING = copy.unavailableWhileTaskArchiving;
 
 // A request the Task screen runs for the Task: whether it runs, and why the
 // last one failed.
@@ -163,17 +165,17 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     const archiving = snapshot.archiveState.loading;
     // Every row but Archive waits while the Task archives. A row whose own
     // request runs keeps showing it; any other says why it waits.
-    const archiveWait = archiving ? ARCHIVING : "";
+    const archiveWait = archiving ? message(ARCHIVING) : "";
     const pinned = snapshot.pinned;
     const pinning = snapshot.pinState.loading;
     const pinError = actionErrorMessage(snapshot.pinState.error);
-    const pinLabel = pinned ? "Unpin task" : "Pin task";
+    const pinLabel = pinned ? message(copy.unpinTask) : message(copy.pinTask);
     const pinDescription = pinned
-      ? "Return it to its Section."
-      : "Keep it at the top of the Task list.";
+      ? message(copy.returnItSection)
+      : message(copy.keepItAtTopTaskList);
     const fork = taskForkAction(snapshot);
     const archiveUnavailable =
-      !archiving && snapshot.archiveBlockedByActive ? IDLE_ONLY : "";
+      !archiving && snapshot.archiveBlockedByActive ? message(IDLE_ONLY) : "";
     const archiveError = actionErrorMessage(snapshot.archiveState.error);
     const forceTarget = snapshot.archiveState.forceTarget;
     const languageServers = this.languageServers;
@@ -190,16 +192,20 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
         servers.some((server) => server.state === "starting"));
     const serversDescription =
       turning === "off"
-        ? "Turning off language servers..."
+        ? message(copy.turningOffLanguageServers)
         : serversBusy
-          ? "Starting language servers..."
-          : archiveWait || "Go to definition and Find references.";
+          ? message(copy.startingLanguageServers)
+          : archiveWait || message(copy.goDefinitionAndFindReferences);
     const missingServers =
       serversKnown && serversOn ? notInstalled(servers) : [];
     const installLabel =
       missingServers.length === 1
-        ? `Ask an agent to install ${missingServers[0].serverName}`
-        : `Ask an agent to install ${missingServers.length} servers`;
+        ? message(copy.askAgentInstallServerName, {
+            serverName: missingServers[0].serverName,
+          })
+        : message(copy.askAgentInstallLengthServers, {
+            length: missingServers.length,
+          });
     const serversError = actionErrorMessage(languageServers.error);
     // Each language's line shows only while the servers are on.
     const serverLines = serversKnown && serversOn;
@@ -224,7 +230,11 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
               >
                 ${actionIcon(pinned ? "PinOff" : "Pin", this.rowIcons.of("pin"), pinning)}
                 <span class="task-detail-action-label">${
-                  pinning ? (pinned ? "Unpinning..." : "Pinning...") : pinLabel
+                  pinning
+                    ? pinned
+                      ? message(copy.unpinning)
+                      : message(copy.pinning)
+                    : pinLabel
                 }</span>
                 <span class="task-detail-action-description">${
                   (!pinning && archiveWait) || pinDescription
@@ -251,7 +261,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                 <span
                   class="task-detail-action-label"
                   id=${`${threadId}-language-servers-label`}
-                >Language servers</span>
+                >${message(copy.languageServers)}</span>
                 <span
                   class="task-detail-action-description"
                   id=${`${threadId}-language-servers-description`}
@@ -260,8 +270,8 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   ${this.hints.switch({
                     id: `${threadId}:language-servers`,
                     label: serversOn
-                      ? "Turn off language servers"
-                      : "Turn on language servers",
+                      ? message(copy.turnOffLanguageServers)
+                      : message(copy.turnOnLanguageServers),
                     action: ACTION_HINT_ACTION.CONTROL_SWITCH_TOGGLE,
                     // The whole row toggles the switch, so its badge sits on
                     // the row's icon like every other row's.
@@ -341,7 +351,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
           ? html`<button
               ${this.hints.button({
                 id: `${threadId}:fork`,
-                label: "Fork task",
+                label: message(copy.forkTask),
                 action: ACTION_HINT_ACTION.TASK_FORK,
                 anchor: () => this.rowIcons.get("fork"),
                 badgeAt: "center",
@@ -353,10 +363,10 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
               @click=${this.requestAction}
             >
               ${actionIcon("Split", this.rowIcons.of("fork"))}
-              <span class="task-detail-action-label">Fork task</span>
+              <span class="task-detail-action-label">${message(copy.forkTask)}</span>
               <span class="task-detail-action-description">${
                 fork.disabledReason ||
-                "Copies the conversation, not the files, into a new Task."
+                message(copy.copiesConversationNotFilesIntoNewTask)
               }</span>
             </button>`
           : nothing
@@ -365,7 +375,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
       <button
         ${this.hints.button({
           id: `${threadId}:archive`,
-          label: "Archive task",
+          label: message(copy.archiveTask),
           action: ACTION_HINT_ACTION.TASK_ARCHIVE,
           anchor: () => this.rowIcons.get("archive"),
           badgeAt: "center",
@@ -378,13 +388,13 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
       >
         ${actionIcon("Archive", this.rowIcons.of("archive"), archiving)}
         <span class="task-detail-action-label">${
-          archiving ? "Archiving..." : "Archive task"
+          archiving ? message(copy.archiving) : message(copy.archiveTask)
         }</span>
         <span class="task-detail-action-description">${
           archiveUnavailable ||
           (snapshot.worktreePrepared
-            ? "Removes its worktree and keeps the branch."
-            : "Removes it from the active list.")
+            ? message(copy.removesWorktreeAndKeepsBranch)
+            : message(copy.removesItFromActiveList))
         }</span>
       </button>
       ${
@@ -403,7 +413,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   ? html`<button
                       ${this.hints.button({
                         id: `${threadId}:force-archive`,
-                        label: "Discard changes and archive",
+                        label: message(copy.discardChangesAndArchive),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                         badgeAt: "top-right",
                       })}
@@ -412,7 +422,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                       data-task-info-action="force-archive"
                       ?disabled=${archiving || Boolean(archiveUnavailable)}
                       @click=${this.requestAction}
-                    >${actionContent("ArchiveX", "Discard changes and archive")}</button>`
+                    >${actionContent("ArchiveX", message(copy.discardChangesAndArchive))}</button>`
                   : nothing
               }
             </div>`
@@ -542,26 +552,42 @@ function languageServerStatus(server: LanguageServerStatus) {
   switch (server.state) {
     case "starting":
       return server.progress
-        ? `${name}: getting ready · ${server.progress}`
-        : `${name}: getting ready`;
+        ? message(copy.nameGettingReadyProgress, {
+            name,
+            progress: server.progress,
+          })
+        : message(copy.nameGettingReady, { name });
     case "ready": {
       const memory = languageServerMemory(server.memoryBytes);
-      return [`${name}: ready`, server.serverName, memory]
+      return [message(copy.nameReady, { name }), server.serverName, memory]
         .filter(Boolean)
         .join(" · ");
     }
     case "sleeping":
-      return `${name}: sleeping`;
+      return message(copy.nameSleeping, { name });
     case "failed": {
       const failure = server.failure;
       if (failure?.kind === "notInstalled") {
         return failure.toolchain
-          ? `${name}: ${server.serverName} is not installed for the ${failure.toolchain} toolchain.`
-          : `${name}: ${server.serverName} is not installed.`;
+          ? message(copy.nameServerNameNotInstalledForToolchainToolchain, {
+              name,
+              serverName: server.serverName,
+              toolchain: failure.toolchain,
+            })
+          : message(copy.nameServerNameNotInstalled, {
+              name,
+              serverName: server.serverName,
+            });
       }
       return failure?.kind === "stopped"
-        ? `${name}: ${server.serverName} stopped.`
-        : `${name}: ${server.serverName} could not start.`;
+        ? message(copy.nameServerNameStopped, {
+            name,
+            serverName: server.serverName,
+          })
+        : message(copy.nameServerNameCouldNotStart, {
+            name,
+            serverName: server.serverName,
+          });
     }
     default:
       return "";
@@ -586,15 +612,15 @@ export function taskForkAction(snapshot: TaskInfoActionsSnapshot) {
 }
 
 function forkDisabledReason(snapshot: TaskInfoActionsSnapshot) {
-  if (snapshot.archiveState.loading) return ARCHIVING;
+  if (snapshot.archiveState.loading) return message(ARCHIVING);
   if (!snapshot.canonicalTaskAvailable) {
-    return "Available once Task details load.";
+    return message(copy.availableOnceTaskDetailsLoad);
   }
   if (isTaskTransportStale(snapshot.transportState)) {
-    return "Unavailable while the Task connection is interrupted.";
+    return message(copy.unavailableWhileTaskConnectionInterrupted);
   }
   if (taskThreadStatusType(snapshot.task) !== "idle") {
-    return IDLE_ONLY;
+    return message(IDLE_ONLY);
   }
   return "";
 }

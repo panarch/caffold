@@ -14,8 +14,10 @@ import {
   restartCopilotRuntime,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { displayFailure, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
@@ -44,10 +46,10 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
 
   @state() private accessor status: CopilotStatus | null = null;
   @state() private accessor loading = false;
-  @state() private accessor error = "";
+  @state() private accessor error: Pick<Error, "message"> | null = null;
 
   @state() private accessor control: Control = "inactive";
-  @state() private accessor restartMessage = "";
+  @state() private accessor didRestart = false;
   private poll: ReturnType<typeof setTimeout> | null = null;
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
   private read: AbortController | null = null;
@@ -88,7 +90,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
     const read = new AbortController();
     this.read = read;
     this.loading = true;
-    this.error = "";
+    this.error = null;
 
     try {
       const status = await getCopilotStatus(read.signal);
@@ -98,10 +100,9 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
     } catch (error) {
       if (this.read === read) {
         this.status = null;
-        this.error =
-          error instanceof Error
-            ? error.message
-            : "Could not read Copilot status.";
+        this.error = displayFailure(error, copy.couldNotReadCopilotStatus, {
+          allowEmpty: true,
+        });
       }
     } finally {
       if (this.read === read) {
@@ -122,16 +123,15 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
     }
 
     this.cancelRead();
-    this.restartMessage = "";
-    this.error = "";
+    this.didRestart = false;
+    this.error = null;
     try {
       this.status = await restartCopilotRuntime();
-      this.restartMessage = "Copilot runner restarted.";
+      this.didRestart = true;
     } catch (error) {
-      this.error =
-        error instanceof Error
-          ? error.message
-          : "Could not restart the Copilot runtime.";
+      this.error = displayFailure(error, copy.couldNotRestartCopilotRuntime, {
+        allowEmpty: true,
+      });
     } finally {
       this.transition("settle");
       this.pollDuringRestart();
@@ -165,14 +165,13 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
       const runtime = await getCopilotRuntime(read.signal);
       if (this.read === read) {
         this.status = { ...this.status, runtime };
-        this.error = "";
+        this.error = null;
       }
     } catch (error) {
       if (this.read === read) {
-        this.error =
-          error instanceof Error
-            ? error.message
-            : "Could not read the Copilot runner.";
+        this.error = displayFailure(error, copy.couldNotReadCopilotRunner, {
+          allowEmpty: true,
+        });
       }
     } finally {
       if (this.read === read) {
@@ -196,58 +195,64 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
     const version =
       installation?.version ??
       (installation?.state === "notInstalled"
-        ? "Not installed"
-        : "Unavailable");
+        ? translate(copy.notInstalled)
+        : translate(copy.unavailable));
     const account = status?.authenticated
-      ? (status.login ?? "Signed in")
+      ? (status.login ?? translate(copy.signedIn))
       : status?.authenticated === false
-        ? "Signed out"
-        : "Unavailable";
+        ? translate(copy.signedOut)
+        : translate(copy.unavailable);
     const waiting = !status && this.loading;
     const usage = status?.authenticated ? status.usage : null;
-    const error = this.error || status?.error;
+    const error = this.error?.message || status?.error;
     const runtime = status?.runtime;
     const restarting =
       this.control === "restarting" || runtime?.restarting === true;
     const modelList =
       status?.authenticated && !status.modelsError ? status.models : null;
     const unavailable = waiting
-      ? "Loading…"
+      ? translate(copy.loading)
       : status?.authenticated === false
-        ? "Signed out"
-        : "Unavailable";
+        ? translate(copy.signedOut)
+        : translate(copy.unavailable);
 
     const rows: SettingsDetailRow[] = [
       {
         key: "account",
-        label: "GitHub account",
+        label: translate(copy.gitHubAccount),
         value: waiting ? undefined : account,
       },
       {
         key: "plan",
-        label: "Plan",
+        label: translate(copy.plan),
         value: waiting ? undefined : (usage?.plan ?? unavailable),
       },
       {
         key: "version",
-        label: "CLI version",
+        label: translate(copy.cLIVersion),
         value: waiting ? undefined : version,
       },
       {
         key: "cliPath",
-        label: "CLI path",
+        label: translate(copy.cLIPath),
         kind: "code",
-        value: waiting ? undefined : (status?.cliPath ?? "Unavailable"),
+        value: waiting
+          ? undefined
+          : (status?.cliPath ?? translate(copy.unavailable)),
       },
       {
         key: "protocol",
-        label: "SDK protocol",
-        value: waiting ? undefined : (status?.protocolVersion ?? "Unavailable"),
+        label: translate(copy.sDKProtocol),
+        value: waiting
+          ? undefined
+          : (status?.protocolVersion ?? translate(copy.unavailable)),
       },
     ];
     const usageRows = usage?.quotas.map(quotaRow) ?? [];
     const emptyUsage =
-      usage && !usage.errors.length ? "No usage reported." : unavailable;
+      usage && !usage.errors.length
+        ? translate(copy.noUsageReported)
+        : unavailable;
 
     return html`
       <div
@@ -261,11 +266,11 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
         <div class="settings-content-section">
           <header>
             <div>
-              <p>Uses the GitHub account signed in to Copilot CLI on this server.</p>
+              <p>${translate(copy.usesGitHubAccountSignedInCopilotCLIOnServer)}</p>
               <a class="settings-service-status"
                 ${this.hints.link({ id: "service-status", action: ACTION_HINT_ACTION.LINK_OPEN })}
                 href="https://www.githubstatus.com/" target="_blank" rel="noreferrer"
-              >Service status</a>
+              >${translate(copy.serviceStatus)}</a>
             </div>
             <caffold-settings-refresh-button
               ${drawn(this.refreshButton)}
@@ -276,7 +281,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
           </header>
 
           <section aria-labelledby="copilot-usage">
-            <h3 id="copilot-usage">Usage</h3>
+            <h3 id="copilot-usage">${translate(copy.usage)}</h3>
             ${
               usageRows.length
                 ? html`<caffold-settings-detail-list .rows=${usageRows}></caffold-settings-detail-list>`
@@ -286,26 +291,26 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
           </section>
 
           <section aria-labelledby="copilot-agent">
-            <h3 id="copilot-agent">Agent</h3>
+            <h3 id="copilot-agent">${translate(copy.agent)}</h3>
             <caffold-settings-detail-list .rows=${rows}></caffold-settings-detail-list>
           </section>
           ${error ? html`<p role="status">${error}</p>` : nothing}
 
-          <section aria-label="Runtime">
+          <section aria-label=${translate(copy.runtime)}>
             <caffold-settings-runtime
               ${drawn(this.runtime)}
               .agentName=${"Copilot"}
-              description="Restarting stops the Copilot runner and its Task processes. Tasks reopen their saved conversations with the installed CLI."
+              .description=${translate(copy.restartDescription)}
               .rows=${runnerStatusRows(runtime)}
               .disabled=${!runtime || restarting}
               .restarting=${restarting}
-              .message=${this.restartMessage}
+              .message=${this.didRestart ? translate(copy.copilotRunnerRestarted) : ""}
               @caffold:runtime-restart-confirmed=${this.restart}
             ></caffold-settings-runtime>
           </section>
 
           <section aria-labelledby="copilot-models">
-            <h3 id="copilot-models">${modelList ? `Models (${modelList.length})` : "Models"}</h3>
+            <h3 id="copilot-models">${modelList ? translate(copy.modelsLength, { length: modelList.length }) : translate(copy.models)}</h3>
             ${
               modelList?.length
                 ? html`<ul class="models" role="list">${repeat(
@@ -313,7 +318,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
                     (model) => model.model,
                     (model) => html`<li>${model.displayName}</li>`,
                   )}</ul>`
-                : html`<p>${modelList ? "No models available." : status?.modelsError || unavailable}</p>`
+                : html`<p>${modelList ? translate(copy.noModelsAvailable) : status?.modelsError || unavailable}</p>`
             }
           </section>
         </div>
@@ -347,7 +352,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:copilot",
-    label = "GitHub Copilot settings",
+    label = translate(copy.gitHubCopilotSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

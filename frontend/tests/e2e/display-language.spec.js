@@ -1,0 +1,255 @@
+import { expect, test } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { selectPlaywrightServerPort } from "../playwright-server-port.mjs";
+import { repositoryPath } from "../repository-paths.mjs";
+import { installBrowserDefaults, installExternalModuleDefaults } from "./support/browser-defaults.js";
+import { captureReviewScreenshot } from "./support/task-fixtures.js";
+
+test("language options follow the Files settings insets with centered radios", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  await installBrowserDefaults(page);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+  }));
+  const readLayout = (section) => section.evaluate((element) => {
+    const scroll = getComputedStyle(element.parentElement);
+    const options = element.querySelector("fieldset");
+    const label = getComputedStyle(options.querySelector("label"));
+    const { x, width } = element.getBoundingClientRect();
+    return { x, width, padding: scroll.padding, gap: getComputedStyle(options).rowGap,
+      rowPadding: label.padding, labelGap: label.columnGap };
+  });
+  await page.goto("/settings/files");
+  const files = page.locator("caffold-settings-files-page section");
+  await expect(files.locator("label").first()).toBeVisible();
+  const reference = await readLayout(files);
+  await page.goto("/settings/display-language");
+  const language = page.locator("caffold-settings-display-language-page section");
+  await expect(language.getByRole("radio", { name: "한국어" })).toBeChecked();
+  await expect(language.locator("header p")).toHaveText("이 Caffold 호스트에 연결된 모든 화면에 적용됩니다.");
+  expect(await readLayout(language)).toEqual(reference);
+  for (const label of await language.locator("label").all()) {
+    const offset = await label.evaluate((row) => {
+      const radio = row.querySelector("input").getBoundingClientRect();
+      const text = row.querySelector("span").getBoundingClientRect();
+      return Math.abs((radio.top + radio.height / 2) - (text.top + text.height / 2));
+    });
+    expect(offset).toBeLessThanOrEqual(0.5);
+  }
+  await captureReviewScreenshot(page, testInfo, "display-language-ko");
+});
+
+test("changing the host language updates an open Note in an independent browser", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ browser }, testInfo) => {
+  const { root, baseURL, startHost } = await isolatedLanguageHost(testInfo);
+  let host = startHost();
+  const writer = await browser.newContext({ baseURL, locale: "en-US", serviceWorkers: "block" });
+  const reader = await browser.newContext({ baseURL, locale: "ko-KR", serviceWorkers: "block" });
+  try {
+    const settings = await writer.newPage();
+    await installExternalModuleDefaults(settings);
+    await expect.poll(async () => (await fetch(baseURL + "/api/task-store/status").then((r) => r.json()).catch(() => null))?.state).toBe("ready");
+    await settings.goto("/settings/display-language");
+    await expect(settings.getByRole("radio", { name: "English" })).toBeChecked();
+    const notes = await reader.newPage();
+    await installExternalModuleDefaults(notes);
+    const note = {
+      id: "example", name: "Reading position", content: "# Original\n\n![Original diagram](diagram.png)\n\n![](empty.png)\n\n" + "Original paragraph.\n\n".repeat(150),
+      location: [], createdAtMs: 1700000000000, updatedAtMs: 1710000000000,
+      createdBy: { state: "deleted", threadId: "writer" }, updatedBy: { state: "deleted", threadId: "writer" },
+    };
+    await notes.route("**/api/notes", (route) => route.fulfill({ json: { directories: [], notes: [note] } }));
+    await notes.route("**/api/notes/example", (route) => route.fulfill({ json: note }));
+    await notes.goto("/notes/example");
+    const preview = notes.locator('caffold-note-document[data-note-side="primary"] caffold-markdown-preview');
+    await expect(preview.getByRole("heading", { name: "Original" })).toBeVisible();
+    const images = preview.locator(".markdown-preview-image-placeholder");
+    await expect(images).toHaveText(["[Image: Original diagram]", "[Image]"]);
+    const paneToggle = notes.getByRole("button", { name: "Hide navigation pane" });
+    await expect(paneToggle).toHaveAttribute("title", "Hide navigation pane");
+    await preview.evaluate((element) => { element.scrollTop = 200; });
+    await notes.getByRole("button", { name: "Note details" }).click();
+    const popover = notes.locator(".notes-info-popover:popover-open");
+    const label = popover.locator(".notes-info-copy-path-label");
+    await expect(label).toHaveText("Copy path");
+
+    const composer = await reader.newPage();
+    await installExternalModuleDefaults(composer);
+    await composer.goto("/tasks/new");
+    const draft = composer.locator(".task-new-form textarea[name=prompt]").filter({ visible: true });
+    await expect(draft).toHaveAccessibleName("New task prompt");
+    await expect(draft).toHaveAttribute("placeholder", "Ask an agent to work from the current directory");
+    await draft.fill("Original draft · 초안");
+    await draft.evaluate((input) => input.setSelectionRange(3, 9));
+    await settings.getByRole("radio", { name: "한국어" }).check();
+    await expect(label).toHaveText("경로 복사");
+    await expect(images).toHaveText(["[이미지: Original diagram]", "[이미지]"]);
+    await expect(notes.getByRole("button", { name: "탐색 창 숨기기" })).toHaveAttribute("title", "탐색 창 숨기기");
+    await expect(composer.locator("html")).toHaveAttribute("lang", "ko");
+    await expect(draft).toHaveAccessibleName("새 작업 프롬프트");
+    await expect(draft).toHaveAttribute("placeholder", "에이전트에 현재 디렉터리에서 작업 요청");
+    await expect(draft).toHaveValue("Original draft · 초안");
+    await expect(draft).toBeFocused();
+    expect(await draft.evaluate((input) => [input.selectionStart, input.selectionEnd])).toEqual([3, 9]);
+    await expect(popover).toHaveAccessibleName("노트 상세 정보");
+    const koreanDate = await notes.evaluate((ms) =>
+      new Intl.DateTimeFormat("ko", { dateStyle: "medium", timeStyle: "short" }).format(ms), note.updatedAtMs);
+    await expect(popover.locator('[data-notes-info-field="updated"] time')).toHaveText(koreanDate);
+    await expect(notes.locator("html")).toHaveAttribute("lang", "ko");
+    await expect(notes).toHaveURL(baseURL + "/notes/example");
+    expect(await preview.evaluate((element) => element.scrollTop)).toBe(200);
+    expect(JSON.parse(await readFile(join(root, "data/server.json"), "utf8")).displayLocale).toBe("ko");
+
+    await reader.setOffline(true);
+    await settings.getByRole("radio", { name: "English" }).check();
+    await expect(settings.locator("html")).toHaveAttribute("lang", "en");
+    await reader.setOffline(false);
+    await expect(label).toHaveText("Copy path");
+    await expect(notes.locator("html")).toHaveAttribute("lang", "en");
+    expect(await preview.evaluate((element) => element.scrollTop)).toBe(200);
+    const installDialog = notes.locator("caffold-language-server-install-dialog");
+    await installDialog.evaluate((dialog) => dialog.open({
+      servers: [{ serverName: "example-ls", installCommand: "install-example", checkCommand: "example-ls --version" }],
+      path: null,
+    }));
+    const installProblem = installDialog.getByRole("alert");
+    await expect(installProblem).toContainText("no home folder");
+    await settings.getByRole("radio", { name: "한국어" }).check();
+    await expect(settings.locator("html")).toHaveAttribute("lang", "ko");
+    await expect(installProblem).toHaveText("이 Caffold 호스트에는 설치를 시작할 홈 폴더가 없습니다.");
+    await settings.close();
+    await notes.close();
+    await composer.close();
+    host.server.kill("SIGTERM");
+    await host.exit;
+    host = startHost();
+    await expect.poll(async () => (await fetch(baseURL + "/api/server/settings").then((r) => r.json()).catch(() => null))?.displayLocale).toBe("ko");
+    const fresh = await browser.newContext({ baseURL, locale: "en-US", serviceWorkers: "block" });
+    try {
+      const reopened = await fresh.newPage();
+      await installExternalModuleDefaults(reopened);
+      await reopened.goto("/settings/display-language");
+      await expect(reopened.getByRole("radio", { name: "한국어" })).toBeChecked();
+      await expect(reopened.locator("html")).toHaveAttribute("lang", "ko");
+    } finally {
+      await fresh.close();
+    }
+  } finally {
+    await writer.close();
+    await reader.close();
+    host.server.kill("SIGTERM");
+    await host.exit;
+  }
+});
+
+test("the installed app uses the host language for installation and offline navigation", { tag: "@server-changes" }, async ({ browser }, testInfo) => {
+  const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
+  const host = startHost();
+  const context = await browser.newContext({ baseURL, locale: "en-US", serviceWorkers: "allow" });
+  try {
+    await expect.poll(async () => (await fetch(baseURL + "/api/health").catch(() => null))?.ok).toBe(true);
+    const page = await context.newPage();
+    await installExternalModuleDefaults(page);
+    await page.goto("/settings/display-language");
+    await expect(page.getByRole("radio", { name: "English" })).toBeChecked();
+    const module = "/assets/pages/(task-workspace)/settings/display-language/page.locale.js";
+    await expect.poll(() => page.evaluate(async (path) => {
+      const cached = await caches.match(path);
+      return cached?.ok ?? false;
+    }, module), { timeout: 30_000 }).toBe(true);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    const cdp = await context.newCDPSession(page);
+    const english = await cdp.send("Page.getAppManifest");
+    expect(JSON.parse(english.data)).toMatchObject({
+      lang: "en",
+      description: "A browser-based review and control surface for agent-assisted development.",
+    });
+    await page.getByRole("radio", { name: "한국어" }).check();
+    await expect.poll(async () => JSON.parse((await cdp.send("Page.getAppManifest")).data)).toMatchObject({
+      lang: "ko",
+      description: "브라우저에서 에이전트 작업을 검토하고 관리하는 앱입니다.",
+    });
+    await cdp.detach();
+    // Closing the online window releases its live update stream so the host
+    // can shut down before the installed shell starts again without a network.
+    await page.close();
+    host.server.kill("SIGTERM");
+    await host.exit;
+    await context.setOffline(true);
+    const offline = await context.newPage();
+    await installExternalModuleDefaults(offline);
+    await offline.goto("/settings/display-language");
+    await expect(offline.locator("html")).toHaveAttribute("lang", "ko");
+    const text = await offline.evaluate(async (path) => (await fetch(path, { cache: "no-store" })).text(), module);
+    expect(text).toContain("모든 화면");
+    expect(text).toContain("every screen");
+
+    await offline.evaluate(async () => {
+      const shell = (await caches.keys()).find((key) => key.startsWith("caffold-shell-"));
+      await (await caches.open(shell)).delete("/");
+    });
+    const response = await offline.goto("/notes");
+    expect(response.status()).toBe(504);
+    expect(response.headers()["content-language"]).toBe("ko");
+    await expect(offline.locator("body")).toHaveText("Caffold 앱을 불러올 수 없습니다.");
+  } finally {
+    await context.close();
+    if (!host.server.killed) host.server.kill("SIGTERM");
+    await host.exit;
+  }
+});
+
+test("a rejected language selection stays on the saved radio and can be retried", { tag: "@server-changes" }, async ({ page }) => {
+  await installExternalModuleDefaults(page);
+  let saved = "ko";
+  let refuse = true;
+  await page.route("**/api/server/settings", async (route) => {
+    if (route.request().method() === "PATCH") {
+      if (refuse) return route.fulfill({ status: 500, json: { error: { code: "write_failed", message: "disk" } } });
+      saved = route.request().postDataJSON().displayLocale;
+    }
+    return route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale: saved } });
+  });
+  await page.goto("/settings/display-language");
+  const korean = page.getByRole("radio", { name: "한국어" });
+  await expect(korean).toBeChecked();
+  await page.getByRole("radio", { name: "English" }).click();
+  const settings = page.locator("caffold-settings-display-language-page");
+  await expect(settings.getByRole("alert")).toContainText("저장하지 못했습니다");
+  await expect(korean).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  refuse = false;
+  await page.getByRole("radio", { name: "English" }).check();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+});
+
+// Each test can change or stop its host without affecting another browser's
+// settings or the shared suite server.
+async function isolatedLanguageHost(testInfo) {
+  const root = testInfo.outputPath("host");
+  await mkdir(root, { recursive: true });
+  const port = await selectPlaywrightServerPort("CAFFOLD_LANGUAGE_TEST_PORT");
+  const baseURL = `http://127.0.0.1:${port}`;
+  const startHost = () => {
+    const server = spawn(repositoryPath("target", "debug", "caffold"), [
+      "serve", "--host", "127.0.0.1", "--port", String(port),
+      "--root", root, "--data-dir", join(root, "data"), "--worktree-root", join(root, "worktrees"),
+    ], {
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        CODEX_HOME: join(root, "codex"),
+        CAFFOLD_CODEX_BIN: repositoryPath("caffold", "tests", "fixtures", "fake-codex"),
+        CAFFOLD_LATEST_RELEASE_URL: "http://127.0.0.1:9/",
+      },
+    });
+    return { server, exit: once(server, "exit") };
+  };
+  return { root, baseURL, startHost };
+}

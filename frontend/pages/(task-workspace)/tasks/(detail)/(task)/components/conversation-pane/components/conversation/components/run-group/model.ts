@@ -1,9 +1,11 @@
 import type { TaskEvent } from "#app/api.js";
+import { message } from "#app/localization.js";
 import {
   commandResult,
   type FinishedRunKind,
   isCommandEvent,
 } from "../../finished-runs.js";
+import { copy } from "./model.locale.js";
 
 // The one line a folded group shows: how many commands ran or tools were
 // called, and how many of them did not succeed, since those are what a reader
@@ -23,10 +25,10 @@ export function runGroupPresentation(
   return {
     label:
       kind === "command"
-        ? `Ran ${results.length} commands`
-        : `Called ${results.length} tools`,
-    failed: failed ? `${failed} failed` : "",
-    declined: declined ? `${declined} declined` : "",
+        ? message(copy.ranLengthCommands, { length: results.length })
+        : message(copy.calledLengthTools, { length: results.length }),
+    failed: failed ? message(copy.failedFailed, { failed }) : "",
+    declined: declined ? message(copy.declinedDeclined, { declined }) : "",
   };
 }
 

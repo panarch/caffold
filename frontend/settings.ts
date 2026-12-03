@@ -1,3 +1,4 @@
+import { message } from "#app/localization.js";
 import {
   applyCodeTypefacePreset,
   applyUiTypefacePreset,
@@ -8,6 +9,7 @@ import {
   normalizeUiTypefacePreset,
   UI_TYPEFACE_PRESETS,
 } from "./fonts.js";
+import { copy } from "./settings.locale.js";
 import {
   applyThemeMode,
   DEFAULT_THEME_MODE,
@@ -54,7 +56,9 @@ export const APPEARANCE_RANGE_SETTINGS: Readonly<
   Record<AppearanceRangeName, Readonly<AppearanceRangeSetting>>
 > = Object.freeze({
   interfaceScalePercent: Object.freeze({
-    label: "Interface size",
+    get label() {
+      return message(copy.interfaceSize);
+    },
     min: 90,
     max: 120,
     step: 5,
@@ -62,7 +66,9 @@ export const APPEARANCE_RANGE_SETTINGS: Readonly<
     suffix: "%",
   }),
   conversationTextPx: Object.freeze({
-    label: "Conversation text",
+    get label() {
+      return message(copy.conversationText);
+    },
     min: 11,
     max: 24,
     step: 1,
@@ -70,7 +76,9 @@ export const APPEARANCE_RANGE_SETTINGS: Readonly<
     suffix: "px",
   }),
   codeTextPx: Object.freeze({
-    label: "Code text",
+    get label() {
+      return message(copy.codeText);
+    },
     min: 8,
     max: 24,
     step: 1,

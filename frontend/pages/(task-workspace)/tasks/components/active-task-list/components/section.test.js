@@ -25,7 +25,6 @@ function snapshot(overrides = {}) {
     section: {
       id: "section-a",
       name: "/repo/alpha",
-      label: "alpha",
       repository: true,
       recovery: false,
       tasks: [{ threadId: "thread-a" }, { threadId: "thread-b" }],
@@ -132,19 +131,17 @@ test("draws a header that folds the Section, a New Task button that opens it and
 
   const recovery = html(sectionHost({
     snapshot: snapshot({
-      section: { ...snapshot().section, label: "Recovery", recovery: true },
+      section: { id: "unsectioned", recovery: true, repository: false, tasks: [] },
     }),
     folded: true,
   }));
-  assert.match(recovery, /<div class="task-repository-select" title="\/repo\/alpha" data-section-id="">/);
+  assert.match(recovery, /<div class="task-repository-select" title="Tasks awaiting Section recovery" data-section-id="">/);
   assert.doesNotMatch(recovery, /section-reorder-handle|section-open/);
 
   const pinned = html(sectionHost({
     snapshot: snapshot({
       section: {
         id: "pinned",
-        name: "Pinned Tasks",
-        label: "Pinned",
         repository: false,
         pinned: true,
         tasks: [{ threadId: "thread-a" }],

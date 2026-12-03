@@ -8,9 +8,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubPulls, GitHubStatus } from "#app/api.js";
+import { countMessage, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "#components/pagination.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -27,7 +29,7 @@ export interface ChangeGithubPullsPageDetail {
   page: number;
 }
 
-const LOADING_PULLS = "Loading pull requests...";
+const LOADING_PULLS = copy.loadingPullRequests;
 
 type PullsState =
   | { status: "idle" }
@@ -78,7 +80,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
         state.status === "error"
           ? state.error.message
           : (state.githubStatus?.message ??
-            "GitHub pull requests are unavailable.");
+            translate(copy.gitHubPullRequestsAreUnavailable));
       return html`
         <section class="github-pulls-panel error-panel">
           <p class="surface-message">${message}</p>
@@ -88,22 +90,22 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
     const payload = state.payload;
     const pullIcon = inlineIcon(
       "GitPullRequest",
-      "Pull request",
+      translate(copy.pullRequest),
       "github-pull-icon",
     );
     const pagination =
       payload && payload.totalPages > 1
         ? html`<caffold-pagination
             ${drawn(this.pagination)}
-            aria-label="Pull request pagination"
+            aria-label=${translate(copy.pullRequestPagination)}
             page=${payload.page}
             total-pages=${payload.totalPages}
             ?has-previous=${payload.hasPrevious}
             ?has-next=${payload.hasNext}
-            first-label="Newest pull request page"
-            previous-label="Newer pull request page"
-            next-label="Older pull request page"
-            last-label="Oldest pull request page"
+            first-label=${translate(copy.newestPullRequestPage)}
+            previous-label=${translate(copy.newerPullRequestPage)}
+            next-label=${translate(copy.olderPullRequestPage)}
+            last-label=${translate(copy.oldestPullRequestPage)}
             @caffold:change-page=${this.changePage}
           ></caffold-pagination>`
         : nothing;
@@ -111,7 +113,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
       return html`
         <section class="github-pulls-panel loading-panel" aria-busy="true">
           <p class="surface-message">
-            <caffold-loading-text>${LOADING_PULLS}</caffold-loading-text>
+            <caffold-loading-text>${translate(LOADING_PULLS)}</caffold-loading-text>
           </p>
           ${pagination}
         </section>
@@ -125,9 +127,10 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
           <button
             ${this.hints.button({
               id: `pull:${pull.number}`,
-              label: `Open pull request #${pull.number}: ${
-                pull.title || "(no title)"
-              }`,
+              label: translate(copy.openPullRequestNumberTitle, {
+                number: pull.number,
+                title: pull.title || translate(copy.noTitle),
+              }),
               action: ACTION_HINT_ACTION.PULL_OPEN,
               when: pull.number !== this.selectedPullNumber,
             })}
@@ -146,10 +149,10 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
             <span class="github-pull-meta">
               #${pull.number}
               ${pull.author ? ` · ${pull.author}` : ""}
-              · ${pull.comments ? `${pull.comments} comments` : "0 comments"}
+              · ${countMessage(pull.comments ?? 0, copy.oneComment, copy.commentCount)}
               ${
                 pull.draft
-                  ? html`<span class="github-pull-draft">Draft</span>`
+                  ? html`<span class="github-pull-draft">${translate(copy.draft)}</span>`
                   : nothing
               }
             </span>
@@ -178,7 +181,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
                 })}
                 class="github-pulls-list"
               >${rows}</ol>`
-            : html`<p class="surface-message">No pull requests.</p>`
+            : html`<p class="surface-message">${translate(copy.noPullRequests)}</p>`
         }
         ${pagination}
       </section>
@@ -239,7 +242,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "github:pulls",
-    label = "GitHub pull requests",
+    label = translate(copy.gitHubPullRequests),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });

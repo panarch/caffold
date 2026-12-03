@@ -4,6 +4,7 @@ import type {
   GitDiff,
   GitDiffVersions,
 } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   changeRepresentations,
   type DocumentPreviewKind,
@@ -13,6 +14,7 @@ import {
   fileRepresentationCapabilities,
   type ReviewViewer,
 } from "../../representations.js";
+import { copy } from "./content.locale.js";
 
 // What the shown Working Tree or Branch changes say about one file.
 export interface ReviewChange {
@@ -83,7 +85,10 @@ export function contentFor({
   const change = changes.change;
   if (fileMode && change?.deleted) {
     return notice(
-      `This file was deleted in the selected scope. ${remainingChangeViews(logicalPath)}`,
+      () =>
+        translate(copy.fileWasDeletedInSelectedScopeViews, {
+          views: remainingChangeViews(logicalPath),
+        }),
       { title },
     );
   }
@@ -95,15 +100,19 @@ export function contentFor({
     return { kind: "image" };
   }
   if (sourceMode && !representations.source) {
-    return notice("Source is unavailable for this file.", {
-      actionLabel: "View preview",
+    return notice(() => translate(copy.sourceUnavailableForFile), {
+      get actionLabel() {
+        return translate(copy.viewPreview);
+      },
       action: "view-preview",
       title,
     });
   }
   if (previewMode && !representations.previewKind) {
-    return notice("Preview is unavailable for this file.", {
-      actionLabel: "View source",
+    return notice(() => translate(copy.previewUnavailableForFile), {
+      get actionLabel() {
+        return translate(copy.viewSource);
+      },
       action: "view-source",
       title,
     });
@@ -114,8 +123,10 @@ export function contentFor({
         ? { kind: "error", error: changes.error }
         : { kind: "loading" };
     }
-    return notice("No changes in this scope.", {
-      actionLabel: "View source",
+    return notice(() => translate(copy.noChangesInScope), {
+      get actionLabel() {
+        return translate(copy.viewSource);
+      },
       action: "view-source",
       title,
     });
@@ -135,14 +146,22 @@ export function contentFor({
 function remainingChangeViews(path: string) {
   const { diff, visual } = changeRepresentations(path);
   if (diff && visual) {
-    return "Diff and Visual remain available.";
+    return translate(copy.diffAndVisualRemainAvailable);
   }
-  return visual ? "Visual remains available." : "Diff remains available.";
+  return visual
+    ? translate(copy.visualRemainsAvailable)
+    : translate(copy.diffRemainsAvailable);
 }
 
 function notice(
-  message: string,
+  message: () => string,
   options: { actionLabel?: string; action?: string; title?: string },
 ): ReviewContent {
-  return { kind: "notice", message, options };
+  return {
+    kind: "notice",
+    get message() {
+      return message();
+    },
+    options,
+  };
 }

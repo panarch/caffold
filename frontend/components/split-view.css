@@ -285,8 +285,12 @@ caffold-pane-resizer {
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  transform: rotate(180deg);
   writing-mode: vertical-rl;
+}
+
+/* English reads up the strip. Korean reads down with upright syllables. */
+.split-view-strip-label:lang(en) {
+  transform: rotate(180deg);
 }
 
 .split-view-strip-count {

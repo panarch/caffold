@@ -6,6 +6,8 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./mermaid-preview-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -83,13 +85,13 @@ export class CaffoldTaskMermaidPreviewDialog extends CaffoldElement {
         this.diagram.value?.scrollSurfaceScope({
           ...pull,
           scopeId: `${pull.scopeId}:diagram`,
-          label: "Mermaid preview",
+          label: message(copy.mermaidPreview),
         }) ?? emptyScrollSurfaceScope(),
     });
   }
 
   override render() {
-    const closeLabel = "Close Mermaid preview";
+    const closeLabel = message(copy.closeMermaidPreview);
     const closeIcon = inlineIcon(
       "X",
       closeLabel,
@@ -111,7 +113,7 @@ export class CaffoldTaskMermaidPreviewDialog extends CaffoldElement {
           <h2
             id="task-mermaid-preview-title"
             class="task-mermaid-preview-title"
-          >Mermaid preview</h2>
+          >${message(copy.mermaidPreview)}</h2>
           <form method="dialog" class="task-mermaid-preview-close-form">
             <button
               ${this.hints.button({

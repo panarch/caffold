@@ -1,5 +1,7 @@
 import { html } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { message } from "#app/localization.js";
+import { copy } from "./icons.locale.js";
 
 const LUCIDE_CDN = "https://esm.sh/lucide@1.22.0";
 
@@ -131,33 +133,33 @@ export function inlineIcon(
 
 function iconForEntry(entry: IconEntry) {
   if (!entry.supported) {
-    return icon("Lock", "Blocked");
+    return icon("Lock", message(copy.blocked));
   }
 
   if (entry.kind === "directory") {
     if (entry.expanded) {
-      return icon("FolderOpen", "Open directory");
+      return icon("FolderOpen", message(copy.openDirectory));
     }
 
     if (entry.git?.isRepoRoot) {
-      return icon("FolderGit2", "Git repository");
+      return icon("FolderGit2", message(copy.gitRepository));
     }
 
     return entry.isSymlink
-      ? icon("FolderSymlink", "Directory link")
-      : icon("Folder", "Directory");
+      ? icon("FolderSymlink", message(copy.directoryLink))
+      : icon("Folder", message(copy.directory));
   }
 
   if (entry.kind === "symlink") {
-    return icon("Link", "Symbolic link");
+    return icon("Link", message(copy.symbolicLink));
   }
 
   if (entry.kind !== "file") {
-    return icon("FileQuestion", "Other file");
+    return icon("FileQuestion", message(copy.otherFile));
   }
 
   if (entry.isSymlink) {
-    return icon("Link", "File link");
+    return icon("Link", message(copy.fileLink));
   }
 
   const fileName = entry.name.toLowerCase();
@@ -170,7 +172,7 @@ function iconForEntry(entry: IconEntry) {
     fileName === "dockerfile" ||
     extension === "lock"
   ) {
-    return icon("FileTerminal", "Command or lock file");
+    return icon("FileTerminal", message(copy.commandOrLockFile));
   }
 
   if (
@@ -178,34 +180,34 @@ function iconForEntry(entry: IconEntry) {
     fileName.startsWith("readme") ||
     extension === "md"
   ) {
-    return icon("FileText", "Text document");
+    return icon("FileText", message(copy.textDocument));
   }
 
   if (extension === "json") {
-    return icon("FileJson", "JSON file");
+    return icon("FileJson", message(copy.jSONFile));
   }
 
   if (extension === "sql") {
-    return icon("Database", "SQL file");
+    return icon("Database", message(copy.sQLFile));
   }
 
   if (CONFIG_EXTENSIONS.has(extension)) {
-    return icon("FileCog", "Configuration file");
+    return icon("FileCog", message(copy.configurationFile));
   }
 
   if (IMAGE_EXTENSIONS.has(extension)) {
-    return icon("FileImage", "Image file");
+    return icon("FileImage", message(copy.imageFile));
   }
 
   if (ARCHIVE_EXTENSIONS.has(extension)) {
-    return icon("FileArchive", "Archive file");
+    return icon("FileArchive", message(copy.archiveFile));
   }
 
   if (CODE_EXTENSIONS.has(extension)) {
-    return icon("FileCode", "Source file");
+    return icon("FileCode", message(copy.sourceFile));
   }
 
-  return icon("File", "File");
+  return icon("File", message(copy.file));
 }
 
 function iconSvg(name: string, className: string) {

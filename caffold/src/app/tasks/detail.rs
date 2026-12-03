@@ -4373,6 +4373,7 @@ mod continuity_tests {
         let app = live_updates::router(
             TaskLiveSource::new(&state),
             WatchHub::new(state.fs.clone(), gateway_shutdown.clone()),
+            tokio::sync::watch::channel(None).1,
             gateway_shutdown.clone(),
         );
         let response = app

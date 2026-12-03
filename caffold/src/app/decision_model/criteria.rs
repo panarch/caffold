@@ -12,7 +12,7 @@ const REPLACEMENT_FILE_NAME: &str = "criteria.json.tmp";
 
 /// How long the rules may be.
 ///
-/// A decision model reads the rules, the request, and the Task's record in one
+/// An approval model reads the rules, the request, and the Task's record in one
 /// state, and padding that state with material the question does not need
 /// costs accuracy. This bound keeps the rules a page of judgement rather than a
 /// document.
@@ -21,7 +21,7 @@ pub(super) const MAX_CRITERIA_BYTES: usize = 16 * 1024;
 /// The rules a person wrote for deciding permission requests on this host.
 ///
 /// Empty is a meaningful value and the one a fresh installation has: these are
-/// extra rules, and with none written the decision model judges by the standard
+/// extra rules, and with none written the approval model judges by the standard
 /// alone.
 pub(super) struct CriteriaStore {
     directory: PathBuf,

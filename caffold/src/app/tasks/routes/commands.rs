@@ -3939,7 +3939,7 @@ mod grok_tests {
         assert_eq!(leader.requests("session/prompt").len(), 1);
     }
 
-    /// What the person says is kept for the decision model under whichever
+    /// What the person says is kept for the approval model under whichever
     /// mode the turn runs, steering included, with the turn that took it. A
     /// picture sent without words adds nothing to read.
     #[tokio::test]

@@ -15,8 +15,14 @@ import {
   type CodexUpdates,
   getCodexUpdates,
 } from "#app/api.js";
+import {
+  messageParts,
+  pluralRules,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import {
   CODEX_RESET_CREDIT_REQUEST_EVENT,
@@ -55,14 +61,33 @@ const CODEX_INSTALL_COMMAND =
 const CODEX_SERVICE_STATUS_URL = "https://status.openai.com";
 const CODEX_SETUP_GUIDE = "https://learn.chatgpt.com/docs/cli";
 const CONNECTION_PRESENTATION = Object.freeze({
-  pending: Object.freeze({ label: "Checking", state: "" }),
-  available: Object.freeze({ label: "Connected", state: "positive" }),
-  unavailable: Object.freeze({ label: "Unavailable", state: "negative" }),
+  pending: Object.freeze({
+    get label() {
+      return translate(copy.checking);
+    },
+    state: "",
+  }),
+  available: Object.freeze({
+    get label() {
+      return translate(copy.connected);
+    },
+    state: "positive",
+  }),
+  unavailable: Object.freeze({
+    get label() {
+      return translate(copy.unavailable);
+    },
+    state: "negative",
+  }),
 });
 const AUTOMATIC_UPDATES_LABEL: Readonly<Record<string, string>> = Object.freeze(
   {
-    enabled: "On",
-    disabled: "Off",
+    get enabled() {
+      return translate(copy.on);
+    },
+    get disabled() {
+      return translate(copy.off);
+    },
   },
 );
 
@@ -95,13 +120,15 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
   @property({ attribute: false })
   accessor resetCreditState: ResetCreditState | null = null;
   @state()
-  private accessor restartState = "idle";
+  private accessor restartReport: RuntimeRequestState | null = null;
+  private get restartState() {
+    return this.restartReport?.state ?? "idle";
+  }
   @state()
-  private accessor restartMessage = "";
-  @state()
-  private accessor updateState = "idle";
-  @state()
-  private accessor updateMessage = "";
+  private accessor updateReport: RuntimeRequestState | null = null;
+  private get updateState() {
+    return this.updateReport?.state ?? "idle";
+  }
   @state()
   private accessor updates: CodexUpdates | null = null;
   @state()
@@ -155,8 +182,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
 
   setRestartState(value: RuntimeRequestState | null | undefined) {
     const before = this.restartState;
-    this.restartState = value?.state ?? "idle";
-    this.restartMessage = value?.message ?? "";
+    this.restartReport = value ?? null;
     if (settled(before, this.restartState)) {
       // The report still names the runtime that was just replaced.
       void this.reconcileUpdates();
@@ -165,8 +191,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
 
   setUpdateState(value: RuntimeRequestState | null | undefined) {
     const before = this.updateState;
-    this.updateState = value?.state ?? "idle";
-    this.updateMessage = value?.message ?? "";
+    this.updateReport = value ?? null;
     if (settled(before, this.updateState)) {
       void this.reconcileUpdates();
     }
@@ -211,16 +236,24 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const restarting = ["restarting", "refreshing"].includes(this.restartState);
     const readinessLabel = formatCodexReadiness(snapshot);
     const runtimeSummary = restartRequired
-      ? `App-server ${readiness.managedExecutable?.version ?? "target"} is installed while runtime ${readiness.runningAppServerVersion ?? "another version"} is still running.`
+      ? translate(copy.runningOlderVersion, {
+          installed:
+            readiness.managedExecutable?.version ??
+            translate(copy.targetVersion),
+          running:
+            readiness.runningAppServerVersion ?? translate(copy.anotherVersion),
+        })
       : readiness?.state === "ready"
-        ? "The shared Codex runtime is ready.\nYou can restart it manually after confirmation."
-        : "Caffold enables an explicit runtime restart only when the backend reports a supported restart target.";
+        ? translate(copy.theSharedCodexRuntimeIsReadyYouCan)
+        : translate(
+            copy.caffoldEnablesExplicitRuntimeRestartOnlyWhenBackendReports,
+          );
     const restartLabel =
       this.restartState === "refreshing"
-        ? "Checking"
+        ? translate(copy.checking)
         : restarting
-          ? "Restarting"
-          : "Restart runtime";
+          ? translate(copy.restarting)
+          : translate(copy.restartRuntime);
     const restartDisabled =
       snapshot?.phase !== "loaded" ||
       !codexRuntimeRestartAvailable(status) ||
@@ -240,7 +273,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         <div class="settings-content-section">
           <header>
             <div>
-              <p>Connection, account, plan, and local app-server usage.</p>
+              <p>${translate(copy.connectionAccountPlanAndLocalAppServerUsage)}</p>
               <a
                 ${this.hints.link({
                   id: "service-status",
@@ -250,7 +283,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
                 href=${CODEX_SERVICE_STATUS_URL}
                 target="_blank"
                 rel="noreferrer"
-              >Service status</a>
+              >${translate(copy.serviceStatus)}</a>
             </div>
             <caffold-settings-refresh-button
               ${drawn(this.refreshButton)}
@@ -261,7 +294,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           </header>
           ${this.repairSurface(readiness, readinessLabel)}
           <section aria-labelledby="settings-codex-usage-title">
-            <h3 id="settings-codex-usage-title">Usage</h3>
+            <h3 id="settings-codex-usage-title">${translate(copy.usage)}</h3>
             <caffold-settings-detail-list
               data-codex-usage
               .rows=${usageWindowRows(status)}
@@ -269,7 +302,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             ${this.resetCredits(runtimeBusy)}
           </section>
           <section aria-labelledby="settings-codex-agent-title">
-            <h3 id="settings-codex-agent-title">Agent</h3>
+            <h3 id="settings-codex-agent-title">${translate(copy.agent)}</h3>
             <caffold-settings-detail-list
               data-codex-detail
               .rows=${agentRows(snapshot, readinessLabel)}
@@ -281,7 +314,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             data-restart-emphasis=${restartRequired ? "attention" : "neutral"}
           >
             <div>
-              <h3 id="settings-codex-runtime-title">Runtime</h3>
+              <h3 id="settings-codex-runtime-title">${translate(copy.runtime)}</h3>
               <p data-runtime-summary>${runtimeSummary}</p>
             </div>
             <button
@@ -301,19 +334,19 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             data-restart-message
             role="status"
             data-state=${this.restartState}
-            ?hidden=${!this.restartMessage}
-          >${this.restartMessage}</p>
+            ?hidden=${!this.restartReport?.message}
+          >${this.restartReport?.message}</p>
           ${this.updatesSection(status, runtimeBusy)}
           <p
             class="settings-runtime-message"
             data-update-message
             role="status"
             data-state=${this.updateState}
-            ?hidden=${!this.updateMessage}
-          >${this.updateMessage}</p>
+            ?hidden=${!this.updateReport?.message}
+          >${this.updateReport?.message}</p>
           <section aria-labelledby="settings-codex-cli-title">
-            <h3 id="settings-codex-cli-title">CLI and diagnostics</h3>
-            <p class="settings-codex-reference-description">The CLI connects to and manages the App-server. Its version can differ from the App-server version.</p>
+            <h3 id="settings-codex-cli-title">${translate(copy.cLIAndDiagnostics)}</h3>
+            <p class="settings-codex-reference-description">${translate(copy.cLIConnectsAndManagesAppServerVersionCanDiffer)}</p>
             <caffold-settings-detail-list
               data-codex-cli
               .rows=${cliRows(snapshot)}
@@ -324,14 +357,14 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             aria-labelledby="settings-codex-diagnostic-title"
             ?hidden=${!diagnostic}
           >
-            <h3 id="settings-codex-diagnostic-title">Diagnostic</h3>
+            <h3 id="settings-codex-diagnostic-title">${translate(copy.diagnostic)}</h3>
             <dl>
               <div>
-                <dt>Reason code</dt>
+                <dt>${translate(copy.reasonCode)}</dt>
                 <dd data-diagnostic-reason>${reason}</dd>
               </div>
               <div>
-                <dt>Detail</dt>
+                <dt>${translate(copy.detail)}</dt>
                 <dd data-diagnostic-detail>${diagnostic}</dd>
               </div>
             </dl>
@@ -366,7 +399,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:codex",
-    label = "Codex settings",
+    label = translate(copy.codexSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -386,10 +419,10 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const signIn = state === "signInRequired";
     const copyLabel =
       this.copyState === "copied"
-        ? "Copied"
+        ? translate(copy.copied)
         : this.copyState === "failed"
-          ? "Copy failed"
-          : "Copy command";
+          ? translate(copy.copyFailed)
+          : translate(copy.copyCommand);
     return html`
       <section
         class="settings-codex-repair"
@@ -401,7 +434,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           <p data-repair-description>${repairDescription(readiness)}</p>
         </div>
         <div class="settings-codex-command" ?hidden=${!install}>
-          <strong>Required official install or update command</strong>
+          <strong>${translate(copy.requiredOfficialInstallOrUpdateCommand)}</strong>
           <code>${CODEX_INSTALL_COMMAND}</code>
           <button
             ${this.hints.button({
@@ -426,7 +459,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           target="_blank"
           rel="noreferrer"
           ?hidden=${!(install || signIn)}
-        >Official Codex CLI guide</a>
+        >${translate(copy.officialCodexCLIGuide)}</a>
       </section>
     `;
   }
@@ -455,15 +488,20 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         ).length,
     );
     const note = failed
-      ? "Could not refresh reset credits. Try Refresh."
+      ? translate(copy.couldNotRefreshResetCreditsTryRefresh)
       : checking
         ? ""
         : !credits
-          ? "Codex did not report reset credit availability."
+          ? translate(copy.codexDidNotReportResetCreditAvailability)
           : credits.availableCount === 0
-            ? "No reset credits available."
+            ? translate(copy.noResetCreditsAvailable)
             : unlisted > 0
-              ? `${unlisted} ${unlisted === 1 ? "credit cannot" : "credits cannot"} be selected individually from Codex's details.`
+              ? translate(
+                  pluralRules().select(unlisted) === "one"
+                    ? copy.unlistedCredit
+                    : copy.unlistedCredits,
+                  { count: unlisted },
+                )
               : "";
     const retryDisabled =
       busy ||
@@ -473,7 +511,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const count = checking
       ? "—"
       : failed
-        ? "Unavailable"
+        ? translate(copy.unavailable)
         : formatResetCredits(status);
     return html`
       <section
@@ -481,7 +519,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         aria-labelledby="settings-codex-reset-title"
       >
         <div class="settings-codex-reset-heading">
-          <h4 id="settings-codex-reset-title">Reset credits</h4>
+          <h4 id="settings-codex-reset-title">${translate(copy.resetCredits)}</h4>
           <span data-reset-credit-count>${count}</span>
         </div>
         <div data-reset-credit-list>${repeat(
@@ -493,7 +531,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "reset-credit:auto",
-            label: "Let Codex choose a reset",
+            label: translate(copy.letCodexChooseReset),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
@@ -502,11 +540,11 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           ?hidden=${!credits || unlisted === 0 || action.retryPending}
           ?disabled=${!enabled}
           @click=${this.useResetCredit}
-        >Let Codex choose a reset</button>
+        >${translate(copy.letCodexChooseReset)}</button>
         <button
           ${this.hints.button({
             id: "reset-credit:retry",
-            label: "Retry previous reset request",
+            label: translate(copy.retryPreviousResetRequest),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
@@ -517,7 +555,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           ?hidden=${!action.retryPending}
           ?disabled=${retryDisabled}
           @click=${this.useResetCredit}
-        >Retry previous reset request</button>
+        >${translate(copy.retryPreviousResetRequest)}</button>
         <p
           class="settings-runtime-message"
           data-reset-credit-message
@@ -534,13 +572,13 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const when = resetCreditExpiry(credit.expiresAt);
     const expiry = when
       ? html`<time datetime=${when.datetime}>${when.label}</time>`
-      : "not provided by Codex";
+      : translate(copy.notProvidedByCodex);
     return html`<article class="settings-codex-reset-credit"><div><h5>${
-      credit.title || "Rate-limit reset"
-    }</h5><p>Expires ${expiry}</p></div><button
+      credit.title || translate(copy.rateLimitReset)
+    }</h5><p>${messageParts(copy.expiresExpiry, { expiry })}</p></div><button
       ${this.hints.button({
         id: `reset-credit:credit:${creditId}`,
-        label: "Use this reset",
+        label: translate(copy.useReset),
         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
       })}
       type="button"
@@ -548,7 +586,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
       data-credit-id=${creditId || nothing}
       ?disabled=${!enabled || !creditId}
       @click=${this.useResetCredit}
-    >Use this reset</button></article>`;
+    >${translate(copy.useReset)}</button></article>`;
   }
 
   private updatesSection(
@@ -562,25 +600,26 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const checking = !report && !unavailable;
     const label =
       this.updateState === "refreshing"
-        ? "Checking"
+        ? translate(copy.checking)
         : updating
-          ? "Updating"
-          : "Update Codex";
+          ? translate(copy.updating)
+          : translate(copy.updateCodex);
     const summary = updatesText(this.updatesSummary(), checking);
     const latest = updatesText(
       report
-        ? (report.latestVersion ?? "Unavailable")
+        ? (report.latestVersion ?? translate(copy.unavailable))
         : unavailable
-          ? "Unavailable"
-          : "Checking…",
+          ? translate(copy.unavailable)
+          : translate(copy.checking2),
       checking,
     );
     const automatic = updatesText(
       report
-        ? (AUTOMATIC_UPDATES_LABEL[report.automaticUpdates ?? ""] ?? "Unknown")
+        ? (AUTOMATIC_UPDATES_LABEL[report.automaticUpdates ?? ""] ??
+            translate(copy.unknown))
         : unavailable
-          ? "Unknown"
-          : "Checking…",
+          ? translate(copy.unknown)
+          : translate(copy.checking2),
       checking,
     );
     const updateDisabled =
@@ -594,15 +633,15 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         aria-labelledby="settings-codex-updates-title"
       >
         <div>
-          <h3 id="settings-codex-updates-title">Updates</h3>
+          <h3 id="settings-codex-updates-title">${translate(copy.updates)}</h3>
           <p data-updates-summary>${summary}</p>
           <dl>
             <div>
-              <dt>Latest version</dt>
+              <dt>${translate(copy.latestVersion)}</dt>
               <dd data-updates-latest>${latest}</dd>
             </div>
             <div>
-              <dt>Automatic updates</dt>
+              <dt>${translate(copy.automaticUpdates)}</dt>
               <dd data-updates-automatic>${automatic}</dd>
             </div>
           </dl>
@@ -625,10 +664,12 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
   private updatesSummary() {
     const report = this.updates;
     if (this.updatesState === "unavailable") {
-      return `Caffold could not check for a Codex update.\n${this.updatesProblem}`;
+      return translate(copy.caffoldCouldNotCheckForCodexUpdateUpdatesProblem, {
+        updatesProblem: this.updatesProblem,
+      });
     }
     if (!report) {
-      return "Checking for updates…";
+      return translate(copy.checkingForUpdates);
     }
     const { installedVersion, runningVersion, latestVersion } = report;
     if (report.update === "available") {
@@ -637,22 +678,31 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         runningVersion &&
         installedVersion !== runningVersion
       ) {
-        return `App-server ${installedVersion} is installed while the runtime is on ${runningVersion}.`;
+        return translate(copy.installedWhileRunning, {
+          installedVersion,
+          runningVersion,
+        });
       }
       return runningVersion
-        ? `App-server ${latestVersion} is available. The runtime is on ${runningVersion}.`
-        : `App-server ${latestVersion} is available. App-server ${installedVersion} is installed.`;
+        ? translate(copy.availableWhileRunning, {
+            latestVersion,
+            runningVersion,
+          })
+        : translate(copy.availableWhileInstalled, {
+            latestVersion,
+            installedVersion,
+          });
     }
     if (report.update === "upToDate") {
-      return "App-server is up to date.";
+      return translate(copy.appServerIsUpToDate);
     }
     const reason =
       report.problems?.latestVersion ??
       report.problems?.installation ??
       report.problems?.runtime;
     return reason
-      ? `Caffold could not check for a Codex update.\n${reason}`
-      : "Caffold could not check for a Codex update.";
+      ? translate(copy.caffoldCouldNotCheckForCodexUpdateReason, { reason })
+      : translate(copy.caffoldCouldNotCheckForCodexUpdate);
   }
 
   private refresh(event: Event) {
@@ -724,31 +774,39 @@ function agentRows(
   return [
     {
       key: "readiness",
-      label: "Readiness",
+      label: translate(copy.readiness),
       value: readinessLabel,
       state: readinessState(readiness),
     },
     {
       key: "connection",
-      label: "Connection",
+      label: translate(copy.connection),
       value: connection.label,
       state: connection.state,
     },
     {
       key: "account",
-      label: "Account",
+      label: translate(copy.account),
       value: answered(formatCodexAccount(status)),
     },
-    { key: "plan", label: "Plan", value: answered(formatCodexPlan(status)) },
+    {
+      key: "plan",
+      label: translate(copy.plan),
+      value: answered(formatCodexPlan(status)),
+    },
     {
       key: "runtime-version",
-      label: "App-server version",
-      value: answered(readiness?.runningAppServerVersion ?? "Unknown"),
+      label: translate(copy.appServerVersion),
+      value: answered(
+        readiness?.runningAppServerVersion ?? translate(copy.unknown),
+      ),
     },
     {
       key: "minimum",
-      label: "Minimum App-server version",
-      value: answered(readiness?.minimumSupportedVersion ?? "Unknown"),
+      label: translate(copy.minimumAppServerVersion),
+      value: answered(
+        readiness?.minimumSupportedVersion ?? translate(copy.unknown),
+      ),
     },
     ...(readiness?.runningAppServerVersion &&
     readiness.managedExecutable?.version === readiness.runningAppServerVersion
@@ -756,8 +814,10 @@ function agentRows(
       : [
           {
             key: "managed-version",
-            label: "Installed App-server version",
-            value: answered(readiness?.managedExecutable?.version ?? "Unknown"),
+            label: translate(copy.installedAppServerVersion),
+            value: answered(
+              readiness?.managedExecutable?.version ?? translate(copy.unknown),
+            ),
           },
         ]),
   ];
@@ -769,23 +829,31 @@ function cliRows(snapshot: CodexStatusSnapshot | null): SettingsDetailRow[] {
   return [
     {
       key: "cli-version",
-      label: "CLI version",
-      value: answered(readiness?.detectedExecutable?.version ?? "Not detected"),
+      label: translate(copy.cLIVersion),
+      value: answered(
+        readiness?.detectedExecutable?.version ?? translate(copy.notDetected),
+      ),
     },
     {
       key: "cli-path",
-      label: "CLI path",
-      value: answered(readiness?.detectedExecutable?.path ?? "Not detected"),
+      label: translate(copy.cLIPath),
+      value: answered(
+        readiness?.detectedExecutable?.path ?? translate(copy.notDetected),
+      ),
     },
     {
       key: "cli-minimum",
-      label: "Minimum CLI version",
-      value: answered(readiness?.minimumSupportedVersion ?? "Unknown"),
+      label: translate(copy.minimumCLIVersion),
+      value: answered(
+        readiness?.minimumSupportedVersion ?? translate(copy.unknown),
+      ),
     },
     {
       key: "managed-path",
-      label: "App-server path",
-      value: answered(readiness?.managedExecutable?.path ?? "Unknown"),
+      label: translate(copy.appServerPath),
+      value: answered(
+        readiness?.managedExecutable?.path ?? translate(copy.unknown),
+      ),
     },
   ];
 }
@@ -853,35 +921,44 @@ function usageWindowRows(
 
 /** One window as its row reads: how much is used, and when it lets go. */
 function usageWindowValue(window: CodexRateWindow) {
-  const used = `${formatUsedPercent(window)} used`;
+  const used = translate(copy.percentUsed, {
+    percent: formatUsedPercent(window),
+  });
   const reset = formatRateReset(window);
-  return reset === "-" ? used : `${used} · resets ${reset}`;
+  return reset === "-"
+    ? used
+    : translate(copy.usedResetsReset, { used, reset });
 }
 
 function repairDescription(readiness: CodexReadiness | null | undefined) {
   if (readiness?.reasonCode === "appServerCommandsUnavailable") {
-    return "The detected CLI lacks the app-server daemon commands Caffold uses to manage Task connections. Install or update the official standalone CLI with the required command below.";
+    return translate(copy.detectedCLILacksAppServerDaemonCommandsCaffoldUses);
   }
   return (
     (
       {
-        missing:
-          "Codex Tasks require the official standalone CLI because it includes the app-server daemon commands used for managed connections. Install it below, then run codex and sign in.",
-        unsupportedInstall:
-          "This installation does not provide a supported app-server daemon. Install the official standalone CLI with the required command below.",
-        updateRequired:
-          "Update the official standalone CLI with the required command below. Caffold rejects older versions before starting the app-server daemon.",
-        signInRequired:
-          "Run codex in a terminal and complete sign-in, then refresh this page.",
-        restartRequired:
-          "Confirm a shared runtime restart below to use the installed Codex version.",
-        incompatible:
-          "The installed version passed the minimum check, but the required app-server protocol did not initialize.",
-        error:
-          "Retry the readiness check. The diagnostic below can help identify an unclassified runtime failure.",
+        missing: translate(
+          copy.codexTasksRequireOfficialStandaloneCLIBecauseItIncludes,
+        ),
+        unsupportedInstall: translate(
+          copy.installationDoesNotProvideSupportedAppServerDaemonInstall,
+        ),
+        updateRequired: translate(
+          copy.updateOfficialStandaloneCLIWithRequiredCommandBelowCaffold,
+        ),
+        signInRequired: translate(copy.runCodexInTerminalAndCompleteSignInThen),
+        restartRequired: translate(
+          copy.confirmSharedRuntimeRestartBelowUseInstalledCodexVersion,
+        ),
+        incompatible: translate(
+          copy.installedVersionPassedMinimumCheckButRequiredAppServer,
+        ),
+        error: translate(
+          copy.retryReadinessCheckDiagnosticBelowCanHelpIdentifyUnclassified,
+        ),
       } as Record<string, string>
     )[readiness?.state ?? ""] ??
-    "Refresh the canonical Codex readiness diagnosis."
+    translate(copy.refreshCanonicalCodexReadinessDiagnosis)
   );
 }
 

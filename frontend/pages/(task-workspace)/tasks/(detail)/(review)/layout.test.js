@@ -294,7 +294,7 @@ test("answers a name: one definition opens, none or one outside the root shows a
     reviewPlace: review.reviewPlace,
     selectedFile: {
       showCodeNameMessage: (position, message) =>
-        shown.messages.push([position.line, position.character, message]),
+        shown.messages.push([position.line, position.character, message()]),
     },
     openFileAt: (path, line) => shown.opened.push([path, line]),
     openFind: (find) => shown.finds.push(find),

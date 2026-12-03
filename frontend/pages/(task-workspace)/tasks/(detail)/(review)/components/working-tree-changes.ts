@@ -11,10 +11,12 @@ import {
   getGitDiffVersions,
   getGitStatus,
 } from "#app/api.js";
+import { message } from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { ChangesReading } from "../changes-reading.js";
 import type { ReviewChange } from "./selected-file/content.js";
+import { copy } from "./working-tree-changes.locale.js";
 import "./working-tree-changes/components/changes-tree.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -60,18 +62,18 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
         class="working-tree-changes-empty-action"
         ?hidden=${!this.branchActionShown}
       >
-        <p>Review committed changes against the branch base.</p>
+        <p>${message(copy.reviewCommittedChangesAgainstBranchBase)}</p>
         <button
           ${this.hints.button({
             id: "branch",
-            label: "Review branch changes",
+            label: message(copy.reviewBranchChanges),
             role: "branch",
           })}
           type="button"
           class="task-secondary-button"
           data-review-action="review-branch"
           @click=${this.reviewBranch}
-        >Review branch changes</button>
+        >${message(copy.reviewBranchChanges)}</button>
       </div>
     `;
   }

@@ -1,6 +1,8 @@
 import type { TaskEvent } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { eventIdentityKey } from "#tasks/task-events.js";
 import { formatDuration, formatStatus } from "#tasks/task-format.js";
+import { copy } from "./model.locale.js";
 
 export type ToolCallPresentation = ReturnType<typeof toolCallPresentation>;
 
@@ -17,7 +19,7 @@ export function toolCallPresentation(event: TaskEvent | null) {
       : "";
   return {
     key: eventIdentityKey(event),
-    name: `${payload.name ?? ""}`.trim() || "Tool call",
+    name: `${payload.name ?? ""}`.trim() || message(copy.toolCall),
     metadata: [server, duration].filter(Boolean).join(" · "),
     status: status || "unknown",
     statusLabel: STATUS_LABELS[status] ?? formatStatus(status),
@@ -26,8 +28,16 @@ export function toolCallPresentation(event: TaskEvent | null) {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  completed: "Completed",
-  failed: "Failed",
-  declined: "Declined",
-  inProgress: "In progress",
+  get completed() {
+    return message(copy.completed);
+  },
+  get failed() {
+    return message(copy.failed);
+  },
+  get declined() {
+    return message(copy.declined);
+  },
+  get inProgress() {
+    return message(copy.inProgress);
+  },
 };

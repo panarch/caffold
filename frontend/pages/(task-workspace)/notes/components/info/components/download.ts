@@ -7,7 +7,9 @@ import {
 } from "#app/action-hints.js";
 import { type Note, noteDownloadUrl } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./download.locale.js";
 
 import styles from "./download.css.js";
 
@@ -42,7 +44,7 @@ export class CaffoldNotesInfoDownload extends CaffoldElement {
       <a
         ${this.hints.link({
           id: "download",
-          label: "Download",
+          label: message(copy.download),
           action: ACTION_HINT_ACTION.LINK_OPEN,
           when: noteId !== null,
         })}
@@ -57,9 +59,9 @@ export class CaffoldNotesInfoDownload extends CaffoldElement {
           "",
           "notes-info-download-svg",
         )}</span>
-        <span class="notes-info-download-label">Download</span>
+        <span class="notes-info-download-label">${message(copy.download)}</span>
         <span class="notes-info-download-description"
-          >Saves its Markdown as a file.</span
+          >${message(copy.description)}</span
         >
       </a>
     `;

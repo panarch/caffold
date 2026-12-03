@@ -1,3 +1,6 @@
+import { message } from "#app/localization.js";
+import { copy } from "./paths.locale.js";
+
 // Where a prompt's files go when it is sent, and the words that name them.
 //
 // Each send uploads into its own folder under the agent's working directory,
@@ -42,9 +45,10 @@ export function uploadPath(folder: string, name: string) {
 }
 
 export function promptWithAttachedFiles(prompt: string, paths: string[]) {
-  const list = ["Attached files:", ...paths.map((path) => `- ${path}`)].join(
-    "\n",
-  );
+  const list = [
+    message(copy.attachedFiles),
+    ...paths.map((path) => `- ${path}`),
+  ].join("\n");
   return prompt ? `${prompt}\n\n${list}` : list;
 }
 

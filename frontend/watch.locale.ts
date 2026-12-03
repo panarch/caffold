@@ -1,0 +1,8 @@
+import type { Messages } from "#app/localization.js";
+
+export const copy = {
+  liveUpdatesAreUnavailable: {
+    en: "Live updates are unavailable.",
+    ko: "실시간 업데이트를 사용할 수 없습니다.",
+  },
+} satisfies Messages;

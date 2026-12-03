@@ -12,11 +12,13 @@ import {
   getGitHubStatus,
 } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
 import { routeMode } from "#app/navigation-routes.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./layout.locale.js";
 import "./(issues)/layout.js";
 import type { CaffoldGithubIssuesLayout } from "./(issues)/layout.js";
 import "./(pulls)/layout.js";
@@ -81,14 +83,14 @@ interface Chrome {
 @customElement("caffold-task-github-layout")
 export class CaffoldTaskGithubLayout extends CaffoldElement {
   @state()
-  private accessor chrome: Chrome = {
+  private accessor readChrome: () => Chrome = () => ({
     mode: null,
     title: "GitHub",
     subtitle: "",
-    backLabel: "Back",
+    backLabel: message(copy.back),
     backShown: false,
     parentKey: "",
-  };
+  });
 
   static override styles = [
     scopedStyle(compactIconButton, ".task-domain-back"),
@@ -127,7 +129,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
   }
 
   override render() {
-    const chrome = this.chrome;
+    const chrome = this.readChrome();
     const backIcon = inlineIcon(
       "ArrowLeft",
       chrome.backLabel,
@@ -598,37 +600,43 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
     const pulls = this.pullsLayout;
     const pullsView = mode === "pulls" ? pulls.view : null;
     const fileOpen = pullsView === "files" && pulls.filesView === "viewer";
-    const details =
-      mode === "issues"
-        ? issues.view === "detail"
-          ? {
-              title: "Issue",
-              subtitle: issues.issueSubtitle(),
-              backLabel: "Back to issues",
-            }
-          : { title: "Issues", subtitle: issues.issuesSubtitle() }
-        : pullsView === "detail"
-          ? {
-              title: "PR",
-              subtitle: pulls.pullSubtitle(),
-              backLabel: "Back to pull requests",
-            }
-          : pullsView === "files"
+    const parentKey = githubParentKey(this.routeForWorkspaceBack());
+    this.readChrome = () => {
+      const details =
+        mode === "issues"
+          ? issues.view === "detail"
             ? {
-                title: "PR Files",
-                subtitle: pulls.pullSubtitle(),
-                backLabel: "Back to PR",
+                title: message(copy.issue),
+                subtitle: issues.issueSubtitle(),
+                backLabel: message(copy.backIssues),
               }
-            : pullsView === "list"
-              ? { title: "Pull Requests", subtitle: pulls.pullsSubtitle() }
-              : { title: "GitHub", subtitle: "" };
-    this.chrome = {
-      mode,
-      title: details.title,
-      subtitle: details.subtitle,
-      backLabel: details.backLabel ?? "Back",
-      backShown: Boolean(details.backLabel) && !fileOpen,
-      parentKey: githubParentKey(this.routeForWorkspaceBack()),
+            : { title: message(copy.issues), subtitle: issues.issuesSubtitle() }
+          : pullsView === "detail"
+            ? {
+                title: "PR",
+                subtitle: pulls.pullSubtitle(),
+                backLabel: message(copy.backPullRequests),
+              }
+            : pullsView === "files"
+              ? {
+                  title: message(copy.pRFiles),
+                  subtitle: pulls.pullSubtitle(),
+                  backLabel: message(copy.backPR),
+                }
+              : pullsView === "list"
+                ? {
+                    title: message(copy.pullRequests),
+                    subtitle: pulls.pullsSubtitle(),
+                  }
+                : { title: "GitHub", subtitle: "" };
+      return {
+        mode,
+        title: details.title,
+        subtitle: details.subtitle,
+        backLabel: details.backLabel ?? message(copy.back),
+        backShown: Boolean(details.backLabel) && !fileOpen,
+        parentKey,
+      };
     };
     this.performUpdate();
   }

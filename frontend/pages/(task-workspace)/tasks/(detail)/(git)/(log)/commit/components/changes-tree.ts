@@ -7,6 +7,11 @@ import {
 } from "#app/action-hints.js";
 import type { GitCommit, GitCommitFile } from "#app/api.js";
 import {
+  countMessage,
+  displayLocale,
+  message as translate,
+} from "#app/localization.js";
+import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
 } from "#app/scroll-scope.js";
@@ -18,6 +23,7 @@ import {
   type FileTreeSelectDetail,
 } from "#components/file-tree.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./changes-tree.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -73,17 +79,19 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
     const files = payload?.files ?? [];
     const message =
       state.status === "loading"
-        ? html`<caffold-loading-text>Loading commit...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingCommit)}</caffold-loading-text>`
         : state.status === "error"
           ? state.error.message
           : payload && files.length === 0
-            ? "No files changed."
+            ? translate(copy.noFilesChanged)
             : "";
     const panelClass =
       state.status === "error"
         ? "commit-tree-panel error-panel"
         : "commit-tree-panel";
-    const countLabel = payload ? `${files.length} files` : "";
+    const countLabel = payload
+      ? countMessage(files.length, copy.oneFile, copy.fileCount)
+      : "";
     const stats = payload ? lineStats(payload) : null;
     return html`
       <section
@@ -95,17 +103,17 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
           <button
             ${this.hints.button({
               id: "parent",
-              label: "Back to log",
+              label: translate(copy.backLog),
               role: "parent",
             })}
             type="button"
             class="commit-tree-back"
-            aria-label="Back to log"
-            title="Back to log"
+            aria-label=${translate(copy.backLog)}
+            title=${translate(copy.backLog)}
             @click=${this.backToLog}
-          >${inlineIcon("ArrowLeft", "Back to log", "commit-tree-back-icon")}</button>
+          >${inlineIcon("ArrowLeft", translate(copy.backLog), "commit-tree-back-icon")}</button>
           <div class="commit-tree-primary">
-            <h2>Commit</h2>
+            <h2>${translate(copy.commit)}</h2>
             <span
               class="commit-tree-summary"
               title=${this.summary || nothing}
@@ -137,8 +145,16 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
 
   // The tree is handed the commit's files once it is drawn.
   override updated(changed: PropertyValues) {
+    if (changed.has("state")) this.updateTreeModel();
+  }
+
+  protected override updateLocalizedContent() {
+    this.updateTreeModel();
+  }
+
+  private updateTreeModel() {
     const state = this.state;
-    if (!changed.has("state") || state.status !== "ready") {
+    if (state.status !== "ready") {
       return;
     }
     const tree = this.fileTree();
@@ -199,7 +215,7 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Commit files",
+    label = translate(copy.commitFiles),
     clipRoots = [],
     ...pull
   }: ScrollSurfacePull = {}) {
@@ -285,9 +301,12 @@ function lineStats({ additions, deletions }: GitCommit) {
   if (!Number.isFinite(additions) || !Number.isFinite(deletions)) {
     return null;
   }
-  const format = new Intl.NumberFormat("en-US");
+  const format = new Intl.NumberFormat(displayLocale());
   return {
-    label: `${format.format(additions)} additions and ${format.format(deletions)} deletions`,
+    label: translate(copy.additionsAdditionsAndDeletionsDeletions, {
+      additions: format.format(additions),
+      deletions: format.format(deletions),
+    }),
     additions: format.format(additions),
     deletions: format.format(deletions),
   };
@@ -307,7 +326,9 @@ function commitNodes(files: GitCommitFile[]) {
       treePath: file.repoRelativePath,
       status: file.status,
       title: file.repoRelativePath,
-      ariaLabel: `Show commit diff for ${file.repoRelativePath}`,
+      ariaLabel: translate(copy.showCommitDiffForRepoRelativePath, {
+        repoRelativePath: file.repoRelativePath,
+      }),
       source: file,
     };
   });

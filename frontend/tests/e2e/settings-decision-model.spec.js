@@ -73,7 +73,7 @@ test("chooses a model, keeps a key for each, and never shows a key again", { tag
   const jev = providerSection(page, "jev");
   const openai = providerSection(page, "openai");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Decision Model" }),
+    page.getByRole("heading", { level: 1, name: "Approval Model" }),
   ).toBeVisible();
   await expect(
     decisionModel.getByRole("radio", { name: /Jev/ }),
@@ -118,6 +118,8 @@ test("chooses a model, keeps a key for each, and never shows a key again", { tag
     ["DELETE", "openai", null],
     ["criteria", { criteria: "Reading inside the worktree is allowed." }],
   ]);
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(page.getByRole("heading", { level: 1, name: "권한 승인 모델" })).toBeVisible();
 });
 
 test("the extra rules come after every model's section", { tag: "@server-steady" }, async ({
@@ -239,7 +241,7 @@ test("unreadable settings offer a retry instead of an empty page", { tag: "@serv
         json: {
           error: {
             code: "decision_model_settings_unavailable",
-            message: "Caffold could not read its decision model settings.",
+            message: "Caffold could not read its approval model settings.",
           },
         },
       });
@@ -258,7 +260,7 @@ test("unreadable settings offer a retry instead of an empty page", { tag: "@serv
   const decisionModel = settingsPage(page);
   const retry = decisionModel.getByRole("button", { name: "Retry" });
   await expect(decisionModel.locator(".settings-decision-model-message")).toHaveText(
-    "Caffold could not read its decision model settings.",
+    "Caffold could not read its approval model settings.",
   );
   await expect(retry).toBeVisible();
 

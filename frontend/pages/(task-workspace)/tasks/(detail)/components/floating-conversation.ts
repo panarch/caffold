@@ -6,10 +6,12 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import { SPLIT_VIEW_SINGLE_MAX_WIDTH_PX } from "#components/split-view.js";
+import { copy } from "./floating-conversation.locale.js";
 
 import styles from "./floating-conversation.css.js";
 
@@ -210,8 +212,8 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
     const floating = this.floating;
     const open = this.open;
     const openLabel = this.unseen
-      ? "Show the conversation — completed, not viewed"
-      : "Show the conversation";
+      ? message(copy.showConversationCompletedNotViewed)
+      : message(copy.showConversation);
     return html`
       <button
         ${drawn(this.openButton)}
@@ -244,7 +246,7 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
       <section
         ${drawn(this.card)}
         class="floating-conversation-card"
-        aria-label=${floating ? "Task conversation" : nothing}
+        aria-label=${floating ? message(copy.taskConversation) : nothing}
         popover=${this.sheet ? "manual" : nothing}
         ?hidden=${floating && !open}
         @keydown=${this.foldOnEscape}
@@ -253,7 +255,7 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
           ${drawn(this.header)}
           ${this.hints.disclosure({
             id: "floating-conversation:fold",
-            label: "Fold the conversation",
+            label: message(copy.foldConversation),
             action: ACTION_HINT_ACTION.CONVERSATION_FOLD,
             when: open,
             badgeAt: "center-right",
@@ -261,14 +263,14 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
           type="button"
           class="floating-conversation-header"
           aria-expanded="true"
-          title="Fold the conversation (Esc)"
+          title=${message(copy.foldConversationEsc)}
           @click=${this.foldByPerson}
         >
           ${inlineIcon("MessageSquare", "", "floating-conversation-title-icon")}
-          <span class="floating-conversation-title">Conversation</span>
+          <span class="floating-conversation-title">${message(copy.conversation)}</span>
           ${inlineIcon(
             "ChevronDown",
-            "Fold the conversation",
+            message(copy.foldConversation),
             "floating-conversation-fold-icon",
           )}
         </button>
@@ -305,13 +307,13 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
         ${drawn(this.resizeHandle)}
         ${this.hints.separator({
           id: "floating-conversation:resize",
-          label: "Resize the conversation",
+          label: message(copy.resizeConversation),
           action: ACTION_HINT_ACTION.CONTROL_SEPARATOR_FOCUS,
         })}
         type="button"
         class="floating-conversation-resize"
-        aria-label="Resize the conversation"
-        title="Resize the conversation"
+        aria-label=${message(copy.resizeConversation)}
+        title=${message(copy.resizeConversation)}
         @pointerdown=${this.startResize}
         @pointermove=${this.moveResize}
         @pointerup=${this.endResize}

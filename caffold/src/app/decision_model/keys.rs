@@ -18,7 +18,7 @@ const KEYS_FILE_NAME: &str = "keys.json";
 const REPLACEMENT_FILE_NAME: &str = "keys.json.tmp";
 const MAX_KEY_BYTES: usize = 512;
 
-/// The API keys the user entered for the decision models.
+/// The API keys the user entered for the approval models.
 ///
 /// A key leaves this store only as an [`ApiKey`] for the request that
 /// authenticates with it; everything else learns whether a key is configured.

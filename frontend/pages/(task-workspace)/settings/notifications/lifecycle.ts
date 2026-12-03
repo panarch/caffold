@@ -1,4 +1,6 @@
 import type { PushSubscriptionPayload } from "#app/api.js";
+import { message } from "#app/localization.js";
+import { copy } from "./lifecycle.locale.js";
 
 export const PUSH_CLIENT_ID_STORAGE_KEY = "caffold:push-client-id";
 
@@ -167,7 +169,13 @@ export async function installationLabel(
   } catch {
     // Low-entropy browser and platform labels remain useful when hints are denied.
   }
-  return [...`${browser} on ${platform}${model ? ` (${model})` : ""}`]
+  return [
+    ...message(copy.browserOnPlatformDevice, {
+      browser,
+      platform,
+      device: model ? ` (${model})` : "",
+    }),
+  ]
     .slice(0, 120)
     .join("");
 }
@@ -201,7 +209,7 @@ function fallbackBrowser(userAgent = "") {
       return `${name} ${match[1]}`;
     }
   }
-  return "Browser";
+  return message(copy.browser);
 }
 
 function fallbackPlatform(navigatorValue: UserAgentNavigator) {
@@ -222,7 +230,7 @@ function fallbackPlatform(navigatorValue: UserAgentNavigator) {
   if (/Android/.test(userAgent)) {
     return "Android";
   }
-  return navigatorValue.platform || "Device";
+  return navigatorValue.platform || message(copy.device);
 }
 
 function normalizeBrowserName(brand: string) {
@@ -230,7 +238,7 @@ function normalizeBrowserName(brand: string) {
   if (/chrome/i.test(brand)) return "Chrome";
   if (/firefox/i.test(brand)) return "Firefox";
   if (/safari/i.test(brand)) return "Safari";
-  return brand.replace(/^Not.A.Brand$/i, "Browser");
+  return brand.replace(/^Not.A.Brand$/i, message(copy.browser));
 }
 
 function majorVersion(version = "") {

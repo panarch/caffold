@@ -8,8 +8,15 @@ import {
   getGitHubIssue,
   getGitHubIssues,
 } from "#app/api.js";
+import {
+  displayLocale,
+  localizedError,
+  message,
+  pluralRules,
+} from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./layout.locale.js";
 import "./detail/page.js";
 import type { CaffoldGithubIssueDetailPage } from "./detail/page.js";
 import "./list/page.js";
@@ -113,6 +120,13 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     return await this.loadIssues(this.page);
   }
 
+  private unavailableError() {
+    const detail = this.githubStatus?.message;
+    return detail == null
+      ? localizedError(copy.gitHubIssuesAreUnavailable)
+      : new Error(detail);
+  }
+
   setGithubStatus(status: GitHubStatus | null) {
     this.githubStatus = status;
     if (this.githubStatus && !this.issuesAvailable()) {
@@ -121,9 +135,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
       if (this.view === "detail") {
         this.detailPage.setError(
           this.selectedIssueSummary?.number ?? null,
-          new Error(
-            this.githubStatus.message ?? "GitHub issues are unavailable.",
-          ),
+          this.unavailableError(),
         );
       } else {
         this.listPage.setUnavailable(this.githubStatus);
@@ -166,12 +178,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     this.detailPage.setLoading(number);
     this.emitStateChange();
     if (!this.issuesAvailable()) {
-      this.detailPage.setError(
-        number,
-        new Error(
-          this.githubStatus?.message ?? "GitHub issues are unavailable.",
-        ),
-      );
+      this.detailPage.setError(number, this.unavailableError());
       this.emitStateChange();
       return null;
     }
@@ -199,8 +206,15 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
       return "GitHub";
     }
     const count = this.issues?.totalIssues;
-    const countLabel = count === undefined ? "" : ` · ${count} issues`;
-    return `${this.githubStatus.github.nameWithOwner}${countLabel}`;
+    const repository = this.githubStatus.github.nameWithOwner;
+    return count === undefined
+      ? repository
+      : message(
+          pluralRules().select(count) === "one"
+            ? copy.oneIssue
+            : copy.countIssues,
+          { repository, count: count.toLocaleString(displayLocale()) },
+        );
   }
 
   issueSubtitle() {

@@ -10,7 +10,7 @@ use super::DecisionModelProvider;
 
 const SETTINGS_FILE_NAME: &str = "settings.json";
 
-/// Which decision model answers permission requests on this host.
+/// Which approval model answers permission requests on this host.
 pub(super) struct DecisionModelSettingsStore {
     directory: PathBuf,
     provider: RwLock<Result<DecisionModelProvider, String>>,

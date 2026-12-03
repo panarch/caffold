@@ -12,6 +12,7 @@ import {
   type TaskResponseError,
   type TerminalSubject,
 } from "#app/api.js";
+import { localizedError, message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import {
@@ -23,6 +24,7 @@ import {
   TASK_TRANSPORT_STATE,
   type TaskTransportState,
 } from "../../runtime-state.js";
+import { copy } from "./page.locale.js";
 import "./components/special-keys.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -208,41 +210,43 @@ export class CaffoldTerminalPage extends CaffoldElement {
       node === TERMINAL_NODE.CONNECTING || node === TERMINAL_NODE.LIVE;
     const notice = noticeContent(node);
     const headerHidden = this.headerChoice;
-    const headerLabel = headerHidden ? "Show header" : "Hide header";
+    const headerLabel = headerHidden
+      ? message(copy.showHeader)
+      : message(copy.hideHeader);
     return html`
       <div class="terminal-page-bar">
         <button
           ${this.hints.button({
             id: "terminal:special-keys",
-            label: "Special keys",
+            label: message(copy.specialKeys),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="terminal-page-button"
           data-terminal-action="special-keys"
           aria-pressed=${this.specialKeysShown ? "true" : "false"}
-          aria-label="Special keys"
-          title="Special keys"
+          aria-label=${message(copy.specialKeys)}
+          title=${message(copy.specialKeys)}
           @click=${this.toggleSpecialKeys}
         >${inlineIcon(
           "Keyboard",
-          "Special keys",
+          message(copy.specialKeys),
           "terminal-page-icon",
         )}</button>
         <button
           ${this.hints.button({
             id: "terminal:kill",
-            label: "Kill terminal",
+            label: message(copy.killTerminal),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="terminal-page-button"
           data-terminal-action="kill"
-          aria-label="Kill terminal"
-          title="Kill terminal"
+          aria-label=${message(copy.killTerminal)}
+          title=${message(copy.killTerminal)}
           ?disabled=${node !== TERMINAL_NODE.LIVE}
           @click=${this.killTerminal}
-        >${inlineIcon("Trash2", "Kill terminal", "terminal-page-icon")}</button>
+        >${inlineIcon("Trash2", message(copy.killTerminal), "terminal-page-icon")}</button>
         <button
           ${this.hints.button({
             id: "terminal:header",
@@ -264,19 +268,19 @@ export class CaffoldTerminalPage extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "terminal:leave",
-            label: "Leave terminal",
+            label: message(copy.leaveTerminal),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           class="terminal-page-button"
           data-terminal-action="leave"
-          aria-label="Leave terminal"
-          title="Leave terminal"
+          aria-label=${message(copy.leaveTerminal)}
+          title=${message(copy.leaveTerminal)}
           ?hidden=${!headerHidden}
           @click=${this.leave}
         >${inlineIcon(
           "SquareTerminal",
-          "Leave terminal",
+          message(copy.leaveTerminal),
           "terminal-page-icon",
         )}</button>
       </div>
@@ -285,7 +289,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
           ${drawn(this.terminalView)}
           ${this.hints.textbox({
             id: "terminal:input",
-            label: "Focus terminal",
+            label: message(copy.focusTerminal),
             action: ACTION_HINT_ACTION.TERMINAL_FOCUS,
             when: node === TERMINAL_NODE.LIVE,
             control: () => this.terminalView.value?.inputControl(),
@@ -624,7 +628,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
     const waiters = this.settleWaiters.splice(0);
     for (const { resolve, reject } of waiters) {
       if (this.state.node === TERMINAL_NODE.DISCONNECTED) {
-        reject(new Error("The terminal connection failed."));
+        reject(localizedError(copy.terminalConnectionFailed));
       } else {
         resolve({ ok: true });
       }
@@ -656,16 +660,16 @@ function noticeContent(node: TerminalNode) {
   switch (node) {
     case TERMINAL_NODE.EMPTY:
       return {
-        message: "No terminal is running here.",
-        action: "Open terminal",
+        message: message(copy.noTerminalRunningHere),
+        action: message(copy.openTerminal),
       };
     case TERMINAL_NODE.ELSEWHERE:
       return {
-        message: "This terminal is open on another screen.",
-        action: "Open here",
+        message: message(copy.terminalOpenOnAnotherScreen),
+        action: message(copy.openHere),
       };
     case TERMINAL_NODE.DISCONNECTED:
-      return { message: "The terminal connection was lost.", action: "" };
+      return { message: message(copy.terminalConnectionWasLost), action: "" };
     default:
       return null;
   }

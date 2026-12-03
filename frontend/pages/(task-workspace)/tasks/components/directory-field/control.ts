@@ -1,4 +1,5 @@
 import type { DirectoryEntry, DirectoryListing } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   completeTypedDirectoryPath,
   directoryPathEditingText,
@@ -7,6 +8,7 @@ import {
   type ServerPaths,
   type TypedDirectoryPath,
 } from "../directory-path.js";
+import { copy } from "./control.locale.js";
 
 // The directory field's control model.
 //
@@ -462,7 +464,7 @@ function acceptFailure(
     state: {
       ...state,
       request: null,
-      error: event.message || "Unable to open this folder.",
+      error: event.message || translate(copy.unableOpenFolder),
     },
     effects: [],
   };

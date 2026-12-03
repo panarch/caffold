@@ -10,6 +10,8 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import { localizedError, message } from "#app/localization.js";
+import { copy } from "./update-task-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -26,9 +28,8 @@ import { TASK_CREATE_INTENT_EVENT } from "../task-create-intent-event.js";
 import styles from "./update-task-dialog.css.js";
 
 const RESTART_NOTICE =
-  "Running Tasks keep going while Caffold restarts. Claude sessions stop if it takes more than 10 minutes. Open terminals close.";
-const PERMISSION_HINT =
-  "To let the agent recover Caffold even if the restore fails, choose the mode that allows everything (Full access or Allow all). Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides.";
+  copy.runningTasksKeepGoingWhileCaffoldRestartsClaudeSessions;
+const PERMISSION_HINT = copy.letAgentRecoverCaffoldEvenIfRestoreFailsChoose;
 
 // The update an update Task runs: the version it goes to, the directory it
 // runs in, and the command.
@@ -137,7 +138,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
   override render() {
     const update = this.updateTask;
     const outcome = update
-      ? `An agent runs the update in a new Task. If ${update.to} does not start, the previous version is restored.`
+      ? message(copy.agentRunsUpdateInNewTaskIfDoesNot, { to: update.to })
       : "";
     return html`
       <dialog
@@ -156,21 +157,21 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
         <form class="update-task-dialog-card" @submit=${this.submit}>
           <header>
             <h2 id="caffold-update-task-title">${
-              update ? `Update Caffold to ${update.to}` : ""
+              update ? message(copy.updateCaffold, { to: update.to }) : ""
             }</h2>
             <div
               id="caffold-update-task-description"
               class="update-task-dialog-description"
             >
               <p data-update-task-outcome>${outcome}</p>
-              <p>${RESTART_NOTICE}</p>
+              <p>${message(RESTART_NOTICE)}</p>
             </div>
           </header>
           <div
             ${drawn(this.body)}
             ${this.surfaces.surface({
               id: "body",
-              label: () => "Caffold update",
+              label: () => message(copy.caffoldUpdate),
               clipRoots: () => [this.body.value],
             })}
             class="update-task-dialog-body"
@@ -183,7 +184,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
                   ></caffold-task-turn-options>`
                 : nothing
             }
-            <p class="update-task-dialog-permission-hint">${PERMISSION_HINT}</p>
+            <p class="update-task-dialog-permission-hint">${message(PERMISSION_HINT)}</p>
             <div class="update-task-dialog-error" aria-live="assertive">${
               this.error
                 ? html`<p role="alert">${this.error.message}</p>`
@@ -194,7 +195,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="button"
@@ -202,17 +203,17 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
               data-update-task-dialog-action="cancel"
               ?disabled=${this.pending}
               @click=${this.cancel}
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "start",
-                label: "Start Update",
+                label: message(copy.startUpdate),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               class="update-task-dialog-button is-primary"
               ?disabled=${this.pending || !this.ready}
-            >${this.pending ? "Starting..." : "Start Update"}</button>
+            >${this.pending ? message(copy.starting) : message(copy.startUpdate)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation
@@ -258,7 +259,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
         }),
       );
       if (!intent.accepted || !intent.completion) {
-        throw new Error("Another Task is still being created.");
+        throw localizedError(copy.anotherTaskStillBeingCreated);
       }
       await intent.completion;
       if (requestId !== this.createRequestId) {

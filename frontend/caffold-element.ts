@@ -1,4 +1,5 @@
 import { type CSSResultGroup, LitElement } from "lit";
+import { localeChanges } from "./localization.js";
 import { addShadowRoot, removeShadowRoot } from "./shadow-roots.js";
 
 import baseStyles from "./caffold-element/base.css.js";
@@ -10,12 +11,35 @@ import baseStyles from "./caffold-element/base.css.js";
  * while it is connected.
  */
 export class CaffoldElement extends LitElement {
+  private previousDefaultName: string | null = null;
+  protected get defaultAccessibleName(): string | null {
+    return null;
+  }
+
+  // A renderer that creates its own DOM can relabel that content in place.
+  protected updateLocalizedContent?(): void;
+
+  private readonly displayLocaleChanged = () => {
+    const name = this.defaultAccessibleName;
+    if (name !== null) {
+      const current = this.getAttribute("aria-label");
+      if (current === null || current === this.previousDefaultName) {
+        this.setAttribute("aria-label", name);
+      }
+      this.previousDefaultName = name;
+    }
+    this.updateLocalizedContent?.();
+    this.requestUpdate();
+  };
+
   protected static override finalizeStyles(styles?: CSSResultGroup) {
     return LitElement.finalizeStyles([baseStyles, styles ?? []]);
   }
 
   override connectedCallback() {
     super.connectedCallback();
+    localeChanges.addEventListener("change", this.displayLocaleChanged);
+    this.displayLocaleChanged();
     if (this.shadowRoot) {
       addShadowRoot(this.shadowRoot);
     }
@@ -23,6 +47,7 @@ export class CaffoldElement extends LitElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    localeChanges.removeEventListener("change", this.displayLocaleChanged);
     if (this.shadowRoot) {
       removeShadowRoot(this.shadowRoot);
     }

@@ -424,6 +424,10 @@ test("File details reads when a previewed or unreadable file changed from the se
       return formatModified(ms);
     }, changed.getTime());
     expect(expected).not.toBe("");
+    let displayLocale = "en";
+    await page.route("**/api/server/settings", (route) => route.fulfill({
+      json: { name: "Caffold", icon: "default", icons: [], displayLocale },
+    }));
 
     for (const { name, query, ready } of files) {
       // Without `nav=files`, Review shows its changes, and the file list has
@@ -434,6 +438,20 @@ test("File details reads when a previewed or unreadable file changed from the se
       const popover = viewer.locator(".file-details-popover");
       await expect(popover.locator('[data-file-details-fact="modified"] dd'), name).toHaveText(expected);
       await expect(popover.locator('[data-file-details-fact="size"] dd'), name).not.toHaveText(/Unknown|Loading/);
+      if (name.endsWith(".png")) {
+        await expect(popover.locator(".file-details-kind")).toHaveText("PNG image");
+        displayLocale = "ko";
+        await page.evaluate(() => {
+          const gateway = window.__caffoldMockLiveEventSources.find((source) => source.readyState === 1);
+          gateway.emit("display-locale-changed", {});
+        });
+        const koreanTime = await page.evaluate((ms) =>
+          new Intl.DateTimeFormat("ko", { dateStyle: "medium", timeStyle: "short" }).format(ms), changed.getTime());
+        await expect(popover.locator('[data-file-details-fact="modified"] dt')).toHaveText("수정됨");
+        await expect(popover.locator('[data-file-details-fact="modified"] dd')).toHaveText(koreanTime);
+        await expect(popover.locator(".file-details-kind")).toHaveText("PNG 이미지");
+        displayLocale = "en";
+      }
       await page.keyboard.press("Escape");
     }
   } finally {
@@ -612,6 +630,36 @@ test("File details names the file's folder and unfolds its full path with Copy w
   await page.keyboard.press("Escape");
   await viewer.locator(".file-details-button").click();
   await expect(location).toHaveAttribute("aria-expanded", "false", { message: "closing folds the paths" });
+});
+
+test("an open File details popover and Review controls follow the host language", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } })
+  );
+  const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
+  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner/mod.rs`);
+  const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
+  await expect(viewer.locator(".code-row").first()).toBeVisible();
+  await viewer.locator(".file-details-button").click();
+  const popover = viewer.locator(".file-details-popover");
+  await popover.locator(".file-details-location").click();
+  const filePath = popover.locator('[data-file-details-path="path"]');
+  await expect(filePath.getByRole("button")).toHaveAccessibleName("Copy path");
+  await expect(popover.locator('[data-file-details-fact="modified"] dt')).toHaveText("Modified");
+
+  displayLocale = "ko";
+  await page.evaluate(() => {
+    const gateway = window.__caffoldMockLiveEventSources.find((source) => source.readyState === 1);
+    gateway.emit("display-locale-changed", {});
+  });
+  await expect(popover).toBeVisible();
+  await expect(popover).toHaveAccessibleName("파일 상세 정보");
+  await expect(filePath.getByRole("button")).toHaveAccessibleName("경로 복사");
+  await expect(popover.locator('[data-file-details-fact="modified"] dt')).toHaveText("수정됨");
+  await expect(filePath.locator(".file-details-path-value")).toHaveText(/planner\/mod\.rs$/);
+  await expect(taskReview.getByRole("separator", { name: "리뷰 탐색기 크기 조절" })).toBeVisible();
+  await expect(taskReview.locator('[data-review-axis="viewer"] button[data-segmented-value="source"]')).toHaveAccessibleName("원본");
 });
 
 test("File details keeps a wrapped folder's icon, its chevron, and each path's Copy on the first line", { tag: "@server-steady" }, async ({

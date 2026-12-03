@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import type { TaskDetail } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
 import {
   type ParsedRoute,
   routeDomain,
@@ -36,6 +37,7 @@ import {
   taskDetailThreadId,
   taskThreadId,
 } from "../task-list-model.js";
+import { copy } from "./layout.locale.js";
 import "./(section)/layout.js";
 import type {
   CaffoldSectionDetail,
@@ -378,7 +380,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
     const surface = this.subject.presentedSurface;
     if (surface === "terminal") {
       return {
-        label: "side panel",
+        get label() {
+          return message(copy.sidePanel);
+        },
         beside: true,
         collapsible: false,
         collapsed: true,

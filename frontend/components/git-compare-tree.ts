@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { countMessage, message as translate } from "#app/localization.js";
 import {
   type ActionHintPull,
   ActionHints,
@@ -18,6 +19,7 @@ import {
   type FileTreeNode,
   type FileTreeSelectDetail,
 } from "./file-tree.js";
+import { copy } from "./git-compare-tree.locale.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
@@ -107,11 +109,11 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     const files = compare?.files ?? [];
     const message =
       state.status === "loading"
-        ? html`<caffold-loading-text>Loading compare...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingCompare)}</caffold-loading-text>`
         : state.status === "error"
           ? state.error.message
           : compare && files.length === 0
-            ? this.emptyMessage || "No files changed."
+            ? this.emptyMessage || translate(copy.noFilesChanged)
             : "";
     const panelClass =
       state.status === "error"
@@ -126,15 +128,17 @@ export class CaffoldGitCompareTree extends CaffoldElement {
     const headRef = head.enabled
       ? head.value
       : `${(state.status === "loading" ? state.headRef : compare?.headRef) ?? ""}`;
-    let baseTitle = `Compare with ${baseRef}`;
+    let baseTitle = translate(copy.compareWithBaseRef, { baseRef });
     let baseChoice = base.value
-      ? `Choose comparison base (current ${base.value})`
-      : "Choose comparison base";
+      ? translate(copy.chooseComparisonBaseCurrentValue, { value: base.value })
+      : translate(copy.chooseComparisonBase);
     if (range) {
-      baseTitle = `Base ${baseRef}`;
-      baseChoice = refChoiceLabel("Base", base.value);
+      baseTitle = translate(copy.baseBaseRef, { baseRef });
+      baseChoice = refChoiceLabel(translate(copy.base), base.value);
     }
-    const fileCount = compare ? `${files.length} files` : "";
+    const fileCount = compare
+      ? countMessage(files.length, copy.oneFile, copy.fileCount)
+      : "";
     const stats = formatLineStats(compare);
     return html`
       <section
@@ -144,14 +148,14 @@ export class CaffoldGitCompareTree extends CaffoldElement {
       >
         <header>
           <div class="compare-tree-primary">
-            <h2>${range ? "Compare" : "Files"}</h2>
+            <h2>${range ? translate(copy.compare) : translate(copy.files)}</h2>
             <span
               ${drawn(this.compareBase)}
               class="compare-base"
               title=${baseRef ? baseTitle : nothing}
             >
               <span class="compare-base-label" ?hidden=${!baseRef}
-                >${range ? nothing : html`<span>vs</span> `}<span
+                >${range ? nothing : html`<span>${translate(copy.vs)}</span> `}<span
                   class="compare-base-ref"
                 >${baseRef}</span></span
               >
@@ -172,7 +176,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
                 clipRoots: () => [this],
               })}
               data-compare-base-ref
-              aria-label=${range ? "Base ref" : "Branch comparison base"}
+              aria-label=${range ? translate(copy.baseRef) : translate(copy.branchComparisonBase)}
               ?hidden=${!base.enabled}
               title=${base.enabled && baseRef ? baseRef : nothing}
               @change=${this.chooseBase}
@@ -187,7 +191,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
                     <span
                       ${drawn(this.compareHead)}
                       class="compare-head"
-                      title=${headRef ? `Head ${headRef}` : nothing}
+                      title=${headRef ? translate(copy.headHeadRef, { headRef }) : nothing}
                     >
                       <span class="compare-head-label" ?hidden=${!headRef}
                         ><span class="compare-head-ref">${headRef}</span></span
@@ -202,14 +206,14 @@ export class CaffoldGitCompareTree extends CaffoldElement {
                       ${drawn(this.headRefSelect)}
                       ${this.hints.select({
                         id: "head-ref",
-                        label: refChoiceLabel("Head", head.value),
+                        label: refChoiceLabel(translate(copy.head), head.value),
                         role: "select",
                         when: head.enabled,
                         anchor: () => this.compareHead.value,
                         clipRoots: () => [this],
                       })}
                       data-compare-head-ref
-                      aria-label="Head ref"
+                      aria-label=${translate(copy.headRef)}
                       ?hidden=${!head.enabled}
                       title=${head.enabled && headRef ? headRef : nothing}
                       @change=${this.chooseHead}
@@ -257,9 +261,17 @@ export class CaffoldGitCompareTree extends CaffoldElement {
         select.value = value;
       }
     }
+    if (changed.has("state")) this.updateTreeModel();
+  }
+
+  protected override updateLocalizedContent() {
+    this.updateTreeModel();
+  }
+
+  private updateTreeModel() {
     const state = this.state;
     const tree = this.fileTree();
-    if (!changed.has("state") || state.status !== "ready" || !tree) {
+    if (state.status !== "ready" || !tree) {
       return;
     }
     const { nodes, fileKeyByPath } = compareNodes(
@@ -313,7 +325,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
   }
 
   setEmptyMessage(message: string | null | undefined) {
-    this.emptyMessage = message || "No files changed.";
+    this.emptyMessage = message || translate(copy.noFilesChanged);
   }
 
   reset() {
@@ -360,7 +372,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Compared files",
+    label = translate(copy.comparedFiles),
     ...pull
   }: ScrollSurfacePull = {}) {
     return mergeScrollSurfaceScopes(
@@ -462,7 +474,9 @@ function refSelection({ refs, value }: RefSelectionInput): RefSelection {
 }
 
 function refChoiceLabel(name: string, ref: string) {
-  return ref ? `Choose ${name} ref (current ${ref})` : `Choose ${name} ref`;
+  return ref
+    ? translate(copy.chooseNameRefCurrentRef, { name, ref })
+    : translate(copy.chooseNameRef, { name });
 }
 
 function refOptions(refs: CompareRef[]) {
@@ -491,9 +505,9 @@ function refGroups(refs: CompareRef[]) {
 
 function refKindLabel(kind: string) {
   if (kind === "head") {
-    return "Current";
+    return translate(copy.current);
   }
-  return kind === "remote" ? "Remote" : "Local";
+  return kind === "remote" ? translate(copy.remote) : translate(copy.local);
 }
 
 function compareNodes(files: GitCompareFile[]) {
@@ -510,7 +524,9 @@ function compareNodes(files: GitCompareFile[]) {
       treePath: file.repoRelativePath,
       status: file.status,
       title: file.repoRelativePath,
-      ariaLabel: `Show compare diff for ${file.repoRelativePath}`,
+      ariaLabel: translate(copy.showCompareDiffForRepoRelativePath, {
+        repoRelativePath: file.repoRelativePath,
+      }),
       source: file,
     };
   });

@@ -1,4 +1,6 @@
+import { localizedError, message as translate } from "#app/localization.js";
 import { presentTaskFilePath } from "#tasks/task-format.js";
+import { copy } from "./model.locale.js";
 
 // The graph tracks only whether a projection read is in flight. The accepted
 // projection, the latest read failure, and Watch availability stay orthogonal:
@@ -113,10 +115,20 @@ export function currentPlanPresentation({
       detail: problem.message,
     })),
     ...(watchError
-      ? [{ label: "Plan updates paused", detail: errorMessage(watchError) }]
+      ? [
+          {
+            label: translate(copy.planUpdatesPaused),
+            detail: errorMessage(watchError),
+          },
+        ]
       : []),
     ...(readError
-      ? [{ label: "Couldn't load plan", detail: errorMessage(readError) }]
+      ? [
+          {
+            label: translate(copy.couldnTLoadPlan),
+            detail: errorMessage(readError),
+          },
+        ]
       : []),
   ];
   return {
@@ -127,7 +139,7 @@ export function currentPlanPresentation({
         ? documentProblemLabel(
             problems.length === 1
               ? documentFileName(problems[0].document)
-              : "Plan files",
+              : translate(copy.planFiles),
             problems,
           )
         : (issues[0]?.label ?? ""),
@@ -172,10 +184,10 @@ export function normalizeCurrentPlanProjection(
   };
   const status = `${response.status ?? ""}`;
   if (status !== "absent" && status !== "ready" && status !== "problem") {
-    throw new Error("Current plan response has an invalid status.");
+    throw localizedError(copy.currentPlanResponseHasInvalidStatus);
   }
   if (typeof response.watchPath !== "string") {
-    throw new Error("Current plan response has no watch path.");
+    throw localizedError(copy.currentPlanResponseHasNoWatchPath);
   }
   const problems: CurrentPlanProblem[] = Array.isArray(response.problems)
     ? response.problems.map((problem) => ({
@@ -192,7 +204,7 @@ export function normalizeCurrentPlanProjection(
           (problem) => !Object.hasOwn(DOCUMENT_FILE_NAMES, problem.document),
         ))
     ) {
-      throw new Error("Current plan response has invalid problems.");
+      throw localizedError(copy.currentPlanResponseHasInvalidProblems);
     }
     return { status, watchPath: response.watchPath, plan: null, problems };
   }
@@ -211,13 +223,13 @@ export function normalizeCurrentPlanProjection(
     !planDocument ||
     !checklistDocument
   ) {
-    throw new Error("Current plan response has invalid progress or documents.");
+    throw localizedError(copy.currentPlanResponseHasInvalidProgressOrDocuments);
   }
   return {
     status,
     watchPath: response.watchPath,
     plan: {
-      title: `${plan.title ?? ""}`.trim() || "Current plan",
+      title: `${plan.title ?? ""}`.trim() || translate(copy.currentPlan),
       completed,
       total,
       planDocument,

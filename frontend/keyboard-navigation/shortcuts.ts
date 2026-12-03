@@ -1,3 +1,6 @@
+import type { DisplayLocale } from "#app/localization.js";
+import { message } from "#app/localization.js";
+import { copy } from "./shortcuts.locale.js";
 export const KEYBOARD_NAVIGATION_KEY = Object.freeze({
   ACTION_HINTS: "F",
   NAME_HINTS: "G",
@@ -67,17 +70,17 @@ export const KEY_COMBINATION_ACTION = Object.freeze({
 export const KEY_COMBINATIONS = Object.freeze([
   combination(
     KEY_COMBINATION_ACTION.TERMINAL,
-    "Open the terminal, or return from it",
+    copy.openTerminalOrReturnFromIt,
     [
       chord("⌘J", { code: "KeyJ", meta: true }),
       chord("Ctrl+`", { code: "Backquote", ctrl: true }),
     ],
   ),
-  combination(KEY_COMBINATION_ACTION.SIDE_PANE, "Show or hide the side panel", [
+  combination(KEY_COMBINATION_ACTION.SIDE_PANE, copy.showOrHideSidePanel, [
     chord("⌘B", { code: "KeyB", meta: true }),
     chord("Ctrl+Shift+B", { code: "KeyB", ctrl: true, shift: true }),
   ]),
-  combination(KEY_COMBINATION_ACTION.ACTION_HINTS, "Show available actions", [
+  combination(KEY_COMBINATION_ACTION.ACTION_HINTS, copy.showAvailableActions, [
     chord("⇧⌘F", { code: "KeyF", meta: true, shift: true }),
     chord("Ctrl+Shift+F", { code: "KeyF", ctrl: true, shift: true }),
   ]),
@@ -86,98 +89,126 @@ export const KEY_COMBINATIONS = Object.freeze([
 export const KEYBOARD_SHORTCUT_HELP_SECTIONS: readonly ShortcutSection[] =
   Object.freeze([
     Object.freeze({
-      title: "Navigation",
-      rows: Object.freeze([
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.ACTION_HINTS],
-          "Show available actions",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.NAME_HINTS],
-          "Show the names in code that can go to a definition",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.SCROLL_SELECT],
-          "Select a scroll area",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.TASK_SWITCHER],
-          "Switch to a recently active task",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.SHORTCUT_HELP],
-          "Open or close keyboard shortcut help",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.ESCAPE],
-          "Leave the editor when its surface supports it",
-        ),
-      ]),
-    }),
-    Object.freeze({
-      title: "Choosing a target",
-      rows: Object.freeze([
-        shortcut(["shown code"], "Choose the matching action or scroll area"),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.SCROLL_SELECT],
-          "Switch to scrolling the surface you are in",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.BACKSPACE],
-          "Remove the last typed letter",
-        ),
-        shortcut([KEYBOARD_NAVIGATION_KEY.ESCAPE], "Exit target selection"),
-      ]),
-    }),
-    Object.freeze({
-      title: "Scrolling",
-      rows: Object.freeze([
-        shortcut(
-          [
-            KEYBOARD_NAVIGATION_KEY.SCROLL_DOWN,
-            KEYBOARD_NAVIGATION_KEY.SCROLL_UP,
-          ],
-          "Scroll down or up",
-        ),
-        shortcut(
-          [
-            KEYBOARD_NAVIGATION_KEY.SCROLL_HALF_DOWN,
-            KEYBOARD_NAVIGATION_KEY.SCROLL_HALF_UP,
-          ],
-          "Scroll down or up by half a page",
-        ),
-        shortcut(
-          [
-            KEYBOARD_NAVIGATION_KEY.SCROLL_LEFT,
-            KEYBOARD_NAVIGATION_KEY.SCROLL_RIGHT,
-          ],
-          "Scroll left or right",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.ACTION_HINTS],
-          "Switch to available actions",
-        ),
-        shortcut(
-          [KEYBOARD_NAVIGATION_KEY.SCROLL_SELECT],
-          "Select another scroll area",
-        ),
-        shortcut([KEYBOARD_NAVIGATION_KEY.ESCAPE], "Exit Scroll mode"),
-      ]),
-    }),
-    Object.freeze({
-      title: "Key combinations",
-      description:
-        "Work while typing, in the terminal, and with keyboard navigation off.",
-      rows: Object.freeze(
-        KEY_COMBINATIONS.map(({ chords, description }) =>
+      get title() {
+        return message(copy.navigation);
+      },
+      get rows() {
+        return Object.freeze([
           shortcut(
-            chords.map(({ label }) => label),
-            description,
-            { alternatives: true },
+            [KEYBOARD_NAVIGATION_KEY.ACTION_HINTS],
+            message(copy.showAvailableActions),
           ),
-        ),
-      ),
-      note: "In the terminal, Esc goes to the program running there.",
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.NAME_HINTS],
+            message(copy.showNamesInCodeThatCanGoDefinition),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.SCROLL_SELECT],
+            message(copy.selectScrollArea),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.TASK_SWITCHER],
+            message(copy.switchRecentlyActiveTask),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.SHORTCUT_HELP],
+            message(copy.openOrCloseKeyboardShortcutHelp),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.ESCAPE],
+            message(copy.leaveEditorWhenSurfaceSupportsIt),
+          ),
+        ]);
+      },
+    }),
+    Object.freeze({
+      get title() {
+        return message(copy.choosingTarget);
+      },
+      get rows() {
+        return Object.freeze([
+          shortcut(
+            [message(copy.shownCode)],
+            message(copy.chooseMatchingActionOrScrollArea),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.SCROLL_SELECT],
+            message(copy.switchScrollingSurfaceYouAreIn),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.BACKSPACE],
+            message(copy.removeLastTypedLetter),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.ESCAPE],
+            message(copy.exitTargetSelection),
+          ),
+        ]);
+      },
+    }),
+    Object.freeze({
+      get title() {
+        return message(copy.scrolling);
+      },
+      get rows() {
+        return Object.freeze([
+          shortcut(
+            [
+              KEYBOARD_NAVIGATION_KEY.SCROLL_DOWN,
+              KEYBOARD_NAVIGATION_KEY.SCROLL_UP,
+            ],
+            message(copy.scrollDownOrUp),
+          ),
+          shortcut(
+            [
+              KEYBOARD_NAVIGATION_KEY.SCROLL_HALF_DOWN,
+              KEYBOARD_NAVIGATION_KEY.SCROLL_HALF_UP,
+            ],
+            message(copy.scrollDownOrUpByHalfPage),
+          ),
+          shortcut(
+            [
+              KEYBOARD_NAVIGATION_KEY.SCROLL_LEFT,
+              KEYBOARD_NAVIGATION_KEY.SCROLL_RIGHT,
+            ],
+            message(copy.scrollLeftOrRight),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.ACTION_HINTS],
+            message(copy.switchAvailableActions),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.SCROLL_SELECT],
+            message(copy.selectAnotherScrollArea),
+          ),
+          shortcut(
+            [KEYBOARD_NAVIGATION_KEY.ESCAPE],
+            message(copy.exitScrollMode),
+          ),
+        ]);
+      },
+    }),
+    Object.freeze({
+      get title() {
+        return message(copy.keyCombinations);
+      },
+      get description() {
+        return message(copy.workWhileTypingInTerminalAndWithKeyboardNavigation);
+      },
+      get rows() {
+        return Object.freeze(
+          KEY_COMBINATIONS.map(({ chords, description }) =>
+            shortcut(
+              chords.map(({ label }) => label),
+              description,
+              { alternatives: true },
+            ),
+          ),
+        );
+      },
+      get note() {
+        return message(copy.inTerminalEscGoesProgramRunningThere);
+      },
     }),
   ]);
 
@@ -237,8 +268,18 @@ function shortcut(
   });
 }
 
-function combination(action: string, description: string, chords: KeyChord[]) {
-  return Object.freeze({ action, description, chords: Object.freeze(chords) });
+function combination(
+  action: string,
+  description: Readonly<Record<DisplayLocale, string>>,
+  chords: KeyChord[],
+) {
+  return Object.freeze({
+    action,
+    get description() {
+      return message(description);
+    },
+    chords: Object.freeze(chords),
+  });
 }
 
 function chord(

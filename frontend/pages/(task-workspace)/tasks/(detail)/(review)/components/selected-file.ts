@@ -6,11 +6,13 @@ import { fileStatusPresentation } from "#app/file-status.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { fileNameFromPath, imageTypeLabel } from "#components/dom.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./selected-file.locale.js";
 import "#components/file-viewer.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type {
   AdjacentFiles,
   CaffoldReviewFileViewer,
+  CodeNameMessage,
   CodeNamePosition,
   CodeNamesState,
   FileViewerNoticeActionDetail,
@@ -66,7 +68,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
   }
 
   override firstUpdated() {
-    this.viewer.setCloseLabel("Back to navigator");
+    this.viewer.setCloseLabel(copy.backNavigator);
     this.viewer.setCloseMode("back");
   }
 
@@ -148,7 +150,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     this.viewer.setCodeNames(state);
   }
 
-  showCodeNameMessage(position: CodeNamePosition, message: string) {
+  showCodeNameMessage(position: CodeNamePosition, message: CodeNameMessage) {
     return this.viewer.showCodeNameMessage(position, message);
   }
 
@@ -195,7 +197,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     }
     if (content.kind === "notice") {
       this.shownStateKey = "";
-      viewer.setNotice(content.message, content.options);
+      viewer.setNotice(() => content.message, content.options);
       return;
     }
     if (content.kind === "loading" || content.kind === "error") {
@@ -226,7 +228,9 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
         {
           path: logicalPath,
           name: fileNameFromPath(logicalPath),
-          imageType: imageTypeLabel(logicalPath),
+          get imageType() {
+            return imageTypeLabel(logicalPath);
+          },
         },
         { recheck: background },
       );

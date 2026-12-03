@@ -1,0 +1,127 @@
+export const displayLanguages = {
+  en: "English",
+  ko: "한국어",
+} as const;
+export type DisplayLocale = keyof typeof displayLanguages;
+
+export type LocalizedText = Readonly<Record<DisplayLocale, string>>;
+type MessageValues = Readonly<
+  Record<string, string | number | null | undefined>
+>;
+export type Messages = Readonly<Record<string, LocalizedText>>;
+
+export function isDisplayLocale(value: unknown): value is DisplayLocale {
+  return typeof value === "string" && Object.hasOwn(displayLanguages, value);
+}
+
+export function preferredDisplayLocale(
+  languages: readonly string[],
+): DisplayLocale {
+  for (const language of languages) {
+    const primary = language.toLowerCase().split("-")[0];
+    if (isDisplayLocale(primary)) return primary;
+  }
+  return "en";
+}
+
+const initialLanguage = globalThis.document?.documentElement?.lang;
+let current: DisplayLocale = isDisplayLocale(initialLanguage)
+  ? initialLanguage
+  : "en";
+export const localeChanges = new EventTarget();
+
+export function displayLocale(): DisplayLocale {
+  return current;
+}
+
+export function applyDisplayLocale(locale: DisplayLocale) {
+  if (globalThis.document?.documentElement)
+    document.documentElement.lang = locale;
+  if (current === locale) return;
+  current = locale;
+  localeChanges.dispatchEvent(new Event("change"));
+}
+
+// Lists can format hundreds of rows per render. Reuse the same native
+// formatter until the host language changes.
+export function forDisplayLocale<T>(
+  create: (language: DisplayLocale) => T,
+): () => T {
+  let cached: { language: DisplayLocale; value: T } | undefined;
+  return () => {
+    if (cached?.language !== current)
+      cached = { language: current, value: create(current) };
+    return cached.value;
+  };
+}
+
+export const pluralRules = forDisplayLocale(
+  (language) => new Intl.PluralRules(language),
+);
+
+const countFormat = forDisplayLocale(
+  (language) => new Intl.NumberFormat(language),
+);
+
+export function countMessage(
+  count: number,
+  one: LocalizedText,
+  other: LocalizedText,
+) {
+  return message(pluralRules().select(count) === "one" ? one : other, {
+    count: countFormat().format(count),
+  });
+}
+
+export function message(text: LocalizedText, values?: MessageValues): string {
+  const translation = text[current];
+  if (!values) return translation;
+  return translation.replace(/\{(\w+)\}/g, (slot, key: string) =>
+    Object.hasOwn(values, key) ? String(values[key] ?? "") : slot,
+  );
+}
+
+// A view can keep the same failure while another window switches languages.
+export function localizedError(
+  text: LocalizedText,
+  values?: MessageValues,
+): Error {
+  let replacement: string | undefined;
+  return Object.defineProperty(new Error(), "message", {
+    configurable: true,
+    get: () => replacement ?? message(text, values),
+    set(value: string) {
+      replacement = value;
+    },
+  });
+}
+
+// Keep a reported diagnostic, including an app error whose text follows the
+// locale. A view that keeps the failure reads its message when it renders.
+export function displayFailure(
+  error: unknown,
+  fallback: LocalizedText,
+  { allowEmpty = false }: { allowEmpty?: boolean } = {},
+): Pick<Error, "message"> {
+  const reported = error as { message?: unknown } | null;
+  if (
+    typeof reported?.message === "string" &&
+    (allowEmpty || reported.message)
+  ) {
+    return reported as Pick<Error, "message">;
+  }
+  return localizedError(fallback);
+}
+
+// Render named inline elements in the order of the selected language.
+export function messageParts<T>(
+  text: LocalizedText,
+  values: Readonly<Record<string, T>>,
+) {
+  return text[current].split(/(\{\w+\})/).map((part) => {
+    const name = part.slice(1, -1);
+    return part.startsWith("{") && Object.hasOwn(values, name)
+      ? values[name]
+      : part;
+  });
+}

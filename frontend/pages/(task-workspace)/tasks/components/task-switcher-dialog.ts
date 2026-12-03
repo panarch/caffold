@@ -3,6 +3,8 @@ import { customElement } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./task-switcher-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
@@ -155,7 +157,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
     const others = rows.filter(
       ({ task }) => !this.pinnedAtOpen.has(taskThreadId(task)),
     );
-    const closeLabel = "Close task switcher";
+    const closeLabel = message(copy.closeTaskSwitcher);
     const closeIcon = inlineIcon("X", closeLabel, "task-switcher-close-icon");
     return html`
       <dialog
@@ -168,7 +170,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
         <article class="task-switcher-card">
           <header class="task-switcher-header">
             <h2 id="task-switcher-dialog-title" class="task-switcher-title"
-              >Switch task</h2
+              >${message(copy.switchTask)}</h2
             >
             <form method="dialog" class="task-switcher-close-form">
               <button
@@ -188,7 +190,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
             ${drawn(this.scrollport)}
             ${this.surfaces.surface({
               id: "tasks",
-              label: () => "Recent tasks",
+              label: () => message(copy.recentTasks),
               clipRoots: () => [this.scrollport.value],
             })}
             class="task-switcher-scroll"
@@ -210,8 +212,8 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
             )}</ul>
             <p class="task-switcher-empty" ?hidden=${rows.length > 0}>${
               this.tasksLoaded
-                ? "No active tasks."
-                : "Active tasks have not loaded."
+                ? message(copy.noActiveTasks)
+                : message(copy.activeTasksHaveNotLoaded)
             }</p>
           </div>
         </article>
@@ -230,6 +232,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   private rowTemplate({ task, sectionName }: TaskWithSection) {
     const threadId = taskThreadId(task);
     const recovery = "recovery" in task;
+    const indicatorsId = `task-switcher-state-${encodeURIComponent(threadId)}`;
     return html`<li
       ${drawn(this.items.of(threadId))}
       class="task-switcher-item"
@@ -249,13 +252,14 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
         data-task-status=${taskStatusKey(task)}
         title=${task.title}
         aria-label=${rowLabel(task.title, sectionName)}
+        aria-describedby=${indicatorsId}
         @click=${() => this.select({ threadId, recovery })}
       >
         <span class="task-switcher-row-title">${task.title}</span>
         <span class="task-switcher-row-context" title=${sectionName}
           >${sectionName}</span
         >
-        <span class="task-switcher-row-indicators"
+        <span id=${indicatorsId} class="task-switcher-row-indicators"
           >${rowMeta(task, threadId === this.selectedThreadId)}</span
         >
       </button>
@@ -331,8 +335,8 @@ function taskCompletedMs(task: ListedTask) {
 /** The Section is what tells two similarly named Tasks apart, so it is said. */
 function rowLabel(title: string, sectionName: string) {
   return sectionName
-    ? `Open task: ${title} in ${sectionName}`
-    : `Open task: ${title}`;
+    ? message(copy.openTaskTitleInSectionName, { title, sectionName })
+    : message(copy.openTaskTitle, { title });
 }
 
 /**
@@ -346,8 +350,8 @@ function rowMeta(task: ListedTask, open: boolean) {
   if (task.unseen && !open) {
     return html`<span
       class="task-switcher-row-meta task-switcher-row-unseen"
-      title="Completed - not viewed"
-      aria-label="Completed - not viewed"
+      title=${message(copy.completedNotViewed)}
+      aria-label=${message(copy.completedNotViewed)}
     ></span>`;
   }
   if (taskStatusView(task)) {

@@ -3,6 +3,8 @@ import type {
   CodexStatus,
   CodexUpdateOutcome,
 } from "#app/api.js";
+import { localizedError, message as translate } from "#app/localization.js";
+import { copy } from "./lifecycle.locale.js";
 import {
   type CodexRuntimeRequestState,
   type CodexStatusSnapshot,
@@ -274,7 +276,7 @@ export class CodexStatusLifecycle {
           outcome,
         )
       ) {
-        throw new Error("Codex returned an unknown reset outcome.");
+        throw localizedError(copy.codexReturnedUnknownResetOutcome);
       }
       this.setResetCreditState({
         state: "refreshing",
@@ -292,34 +294,44 @@ export class CodexStatusLifecycle {
       }
       const status = await this.refresh();
       if (!status) {
-        throw new Error("Codex status is unavailable.");
+        throw localizedError(copy.codexStatusUnavailable);
       }
       this.resetCreditAttempt = null;
-      const messages: Record<string, string> = {
-        reset: "Rate limits reset with one credit.",
-        alreadyRedeemed: "This reset request was already completed.",
-        nothingToReset: "Codex reports no eligible rate-limit window to reset.",
-        noCredit: "Codex reports no reset credit available.",
+      const messages = {
+        reset: copy.rateLimitsResetWithOneCredit,
+        alreadyRedeemed: copy.resetRequestWasAlreadyCompleted,
+        nothingToReset: copy.codexReportsNoEligibleRateLimitWindowReset,
+        noCredit: copy.codexReportsNoResetCreditAvailable,
       };
-      const message = messages[outcome];
+      const resultText = messages[outcome as keyof typeof messages];
       this.setResetCreditState({
         state: ["reset", "alreadyRedeemed"].includes(outcome)
           ? "succeeded"
           : "failed",
-        message,
+        get message() {
+          return translate(resultText);
+        },
         creditId: null,
         retryPending: false,
       });
       return result;
     } catch (error) {
-      const detail = error instanceof Error ? error.message : `${error}`;
       this.setResetCreditState({
         state: "failed",
-        message: ["reset", "alreadyRedeemed"].includes(outcome)
-          ? `Codex accepted the reset, but status could not be refreshed: ${detail}. Retry uses the same request.`
-          : outcome
+        get message() {
+          const detail = error instanceof Error ? error.message : String(error);
+          if (["reset", "alreadyRedeemed"].includes(outcome)) {
+            return translate(
+              copy.codexAcceptedResetButStatusCouldNotBeRefreshed,
+              { detail },
+            );
+          }
+          return outcome
             ? detail
-            : `Could not confirm whether Codex used the reset: ${detail}. Retry uses the same request.`,
+            : translate(copy.couldNotConfirmWhetherCodexUsedResetDetailRetry, {
+                detail,
+              });
+        },
         creditId: this.resetCreditAttempt?.creditId ?? null,
         retryPending: Boolean(this.resetCreditAttempt),
       });
@@ -328,7 +340,7 @@ export class CodexStatusLifecycle {
   }
 
   private setResetCreditState(value: CodexResetCreditRequestState) {
-    this.resetCreditStateValue = Object.freeze({ ...value });
+    this.resetCreditStateValue = Object.freeze(value);
     this.onResetCreditStateChange?.(this.resetCreditStateValue);
   }
 
@@ -455,7 +467,7 @@ export class CodexStatusLifecycle {
         createCodexStatusSnapshot({
           phase: "failed",
           status: this.snapshotValue.status,
-          error: error instanceof Error ? error.message : `${error}`,
+          error: error instanceof Error ? error : String(error),
         }),
       );
       throw error;

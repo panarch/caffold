@@ -7,10 +7,12 @@ import {
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import {
   type CommandPresentation,
   commandPresentation,
 } from "./command/model.js";
+import { copy } from "./command.locale.js";
 
 import styles from "./command.css.js";
 
@@ -59,7 +61,7 @@ export class CaffoldTaskCommand extends CaffoldElement {
         <button
           ${this.hints.button({
             id: "view-output",
-            label: "View output",
+            label: message(copy.viewOutput),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
@@ -68,7 +70,7 @@ export class CaffoldTaskCommand extends CaffoldElement {
           data-command-key=${presentation.commandKey}
           aria-haspopup="dialog"
           @click=${this.requestOutput}
-        >View output</button>
+        >${message(copy.viewOutput)}</button>
       </div>
     `;
   }

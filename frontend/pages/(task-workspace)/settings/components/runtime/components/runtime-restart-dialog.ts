@@ -2,6 +2,8 @@ import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import { message } from "#app/localization.js";
+import { copy } from "./runtime-restart-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -32,31 +34,32 @@ export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
         @close=${this.handleClose}
       >
         <form method="dialog" class="runtime-dialog-card">
-          <h2 id="runtime-dialog-title">Restart ${this.agentName} runtime?</h2>
+          <h2 id="runtime-dialog-title">${message(copy.restartAgentNameRuntime, { agentName: this.agentName })}</h2>
           <p id="runtime-dialog-description">
-            This stops the ${this.agentName} runner and ends every running ${this.agentName} turn.
-            Conversations resume from their files as their Tasks are opened.
+            ${message(copy.stopsAgentNameRunnerAndEndsEveryRunningAgentName2Turn, { agentName: this.agentName, agentName2: this.agentName })}
           </p>
           <footer>
             <button
               ${this.hints.button({
                 id: "cancel",
-                label: "Cancel",
+                label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="cancel"
               autofocus
-            >Cancel</button>
+            >${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "restart",
-                label: `Restart ${this.agentName}`,
+                label: message(copy.restartAgentName, {
+                  agentName: this.agentName,
+                }),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
               type="submit"
               value="restart"
-            >Restart ${this.agentName}</button>
+            >${message(copy.restartAgentName, { agentName: this.agentName })}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

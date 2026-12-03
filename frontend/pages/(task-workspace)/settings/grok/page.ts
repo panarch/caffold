@@ -7,8 +7,10 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { type GrokStatus, getGrokStatus } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
@@ -28,21 +30,63 @@ const GROK_SERVICE_STATUS_URL = "https://status.x.ai";
 // Every block asks the same questions of every installation, so its rows
 // stand from the first paint and only their values arrive later.
 const AGENT_ROWS = Object.freeze([
-  Object.freeze({ key: "version", label: "Version" }),
-  Object.freeze({ key: "path", label: "Path", kind: "code" as const }),
+  Object.freeze({
+    key: "version",
+    get label() {
+      return message(copy.version);
+    },
+  }),
+  Object.freeze({
+    key: "path",
+    get label() {
+      return message(copy.path);
+    },
+    kind: "code" as const,
+  }),
 ]);
 const ACCOUNT_ROWS = Object.freeze([
-  Object.freeze({ key: "account", label: "Account" }),
-  Object.freeze({ key: "method", label: "Sign-in" }),
+  Object.freeze({
+    key: "account",
+    get label() {
+      return message(copy.account);
+    },
+  }),
+  Object.freeze({
+    key: "method",
+    get label() {
+      return message(copy.loginMethod);
+    },
+  }),
 ]);
 const LEADER_ROWS = Object.freeze([
-  Object.freeze({ key: "leader", label: "Leader" }),
-  Object.freeze({ key: "leader-build", label: "Leader build" }),
-  Object.freeze({ key: "socket", label: "Socket", kind: "code" as const }),
+  Object.freeze({
+    key: "leader",
+    get label() {
+      return message(copy.leader);
+    },
+  }),
+  Object.freeze({
+    key: "leader-build",
+    get label() {
+      return message(copy.leaderBuild);
+    },
+  }),
+  Object.freeze({
+    key: "socket",
+    get label() {
+      return message(copy.socket);
+    },
+    kind: "code" as const,
+  }),
 ]);
 const CONNECTION_ROWS = Object.freeze([
   Object.freeze({ key: "connection", label: "Caffold" }),
-  Object.freeze({ key: "auth-methods", label: "Sign-in methods" }),
+  Object.freeze({
+    key: "auth-methods",
+    get label() {
+      return message(copy.signInMethods);
+    },
+  }),
 ]);
 
 @customElement("caffold-settings-grok-page")
@@ -115,7 +159,7 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
         <div class="settings-content-section">
           <header>
             <div>
-              <p>The Grok CLI installation this server drives.</p>
+              <p>${message(copy.grokCLIInstallationServerDrives)}</p>
               <a
                 ${this.hints.link({
                   id: "service-status",
@@ -125,7 +169,7 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
                 href=${GROK_SERVICE_STATUS_URL}
                 target="_blank"
                 rel="noreferrer"
-              >Service status</a>
+              >${message(copy.serviceStatus)}</a>
             </div>
             <caffold-settings-refresh-button
               ${drawn(this.refreshButton)}
@@ -134,35 +178,35 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
             ></caffold-settings-refresh-button>
           </header>
           <section aria-labelledby="settings-grok-usage-title">
-            <h3 id="settings-grok-usage-title">Usage</h3>
+            <h3 id="settings-grok-usage-title">${message(copy.usage)}</h3>
             <caffold-settings-detail-list
               data-grok-usage
               .rows=${unanswered ?? this.usageRows()}
             ></caffold-settings-detail-list>
           </section>
           <section aria-labelledby="settings-grok-agent-title">
-            <h3 id="settings-grok-agent-title">Agent</h3>
+            <h3 id="settings-grok-agent-title">${message(copy.agent)}</h3>
             <caffold-settings-detail-list
               data-grok-agent
               .rows=${unanswered ?? this.agentRows()}
             ></caffold-settings-detail-list>
           </section>
           <section aria-labelledby="settings-grok-account-title">
-            <h3 id="settings-grok-account-title">Account</h3>
+            <h3 id="settings-grok-account-title">${message(copy.account)}</h3>
             <caffold-settings-detail-list
               data-grok-account
               .rows=${unanswered ?? this.accountRows()}
             ></caffold-settings-detail-list>
           </section>
           <section aria-labelledby="settings-grok-leader-title">
-            <h3 id="settings-grok-leader-title">Leader</h3>
+            <h3 id="settings-grok-leader-title">${message(copy.leader)}</h3>
             <caffold-settings-detail-list
               data-grok-leader
               .rows=${unanswered ?? this.leaderRows()}
             ></caffold-settings-detail-list>
           </section>
           <section aria-labelledby="settings-grok-connection-title">
-            <h3 id="settings-grok-connection-title">Connection</h3>
+            <h3 id="settings-grok-connection-title">${message(copy.connection)}</h3>
             <caffold-settings-detail-list
               data-grok-connection
               .rows=${unanswered ?? this.connectionRows()}
@@ -190,7 +234,7 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "settings:grok",
-    label = "Grok settings",
+    label = message(copy.grokSettings),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
@@ -207,11 +251,13 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
         ...AGENT_ROWS[0],
         ...(problem
           ? unavailableValue(problem)
-          : { value: executable?.version ?? "Unknown" }),
+          : { value: executable?.version ?? message(copy.unknown) }),
       },
       {
         ...AGENT_ROWS[1],
-        value: problem ? "Unknown" : (executable?.path ?? "Not detected"),
+        value: problem
+          ? message(copy.unknown)
+          : (executable?.path ?? message(copy.notDetected)),
       },
     ];
   }
@@ -229,38 +275,47 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
         ? {
             value: verified.authenticated
               ? signedInValue(verified)
-              : "Signed out",
+              : message(copy.signedOut),
             state: verified.authenticated ? "" : "negative",
           }
         : auth.cachedSignIn
           ? {
-              value:
-                "Cached sign-in present — verified once Caffold is connected",
+              value: message(
+                copy.cachedSignInPresentVerifiedOnceCaffoldConnected,
+              ),
             }
-          : { value: "Signed out — no cached sign-in", state: "negative" };
+          : { value: message(copy.signedOutNoCachedSignIn), state: "negative" };
     const method =
-      verified?.mode ?? this.status.connection?.defaultAuthMethod ?? "Unknown";
+      verified?.mode ??
+      this.status.connection?.defaultAuthMethod ??
+      message(copy.unknown);
     return [
       { ...ACCOUNT_ROWS[0], ...account },
-      { ...ACCOUNT_ROWS[1], value: problem ? "Unknown" : method },
+      { ...ACCOUNT_ROWS[1], value: problem ? message(copy.unknown) : method },
     ];
   }
 
   private usageRows(): SettingsDetailRow[] {
     if (!this.status) {
-      return [{ key: "usage", label: "Usage" }];
+      return [{ key: "usage", label: message(copy.usage) }];
     }
     const problem = this.status.problems?.usage;
     if (problem) {
-      return [{ key: "usage", label: "Usage", ...unavailableValue(problem) }];
+      return [
+        {
+          key: "usage",
+          label: message(copy.usage),
+          ...unavailableValue(problem),
+        },
+      ];
     }
     const usage = this.status.usage;
     if (!usage) {
       return [
         {
           key: "usage",
-          label: "Usage",
-          value: "Reported once Caffold is connected",
+          label: message(copy.usage),
+          value: message(copy.reportedOnceCaffoldConnected),
         },
       ];
     }
@@ -275,10 +330,10 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
     if (problem) {
       return [
         { ...LEADER_ROWS[0], ...unavailableValue(problem) },
-        { ...LEADER_ROWS[1], value: "Unknown" },
+        { ...LEADER_ROWS[1], value: message(copy.unknown) },
         {
           ...LEADER_ROWS[2],
-          value: this.status.leader?.socketPath ?? "Unknown",
+          value: this.status.leader?.socketPath ?? message(copy.unknown),
         },
       ];
     }
@@ -289,17 +344,17 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
         ...LEADER_ROWS[0],
         value: leader?.running
           ? leader.pid
-            ? `Running · pid ${leader.pid}`
-            : "Running"
+            ? message(copy.runningPidPid, { pid: leader.pid })
+            : message(copy.running)
           : leader?.socketStale
-            ? "Not running — a socket file remains and is replaced on the next connection"
-            : "Not running — starts with the first Grok Task",
+            ? message(copy.notRunningSocketFileRemainsAndReplacedOnNext)
+            : message(copy.notRunningStartsWithFirstGrokTask),
       },
       {
         ...LEADER_ROWS[1],
         ...leaderBuildValue(leader, installed),
       },
-      { ...LEADER_ROWS[2], value: leader?.socketPath ?? "Unknown" },
+      { ...LEADER_ROWS[2], value: leader?.socketPath ?? message(copy.unknown) },
     ];
   }
 
@@ -319,7 +374,7 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
       },
       {
         ...CONNECTION_ROWS[1],
-        value: methods.length ? methods.join(" · ") : "Unknown",
+        value: methods.length ? methods.join(" · ") : message(copy.unknown),
       },
     ];
   }
@@ -333,8 +388,8 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
     return [
       {
         key: "status",
-        label: "Status",
-        ...unavailableValue("The server did not answer."),
+        label: message(copy.status),
+        ...unavailableValue(message(copy.serverDidNotAnswer)),
       },
     ];
   }
@@ -359,24 +414,32 @@ function usageDetailRows(
   if (usage.onDemand) {
     rows.push({
       key: "on-demand",
-      label: "On-demand",
+      get label() {
+        return message(copy.onDemand);
+      },
       value: onDemandValue(usage.onDemand),
     });
   }
   if (usage.prepaid) {
     rows.push({
       key: "prepaid",
-      label: "Prepaid",
+      label: message(copy.prepaid),
       value: prepaidValue(usage.prepaid),
     });
   }
   return rows.length
     ? rows
-    : [{ key: "usage", label: "Usage", value: "None reported" }];
+    : [
+        {
+          key: "usage",
+          label: message(copy.usage),
+          value: message(copy.noneReported),
+        },
+      ];
 }
 
 function signedInValue(verified: NonNullable<GrokStatus["auth"]["verified"]>) {
-  const who = verified.email ?? "Signed in";
+  const who = verified.email ?? message(copy.signedIn);
   return verified.subscriptionTier
     ? `${who} · ${verified.subscriptionTier}`
     : who;
@@ -396,11 +459,14 @@ function leaderBuildValue(
     return { value: "—" };
   }
   if (!leader.version) {
-    return { value: "Unknown" };
+    return { value: message(copy.unknown) };
   }
   if (installed && installed !== leader.version) {
     return {
-      value: `${leader.version} — differs from the installed ${installed}`,
+      value: message(copy.versionDiffersFromInstalledInstalled, {
+        version: leader.version,
+        installed,
+      }),
       state: "negative",
     };
   }
@@ -414,23 +480,28 @@ function connectionValue(
   switch (connection.state) {
     case "ready":
       return connection.agentVersion
-        ? `Connected · agent ${connection.agentVersion}`
-        : "Connected";
+        ? message(copy.connectedAgentAgentVersion, {
+            agentVersion: connection.agentVersion,
+          })
+        : message(copy.connected);
     case "starting":
-      return "Connecting…";
+      return message(copy.connecting);
     case "reconnecting":
-      return "Reconnecting…";
+      return message(copy.reconnecting);
     case "stopping":
-      return "Shutting down";
+      return message(copy.shuttingDown);
     default:
       return leader?.running
-        ? "Not connected"
-        : "Not connected — connects with the first Grok Task";
+        ? message(copy.notConnected)
+        : message(copy.notConnectedConnectsWithFirstGrokTask);
   }
 }
 
 function unavailableValue(problem: string) {
-  return { value: `Unavailable — ${problem}`, state: "negative" };
+  return {
+    value: message(copy.unavailableProblem, { problem }),
+    state: "negative",
+  };
 }
 
 declare global {

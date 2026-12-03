@@ -5,6 +5,8 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
+import { message } from "#app/localization.js";
+import { copy } from "./older-history.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
@@ -46,37 +48,37 @@ export class CaffoldTaskOlderHistory extends CaffoldElement {
     return html`<div class="task-load-older">${
       this.error !== null
         ? html`<div class="task-history-error" role="alert">
-            <span>Older messages are temporarily unavailable.</span>
+            <span>${message(copy.olderMessagesAreTemporarilyUnavailable)}</span>
             <span class="task-older-history-error-message">${this.error}</span>
             ${
               this.hasOlder
                 ? html`<button
                     ${this.hints.button({
                       id: "retry",
-                      label: "Retry loading older messages",
+                      label: message(copy.retryLoadingOlderMessages),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       when: this.active && !this.loading,
                     })}
                     type="button"
                     @click=${this.request}
-                  >Retry loading older messages</button>`
+                  >${message(copy.retryLoadingOlderMessages)}</button>`
                 : nothing
             }
           </div>`
         : this.loading
           ? html`<caffold-loading-text
               class="task-older-history-loading"
-            >Loading older messages...</caffold-loading-text>`
+            >${message(copy.loadingOlderMessages)}</caffold-loading-text>`
           : html`<button
               ${this.hints.button({
                 id: "load",
-                label: "Load older messages",
+                label: message(copy.loadOlderMessages),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 when: this.active && this.hasOlder,
               })}
               type="button"
               @click=${this.request}
-            >Load older messages</button>`
+            >${message(copy.loadOlderMessages)}</button>`
     }</div>`;
   }
 

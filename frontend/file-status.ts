@@ -1,3 +1,5 @@
+import { message } from "#app/localization.js";
+import { copy } from "./file-status.locale.js";
 export type FileStatusTone =
   | "none"
   | "unknown"
@@ -23,23 +25,63 @@ const EMPTY_PRESENTATION: FileStatusPresentation = Object.freeze({
 
 const UNKNOWN_PRESENTATION: FileStatusPresentation = Object.freeze({
   code: "?",
-  label: "Unknown",
+  get label() {
+    return message(copy.unknown);
+  },
   tone: "unknown",
 });
 
 const PRESENTATIONS: Readonly<Record<string, FileStatusPresentation>> =
   Object.freeze({
-    A: Object.freeze({ code: "A", label: "Added", tone: "added" }),
-    M: Object.freeze({ code: "M", label: "Modified", tone: "modified" }),
-    D: Object.freeze({ code: "D", label: "Deleted", tone: "deleted" }),
-    R: Object.freeze({ code: "R", label: "Renamed", tone: "renamed" }),
-    C: Object.freeze({ code: "C", label: "Copied", tone: "copied" }),
+    A: Object.freeze({
+      code: "A",
+      get label() {
+        return message(copy.added);
+      },
+      tone: "added",
+    }),
+    M: Object.freeze({
+      code: "M",
+      get label() {
+        return message(copy.modified);
+      },
+      tone: "modified",
+    }),
+    D: Object.freeze({
+      code: "D",
+      get label() {
+        return message(copy.deleted);
+      },
+      tone: "deleted",
+    }),
+    R: Object.freeze({
+      code: "R",
+      get label() {
+        return message(copy.renamed);
+      },
+      tone: "renamed",
+    }),
+    C: Object.freeze({
+      code: "C",
+      get label() {
+        return message(copy.copied);
+      },
+      tone: "copied",
+    }),
     T: Object.freeze({
       code: "T",
-      label: "Type changed",
+      get label() {
+        return message(copy.typeChanged);
+      },
       tone: "type-changed",
     }),
-    U: Object.freeze({ code: "U", label: "Unmerged", tone: "unmerged" }),
+    U: Object.freeze({
+      code: "U",
+      get label() {
+        return message(copy.unmerged);
+      },
+      tone: "unmerged",
+    }),
   });
 
 const PROVIDER_CODES: Readonly<Record<string, string>> = Object.freeze({

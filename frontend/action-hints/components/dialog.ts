@@ -1,6 +1,7 @@
 import { html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import { message } from "#app/localization.js";
 import type {
   ActionHintLook,
   ActionHintSessionTarget,
@@ -13,6 +14,7 @@ import {
   ACTION_HINT_CANCEL_EVENT,
 } from "../control.js";
 import { clampBadgePosition, type HintProgress, type Rect } from "../model.js";
+import { copy } from "./dialog.locale.js";
 
 import styles from "./dialog.css.js";
 
@@ -107,13 +109,12 @@ export class CaffoldActionHintDialog extends CaffoldElement {
       @wheel=${this.wheel}
       @touchmove=${this.touchMove}
     >
-      <span id=${this.titleId} class="sr-only">Action Hints</span>
+      <span id=${this.titleId} class="sr-only">${message(copy.actionHints)}</span>
       <span id=${this.descriptionId} class="sr-only"
-        >Type a shown code. Press ? for keyboard shortcuts or Escape to
-        cancel.</span
+        >${message(copy.typeShownCodePressForKeyboardShortcutsOrEscape)}</span
       >
       <output class="action-hint-input-status sr-only" aria-live="polite"
-        >${buffer ? `Typed ${buffer}` : ""}</output
+        >${buffer ? message(copy.typedBuffer, { buffer }) : ""}</output
       >
       ${this.look === "names" ? this.nameShade() : nothing}
       <div class="action-hint-badges">${repeat(

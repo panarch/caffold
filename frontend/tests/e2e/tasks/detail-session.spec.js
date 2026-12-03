@@ -1726,7 +1726,7 @@ test("keeps prompt, interrupt, and approval request errors with their owning con
       interrupt: composer.context.interruptError,
       conversationOwnsApprovalErrors: Object.hasOwn(conversation, "approvalErrors"),
       approval: conversation.shadowRoot.querySelector("caffold-task-approval").errorMessage,
-      prompt: composer.context.requestError,
+      prompt: composer.context.requestError.message,
     };
   }, await elementHandles(tasksPage, [
     "caffold-task-detail-summary", "caffold-task-conversation",

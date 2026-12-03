@@ -10,7 +10,7 @@ continue in the worktree.
 Ask the agent in the Task, for example:
 
 ```{ .text .cf-prompt }
-Prepare this task in an isolated worktree. Leave my current checkout changes in place. Stop when the worktree is ready.
+Move this task into its own worktree.
 ```
 
 The agent prepares the worktree with a tool Caffold gives it, and the turn ends

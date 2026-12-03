@@ -14,6 +14,12 @@ controls and interface text, while **Conversation text** and **Code text** set
 the size of conversations and of code, diffs, and command output. **Reset all**
 returns to the defaults.
 
+## Display language
+
+Caffold chooses the initial display language from the first browser's preferences
+and saves it on the host. Changes under **Interface → Display language** take
+effect immediately in open Caffold windows on every connected device.
+
 ## Fonts
 
 **Interface font** and **Code font** choose the fonts this browser uses, with a
@@ -66,9 +72,9 @@ host. Choose a color, or **Default** for the gray icon.
   other devices.
 - [Voice Input](../voice-input.md): how dictation becomes text.
 
-## Decision Model
+## Approval Model
 
-The decision model **Caffold decides** asks, Jev or OpenAI, an API key for each,
+The approval model **Caffold decides** asks, Jev or OpenAI, an API key for each,
 and the extra rules. See
 [Caffold decides](../tasks/caffold-decides.md#set-it-up).
 

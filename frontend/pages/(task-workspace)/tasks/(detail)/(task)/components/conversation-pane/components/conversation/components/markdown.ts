@@ -13,6 +13,7 @@ import {
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
 import type { TaskFileLink } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { parseLinkRoute, routeUrl } from "#app/navigation-routes.js";
 import {
   emptyScrollSurfaceScope,
@@ -23,6 +24,7 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { CaffoldTaskCodeBlock } from "./code-block.js";
+import { copy } from "./markdown.locale.js";
 
 import styles from "./markdown.css.js";
 
@@ -178,7 +180,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
         : html`<span
             class="markdown-loading"
             role="status"
-          >Rendering Markdown...</span>`;
+          >${message(copy.renderingMarkdown)}</span>`;
     return html`<article
       ${drawn(this.bodyElement)}
       class="markdown-body"
@@ -282,7 +284,10 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
       .map((block, index) =>
         block.scrollSurfaceScope({
           scopeId: `${scopeId}:code-block:${index + 1}`,
-          label: `${block.label || "Plain text"} code block ${index + 1}`,
+          label: message(copy.languageCodeBlockOrdinal, {
+            language: block.label || message(copy.plainText),
+            ordinal: index + 1,
+          }),
           clipRoots: [this, body, ...clipRoots],
         }),
       );
@@ -695,8 +700,11 @@ function collectNativeScrollSurfaceRecords(
         ordinal,
         label:
           kind === "code"
-            ? `${labels.get(scrollport) || "Plain text"} code block ${ordinal}`
-            : `Markdown table ${ordinal}`,
+            ? message(copy.value1CodeBlockOrdinal, {
+                language: labels.get(scrollport) || message(copy.plainText),
+                ordinal,
+              })
+            : message(copy.markdownTableOrdinal, { ordinal }),
         scrollport,
       },
     ];
@@ -1085,7 +1093,7 @@ function fenceLabel(code: Element) {
   const fenceClass = [...code.classList].find((value) =>
     value.startsWith("language-"),
   );
-  return fenceClass?.slice("language-".length) || "Plain text";
+  return fenceClass?.slice("language-".length) ?? "";
 }
 
 // Each fenced block gets a code block in its `<pre>`'s place, which draws the

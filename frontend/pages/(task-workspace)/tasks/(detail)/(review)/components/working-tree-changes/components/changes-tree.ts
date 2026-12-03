@@ -6,6 +6,7 @@ import {
 } from "#app/action-hints.js";
 import type { GitChangedFile, GitStatus } from "#app/api.js";
 import { fileStatusPresentation } from "#app/file-status.js";
+import { countMessage, message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
@@ -19,6 +20,7 @@ import {
   type FileTreeSelectDetail,
   readyFileTreeChildren,
 } from "#components/file-tree.js";
+import { copy } from "./changes-tree.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
@@ -31,8 +33,8 @@ export interface OpenGitDiffDetail {
 }
 
 const SECTIONS = [
-  ["unstaged", "Unstaged"],
-  ["staged", "Staged"],
+  ["unstaged", copy.unstaged],
+  ["staged", copy.staged],
 ] as const;
 
 // The repository a loading or failed read was for, as far as it is known.
@@ -71,17 +73,19 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
         : state.repository;
     const message =
       state.status === "loading"
-        ? html`<caffold-loading-text>Loading changes...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingChanges)}</caffold-loading-text>`
         : state.status === "error"
           ? state.error.message
           : ready && files.length === 0
-            ? "No changes."
+            ? translate(copy.noChanges)
             : "";
     const panelClass =
       state.status === "error"
         ? "changes-tree-panel error-panel"
         : "changes-tree-panel";
-    const countLabel = ready ? `${files.length} changes` : "";
+    const countLabel = ready
+      ? countMessage(files.length, copy.oneChange, copy.changeCount)
+      : "";
     const branch = repository?.branch ?? "HEAD";
     const branchClass = repository?.dirty
       ? "changes-branch is-dirty"
@@ -95,7 +99,7 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
       >
         <header>
           <div class="changes-tree-title-row">
-            <h2>Changes</h2>
+            <h2>${translate(copy.changes)}</h2>
             <span class="change-count">${countLabel}</span>
           </div>
           <div class="changes-tree-meta-row">
@@ -133,8 +137,16 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
 
   // The tree is handed the changed files once it is drawn.
   override updated(changed: PropertyValues) {
+    if (changed.has("state")) this.updateTreeModel();
+  }
+
+  protected override updateLocalizedContent() {
+    this.updateTreeModel();
+  }
+
+  private updateTreeModel() {
     const state = this.state;
-    if (!changed.has("state") || state.status !== "ready") {
+    if (state.status !== "ready") {
       return;
     }
     const tree = this.fileTree();
@@ -196,7 +208,7 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Working tree changes",
+    label = translate(copy.workingTreeChanges),
     clipRoots = [],
     ...pull
   }: ScrollSurfacePull = {}) {
@@ -250,7 +262,8 @@ function changedFile(node: FileTreeNode) {
 
 function changeNodes(files: GitChangedFile[]) {
   const fileKeyByPath = new Map<string, string>();
-  const nodes = SECTIONS.flatMap(([category, label], order) => {
+  const nodes = SECTIONS.flatMap(([category, text], order) => {
+    const label = translate(text);
     const categoryFiles = files.filter(
       (file) => (file.untracked ? "unstaged" : file.category) === category,
     );
@@ -270,7 +283,9 @@ function changeNodes(files: GitChangedFile[]) {
         treePath: repoRelativePath,
         status: file.status,
         title: repoRelativePath,
-        ariaLabel: `Show diff for ${repoRelativePath}`,
+        ariaLabel: translate(copy.showDiffForRepoRelativePath, {
+          repoRelativePath,
+        }),
         source: file,
       };
     });

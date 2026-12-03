@@ -1,5 +1,7 @@
 import type { CodexStatus } from "#app/api.js";
+import { message } from "#app/localization.js";
 import type { CodexRuntimeRequestState } from "./model.js";
+import { copy } from "./runtime-restart-lifecycle.locale.js";
 
 const IDLE_RESTART_STATE = Object.freeze({
   state: "idle",
@@ -43,7 +45,7 @@ export class CodexRuntimeRestartLifecycle {
   }
 
   snapshot() {
-    return { ...this.stateValue };
+    return this.stateValue;
   }
 
   reset() {
@@ -84,27 +86,39 @@ export class CodexRuntimeRestartLifecycle {
       if (status?.readiness?.state === "restartRequired") {
         this.setState({
           state: "failed",
-          message:
-            "Codex still reports that the shared runtime must be restarted.",
+          get message() {
+            return message(
+              copy.codexStillReportsThatSharedRuntimeMustBeRestarted,
+            );
+          },
         });
         return status;
       }
 
       this.setState({
         state: "succeeded",
-        message: "Codex runtime restarted.",
+        get message() {
+          return message(copy.codexRuntimeRestarted);
+        },
       });
       return status;
     } catch (error) {
       if (!this.isCurrent(requestId)) {
         return null;
       }
-      const detail = error instanceof Error ? error.message : `${error}`;
       this.setState({
         state: "failed",
-        message: runtimeRestarted
-          ? `Codex runtime restarted, but readiness could not be refreshed: ${detail}`
-          : detail,
+        get message() {
+          const detail = error instanceof Error ? error.message : String(error);
+          return runtimeRestarted
+            ? message(
+                copy.codexRuntimeRestartedButReadinessCouldNotBeRefreshed,
+                {
+                  detail,
+                },
+              )
+            : detail;
+        },
       });
       return null;
     } finally {
@@ -125,7 +139,7 @@ export class CodexRuntimeRestartLifecycle {
     ) {
       return;
     }
-    this.stateValue = Object.freeze({ ...value });
+    this.stateValue = Object.freeze(value);
     this.onStateChange?.(this.snapshot());
   }
 }

@@ -60,7 +60,7 @@ words.
 | To | Say, for example |
 | --- | --- |
 | [Commit the changes](../review/changes.md#act-on-what-you-found) | "Commit these changes with a message that explains why." |
-| [Move the Task into a worktree](../tasks/worktrees.md) | "Prepare this task in an isolated worktree." |
+| [Move the Task into a worktree](../tasks/worktrees.md) | "Move this task into its own worktree." |
 | [Keep something as a Note](../notes/index.md) | "Save what we decided about theme tokens as a Note." |
 | [Work from a plan](../tasks/current-plan.md) | "Keep a current plan for this work." |
 | [Rename the Task](../tasks/start-a-task.md#start-from-new-task) | "Rename this task to Dark theme." |

@@ -14,12 +14,239 @@ const NOTIFICATION_ACTIVATION_MESSAGE = "caffold:notification-activation";
 // rather than shown.
 const ACTION_REQUIRED_KIND = "actionRequired";
 
-// The manifest is left out: it carries the server's name and icon, which can
-// change within a build, so the browser always asks the server for it.
+// The host's name, icon, and localized description can change within a
+// build, so the browser always asks the server for the manifest.
 const APP_SHELL_ASSETS = [
   "/",
   "/assets/styles.css",
   "/assets/app.js",
+  "/assets/host-locale.js",
+  "/assets/localization.js",
+  "/assets/pages/(task-workspace)/notes/components/info.locale.js",
+  "/assets/pages/(task-workspace)/notes/components/info/components/copy-markdown.locale.js",
+  "/assets/pages/(task-workspace)/notes/components/info/components/copy-path.locale.js",
+  "/assets/pages/(task-workspace)/notes/components/info/components/download.locale.js",
+  "/assets/pages/(task-workspace)/settings/display-language/page.css.js",
+  "/assets/pages/(task-workspace)/settings/display-language/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/display-language/page.js",
+  "/assets/pages/(task-workspace)/settings/sections.locale.js",
+  "/assets/pages/(task-workspace)/settings/sections.js",
+  "/assets/pages/(task-workspace)/settings/components/navigator.locale.js",
+  "/assets/pages/(task-workspace)/settings/components/navigator/components/item.locale.js",
+  "/assets/pages/(task-workspace)/settings/layout.locale.js",
+  "/assets/action-hint-scope.locale.js",
+  "/assets/action-hints/components/dialog.locale.js",
+  "/assets/api/request.locale.js",
+  "/assets/api/response-error.locale.js",
+  "/assets/api/task-detail.locale.js",
+  "/assets/chunked-fetch/transfer.locale.js",
+  "/assets/components/copy-value.locale.js",
+  "/assets/components/docx-viewer.locale.js",
+  "/assets/components/docx-viewer/components/document.locale.js",
+  "/assets/components/file-navigator.locale.js",
+  "/assets/components/file-navigator/components/list.locale.js",
+  "/assets/components/file-tree.locale.js",
+  "/assets/components/file-viewer-presentation.locale.js",
+  "/assets/components/file-viewer.locale.js",
+  "/assets/components/file-viewer/code-names.locale.js",
+  "/assets/components/file-viewer/components/code-name-menu.locale.js",
+  "/assets/components/file-viewer/components/code-viewer.locale.js",
+  "/assets/components/file-viewer/components/details.locale.js",
+  "/assets/components/file-viewer/components/diff-viewer.locale.js",
+  "/assets/components/file-viewer/components/visual-diff.locale.js",
+  "/assets/components/file-viewer/components/zoom-control.locale.js",
+  "/assets/components/git-compare-browser.locale.js",
+  "/assets/components/git-compare-tree.locale.js",
+  "/assets/components/hwp-viewer.locale.js",
+  "/assets/components/icons.locale.js",
+  "/assets/components/markdown-preview.locale.js",
+  "/assets/components/pagination.locale.js",
+  "/assets/components/pagination/components/button.locale.js",
+  "/assets/components/pane-resizer.locale.js",
+  "/assets/components/pdf-viewer.locale.js",
+  "/assets/components/pptx-viewer.locale.js",
+  "/assets/components/pptx-viewer/components/document.locale.js",
+  "/assets/components/segmented-control.locale.js",
+  "/assets/components/split-view.locale.js",
+  "/assets/components/terminal-view.locale.js",
+  "/assets/components/xlsx-viewer.locale.js",
+  "/assets/components/xlsx-viewer/components/sheet-tabs.locale.js",
+  "/assets/file-status.locale.js",
+  "/assets/fonts.locale.js",
+  "/assets/keyboard-navigation.locale.js",
+  "/assets/keyboard-navigation/components/hud.locale.js",
+  "/assets/keyboard-navigation/components/selector.locale.js",
+  "/assets/keyboard-navigation/components/shortcut-dialog.locale.js",
+  "/assets/keyboard-navigation/components/shortcut-list.locale.js",
+  "/assets/keyboard-navigation/shortcuts.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/components/reset-credit-dialog.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/components/runtime-restart-dialog.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/components/runtime-update-dialog.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/model.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/runtime-restart-lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/codex-status/runtime-update-lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/components/language-server-install-dialog.locale.js",
+  "/assets/pages/(task-workspace)/components/navigation.locale.js",
+  "/assets/pages/(task-workspace)/components/update-task-dialog.locale.js",
+  "/assets/pages/(task-workspace)/layout.locale.js",
+  "/assets/pages/(task-workspace)/live-updates.locale.js",
+  "/assets/pages/(task-workspace)/notes/components/document.locale.js",
+  "/assets/pages/(task-workspace)/notes/components/navigator.locale.js",
+  "/assets/pages/(task-workspace)/notes/layout.locale.js",
+  "/assets/pages/(task-workspace)/notes/tree.locale.js",
+  "/assets/pages/(task-workspace)/settings/about/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/antigravity/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/appearance/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/claude/display.locale.js",
+  "/assets/pages/(task-workspace)/settings/claude/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/claude/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/codex/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/components/refresh-button.locale.js",
+  "/assets/pages/(task-workspace)/settings/components/runtime.locale.js",
+  "/assets/pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.locale.js",
+  "/assets/pages/(task-workspace)/settings/copilot/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/copilot/usage.locale.js",
+  "/assets/pages/(task-workspace)/settings/decision-model/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/decision-model/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/files/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/fonts/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/fonts/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/grok/display.locale.js",
+  "/assets/pages/(task-workspace)/settings/grok/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/keyboard/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/language-servers/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/language-servers/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/name-and-icon/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/name-and-icon/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/notifications/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/notifications/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/remote-access/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/remote-access/tailscale.locale.js",
+  "/assets/pages/(task-workspace)/settings/voice/lifecycle.locale.js",
+  "/assets/pages/(task-workspace)/settings/voice/page.locale.js",
+  "/assets/pages/(task-workspace)/task-store-status/model.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(issues)/detail/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(issues)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(issues)/list/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/components/tree.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/list/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-issue.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-pull.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/state.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/components/branch-changes.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/components/places.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/components/selected-file.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/components/selected-file/content.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes/components/changes-tree.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(review)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/folder-recovery.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/github-shortcuts.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(section)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/active-turn.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/message-attachments.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call/model.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/model.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/follow-up-composer-dock.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions/language-servers.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/history.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/layout/prompt-submission/upload/paths.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/session.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/components/floating-conversation.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/components/git-menu.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/components/header.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/components/terminal-button.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/terminal/components/special-keys.locale.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/terminal/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/active-task-list.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/archived-delete-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/archived-task-list.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/composer.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/composer/voice-input.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/composer/voice-recorder.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/directory-field.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/directory-field/control.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/directory-path.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/image-preview-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/navigator.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-absence.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-create.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-store-recovery.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-switcher-dialog.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-turn-options.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker.locale.js",
+  "/assets/pages/(task-workspace)/tasks/components/task-turn-options/picker-popover.locale.js",
+  "/assets/pages/(task-workspace)/tasks/layout.locale.js",
+  "/assets/pages/(task-workspace)/tasks/new/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/recovery/page.locale.js",
+  "/assets/pages/(task-workspace)/tasks/runtime-state.locale.js",
+  "/assets/pages/(task-workspace)/tasks/stream.locale.js",
+  "/assets/pages/(task-workspace)/tasks/task-events.locale.js",
+  "/assets/pages/(task-workspace)/tasks/task-format.locale.js",
+  "/assets/pages/(task-workspace)/tasks/task-list-model.locale.js",
+  "/assets/pages/components/build-mismatch-alert.locale.js",
+  "/assets/pages/components/update-dialog.locale.js",
+  "/assets/pages/components/update-result-dialog.locale.js",
+  "/assets/pages/layout.locale.js",
+  "/assets/settings.locale.js",
+  "/assets/theme.locale.js",
+  "/assets/watch.locale.js",
+  "/assets/components/dom.locale.js",
   "/assets/build-info.js",
   "/assets/lit/index.js",
   "/assets/lit/async-directive.js",
@@ -504,6 +731,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/terminal/components/special-keys.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/terminal/components/special-keys.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(github)/layout.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(github)/state.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.css.js",
@@ -726,20 +954,44 @@ async function activeShellFirst(
   request: Request,
   cachePath: string,
 ): Promise<Response> {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(cachePath, { ignoreSearch: true });
-  if (cached) {
-    return cached;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(cachePath, { ignoreSearch: true });
+    if (cached) return cached;
+  } catch {
+    // A browser that cannot read Cache Storage can still reach the host.
   }
 
   try {
     return await fetchWithTimeout(request);
   } catch {
-    return new Response("Caffold app shell is unavailable.", {
+    const language = await offlineDisplayLanguage();
+    return new Response(WORKER_COPY[language].shellUnavailable, {
       status: 504,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Language": language,
+      },
     });
   }
+}
+
+async function offlineDisplayLanguage(): Promise<keyof typeof WORKER_COPY> {
+  try {
+    // host-locale.ts saves only the last language confirmed by this host.
+    const response = await caches.match("/.caffold/display-language", {
+      cacheName: "caffold-host-display-language",
+    });
+    const saved = await response?.text();
+    if (isWorkerLanguage(saved)) return saved;
+  } catch {
+    // A browser with no readable host answer can still show the failure.
+  }
+  for (const tag of worker.navigator.languages) {
+    const language = tag.toLowerCase().split("-")[0];
+    if (isWorkerLanguage(language)) return language;
+  }
+  return "en";
 }
 
 async function fetchWithTimeout(request: Request): Promise<Response> {
@@ -835,6 +1087,42 @@ async function showTaskNotification(
   await worker.registration.showNotification(notice.title, options);
 }
 
+// The classic worker can present an offline failure or a push while there
+// are no app windows from which to load messages.
+const WORKER_COPY = {
+  en: {
+    shellUnavailable: "Caffold app shell is unavailable.",
+    completed: ["Completed", "Task completed"],
+    failed: ["Failed", "Task failed"],
+    interrupted: ["Interrupted", "Task interrupted"],
+    approval: "Approval required",
+  },
+  ko: {
+    shellUnavailable: "Caffold 앱을 불러올 수 없습니다.",
+    completed: ["완료", "작업 완료"],
+    failed: ["실패", "작업 실패"],
+    interrupted: ["중단됨", "작업 중단됨"],
+    approval: "승인 필요",
+  },
+} satisfies Record<
+  string,
+  {
+    shellUnavailable: string;
+    completed: [string, string];
+    failed: [string, string];
+    interrupted: [string, string];
+    approval: string;
+  }
+>;
+
+function isWorkerLanguage(value: unknown): value is keyof typeof WORKER_COPY {
+  return typeof value === "string" && Object.hasOwn(WORKER_COPY, value);
+}
+
+function pushCopy(locale: unknown) {
+  return WORKER_COPY[isWorkerLanguage(locale) ? locale : "en"];
+}
+
 function readTerminalPayload(payload: NoticePayload) {
   const threadId = typeof payload.threadId === "string" ? payload.threadId : "";
   const turnId = typeof payload.turnId === "string" ? payload.turnId : "";
@@ -843,19 +1131,20 @@ function readTerminalPayload(payload: NoticePayload) {
   if (
     !safeTaskId(threadId) ||
     !safeTaskId(turnId) ||
-    typeof payload.status !== "string" ||
-    !["completed", "failed", "interrupted"].includes(payload.status) ||
+    (payload.status !== "completed" &&
+      payload.status !== "failed" &&
+      payload.status !== "interrupted") ||
     !safeNotificationTag(tag) ||
     taskName === null
   ) {
     return null;
   }
-  const status = terminalStatusCopy(payload.status);
+  const [status, taskStatus] = pushCopy(payload.displayLocale)[payload.status];
   return {
     threadId,
     tag,
     title: taskName || "Caffold",
-    body: taskName ? status : `Task ${status.toLowerCase()}`,
+    body: taskName ? status : taskStatus,
   };
 }
 
@@ -872,7 +1161,7 @@ function readActionRequiredPayload(payload: NoticePayload) {
     threadId,
     tag,
     title: taskName || "Caffold",
-    body: "Approval required",
+    body: pushCopy(payload.displayLocale).approval,
   };
 }
 
@@ -978,12 +1267,6 @@ function safeTaskId(value: string): boolean {
 function isControlCharacter(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
   return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
-}
-
-function terminalStatusCopy(status: string): string {
-  if (status === "failed") return "Failed";
-  if (status === "interrupted") return "Interrupted";
-  return "Completed";
 }
 
 function clientShowsTask(clientUrl: string, route: string): boolean {

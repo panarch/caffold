@@ -242,9 +242,8 @@ test("Tasks and Notes resume their own documents and Back destinations", { tag: 
 
 test("the Note Back button retraces Task links and preserves the Notes tab", { tag: "@phone" }, async ({ page }) => {
   const source = await seedNoteLinkTask(page, "thread_note_back_control");
-  const tabs = page.getByRole("navigation", { name: "Workspace" });
-  const tasks = tabs.getByRole("button", { name: "Tasks", exact: true });
-  const notes = tabs.getByRole("button", { name: "Notes", exact: true });
+  const tasks = page.locator('.task-workspace-navigation button[data-workspace-mode="tasks"]');
+  const notes = page.locator('.task-workspace-navigation button[data-workspace-mode="notes"]');
   const document = page.locator('caffold-note-document[data-note-side="primary"]');
   const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
 
@@ -257,24 +256,28 @@ test("the Note Back button retraces Task links and preserves the Notes tab", { t
   await expect(document.getByRole("button", { name: "Back to task" })).toBeVisible();
   await document.getByRole("link", { name: "Inbox" }).click();
   await expect(page).toHaveURL("/notes/inbox");
+  await expect(document.getByRole("button", { name: "Back to previous note" })).toHaveAttribute("title", "Back to previous note");
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+  }));
   await page.reload();
   await expect(tasks).toHaveAttribute("aria-current", "");
-  const backToNote = document.getByRole("button", { name: "Back to previous note" });
-  await expect(backToNote).toHaveAttribute("title", "Back to previous note");
-  await activateActionHint(page, "Back to previous note");
+  const backToNote = document.getByRole("button", { name: "이전 노트로 돌아가기" });
+  await expect(backToNote).toHaveAttribute("title", "이전 노트로 돌아가기");
+  await activateActionHint(page, "이전 노트로 돌아가기");
   await expect(page).toHaveURL("/notes/storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
-  await document.getByRole("button", { name: "Back to task" }).click();
+  await document.getByRole("button", { name: "작업으로 돌아가기" }).click();
   await expect(page).toHaveURL(`/tasks/${source.threadId}`);
   await expect(link).toBeVisible();
 
   await page.goForward();
   await expect(page).toHaveURL("/notes/storage");
-  await expect(document.getByRole("button", { name: "Back to task" })).toBeVisible();
+  await expect(document.getByRole("button", { name: "작업으로 돌아가기" })).toBeVisible();
   await notes.click();
   await expect(page).toHaveURL("/notes/inbox");
   await expect(notes).toHaveAttribute("aria-current", "");
-  await document.getByRole("button", { name: "Back to notes" }).click();
+  await document.getByRole("button", { name: "노트로 돌아가기" }).click();
   await expect(page).toHaveURL("/notes");
   await expect(page.locator("caffold-notes-navigator").getByRole("button", { name: "Inbox" })).toBeVisible();
 });

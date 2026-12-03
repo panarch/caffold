@@ -6,6 +6,7 @@ import type {
   TaskMessageContent,
   TaskUploadLine,
 } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   isTaskActivelyWorking,
   type PromptSubmissionState,
@@ -41,6 +42,7 @@ import {
   activeTurnPresentation,
 } from "./active-turn.js";
 import type { MessageAttachment } from "./components/message-attachments.js";
+import { copy } from "./entries.locale.js";
 import {
   type FinishedRunKind,
   type FinishedRunSegment,
@@ -272,7 +274,7 @@ export function conversationEventEntry(
     return thinkingEntry(event, reasoningText(payload), task, options);
   }
   if (event.type === "plan") {
-    return toolEntry(event, "Plan", payload.text);
+    return toolEntry(event, translate(copy.plan), payload.text);
   }
   if (event.type === "command_execution") {
     return { ...eventEntry(event), kind: "command", event };
@@ -288,10 +290,10 @@ export function conversationEventEntry(
     return toolEntry(event, work.label, work.text, work.tone);
   }
   if (event.type === "agent_failure") {
-    return toolEntry(event, "Error", payload.text, "danger");
+    return toolEntry(event, translate(copy.error), payload.text, "danger");
   }
   if (event.type === "task_failed") {
-    return toolEntry(event, "Error", event.summary, "danger");
+    return toolEntry(event, translate(copy.error), event.summary, "danger");
   }
   return statusEntry(event);
 }
@@ -674,9 +676,12 @@ function fileChangeEntry(
   const payload = event.payload ?? {};
   const count = Array.isArray(payload.paths) ? payload.paths.length : 0;
   const status = payload.status
-    ? `Status: ${formatStatus(payload.status)}`
+    ? translate(copy.statusLabel, { status: formatStatus(payload.status) })
     : "";
-  const summary = count === 1 ? "1 changed file" : `${count} changed files`;
+  const summary =
+    count === 1
+      ? translate(copy.count1ChangedFile)
+      : translate(copy.countChangedFiles, { count });
   const identity =
     eventIdentityKey(event) ||
     [
@@ -708,7 +713,9 @@ function turnWorkEntry(
     kind: "turn-work",
     identity,
     turnId: group.turnId,
-    label: duration ? `Worked for ${duration}` : "Work details",
+    label: duration
+      ? translate(copy.workedForDuration, { duration })
+      : translate(copy.workDetails),
     events: [...workEvents],
     filePathPresentationBase,
   };
@@ -765,7 +772,10 @@ function userMessagePresentation(payload: TaskEventPayload) {
     text: parsed?.request ?? text,
     attachments: imageItems.map((item, index) => ({
       src: taskImageSource(item),
-      name: item.name ?? names[index] ?? `Attached image ${index + 1}`,
+      name:
+        item.name ??
+        names[index] ??
+        translate(copy.attachedImageNumber, { number: index + 1 }),
     })),
   };
 }
@@ -780,7 +790,7 @@ function generatedImagePresentation(event: TaskEvent): MessageAttachment {
       : "";
   return {
     src,
-    name: `${payload.name ?? "Generated image.png"}`.trim(),
+    name: `${payload.name ?? translate(copy.generatedImageName)}`.trim(),
   };
 }
 

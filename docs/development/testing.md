@@ -72,6 +72,7 @@ one records where it runs from and what it needs:
 | `npm run test:unit` | `frontend/` | Node | all focused frontend Node unit tests |
 | `npm run test:contract` | `frontend/` | Node | frontend policy and browser-infrastructure contracts, plus the repository, release, and protocol contracts that have not yet moved to an owner |
 | `npm run test:e2e` | `frontend/` | Node, Chromium, a built server | deterministic fixture-backed Playwright coverage |
+| `npm run test:localization-layout` | `frontend/` | Node, Chromium, Korean fallback fonts | measures translated labels and descriptions in width-sensitive controls |
 | `cargo test --test codex_protocol -- --ignored` | repository root | installed Codex CLI | Codex CLI schema compatibility without authentication or model usage |
 | `cargo test -p caffold --lib codex -- --ignored --list` | repository root | Rust test toolchain | discover Codex backend live checks; execution requirements depend on the selected test |
 | `npm run test:font-presets` | `frontend/` | Chromium and the upstream release servers | installs and renders the published fonts |
@@ -81,7 +82,7 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold --lib -- agent::grok` | repository root | Rust test toolchain | the Grok driver against a scripted leader that answers as `grok 1.0.30` did: creation, turns, approvals, history, worktree moves, reconnection, and the Settings report, without an installed Grok |
 | `cargo test -p caffold --test antigravity_live cli_ -- --ignored --test-threads=1` | repository root | installed Antigravity CLI 1.5.22 or newer with saved sign-in | CLI discovery, shared authentication, native history, steering, permissions and backend replacement; prompt scenarios consume model usage |
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
-| `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the decision models' thresholds against the calibration cases, with provider usage; see [Decision model checks](#decision-model-checks) |
+| `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the approval models' thresholds against the calibration cases, with provider usage; see [Approval model checks](#approval-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
 | `node --test scripts/tests/*.test.mjs` | repository root | Node | release version tooling |
 | `desktop/macos/test-contracts` | repository root | Node | macOS packaging, release, and installer contracts, from `desktop/macos/tests/` |
@@ -135,6 +136,7 @@ verification it performs:
 | Job | Reusable workflow in `.github/workflows/` | Verifies |
 | --- | --- | --- |
 | Frontend Tests | `frontend-tests.yml` | TypeScript types, formatting and lints of `.ts` and `.css` files, colocated units, and frontend contracts |
+| Frontend Localization Layout | `localization-layout.yml` | translated controls fit the available width |
 | Documentation Contracts | `documentation-contracts.yml` | the documentation index, links, and command index, and the user manual's strict build |
 | Repository Tooling Tests | `repository-tooling-tests.yml` | the release version tooling, by calling it |
 | macOS Packaging Contracts | `macos-packaging-contracts.yml` | packaging, release, and installer definitions |
@@ -148,18 +150,16 @@ running a macOS application, so `macOS Packaging Contracts` needs no macOS host
 and runs on the ordinary Ubuntu runner, as `Linux Packaging Contracts` does.
 
 Each owner keeps its `ubuntu-26.04` check in its own reusable workflow. CI uses
-Node.js 26 LTS, matching the repository `.nvmrc`. `checks.yml`
-and `release.yml` call each one directly, so the commands, project matrix,
-toolchains, and failure artifacts have one definition per owner. The entrypoint
-workflows choose which checks to run and enforce their dependencies. Every
-shared check tests the caller's commit directly, without release-specific
-inputs or a restored release commit.
+Node.js 26 LTS, matching the repository `.nvmrc`. `checks.yml` calls the
+general checks. Localization Layout runs directly on every pull request so
+changes to styles or fonts exercise the translated controls. `release.yml`
+calls every shared check. Each workflow tests the caller's commit directly.
 
 A pull request or `main` push that changes only files under `website/` skips
 `checks.yml`: the user manual's pages, images, and build settings reach no
 other owner's check, so `website-checks.yml` runs Documentation Contracts
-alone. A change that also touches anything else runs both workflows, and a
-release always runs every check.
+for the manual. A change that also touches anything else runs both entrypoint
+workflows.
 
 After all shared checks pass, `.github/workflows/macos-release.yml` prepares
 the release in one macOS job. For a new release or release candidate it bumps
@@ -525,9 +525,9 @@ exist and confirms that Caffold reads the answer as a rejected key:
 cargo test -p caffold --lib live_grok_rejects_an_incorrect_key -- --ignored
 ```
 
-## Decision model checks
+## Approval model checks
 
-The decision model suite answers TypeSafe and OpenAI requests from local
+The approval model suite answers TypeSafe and OpenAI requests from local
 stand-in servers, so it needs no API key. Its ignored live checks ask a real
 model the calibration cases in
 [`ask.md`](../../caffold/src/app/decision_model/fixtures/calibration/ask.md),

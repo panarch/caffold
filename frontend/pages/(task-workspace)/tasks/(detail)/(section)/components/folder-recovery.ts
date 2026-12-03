@@ -12,6 +12,7 @@ import {
   type SectionDirectory,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -19,6 +20,7 @@ import type {
   CaffoldTaskDirectoryField,
   DirectoryChosenDetail,
 } from "#tasks/components/directory-field.js";
+import { copy } from "./folder-recovery.locale.js";
 import "#tasks/components/directory-field.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import {
@@ -141,20 +143,20 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
             ${inlineIcon("CircleAlert", "", "recovery-icon")}
           </span>
           <span class="recovery-title">
-            ${missing ? "Reconnect folder" : "Section folder unavailable"}
+            ${missing ? message(copy.reconnectFolder) : message(copy.sectionFolderUnavailable)}
           </span>
         </h2>
         <p>
           ${
             missing
-              ? "The original folder could not be found. Choose its current location."
-              : "Check the Section folder before continuing."
+              ? message(copy.originalFolderCouldNotBeFoundChooseCurrentLocation)
+              : message(copy.checkTheSectionFolderBeforeContinuing)
           }
         </p>
       </header>
       <div class="recovery-body">
         <div class="previous">
-          <span>Previous location</span>
+          <span>${message(copy.previousLocation)}</span>
           <p class="previous-path" title=${this.context?.path ?? ""}>
             ${directoryPathDisplay(this.context?.path ?? "", this.server)}
           </p>
@@ -163,7 +165,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
           missing
             ? html`
                 <div class="new-location">
-                  <span id="new-location-label">New location</span>
+                  <span id="new-location-label">${message(copy.newLocation)}</span>
                   <caffold-task-directory-field
                     ${drawn(this.field)}
                     aria-labelledby="new-location-label"
@@ -171,7 +173,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
                   ></caffold-task-directory-field>
                 </div>
                 <p class="explanation">
-                  Reconnect this Section and continue its Tasks in the selected folder.
+                  ${message(copy.reconnectSectionAndContinueTasksInSelectedFolder)}
                 </p>
                 ${
                   reconnectReason
@@ -193,12 +195,12 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
             class="recovery-action recheck"
             ${this.hints.button({
               id: "folder:recheck",
-              label: "Check folder again",
+              label: message(copy.checkFolderAgain),
               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             })}
             ?disabled=${disabled}
             @click=${() => this.check("recheck")}
-          >Check again</button>
+          >${message(copy.checkAgain)}</button>
           ${
             missing
               ? html`
@@ -207,18 +209,18 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
                     class="recovery-action reconnect"
                     ${this.hints.button({
                       id: "folder:reconnect",
-                      label: "Reconnect folder",
+                      label: message(copy.reconnectFolder),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     ?disabled=${reconnectDisabled}
                     @click=${this.submit}
-                  >${phase === "submitting" ? "Reconnecting…" : "Reconnect folder"}</button>
+                  >${phase === "submitting" ? message(copy.reconnecting) : message(copy.reconnectFolder)}</button>
                 `
               : nothing
           }
           ${
             phase === "checking"
-              ? html`<span role="status">Checking folder…</span>`
+              ? html`<span role="status">${message(copy.checkingFolder)}</span>`
               : nothing
           }
         </div>

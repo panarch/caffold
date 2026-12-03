@@ -1,11 +1,13 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { ACTION_HINT_ACTION, ActionHints } from "../../action-hints.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "../../components/icons.js";
 import { ScrollSurfaces } from "../../scroll-scope.js";
 import { KeyboardContexts } from "../context.js";
 import { KEYBOARD_SHORTCUT_CLOSE_EVENT } from "../shortcuts.js";
+import { copy } from "./shortcut-dialog.locale.js";
 import "./presentation.js";
 import "./shortcut-list.js";
 import { CaffoldElement } from "../../caffold-element.js";
@@ -17,7 +19,7 @@ export interface KeyboardShortcutCloseDetail {
   originalEvent: Event;
 }
 
-const CLOSE_LABEL = "Close keyboard shortcuts";
+const CLOSE_LABEL = copy.closeKeyboardShortcuts;
 
 /**
  * The keyboard shortcut help, over the whole app. It asks the keyboard
@@ -65,31 +67,31 @@ export class CaffoldKeyboardShortcutDialog extends CaffoldElement {
       <article class="keyboard-shortcut-card">
         <header>
           <div>
-            <h2 id="keyboard-shortcut-dialog-title">Keyboard shortcuts</h2>
+            <h2 id="keyboard-shortcut-dialog-title">${message(copy.keyboardShortcuts)}</h2>
             <p id="keyboard-shortcut-dialog-description">
-              Keyboard navigation is available outside editing fields.
+              ${message(copy.keyboardNavigationAvailableOutsideEditingFields)}
             </p>
           </div>
           <button
             ${drawn(this.closeButton)}
             ${this.hints.button({
               id: "close",
-              label: CLOSE_LABEL,
+              label: message(CLOSE_LABEL),
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
             type="button"
             class="keyboard-shortcut-close"
             data-action="close-shortcut-help"
-            aria-label=${CLOSE_LABEL}
-            title=${CLOSE_LABEL}
+            aria-label=${message(CLOSE_LABEL)}
+            title=${message(CLOSE_LABEL)}
             @click=${this.closeFromButton}
-          >${inlineIcon("X", CLOSE_LABEL, "keyboard-shortcut-close-icon")}</button>
+          >${inlineIcon("X", message(CLOSE_LABEL), "keyboard-shortcut-close-icon")}</button>
         </header>
         <caffold-keyboard-shortcut-list
           ${drawn(this.list)}
           ${this.surfaces.surface({
             id: "list",
-            label: () => "Keyboard shortcuts",
+            label: () => message(copy.keyboardShortcuts),
             clipRoots: () => [this.list.value],
           })}
         ></caffold-keyboard-shortcut-list>

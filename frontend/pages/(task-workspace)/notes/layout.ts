@@ -5,11 +5,13 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hint-scope.js";
 import { getNote, getNotes } from "#app/api.js";
+import { message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   mergeScrollSurfaceScopes,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./layout.locale.js";
 import "./components/document.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ParsedRoute } from "#app/navigation-routes.js";
@@ -538,7 +540,11 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
           : {
               state: "failed",
               listing,
-              message: failure?.message || "Caffold could not load notes.",
+              get message() {
+                return (
+                  failure?.message || translate(copy.caffoldCouldNotLoadNotes)
+                );
+              },
             };
     }
     if (this.levelReads.get(directoryId)?.generation !== generation) {
@@ -580,7 +586,11 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
           : {
               state: "failed",
               note: previous,
-              message: failure?.message || "Caffold could not load this note.",
+              get message() {
+                return (
+                  failure?.message || translate(copy.caffoldCouldNotLoadNote)
+                );
+              },
             };
     }
     if (this[readKey].generation !== generation) {

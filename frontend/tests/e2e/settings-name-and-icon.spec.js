@@ -235,10 +235,9 @@ test("settings that could not be read offer a retry", { tag: "@server-changes" }
   page,
 }) => {
   await installServerSettings(page);
-  let failures = 1;
+  let unavailable = true;
   await page.route("**/api/server/settings", (route) => {
-    if (failures > 0) {
-      failures -= 1;
+    if (unavailable) {
       return route.fulfill({
         status: 500,
         json: { error: { code: "internal", message: "Caffold could not read its settings." } },
@@ -255,6 +254,7 @@ test("settings that could not be read offer a retry", { tag: "@server-changes" }
   await expect(settingsPage.getByLabel("Name", { exact: true })).toBeDisabled();
   await expect(iconChoices(page)).toHaveCount(0);
 
+  unavailable = false;
   await settingsPage.getByRole("button", { name: "Retry" }).click();
   await expect(iconChoices(page)).toHaveCount(12);
   await expect(settingsPage.getByLabel("Name", { exact: true })).toHaveValue("Caffold");

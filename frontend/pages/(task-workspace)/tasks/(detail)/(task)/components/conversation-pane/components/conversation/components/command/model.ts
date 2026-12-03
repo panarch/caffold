@@ -1,7 +1,9 @@
 import type { TaskEvent } from "#app/api.js";
+import { message } from "#app/localization.js";
 import { eventIdentityKey } from "#tasks/task-events.js";
 import { formatDuration, formatStatus } from "#tasks/task-format.js";
 import { commandResult, isFinishedCommand } from "../../finished-runs.js";
+import { copy } from "./model.locale.js";
 
 export type CommandPresentation = ReturnType<typeof commandPresentation>;
 
@@ -20,7 +22,9 @@ export function commandPresentation(event: TaskEvent | null) {
   const metadata = terminal
     ? [
         duration !== null ? formatDuration(duration) : "",
-        result === "failed" && exitCode !== null ? `Exit ${exitCode}` : "",
+        result === "failed" && exitCode !== null
+          ? message(copy.exitExitCode, { exitCode })
+          : "",
       ].filter(Boolean)
     : [];
 
@@ -33,7 +37,8 @@ export function commandPresentation(event: TaskEvent | null) {
     // this trades away is the row as a faithful copy source: selecting it
     // yields this flattened form, and the script's own whitespace survives in
     // the event, which the dialog shows.
-    commandLine: command.replace(/\s+/g, " ") || "(command unavailable)",
+    commandLine:
+      command.replace(/\s+/g, " ") || message(copy.commandUnavailable),
     metadata: metadata.join(" · "),
     status,
     statusLabel: STATUS_LABELS[status] ?? formatStatus(status),
@@ -48,10 +53,18 @@ export function commandPresentation(event: TaskEvent | null) {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  completed: "Completed",
-  failed: "Failed",
-  declined: "Declined",
-  inProgress: "In progress",
+  get completed() {
+    return message(copy.completed);
+  },
+  get failed() {
+    return message(copy.failed);
+  },
+  get declined() {
+    return message(copy.declined);
+  },
+  get inProgress() {
+    return message(copy.inProgress);
+  },
 };
 
 function finiteNumber(value: unknown) {

@@ -13,6 +13,7 @@ import {
 } from "#app/action-hint-scope.js";
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import {
   hasScrollLayoutBox,
   mergeScrollSurfaceScopes,
@@ -21,6 +22,7 @@ import {
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./markdown.locale.js";
 
 import styles from "./markdown.css.js";
 
@@ -56,7 +58,6 @@ interface DisclosureRecord {
 interface ScrollRecord {
   kind: "code" | "table";
   ordinal: number;
-  label: string;
   scrollport: Element;
 }
 
@@ -164,7 +165,12 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
           invalidationOwner: this,
           id: `${scopeId}:disclosure:${ordinal}`,
           actionId: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
-          label: `${details.open ? "Collapse" : "Expand"} ${disclosureName(summary)}`,
+          label: message(
+            details.open ? copy.collapseSection : copy.expandSection,
+            {
+              section: disclosureName(summary),
+            },
+          ),
           control: summary,
           clipRoots: [this, body, ...clipRoots],
         }),
@@ -179,39 +185,40 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Issue description",
+    label = message(copy.issueDescription),
     ...pull
   }: ScrollSurfacePull = {}) {
     const own = this.surfaces.scope({ ...pull, label });
     const body = this.body.value;
     const nestedScopes = (body ? this.scrollSurfaceRecords : []).flatMap(
-      (record): ScrollSurfaceScope[] =>
-        body?.contains(record.scrollport) &&
-        hasScrollLayoutBox(this) &&
-        hasScrollLayoutBox(record.scrollport)
-          ? [
+      ({ kind, ordinal, scrollport }): ScrollSurfaceScope[] => {
+        if (
+          !body?.contains(scrollport) ||
+          !hasScrollLayoutBox(this) ||
+          !hasScrollLayoutBox(scrollport)
+        ) {
+          return [];
+        }
+        const content =
+          kind === "code" ? copy.codeBlockOrdinal : copy.markdownTableOrdinal;
+        return [
+          {
+            blocked: false,
+            surfaces: [
               {
-                blocked: false,
-                surfaces: [
-                  {
-                    id: `${pull.scopeId}:${record.kind}:${record.ordinal}`,
-                    label: `${label} ${record.label}`,
-                    scrollport: record.scrollport,
-                    axes: ["horizontal"],
-                    clipRoots: [
-                      this,
-                      body,
-                      record.scrollport,
-                      ...(pull.clipRoots ?? []),
-                    ],
-                  },
-                ],
-                mutationRoots: [this, this.renderRoot],
-                resizeElements: [this, record.scrollport],
-                scrollRoots: [this, record.scrollport],
+                id: `${pull.scopeId}:${kind}:${ordinal}`,
+                label: `${label} ${message(content, { ordinal })}`,
+                scrollport,
+                axes: ["horizontal"],
+                clipRoots: [this, body, scrollport, ...(pull.clipRoots ?? [])],
               },
-            ]
-          : [],
+            ],
+            mutationRoots: [this, this.renderRoot],
+            resizeElements: [this, scrollport],
+            scrollRoots: [this, scrollport],
+          },
+        ];
+      },
     );
     return mergeScrollSurfaceScopes(own, ...nestedScopes);
   }
@@ -268,7 +275,7 @@ function disclosureName(summary: HTMLElement) {
   const text = `${summary.innerText ?? summary.textContent ?? ""}`
     .replace(/\s+/g, " ")
     .trim();
-  return text || "section";
+  return text || message(copy.unnamedSection);
 }
 
 function collectScrollSurfaceRecords(root: Element): ScrollRecord[] {
@@ -278,15 +285,7 @@ function collectScrollSurfaceRecords(root: Element): ScrollRecord[] {
       const kind = scrollport.localName === "pre" ? "code" : "table";
       const ordinal = (ordinals.get(kind) ?? 0) + 1;
       ordinals.set(kind, ordinal);
-      return {
-        kind,
-        ordinal,
-        label:
-          kind === "code"
-            ? `code block ${ordinal}`
-            : `Markdown table ${ordinal}`,
-        scrollport,
-      };
+      return { kind, ordinal, scrollport };
     },
   );
 }

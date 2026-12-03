@@ -36,6 +36,9 @@ function reviewDeck(presentation) {
       options: { hyperlink: { url: "javascript:window.__pptxLinkRan = true" } },
     },
   ], { x: 0.5, y: 2.8, w: 6, h: 0.5 });
+  opening.addText([
+    { text: "Author's caption", options: { hyperlink: { slide: 2, tooltip: "Go to slide 3" } } },
+  ], { x: 0.5, y: 3.5, w: 6, h: 0.5 });
   opening.addImage({ data: PICTURE, x: 7, y: 1.4, w: 2, h: 1.2, hyperlink: { slide: 3 } });
   opening.addImage({
     data: PICTURE,
@@ -294,23 +297,39 @@ test("reaches the deck's links and jumps to a linked slide", { tag: "@server-ste
   expect(await page.evaluate(() => window.__pptxLinkRan)).toBeUndefined();
 });
 
-test("reaches a link on a whole picture from the keyboard", { tag: "@server-steady" }, async ({
+test("reaches a link on a whole picture from the keyboard", { tag: ["@server-changes", "@webkit"] }, async ({
   page,
 }, testInfo) => {
-  const { taskReview } = await openDocument(page, testInfo);
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale },
+  }));
+  const { taskScenario, taskReview } = await openDocument(page, testInfo);
   const viewer = taskReview.locator("caffold-pptx-viewer");
   await expect(viewer.getByText("Quarterly deck")).toBeVisible();
 
   // The renderer only makes the pictures clickable; the viewer gives them the
   // keyboard.
   const jump = viewer.getByRole("link", { name: "Go to slide 3", exact: true });
+  const authored = viewer.getByRole("link", { name: "Author's caption", exact: true });
   const diagram = viewer.getByRole("link", { name: "https://example.com/diagram" });
+  await expect(authored).toHaveAttribute("title", "Go to slide 3");
   await expect(jump).toHaveAttribute("tabindex", "0");
   await expect(diagram).toHaveAttribute("tabindex", "0");
   await waitForActionHintTarget(page, "Go to slide 3");
   await waitForActionHintTarget(page, "Open https://example.com/diagram");
 
   await jump.focus();
+  displayLocale = "ko";
+  await page.evaluate((threadId) => {
+    const gateway = window.__caffoldTaskSse;
+    gateway.nativeEmit(gateway.source(threadId).physical, "display-locale-changed", {});
+  }, taskScenario.threadId);
+  const koreanJump = viewer.getByRole("link", { name: "3번 슬라이드로 이동", exact: true });
+  await expect(koreanJump).toHaveAttribute("title", "3번 슬라이드로 이동");
+  await expect(koreanJump).toBeFocused();
+  await expect(authored).toHaveAttribute("title", "Go to slide 3");
+  await expect(diagram).toHaveAttribute("title", "https://example.com/diagram");
   await page.keyboard.press("Enter");
   await expect.poll(() => viewer.evaluate((element) => {
     const slide = element.shadowRoot.querySelector(".pptx-viewer-document").shadowRoot

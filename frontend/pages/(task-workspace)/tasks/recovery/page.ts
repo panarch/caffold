@@ -19,9 +19,11 @@ import {
   taskAbsence,
   taskAlreadyActive,
 } from "#app/api.js";
+import { localizedError, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy as localeCopy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../components/task-absence.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -36,13 +38,20 @@ import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import actionIcon from "#tasks/component-styles/action-icon.css.js";
 import styles from "./page.css.js";
 
-const REMOVAL_WARNING =
-  "The Codex Thread could not be found. Caffold will remove its membership and managed Task resources. This cannot be undone.";
+const REMOVAL_WARNING = localeCopy.codexThreadCouldNotBeFoundCaffoldWillRemove;
 const PENDING_LABELS: Record<string, string> = {
-  restore: "Restoring Task…",
-  archive: "Moving Task to Archived…",
-  remove: "Removing Task from Caffold…",
-  recheck: "Checking Task state…",
+  get restore() {
+    return translate(localeCopy.restoringTask);
+  },
+  get archive() {
+    return translate(localeCopy.movingTaskArchived);
+  },
+  get remove() {
+    return translate(localeCopy.removingTaskFromCaffold);
+  },
+  get recheck() {
+    return translate(localeCopy.checkingTaskState);
+  },
 };
 
 type RecoveryAction =
@@ -156,7 +165,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
 
   scrollSurfaceScope({
     scopeId = "task-recovery",
-    label = "Task recovery",
+    label = translate(localeCopy.taskRecovery),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({
@@ -176,13 +185,13 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     }
     if (!recovery) {
       return html`
-        <section class="task-recovery-view" aria-label="Task recovery">
+        <section class="task-recovery-view" aria-label=${translate(localeCopy.taskRecovery)}>
           <header class="task-recovery-header">
-            <h2>Task recovery</h2>
+            <h2>${translate(localeCopy.taskRecovery)}</h2>
           </header>
           <div class="task-recovery-body">
             <p class="task-recovery-loading"><caffold-loading-text
-              >Checking recovery state…</caffold-loading-text
+              >${translate(localeCopy.checkingRecoveryState)}</caffold-loading-text
             ></p>
           </div>
         </section>
@@ -196,13 +205,13 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     const pendingLabel = PENDING_LABELS[this.pendingAction] ?? "";
     const controls = this.confirmingRemoval
       ? html`<div class="task-recovery-removal-confirmation" role="alert">
-          <strong>Remove this Task from Caffold?</strong>
-          <p>${REMOVAL_WARNING}</p>
+          <strong>${translate(localeCopy.removeTaskFromCaffold)}</strong>
+          <p>${translate(REMOVAL_WARNING)}</p>
           <div class="task-recovery-confirmation-actions">
             <button
               ${this.hints.button({
                 id: "cancel-remove",
-                label: "Cancel",
+                label: translate(localeCopy.cancel),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
@@ -210,11 +219,11 @@ export class CaffoldTaskRecovery extends CaffoldElement {
               data-task-recovery-action="cancel-remove"
               ?disabled=${busy}
               @click=${this.takeAction}
-            >Cancel</button>
+            >${translate(localeCopy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "confirm-remove",
-                label: "Remove Task",
+                label: translate(localeCopy.removeTask),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
@@ -222,7 +231,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
               data-task-recovery-action="confirm-remove"
               ?disabled=${busy}
               @click=${this.takeAction}
-            >Remove Task</button>
+            >${translate(localeCopy.removeTask)}</button>
           </div>
         </div>`
       : html`<div class="task-recovery-action-row">
@@ -232,7 +241,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                 ? html`<button
                     ${this.hints.button({
                       id: "restore",
-                      label: "Restore to Active",
+                      label: translate(localeCopy.restoreActive),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     type="button"
@@ -244,9 +253,9 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                     ${recoveryActionIcon(
                       "restore",
                       "ArchiveRestore",
-                      "Restore to Active",
+                      translate(localeCopy.restoreActive),
                     )}
-                    <span>Restore to Active</span>
+                    <span>${translate(localeCopy.restoreActive)}</span>
                   </button>`
                 : nothing
             }
@@ -255,7 +264,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                 ? html`<button
                     ${this.hints.button({
                       id: "archive",
-                      label: "Move to Archived",
+                      label: translate(localeCopy.moveArchived),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     type="button"
@@ -264,8 +273,8 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                     ?disabled=${busy}
                     @click=${this.takeAction}
                   >
-                    ${recoveryActionIcon("archive", "Archive", "Move to Archived")}
-                    <span>Move to Archived</span>
+                    ${recoveryActionIcon("archive", translate(localeCopy.archive), translate(localeCopy.moveArchived))}
+                    <span>${translate(localeCopy.moveArchived)}</span>
                   </button>`
                 : nothing
             }
@@ -274,7 +283,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                 ? html`<button
                     ${this.hints.button({
                       id: "remove",
-                      label: "Remove from Caffold",
+                      label: translate(localeCopy.removeFromCaffold),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     type="button"
@@ -283,8 +292,8 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                     ?disabled=${busy}
                     @click=${this.takeAction}
                   >
-                    ${recoveryActionIcon("remove", "Trash2", "Remove from Caffold")}
-                    <span>Remove from Caffold</span>
+                    ${recoveryActionIcon("remove", "Trash2", translate(localeCopy.removeFromCaffold))}
+                    <span>${translate(localeCopy.removeFromCaffold)}</span>
                   </button>`
                 : nothing
             }
@@ -294,7 +303,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
               ? html`<button
                   ${this.hints.button({
                     id: "recheck",
-                    label: "Recheck",
+                    label: translate(localeCopy.recheck),
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
@@ -303,8 +312,8 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                   ?disabled=${busy}
                   @click=${this.takeAction}
                 >
-                  ${recoveryActionIcon("recheck", "RefreshCw", "Recheck Task")}
-                  <span>Recheck</span>
+                  ${recoveryActionIcon("recheck", "RefreshCw", translate(localeCopy.recheckTask))}
+                  <span>${translate(localeCopy.recheck)}</span>
                 </button>`
               : nothing
           }
@@ -316,7 +325,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
       >
         <header class="task-recovery-header">
           <h2 id="task-recovery-task-title">${
-            recovery.title ?? "Unavailable Task"
+            recovery.title ?? translate(localeCopy.unavailableTask)
           }</h2>
         </header>
         <div
@@ -334,7 +343,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                 data-task-recovery-icon="warning"
               >${inlineIcon(
                 "TriangleAlert",
-                "Task recovery",
+                translate(localeCopy.taskRecovery),
                 "task-recovery-icon",
               )}</span>
               <h3>${copy.title}</h3>
@@ -360,7 +369,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
               }
             </div>
             <div class="task-recovery-thread">
-              <span>Thread</span>
+              <span>${translate(localeCopy.thread)}</span>
               <code>${taskThreadId(recovery)}</code>
             </div>
           </div>
@@ -418,7 +427,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     await this.runAction("restore", async () => {
       const response = await restoreRecoveryTask(threadId);
       if (!response?.task || !response?.activeTopPlacement) {
-        throw new Error("Recovered Task response is incomplete.");
+        throw localizedError(localeCopy.recoveredTaskResponseIncomplete);
       }
       this.dispatchIntent({
         type: "resolved",
@@ -439,7 +448,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     await this.runAction("restore-archived", async () => {
       const response = await restoreTask(threadId);
       if (!response?.task || !response?.activeTopPlacement) {
-        throw new Error("Restored Task response is incomplete.");
+        throw localizedError(localeCopy.restoredTaskResponseIncomplete);
       }
       this.dispatchIntent({
         type: "resolved",
@@ -458,7 +467,9 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     await this.runAction("recheck", async () => {
       const recovery = await recheckRecoveryTask(threadId);
       if (!recovery?.recovery) {
-        throw new Error("Rechecked Task response is missing recovery state.");
+        throw localizedError(
+          localeCopy.recheckedTaskResponseMissingRecoveryState,
+        );
       }
       this.dispatchIntent({ type: "rechecked", recovery });
     });
@@ -472,7 +483,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     await this.runAction("archive", async () => {
       const task = await archiveRecoveryTask(threadId);
       if (!task) {
-        throw new Error("Archived Task response is missing its Task.");
+        throw localizedError(localeCopy.archivedTaskResponseMissingTask);
       }
       this.dispatchIntent({ type: "resolved", resolution: "archived", task });
     });
@@ -560,38 +571,38 @@ function recoveryCopy(reason: string) {
   return (
     {
       codexArchived: {
-        title: "Archived in Codex",
+        title: translate(localeCopy.archivedInCodex),
         messages: [
-          "This Task is still Active in Caffold.",
-          "Restore it, or move it to Archived here as well.",
+          translate(localeCopy.taskStillActiveInCaffold),
+          translate(localeCopy.restoreItOrMoveItArchivedHereAsWell),
         ],
       },
       threadMissing: {
-        title: "Thread unavailable",
+        title: translate(localeCopy.threadUnavailable),
         messages: [
-          "Caffold still has this Task.",
-          "Its Codex Thread could not be found.",
+          translate(localeCopy.caffoldStillHasTask),
+          translate(localeCopy.codexThreadCouldNotBeFound),
         ],
       },
       sectionPlacementPending: {
-        title: "Section placement is pending",
+        title: translate(localeCopy.sectionPlacementPending),
         messages: [
-          "This Task remains available.",
-          "Caffold will retry its Section placement.",
+          translate(localeCopy.taskRemainsAvailable),
+          translate(localeCopy.caffoldWillRetrySectionPlacement),
         ],
       },
       temporarilyUnavailable: {
-        title: "Recovery temporarily unavailable",
+        title: translate(localeCopy.recoveryTemporarilyUnavailable),
         messages: [
-          "Caffold could not confirm this Task's current Codex state.",
-          "Recheck when Codex is available.",
+          translate(localeCopy.caffoldCouldNotConfirmTaskSCurrentCodexState),
+          translate(localeCopy.recheckWhenCodexAvailable),
         ],
       },
     }[reason] ?? {
-      title: "Recovery required",
+      title: translate(localeCopy.recoveryRequired),
       messages: [
-        "This Task remains visible.",
-        "Caffold will keep trying to reconcile its Codex state.",
+        translate(localeCopy.taskRemainsVisible),
+        translate(localeCopy.caffoldWillKeepTryingReconcileCodexState),
       ],
     }
   );

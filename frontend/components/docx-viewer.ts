@@ -1,7 +1,9 @@
 import { html, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { message } from "#app/localization.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "../scroll-scope.js";
+import { copy } from "./docx-viewer.locale.js";
 import type { DocumentPreviewFile } from "./dom.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 import {
@@ -64,10 +66,13 @@ class CaffoldDocxViewer extends CaffoldElement {
     );
   }
 
+  protected override get defaultAccessibleName() {
+    return message(copy.wordDocumentPreview);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", "Word document preview");
     this.roomObserver = new ResizeObserver(() => {
       this.room = zoomRoom(this);
     });
@@ -119,7 +124,7 @@ class CaffoldDocxViewer extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = "Word document preview",
+    label = message(copy.wordDocumentPreview),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });

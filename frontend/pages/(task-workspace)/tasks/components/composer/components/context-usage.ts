@@ -6,7 +6,9 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { displayLocale, message } from "#app/localization.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
+import { copy } from "./context-usage.locale.js";
 
 import styles from "./context-usage.css.js";
 
@@ -16,7 +18,6 @@ export interface ContextUsage {
   windowTokens: number;
 }
 
-const tokenCount = new Intl.NumberFormat("en-US");
 let contextUsageInstanceId = 0;
 
 /**
@@ -83,20 +84,20 @@ export class CaffoldTaskContextUsage extends CaffoldElement {
         class="task-context-usage-popover"
         popover="auto"
         @beforetoggle=${returnPopoverFocus}
-        aria-label="Context usage"
+        aria-label=${message(copy.contextUsage)}
       >${
         view.known
           ? html`<dl>
               <div>
-                <dt>Used</dt>
+                <dt>${message(copy.used)}</dt>
                 <dd data-context-usage-field="used">${view.used}</dd>
               </div>
               <div>
-                <dt>Window</dt>
+                <dt>${message(copy.window)}</dt>
                 <dd data-context-usage-field="window">${view.window}</dd>
               </div>
             </dl>`
-          : html`<p>Not reported yet.</p>`
+          : html`<p>${message(copy.notReportedYet)}</p>`
       }</div>
     `;
   }
@@ -111,7 +112,7 @@ function contextView(context: ContextUsage | null) {
     return {
       known: false,
       fill: 0,
-      label: "Context usage: not reported yet",
+      label: message(copy.contextUsageNotReportedYet),
       used: "",
       window: "",
     };
@@ -121,9 +122,16 @@ function contextView(context: ContextUsage | null) {
     known: true,
     // An agent can count past its window; the pie stops at full.
     fill: Math.min(percent, 100),
-    label: `Context usage: ${percent}%`,
-    used: `${tokenCount.format(context.usedTokens)} tokens (${percent}%)`,
-    window: `${tokenCount.format(context.windowTokens)} tokens`,
+    label: message(copy.contextUsagePercent, { percent }),
+    used: message(copy.countTokensPercent, {
+      count: new Intl.NumberFormat(displayLocale()).format(context.usedTokens),
+      percent,
+    }),
+    window: message(copy.countTokens, {
+      count: new Intl.NumberFormat(displayLocale()).format(
+        context.windowTokens,
+      ),
+    }),
   };
 }
 

@@ -674,6 +674,10 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
       };
     }, { message: name }).toEqual({ centered: true, clearOfLabel: true });
   }
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(popover.locator('[data-task-info-action="pin"] .task-detail-action-svg')).toBeVisible();
+  await expect(popover.locator('[data-task-info-action="fork"] .task-detail-action-svg')).toBeVisible();
+  await expect(popover.locator('[data-task-info-action="archive"] .task-detail-action-svg')).toBeVisible();
 });
 
 test("keeps the task info leaf and popover stable across canonical sync", { tag: "@all-viewports" }, async ({
@@ -860,6 +864,31 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
   // The view switch arrives with the details into a row already kept for it.
   expect(await headerHeight()).toBe(folderHeightBeforeDetails);
   await captureReviewScreenshot(page, testInfo, "tasks-header-folder");
+});
+
+test("keeps Git menu names on one line when the language changes or an icon is missing", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  const task = summaryTask("thread_git_menu", "Repository task", "repo-menu", 100);
+  await installSummaryFixture(page, [task]);
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const git = page.locator("caffold-task-detail-git");
+  await git.getByRole("button", { name: "Open Git and GitHub" }).click();
+  const menu = git.locator(".task-git-popover");
+  await expect(menu.getByRole("button", { name: "Log", exact: true }).locator("svg")).toBeVisible();
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  const log = menu.getByRole("button", { name: "로그", exact: true });
+  await expect(log.locator("svg")).toBeVisible();
+  const label = log.locator(".task-git-action-label");
+  const reference = await menu.getByRole("button", { name: "비교" }).locator(".task-git-action-label").boundingBox();
+  const measure = () => label.evaluate((name) => {
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    return { left: name.getBoundingClientRect().left, lines: range.getClientRects().length };
+  });
+  expect(await measure()).toEqual({ left: reference.x, lines: 1 });
+  await captureReviewScreenshot(page, testInfo, "git-menu-ko");
+  await log.locator("svg").evaluate((icon) => icon.remove());
+  expect(await measure()).toEqual({ left: reference.x, lines: 1 });
 });
 
 // Folders as the server lists them, below a server root of `/`. A path in

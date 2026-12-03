@@ -1,8 +1,10 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { localizedError, message as translate } from "#app/localization.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "../scroll-scope.js";
 import type { DocumentPreviewFile } from "./dom.js";
+import { copy } from "./hwp-viewer.locale.js";
 import "./loading-text.js";
 import {
   type PageAnchor,
@@ -22,7 +24,7 @@ import styles from "./hwp-viewer.css.js";
 
 const RHWP_VERSION = "0.9.1";
 const RHWP_IMPORT = `https://cdn.jsdelivr.net/npm/@rhwp/core@${RHWP_VERSION}/rhwp.js`;
-const PREVIEW_LABEL = "Hangul document preview";
+const PREVIEW_LABEL = copy.hangulDocumentPreview;
 const NEARBY_PAGE_MARGIN = "100% 0px";
 
 // Production builds omit the npm package. These types describe the CDN API
@@ -109,10 +111,13 @@ class CaffoldHwpViewer extends CaffoldElement {
     );
   }
 
+  protected override get defaultAccessibleName() {
+    return translate(PREVIEW_LABEL);
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "region");
-    this.setAttribute("aria-label", PREVIEW_LABEL);
     this.requestUpdate();
   }
 
@@ -166,9 +171,9 @@ class CaffoldHwpViewer extends CaffoldElement {
   override render() {
     const message =
       this.renderState === "loading"
-        ? html`<caffold-loading-text>Loading Hangul document...</caffold-loading-text>`
+        ? html`<caffold-loading-text>${translate(copy.loadingHangulDocument)}</caffold-loading-text>`
         : this.renderState === "error"
-          ? "This Hangul document could not be displayed."
+          ? translate(copy.hangulDocumentCouldNotBeDisplayed)
           : null;
     const zoom = this.zoom;
     return html`<div
@@ -185,7 +190,7 @@ class CaffoldHwpViewer extends CaffoldElement {
   }
 
   scrollSurfaceScope({
-    label = PREVIEW_LABEL,
+    label = translate(PREVIEW_LABEL),
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, label });
@@ -366,7 +371,7 @@ function pageRecord(opened: RhwpDocument, index: number): PageRecord {
     !Number.isFinite(height) ||
     height <= 0
   ) {
-    throw new Error("Invalid Hangul document page size");
+    throw localizedError(copy.invalidHangulDocumentPageSize);
   }
   const element = document.createElement("div");
   element.className = "hwp-viewer-page";
@@ -383,7 +388,7 @@ function loadLibrary() {
       // RHWP's typesetting asks the browser to measure text in its fonts.
       const context = document.createElement("canvas").getContext("2d");
       if (!context) {
-        throw new Error("Canvas 2D is unavailable");
+        throw localizedError(copy.canvas2DUnavailable);
       }
       const host: typeof globalThis & {
         measureTextWidth?: (font: string, text: string) => number;

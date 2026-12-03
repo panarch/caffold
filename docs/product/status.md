@@ -21,7 +21,7 @@ boundaries.
 - **Settings → Voice Input** choice of host-local Whisper, OpenAI, Gemini, or
   Grok for voice transcription, with Whisper model download and deletion and
   write-only API keys;
-- **Settings → Decision Model** choice of Jev or OpenAI as the decision model,
+- **Settings → Approval Model** choice of Jev or OpenAI as the approval model,
   a write-only API key for each, and optional extra rules, and a
   **Caffold decides** approval mode in every agent's composer that has the
   chosen model hold back only what an automatic mode would stop for, plus

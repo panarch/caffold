@@ -7,7 +7,9 @@ import {
   updateLanguageServerLanguages,
   updateLanguageServerRepository,
 } from "#app/api.js";
+import { displayFailure, localizedError } from "#app/localization.js";
 import { announceLanguageServersChange } from "../../language-servers.js";
+import { copy } from "./lifecycle.locale.js";
 
 // The languages as the server last answered, whether a switch can change now,
 // the switch being changed and the way it goes while the server has not
@@ -120,7 +122,7 @@ export class LanguageSettingsLifecycle {
   phase: LanguagePhase = LANGUAGE_PHASES.INACTIVE;
   private languages: LanguageServerSetting[] | null = null;
   private saving: LanguageSettingsSnapshot["saving"] = null;
-  private message = "";
+  private failure: Pick<Error, "message"> | null = null;
   snapshot: LanguageSettingsSnapshot;
 
   constructor({
@@ -173,7 +175,7 @@ export class LanguageSettingsLifecycle {
       .map((setting) => setting.id);
     const operation = ++this.operation;
     this.saving = { language, enabled };
-    this.message = "";
+    this.failure = null;
     this.transition(LANGUAGE_PHASES.SAVING);
     this.publish();
     try {
@@ -190,9 +192,10 @@ export class LanguageSettingsLifecycle {
       if (!this.isCurrent(operation)) return false;
       const status = (error as { status?: number } | null)?.status ?? 0;
       this.saving = null;
-      this.message =
-        (error as Error | null)?.message ||
-        "The language could not be turned on or off.";
+      this.failure = displayFailure(
+        error,
+        copy.languageCouldNotBeTurnedOnOrOff,
+      );
       // Without the server's refusal, whether the change was saved is
       // unknown, so the languages are read again before another change.
       this.transition(
@@ -208,7 +211,7 @@ export class LanguageSettingsLifecycle {
   private async load() {
     const operation = ++this.operation;
     this.transition(LANGUAGE_PHASES.LOADING);
-    this.message = "";
+    this.failure = null;
     this.publish();
     try {
       const answer = normalizeLanguages(await this.requests.load());
@@ -218,9 +221,7 @@ export class LanguageSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation)) return;
       this.languages = null;
-      this.message =
-        (error as Error | null)?.message ||
-        "Caffold could not read the languages.";
+      this.failure = displayFailure(error, copy.caffoldCouldNotReadLanguages);
       this.transition(LANGUAGE_PHASES.UNAVAILABLE);
     }
     this.publish();
@@ -237,6 +238,7 @@ export class LanguageSettingsLifecycle {
   }
 
   private currentSnapshot(): LanguageSettingsSnapshot {
+    const failure = this.failure;
     return {
       languages: this.languages,
       ready: this.phase === LANGUAGE_PHASES.READY,
@@ -245,7 +247,9 @@ export class LanguageSettingsLifecycle {
         this.phase === LANGUAGE_PHASES.SAVING,
       saving: this.saving,
       retry: this.phase === LANGUAGE_PHASES.UNAVAILABLE,
-      message: this.message,
+      get message() {
+        return failure?.message ?? "";
+      },
     };
   }
 
@@ -279,8 +283,8 @@ export class RunningServersLifecycle {
   private timer: number | null = null;
   private running: LanguageServersRunning | null = null;
   private stopping: string | null = null;
-  private readError = "";
-  private stopError = "";
+  private readError: Pick<Error, "message"> | null = null;
+  private stopError: Pick<Error, "message"> | null = null;
   snapshot: RunningServersSnapshot;
 
   constructor({
@@ -316,7 +320,7 @@ export class RunningServersLifecycle {
     this.operation += 1;
     this.clearTimer();
     this.stopping = null;
-    this.stopError = "";
+    this.stopError = null;
     this.transition(RUNNING_PHASES.INACTIVE);
     this.publish();
   }
@@ -341,7 +345,7 @@ export class RunningServersLifecycle {
     const operation = ++this.operation;
     this.clearTimer();
     this.stopping = path;
-    this.stopError = "";
+    this.stopError = null;
     this.transition(RUNNING_PHASES.STOPPING);
     this.publish();
     try {
@@ -350,9 +354,10 @@ export class RunningServersLifecycle {
       if (operation !== this.operation) return;
     } catch (error) {
       if (operation !== this.operation) return;
-      this.stopError =
-        (error as Error | null)?.message ||
-        "The language servers could not be turned off.";
+      this.stopError = displayFailure(
+        error,
+        copy.languageServersCouldNotBeTurnedOff,
+      );
     }
     this.stopping = null;
     void this.read();
@@ -367,13 +372,14 @@ export class RunningServersLifecycle {
       const answer = normalizeRunning(await this.requests.load());
       if (operation !== this.operation) return;
       this.running = answer;
-      this.readError = "";
+      this.readError = null;
     } catch (error) {
       if (operation !== this.operation) return;
       this.running = null;
-      this.readError =
-        (error as Error | null)?.message ||
-        "Caffold could not read the running language servers.";
+      this.readError = displayFailure(
+        error,
+        copy.caffoldCouldNotReadRunningLanguageServers,
+      );
     }
     this.transition(RUNNING_PHASES.WAITING);
     this.publish();
@@ -401,10 +407,13 @@ export class RunningServersLifecycle {
   }
 
   private currentSnapshot(): RunningServersSnapshot {
+    const { stopError, readError } = this;
     return {
       running: this.running,
       stopping: this.stopping,
-      message: this.stopError || this.readError,
+      get message() {
+        return stopError?.message || readError?.message || "";
+      },
     };
   }
 
@@ -425,7 +434,7 @@ function normalizeLanguages(payload: unknown): LanguageServerSetting[] {
         typeof setting.serverName === "string",
     )
   ) {
-    throw new Error("Caffold returned invalid language server settings.");
+    throw localizedError(copy.caffoldReturnedInvalidLanguageServerSettings);
   }
   return languages as LanguageServerSetting[];
 }
@@ -438,7 +447,7 @@ function normalizeRunning(payload: unknown): LanguageServersRunning {
     !Array.isArray(value.servers) ||
     typeof value.totalMemoryBytes !== "number"
   ) {
-    throw new Error("Caffold returned invalid running language servers.");
+    throw localizedError(copy.caffoldReturnedInvalidRunningLanguageServers);
   }
   return value as unknown as LanguageServersRunning;
 }

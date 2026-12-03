@@ -99,8 +99,13 @@
 }
 
 .task-git-action-icon {
+  grid-area: 1 / 1;
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
+}
+
+.task-git-action-label {
+  grid-area: 1 / 2;
 }
 
 .task-git-divider {

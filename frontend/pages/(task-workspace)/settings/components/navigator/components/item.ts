@@ -6,7 +6,9 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./item.locale.js";
 
 import styles from "./item.css.js";
 
@@ -63,8 +65,8 @@ export class CaffoldSettingsNavigatorItem extends CaffoldElement {
       return nothing;
     }
     const notices = [
-      this.updateAvailable && "update available",
-      this.reloadReady && "reload to update",
+      this.updateAvailable && message(copy.available),
+      this.reloadReady && message(copy.reload),
     ].filter(Boolean);
     const label =
       notices.length > 0 ? `${entry.label} — ${notices.join(", ")}` : "";
@@ -83,7 +85,7 @@ export class CaffoldSettingsNavigatorItem extends CaffoldElement {
       <button
         ${this.hints.button({
           id: `section:${entry.section}`,
-          label: label || `Open ${entry.label} settings`,
+          label: label || message(copy.open, { section: entry.label }),
           action: ACTION_HINT_ACTION.SETTINGS_SECTION,
           when: !this.selected,
         })}

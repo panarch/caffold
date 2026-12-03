@@ -6,8 +6,10 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import type { CaffoldUpdateSnapshot } from "../settings/about/page.js";
+import { copy } from "./navigation.locale.js";
 
 import styles from "./navigation.css.js";
 
@@ -18,9 +20,27 @@ export interface WorkspaceNavigationIntentDetail {
 type WorkspaceMode = "tasks" | "notes" | "settings";
 
 const MODES: readonly { mode: WorkspaceMode; label: string; icon: string }[] = [
-  { mode: "tasks", label: "Tasks", icon: "ListTodo" },
-  { mode: "notes", label: "Notes", icon: "NotebookText" },
-  { mode: "settings", label: "Settings", icon: "Settings" },
+  {
+    mode: "tasks",
+    get label() {
+      return message(copy.tasks);
+    },
+    icon: "ListTodo",
+  },
+  {
+    mode: "notes",
+    get label() {
+      return message(copy.notes);
+    },
+    icon: "NotebookText",
+  },
+  {
+    mode: "settings",
+    get label() {
+      return message(copy.settings);
+    },
+    icon: "Settings",
+  },
 ];
 
 /**
@@ -73,20 +93,20 @@ export class CaffoldTaskWorkspaceNavigation extends CaffoldElement {
 
   override render() {
     const notices = [
-      this.updateAvailable && "Caffold update available",
-      this.reloadReady && "reload to update",
+      this.updateAvailable && message(copy.caffoldUpdateAvailable),
+      this.reloadReady && message(copy.reloadUpdate),
     ].filter(Boolean);
     return html`
-      <nav class="task-workspace-navigation" aria-label="Workspace">
+      <nav class="task-workspace-navigation" aria-label=${message(copy.workspace)}>
         ${MODES.map(({ mode, label, icon }) => {
           const notice =
             mode === "settings" && notices.length > 0
-              ? `Settings — ${notices.join(", ")}`
+              ? message(copy.settingsNotices, { notices: notices.join(", ") })
               : "";
           return html`<button
             ${this.hints.button({
               id: `mode:${mode}`,
-              label: notice || `Open ${label}`,
+              label: notice || message(copy.openLabel, { label }),
               action: ACTION_HINT_ACTION.WORKSPACE_SELECT,
               when: mode !== this.mode,
             })}

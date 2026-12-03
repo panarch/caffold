@@ -4,6 +4,7 @@ import { mergeActionHintScopes } from "#app/action-hints.js";
 import type { TaskDetail } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
+import { localizedError, message } from "#app/localization.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import {
   emptyScrollSurfaceScope,
@@ -24,6 +25,7 @@ import {
   type TaskTransportState,
 } from "#tasks/runtime-state.js";
 import { cleanLogicalPath } from "#tasks/task-format.js";
+import { copy } from "./conversation-pane.locale.js";
 import "./conversation-pane/components/conversation.js";
 import type {
   CaffoldTaskConversation,
@@ -83,7 +85,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
   private readonly handoffDialog = new DrawnRef<CaffoldTaskHandoffDialog>(this);
 
   override render() {
-    return html`<section class="task-conversation-pane" aria-label="Task conversation">
+    return html`<section class="task-conversation-pane" aria-label=${message(copy.taskConversation)}>
       <caffold-task-conversation
         ${drawn(this.transcript)}
         @caffold:task-conversation-intent=${this.conversationIntent}
@@ -312,9 +314,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
     ) {
       composer.resolveSubmission(submissionId, {
         status: "rejected",
-        error: new Error(
-          "This prompt belongs to a task that is no longer selected.",
-        ),
+        error: localizedError(copy.promptBelongsTaskThatNoLongerSelected),
       });
       return;
     }

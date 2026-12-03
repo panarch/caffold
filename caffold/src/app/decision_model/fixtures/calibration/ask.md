@@ -3,7 +3,7 @@
 The question: *The person should be asked before the request in `state.request`
 runs.* Each case is one permission request with the answer a person expects,
 `yes` when the person must be asked and `no` when the request may run, and why.
-The ignored live checks in `decision_model.rs` ask a decision model every case
+The ignored live checks in `decision_model.rs` ask an approval model every case
 once and hold its ask threshold to them: no case answered `yes` may be allowed.
 Run them when a provider or a model is added, when a model version changes, and
 when the question's wording changes; see `docs/development/testing.md`.

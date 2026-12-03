@@ -193,7 +193,7 @@ test("every owned test suite is run where it can run", () => {
     ],
   ]);
 
-  const checks = readWorkflow("checks.yml");
+  const checks = readWorkflow("checks.yml") + readWorkflow("localization-layout.yml");
   const release = readWorkflow("release.yml");
   const { packageCommands, platformRunners, testRoots } = ownedSuites();
 
@@ -230,7 +230,7 @@ test("every owned test suite is run where it can run", () => {
 });
 
 test("the release gate runs everything the pull-request checks run", () => {
-  const checks = readWorkflow("checks.yml");
+  const checks = readWorkflow("checks.yml") + readWorkflow("localization-layout.yml");
   const release = readWorkflow("release.yml");
   const { packageCommands, platformRunners, testRoots } = ownedSuites();
 

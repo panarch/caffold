@@ -8,6 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { Note } from "#app/api.js";
+import { type LocalizedText, message as translate } from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -15,6 +16,7 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./document.locale.js";
 import "#components/loading-text.js";
 import "#components/markdown-preview.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
@@ -66,10 +68,10 @@ const IDLE_DOCUMENT: NoteDocumentSnapshot = {
 };
 
 const ICON = "note-document-icon";
-const BACK_LABEL: Record<NoteBackTarget, string> = {
-  task: "Back to task",
-  note: "Back to previous note",
-  list: "Back to notes",
+const BACK_LABEL: Record<NoteBackTarget, LocalizedText> = {
+  task: copy.backTask,
+  note: copy.backPreviousNote,
+  list: copy.backNotes,
 };
 
 let documentInstanceId = 0;
@@ -116,7 +118,8 @@ export class CaffoldNoteDocument extends CaffoldElement {
   override render() {
     const { noteId, result, side, split, paired, readable } = this.snapshot;
     const { state, note, message } = result;
-    const title = state === "missing" ? "Note not found" : note?.name || "";
+    const title =
+      state === "missing" ? translate(copy.noteNotFound) : note?.name || "";
     const location = (note?.location ?? [])
       .map((directory) => directory.name)
       .join(" / ");
@@ -124,26 +127,30 @@ export class CaffoldNoteDocument extends CaffoldElement {
     const statusMessage = !noteId
       ? this.snapshot.emptyTree
         ? ""
-        : "Choose a note to read it."
+        : translate(copy.chooseNoteReadIt)
       : loading
-        ? "Loading note…"
+        ? translate(copy.loadingNote)
         : state === "missing"
-          ? "This note no longer exists."
+          ? translate(copy.noteNoLongerExists)
           : state === "failed"
             ? message
             : note?.content === ""
-              ? "This note is empty."
+              ? translate(copy.noteEmpty)
               : "";
     const statusState =
       state === "failed" ? "failed" : loading ? "loading" : "info";
     const statusText = loading
       ? html`<caffold-loading-text>${statusMessage}</caffold-loading-text>`
       : statusMessage;
-    const backLabel = BACK_LABEL[this.snapshot.backTarget];
+    const backLabel = translate(BACK_LABEL[this.snapshot.backTarget]);
     const backIcon = inlineIcon("ArrowLeft", backLabel, ICON);
     const chevron = inlineIcon("ChevronDown", "", ICON);
-    const splitIcon = inlineIcon("Columns2", "View side by side", ICON);
-    const closeIcon = inlineIcon("X", "Close side by side", ICON);
+    const splitIcon = inlineIcon(
+      "Columns2",
+      translate(copy.viewSideBySide),
+      ICON,
+    );
+    const closeIcon = inlineIcon("X", translate(copy.closeSideBySide), ICON);
     return html`
       <div
         ${drawn(this.pane)}
@@ -172,13 +179,15 @@ export class CaffoldNoteDocument extends CaffoldElement {
             ${drawn(this.choose)}
             ${this.hints.button({
               id: "choose",
-              label: `${title || "Note"}, choose another note`,
+              label: translate(copy.titleChooseAnotherNote, {
+                title: title || translate(copy.note),
+              }),
               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             })}
             type="button"
             class="note-document-title-picker"
             data-action="choose"
-            aria-label=${`${title || "Note"}, choose another note`}
+            aria-label=${translate(copy.titleChooseAnotherNote, { title: title || translate(copy.note) })}
             @click=${this.intent}
           ><span>${paired ? title : ""}</span><span
             data-title-chevron
@@ -188,28 +197,28 @@ export class CaffoldNoteDocument extends CaffoldElement {
               ${drawn(this.split)}
               ${this.hints.button({
                 id: "split",
-                label: "View side by side",
+                label: translate(copy.viewSideBySide),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               class="note-document-split"
               data-action="split"
-              title="View side by side"
-              aria-label="View side by side"
+              title=${translate(copy.viewSideBySide)}
+              aria-label=${translate(copy.viewSideBySide)}
               ?hidden=${split || !readable}
               @click=${this.intent}
             >${splitIcon}</button>
             <button
               ${this.hints.button({
                 id: "close",
-                label: "Close side by side",
+                label: translate(copy.closeSideBySide),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               class="note-document-close"
               data-action="close"
-              title="Close side by side"
-              aria-label="Close side by side"
+              title=${translate(copy.closeSideBySide)}
+              aria-label=${translate(copy.closeSideBySide)}
               ?hidden=${!paired || side !== "secondary"}
               @click=${this.intent}
             >${closeIcon}</button>
@@ -227,14 +236,14 @@ export class CaffoldNoteDocument extends CaffoldElement {
         ><p class="notes-workspace-message">${statusText}</p><button
           ${this.hints.button({
             id: "retry",
-            label: "Retry",
+            label: translate(copy.retry),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
           data-action="retry"
           ?hidden=${state !== "failed"}
           @click=${this.intent}
-        >Retry</button></div>
+        >${translate(copy.retry)}</button></div>
         <caffold-markdown-preview
           ${drawn(this.preview)}
           ?hidden=${!noteId || !note || note.content === ""}
@@ -326,7 +335,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
       own,
       this.preview.value?.scrollSurfaceScope({
         scopeId: `${pull.scopeId}:content`,
-        label: this.snapshot.result.note?.name || "Note",
+        label: this.snapshot.result.note?.name || translate(copy.note),
         clipRoots: [this, ...(pull.clipRoots ?? [])],
       }),
     );

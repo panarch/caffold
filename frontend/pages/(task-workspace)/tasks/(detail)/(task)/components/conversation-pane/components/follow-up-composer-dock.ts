@@ -8,8 +8,10 @@ import {
 } from "#app/action-hints.js";
 import type { TaskDetail } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { closestAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./follow-up-composer-dock.locale.js";
 import "#tasks/components/composer.js";
 import type {
   CaffoldTaskComposer,
@@ -62,9 +64,9 @@ export class CaffoldTaskFollowUpComposerDock extends CaffoldElement {
       ...context,
       mode: "follow-up",
       className: "task-follow-up-form",
-      placeholder: "Send another prompt to this task",
-      ariaLabel: "Follow-up prompt",
-      submitLabel: "Send prompt",
+      placeholder: copy.sendAnotherPromptTask,
+      ariaLabel: copy.followUpPrompt,
+      submitLabel: copy.sendPrompt,
       unavailableReason: this.unavailableReason,
     });
     if (releaseOverrides) composer.resetOverrides();
@@ -168,7 +170,7 @@ export class CaffoldTaskFollowUpComposerDock extends CaffoldElement {
     const access = this.workspaceAccess;
     const notice =
       access?.mode === "readOnly"
-        ? html`This worktree belongs to another Task. You can read this conversation. <a ${this.hints.link({ id: "workspace-owner", label: "Open the current workspace owner", action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/tasks/${encodeURIComponent(access.ownerTaskId ?? "")}`}>Open the current Task</a>`
+        ? html`${message(copy.readOnlyWorktree)} <a ${this.hints.link({ id: "workspace-owner", label: message(copy.openCurrentWorkspaceOwner), action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/tasks/${encodeURIComponent(access.ownerTaskId ?? "")}`}>${message(copy.openCurrentTask)}</a>`
         : access?.mode === "unavailable"
           ? access.reason
           : this.unavailableReason;

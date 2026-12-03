@@ -7,8 +7,10 @@ import {
 } from "#app/action-hints.js";
 import type { Note } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./copy-path.locale.js";
 
 import styles from "./copy-path.css.js";
 
@@ -65,7 +67,7 @@ export class CaffoldNotesInfoCopyPath extends CaffoldElement {
       <button
         ${this.hints.button({
           id: "copy-path",
-          label: feedback || "Copy path",
+          label: feedback || message(copy.action),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           anchor: () => this.icon.value,
           badgeAt: "center",
@@ -86,9 +88,9 @@ export class CaffoldNotesInfoCopyPath extends CaffoldElement {
           "",
           "notes-info-copy-path-svg",
         )}</span>
-        <span class="notes-info-copy-path-label">${feedback || "Copy path"}</span>
+        <span class="notes-info-copy-path-label">${feedback || message(copy.action)}</span>
         <span class="notes-info-copy-path-description"
-          >Copies its folders, name, and id, for an agent.</span
+          >${message(copy.description)}</span
         >
       </button>
       <span
@@ -172,10 +174,10 @@ function copyIcon(state: CopyState) {
 
 function copyFeedback(state: CopyState) {
   if (state === "copied") {
-    return "Copied";
+    return message(copy.copied);
   }
   if (state === "failed") {
-    return "Copy failed — retry";
+    return message(copy.failed);
   }
   return "";
 }

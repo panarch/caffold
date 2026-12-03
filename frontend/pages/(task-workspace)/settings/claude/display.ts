@@ -1,17 +1,19 @@
 import type { ClaudeStatus } from "#app/api.js";
+import { displayLocale, message } from "#app/localization.js";
+import { copy } from "./display.locale.js";
 
 type UsageWindow = NonNullable<ClaudeStatus["usage"]>["windows"][number];
 
 export function usageWindowLabel(window: UsageWindow | null | undefined) {
   // The window names the agent reports, in the Settings page's words.
   if (window?.model) {
-    return `Weekly · ${window.model}`;
+    return message(copy.weeklyModel, { model: window.model });
   }
   switch (window?.kind) {
     case "session":
-      return "Session";
+      return message(copy.session);
     case "weekly_all":
-      return "Weekly";
+      return message(copy.weekly);
     default:
       return window?.kind ?? "";
   }
@@ -23,10 +25,10 @@ export function usageWindowValue(
   formatReset = formatResetTime,
 ) {
   const percent = Number.isFinite(window?.percent)
-    ? `${Math.round(window?.percent ?? 0)}% used`
+    ? message(copy.percentUsed, { percent: Math.round(window?.percent ?? 0) })
     : "";
   const reset = window?.resetsAt ? formatReset(window.resetsAt) : "";
-  return reset ? `${percent} · resets ${reset}` : percent;
+  return reset ? message(copy.percentResetsReset, { percent, reset }) : percent;
 }
 
 function formatResetTime(iso: string) {
@@ -35,7 +37,7 @@ function formatResetTime(iso: string) {
     return "";
   }
   const sameDay = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(displayLocale(), {
     ...(sameDay ? {} : { month: "short", day: "numeric" }),
     hour: "numeric",
     minute: "2-digit",
@@ -45,7 +47,7 @@ function formatResetTime(iso: string) {
 /** The runner's idle timeout as its row reads — never "0 min" for a real one. */
 export function idleTimeoutValue(seconds: number) {
   if (seconds < 60) {
-    return `${seconds}s`;
+    return message(copy.seconds, { seconds });
   }
-  return `${Math.round(seconds / 60)} min`;
+  return message(copy.minutesMin, { minutes: Math.round(seconds / 60) });
 }
