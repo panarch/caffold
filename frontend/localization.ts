@@ -3,6 +3,8 @@ export const displayLanguages = {
   ko: "한국어",
   ja: "日本語",
   es: "Español",
+  "zh-Hans": "简体中文",
+  "zh-Hant": "繁體中文",
 } as const;
 export type DisplayLocale = keyof typeof displayLanguages;
 
@@ -22,6 +24,15 @@ export function preferredDisplayLocale(
   for (const language of languages) {
     const primary = language.toLowerCase().split("-")[0];
     if (isDisplayLocale(primary)) return primary;
+    if (primary === "zh") {
+      try {
+        const { script } = new Intl.Locale(language).maximize();
+        if (script === "Hans") return "zh-Hans";
+        if (script === "Hant") return "zh-Hant";
+      } catch {
+        // Ignore a malformed browser preference and try the next one.
+      }
+    }
   }
   return "en";
 }

@@ -387,7 +387,8 @@ html {
   overflow-wrap: anywhere;
 }
 
-html:lang(ja) {
+html:lang(ja),
+html:lang(zh) {
   word-break: normal;
   line-break: strict;
 }

@@ -137,6 +137,8 @@ fn shell_language(settings: &ServerSettings) -> &'static str {
         DisplayLocale::Ko => "ko",
         DisplayLocale::Ja => "ja",
         DisplayLocale::Es => "es",
+        DisplayLocale::ZhHans => "zh-Hans",
+        DisplayLocale::ZhHant => "zh-Hant",
     }
 }
 
@@ -292,6 +294,8 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         DisplayLocale::Es => {
             "Una aplicación para revisar y gestionar tareas de agentes desde el navegador."
         }
+        DisplayLocale::ZhHans => "在浏览器中审查和管理智能体任务。",
+        DisplayLocale::ZhHant => "在瀏覽器中審查及管理代理程式的任務。",
     }
     .into();
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
@@ -535,6 +539,35 @@ mod tests {
         assert_eq!(
             manifest["description"],
             "Una aplicación para revisar y gestionar tareas de agentes desde el navegador."
+        );
+
+        let (status, changed) =
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"zh-Hans"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["displayLocale"], "zh-Hans");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="zh-Hans">"#));
+        assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=zh-Hans""#));
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=es", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "zh-Hans");
+        assert_eq!(manifest["description"], "在浏览器中审查和管理智能体任务。");
+
+        let (status, changed) =
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"zh-Hant"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["displayLocale"], "zh-Hant");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="zh-Hant">"#));
+        assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=zh-Hant""#));
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=zh-Hans", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "zh-Hant");
+        assert_eq!(
+            manifest["description"],
+            "在瀏覽器中審查及管理代理程式的任務。"
         );
     }
 

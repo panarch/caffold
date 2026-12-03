@@ -990,6 +990,15 @@ async function offlineDisplayLanguage(): Promise<keyof typeof WORKER_COPY> {
   for (const tag of worker.navigator.languages) {
     const language = tag.toLowerCase().split("-")[0];
     if (isWorkerLanguage(language)) return language;
+    if (language === "zh") {
+      try {
+        const { script } = new Intl.Locale(tag).maximize();
+        if (script === "Hans") return "zh-Hans";
+        if (script === "Hant") return "zh-Hant";
+      } catch {
+        // Ignore a malformed browser preference and try the next one.
+      }
+    }
   }
   return "en";
 }
@@ -1117,6 +1126,20 @@ const WORKER_COPY = {
     failed: ["Fallida", "La tarea ha fallado"],
     interrupted: ["Interrumpida", "Tarea interrumpida"],
     approval: "Se requiere aprobación",
+  },
+  "zh-Hans": {
+    shellUnavailable: "无法加载 Caffold。",
+    completed: ["已完成", "任务已完成"],
+    failed: ["失败", "任务失败"],
+    interrupted: ["已中断", "任务已中断"],
+    approval: "需要审批",
+  },
+  "zh-Hant": {
+    shellUnavailable: "無法載入 Caffold。",
+    completed: ["已完成", "任務已完成"],
+    failed: ["失敗", "任務失敗"],
+    interrupted: ["已中斷", "任務已中斷"],
+    approval: "需要核准",
   },
 } satisfies Record<
   string,

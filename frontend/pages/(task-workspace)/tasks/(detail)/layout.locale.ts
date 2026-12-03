@@ -6,5 +6,7 @@ export const copy = {
     ko: "사이드 패널",
     ja: "サイドパネル",
     es: "panel lateral",
+    "zh-Hans": "侧面板",
+    "zh-Hant": "側面板",
   },
 } satisfies Messages;

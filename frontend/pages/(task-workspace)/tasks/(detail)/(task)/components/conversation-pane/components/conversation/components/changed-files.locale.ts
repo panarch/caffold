@@ -6,5 +6,7 @@ export const copy = {
     ko: "변경된 파일",
     ja: "変更されたファイル",
     es: "Archivos modificados",
+    "zh-Hans": "更改的文件",
+    "zh-Hant": "更改的檔案",
   },
 } satisfies Messages;

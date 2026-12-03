@@ -6,5 +6,7 @@ export const copy = {
     ko: "완료 · 읽지 않음",
     ja: "完了 - 未視聴",
     es: "Completado - no visto",
+    "zh-Hans": "已完成 - 未查看",
+    "zh-Hant": "已完成 - 未檢視",
   },
 } satisfies Messages;

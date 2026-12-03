@@ -889,6 +889,16 @@ test("folds the review navigator into a strip under the corner toggle while a fi
   await expect(taskReview.locator(".viewer-subtitle")).toHaveText("Modificado · respecto a HEAD");
   expect(await lastLetterOffset()).toBeLessThan(0);
   await captureReviewScreenshot(page, testInfo, "review-strip-es");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("zh-Hans"));
+  await expect(label).toHaveText("文件");
+  await expect(lastLetterOffset()).resolves.toBeGreaterThan(0);
+  await captureReviewScreenshot(page, testInfo, "review-strip-zh-hans");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("zh-Hant"));
+  await expect(label).toHaveText("檔案");
+  await expect(lastLetterOffset()).resolves.toBeGreaterThan(0);
+  await captureReviewScreenshot(page, testInfo, "review-strip-zh-hant");
 });
 
 test("opens the folded review navigator over the file and closes it after a choice", { tag: "@foldable" }, async ({

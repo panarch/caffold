@@ -11,7 +11,7 @@ import { captureReviewScreenshot } from "./support/task-fixtures.js";
 test("language options follow the Files settings insets with centered radios", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installBrowserDefaults(page);
   await page.route("**/api/server/settings", (route) => route.fulfill({
-    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "es" },
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "zh-Hant" },
   }));
   const readLayout = (section) => section.evaluate((element) => {
     const scroll = getComputedStyle(element.parentElement);
@@ -27,8 +27,9 @@ test("language options follow the Files settings insets with centered radios", {
   const reference = await readLayout(files);
   await page.goto("/settings/display-language");
   const language = page.locator("caffold-settings-display-language-page section");
-  await expect(language.getByRole("radio", { name: "Español" })).toBeChecked();
-  await expect(language.locator("header p")).toHaveText("Este idioma se aplica a todas las pantallas conectadas a este servidor de Caffold.");
+  await expect(language.getByRole("radio", { name: "繁體中文" })).toBeChecked();
+  await expect(language.getByRole("radio", { name: "简体中文" })).toBeEnabled();
+  await expect(language.locator("header p")).toHaveText("此語言適用於連線到這部 Caffold 主機的所有畫面。");
   expect(await readLayout(language)).toEqual(reference);
   for (const label of await language.locator("label").all()) {
     const offset = await label.evaluate((row) => {
@@ -38,29 +39,34 @@ test("language options follow the Files settings insets with centered radios", {
     });
     expect(offset).toBeLessThanOrEqual(0.5);
   }
-  await captureReviewScreenshot(page, testInfo, "display-language-es");
+  await captureReviewScreenshot(page, testInfo, "display-language-zh-hant");
 });
 
-test("a Japanese browser initializes an unconfigured host", { tag: "@server-changes" }, async ({ browser }, testInfo) => {
-  const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
-  const host = startHost();
-  const context = await browser.newContext({ baseURL, locale: "ja-JP", serviceWorkers: "block" });
-  try {
-    await expect.poll(async () => (await fetch(baseURL + "/api/health").catch(() => null))?.ok).toBe(true);
-    const page = await context.newPage();
-    await installExternalModuleDefaults(page);
-    await page.goto("/settings/display-language");
-    await expect(page.getByRole("radio", { name: "日本語" })).toBeChecked();
-    await expect(page.locator("html")).toHaveAttribute("lang", "ja");
-    expect(await fetch(baseURL + "/api/server/settings").then((response) => response.json())).toMatchObject({
-      displayLocale: "ja",
-    });
-  } finally {
-    await context.close();
-    host.server.kill("SIGTERM");
-    await host.exit;
-  }
-});
+for (const { browserLocale, displayLocale, label } of [
+  { browserLocale: "ja-JP", displayLocale: "ja", label: "日本語" },
+  { browserLocale: "zh-TW", displayLocale: "zh-Hant", label: "繁體中文" },
+]) {
+  test(`a browser using ${browserLocale} initializes an unconfigured host`, { tag: "@server-changes" }, async ({ browser }, testInfo) => {
+    const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
+    const host = startHost();
+    const context = await browser.newContext({ baseURL, locale: browserLocale, serviceWorkers: "block" });
+    try {
+      await expect.poll(async () => (await fetch(baseURL + "/api/health").catch(() => null))?.ok).toBe(true);
+      const page = await context.newPage();
+      await installExternalModuleDefaults(page);
+      await page.goto("/settings/display-language");
+      await expect(page.getByRole("radio", { name: label })).toBeChecked();
+      await expect(page.locator("html")).toHaveAttribute("lang", displayLocale);
+      expect(await fetch(baseURL + "/api/server/settings").then((response) => response.json())).toMatchObject({
+        displayLocale,
+      });
+    } finally {
+      await context.close();
+      host.server.kill("SIGTERM");
+      await host.exit;
+    }
+  });
+}
 
 test("changing the host language updates an open Note in an independent browser", {
   tag: ["@server-changes", "@webkit"]
@@ -131,18 +137,38 @@ test("changing the host language updates an open Note in an independent browser"
     await expect(label).toHaveText("Copy path");
     await expect(notes.locator("html")).toHaveAttribute("lang", "en");
     expect(await preview.evaluate((element) => element.scrollTop)).toBe(200);
+    await settings.getByRole("radio", { name: "简体中文" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hans");
+    await expect(label).toHaveText("复制路径");
+    await expect(draft).toHaveAccessibleName("新任务提示");
+    expect(JSON.parse(await readFile(join(root, "data/server.json"), "utf8")).displayLocale).toBe("zh-Hans");
+    await settings.getByRole("radio", { name: "繁體中文" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hant");
+    await expect(label).toHaveText("複製路徑");
+    await expect(draft).toHaveAccessibleName("新任務提示");
+    await expect(draft).toHaveValue("Original draft · 초안");
+    expect(JSON.parse(await readFile(join(root, "data/server.json"), "utf8")).displayLocale).toBe("zh-Hant");
+
     const installDialog = notes.locator("caffold-language-server-install-dialog");
     await installDialog.evaluate((dialog) => dialog.open({
       servers: [{ serverName: "example-ls", installCommand: "install-example", checkCommand: "example-ls --version" }],
       path: null,
     }));
     const installProblem = installDialog.getByRole("alert");
-    await expect(installProblem).toContainText("no home folder");
+    await expect(installProblem).toHaveText("這部 Caffold 主機沒有提供使用者家目錄，因此無法開始安裝。");
     await settings.getByRole("radio", { name: "Español" }).check();
     await expect(settings.locator("html")).toHaveAttribute("lang", "es");
     await expect(installProblem).toHaveText("Este servidor de Caffold no tiene un directorio personal donde iniciar la instalación.");
     await expect(composer.locator("html")).toHaveAttribute("lang", "es");
     await expect(draft).toHaveAccessibleName("Mensaje para una tarea nueva");
+    await expect(draft).toHaveValue("Original draft · 초안");
+    await settings.getByRole("radio", { name: "简体中文" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hans");
+    await expect(installProblem).toHaveText("此 Caffold 主机未提供用户主目录，无法开始安装。");
+    await settings.getByRole("radio", { name: "繁體中文" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hant");
+    await expect(installProblem).toHaveText("這部 Caffold 主機沒有提供使用者家目錄，因此無法開始安裝。");
+    await expect(draft).toHaveAccessibleName("新任務提示");
     await expect(draft).toHaveValue("Original draft · 초안");
     await settings.close();
     await notes.close();
@@ -150,14 +176,14 @@ test("changing the host language updates an open Note in an independent browser"
     host.server.kill("SIGTERM");
     await host.exit;
     host = startHost();
-    await expect.poll(async () => (await fetch(baseURL + "/api/server/settings").then((r) => r.json()).catch(() => null))?.displayLocale).toBe("es");
+    await expect.poll(async () => (await fetch(baseURL + "/api/server/settings").then((r) => r.json()).catch(() => null))?.displayLocale).toBe("zh-Hant");
     const fresh = await browser.newContext({ baseURL, locale: "en-US", serviceWorkers: "block" });
     try {
       const reopened = await fresh.newPage();
       await installExternalModuleDefaults(reopened);
       await reopened.goto("/settings/display-language");
-      await expect(reopened.getByRole("radio", { name: "Español" })).toBeChecked();
-      await expect(reopened.locator("html")).toHaveAttribute("lang", "es");
+      await expect(reopened.getByRole("radio", { name: "繁體中文" })).toBeChecked();
+      await expect(reopened.locator("html")).toHaveAttribute("lang", "zh-Hant");
     } finally {
       await fresh.close();
     }
@@ -172,14 +198,14 @@ test("changing the host language updates an open Note in an independent browser"
 test("the installed app uses the host language for installation and offline navigation", { tag: "@server-changes" }, async ({ browser }, testInfo) => {
   const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
   const host = startHost();
-  const context = await browser.newContext({ baseURL, locale: "es-MX", serviceWorkers: "allow" });
+  const context = await browser.newContext({ baseURL, locale: "zh-CN", serviceWorkers: "allow" });
   try {
     await expect.poll(async () => (await fetch(baseURL + "/api/health").catch(() => null))?.ok).toBe(true);
     const page = await context.newPage();
     await installExternalModuleDefaults(page);
     await page.goto("/settings/display-language");
-    await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
-    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(page.getByRole("radio", { name: "简体中文" })).toBeChecked();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
     const module = "/assets/pages/(task-workspace)/settings/display-language/page.locale.js";
     await expect.poll(() => page.evaluate(async (path) => {
       const cached = await caches.match(path);
@@ -190,18 +216,18 @@ test("the installed app uses the host language for installation and offline navi
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const cdp = await context.newCDPSession(page);
     await expect.poll(async () => JSON.parse((await cdp.send("Page.getAppManifest")).data)).toMatchObject({
-      lang: "es",
-      description: "Una aplicación para revisar y gestionar tareas de agentes desde el navegador.",
+      lang: "zh-Hans",
+      description: "在浏览器中审查和管理智能体任务。",
     });
     await page.getByRole("radio", { name: "English" }).check();
     await expect.poll(async () => JSON.parse((await cdp.send("Page.getAppManifest")).data)).toMatchObject({
       lang: "en",
       description: "A browser-based review and control surface for agent-assisted development.",
     });
-    await page.getByRole("radio", { name: "Español" }).check();
+    await page.getByRole("radio", { name: "繁體中文" }).check();
     await expect.poll(async () => JSON.parse((await cdp.send("Page.getAppManifest")).data)).toMatchObject({
-      lang: "es",
-      description: "Una aplicación para revisar y gestionar tareas de agentes desde el navegador.",
+      lang: "zh-Hant",
+      description: "在瀏覽器中審查及管理代理程式的任務。",
     });
     await cdp.detach();
     // Closing the online window releases its live update stream so the host
@@ -213,9 +239,10 @@ test("the installed app uses the host language for installation and offline navi
     const offline = await context.newPage();
     await installExternalModuleDefaults(offline);
     await offline.goto("/settings/display-language");
-    await expect(offline.locator("html")).toHaveAttribute("lang", "es");
+    await expect(offline.locator("html")).toHaveAttribute("lang", "zh-Hant");
     const text = await offline.evaluate(async (path) => (await fetch(path, { cache: "no-store" })).text(), module);
-    expect(text).toContain("todas las pantallas");
+    expect(text).toContain("所有界面");
+    expect(text).toContain("所有畫面");
     expect(text).toContain("every screen");
 
     await offline.evaluate(async () => {
@@ -224,8 +251,8 @@ test("the installed app uses the host language for installation and offline navi
     });
     const response = await offline.goto("/notes");
     expect(response.status()).toBe(504);
-    expect(response.headers()["content-language"]).toBe("es");
-    await expect(offline.locator("body")).toHaveText("No se pudo cargar Caffold.");
+    expect(response.headers()["content-language"]).toBe("zh-Hant");
+    await expect(offline.locator("body")).toHaveText("無法載入 Caffold。");
   } finally {
     await context.close();
     if (!host.server.killed) host.server.kill("SIGTERM");

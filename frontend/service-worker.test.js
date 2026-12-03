@@ -405,6 +405,31 @@ test("unavailable storage and unsupported browser languages leave the offline re
   assert.equal(await response.text(), "Caffold app shell is unavailable.");
 });
 
+test("offline navigation keeps the host's Simplified Chinese over a Traditional Chinese browser", async () => {
+  const harness = createHarness({
+    cacheEntries: {
+      "caffold-host-display-language": new Map([
+        ["/.caffold/display-language", new Response("zh-Hans")],
+      ]),
+    },
+    languages: ["zh-TW"],
+    fetch: async () => { throw new Error("offline"); },
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
+  assert.equal(response.headers.get("Content-Language"), "zh-Hans");
+  assert.equal(await response.text(), "无法加载 Caffold。");
+});
+
+test("an offline browser in Hong Kong uses Traditional Chinese while the host language is unknown", async () => {
+  const harness = createHarness({
+    languages: ["fr", "zh-HK", "en-US"],
+    fetch: async () => { throw new Error("offline"); },
+  });
+  const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
+  assert.equal(response.headers.get("Content-Language"), "zh-Hant");
+  assert.equal(await response.text(), "無法載入 Caffold。");
+});
+
 test("keeps API and unknown asset requests network-only", () => {
   const harness = createHarness();
   assert.equal(
@@ -584,6 +609,28 @@ test("shows an approval notification in Spanish without a window", async () => {
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Original title");
   assert.equal(options.body, "Se requiere aprobación");
+  assert.equal(options.data.route, "/tasks/thread-1");
+});
+
+test("shows an approval notification in Simplified Chinese without a window", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "zh-Hans", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "Original title");
+  assert.equal(options.body, "需要审批");
+  assert.equal(options.data.route, "/tasks/thread-1");
+});
+
+test("shows an approval notification in Traditional Chinese without a window", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "zh-Hant", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "Original title");
+  assert.equal(options.body, "需要核准");
   assert.equal(options.data.route, "/tasks/thread-1");
 });
 

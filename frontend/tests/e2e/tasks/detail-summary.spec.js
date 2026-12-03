@@ -908,6 +908,21 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   const spanishLabel = spanishLog.locator(".task-git-action-label");
   expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-es");
+
+  for (const { locale, comparison, history } of [
+    { locale: "zh-Hans", comparison: "比较", history: "日志" },
+    { locale: "zh-Hant", comparison: "比較", history: "記錄" },
+  ]) {
+    await page.evaluate(async (language) => (await import("/assets/localization.js")).applyDisplayLocale(language), locale);
+    const localizedLog = menu.getByRole("button", { name: history, exact: true });
+    await expect(localizedLog.locator("svg")).toBeVisible();
+    const localizedCompare = menu.getByRole("button", { name: comparison, exact: true }).locator(".task-git-action-label");
+    const origin = await localizedCompare.boundingBox();
+    expect(await measure(localizedLog.locator(".task-git-action-label"))).toEqual({ left: origin.x, lines: 1 });
+    await captureReviewScreenshot(page, testInfo, `git-menu-${locale.toLowerCase()}`);
+  }
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
   await spanishLog.locator("svg").evaluate((icon) => icon.remove());
   expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
 });

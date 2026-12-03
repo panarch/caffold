@@ -6,11 +6,15 @@ export const copy = {
     ko: "스크롤: {surface}",
     ja: "スクロール：{surface}",
     es: "Desplazamiento: {surface}",
+    "zh-Hans": "滚动：{surface}",
+    "zh-Hant": "滾動：{surface}",
   },
   pressQuestionMarkForKeyboardShortcuts: {
     en: "Press question mark for keyboard shortcuts",
     ko: "키보드 단축키를 보려면 물음표를 누르세요",
     ja: "キーボードショートカットを表示するには「?」を押します",
     es: "Pulsa ? para ver los atajos de teclado",
+    "zh-Hans": "按问号以获取键盘快捷方式",
+    "zh-Hant": "按問號以開啟鍵盤快捷方式",
   },
 } satisfies Messages;
