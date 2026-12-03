@@ -1522,11 +1522,20 @@ inserts the transcript there, and submits through its form if Send was chosen.
 
 The Composer and Task dialogs use `task-turn-options` to fetch the model
 and approval-mode lists, resolve the choices for a turn, and decide when
-they can submit. Its model picker owns agent browsing, model settings, and
-the handoff button. Its permission picker owns the approval-mode menu and
-returns focus to the option when a person cancels full access. Each picker
-declares its own keyboard targets and applies shared button, option, and
-popover styles from `task-turn-options/component-styles/`.
+they can submit. It asks each agent for its models on a request of its own
+(`/api/agent/models?provider=`), so an agent that is slow to answer holds back
+only its own list. Until a person picks a model, the model on show is the
+remembered one once its agent has answered; otherwise it is the first default
+in Codex, Claude, Grok, Antigravity, and GitHub Copilot order, chosen once
+every agent before it has answered or failed. An answer that arrives later
+never replaces a model already on show. Its model picker owns agent browsing,
+model settings, and the handoff button. It lists an agent still answering with
+a loading note in place of its models and an agent that could not be asked in
+red with the reason, and leaves out an agent that answered with no models. Its
+permission picker owns the approval-mode menu and returns focus to the option
+when a person cancels full access. Each picker declares its own keyboard
+targets and applies shared button, option, and popover styles from
+`task-turn-options/component-styles/`.
 
 What gets narrow reads the room it has, not the window, so the Conversation
 screen beside the Task list and the floating card read the same rules. The

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { installAgentCatalog } from "../support/agent-catalog-fixture.js";
+import {
+  AGENT_CATALOG,
+  AGENT_MODELS_ROUTE,
+  fulfillAgentModels,
+  installAgentCatalog,
+} from "../support/agent-catalog-fixture.js";
 import {
   installBrowserDefaults,
   mockCodexStatus,
@@ -1612,6 +1617,84 @@ test("uses the Section's last composer settings for its next Task request", { ta
     speed: "ultrafast",
     activeTurnId: null,
   });
+});
+
+test("waits for the agent of the Section's remembered model instead of showing another agent's default", { tag: "@server-changes" }, async ({ page }) => {
+  await installEventSourceMock(page);
+  await installAgentCatalog(page);
+  const sectionId = "section-remembered-agent";
+  const rootPath = "frontend/tests/e2e/fixtures/home";
+  const catalog = {
+    models: [
+      ...AGENT_CATALOG.models,
+      {
+        provider: "copilot",
+        model: "mai-code-2-flash",
+        displayName: "MAI Code 2 Flash",
+        isDefault: true,
+        defaultEffort: null,
+        efforts: [],
+        speeds: [],
+      },
+    ],
+    unavailable: [],
+  };
+  const copilot = Promise.withResolvers();
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("provider") === "copilot") {
+      await copilot.promise;
+    }
+    return fulfillAgentModels(route, { json: catalog });
+  });
+  const task = {
+    id: "thread_section_remembered_agent",
+    threadId: "thread_section_remembered_agent",
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+    title: "Section remembered agent",
+    cwd: rootPath,
+    cwdPath: rootPath,
+    relativeCwd: "",
+    worktree: null,
+    createdMs: Date.now(),
+    updatedMs: Date.now(),
+    lastEventSummary: "Section remembered agent",
+  };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        sections: [{
+          id: sectionId,
+          name: rootPath,
+          repository: false,
+          composerSettings: { provider: "copilot", model: "mai-code-2-flash" },
+          tasks: [activeListTask(task)],
+        }],
+        unsectioned: [],
+      },
+    })
+  );
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({ json: { tasks: [], nextCursor: null } })
+  );
+
+  await page.goto(`/?section=${sectionId}`);
+  const form = page.locator('caffold-section-detail .task-new-form[data-task-form="create"]');
+  const modelButton = form.getByRole("button", { name: /Choose model/ });
+  const menu = form.locator(".task-model-popover");
+  await modelButton.click();
+  // The menu opens on the agent the model on show waits for.
+  await expect(menu.locator('.task-provider-option[data-provider="copilot"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(menu.locator(".task-provider-models")).toContainText("Loading models...");
+  await menu.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect(menu.locator('[data-model="gpt-6-astra"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modelButton).toHaveAttribute("aria-busy", "true");
+  await expect(form.locator('input[name="model"]')).toHaveValue("");
+
+  copilot.resolve();
+  await expect(form.locator('input[name="model"]')).toHaveValue("mai-code-2-flash");
+  await expect(modelButton).not.toHaveAttribute("aria-busy");
 });
 
 test("keeps the first prompt when the created Task opens before creation answers", { tag: "@server-changes" }, async ({

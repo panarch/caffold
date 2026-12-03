@@ -174,7 +174,7 @@ impl Backend {
         self.create_at(".").await
     }
     async fn create_at(&self, cwd: &str) -> String {
-        let models = self.get("/api/agent/models").await;
+        let models = self.get("/api/agent/models?provider=antigravity").await;
         let model = models["models"]
             .as_array()
             .unwrap()

@@ -1,5 +1,9 @@
 import { crc32, deflateSync } from "node:zlib";
-import { agentPermissionModes } from "./agent-catalog-fixture.js";
+import {
+  AGENT_MODELS_ROUTE,
+  agentPermissionModes,
+  fulfillAgentModels,
+} from "./agent-catalog-fixture.js";
 import { mockCaffoldUpdate, mockCodexStatus, mockCodexUpdates } from "./browser-defaults.js";
 import {
   activeListTask,
@@ -151,8 +155,8 @@ export async function installManualDefaults(page, theme = "light") {
       }),
     );
   }, theme);
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({ json: MANUAL_AGENT_CATALOG }),
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, { json: MANUAL_AGENT_CATALOG }),
   );
   await page.route("**/api/agent/permissions*", (route) => {
     const url = new URL(route.request().url());

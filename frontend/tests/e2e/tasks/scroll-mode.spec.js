@@ -16,6 +16,7 @@ import {
   captureReviewScreenshot,
   openTaskWithBootstrap,
 } from "../support/task-fixtures.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 
 const fixtureHome = fileURLToPath(new URL("../fixtures/home/", import.meta.url));
 
@@ -717,8 +718,8 @@ test("scrolls a mouse-open retained Model popover and closes it with Escape", { 
   page,
 }, testInfo) => {
   const { detail } = await installScrollFixture(page);
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: Array.from({ length: 18 }, (_, index) => ({
           provider: "codex",

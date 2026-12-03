@@ -6,6 +6,7 @@ import {
   AGENT_MODELS_FIXTURE, activeTaskProjection, canonicalTaskState, captureReviewScreenshot,
   createdTaskResponse, emitTaskDetailBootstrap, installEventSourceMock, mockAgentModels,
 } from "../support/task-fixtures.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 
 test.beforeEach(async ({ page }) => { await installBrowserDefaults(page); });
 
@@ -13,8 +14,8 @@ for (const managed of [true, false]) {
   test(`continues a ${managed ? "managed worktree" : "directory"} in the selected agent and submits only to the target`, { tag: "@all-viewports" }, async ({ page }, info) => {
     await installEventSourceMock(page, { autoOpen: true });
     await mockAgentModels(page);
-    await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-      route.fulfill({
+    await page.route(AGENT_MODELS_ROUTE, (route) =>
+      fulfillAgentModels(route, {
         json: {
           models: [
             AGENT_MODELS_FIXTURE.models[0],
@@ -196,7 +197,7 @@ test("leaving Conversation for Review closes Handoff and keeps the source draft"
   detail.provider = "claude";
   detail.workspaceAccess = { mode: "readWrite" };
   await installEventSourceMock(page, { autoOpen: true });
-  await page.route(/\/api\/agent\/models(?:\?|$)/, route => route.fulfill({ json: {
+  await page.route(AGENT_MODELS_ROUTE, route => fulfillAgentModels(route, { json: {
     models: [
       AGENT_MODELS_FIXTURE.models[0],
       { provider: "claude", model: "claude-model", displayName: "Claude model", isDefault: true, efforts: [], speeds: [] },
@@ -258,7 +259,7 @@ for (const unavailable of [true, false]) {
 test("holds the model picker while Archive is pending and offers handoff again after it fails", { tag: "@server-changes" }, async ({ page }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  await page.route(/\/api\/agent\/models(?:\?|$)/, route => route.fulfill({ json: {
+  await page.route(AGENT_MODELS_ROUTE, route => fulfillAgentModels(route, { json: {
     models: [AGENT_MODELS_FIXTURE.models[0], { provider: "claude", model: "claude-model", displayName: "Claude model", isDefault: true, efforts: [], speeds: [] }], unavailable: [],
   } }));
   const task = {

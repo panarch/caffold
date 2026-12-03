@@ -7,6 +7,7 @@ import {
   createdTaskResponse,
 } from "./task-fixtures.js";
 import { installTaskSseControllerInBrowser } from "./task-sse-fixture.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./agent-catalog-fixture.js";
 
 export const TASK_PERMISSION_FIXTURE = {
   defaultMode: "approveForMe",
@@ -85,8 +86,8 @@ export async function installTaskApiFixture(page, overrides = {}) {
   await page.route("**/api/agent/permissions*", (route) =>
     route.fulfill({ json: overrides.permissions ?? TASK_PERMISSION_FIXTURE }),
   );
-  await page.route("**/api/agent/models", (route) =>
-    route.fulfill({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         models: [
           {

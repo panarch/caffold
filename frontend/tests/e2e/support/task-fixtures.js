@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./agent-catalog-fixture.js";
 
 export {
   activeLiveUpdateChannels,
@@ -250,10 +251,9 @@ export const AGENT_MODELS_FIXTURE = {
 };
 
 export async function mockAgentModels(page) {
-  await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify(AGENT_MODELS_FIXTURE),
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: AGENT_MODELS_FIXTURE,
     }),
   );
 }

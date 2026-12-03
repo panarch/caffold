@@ -29,17 +29,8 @@ pub(super) struct AgentModel {
 #[serde(rename_all = "camelCase")]
 pub(super) struct AgentModelsPayload {
     models: Vec<AgentModel>,
-    /// An agent that could not be asked, and why. The models that were
-    /// answered are still offered: one agent being unready is not a reason to
-    /// hide the other.
-    unavailable: Vec<UnavailableAgent>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct UnavailableAgent {
-    provider: &'static str,
-    message: String,
+    /// Why the agent could not be asked, when it could not.
+    unavailable: Option<String>,
 }
 
 /// One agent and whether it is installed, as the menu-bar app lists it.
@@ -61,6 +52,12 @@ pub(super) struct AgentInstallationsPayload {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(super) struct AgentModelsQuery {
+    provider: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct AgentPermissionsQuery {
     cwd: Option<String>,
     provider: Option<String>,
@@ -68,86 +65,73 @@ pub(super) struct AgentPermissionsQuery {
     model: Option<String>,
 }
 
+/// The models one agent offers.
+///
+/// Each agent is asked on a request of its own, so one that is slow to answer
+/// holds back only its own list while the others' are already in use.
 pub(super) async fn agent_models(
     State(state): State<TaskState>,
+    Query(query): Query<AgentModelsQuery>,
 ) -> Result<Json<AgentModelsPayload>, ApiError> {
-    let mut models = Vec::new();
-    let mut unavailable = Vec::new();
-
-    // Every agent is asked at once, so none waits its turn behind another.
-    let (codex, claude, grok, antigravity, copilot) = tokio::join!(
-        async {
-            match state.detail.connection().await {
-                Ok(connection) => connection
-                    .driver()
-                    .models()
-                    .await
-                    .map_err(|error| error.to_string()),
-                Err(error) => Err(error.to_string()),
-            }
+    let provider = query
+        .provider
+        .as_deref()
+        .map(str::trim)
+        .and_then(TaskProvider::from_name)
+        .ok_or_else(|| ApiError::BadRequest {
+            code: "unsupported_provider",
+            message: "Caffold does not drive that agent.".to_string(),
+        })?;
+    let answer = match provider {
+        TaskProvider::Codex => match state.detail.connection().await {
+            Ok(connection) => connection
+                .driver()
+                .models()
+                .await
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
         },
-        state.task_runtime.claude().models(),
-        state.task_runtime.grok().models(),
-        state.task_runtime.antigravity().models(),
-        state.task_runtime.copilot().models(),
-    );
+        TaskProvider::Claude => state
+            .task_runtime
+            .claude()
+            .models()
+            .await
+            .map_err(|error| error.to_string()),
+        TaskProvider::Grok => state
+            .task_runtime
+            .grok()
+            .models()
+            .await
+            .map_err(|error| error.to_string()),
+        TaskProvider::Antigravity => state
+            .task_runtime
+            .antigravity()
+            .models()
+            .await
+            .map_err(|error| error.to_string()),
+        TaskProvider::Copilot => state
+            .task_runtime
+            .copilot()
+            .models()
+            .await
+            .map_err(|error| error.to_string()),
+    };
 
-    match codex {
-        Ok(offered) => extend(&mut models, TaskProvider::Codex, offered),
-        Err(message) => unavailable.push(UnavailableAgent {
-            provider: TaskProvider::Codex.as_str(),
-            message,
-        }),
-    }
-
-    match claude {
-        Ok(offered) => extend(&mut models, TaskProvider::Claude, offered),
-        Err(error) => unavailable.push(UnavailableAgent {
-            provider: TaskProvider::Claude.as_str(),
-            message: error.to_string(),
-        }),
-    }
-
-    match grok {
-        Ok(offered) => extend(&mut models, TaskProvider::Grok, offered),
-        Err(error) => unavailable.push(UnavailableAgent {
-            provider: TaskProvider::Grok.as_str(),
-            message: error.to_string(),
-        }),
-    }
-    match antigravity {
-        Ok(offered) => extend(&mut models, TaskProvider::Antigravity, offered),
-        Err(error) => unavailable.push(UnavailableAgent {
-            provider: TaskProvider::Antigravity.as_str(),
-            message: error.to_string(),
-        }),
-    }
-    match copilot {
-        Ok(offered) => extend(&mut models, TaskProvider::Copilot, offered),
-        Err(error) => unavailable.push(UnavailableAgent {
-            provider: TaskProvider::Copilot.as_str(),
-            message: error.to_string(),
-        }),
-    }
-
-    if models.is_empty() {
-        let message = unavailable
-            .iter()
-            .map(|agent| format!("{}: {}", agent.provider, agent.message))
-            .collect::<Vec<_>>()
-            .join("; ");
-        return Err(ApiError::Unavailable {
-            code: "no_agent_available",
-            message: if message.is_empty() {
-                "No agent offered a model.".to_string()
-            } else {
-                message
-            },
-        });
-    }
-    Ok(Json(AgentModelsPayload {
-        models,
-        unavailable,
+    Ok(Json(match answer {
+        Ok(offered) => AgentModelsPayload {
+            models: offered
+                .into_iter()
+                .map(|model| AgentModel {
+                    provider: provider.as_str(),
+                    model,
+                })
+                .collect(),
+            unavailable: None,
+        },
+        Err(message) => AgentModelsPayload {
+            models: Vec::new(),
+            unavailable: Some(message),
+        },
     }))
 }
 
@@ -203,13 +187,6 @@ fn offer_reviewed_mode(modes: &mut PermissionModes, offer: ReviewerOffer) {
     modes
         .options
         .insert(at, reviewed_permission_option(offer.name, offer.available));
-}
-
-fn extend(models: &mut Vec<AgentModel>, provider: TaskProvider, offered: Vec<ModelOption>) {
-    models.extend(offered.into_iter().map(|model| AgentModel {
-        provider: provider.as_str(),
-        model,
-    }));
 }
 
 /// Every agent Caffold drives, and whether each is installed.
@@ -269,6 +246,64 @@ mod tests {
     };
 
     #[tokio::test]
+    async fn the_models_are_asked_of_an_agent_caffold_drives() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+
+        for provider in [None, Some("gemini")] {
+            let answer = agent_models(
+                State(state.clone()),
+                Query(AgentModelsQuery {
+                    provider: provider.map(str::to_string),
+                }),
+            )
+            .await;
+            assert!(
+                matches!(
+                    answer,
+                    Err(ApiError::BadRequest {
+                        code: "unsupported_provider",
+                        ..
+                    })
+                ),
+                "{provider:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn asking_one_agent_leaves_the_others_unasked() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        // Antigravity answers from the catalog its Settings last read, which a
+        // new data directory does not have yet.
+        let Json(payload) = agent_models(State(state), asking("antigravity"))
+            .await
+            .unwrap();
+
+        assert!(payload.models.is_empty());
+        assert!(payload.unavailable.is_some());
+        assert!(
+            client
+                .mock_requests()
+                .await
+                .iter()
+                .all(|(method, _)| method != "model/list"),
+            "Codex is not asked for its models"
+        );
+    }
+
+    #[tokio::test]
     async fn a_model_arrives_saying_which_agent_offers_it() {
         // Choosing a model is how a person chooses an agent, so the answer has
         // to carry that and not leave the interface guessing from the name.
@@ -279,13 +314,10 @@ mod tests {
         )]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
 
-        let Json(payload) = agent_models(State(state)).await.unwrap();
+        let Json(payload) = agent_models(State(state), asking("codex")).await.unwrap();
 
-        let codex = payload
-            .models
-            .iter()
-            .filter(|offered| offered.provider == "codex")
-            .collect::<Vec<_>>();
+        let codex = &payload.models;
+        assert!(codex.iter().all(|offered| offered.provider == "codex"));
         assert_eq!(codex[0].model.model, "gpt-5.6-sol");
         assert_eq!(codex[0].model.display_name, "GPT-5.6-Sol");
         assert!(codex[0].model.is_default);
@@ -304,9 +336,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn one_agent_being_unready_does_not_hide_the_other() {
-        // The interface should offer what can be offered. An agent that could
-        // not be asked is named, so the reason is visible rather than absent.
+    async fn an_agent_that_cannot_be_asked_answers_with_its_reason() {
+        // The interface names the agent and why, rather than leaving it absent.
         let root = tempfile::tempdir().unwrap();
         let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
             "model/list",
@@ -314,31 +345,20 @@ mod tests {
         )]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
 
-        let answer = agent_models(State(state)).await;
+        let Json(payload) = agent_models(State(state), asking("codex")).await.unwrap();
 
-        // Claude is not installed in the test environment, so both are
-        // unavailable and the request fails rather than answering an empty
-        // list that would read as "no models exist".
-        match answer {
-            Err(ApiError::Unavailable { code, message }) => {
-                assert_eq!(code, "no_agent_available");
-                assert!(message.contains("codex"), "{message}");
-            }
-            Err(other) => panic!("unexpected failure: {other:?}"),
-            Ok(Json(payload)) => {
-                assert!(
-                    payload.models.iter().all(|model| model.provider != "codex"),
-                    "a Codex that could not be asked offers nothing"
-                );
-                assert!(
-                    payload
-                        .unavailable
-                        .iter()
-                        .any(|agent| agent.provider == "codex"),
-                    "and says so"
-                );
-            }
-        }
+        assert!(payload.models.is_empty());
+        assert!(
+            payload
+                .unavailable
+                .is_some_and(|message| !message.is_empty())
+        );
+    }
+
+    fn asking(provider: &str) -> Query<AgentModelsQuery> {
+        Query(AgentModelsQuery {
+            provider: Some(provider.to_string()),
+        })
     }
 
     #[tokio::test]

@@ -54,7 +54,8 @@
   animation-play-state: paused;
 }
 
-.task-model-button.is-unavailable {
+.task-model-button.is-unavailable,
+.task-provider-option.is-unavailable {
   color: var(--danger);
 }
 

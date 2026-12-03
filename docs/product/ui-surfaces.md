@@ -295,9 +295,13 @@ Managed-worktree preparation happens explicitly from the resulting Task; it
 is not an implicit side effect of task creation.
 
 Global New and Section New provide the same Composer, turn options, and error
-behavior. The model menu offers a model's speeds after **Normal**, under the
-names its agent gives them, and the closed model control marks a faster speed
-with a lightning bolt, or a rocket for **Ultrafast**. Section New fixes cwd to
+behavior. The model menu offers each agent's models as that agent answers, so
+a model can be chosen while another agent is still answering. An agent still
+answering shows **Loading models...** when browsed, and one that could not be
+asked is listed in red and shows why. The model menu offers a model's speeds
+after **Normal**, under the names its agent gives them, and the closed model
+control marks a faster speed with a lightning bolt, or a rocket for
+**Ultrafast**. Section New fixes cwd to
 the Section's managed logical path and shows it where Global New shows the
 directory field, without the field's controls. It omits setup guidance and
 preserves its draft across same-Section surface switches.
@@ -524,8 +528,10 @@ sends into that turn. Readonly, transport, submission and stopping restrictions
 still apply. A native permission can reject an additional prompt until it is
 answered. A late response does not erase newer choices, text, files or focus.
 
-The follow-up model picker offers other agents for an available writable
-workspace. Browsing another agent shows a short explanation and a **Continue
+A follow-up composer can send once its own agent has answered; the other
+agents' answers only fill in the agents it can hand off to. The follow-up model
+picker offers other agents for an available writable workspace. Browsing
+another agent that has answered shows a short explanation and a **Continue
 with** button named for that agent; the current Task's selected model and options
 stay unchanged. The button opens **Continue with another agent**, with that agent's default model
 initially selected. Its modal uses the shared model, effort, speed and permission

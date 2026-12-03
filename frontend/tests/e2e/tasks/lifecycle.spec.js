@@ -2431,7 +2431,7 @@ test("reattaches Tasks component lifecycles without rebuilding stable children",
       .querySelector("caffold-task-create")
       .shadowRoot.querySelector("caffold-task-composer");
     const turnOptions = composer.shadowRoot.querySelector("caffold-task-turn-options");
-    turnOptions.modelLoading = true;
+    turnOptions.agentLists.find((list) => list.provider === "codex").requestId = 1;
     turnOptions.permissionRequest = { key: "still-on-its-way" };
     turnOptions.modelLoadingFeedback.visible = true;
     turnOptions.permissionLoadingFeedback.visible = true;
@@ -2439,7 +2439,7 @@ test("reattaches Tasks component lifecycles without rebuilding stable children",
     element.remove();
     const detached = !element.isConnected;
     const turnOptionRequestsReleased =
-      !turnOptions.modelLoading &&
+      turnOptions.agentLists.every((list) => list.requestId === 0) &&
       turnOptions.permissionRequest === null &&
       !turnOptions.modelLoadingFeedback.visible &&
       turnOptions.modelLoadingFeedback.timer === null &&

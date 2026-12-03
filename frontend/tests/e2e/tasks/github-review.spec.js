@@ -22,6 +22,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -1711,8 +1712,8 @@ test("holds Start Task while the chosen model's permission modes are still arriv
     displayName: "GPT-5.6-Luna",
     isDefault: false,
   };
-  await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-    route.fulfill({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
       json: {
         ...AGENT_MODELS_FIXTURE,
         models: [...AGENT_MODELS_FIXTURE.models, secondModel],
@@ -2004,10 +2005,9 @@ test("names the tools a Claude Task actually has in its issue setup prompt", { t
   const fixture = await installLinkedWorktreeGithubFixture(page, {
     sectionComposerSettings: { model: "claude-opus-5" },
   });
-  await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
         models: [
           {
             provider: "codex",
@@ -2031,7 +2031,7 @@ test("names the tools a Claude Task actually has in its issue setup prompt", { t
           },
         ],
         unavailable: [],
-      }),
+      },
     }),
   );
   await page.goto(
@@ -2070,10 +2070,9 @@ test("names the tools a Grok Task actually has in its issue setup prompt", { tag
   const fixture = await installLinkedWorktreeGithubFixture(page, {
     sectionComposerSettings: { model: "grok-4.5" },
   });
-  await page.route(/\/api\/agent\/models(?:\?|$)/, (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
         models: [
           {
             provider: "codex",
@@ -2098,7 +2097,7 @@ test("names the tools a Grok Task actually has in its issue setup prompt", { tag
           },
         ],
         unavailable: [],
-      }),
+      },
     }),
   );
   await page.goto(
