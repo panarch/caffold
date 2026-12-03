@@ -168,6 +168,7 @@ slot[name="end-room"] {
 .diff-new-line {
   padding: 0 var(--diff-line-number-padding);
   text-align: right;
+  white-space: nowrap;
 }
 
 .diff-prefix {

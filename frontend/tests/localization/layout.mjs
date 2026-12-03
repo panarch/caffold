@@ -117,6 +117,60 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
 
 });
 
+test("source and Diff line numbers keep every digit on one line", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+  await installExternalModuleDefaults(page);
+  await page.route("http://caffold.test/**", serveComponent);
+  await page.goto("http://caffold.test/");
+  await page.evaluate(async () => {
+    await import("/assets/components/file-viewer/components/code-viewer.js");
+    await import("/assets/components/file-viewer/components/diff-viewer.js");
+    const code = document.createElement("caffold-code-viewer");
+    code.file = { content: "\n".repeat(146) };
+    const diff = document.createElement("caffold-diff-viewer");
+    diff.diff = { diff: "@@ -99999 +100000 @@\n-old\n+new" };
+    document.body.append(code, diff);
+    await Promise.all([code.updateComplete, diff.updateComplete]);
+    await document.fonts.ready;
+  });
+
+  await assertLineNumberFits(page.locator('[data-line-number="147"] .line-number'), "147");
+  await page.locator("caffold-code-viewer").evaluate(async (viewer) => {
+    viewer.wrap = true;
+    viewer.file = { content: "\n".repeat(999) };
+    await viewer.updateComplete;
+  });
+  await assertLineNumberFits(page.locator('[data-line-number="1000"] .line-number'), "1000");
+  await assertLineNumberFits(page.locator(".diff-row-removed .diff-old-line"), "99999");
+  await assertLineNumberFits(page.locator(".diff-row-added .diff-new-line"), "100000");
+});
+
+async function assertLineNumberFits(locator, digits) {
+  const result = await locator.evaluate((number) => {
+    const range = document.createRange();
+    range.selectNodeContents(number);
+    const lines = range.getClientRects().length;
+    const ink = range.getBoundingClientRect();
+    const cell = number.getBoundingClientRect();
+    const style = getComputedStyle(number);
+    const left = cell.left + parseFloat(style.paddingLeft);
+    const right = cell.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+    // Force less space than the digits need to exercise the no-wrap rule.
+    number.style.width = "1ch";
+    const constrainedLines = range.getClientRects().length;
+    number.style.removeProperty("width");
+    return {
+      digits: number.textContent,
+      lines,
+      constrainedLines,
+      fits: ink.left >= left - 0.1 && ink.right <= right + 0.1,
+    };
+  });
+  assert.deepEqual(result, { digits, lines: 1, constrainedLines: 1, fits: true });
+}
+
 async function assertCopyRowFits(row, context) {
   const measurements = await row.evaluate((button) => {
     const [icon, label, description] = button.children;

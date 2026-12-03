@@ -858,6 +858,23 @@ test("folds the review navigator into a strip under the corner toggle while a fi
   await page.keyboard.press("Escape");
   await expect(strip).toHaveText("Files");
   await expect(strip).toHaveAccessibleName("Show review navigator, Files");
+  const label = strip.locator(".split-view-strip-label");
+  const lastLetterOffset = () => label.evaluate((element) => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    const firstTop = range.getBoundingClientRect().top;
+    range.setStart(text, text.length - 1);
+    range.setEnd(text, text.length);
+    return range.getBoundingClientRect().top - firstTop;
+  });
+  expect(await lastLetterOffset()).toBeLessThan(0);
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(label).toHaveText("파일");
+  await expect(strip).toHaveAccessibleName("리뷰 탐색기 표시, 파일");
+  expect(await lastLetterOffset()).toBeGreaterThan(0);
 });
 
 test("opens the folded review navigator over the file and closes it after a choice", { tag: "@foldable" }, async ({
