@@ -387,6 +387,11 @@ html {
   overflow-wrap: anywhere;
 }
 
+html:lang(ja) {
+  word-break: normal;
+  line-break: strict;
+}
+
 body {
   margin: 0;
   min-width: 320px;

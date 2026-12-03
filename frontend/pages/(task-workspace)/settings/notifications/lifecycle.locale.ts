@@ -4,7 +4,8 @@ export const copy = {
   browserOnPlatformDevice: {
     en: "{browser} on {platform}{device}",
     ko: "{platform}의 {browser}{device}",
+    ja: "{browser}（{platform}{device}）",
   },
-  browser: { en: "Browser", ko: "브라우저" },
-  device: { en: "Device", ko: "기기" },
+  browser: { en: "Browser", ko: "브라우저", ja: "ブラウザー" },
+  device: { en: "Device", ko: "기기", ja: "デバイス" },
 } satisfies Messages;

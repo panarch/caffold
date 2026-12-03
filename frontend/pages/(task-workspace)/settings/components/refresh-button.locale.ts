@@ -1,5 +1,5 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
-  refresh: { en: "Refresh", ko: "새로고침" },
+  refresh: { en: "Refresh", ko: "새로고침", ja: "更新" },
 } satisfies Messages;

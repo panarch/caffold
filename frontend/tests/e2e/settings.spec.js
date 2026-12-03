@@ -1321,6 +1321,11 @@ test("shows what the Claude installation is on its Settings page", { tag: "@serv
   await expect(settings).toContainText("Running · pid 4242");
   await expect(settings).toContainText("Sessions");
   await expect(settings).toContainText("10 min");
+
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  const configDescription = settings.locator("p").filter({ hasText: "Claude Code のログイン情報、設定、会話を保存するフォルダーです" });
+  await expect(configDescription.locator("code")).toHaveText("CLAUDE_CONFIG_DIR");
+  await expect(configDescription).toContainText("空欄にすると既定のフォルダーを使います。");
 });
 
 test("a source that could not answer costs its block and no more", { tag: "@server-steady" }, async ({

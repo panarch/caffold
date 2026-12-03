@@ -288,7 +288,7 @@ caffold-pane-resizer {
   writing-mode: vertical-rl;
 }
 
-/* English reads up the strip. Korean reads down with upright syllables. */
+/* English reads up the strip. Korean and Japanese read down the strip. */
 .split-view-strip-label:lang(en) {
   transform: rotate(180deg);
 }

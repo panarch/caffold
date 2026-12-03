@@ -8,7 +8,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { type ClaudeStatus, getClaudeStatus } from "#app/api.js";
-import { message as translate } from "#app/localization.js";
+import { messageParts, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -217,7 +217,9 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
               id="settings-claude-config-dir-description"
               class="settings-claude-config-dir-description"
             >
-              ${translate(copy.folderClaudeCodeKeepsSignInSettingsAndConversations)}<code>CLAUDE_CONFIG_DIR</code>${translate(copy.leaveItEmptyForDefaultNewTasksUseFolder)}
+              ${messageParts(copy.configDirectoryDescription, {
+                variable: html`<code>CLAUDE_CONFIG_DIR</code>`,
+              })}
             </p>
             <p
               class="settings-claude-config-dir-message"

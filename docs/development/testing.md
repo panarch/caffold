@@ -72,7 +72,7 @@ one records where it runs from and what it needs:
 | `npm run test:unit` | `frontend/` | Node | all focused frontend Node unit tests |
 | `npm run test:contract` | `frontend/` | Node | frontend policy and browser-infrastructure contracts, plus the repository, release, and protocol contracts that have not yet moved to an owner |
 | `npm run test:e2e` | `frontend/` | Node, Chromium, a built server | deterministic fixture-backed Playwright coverage |
-| `npm run test:localization-layout` | `frontend/` | Node, Chromium, Korean fallback fonts | measures translated labels and descriptions in width-sensitive controls |
+| `npm run test:localization-layout` | `frontend/` | Node, Chromium, CJK fallback fonts | measures translated labels and descriptions in width-sensitive controls |
 | `cargo test --test codex_protocol -- --ignored` | repository root | installed Codex CLI | Codex CLI schema compatibility without authentication or model usage |
 | `cargo test -p caffold --lib codex -- --ignored --list` | repository root | Rust test toolchain | discover Codex backend live checks; execution requirements depend on the selected test |
 | `npm run test:font-presets` | `frontend/` | Chromium and the upstream release servers | installs and renders the published fonts |

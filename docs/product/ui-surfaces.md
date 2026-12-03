@@ -853,8 +853,8 @@ Settings includes:
 
 - Appearance controls for System/Light/Dark theme, Interface scale,
   Conversation text, and Code text;
-- Display Language chooses English or Korean for this host and applies the
-  choice to its open windows. The first browser supplies the initial preference;
+- Display Language sets the host’s display language across its open screens.
+  The first browser supplies the initial preference;
 - Fonts, which chooses the Interface and Code fonts this browser draws with,
   lists each preset's upstream project and version, manages downloads with
   **Download**, **Cancel**, and **Delete**, and keeps uploaded fonts with **Upload fonts**. Geist Sans and

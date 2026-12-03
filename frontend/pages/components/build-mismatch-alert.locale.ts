@@ -4,6 +4,7 @@ export const copy = {
   newCaffoldBuildAvailableServerLabel: {
     en: "New Caffold build available ({serverLabel}).",
     ko: "새 Caffold 빌드를 사용할 수 있습니다({serverLabel}).",
+    ja: "新しいCaffoldビルドが利用可能になりました（{serverLabel}）。",
   },
-  reload: { en: "Reload", ko: "새로고침" },
+  reload: { en: "Reload", ko: "새로고침", ja: "再読み込みする" },
 } satisfies Messages;

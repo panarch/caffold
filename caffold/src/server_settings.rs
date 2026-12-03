@@ -39,6 +39,7 @@ impl Default for ServerSettings {
 pub(crate) enum DisplayLocale {
     En,
     Ko,
+    Ja,
 }
 
 pub(crate) type DisplayLocaleReceiver = watch::Receiver<Option<DisplayLocale>>;
@@ -201,6 +202,7 @@ impl ServerSettingsStore {
             let value = match value {
                 "en" => DisplayLocale::En,
                 "ko" => DisplayLocale::Ko,
+                "ja" => DisplayLocale::Ja,
                 _ => return Err(ServerSettingsError::UnknownDisplayLocale),
             };
             if !initialize || next.display_locale.is_none() {

@@ -4,5 +4,6 @@ export const copy = {
   unableOpenFolder: {
     en: "Unable to open this folder.",
     ko: "이 폴더를 열 수 없습니다.",
+    ja: "このフォルダを開くことができません。",
   },
 } satisfies Messages;

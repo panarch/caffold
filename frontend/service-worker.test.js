@@ -386,18 +386,18 @@ test("an offline browser without a known host language uses its first supported 
         ["/.caffold/display-language", new Response("unknown")],
       ]),
     },
-    languages: ["ja", "ko-KR", "en-US"],
+    languages: ["fr", "ja-JP", "ko-KR", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks" });
-  assert.equal(response.headers.get("Content-Language"), "ko");
-  assert.equal(await response.text(), "Caffold 앱을 불러올 수 없습니다.");
+  assert.equal(response.headers.get("Content-Language"), "ja");
+  assert.equal(await response.text(), "Caffold アプリを読み込めません。");
 });
 
 test("unavailable storage and unsupported browser languages leave the offline response in English", async () => {
   const harness = createHarness({
     matchStorage: async () => { throw new Error("storage unavailable"); },
-    languages: ["fr", "ja-JP"],
+    languages: ["fr", "de-DE"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
@@ -563,6 +563,17 @@ test("shows a Korean approval notification when the task has no name", async () 
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Caffold");
   assert.equal(options.body, "승인 필요");
+});
+
+test("shows an approval notification in Japanese without a window", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ja", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "Original title");
+  assert.equal(options.body, "承認が必要です");
+  assert.equal(options.data.route, "/tasks/thread-1");
 });
 
 test("falls back to Caffold and status-only copy when the task name is unavailable", async () => {
