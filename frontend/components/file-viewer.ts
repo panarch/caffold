@@ -193,7 +193,6 @@ interface PreviewImage {
   path: string;
   name: string;
   imageType: string;
-  modifiedMs?: number | null;
 }
 
 interface PreviewDocument extends ViewerSource {

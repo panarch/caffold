@@ -59,7 +59,7 @@ export {
   type LineChanges,
   listDirectory,
   readFile,
-  readFileSize,
+  readFileFacts,
   type SyntaxSpan,
 } from "./api/files.js";
 export {

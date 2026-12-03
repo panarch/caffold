@@ -400,6 +400,47 @@ test("downloads a file Source cannot show from inside File details", { tag: "@se
   }
 });
 
+test("File details reads when a previewed or unreadable file changed from the server, without the file list", { tag: "@server-changes" }, async ({
+  page,
+}, testInfo) => {
+  // Each file changed at the same whole second, which Last-Modified carries.
+  const changed = new Date("2025-11-14T09:30:05Z");
+  const suffix = testInfo.project.name;
+  const files = [
+    { name: `modified-${suffix}.png`, query: "view=preview", ready: (viewer) => viewer.locator("img.image-preview") },
+    { name: `modified-${suffix}.pdf`, query: "view=preview", ready: (viewer) => viewer.locator("caffold-pdf-viewer") },
+    { name: `ignored-output/modified-${suffix}.bin`, query: "view=source", ready: (viewer) => viewer.locator(".error-panel") },
+  ];
+  const paths = files.map(({ name }) => repositoryPath("frontend/tests/e2e/fixtures/home/src", name));
+  await copyFile(repositoryPath("frontend/assets/icons/favicon-32.png"), paths[0]);
+  await writeFile(paths[1], "%PDF-1.4\n%modified\n");
+  await writeFile(paths[2], Buffer.from([0, 159, 146, 150, 0, 1, 2, 3]));
+  try {
+    await Promise.all(paths.map((path) => utimes(path, changed, changed)));
+    const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
+    const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
+    const expected = await page.evaluate(async (ms) => {
+      const { formatModified } = await import("/assets/components/dom.js");
+      return formatModified(ms);
+    }, changed.getTime());
+    expect(expected).not.toBe("");
+
+    for (const { name, query, ready } of files) {
+      // Without `nav=files`, Review shows its changes, and the file list has
+      // not read the file's folder.
+      await page.goto(`/tasks/${taskScenario.threadId}/review?${query}&file=${name}`);
+      await expect(ready(viewer)).toBeAttached();
+      await viewer.locator(".file-details-button").click();
+      const popover = viewer.locator(".file-details-popover");
+      await expect(popover.locator('[data-file-details-fact="modified"] dd'), name).toHaveText(expected);
+      await expect(popover.locator('[data-file-details-fact="size"] dd'), name).not.toHaveText(/Unknown|Loading/);
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    await Promise.all(paths.map((path) => rm(path, { force: true })));
+  }
+});
+
 test("colors Source with the syntax the server names in File details", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {

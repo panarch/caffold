@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     env, fs, io,
     path::{Component, Path, PathBuf},
-    time::UNIX_EPOCH,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::Serialize;
@@ -78,6 +78,7 @@ pub enum EntryKind {
 pub struct DownloadFile {
     pub name: String,
     pub size: u64,
+    pub modified: Option<SystemTime>,
     pub file: fs::File,
 }
 
@@ -472,6 +473,7 @@ impl RootedFs {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| relative_path_string(&resolved.logical)),
             size: metadata.len(),
+            modified: metadata.modified().ok(),
             file,
         })
     }

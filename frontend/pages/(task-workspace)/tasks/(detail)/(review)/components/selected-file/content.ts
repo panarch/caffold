@@ -1,5 +1,4 @@
 import type {
-  DirectoryEntry,
   GitChangedFile,
   GitCompareFile,
   GitDiff,
@@ -44,7 +43,6 @@ export interface ReviewView {
   logicalPath: string;
   representation: ReviewViewer;
   line: number | null;
-  entry: DirectoryEntry | null;
   changes: ReviewChanges;
 }
 

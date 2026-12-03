@@ -18,7 +18,6 @@ function diffView(path, readDiff) {
     logicalPath: `repo/${path}`,
     representation: "diff",
     line: null,
-    entry: null,
     changes: {
       ready: true,
       outdated: false,

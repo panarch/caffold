@@ -1,4 +1,4 @@
-use std::io;
+use std::{io, time::SystemTime};
 
 use axum::{
     body::{Body, Bytes},
@@ -6,6 +6,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
+use chrono::{DateTime, Utc};
 use futures_util::{Stream, stream};
 use tokio::io::AsyncReadExt;
 
@@ -36,8 +37,18 @@ pub(super) async fn download(
         attachment_disposition(&download.name),
     );
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Some(modified) = download.modified.and_then(http_date) {
+        headers.insert(header::LAST_MODIFIED, modified);
+    }
 
     Ok((headers, Body::from_stream(file_chunks(download))).into_response())
+}
+
+// The time as an HTTP date, the form `Last-Modified` carries: whole seconds in
+// GMT, such as `Fri, 14 Nov 2025 09:30:05 GMT`.
+fn http_date(time: SystemTime) -> Option<HeaderValue> {
+    let date = DateTime::<Utc>::from(time).format("%a, %d %b %Y %H:%M:%S GMT");
+    HeaderValue::from_str(&date.to_string()).ok()
 }
 
 // The stream stops at the size the response announced, so a file that grows
@@ -57,7 +68,11 @@ fn file_chunks(download: DownloadFile) -> impl Stream<Item = io::Result<Bytes>> 
 
 #[cfg(test)]
 mod tests {
-    use std::{path::Path, sync::Arc};
+    use std::{
+        path::Path,
+        sync::Arc,
+        time::{Duration, UNIX_EPOCH},
+    };
 
     use axum::{
         Router,
@@ -107,6 +122,27 @@ mod tests {
         assert_eq!(headers[header::CACHE_CONTROL], "no-store");
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         assert_eq!(body, bytes);
+    }
+
+    #[tokio::test]
+    async fn download_names_when_the_file_last_changed() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("report.pdf");
+        std::fs::write(&path, b"%PDF").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_millis(1_763_112_605_750))
+            .unwrap();
+
+        let response = request(app(root.path()), "/api/download?path=report.pdf").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::LAST_MODIFIED],
+            "Fri, 14 Nov 2025 09:30:05 GMT"
+        );
     }
 
     #[tokio::test]

@@ -6,7 +6,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { downloadUrl, readFileSize } from "#app/api.js";
+import { downloadUrl, readFileFacts } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
@@ -14,7 +14,7 @@ import { returnPopoverFocus } from "#app/popover-focus.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import "#components/copy-value.js";
 import type { CaffoldCopyValue } from "#components/copy-value.js";
-import { formatBytes } from "#components/dom.js";
+import { formatBytes, formatModified } from "#components/dom.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import type { FileDetails } from "#components/file-viewer-presentation.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -31,8 +31,8 @@ let fileDetailsInstanceId = 0;
  * Download for a file on disk.
  *
  * Pressing the folder's line unfolds the full paths, each with Copy; they fold
- * again when the popover closes. A size the file's read did not supply is
- * looked up while the popover is open.
+ * again when the popover closes. A size or a time the file's read did not
+ * supply is looked up while the popover is open.
  */
 @customElement("caffold-file-details")
 export class CaffoldFileDetails extends CaffoldElement {
@@ -46,6 +46,8 @@ export class CaffoldFileDetails extends CaffoldElement {
   private accessor pathsOpen = false;
   @state()
   private accessor requestedSize = "";
+  @state()
+  private accessor requestedModified = "";
 
   static override styles = [
     scopedStyle(compactIconButton, ".file-details-button"),
@@ -56,7 +58,7 @@ export class CaffoldFileDetails extends CaffoldElement {
   private readonly popoverId =
     `caffold-file-details-${++fileDetailsInstanceId}`;
   private readonly pathsId = `${this.popoverId}-paths`;
-  private sizeRequest: AbortController | null = null;
+  private factsRequest: AbortController | null = null;
   private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -164,21 +166,22 @@ export class CaffoldFileDetails extends CaffoldElement {
           ${
             details.facts.length > 0
               ? html`<dl class="file-details-facts">
-                  ${details.facts.map(
-                    ({ field, label, value }) => html`<div
-                      data-file-details-fact=${field}
-                    >
+                  ${details.facts.map(({ field, label, value }) => {
+                    let shown = value;
+                    if (field === "size") {
+                      shown =
+                        value ||
+                        this.fetchedSize ||
+                        this.requestedSize ||
+                        "Unknown";
+                    } else if (field === "modified") {
+                      shown = value || this.requestedModified || "Unknown";
+                    }
+                    return html`<div data-file-details-fact=${field}>
                       <dt>${label}</dt>
-                      <dd>${
-                        field === "size"
-                          ? value ||
-                            this.fetchedSize ||
-                            this.requestedSize ||
-                            "Unknown"
-                          : value
-                      }</dd>
-                    </div>`,
-                  )}
+                      <dd>${shown}</dd>
+                    </div>`;
+                  })}
                 </dl>`
               : nothing
           }
@@ -256,31 +259,38 @@ export class CaffoldFileDetails extends CaffoldElement {
     returnPopoverFocus(event);
     if (event.newState === "closed") {
       this.pathsOpen = false;
-      this.cancelSizeRequest();
+      this.cancelFactsRequest();
       return;
     }
     const details = this.details;
-    const size = details?.facts.find(({ field }) => field === "size");
-    if (!details?.downloadPath || !size || size.value || this.fetchedSize) {
+    const unread = (field: string) =>
+      details?.facts.some((fact) => fact.field === field && !fact.value);
+    if (
+      !details?.downloadPath ||
+      !((unread("size") && !this.fetchedSize) || unread("modified"))
+    ) {
       return;
     }
     const request = new AbortController();
-    this.sizeRequest = request;
+    this.factsRequest = request;
     this.requestedSize = "Loading…";
-    const bytes = await readFileSize(
+    this.requestedModified = "Loading…";
+    const facts = await readFileFacts(
       details.downloadPath,
       request.signal,
-    ).catch(() => null);
+    ).catch(() => ({ size: null, modifiedMs: null }));
     if (!request.signal.aborted) {
-      this.requestedSize = formatBytes(bytes) || "Unknown";
-      this.sizeRequest = null;
+      this.requestedSize = formatBytes(facts.size) || "Unknown";
+      this.requestedModified = formatModified(facts.modifiedMs) || "Unknown";
+      this.factsRequest = null;
     }
   }
 
-  private cancelSizeRequest() {
-    this.sizeRequest?.abort();
-    this.sizeRequest = null;
+  private cancelFactsRequest() {
+    this.factsRequest?.abort();
+    this.factsRequest = null;
     this.requestedSize = "";
+    this.requestedModified = "";
   }
 }
 
