@@ -46,10 +46,9 @@ Turns **Keyboard navigation** on or off and lists its shortcuts. See
 ## Files
 
 Sets the order and direction of file trees in Working Tree, Branch, Git, and
-GitHub. The direction also applies to the working directory picker. Trees
-start on the left by default, including when the app uses Arabic. Choose
-**Right to left** to start them on the right. The preview shows both choices
-as you change them.
+GitHub. The trees start on the left by default, including when the app uses
+Arabic. Choose **Right to left** to start them on the right. The preview shows
+both choices as you change them.
 
 ## Language Servers
 
