@@ -236,6 +236,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                       })}
                       class="settings-language-server-path"
                       type="text"
+                      dir="ltr"
                       readonly
                       aria-label=${message(copy.pathTitle, { title: directionalValue(title) })}
                       spellcheck="false"

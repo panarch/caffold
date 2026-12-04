@@ -8,7 +8,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { type ClaudeStatus, getClaudeStatus } from "#app/api.js";
-import { messageParts, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  messageParts,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -239,10 +243,20 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                 aria-labelledby="settings-claude-config-dir-title"
                 aria-describedby="settings-claude-config-dir-description"
                 name="configDir"
+                dir="ltr"
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder=${defaultConfigDir ? translate(copy.defaultDefaultConfigDir, { defaultConfigDir }) : translate(copy.default)}
+                placeholder=${
+                  defaultConfigDir
+                    ? translate(copy.defaultDefaultConfigDir, {
+                        defaultConfigDir: directionalValue(
+                          defaultConfigDir,
+                          "ltr",
+                        ),
+                      })
+                    : translate(copy.default)
+                }
                 .value=${live(typed)}
                 ?disabled=${!configDir.ready}
                 @input=${(event: Event) => {

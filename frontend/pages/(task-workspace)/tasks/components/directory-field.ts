@@ -252,6 +252,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
             ${drawn(this.input)}
             class="task-directory-field-input"
             type="text"
+            dir="ltr"
             role="combobox"
             aria-label=${translate(copy.workingDirectoryPath)}
             aria-expanded="true"
@@ -309,6 +310,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
             ${drawn(this.tree)}
             id=${folders}
             file-sort-mode="folders-first"
+            use-direction-setting
             ?hidden=${this.folderList.hidden}
             @caffold:file-tree-select=${this.chooseFolder}
           ></caffold-file-tree>

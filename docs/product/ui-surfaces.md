@@ -876,8 +876,8 @@ Settings includes:
   says so under the choice;
 - Keyboard, which turns [keyboard navigation](#keyboard-navigation) on or off
   and lists the shortcuts it provides;
-- Files, which sets how code file trees are ordered and which side they start
-  on, with a live preview;
+- Files, which orders code file trees and chooses which side those trees and
+  the directory picker start on, with a live preview;
 - Language Servers, which turns each language on or off, naming its server,
   and lists the running servers with their repository, state, and memory, a
   total, and **Turn off**;

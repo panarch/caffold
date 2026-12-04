@@ -834,6 +834,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
       renderDeferred: composer.drewWhileComposing,
     })),
   ).toEqual({ promptPreserved: true, renderDeferred: true });
+  await expect(prompt).not.toHaveAttribute("dir", "auto");
 
   await prompt.evaluate((textarea) => {
     textarea.value = "한글";
@@ -849,6 +850,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
   });
 
   await expect(prompt).toHaveValue("한글");
+  await expect(prompt).toHaveAttribute("dir", "auto");
   await expect(prompt).toBeFocused();
   await expect
     .poll(() =>

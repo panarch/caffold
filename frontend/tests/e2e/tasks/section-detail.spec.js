@@ -618,6 +618,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".conversation-fork-target dd")).toHaveText(rootPath);
   let threadIdInput = dialog.locator("#conversation-fork-thread-id");
+  await expect(threadIdInput).toHaveAttribute("dir", "ltr");
   // The Agent field draws as the form's other fields do: as tall as the ID
   // field, with its chevron over its end.
   expect(await dialog.getByLabel("Agent").evaluate((select) => {

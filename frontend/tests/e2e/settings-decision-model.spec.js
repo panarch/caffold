@@ -149,6 +149,26 @@ test("the extra rules come after every model's section", { tag: "@server-steady"
   ]);
 });
 
+test("extra rules follow the saved and edited text direction in an Arabic interface", { tag: "@server-steady" }, async ({ page }) => {
+  await installDecisionModelSettings(page, { criteria: "Review the diff first." });
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/settings/decision-model");
+
+  const rules = settingsPage(page).locator('textarea[name="criteria"]');
+  await expect(settingsPage(page)).toHaveCSS("direction", "rtl");
+  await expect(rules).toHaveValue("Review the diff first.");
+  await expect(rules).toHaveCSS("direction", "ltr");
+  await rules.fill("راجع التغييرات أولًا.");
+  await expect(rules).toHaveCSS("direction", "rtl");
+
+  await rules.fill("");
+  await expect(rules).not.toHaveAttribute("dir", "auto");
+  await expect(rules).toHaveCSS("direction", "rtl");
+  await expect(rules).toBeFocused();
+});
+
 test("Action Hints focus the rules and key fields, and Escape leaves them", { tag: "@server-steady" }, async ({
   page,
 }) => {

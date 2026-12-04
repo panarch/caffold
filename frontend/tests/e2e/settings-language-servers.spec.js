@@ -218,6 +218,7 @@ test("lists the running servers by branch with their memory and turns a reposito
         .evaluateAll((inputs) => inputs.map((input) => input.value)),
     )
     .toEqual([worktree, "Users/me/Workspace/codger", plain, "Users/me/site"]);
+  await expect(rows.first().locator(".settings-language-server-path")).toHaveAttribute("dir", "ltr");
   await expect(rows.first().getByRole("textbox", { name: "Path of lsp-code-navigation" })).toHaveJSProperty(
     "readOnly",
     true,

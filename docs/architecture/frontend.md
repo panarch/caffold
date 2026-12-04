@@ -173,8 +173,10 @@ archived Task lists use the same three-character age notation in every
 language, with localized descriptions for assistive technology. Interface text
 wraps at word boundaries by default. Japanese and Chinese use the browser's
 normal line break points with strict punctuation rules. An unbroken string wider
-than the line can wrap within itself. Markdown blocks and inputs use their
-content's direction. Code, diffs, and the terminal set their own LTR reading
+than the line can wrap within itself. Markdown blocks use their content's
+direction. Free-text fields inherit the interface direction when empty and
+use the browser's automatic content direction as text is entered. Paths,
+thread and session IDs, code, diffs, and the terminal use an LTR reading
 direction. Localized labels can isolate interpolated values, while paths and
 user content retain their original text for copy, routing, and requests.
 Setup, install and update dialogs send the same instructions to agents in every

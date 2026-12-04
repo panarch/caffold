@@ -7,7 +7,10 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message as translate } from "#app/localization.js";
+import {
+  syncTextFieldDirection,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { serverIconUrl } from "#app/server-identity.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
@@ -62,6 +65,7 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
   });
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
+  private readonly nameInput = new DrawnRef<HTMLInputElement>(this);
   private readonly iconLabels = new DrawnRefs<HTMLLabelElement>(this);
 
   override disconnectedCallback() {
@@ -130,6 +134,7 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
             >${translate(copy.name)}</label>
             <div class="settings-name-control">
               <input
+                ${drawn(this.nameInput)}
                 ${this.hints.textbox({
                   id: "name",
                   label: translate(copy.focusName),
@@ -203,6 +208,11 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
         </div>
       </div>
     `;
+  }
+
+  override updated() {
+    const input = this.nameInput.value;
+    if (input) syncTextFieldDirection(input);
   }
 
   actionHintScope({

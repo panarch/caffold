@@ -64,6 +64,20 @@ export function applyDisplayLocale(locale: DisplayLocale) {
   localeChanges.dispatchEvent(new Event("change"));
 }
 
+// An empty editor inherits the interface direction; the browser reads
+// non-empty text in its own direction.
+export function syncTextFieldDirection(
+  field: HTMLInputElement | HTMLTextAreaElement,
+) {
+  const direction = field.value.trim() ? "auto" : "";
+  if (field.dir === direction) return;
+  if (direction) {
+    field.dir = direction;
+  } else {
+    field.removeAttribute("dir");
+  }
+}
+
 // Lists can format hundreds of rows per render. Reuse the same native
 // formatter until the host language changes.
 export function forDisplayLocale<T>(
