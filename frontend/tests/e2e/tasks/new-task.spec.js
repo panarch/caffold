@@ -25,6 +25,44 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("starts an empty New Task prompt at the app edge and follows the draft's language", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  await installTaskLoopFixture(page);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/tasks/new");
+  const form = page.locator("caffold-task-new .task-new-form");
+  const prompt = form.locator('textarea[name="prompt"]');
+
+  await expect(form).toHaveCSS("direction", "rtl");
+  await expect(prompt).toHaveValue("");
+  await expect(prompt).toHaveCSS("direction", "rtl");
+  const emptyBox = await prompt.boundingBox();
+  await prompt.focus();
+  await captureReviewScreenshot(page, testInfo, "new-task-empty-rtl-prompt");
+
+  await page.keyboard.insertText("Review src/main.rs");
+  await expect(prompt).toHaveCSS("direction", "ltr");
+  await expect(form).toHaveCSS("direction", "rtl");
+  await expect(prompt).toBeFocused();
+
+  const excerpt = "راجع الملف src/main.rs ثم اشرح التغييرات في هذا الملف.";
+  await prompt.fill(Array(12).fill(excerpt).join(" "));
+  await expect(prompt).toHaveCSS("direction", "rtl");
+  await expect.poll(async () => (await prompt.boundingBox()).height).toBeGreaterThan(emptyBox.height);
+  const wrappedBox = await prompt.boundingBox();
+  expect(wrappedBox.x).toBeCloseTo(emptyBox.x, 1);
+  expect(wrappedBox.width).toBeCloseTo(emptyBox.width, 1);
+
+  await prompt.fill("코드를 봐 줘");
+  await expect(prompt).toHaveCSS("direction", "ltr");
+  await prompt.press("ControlOrMeta+a");
+  await prompt.press("Backspace");
+  await expect(prompt).toHaveValue("");
+  await expect(prompt).toHaveCSS("direction", "rtl");
+  await expect(prompt).toBeFocused();
+});
+
 test("opens home and New Task without focusing the prompt", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {

@@ -126,7 +126,7 @@ export class CaffoldSettingsFilesPage extends CaffoldElement {
       >
         <section class="settings-files-section">
           <header>
-            <p>${message(copy.codeFileTreeSettings)}</p>
+            <p>${message(copy.fileTreeSettings)}</p>
           </header>
           ${this.renderRadioGroup(
             "sort",

@@ -1420,6 +1420,7 @@ test("saves the config directory new Claude Tasks run under and reads the accoun
   const save = settings.getByRole("button", { name: "Save", exact: true });
   const useDefault = settings.getByRole("button", { name: "Use default", exact: true });
   await expect(field).toHaveValue("");
+  await expect(field).toHaveAttribute("dir", "ltr");
   await expect(field).toHaveAttribute(
     "placeholder",
     "Default · /Users/example/.claude",

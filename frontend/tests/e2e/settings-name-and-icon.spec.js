@@ -32,10 +32,10 @@ test.afterEach(async ({ page }) => {
 // Every browser test shares one server, so its name and icon are answered here
 // instead of changed there. Health carries the same answer, as the server's
 // does. The icon pictures still come from the server.
-async function installServerSettings(page, { refuse = null, hold = null } = {}) {
+async function installServerSettings(page, { refuse = null, hold = null, displayLocale } = {}) {
   const state = { name: "Caffold", icon: "default" };
   const sent = [];
-  const settings = () => ({ ...state, icons: ICONS });
+  const settings = () => ({ ...state, icons: ICONS, displayLocale });
   await page.route("**/api/server/settings", async (route) => {
     const request = route.request();
     if (request.method() !== "PATCH") {
@@ -67,6 +67,24 @@ function iconChoices(page) {
     .getByRole("group", { name: "Icon" })
     .getByRole("radio");
 }
+
+test("the name field follows the text direction in an Arabic interface", { tag: "@server-steady" }, async ({ page }) => {
+  await installServerSettings(page, { displayLocale: "ar" });
+  await page.goto("/settings/name-and-icon");
+
+  const settings = page.locator("caffold-settings-name-and-icon-page");
+  const name = settings.locator("#settings-server-name");
+  await expect(settings).toHaveCSS("direction", "rtl");
+  await expect(name).toHaveValue("Caffold");
+  await expect(name).toHaveCSS("direction", "ltr");
+  await name.fill("مساحة Caffold");
+  await expect(name).toHaveCSS("direction", "rtl");
+
+  await name.fill("");
+  await expect(name).not.toHaveAttribute("dir", "auto");
+  await expect(name).toHaveCSS("direction", "rtl");
+  await expect(name).toBeFocused();
+});
 
 test("names this host and picks its icon, and this window shows both", { tag: "@server-steady" }, async ({
   page,

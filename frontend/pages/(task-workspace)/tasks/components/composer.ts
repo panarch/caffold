@@ -11,6 +11,7 @@ import {
   type LocalizedText,
   localizedError,
   message,
+  syncTextFieldDirection,
 } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -649,7 +650,6 @@ export class CaffoldTaskComposer extends CaffoldElement {
               when: !fieldDisabled,
             })}
             name="prompt"
-            dir="auto"
             rows="1"
             placeholder=${composerLabel(context.placeholder)}
             aria-label=${composerLabel(context.ariaLabel)}
@@ -912,15 +912,15 @@ export class CaffoldTaskComposer extends CaffoldElement {
       this.drewWhileComposing = true;
       return;
     }
-    if (textarea.value === prompt) {
-      return;
+    if (textarea.value !== prompt) {
+      const focused = this.shadowRoot?.activeElement === textarea;
+      const { selectionStart, selectionEnd } = textarea;
+      textarea.value = prompt;
+      if (focused) {
+        textarea.setSelectionRange(selectionStart, selectionEnd);
+      }
     }
-    const focused = this.shadowRoot?.activeElement === textarea;
-    const { selectionStart, selectionEnd } = textarea;
-    textarea.value = prompt;
-    if (focused) {
-      textarea.setSelectionRange(selectionStart, selectionEnd);
-    }
+    syncTextFieldDirection(textarea);
   }
 
   private turnOptionsContext(): TurnOptionsContext {

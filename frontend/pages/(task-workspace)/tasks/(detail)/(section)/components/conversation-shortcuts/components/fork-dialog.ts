@@ -11,7 +11,11 @@ import {
   type TaskThreadStatus,
 } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { localizedError, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  localizedError,
+  message as translate,
+} from "#app/localization.js";
 import { copy } from "./fork-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
@@ -310,12 +314,22 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                   id="conversation-fork-thread-id"
                   name="threadId"
                   type="text"
+                  dir="ltr"
                   autocomplete="off"
                   spellcheck="false"
                   autofocus
                   .value=${live(this.threadIdText)}
                   ?disabled=${this.forkPending || Boolean(this.created || this.createdTaskId)}
-                  placeholder=${this.provider === "codex" ? translate(copy.threadIDOrCodexThreads) : translate(copy.sessionUUID)}
+                  placeholder=${
+                    this.provider === "codex"
+                      ? translate(copy.threadIDOrCodexThreads, {
+                          threadLink: directionalValue(
+                            "codex://threads/…",
+                            "ltr",
+                          ),
+                        })
+                      : translate(copy.sessionUUID)
+                  }
                   @input=${this.threadIdChanged}
                 >
                 <button

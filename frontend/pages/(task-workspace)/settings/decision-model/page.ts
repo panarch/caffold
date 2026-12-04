@@ -6,7 +6,10 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
-import { message as translate } from "#app/localization.js";
+import {
+  syncTextFieldDirection,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -287,7 +290,10 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     const settings = this.snapshot.settings;
     const textarea = this.criteria.value;
     if (!this.editing && settings && textarea) {
-      textarea.value = settings.criteria;
+      if (textarea.value !== settings.criteria) {
+        textarea.value = settings.criteria;
+      }
+      syncTextFieldDirection(textarea);
     }
   }
 
@@ -341,8 +347,9 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     }
   }
 
-  private startEditing() {
+  private startEditing(event: Event) {
     this.editing = true;
+    syncTextFieldDirection(event.currentTarget as HTMLTextAreaElement);
   }
 
   private async saveCriteria(event: Event) {

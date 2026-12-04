@@ -4,7 +4,7 @@ import { elementHandles } from "../support/element-handles.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
-import { activeTaskProjection, canonicalTaskState } from "../support/task-fixtures.js";
+import { activeTaskProjection, canonicalTaskState, captureReviewScreenshot } from "../support/task-fixtures.js";
 
 const HOME = "Users/me";
 const LONG = "a-folder-whose-name-runs-on-long-enough-to-overflow-any-phone-width";
@@ -323,6 +323,48 @@ test("browses folders with the parent first and hidden folders last, choosing ea
   await field.getByRole("button", { name: "Hide folders" }).click();
   await expect(field).toHaveAttribute("data-node", "closed");
   await expect(field.locator(".task-directory-field-panel")).toBeHidden();
+});
+
+test("uses the file tree direction for the folder list and keeps paths left to right", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  const { field } = await openNewTask(page, `${HOME}/Workspace/rust`);
+  const input = field.getByRole("combobox");
+  const tree = field.locator("caffold-file-tree .file-tree-scroll");
+  const prompt = page.locator('caffold-task-new textarea[name="prompt"]');
+  await expect(field).toHaveCSS("direction", "rtl");
+  await field.locator(".task-directory-field-edit").click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS("direction", "ltr");
+  await expect.poll(() => rowNames(field)).toEqual(["..", "codger", "gleam", "glues", "gluesql"]);
+  await expect(tree).toHaveCSS("direction", "ltr");
+  await captureReviewScreenshot(page, testInfo, "new-task-rtl-folder-path");
+
+  await page.evaluate(async () => {
+    const { setFileTreeDirection, setFileSortMode } = await import("/assets/settings.js");
+    setFileTreeDirection("rtl");
+    setFileSortMode("name");
+  });
+  await expect(tree).toHaveCSS("direction", "rtl");
+  await expect.poll(() => rowNames(field)).toEqual(["..", "codger", "gleam", "glues", "gluesql"]);
+  await expect(input).toHaveCSS("direction", "ltr");
+  await expect(input).toBeFocused();
+
+  const longPath = `~/Workspace/${LONG}/${LONG}-inside/`;
+  await input.fill(longPath);
+  await expect(input).toHaveValue(longPath);
+  expect(await input.evaluate((element) => {
+    const box = element.closest(".task-directory-field-box").getBoundingClientRect();
+    const { left, right } = element.getBoundingClientRect();
+    return left >= box.left && right <= box.right && element.scrollWidth > element.clientWidth;
+  })).toBe(true);
+
+  await input.fill("~/Workspace/rust/glues");
+  await expect(folderRow(field, "glues")).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(page).toHaveURL(`/tasks/new?cwd=${encodeURIComponent(`${HOME}/Workspace/rust/glues`)}`);
+  await expect(prompt).toBeFocused();
 });
 
 test("types a path with the list following, completes with Tab, and chooses with Enter", { tag: "@server-steady" }, async ({ page }) => {
