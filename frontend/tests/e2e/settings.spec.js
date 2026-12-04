@@ -3106,12 +3106,16 @@ test("persists file ordering and keeps it across appearance reset", { tag: "@all
   const filesPage = page.locator("caffold-settings-files-page");
   const foldersFirst = filesPage.locator('input[value="folders-first"]');
   const byName = filesPage.locator('input[value="name"]');
+  const previewRows = filesPage.locator("caffold-file-tree .file-tree-name");
   await expect(filesPage).toBeVisible();
   await expect(
     page.locator("caffold-settings-workspace .settings-workspace-detail-header"),
   ).toBeVisible();
   await expect(foldersFirst).toBeChecked();
   await expect(byName).not.toBeChecked();
+  await expect(previewRows).toHaveText([
+    "src", "task-detail.locale.ts", "task-detail.ts", "a.config.ts",
+  ]);
 
   await expect
     .poll(() =>
@@ -3125,12 +3129,16 @@ test("persists file ordering and keeps it across appearance reset", { tag: "@all
       conversationTextPx: 14,
       codeTextPx: 13,
       fileSortMode: "folders-first",
+      fileTreeDirection: "ltr",
       actionHintsEnabled: true,
     });
 
   await activateActionHint(page, "Use All entries by name ordering");
   await expect(byName).toBeChecked();
   await expect(byName).toBeFocused();
+  await expect(previewRows).toHaveText([
+    "a.config.ts", "src", "task-detail.locale.ts", "task-detail.ts",
+  ]);
   const hint = await enterActionHints(page);
   await expect(
     hint.getByRole("button", {
@@ -3165,6 +3173,63 @@ test("persists file ordering and keeps it across appearance reset", { tag: "@all
   await page.goto("/settings/files");
   await expect(filesPage.locator('input[value="name"]')).toBeChecked();
   await captureReviewScreenshot(page, testInfo, "settings-files-name");
+});
+
+test("previews and saves the Files direction independently of the display language", { tag: "@all-viewports" }, async ({
+  page,
+}, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/settings/files");
+  const files = page.locator("caffold-settings-files-page");
+  const ltr = files.getByRole("radio", { name: "من اليسار إلى اليمين" });
+  const rtl = files.getByRole("radio", { name: "من اليمين إلى اليسار" });
+  const preview = files.locator("caffold-file-tree");
+  const scroller = preview.locator(".file-tree-scroll");
+  const folder = preview.locator('[data-file-tree-key="src"]');
+  const child = preview.locator('[data-file-tree-key="src/task-detail.ts"]');
+  const indent = () => child.locator(".file-tree-icon").evaluate((icon) => {
+    const rows = icon.getRootNode();
+    const parentIcon = rows.querySelector('[data-file-tree-key="src"] .file-tree-icon');
+    return icon.getBoundingClientRect().x - parentIcon.getBoundingClientRect().x;
+  });
+
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(files.getByRole("region", { name: "معاينة شجرة الملفات" })).toBeVisible();
+  await expect(ltr).toBeChecked();
+  await expect(scroller).toHaveCSS("direction", "ltr");
+  await expect.poll(indent).toBeGreaterThan(0);
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await child.press("Enter");
+  await expect(child).toHaveAttribute("aria-current", "true");
+  await captureReviewScreenshot(page, testInfo, "settings-files-arabic-ltr");
+
+  await rtl.focus();
+  await rtl.press("Space");
+  await expect(rtl).toBeChecked();
+  await expect(scroller).toHaveCSS("direction", "rtl");
+  await expect.poll(indent).toBeLessThan(0);
+  await expect(child).toHaveAttribute("aria-current", "true");
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(() => page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)).fileTreeDirection,
+    SETTINGS_KEY,
+  )).toBe("rtl");
+  await page.reload();
+  await expect(rtl).toBeChecked();
+  await expect(scroller).toHaveCSS("direction", "rtl");
+
+  await page.evaluate(async () =>
+    (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(files.getByRole("radio", { name: "오른쪽에서 왼쪽으로" })).toBeChecked();
+  await expect(files.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
+  await expect.poll(indent).toBeLessThan(0);
+  await expect.poll(() => files.locator(".settings-files-scroll").evaluate(
+    (element) => element.scrollWidth - element.clientWidth,
+  )).toBe(0);
+  await captureReviewScreenshot(page, testInfo, "settings-files-korean-rtl");
 });
 
 test("selects, persists, and resolves System, Light, and Dark themes", { tag: "@all-viewports" }, async ({

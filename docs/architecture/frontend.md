@@ -2710,7 +2710,8 @@ Scroll surfaces, while foldable and phone layouts contribute only the pane with
 a layout box. Appearance registers non-current Theme choices and its three
 ranges; Fonts registers both font choices, the Reset of a changed one, each
 preset's Download, Cancel, or Delete, Upload fonts, and each uploaded font's
-Add file and Delete; Files registers the non-current ordering choice;
+Add file and Delete; Files registers the non-current order and direction
+choices and composes the preview tree's actions and scroll surface;
 Voice Input registers its non-current provider choices and its enabled API key
 fields; Approval Model registers its non-current model choices, its enabled API
 key fields, and its Extra rules field;

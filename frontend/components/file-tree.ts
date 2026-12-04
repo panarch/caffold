@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyValues } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { message as translate } from "#app/localization.js";
 import { type ActionHintPull, ActionHints } from "../action-hints.js";
@@ -12,6 +12,7 @@ import {
 import {
   FILE_SORT_MODES,
   type FileSortMode,
+  type FileTreeDirection,
   getSettings,
   normalizeFileSortMode,
 } from "../settings.js";
@@ -95,6 +96,9 @@ interface TreeRow {
 
 @customElement("caffold-file-tree")
 export class CaffoldFileTree extends CaffoldElement {
+  @property({ type: Boolean, attribute: "use-direction-setting" })
+  accessor useDirectionSetting = false;
+
   @state()
   private accessor nodes: FileTreeNode[] = [];
   @state()
@@ -114,6 +118,9 @@ export class CaffoldFileTree extends CaffoldElement {
   private accessor globalFileSortMode: FileSortMode = normalizeFileSortMode(
     getSettings().fileSortMode,
   );
+  @state()
+  private accessor fileTreeDirection: FileTreeDirection =
+    getSettings().fileTreeDirection;
 
   static override styles = styles;
 
@@ -134,13 +141,18 @@ export class CaffoldFileTree extends CaffoldElement {
     this.globalFileSortMode = normalizeFileSortMode(
       event.detail?.settings?.fileSortMode,
     );
+    this.fileTreeDirection =
+      event.detail?.settings?.fileTreeDirection ??
+      getSettings().fileTreeDirection;
   };
 
   override connectedCallback() {
     super.connectedCallback();
     window.addEventListener("caffold:icons-ready", this.iconsReady);
     window.addEventListener("caffold:settings-change", this.settingsChanged);
-    this.globalFileSortMode = normalizeFileSortMode(getSettings().fileSortMode);
+    const settings = getSettings();
+    this.globalFileSortMode = settings.fileSortMode;
+    this.fileTreeDirection = settings.fileTreeDirection;
     void warmIcons();
   }
 
@@ -164,6 +176,7 @@ export class CaffoldFileTree extends CaffoldElement {
           clipRoots: () => [this, this.scrollport.value],
         })}
         class="file-tree-scroll"
+        dir=${this.useDirectionSetting ? this.fileTreeDirection : nothing}
       >
         <ol
           class="file-tree-rows"

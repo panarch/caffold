@@ -34,6 +34,14 @@ export type FileSortMode =
   (typeof FILE_SORT_MODES)[keyof typeof FILE_SORT_MODES];
 export const DEFAULT_FILE_SORT_MODE: FileSortMode =
   FILE_SORT_MODES.FOLDERS_FIRST;
+
+export const FILE_TREE_DIRECTIONS = Object.freeze({
+  LTR: "ltr",
+  RTL: "rtl",
+});
+export type FileTreeDirection =
+  (typeof FILE_TREE_DIRECTIONS)[keyof typeof FILE_TREE_DIRECTIONS];
+
 export { CODE_TYPEFACE_PRESETS, THEME_MODES, UI_TYPEFACE_PRESETS };
 
 // A ranged Appearance setting: how it reads, its bounds and step, and the
@@ -102,6 +110,7 @@ export interface TypefaceSettings {
 
 export interface Settings extends AppearanceSettings, TypefaceSettings {
   fileSortMode: FileSortMode;
+  fileTreeDirection: FileTreeDirection;
   actionHintsEnabled: boolean;
 }
 
@@ -125,6 +134,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   ...DEFAULT_APPEARANCE_SETTINGS,
   ...DEFAULT_TYPEFACE_SETTINGS,
   fileSortMode: DEFAULT_FILE_SORT_MODE,
+  fileTreeDirection: FILE_TREE_DIRECTIONS.LTR,
   actionHintsEnabled: true,
 });
 
@@ -182,6 +192,15 @@ export function setFileSortMode(value: unknown) {
   const settings = normalizeSettings({
     ...currentSettings,
     fileSortMode: normalizeFileSortMode(value),
+  });
+  persistApplyAndPublish(settings);
+  return getSettings();
+}
+
+export function setFileTreeDirection(value: unknown) {
+  const settings = normalizeSettings({
+    ...currentSettings,
+    fileTreeDirection: value,
   });
   persistApplyAndPublish(settings);
   return getSettings();
@@ -256,6 +275,10 @@ export function normalizeSettings(input: unknown): Settings {
       APPEARANCE_RANGE_SETTINGS.codeTextPx,
     ),
     fileSortMode: normalizeFileSortMode(value?.fileSortMode),
+    fileTreeDirection:
+      value?.fileTreeDirection === FILE_TREE_DIRECTIONS.RTL
+        ? FILE_TREE_DIRECTIONS.RTL
+        : FILE_TREE_DIRECTIONS.LTR,
     actionHintsEnabled:
       typeof value?.actionHintsEnabled === "boolean"
         ? value.actionHintsEnabled

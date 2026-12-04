@@ -31,6 +31,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
       conversationTextPx: 12.5,
       codeTextPx: 26.4,
       fileSortMode: "name",
+      fileTreeDirection: "rtl",
       actionHintsEnabled: false,
     }),
     {
@@ -41,6 +42,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
       conversationTextPx: 13,
       codeTextPx: 24,
       fileSortMode: "name",
+      fileTreeDirection: "rtl",
       actionHintsEnabled: false,
     },
   );
@@ -52,6 +54,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
       interfaceScalePercent: 118,
       conversationTextPx: 19.6,
       codeTextPx: 7.2,
+      fileTreeDirection: "auto",
       actionHintsEnabled: "false",
     }),
     {
@@ -62,6 +65,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
       conversationTextPx: 20,
       codeTextPx: 8,
       fileSortMode: "folders-first",
+      fileTreeDirection: "ltr",
       actionHintsEnabled: true,
     },
   );
@@ -118,6 +122,7 @@ test("initial load rewrites obsolete state without publishing a change", async (
         conversationTextPx: 14,
         codeTextPx: 13,
         fileSortMode: "folders-first",
+        fileTreeDirection: "ltr",
         actionHintsEnabled: true,
       },
     ],
@@ -159,13 +164,14 @@ test("malformed storage resets and persists the defaults silently", async () => 
         conversationTextPx: 14,
         codeTextPx: 13,
         fileSortMode: "folders-first",
+        fileTreeDirection: "ltr",
         actionHintsEnabled: true,
       },
     ],
   ]);
 });
 
-test("appearance reset preserves fonts, file ordering, and Action Hint preferences", async () => {
+test("appearance reset preserves fonts, file settings, and Action Hint preferences", async () => {
   const events = [];
   const properties = new Map();
 
@@ -179,6 +185,7 @@ test("appearance reset preserves fonts, file ordering, and Action Hint preferenc
     async () => {
       const settings = await importFreshSettings("updates");
       settings.setFileSortMode("name");
+      settings.setFileTreeDirection("rtl");
       settings.setActionHintsEnabled(false);
       settings.setAppearanceRangeSetting("interfaceScalePercent", 113);
       settings.setAppearanceRangeSetting("conversationTextPx", 19.6);
@@ -190,12 +197,13 @@ test("appearance reset preserves fonts, file ordering, and Action Hint preferenc
         ...settings.DEFAULT_SETTINGS,
         codeTypefacePreset: "system-mono",
         fileSortMode: "name",
+        fileTreeDirection: "rtl",
         actionHintsEnabled: false,
       });
     },
   );
 
-  assert.equal(events.length, 7);
+  assert.equal(events.length, 8);
   assert.deepEqual(events[0].detail.settings, {
     themeMode: "system",
     uiTypefacePreset: "geist-sans",
@@ -204,8 +212,10 @@ test("appearance reset preserves fonts, file ordering, and Action Hint preferenc
     conversationTextPx: 14,
     codeTextPx: 13,
     fileSortMode: "name",
+    fileTreeDirection: "ltr",
     actionHintsEnabled: true,
   });
+  assert.equal(events[1].detail.settings.fileTreeDirection, "rtl");
   assert.equal(properties.get("--interface-scale"), "1");
   assert.equal(properties.get("--conversation-font-size"), "14px");
   assert.equal(properties.get("--code-font-size"), "13px");
@@ -235,6 +245,39 @@ test("invalid file ordering values normalize to folders first", async () => {
   assert.deepEqual(
     events.map((event) => event.detail.settings.fileSortMode),
     ["name", "folders-first"],
+  );
+});
+
+test("file tree direction loads, persists and publishes a normalized value", async () => {
+  const events = [];
+  const writes = [];
+
+  await withBrowserGlobals(
+    {
+      getItem: () => JSON.stringify({ fileTreeDirection: "rtl" }),
+      setItem: (key, value) => writes.push([key, JSON.parse(value)]),
+    },
+    events,
+    new Map(),
+    async () => {
+      const settings = await importFreshSettings("file-tree-direction");
+      assert.equal(settings.getSettings().fileTreeDirection, "rtl");
+      assert.equal(writes[0][1].fileTreeDirection, "rtl");
+
+      settings.setFileTreeDirection("ltr");
+      assert.equal(settings.getSettings().fileTreeDirection, "ltr");
+      assert.equal(writes[1][1].fileTreeDirection, "ltr");
+      assert.equal(events[0].detail.settings.fileTreeDirection, "ltr");
+
+      settings.setFileTreeDirection("rtl");
+      assert.equal(writes[2][1].fileTreeDirection, "rtl");
+      assert.equal(events[1].detail.settings.fileTreeDirection, "rtl");
+
+      settings.setFileTreeDirection("auto");
+      assert.equal(settings.getSettings().fileTreeDirection, "ltr");
+      assert.equal(writes[3][1].fileTreeDirection, "ltr");
+      assert.equal(events[2].detail.settings.fileTreeDirection, "ltr");
+    },
   );
 });
 

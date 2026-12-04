@@ -15,18 +15,18 @@ test("language options follow the Files settings insets with centered radios", {
   }));
   const readLayout = (section) => section.evaluate((element) => {
     const scroll = getComputedStyle(element.parentElement);
-    const options = element.querySelector("fieldset");
+    const options = element.querySelector(":scope > fieldset");
     const label = getComputedStyle(options.querySelector("label"));
     const { x, width } = element.getBoundingClientRect();
     return { x, width, padding: scroll.padding, gap: getComputedStyle(options).rowGap,
       rowPadding: label.padding, labelGap: label.columnGap };
   });
   await page.goto("/settings/files");
-  const files = page.locator("caffold-settings-files-page section");
+  const files = page.locator("caffold-settings-files-page .settings-files-section");
   await expect(files.locator("label").first()).toBeVisible();
   const reference = await readLayout(files);
   await page.goto("/settings/display-language");
-  const language = page.locator("caffold-settings-display-language-page section");
+  const language = page.locator("caffold-settings-display-language-page .language-scroll > section");
   await expect(language.getByRole("radio", { name: "Deutsch" })).toBeChecked();
   for (const name of ["Português", "Français", "Italiano", "Русский"]) {
     await expect(language.getByRole("radio", { name, exact: true })).toBeEnabled();
