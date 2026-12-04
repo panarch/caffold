@@ -412,12 +412,13 @@ already carries both, but the shell cache keeps the document a build first
 loaded, so every health answer the app shell reads and every answer of
 Settings → Name & Icon is applied to the head. An answer equal to what the head
 shows changes nothing. A changed one dispatches
-`caffold:server-identity-change` on `window`, which About and
-`caffold-server-mark` follow through `ServerIdentityController`, reading the
-head again when they connect. The mark
-(`pages/(task-workspace)/components/server-mark.ts`), which the Tasks, Notes,
-and Settings navigators place in their headers on a phone, shows only the part
-of `caffold.png` the meerkat is drawn in, at the height its owner gives it. Other
+`caffold:server-identity-change` on `window`, which `caffold-server-mark`
+follows through `ServerIdentityController`, reading the head again when it
+connects. The mark (`pages/(task-workspace)/components/server-mark.ts`), which
+the Tasks, Notes, and Settings navigators place in their headers on a phone and
+About Caffold beside its description, shows only the part of `caffold.png` the
+meerkat is drawn in, at the height its owner gives it. The meerkat faces right,
+and a right-to-left document mirrors it so it faces what follows it there too. Other
 windows show a change the next time they read health. The server draws each
 icon file at
 `/icons/<icon>/<file>` from the gray meerkat: black stays black, white stays

@@ -24,16 +24,19 @@
   margin: 0 auto;
 }
 
+/* The meerkat stands on the bottom border, tall enough for the description
+   to wrap to two lines and still center on it. A longer description keeps a
+   gap above the border and leaves the meerkat standing at its foot. */
 .settings-content-section > header {
   display: flex;
-  align-items: end;
+  align-items: center;
   gap: var(--interface-space-7);
   border-bottom: 1px solid var(--border);
-  padding-bottom: var(--interface-space-6);
 }
 
 .settings-content-section > header p {
   margin: 0;
+  padding-block: var(--interface-space-3);
   color: var(--muted);
   font-size: var(--settings-page-description-size);
   line-height: var(--interface-line-height);
@@ -43,10 +46,10 @@
   justify-content: start;
 }
 
-.settings-about-heading > img {
-  display: block;
-  width: 2.25rem;
-  height: 2.25rem;
+.settings-about-heading > caffold-server-mark {
+  flex: none;
+  align-self: end;
+  height: 3.5rem;
 }
 
 /* Both sections take the shape of their Settings → Codex peers: Updates

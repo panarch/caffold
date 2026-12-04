@@ -16,13 +16,10 @@ import {
 import { BUILD_INFO } from "#app/build-info.js";
 import { directionalValue, displayLocale, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
-import {
-  ServerIdentityController,
-  serverIconUrl,
-} from "#app/server-identity.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
+import "../../components/server-mark.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
@@ -98,7 +95,6 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   });
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
-  private readonly server = new ServerIdentityController(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
@@ -200,10 +196,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       >
         <div class="settings-content-section">
           <header class="settings-about-heading">
-            <img
-              src=${serverIconUrl(this.server.identity.icon, "caffold.png")}
-              alt=""
-            />
+            <caffold-server-mark></caffold-server-mark>
             <p>${message(copy.reviewFirstWorkspaceForAgentAssistedDevelopment)}</p>
           </header>
           <section
