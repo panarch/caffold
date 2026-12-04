@@ -157,7 +157,7 @@ test("names this host and picks its icon, and this window shows both", { tag: "@
 
   await page.getByRole("button", { name: "About Caffold" }).click();
   await expect(
-    page.locator("caffold-settings-about-page .settings-about-heading img"),
+    page.locator("caffold-settings-about-page caffold-server-mark img"),
   ).toHaveAttribute("src", "/icons/blue/caffold.png");
   await expect(page).toHaveTitle("Caffold Studio");
 });

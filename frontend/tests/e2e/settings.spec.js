@@ -568,6 +568,52 @@ test("stands every Settings page's first section and each next one 2rem apart", 
   }
 });
 
+test("About's meerkat stands on the heading's border, facing the description centered on it", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
+  await page.goto("/settings/about");
+  const heading = page.locator("caffold-settings-about-page .settings-about-heading");
+  const description = heading.locator("p");
+  const layout = () => heading.evaluate((header) => {
+    const mark = header.querySelector("caffold-server-mark").getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(header.querySelector("p"));
+    const text = range.getBoundingClientRect();
+    const line = header.getBoundingClientRect().bottom -
+      Number.parseFloat(getComputedStyle(header).borderBottomWidth);
+    const scale = getComputedStyle(header.querySelector("caffold-server-mark")).scale;
+    return {
+      markToLine: line - mark.bottom,
+      centers: [(text.top + text.bottom) / 2, (mark.top + mark.bottom) / 2],
+      inside: text.top >= mark.top && text.bottom <= mark.bottom,
+      lines: Math.round(
+        text.height /
+          Number.parseFloat(getComputedStyle(header.querySelector("p")).lineHeight),
+      ),
+      facing: scale.startsWith("-1") ? -1 : 1,
+      side: Math.sign((text.left + text.right) / 2 - (mark.left + mark.right) / 2),
+    };
+  });
+  const expectLayout = async (lines) => {
+    const measured = await layout();
+    expect(measured.markToLine).toBeCloseTo(0, 1);
+    expect(measured.centers[0]).toBeCloseTo(measured.centers[1], 0);
+    expect(measured.inside).toBe(true);
+    expect(measured.lines).toBe(lines);
+    expect(measured.facing).toBe(measured.side);
+  };
+
+  await expect(description).toHaveText("A review-first workspace for agent-assisted development.");
+  // A phone wraps the English description to two lines; the meerkat holds both.
+  await expectLayout(testInfo.project.name === "phone" ? 2 : 1);
+  await captureReviewScreenshot(page, testInfo, "about-heading-en");
+
+  await page.evaluate(async () =>
+    (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(description).toHaveText("مساحة عمل لمراجعة تطوير البرمجيات بمساعدة الوكلاء.");
+  await expectLayout(1);
+  await captureReviewScreenshot(page, testInfo, "about-heading-ar");
+});
+
 test("collects MCP status only when About diagnostics are copied", { tag: "@server-steady" }, async ({
   context,
   page,
