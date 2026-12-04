@@ -137,6 +137,16 @@ test("browses source through the shared Files navigator and one root watch", { t
   expect((await rootFile.boundingBox()).y).toBeLessThan(
     (await rootFolder.boundingBox()).y,
   );
+  await rootFolder.focus();
+  await expect(rootFolder).toBeFocused();
+  await page.evaluate(async () => {
+    const { setFileTreeDirection } = await import("/assets/settings.js");
+    setFileTreeDirection("rtl");
+  });
+  await expect(navigator.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
+  await expect(rootFolder).toHaveAttribute("aria-expanded", "true");
+  await expect(rootFolder).toBeFocused();
+  await expect(navigator).toHaveCSS("direction", "ltr");
   expect(listRequests).toBe(listRequestsBeforeOrderChange);
   await expect
     .poll(() =>

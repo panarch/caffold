@@ -1343,23 +1343,27 @@ test("applies the global ordering to Compare and Commit without refetching", { t
     "caffold-git-compare-page caffold-file-tree",
   );
   await expect(compareTree).toBeVisible();
+  await expect(compareTree.locator(".file-tree-scroll")).toHaveCSS("direction", "ltr");
   await expect
     .poll(() => rootTreeNames(compareTree))
     .toEqual(["nested", "alpha.rs", "example.rs"]);
   expect(counts.compare).toBe(1);
 
   await page.evaluate(async () => {
-    const { setFileSortMode } = await import("/assets/settings.js");
+    const { setFileSortMode, setFileTreeDirection } = await import("/assets/settings.js");
     setFileSortMode("name");
+    setFileTreeDirection("rtl");
   });
   await expect
     .poll(() => rootTreeNames(compareTree))
     .toEqual(["alpha.rs", "example.rs", "nested"]);
+  await expect(compareTree.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
   expect(counts.compare).toBe(1);
 
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}`);
   const commitTree = page.locator("caffold-commit-changes-tree caffold-file-tree");
   await expect(commitTree).toBeVisible();
+  await expect(commitTree.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
   await expect
     .poll(() => rootTreeNames(commitTree))
     .toEqual(["alpha.rs", "example.rs", "nested"]);

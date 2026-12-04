@@ -202,6 +202,36 @@ test("reorders existing rows while preserving structural and reconciled state", 
   }));
 });
 
+test("scrolls long names towards the file tree's own inline end", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/settings/files");
+  const offsets = await page.evaluate(async () => {
+    await import("/assets/components/file-tree.js");
+    const { setFileTreeDirection } = await import("/assets/settings.js");
+    const tree = document.createElement("caffold-file-tree");
+    tree.useDirectionSetting = true;
+    tree.style.width = "160px";
+    document.body.append(tree);
+    tree.setModel({
+      nodes: [{
+        key: "long",
+        kind: "file",
+        name: "a-long-configuration-file-name-for-checking-horizontal-scroll.ts",
+      }],
+    });
+    const scrollport = tree.scroller();
+
+    scrollport.scrollLeft = scrollport.scrollWidth;
+    const ltr = scrollport.scrollLeft;
+    setFileTreeDirection("rtl");
+    await tree.updateComplete;
+    scrollport.scrollLeft = -scrollport.scrollWidth;
+    return { ltr, rtl: scrollport.scrollLeft };
+  });
+
+  expect(offsets.ltr).toBeGreaterThan(0);
+  expect(offsets.rtl).toBeLessThan(0);
+});
+
 for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "light"], ["ar", "dark"]]) {
   test(`draws ${language} ${themeMode} tree guides from each directory's icon to its last child`, { tag: ["@desktop", "@phone"] }, async ({
     page,
@@ -211,10 +241,11 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
       await import("/assets/components/file-tree.js");
       const { warmIcons } = await import("/assets/components/icons.js");
       await warmIcons();
-      const { setThemeMode } = await import("/assets/settings.js");
+      const { setFileTreeDirection, setThemeMode } = await import("/assets/settings.js");
       const { applyDisplayLocale } = await import("/assets/localization.js");
       applyDisplayLocale(language);
       setThemeMode(themeMode);
+      setFileTreeDirection(language === "ar" ? "ltr" : "rtl");
       const ready = (nodes) => ({ status: "ready", nodes });
       const directory = (name, children) => ({
         key: `directory:${name}`,
@@ -228,6 +259,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
       const fixture = document.createElement("div");
       fixture.style.background = "var(--surface)";
       const changes = document.createElement("caffold-file-tree");
+      changes.useDirectionSetting = true;
       const files = document.createElement("caffold-file-tree");
       fixture.append(changes, files);
       document.body.replaceChildren(fixture);
@@ -285,8 +317,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
         const offset = (y * bitmap.width + Math.floor(x)) * 4;
         return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
       };
-      const inlineSign = document.documentElement.dir === "rtl" ? -1 : 1;
-      const contrast = (x, y, background) => Math.max(
+      const contrast = (x, y, background, inlineSign) => Math.max(
         ...[x, x + inlineSign].flatMap((column) =>
           color(column, y).map((channel, index) => Math.abs(channel - background[index]))
         ),
@@ -294,6 +325,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
 
       return Object.fromEntries(
         [...document.querySelectorAll("caffold-file-tree")].flatMap((tree) => {
+          const inlineSign = getComputedStyle(tree.scroller()).direction === "rtl" ? -1 : 1;
           const rows = [
             ...tree.shadowRoot.querySelectorAll(".file-tree-rows > li:not(.file-tree-group)"),
           ].map((row) => ({
@@ -317,7 +349,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
             const rect = row.getBoundingClientRect();
             const [top, bottom] = [Math.ceil(rect.top) + 1, Math.floor(rect.bottom) - 2].map((y) => {
               const background = color(betweenGuides, y);
-              return columns.map((x) => contrast(x, y, background) >= 6);
+              return columns.map((x) => contrast(x, y, background, inlineSign) >= 6);
             });
             const branchX = (depth > 0 ? columns[depth - 1] : columns[0] - indent) + 4 * inlineSign;
             const branchBackground = color(branchX, Math.ceil(rect.top) + 1);
@@ -325,14 +357,14 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
             const result = {
               columns: top.map((guide, index) => (guide === bottom[index] ? guide : "partial")),
               branch: [middle - 1, middle, middle + 1].some((y) =>
-                contrast(branchX, y, branchBackground) >= 6
+                contrast(branchX, y, branchBackground, inlineSign) >= 6
               ),
             };
             const directory = row.querySelector(':scope > button[aria-expanded="true"]');
             if (directory) {
               const icon = directory.querySelector(".entry-icon-svg").getBoundingClientRect();
               let guideTop = Math.ceil(rect.bottom) + 1;
-              while (contrast(columns[depth], guideTop - 1, color(betweenGuides, guideTop - 1)) >= 6) {
+              while (contrast(columns[depth], guideTop - 1, color(betweenGuides, guideTop - 1), inlineSign) >= 6) {
                 guideTop -= 1;
               }
               result.start = Math.abs(guideTop - icon.bottom) <= 1;

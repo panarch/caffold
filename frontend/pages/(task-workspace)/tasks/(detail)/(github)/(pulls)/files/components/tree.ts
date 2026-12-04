@@ -82,6 +82,7 @@ export class CaffoldGithubPullFilesTree extends CaffoldElement {
           message
             ? html`<p class="surface-message">${message}</p>`
             : html`<caffold-file-tree
+                use-direction-setting
                 ${drawn(this.treeElement)}
                 @caffold:file-tree-select=${this.openFile}
               ></caffold-file-tree>`

@@ -1596,12 +1596,15 @@ test("applies the global ordering to GitHub PR Files without refetching", { tag:
   ).toBeVisible();
   expect(await rootPullTreeNames(tree)).toEqual(["src", "README.md"]);
   expect(fixture.counts.pullFiles).toBe(1);
+  await expect(tree.locator(".file-tree-scroll")).toHaveCSS("direction", "ltr");
 
   await page.evaluate(async () => {
-    const { setFileSortMode } = await import("/assets/settings.js");
+    const { setFileSortMode, setFileTreeDirection } = await import("/assets/settings.js");
     setFileSortMode("name");
+    setFileTreeDirection("rtl");
   });
   expect(await rootPullTreeNames(tree)).toEqual(["README.md", "src"]);
+  await expect(tree.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
   expect(fixture.counts.pullFiles).toBe(1);
 });
 

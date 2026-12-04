@@ -249,6 +249,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
                 class="surface-message compare-tree-content"
               >${message}</p>`
             : html`<caffold-file-tree
+                use-direction-setting
                 ${drawn(this.tree)}
                 class="compare-tree-content"
                 @caffold:file-tree-select=${this.openFile}

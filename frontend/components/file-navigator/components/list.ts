@@ -118,6 +118,7 @@ export class CaffoldFileList extends CaffoldElement {
   override render() {
     const state = this.state;
     const tree = html`<caffold-file-tree
+      use-direction-setting
       ${drawn(this.tree)}
       @caffold:file-tree-select=${this.openTreeEntry}
       @caffold:file-tree-load-children=${this.loadTreeChildren}
