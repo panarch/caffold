@@ -13,5 +13,6 @@ export const copy = {
     de: "Geänderte Dateien",
     it: "File modificati",
     ru: "Измененные файлы",
+    ar: "الملفات التي تغيّرت",
   },
 } satisfies Messages;

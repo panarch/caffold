@@ -13,5 +13,6 @@ export const copy = {
     de: "Beiliegende Dateien:",
     it: "File allegati:",
     ru: "Прикрепленные файлы:",
+    ar: "الملفات المرفقة:",
   },
 } satisfies Messages;

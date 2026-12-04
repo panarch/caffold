@@ -63,7 +63,7 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
           label: translate(copy.goDefinition),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           when: !starting,
-          badgeAt: "center-right",
+          badgeAt: "center-end",
         })}
         type="button"
         data-code-name-action="definition"
@@ -76,7 +76,7 @@ export class CaffoldCodeNameMenu extends CaffoldElement {
           label: translate(copy.findReferences),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           when: !starting,
-          badgeAt: "center-right",
+          badgeAt: "center-end",
         })}
         type="button"
         data-code-name-action="references"

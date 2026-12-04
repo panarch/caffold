@@ -13,6 +13,7 @@ export const copy = {
     de: "Pagination",
     it: "Pagina",
     ru: "Начало",
+    ar: "التنقل بين الصفحات",
   },
   firstPage: {
     en: "First page",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Erste Seite",
     it: "Prima pagina",
     ru: "Первая страница",
+    ar: "الصفحة الأولى",
   },
   previousPage: {
     en: "Previous page",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Vorherige Seite",
     it: "Pagina precedente",
     ru: "Предыдущая страница",
+    ar: "الصفحة السابقة",
   },
   pagePageTotalPages: {
     en: "Page {page} of {totalPages}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Seite {page} von {totalPages}",
     it: "Pagina {page} di {totalPages}",
     ru: "Страница {page} {totalPages}",
+    ar: "الصفحة {page} من {totalPages}",
   },
   nextPage: {
     en: "Next page",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Nächste Seite",
     it: "Pagina successiva",
     ru: "Следующая страница",
+    ar: "الصفحة التالية",
   },
   lastPage: {
     en: "Last page",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Letzte Seite",
     it: "Ultima pagina",
     ru: "Последняя страница",
+    ar: "الصفحة الأخيرة",
   },
 } satisfies Messages;

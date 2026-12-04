@@ -13,6 +13,7 @@ export const copy = {
     de: "Optionen",
     it: "Opzioni",
     ru: "Варианты",
+    ar: "الخيارات",
   },
   choiceAction: {
     en: "{verb} {choice}",
@@ -26,6 +27,7 @@ export const copy = {
     de: "{verb} {choice}",
     it: "{verb} {choice}",
     ru: "{verb} {choice}",
+    ar: "{verb} {choice}",
   },
   select: {
     en: "Select",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Wählen",
     it: "Seleziona",
     ru: "Выбрать",
+    ar: "انتقِ",
   },
 } satisfies Messages;

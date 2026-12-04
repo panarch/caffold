@@ -13,6 +13,7 @@ export const copy = {
     de: "Ordner",
     it: "Cartelle",
     ru: "Складки",
+    ar: "المجلدات",
   },
   stopTyping: {
     en: "Stop typing",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Typisierung beenden",
     it: "Smettila di digitare",
     ru: "Хватит печатать",
+    ar: "توقف عن الكتابة",
   },
   typePath: {
     en: "Type a path",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Art der Trasse",
     it: "Digitare un percorso",
     ru: "Введите путь",
+    ar: "أدخل مساراً",
   },
   hideFolders: {
     en: "Hide folders",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Ordner ausblenden",
     it: "Nascondi cartelle",
     ru: "Спрятать папки",
+    ar: "إخفاء المجلدات",
   },
   showFolders: {
     en: "Show folders",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Zeigeordner",
     it: "Mostra cartelle",
     ru: "Показать папки",
+    ar: "أظهر المجلدات",
   },
   folder: {
     en: "Folder",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Ordner",
     it: "Cartella",
     ru: "Папка",
+    ar: "مجلد",
   },
   workingDirectoryPath: {
     en: "Working directory path",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Arbeitsverzeichnispfad",
     it: "percorso directory di lavoro",
     ru: "Путь рабочего каталога",
+    ar: "مسار دليل العمل",
   },
   loadingFolders: {
     en: "Loading folders...",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Lademappen...",
     it: "Cartelle di carico...",
     ru: "Загрузка папок...",
+    ar: "تحميل المجلدات...",
   },
   noMatchingFolders: {
     en: "No matching folders.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Keine passenden Ordner.",
     it: "Nessuna cartella corrispondente.",
     ru: "Никаких совпадающих папок.",
+    ar: "لا توجد ملفات متطابقة.",
   },
   noFoldersHere: {
     en: "No folders here.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Keine Ordner hier.",
     it: "Non ci sono cartelle.",
     ru: "Никаких папок здесь.",
+    ar: "لا يوجد ملفات هنا",
   },
   openParentFolder: {
     en: "Open parent folder",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Offener Elternordner",
     it: "Apri cartella genitore",
     ru: "Открытая родительская папка",
+    ar: "فتح المجلد الأم",
   },
   openNameFolder: {
     en: "Open {name} folder",
@@ -156,5 +167,6 @@ export const copy = {
     de: "{name}-Ordner öffnen",
     it: "Apri cartella {name}",
     ru: "Открытая папка {name}",
+    ar: "افتح المجلد {name}",
   },
 } satisfies Messages;

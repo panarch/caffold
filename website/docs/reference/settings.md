@@ -19,6 +19,8 @@ returns to the defaults.
 Caffold chooses the initial display language from the first browser's preferences
 and saves it on the host. Changes under **Interface → Display language** take
 effect immediately in open Caffold windows on every connected device.
+With Arabic selected, navigation and panels start on the right. Code, diffs,
+and the terminal still read from left to right.
 
 ## Fonts
 

@@ -10,7 +10,11 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
-import { localizedError, message } from "#app/localization.js";
+import {
+  directionalValue,
+  localizedError,
+  message,
+} from "#app/localization.js";
 import { copy } from "./language-server-install-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
@@ -342,14 +346,16 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
 
 function installTitle(servers: readonly LanguageServerInstall[]) {
   return servers.length === 1
-    ? message(copy.installServerName, { serverName: servers[0].serverName })
+    ? message(copy.installServerName, {
+        serverName: directionalValue(servers[0].serverName),
+      })
     : message(copy.installLanguageServers);
 }
 
 function installOutcome(servers: readonly LanguageServerInstall[]) {
   return servers.length === 1
     ? message(copy.agentInstallsServerNameInNewTaskInYourHome, {
-        serverName: servers[0].serverName,
+        serverName: directionalValue(servers[0].serverName),
       })
     : message(copy.agentInstallsTheseInNewTaskInYourHome);
 }
@@ -357,7 +363,10 @@ function installOutcome(servers: readonly LanguageServerInstall[]) {
 // What a server is installed for: for Rust, the toolchain it goes into.
 function installTarget({ serverName, toolchain }: LanguageServerInstall) {
   return toolchain
-    ? message(copy.serverNameForToolchainToolchain, { serverName, toolchain })
+    ? message(copy.serverNameForToolchainToolchain, {
+        serverName: directionalValue(serverName),
+        toolchain,
+      })
     : serverName;
 }
 

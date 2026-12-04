@@ -13,6 +13,7 @@ export const copy = {
     de: "Öffnen Sie {name} in einer E-Mail-App",
     it: "Apri {name} in un'app e-mail",
     ru: "Открыть {name} в приложении электронной почты",
+    ar: "افتح {name} في تطبيق بريد إلكتروني",
   },
   openNameInNewTab: {
     en: "Open {name} in a new tab",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Öffnen Sie {name} in einem neuen Tab",
     it: "Apri {name} in una nuova scheda",
     ru: "Открыть {name} в новой вкладке",
+    ar: "افتح {name} في علامة تبويب جديدة",
   },
   openName: {
     en: "Open {name}",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Open {name}",
     it: "Aprire {name}",
     ru: "Открыть {name}",
+    ar: "افتح {name}",
   },
 } satisfies Messages;

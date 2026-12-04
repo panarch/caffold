@@ -13,6 +13,7 @@ export const copy = {
     de: "Zeigen Sie das Gespräch - abgeschlossen, nicht angesehen",
     it: "Mostra la conversazione — completata, non vista",
     ru: "Показать разговор — завершенный, не просмотренный",
+    ar: "أظهر المحادثة - منجزة، غير مقروءة",
   },
   showConversation: {
     en: "Show the conversation",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zeigen Sie das Gespräch",
     it: "Mostra la conversazione",
     ru: "Показать разговор",
+    ar: "أظهر المحادثة",
   },
   taskConversation: {
     en: "Task conversation",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Aufgabengespräch",
     it: "Conversazione del compito",
     ru: "Обсуждение задач",
+    ar: "محادثة مهمة",
   },
   foldConversation: {
     en: "Fold the conversation",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Falte das Gespräch",
     it: "Piegare la conversazione",
     ru: "Сложите разговор",
+    ar: "أخرج من المحادثة",
   },
   foldConversationEsc: {
     en: "Fold the conversation (Esc)",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Falte das Gespräch (Esc)",
     it: "Piegare la conversazione (Esc)",
     ru: "Сложите разговор (Esc)",
+    ar: "إقفال المحادثة (Esc)",
   },
   conversation: {
     en: "Conversation",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Unterhaltung",
     it: "Conversazione",
     ru: "Переписка",
+    ar: "المحادثة",
   },
   resizeConversation: {
     en: "Resize the conversation",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Größe des Gesprächs ändern",
     it: "Ridimensiona la conversazione",
     ru: "Изменить размер разговора",
+    ar: "إعادة حجم المحادثة",
   },
 } satisfies Messages;

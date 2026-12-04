@@ -8,7 +8,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { GitHubIssues, GitHubStatus } from "#app/api.js";
-import { countMessage, message as translate } from "#app/localization.js";
+import {
+  countMessage,
+  directionalValue,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -109,7 +113,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
               id: `issue:${issue.number}`,
               label: translate(copy.openIssueNumberTitle, {
                 number: issue.number,
-                title: issue.title || translate(copy.noTitle),
+                title: directionalValue(issue.title || translate(copy.noTitle)),
               }),
               action: ACTION_HINT_ACTION.ISSUE_OPEN,
               when: issue.number !== this.selectedIssueNumber,

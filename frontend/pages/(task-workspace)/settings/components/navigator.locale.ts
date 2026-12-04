@@ -13,6 +13,7 @@ export const copy = {
     de: "Oberfläche",
     it: "Interfaccia",
     ru: "Интерфейс",
+    ar: "الواجهة",
   },
   code: {
     en: "Code",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Code",
     it: "Codice",
     ru: "Код",
+    ar: "الكود",
   },
   server: {
     en: "Server",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Server",
     it: "Server",
     ru: "Сервер",
+    ar: "حاسوب خدمة الشبكة",
   },
   agents: {
     en: "Agents",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Agenten",
     it: "Agenti",
     ru: "Агенты",
+    ar: "الوكلاء",
   },
   settings: {
     en: "Settings",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Einstellungen",
     it: "Impostazioni",
     ru: "Настройки",
+    ar: "الإعدادات",
   },
   sections: {
     en: "Settings sections",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Einstellungsabschnitte",
     it: "Le sezioni delle impostazioni",
     ru: "Секции настроек",
+    ar: "أقسام الإعدادات",
   },
 } satisfies Messages;

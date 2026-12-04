@@ -14,6 +14,12 @@ and check its tooltip and accessible name, including labels supplied by its
 parent. Keep icon identifiers and action values stable. Follow the
 [product glossary](frontend/glossary.md) for product terms.
 
+Use the document direction for navigation, layout, and directional controls.
+Keep pointer and keyboard behavior aligned with the rendered start edge.
+Isolate inserted names and technical values where direction can mix. Use
+the original value for clipboard, routes, and requests. Give prose its
+content direction and code its own left-to-right reading area.
+
 ## Frontend Review
 
 The UI is a work tool, not a marketing site. Review frontend changes for

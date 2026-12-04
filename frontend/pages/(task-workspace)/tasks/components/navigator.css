@@ -58,7 +58,7 @@
   gap: 0.5rem;
   height: var(--task-navigator-top-header-size, auto);
   padding-block: 0;
-  padding-left: calc(
+  padding-inline-start: calc(
     var(--interface-space-6) +
     var(--task-header-leading-space, 0rem)
   );
@@ -193,15 +193,16 @@ caffold-server-mark {
   gap: var(--interface-control-gap);
   height: var(--interface-compact-control-size);
   min-height: var(--interface-compact-control-size);
-  padding: 0 calc(var(--interface-space-5) + var(--keyboard-choice-slot-size)) 0
-    var(--interface-space-5);
+  padding-block: 0;
+  padding-inline: var(--interface-space-5)
+    calc(var(--interface-space-5) + var(--keyboard-choice-slot-size));
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--text);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 

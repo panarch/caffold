@@ -13,6 +13,7 @@ export const copy = {
     de: "Der Remote-Zugriffsstatus konnte nicht geladen werden.",
     it: "Lo stato di accesso remoto non potrebbe essere caricato.",
     ru: "Статус удаленного доступа не может быть загружен.",
+    ar: "لم يتسن تحميل حالة الوصول عن بعد.",
   },
   tailscaleServeCouldNotBeUpdated: {
     en: "Tailscale Serve could not be updated.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Tailscale Serve konnte nicht aktualisiert werden.",
     it: "Tailscale Serve non può essere aggiornato.",
     ru: "Tailscale не может быть обновлен.",
+    ar: "تعذّر تحديث Tailscale Serve.",
   },
   caffoldReturnedInvalidTailscaleStatus: {
     en: "Caffold returned an invalid Tailscale status.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Caffold hat einen ungültigen Tailscale-Status zurückgegeben.",
     it: "Caffold ha restituito uno stato Tailscale non valido.",
     ru: "Caffold вернул недействительный статус Tailscale.",
+    ar: "أعاد Caffold حالة غير صالحة لـ Tailscale.",
   },
   caffoldReturnedReadyStatusWithoutTailnetURL: {
     en: "Caffold returned a ready status without a Tailnet URL.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Caffold gab einen Bereitschaftsstatus ohne Tailnet URL zurück.",
     it: "Caffold ha restituito uno stato pronto senza Tailnet URL.",
     ru: "Caffold вернул готовый статус без Tailnet URL.",
+    ar: "أعاد Caffold حالة جاهزة دون عنوان URL لشبكة Tailscale.",
   },
   tailscaleStatusUnavailable: {
     en: "Tailscale status is unavailable.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Der Tailscale-Status ist nicht verfügbar.",
     it: "Tailscale non è disponibile.",
     ru: "Статус Tailscale отсутствует.",
+    ar: "مركز Tailscale غير متوفر.",
   },
   caffoldReturnedInvalidTailnetURL: {
     en: "Caffold returned an invalid Tailnet URL.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Caffold hat ein ungültiges Tailnet URL zurückgegeben.",
     it: "Caffold ha restituito un Tailnet URL non valido.",
     ru: "Caffold вернул недействительный Tailnet URL.",
+    ar: "أعاد Caffold عنوان URL غير صالح لشبكة Tailscale.",
   },
 } satisfies Messages;

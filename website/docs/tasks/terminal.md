@@ -6,7 +6,7 @@ the agent's work yourself, run a command, or look around the files.
 
 ## Open and leave the terminal
 
-Choose the terminal button in the Task's header, left of **Task details**, or
+Choose the terminal button in the Task's header, beside **Task details**, or
 press <kbd>⌘</kbd>+<kbd>J</kbd> or <kbd>Ctrl</kbd>+<kbd>&#96;</kbd>. The
 terminal takes the place of what the Task was showing and, on a wide screen, of
 the Task list too, so it has the whole width. The first time, Caffold starts
@@ -66,7 +66,7 @@ terminal.
 ## Give it more height
 
 Choose **Hide header**, the last button above the terminal, to give the terminal
-the header's height too. Its buttons then stand on the right, with **Leave
+the header's height too. Its buttons then stand along one edge, with **Leave
 terminal** to go back and **Show header** to bring the header back. Each
 browser remembers your choice.
 

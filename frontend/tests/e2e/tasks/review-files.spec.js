@@ -632,6 +632,29 @@ test("File details names the file's folder and unfolds its full path with Copy w
   await expect(location).toHaveAttribute("aria-expanded", "false", { message: "closing folds the paths" });
 });
 
+test("copies the original file path from the Arabic details popover", { tag: "@server-steady" }, async ({ context, page }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" } })
+  );
+  const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
+  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner/mod.rs`);
+  const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
+  await expect(viewer.locator(".code-row").first()).toBeVisible();
+  await viewer.locator(".file-details-button").click();
+  const popover = viewer.locator(".file-details-popover");
+  await expect(popover).toHaveCSS("direction", "rtl");
+  await popover.locator(".file-details-location").click();
+  const filePath = popover.locator('[data-file-details-path="path"]');
+  const value = filePath.locator(".file-details-path-value");
+  await expect(value).toHaveCSS("direction", "ltr");
+  await expect(value).toHaveText(/(^|\/)planner\/mod\.rs$/);
+  const copy = filePath.getByRole("button", { name: "انسخ المسار" });
+  await expect(copy.locator("svg")).toBeVisible();
+  await copy.click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await value.textContent());
+});
+
 test("an open File details popover and Review controls follow the host language", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
   let displayLocale = "en";
   await page.route("**/api/server/settings", (route) =>

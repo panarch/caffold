@@ -13,6 +13,7 @@ export const copy = {
     de: "Abschnittsrückgewinnung",
     it: "Ripristino della sezione",
     ru: "Раздел Восстановление",
+    ar: "استرداد الأقسام",
   },
   pinnedTasks: {
     en: "Pinned Tasks",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Angeheftete Aufgaben",
     it: "Compiti mirati",
     ru: "Пиннированные задачи",
+    ar: "المهام المربوطة",
   },
   pinned: {
     en: "Pinned",
@@ -39,6 +41,7 @@ export const copy = {
     de: "gepinnt",
     it: "Pining",
     ru: "уколотый",
+    ar: "مثبّت",
   },
   tasksAwaitingSectionRecovery: {
     en: "Tasks awaiting Section recovery",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Aufgaben, die auf die Wiedereinziehung von Abschnitten warten",
     it: "Compiti in attesa di recupero della sezione",
     ru: "Задачи, ожидающие восстановления Секции",
+    ar: "المهام التي تنتظر استعادة القسم لها",
   },
   recovery: {
     en: "Recovery",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Wiederfindung",
     it: "Recupero",
     ru: "восстановление",
+    ar: "التعافي",
   },
   gitRepository: {
     en: "Git repository",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Git-Repository",
     it: "Repositore Git",
     ru: "Репозиторий Git",
+    ar: "مستودع Git",
   },
   directory: {
     en: "Directory",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Verzeichnis",
     it: "Cartella",
     ru: "Каталог",
+    ar: "مجلد",
   },
   folderNotFound: {
     en: "Folder not found",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Ordner nicht gefunden",
     it: "Cartella non trovata",
     ru: "Откладка не найдена",
+    ar: "لم يُعثر على المجلد",
   },
   expand: {
     en: "Expand",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Erweitern",
     it: "Espulsione",
     ru: "расширять",
+    ar: "توسيع",
   },
   collapse: {
     en: "Collapse",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Kollaps",
     it: "Colpisco",
     ru: "обрушение",
+    ar: "طي",
   },
   newTaskInLabel: {
     en: "New Task in {label}",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Neue Aufgabe in {label}",
     it: "Nuovo compito in {label}",
     ru: "Новая задача в {label}",
+    ar: "مهمة جديدة في {label}",
   },
   reorderLabel: {
     en: "Reorder {label}",
@@ -156,6 +167,7 @@ export const copy = {
     de: "{label} verschieben",
     it: "Riordina {label}",
     ru: "Переместить {label}",
+    ar: "أعد ترتيب {label}",
   },
   reorderSection: {
     en: "Reorder Section",
@@ -169,5 +181,6 @@ export const copy = {
     de: "Abschnitt verschieben",
     it: "Riordina sezione",
     ru: "Переместить раздел",
+    ar: "قسم إعادة الترتيب",
   },
 } satisfies Messages;

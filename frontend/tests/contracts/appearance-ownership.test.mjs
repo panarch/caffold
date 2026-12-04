@@ -339,14 +339,15 @@ test("structural shadows separate fixed regions from floating elevation", () => 
   ]);
   cssBlockMatching(taskWorkspace, ".task-workspace-master-pane", [
     /overflow: visible/,
-    /border-right: var\(--task-workspace-master-pane-border-width\) solid\s+var\(--border\)/,
+    /border-inline-end: var\(--task-workspace-master-pane-border-width\) solid\s+var\(--border\)/,
   ]);
   assert.doesNotMatch(
     cssBlock(taskWorkspace, ".task-workspace-master-pane"),
     /box-shadow/,
   );
   cssBlockMatching(taskWorkspace, ".task-workspace-master-pane::after", [
-    /inset: 0 -1\.125rem 0 auto/,
+    /inset-block: 0/,
+    /inset-inline-end: -1\.125rem/,
     /width: 1\.125rem/,
     /background: var\(--structural-shadow-inline-end\)/,
     /pointer-events: none/,
@@ -354,7 +355,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
   cssBlockMatching(
     taskWorkspace,
     ".task-workspace-master-detail > caffold-pane-resizer",
-    [/left: var\(--task-workspace-master-width, 380px\)/],
+    [/inset-inline-start: var\(--task-workspace-master-width, 380px\)/],
   );
   assert.doesNotMatch(taskWorkspace, /border-right-color/);
 

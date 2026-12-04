@@ -13,6 +13,7 @@ export const copy = {
     de: "Codex hat ein unbekanntes Reset-Ergebnis zurückgegeben.",
     it: "Codex ha restituito un risultato di reset sconosciuto.",
     ru: "Codex вернул неизвестный результат сброса.",
+    ar: "أعاد Codex نتيجة غير معروفة لإعادة الضبط.",
   },
   codexStatusUnavailable: {
     en: "Codex status is unavailable.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Der Codex-Status ist nicht verfügbar.",
     it: "Codex non è disponibile.",
     ru: "Статус Codex отсутствует.",
+    ar: "حالة Codex غير متاحة.",
   },
   rateLimitsResetWithOneCredit: {
     en: "Rate limits reset with one credit.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Rate Limits mit einem Kredit zurückgesetzt.",
     it: "Limiti di tasso reset con un credito.",
     ru: "Ограничения по ставкам сбрасываются одним кредитом.",
+    ar: "أعيدت حدود المعدل برصيد دائن واحد.",
   },
   resetRequestWasAlreadyCompleted: {
     en: "This reset request was already completed.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Diese Reset-Request wurde bereits abgeschlossen.",
     it: "Questa richiesta di reset è stata già completata.",
     ru: "Этот запрос на перезагрузку уже был завершен.",
+    ar: "وقد تم بالفعل إنجاز طلب إعادة الحساب.",
   },
   codexReportsNoEligibleRateLimitWindowReset: {
     en: "Codex reports no eligible rate-limit window to reset.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Codex meldet kein zulässiges Tariflimit-Fenster zum Zurücksetzen.",
     it: "Codex non riporta alcuna finestra tasso-limite ammissibili per resettare.",
     ru: "Codex не сообщает о допустимом окне ограничения ставок для сброса.",
+    ar: "أفاد Codex بعدم وجود فترة حد استخدام مؤهلة لإعادة الضبط.",
   },
   codexReportsNoResetCreditAvailable: {
     en: "Codex reports no reset credit available.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Codex meldet kein Reset-Guthaben.",
     it: "Codex non riporta alcun credito di reset disponibile.",
     ru: "Codex не сообщает о доступном кредите сброса.",
+    ar: "أفاد Codex بعدم توفر رصيد لإعادة الضبط.",
   },
   codexAcceptedResetButStatusCouldNotBeRefreshed: {
     en: "Codex accepted the reset, but status could not be refreshed: {detail}. Retry uses the same request.",
@@ -93,6 +99,7 @@ export const copy = {
     de: "Codex akzeptierte den Reset, aber der Status konnte nicht aktualisiert werden: {detail}. Retry verwendet die gleiche Anforderung.",
     it: "Codex ha accettato il reset, ma lo stato non potrebbe essere aggiornato: {detail}. Retry utilizza la stessa richiesta.",
     ru: "Codex принял сброс, но статус не мог быть обновлен: {detail}.",
+    ar: "Codex قبلت إعادة التشغيل، ولكن لم يكن من الممكن تحديث الحالة: {detail}.",
   },
   couldNotConfirmWhetherCodexUsedResetDetailRetry: {
     en: "Could not confirm whether Codex used the reset: {detail}. Retry uses the same request.",
@@ -106,5 +113,6 @@ export const copy = {
     de: "Es konnte nicht bestätigt werden, ob Codex den Reset verwendet hat: {detail}. Retry verwendet die gleiche Anforderung.",
     it: "Non poteva confermare se Codex ha usato il reset: {detail}. Retry utilizza la stessa richiesta.",
     ru: "Не удалось подтвердить, использовал ли Codex сброс: {detail}. Retry использует тот же запрос.",
+    ar: "لم يتأكد ما إذا كان Codex استخدم إعادة التشغيل: {detail}. إعادة المحاولة تستخدم نفس الطلب.",
   },
 } satisfies Messages;

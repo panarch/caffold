@@ -13,5 +13,6 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
 } satisfies Messages;

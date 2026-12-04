@@ -13,6 +13,7 @@ export const copy = {
     de: "Schnittstellengröße",
     it: "Dimensione dell'interfaccia",
     ru: "Размер интерфейса",
+    ar: "حجم الوصلة البينية",
   },
   conversationText: {
     en: "Conversation text",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Gesprächstext",
     it: "Testo di conversazione",
     ru: "Разговорный текст",
+    ar: "نص المحادثة",
   },
   codeText: {
     en: "Code text",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Codetext",
     it: "Codice testo",
     ru: "Текст кода",
+    ar: "النص الرمزي",
   },
 } satisfies Messages;

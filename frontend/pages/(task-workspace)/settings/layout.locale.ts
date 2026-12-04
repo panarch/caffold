@@ -13,5 +13,6 @@ export const copy = {
     de: "Zurück zu den Einstellungen",
     it: "Torna alle impostazioni",
     ru: "Вернуться к настройкам",
+    ar: "العودة إلى الإعدادات",
   },
 } satisfies Messages;

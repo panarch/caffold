@@ -13,6 +13,7 @@ export const copy = {
     de: "Zurück",
     it: "Indietro",
     ru: "Назад",
+    ar: "رجوع",
   },
   issue: {
     en: "Issue",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Thema",
     it: "Fascicolo",
     ru: "Вопрос",
+    ar: "المسألة",
   },
   backIssues: {
     en: "Back to issues",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Zurück zu den Themen",
     it: "Torna ai problemi",
     ru: "Вернуться в Вопросы",
+    ar: "العودة إلى القضايا",
   },
   issues: {
     en: "Issues",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Issues",
     it: "Issue",
     ru: "Тикеты",
+    ar: "المشكلات",
   },
   backPullRequests: {
     en: "Back to pull requests",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Zurück zu Pull Requests",
     it: "Torna a tirare le richieste",
     ru: "Назад, чтобы тянуть запросы",
+    ar: "العودة إلى طلبات السحب",
   },
   pRFiles: {
     en: "PR Files",
@@ -78,6 +83,7 @@ export const copy = {
     de: "PR-Dateien",
     it: "File di PR",
     ru: "PR-файлы",
+    ar: "ملفات العلاقات العامة",
   },
   backPR: {
     en: "Back to PR",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Zurück zur PR",
     it: "Torna a PR",
     ru: "Вернуться в PR",
+    ar: "العودة إلى الإعلانات",
   },
   pullRequests: {
     en: "Pull Requests",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Pull Requests",
     it: "Pull request",
     ru: "Пул-реквесты",
+    ar: "طلبات الدمج",
   },
 } satisfies Messages;

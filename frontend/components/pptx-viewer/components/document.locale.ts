@@ -13,6 +13,7 @@ export const copy = {
     de: "Medien werden in dieser Preview nicht abgespielt.",
     it: "I media non vengono riprodotti in questa anteprima.",
     ru: "Медиа в этом превью не играют.",
+    ar: "لا توجد وسائط في هذه العرض المسبق.",
   },
   loadingDocument: {
     en: "Loading document...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Ladedokument ...",
     it: "Documento di caricamento...",
     ru: "Загрузочный документ...",
+    ar: "جارٍ تحميل المستند…",
   },
   documentCouldNotBeDisplayed: {
     en: "This document could not be displayed.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Dieses Dokument konnte nicht angezeigt werden.",
     it: "Questo documento non potrebbe essere visualizzato.",
     ru: "Этот документ не мог быть показан.",
+    ar: "تعذّر عرض هذا المستند.",
   },
   goTextSlideSlide: {
     en: "Go to {text} (slide {slide})",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Gehen Sie zu {text} (Slide {slide})",
     it: "Vai a {text} (slide {slide})",
     ru: "{text} (слайд {slide})",
+    ar: "انتقل إلى {text} (الشريحة {slide})",
   },
   goToSlide: {
     en: "Go to slide {slide}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Gehen Sie zu Folie {slide}",
     it: "Vai alla diapositiva {slide}",
     ru: "Скачать {slide}",
+    ar: "الذهاب إلى الشريحة {slide}",
   },
   openTitle: {
     en: "Open {title}",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Open {title}",
     it: "Aprire {title}",
     ru: "Открыть {title}",
+    ar: "افتح {title}",
   },
   goText: {
     en: "Go to {text}",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Gehen Sie zu {text}",
     it: "Vai a {text}",
     ru: "Скачать {text}",
+    ar: "انتقل إلى {text}",
   },
 } satisfies Messages;

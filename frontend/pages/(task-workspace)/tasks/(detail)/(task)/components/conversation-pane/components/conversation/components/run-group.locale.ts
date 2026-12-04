@@ -13,6 +13,7 @@ export const copy = {
     de: "Kollaps",
     it: "Colpisco",
     ru: "обрушение",
+    ar: "طي",
   },
   expand: {
     en: "Expand",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Erweitern",
     it: "Espulsione",
     ru: "расширять",
+    ar: "توسيع",
   },
   collapsed: {
     en: "Collapsed",
@@ -39,6 +41,7 @@ export const copy = {
     de: "kollabiert",
     it: "Collasso",
     ru: "развалился",
+    ar: "انهار",
   },
   expanded: {
     en: "Expanded",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Erweitert",
     it: "Espansione",
     ru: "расширенный",
+    ar: "الموسعة",
   },
   thinking: {
     en: "Thinking",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Denken",
     it: "Pensare",
     ru: "размышление",
+    ar: "التفكير",
   },
 } satisfies Messages;

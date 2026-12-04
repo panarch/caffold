@@ -13,6 +13,7 @@ export const copy = {
     de: "Eingebettete HTML-Inhalte werden in dieser Vorschau nicht angezeigt.",
     it: "Il contenuto HTML incorporato non è mostrato in questa anteprima.",
     ru: "Встроенный HTML-контент не отображается в этом предварительном просмотре.",
+    ar: "محتوى HTML المضمّن لا يظهر في هذه المعاينة.",
   },
   loadingDocument: {
     en: "Loading document...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Ladedokument ...",
     it: "Documento di caricamento...",
     ru: "Загрузочный документ...",
+    ar: "جارٍ تحميل المستند…",
   },
   documentCouldNotBeDisplayed: {
     en: "This document could not be displayed.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Dieses Dokument konnte nicht angezeigt werden.",
     it: "Questo documento non potrebbe essere visualizzato.",
     ru: "Этот документ не мог быть показан.",
+    ar: "تعذّر عرض هذا المستند.",
   },
 } satisfies Messages;

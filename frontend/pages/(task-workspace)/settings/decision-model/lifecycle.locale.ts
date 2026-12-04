@@ -13,6 +13,7 @@ export const copy = {
     de: "Die Einstellungen des Genehmigungsmodells konnten nicht geladen werden.",
     it: "Le impostazioni dei modelli approvati non potrebbero essere caricate.",
     ru: "Настройки модели одобрения не могли быть загружены.",
+    ar: "لم يتسن تحميل إعدادات نموذج الموافقة.",
   },
   decisionModelCouldNotBeChosen: {
     en: "The approval model could not be chosen.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Das Genehmigungsmodell konnte nicht gewählt werden.",
     it: "Il modello di approvazione non poteva essere scelto.",
     ru: "Модель утверждения не может быть выбрана.",
+    ar: "ولم يتسن اختيار نموذج الموافقة.",
   },
   rulesCouldNotBeSaved: {
     en: "The rules could not be saved.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Die Regeln konnten nicht gerettet werden.",
     it: "Le regole non potevano essere salvate.",
     ru: "Правила спасти не удалось.",
+    ar: "ولم يكن من الممكن إنقاذ القواعد.",
   },
   aPIKeyCouldNotBeSaved: {
     en: "The API key could not be saved.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Der API-Schlüssel konnte nicht gespeichert werden.",
     it: "La chiave API non può essere salvata.",
     ru: "Ключ API не может быть сохранен.",
+    ar: "تعذّر حفظ مفتاح API.",
   },
   aPIKeyCouldNotBeRemoved: {
     en: "The API key could not be removed.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Der API Schlüssel konnte nicht entfernt werden.",
     it: "La chiave API non può essere rimossa.",
     ru: "Ключ API удалить не удалось.",
+    ar: "لم يكن من الممكن إزالة مفتاح API.",
   },
   caffoldReturnedInvalidDecisionModelSettings: {
     en: "Caffold returned invalid approval model settings.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Caffold hat ungültige Genehmigungsmodelleinstellungen zurückgegeben.",
     it: "Caffold ha restituito le impostazioni del modello di approvazione non valide.",
     ru: "Caffold вернул недействительные настройки модели утверждения.",
+    ar: "أعاد Caffold إعدادات غير صالحة لنموذج الموافقة.",
   },
 } satisfies Messages;

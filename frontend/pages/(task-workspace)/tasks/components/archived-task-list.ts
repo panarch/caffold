@@ -14,7 +14,11 @@ import {
   getArchivedTasks,
   restoreTask,
 } from "#app/api.js";
-import { localizedError, message } from "#app/localization.js";
+import {
+  directionalValue,
+  localizedError,
+  message,
+} from "#app/localization.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./archived-task-list.locale.js";
 import "#components/loading-text.js";
@@ -455,15 +459,19 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const restoreError = this.restoreErrors.get(threadId);
     const deleteError = this.deleteErrors.get(threadId);
     const restoreLabel = restoring
-      ? message(copy.restoringTitle, { title: task.title })
+      ? message(copy.restoringTitle, { title: directionalValue(task.title) })
       : restoreError
-        ? message(copy.retryRestoringTitle, { title: task.title })
-        : message(copy.restoreTitle, { title: task.title });
+        ? message(copy.retryRestoringTitle, {
+            title: directionalValue(task.title),
+          })
+        : message(copy.restoreTitle, { title: directionalValue(task.title) });
     const deleteLabel = deleting
-      ? message(copy.deletingTitle, { title: task.title })
+      ? message(copy.deletingTitle, { title: directionalValue(task.title) })
       : deleteError
-        ? message(copy.retryDeletingTitle, { title: task.title })
-        : message(copy.deleteTitle, { title: task.title });
+        ? message(copy.retryDeletingTitle, {
+            title: directionalValue(task.title),
+          })
+        : message(copy.deleteTitle, { title: directionalValue(task.title) });
     const unavailable = message(
       copy.conversationUnavailableRestoreNotAvailable,
     );
@@ -744,6 +752,7 @@ function rowMeta(task: ArchivedTask) {
   const age = formatRelativeAgePresentation(ms);
   return html`<time
     class="task-row-meta task-row-time"
+    dir="ltr"
     datetime=${Number.isNaN(date.getTime()) ? "" : date.toISOString()}
     aria-label=${age.label}
   >${age.text}</time>`;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Pull Request Head",
     it: "Testa di richiesta",
     ru: "Запросить начальника",
+    ar: "رأس طلب السحب",
   },
   pullRequestBaseAndHeadRelationship: {
     en: "Pull request base and head relationship",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Pull Request Base und Head Relationship",
     it: "Tirare la base della richiesta e la relazione della testa",
     ru: "Запросить базу и отношения с главой",
+    ar: "علاقة قاعدة طلب السحب ورأسه",
   },
   base: {
     en: "Base",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Basis",
     it: "Base",
     ru: "База",
+    ar: "المرجع الأساسي",
   },
   head: {
     en: "Head",
@@ -52,6 +55,7 @@ export const copy = {
     de: "HEAD",
     it: "HEAD",
     ru: "HEAD",
+    ar: "HEAD",
   },
   taskStartsFromExactHeadCommitYourCurrentCheckout: {
     en: "The Task starts from this exact head commit. Your current checkout stays in place.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Die Aufgabe beginnt mit genau diesem Head Commit. Ihre aktuelle Kasse bleibt an Ort und Stelle.",
     it: "Il compito inizia da questo esatto commit della testa. Il vostro attuale checkout rimane in vigore.",
     ru: "Задание начинается с того, что ваша текущая касса остается на месте.",
+    ar: "تبدأ المهمة من هذا التسليم الرئيسي بالضبط. تبقى عملية التفريغ الحالية في مكانها.",
   },
   refreshing: {
     en: "Refreshing...",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Wird aktualisiert…",
     it: "Aggiornamento…",
     ru: "Обновление…",
+    ar: "...مثيرة",
   },
   refreshPR: {
     en: "Refresh PR",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Refresh PR",
     it: "PR rinfrescante",
     ru: "Обновить PR",
+    ar: "تحديث التقارير العامة",
   },
   exactPullRequestHeadUnavailableRefreshPRDetailsAnd: {
     en: "The exact pull request head is unavailable. Refresh the PR details and try again.",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Der genaue Pull Request Head ist nicht verfügbar. Aktualisieren Sie die PR-Details und versuchen Sie es erneut.",
     it: "Non è disponibile l'esatta testa di richiesta pull. Rifiuta i dettagli PR e riprova.",
     ru: "Точная головка запроса на вытягивание недоступна. Обновите детали пиара и попробуйте еще раз.",
+    ar: "العنوان الدقيق لطلب السحب غير متاح. تحديث تفاصيل طلب السحب وحاول مرة أخرى.",
   },
   exactPullRequestHeadCouldNotBePrepared: {
     en: "The exact pull request head could not be prepared.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Der genaue Pull Request Head konnte nicht vorbereitet werden.",
     it: "L'esatta testa di richiesta pull non poteva essere preparata.",
     ru: "Точный запрос на вытягивание головы не мог быть подготовлен.",
+    ar: "لم يكن من الممكن إعداد رأس طلب السحب بالضبط.",
   },
   exactPullRequestHeadUnavailable: {
     en: "The exact pull request head is unavailable.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Der genaue Pull Request Head ist nicht verfügbar.",
     it: "L'esatta testa di richiesta pull non è disponibile.",
     ru: "Точная головка запроса на тягу недоступна.",
+    ar: "العنوان الدقيق لطلب السحب غير متاح.",
   },
   unavailable: {
     en: "Unavailable",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
 } satisfies Messages;

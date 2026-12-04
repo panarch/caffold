@@ -13,6 +13,7 @@ export const copy = {
     de: "Update Codex?",
     it: "Aggiornamento Codex?",
     ru: "Обновление Codex?",
+    ar: "تحديث Codex؟",
   },
   waitForRunningTasksAndTestsFinishCaffoldRuns: {
     en: "Wait for running Tasks and tests to finish. Caffold runs the official Codex App-server updater. When the installed App-server version changes, Codex restarts the shared runtime Caffold is connected to, and work still running after its shutdown grace period (60 seconds by default) stops here and in other connected Codex clients.",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Warten Sie, bis die Ausführung von Aufgaben und Tests abgeschlossen ist. Caffold führt den offiziellen Codex App-Server-Updater aus. Wenn sich die installierte App-Server-Version ändert, startet Codex die freigegebene Laufzeit Caffold neu, und die Arbeit, die nach dem Herunterfahren noch läuft (standardmäßig 60 Sekunden), stoppt hier und in anderen verbundenen Codex-Clients.",
     it: "Caffold esegue l'aggiornamento ufficiale di Codex App-server. Quando la versione installata di App-server cambia, Codex riavvia il tempo di esecuzione condiviso Caffold è collegato a, e lavorare ancora in esecuzione dopo il suo periodo di chiusura (60 secondi per impostazione predefinita) si ferma qui e in altri client connessi Codex.",
     ru: "Caffold запускает официальное обновление приложения-сервера Codex. Когда установленная версия приложения-сервера изменяется, Codex перезагружает совместно используемую среду выполнения Caffold подключена и работа по-прежнему работает после истечения льготного периода отключения (60 секунд по умолчанию) останавливается здесь и в других подключенных клиентах Codex.",
+    ar: "انتظر حتى تنتهي المهام والاختبارات الجارية. يشغّل Caffold أداة تحديث خادم تطبيق Codex الرسمية. عند تغيّر الإصدار المثبّت لخادم التطبيق، يعيد Codex تشغيل بيئة التشغيل المشتركة التي يتصل بها Caffold. ويتوقف أي عمل يستمر بعد مهلة الإيقاف، ومدتها 60 ثانية افتراضيًا، هنا وفي عملاء Codex الآخرين المتصلين.",
   },
   cancel: {
     en: "Cancel",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   updateCodex2: {
     en: "Update Codex",
@@ -54,5 +57,6 @@ export const copy = {
     de: "Update Codex",
     it: "Aggiornamento Codex",
     ru: "Обновление Codex",
+    ar: "تحديث Codex",
   },
 } satisfies Messages;

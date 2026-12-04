@@ -13,6 +13,7 @@ export const copy = {
     de: "Fonts konnten nicht geladen werden.",
     it: "I caratteri non potevano essere caricati.",
     ru: "Шрифты не могли быть загружены.",
+    ar: "لم يكن بالإمكان تحميل الخطوط.",
   },
   fontDownloadCouldNotBeStarted: {
     en: "The font download could not be started.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Der Font Download konnte nicht gestartet werden.",
     it: "Il download del carattere non potrebbe essere avviato.",
     ru: "Загрузка шрифта не могла быть начата.",
+    ar: "لم يكن من الممكن بدء تنزيل الخط.",
   },
   fontCouldNotBeRemoved: {
     en: "The font could not be removed.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Die Schriftart konnte nicht entfernt werden.",
     it: "Il carattere non poteva essere rimosso.",
     ru: "Шрифт не удалось удалить.",
+    ar: "لم يكن من الممكن إزالة الخط.",
   },
   fontCouldNotBeUploaded: {
     en: "The font could not be uploaded.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Die Schriftart konnte nicht hochgeladen werden.",
     it: "Il carattere non poteva essere caricato.",
     ru: "Шрифт нельзя было загрузить.",
+    ar: "لم يكن من الممكن تحميل الخط.",
   },
   fontsCouldNotBeRefreshed: {
     en: "Fonts could not be refreshed.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Fonts konnten nicht aktualisiert werden.",
     it: "I caratteri non potrebbero essere rinfrescati.",
     ru: "Шрифты не могли быть обновлены.",
+    ar: "لم يكن من الممكن تحديث الخطوط.",
   },
   caffoldReturnedInvalidFontList: {
     en: "Caffold returned an invalid font list.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Caffold hat eine ungültige Schriftliste zurückgegeben.",
     it: "Caffold ha restituito un elenco di caratteri non valido.",
     ru: "Caffold вернул недействительный список шрифтов.",
+    ar: "Caffold أعاد قائمة خط غير صحيحة.",
   },
 } satisfies Messages;

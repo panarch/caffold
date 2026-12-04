@@ -9,7 +9,7 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
@@ -196,7 +196,9 @@ export class CaffoldSectionDetail extends CaffoldElement {
             {
               id: `section:${sectionId}:scroll`,
               label: this.section?.name
-                ? message(copy.sectionName, { name: this.section.name })
+                ? message(copy.sectionName, {
+                    name: directionalValue(this.section.name),
+                  })
                 : message(copy.section),
               scrollport: this,
               clipRoots: [this],

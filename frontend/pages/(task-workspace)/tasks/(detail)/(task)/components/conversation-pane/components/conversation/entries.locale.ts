@@ -13,6 +13,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   error: {
     en: "Error",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Fehler",
     it: "Errore",
     ru: "Ошибка",
+    ar: "خطأ",
   },
   count1ChangedFile: {
     en: "1 changed file",
@@ -39,6 +41,7 @@ export const copy = {
     de: "1 Geänderte Datei",
     it: "1 file modificato",
     ru: "1 Измененный файл",
+    ar: "ملف واحد تغير",
   },
   countChangedFiles: {
     en: "{count} changed files",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{count} hat Dateien geändert",
     it: "{count} ha cambiato file",
     ru: "{count} меняет файлы",
+    ar: "عدد الملفات المعدّلة: {count}",
   },
   workedForDuration: {
     en: "Worked for {duration}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Arbeitete für {duration}",
     it: "Lavorato per {duration}",
     ru: "Обсуждение {duration}",
+    ar: "عملت لدى {duration}",
   },
   workDetails: {
     en: "Work details",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Einzelheiten der Arbeiten",
     it: "Dettagli del lavoro",
     ru: "Подробная информация о работе",
+    ar: "تفاصيل العمل",
   },
   attachedImageNumber: {
     en: "Attached image {number}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Beiliegendes Bild {number}",
     it: "Immagine allegato {number}",
     ru: "Прикрепленное изображение {number}",
+    ar: "ملحقة بالصورة {number}",
   },
   statusLabel: {
     en: "Status: {status}",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Status: {status}",
     it: "Stato: {status}",
     ru: "Состояние: {status}",
+    ar: "الحالة: {status}",
   },
   generatedImageName: {
     en: "Generated image.png",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Generiert image.png",
     it: "Immagine generata.png",
     ru: "Сгенерированный имидж.png",
+    ar: "صورة مولدة.png",
   },
 } satisfies Messages;

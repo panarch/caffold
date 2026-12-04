@@ -13,6 +13,7 @@ export const copy = {
     de: "Keine Änderungen im Vergleich zu {base}.",
     it: "Nessun cambiamento rispetto a {base}.",
     ru: "Никаких изменений по сравнению с {base}.",
+    ar: "لا توجد تغييرات مقارنة بـ {base}.",
   },
   theSelectedBase: {
     en: "the selected base",
@@ -26,5 +27,6 @@ export const copy = {
     de: "die ausgewählte Basis",
     it: "la base selezionata",
     ru: "Выбранная база",
+    ar: "الأساس المختار",
   },
 } satisfies Messages;

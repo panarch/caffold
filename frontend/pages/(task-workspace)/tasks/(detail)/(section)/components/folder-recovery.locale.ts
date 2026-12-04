@@ -13,6 +13,7 @@ export const copy = {
     de: "Ordner Reconnect",
     it: "Ricollegare la cartella",
     ru: "Воссоединить папку",
+    ar: "إعادة ربط المجلد",
   },
   sectionFolderUnavailable: {
     en: "Section folder unavailable",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Abschnittsordner nicht verfügbar",
     it: "Cartella di sezione non disponibile",
     ru: "Папка раздела недоступна",
+    ar: "ملف القسم غير متاح",
   },
   originalFolderCouldNotBeFoundChooseCurrentLocation: {
     en: "The original folder could not be found. Choose its current location.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Der ursprüngliche Ordner konnte nicht gefunden werden.",
     it: "La cartella originale non è stata trovata. Scegli la sua posizione attuale.",
     ru: "Оригинальную папку найти не удалось. Выберите ее текущее местоположение.",
+    ar: "لم يتم العثور على المجلد الأصلي. اختر موقعه الحالي.",
   },
   previousLocation: {
     en: "Previous location",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Früherer Standort",
     it: "Posizione precedente",
     ru: "Предыдущее местоположение",
+    ar: "الموقع السابق",
   },
   newLocation: {
     en: "New location",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Neuer Standort",
     it: "Nuova posizione",
     ru: "Новое место",
+    ar: "الموقع الجديد",
   },
   reconnectSectionAndContinueTasksInSelectedFolder: {
     en: "Reconnect this Section and continue its Tasks in the selected folder.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Verbinden Sie diesen Abschnitt erneut und setzen Sie seine Aufgaben im ausgewählten Ordner fort.",
     it: "Ricollegare questa sezione e continuare le sue attività nella cartella selezionata.",
     ru: "Воссоедините этот раздел и продолжайте выполнять его задачи в выбранной папке.",
+    ar: "أعد ربط هذا القسم وتابع مهامه في المجلد المحدد.",
   },
   checkFolderAgain: {
     en: "Check folder again",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Ordner erneut überprüfen",
     it: "Controlla la cartella di nuovo",
     ru: "Проверить еще раз",
+    ar: "تحقق من المجلد مرة أخرى",
   },
   checkAgain: {
     en: "Check again",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Nochmals prüfen",
     it: "Controlla di nuovo.",
     ru: "Проверить еще раз",
+    ar: "تحقق مرة أخرى",
   },
   reconnecting: {
     en: "Reconnecting…",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Wiederanbindung...",
     it: "Ricollegamento...",
     ru: "Воссоединение...",
+    ar: "إعادة الاتصال",
   },
   checkingFolder: {
     en: "Checking folder…",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Prüfordner...",
     it: "Controllare la cartella...",
     ru: "Проверить папку...",
+    ar: "تحقق من المجلد...",
   },
   checkTheSectionFolderBeforeContinuing: {
     en: "Check the Section folder before continuing.",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Überprüfen Sie den Abschnittsordner, bevor Sie fortfahren.",
     it: "Controllare la cartella Sezione prima di continuare.",
     ru: "Проверьте папку раздела, прежде чем продолжить.",
+    ar: "تحقق من مجلد القسم قبل المضي قدما.",
   },
 } satisfies Messages;

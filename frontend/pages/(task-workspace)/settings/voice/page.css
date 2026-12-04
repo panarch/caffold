@@ -90,7 +90,7 @@ button:disabled {
 .settings-voice-message {
   margin-top: var(--interface-space-5);
   padding: var(--interface-space-5) var(--interface-space-6);
-  border-left: 3px solid var(--danger);
+  border-inline-start: 3px solid var(--danger);
   background: var(--surface-subtle);
   color: var(--muted);
   font-size: var(--settings-text-size);

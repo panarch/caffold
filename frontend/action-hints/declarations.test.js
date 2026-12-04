@@ -21,7 +21,7 @@ test("a declaration becomes a target named inside the scope it is pulled into", 
         id: "restart",
         label: "Restart Codex",
         action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-        badgeAt: "top-right",
+        badgeAt: "top-end",
       }),
     ],
     { scopeId: "codex-runtime-restart", clipRoots: [clip] },
@@ -39,7 +39,7 @@ test("a declaration becomes a target named inside the scope it is pulled into", 
   assert.equal(target.anchor, button);
   assert.equal(target.invalidationOwner, owner);
   assert.deepEqual(target.clipRoots, [clip]);
-  assert.equal(target.badgeAt, "top-right");
+  assert.equal(target.badgeAt, "top-end");
 });
 
 test("the parent names the action of a declaration that leaves it out", () => {
@@ -171,7 +171,7 @@ test("a button or a switch may sit its badge at the center of the icon it names 
     [
       [pin, pinIcon, "center"],
       [toggle, rowIcon, "center"],
-      [copy, copy, "top-left"],
+      [copy, copy, "top-start"],
     ],
   );
 });
@@ -184,11 +184,11 @@ test("a disclosure that spans a row may sit its badge at the row's end", () => {
       id: "fold",
       label: "Fold the conversation",
       action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
-      badgeAt: "center-right",
+      badgeAt: "center-end",
     }),
   ], {});
 
-  assert.equal(scope.targets[0].badgeAt, "center-right");
+  assert.equal(scope.targets[0].badgeAt, "center-end");
 });
 
 test("a change in any declaration's owner revalidates, the component's own included", () => {

@@ -22,6 +22,7 @@ import {
   type ScrollSurfacePull,
   type ScrollSurfaceScope,
 } from "#app/scroll-scope.js";
+import { setMarkdownDirection } from "#components/dom.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { CaffoldTaskCodeBlock } from "./code-block.js";
 import { copy } from "./markdown.locale.js";
@@ -176,7 +177,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
     }
     const status =
       this.renderState === "plain"
-        ? html`<pre class="markdown-fallback">${this.markdown}</pre>`
+        ? html`<pre class="markdown-fallback" dir="auto">${this.markdown}</pre>`
         : html`<span
             class="markdown-loading"
             role="status"
@@ -450,6 +451,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
       this.fileLinks,
     );
     sanitizeChildren(fragment, internalLinks);
+    setMarkdownDirection(fragment);
     decorateCodeElements(fragment);
     wrapTables(fragment);
     for (const { code, label } of codeBlocks) {

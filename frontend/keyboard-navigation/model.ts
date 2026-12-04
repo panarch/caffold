@@ -121,8 +121,9 @@ export function visibleScrollSurfaceRect(
 
 export function orderScrollSurfaces<Surface extends { visibleRect: Rect }>(
   surfaces: Surface[],
+  rightToLeft = false,
 ) {
-  return sortByVisualOrder(surfaces);
+  return sortByVisualOrder(surfaces, rightToLeft);
 }
 
 export function scrollCommandDelta({

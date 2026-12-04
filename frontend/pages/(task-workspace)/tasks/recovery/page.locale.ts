@@ -15,6 +15,7 @@ export const copy = {
     de: "Der Codex Thread konnte nicht gefunden werden. Caffold entfernt seine Mitgliedschaft und verwaltete Task-Ressourcen.",
     it: "Codex Thread non è stato trovato. Caffold rimuoverà la sua appartenenza e le risorse di attività gestite.",
     ru: "Codex Thread найти не удалось. Caffold удалит свое членство и управляемые ресурсы Task. Это нельзя отменить.",
+    ar: "تعذّر العثور على محادثة Codex. سيزيل Caffold عضويتها وموارد المهمة التي يديرها. لا يمكن التراجع عن ذلك.",
   },
   restoringTask: {
     en: "Restoring Task…",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Wiederherstellung der Aufgabe...",
     it: "Ripristino delle attività...",
     ru: "Восстановление задачи...",
+    ar: "استعادة المهمة...",
   },
   movingTaskArchived: {
     en: "Moving Task to Archived…",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Verschieben der Aufgabe zu archiviert...",
     it: "Spostamento di attività a Archiviato...",
     ru: "Перемещение задачи в архивные...",
+    ar: "نقل المهمة إلى محفوظات...",
   },
   removingTaskFromCaffold: {
     en: "Removing Task from Caffold…",
@@ -54,6 +57,7 @@ export const copy = {
     de: "Aufgabe aus Caffold entfernen...",
     it: "Rimozione di attività da Caffold...",
     ru: "Удаление задачи из Caffold",
+    ar: "إزالة المهمة من Caffold...",
   },
   checkingTaskState: {
     en: "Checking Task state…",
@@ -67,6 +71,7 @@ export const copy = {
     de: "Aufgabenzustand überprüfen...",
     it: "Controllo dello stato delle attività...",
     ru: "Проверка состояния задачи...",
+    ar: "إعادة تشغيل",
   },
   taskRecovery: {
     en: "Task recovery",
@@ -80,6 +85,7 @@ export const copy = {
     de: "Wiederherstellung der Aufgaben",
     it: "Ripristino delle attività",
     ru: "Восстановление задачи",
+    ar: "استعادة المهام",
   },
   checkingRecoveryState: {
     en: "Checking recovery state…",
@@ -93,6 +99,7 @@ export const copy = {
     de: "Überprüfung des Erholungszustandes...",
     it: "Controllo dello stato di recupero...",
     ru: "Проверка состояния восстановления...",
+    ar: "التحقق من حالة الاسترداد...",
   },
   removeTaskFromCaffold: {
     en: "Remove this Task from Caffold?",
@@ -106,6 +113,7 @@ export const copy = {
     de: "Entfernen Sie diese Aufgabe aus Caffold?",
     it: "Rimuovere questo compito da Caffold?",
     ru: "Удалить эту задачу из Caffold?",
+    ar: "هل تريد إزالة هذه المهمة من Caffold؟",
   },
   cancel: {
     en: "Cancel",
@@ -119,6 +127,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   removeTask: {
     en: "Remove Task",
@@ -132,6 +141,7 @@ export const copy = {
     de: "Aufgabe entfernen",
     it: "Rimuovi attività",
     ru: "Удалить задачу",
+    ar: "أزل المهمة",
   },
   restoreActive: {
     en: "Restore to Active",
@@ -145,6 +155,7 @@ export const copy = {
     de: "Wiederherstellen zu Aktiv",
     it: "Ripristinare a Active",
     ru: "Восстановление к активному",
+    ar: "استعادة إلى الوضع النشط",
   },
   moveArchived: {
     en: "Move to Archived",
@@ -158,6 +169,7 @@ export const copy = {
     de: "Ins Archiv verschieben",
     it: "Sposta in archivio",
     ru: "Переместить в архив",
+    ar: "نقل إلى المحفوظات",
   },
   removeFromCaffold: {
     en: "Remove from Caffold",
@@ -171,6 +183,7 @@ export const copy = {
     de: "Entfernen von Caffold",
     it: "Rimuovi da Caffold",
     ru: "Скачать Caffold",
+    ar: "نقل من Caffold",
   },
   recheck: {
     en: "Recheck",
@@ -184,6 +197,7 @@ export const copy = {
     de: "erneute Überprüfung",
     it: "Ricontrollare",
     ru: "перепроверять",
+    ar: "إعادة التحقق",
   },
   recheckTask: {
     en: "Recheck Task",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Aufgabe erneut überprüfen",
     it: "Ricontrollare l'attività",
     ru: "Перепроверить задачу",
+    ar: "إعادة التحقق من المهمة",
   },
   unavailableTask: {
     en: "Unavailable Task",
@@ -210,6 +225,7 @@ export const copy = {
     de: "Nicht verfügbare Aufgabe",
     it: "Compito non disponibile",
     ru: "Недоступная задача",
+    ar: "المهمة غير متاحة",
   },
   thread: {
     en: "Thread",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Gewinde",
     it: "Filettatura",
     ru: "нить",
+    ar: "الخيط",
   },
   recoveredTaskResponseIncomplete: {
     en: "Recovered Task response is incomplete.",
@@ -236,6 +253,7 @@ export const copy = {
     de: "Recovered Task Antwort ist unvollständig.",
     it: "Recuperata risposta del compito è incompleto.",
     ru: "Восстановленный ответ на задачу является неполным.",
+    ar: "رد المهمة غير كامل.",
   },
   restoredTaskResponseIncomplete: {
     en: "Restored Task response is incomplete.",
@@ -249,6 +267,7 @@ export const copy = {
     de: "Die wiederhergestellte Task-Antwort ist unvollständig.",
     it: "La risposta delle attività ripristinate è incompleta.",
     ru: "Восстановленный ответ на задачу неполный.",
+    ar: "استعادة رد المهمة غير كامل.",
   },
   recheckedTaskResponseMissingRecoveryState: {
     en: "Rechecked Task response is missing recovery state.",
@@ -262,6 +281,7 @@ export const copy = {
     de: "Rechecked Task Response fehlt der Wiederherstellungszustand.",
     it: "La risposta del compito ricontrollata è stato di recupero mancante.",
     ru: "Реакция на перепроверенную задачу не соответствует состоянию восстановления.",
+    ar: "استجابة المهمة المفقودة هي حالة الاسترجاع.",
   },
   archivedTaskResponseMissingTask: {
     en: "Archived Task response is missing its Task.",
@@ -275,6 +295,7 @@ export const copy = {
     de: "Die archivierte Task-Antwort fehlt ihre Task.",
     it: "La risposta dell'attività archiviata manca il suo compito.",
     ru: "Архивный ответ на задачу не выполняет свою задачу.",
+    ar: "إن رد المهمة المحفوظة يفتقر إلى مهمته.",
   },
   archivedInCodex: {
     en: "Archived in Codex",
@@ -288,6 +309,7 @@ export const copy = {
     de: "Archiviert in Codex",
     it: "Archiviato in Codex",
     ru: "Архивировано в Codex",
+    ar: "محفوظة في Codex",
   },
   taskStillActiveInCaffold: {
     en: "This Task is still Active in Caffold.",
@@ -301,6 +323,7 @@ export const copy = {
     de: "Diese Aufgabe ist immer noch aktiv in Caffold.",
     it: "Questa attività è ancora attiva in Caffold.",
     ru: "Эта задача по-прежнему активна в Caffold.",
+    ar: "لا تزال هذه المهمة نشطة في Caffold.",
   },
   restoreItOrMoveItArchivedHereAsWell: {
     en: "Restore it, or move it to Archived here as well.",
@@ -314,6 +337,7 @@ export const copy = {
     de: "Stellen Sie es wieder her oder verschieben Sie es auch hier archiviert.",
     it: "Ripristinare, o spostarlo in Archiviato qui pure.",
     ru: "Восстановите его или перенесите в архив.",
+    ar: "استردها أو نقلها إلى محفوظات هنا أيضاً",
   },
   threadUnavailable: {
     en: "Thread unavailable",
@@ -327,6 +351,7 @@ export const copy = {
     de: "Thread nicht verfügbar",
     it: "Discussione non disponibile",
     ru: "Thread недоступен",
+    ar: "غير متاح",
   },
   caffoldStillHasTask: {
     en: "Caffold still has this Task.",
@@ -340,6 +365,7 @@ export const copy = {
     de: "Caffold hat immer noch diese Aufgabe.",
     it: "Caffold ha ancora questo compito.",
     ru: "У Caffold все еще есть эта задача.",
+    ar: "لا يزال Caffold لديه هذه المهمة.",
   },
   codexThreadCouldNotBeFound: {
     en: "Its Codex Thread could not be found.",
@@ -353,6 +379,7 @@ export const copy = {
     de: "Sein Codex Thread konnte nicht gefunden werden.",
     it: "Il suo filo Codex non è stato trovato.",
     ru: "Его нить Codex найти не удалось.",
+    ar: "تعذّر العثور على محادثة Codex الخاصة بها.",
   },
   sectionPlacementPending: {
     en: "Section placement is pending",
@@ -366,6 +393,7 @@ export const copy = {
     de: "Abschnitt Platzierung steht noch aus",
     it: "Il posizionamento della sezione è in sospeso",
     ru: "Секционное размещение находится на рассмотрении",
+    ar: "لم يتم بعد تعيين قسم",
   },
   taskRemainsAvailable: {
     en: "This Task remains available.",
@@ -379,6 +407,7 @@ export const copy = {
     de: "Diese Aufgabe bleibt verfügbar.",
     it: "Questo compito rimane disponibile.",
     ru: "Эта задача остается доступной.",
+    ar: "تظل هذه المهمة متاحة.",
   },
   caffoldWillRetrySectionPlacement: {
     en: "Caffold will retry its Section placement.",
@@ -392,6 +421,7 @@ export const copy = {
     de: "Caffold wird seine Sektionsplatzierung wiederholen.",
     it: "Caffold riproverà il suo posizionamento Sezione.",
     ru: "Caffold перепроверит размещение раздела.",
+    ar: "سيعيد Caffold محاولة وضعها في القسم.",
   },
   recoveryTemporarilyUnavailable: {
     en: "Recovery temporarily unavailable",
@@ -405,6 +435,7 @@ export const copy = {
     de: "Wiederherstellung vorübergehend nicht verfügbar",
     it: "Recupero temporaneamente non disponibile",
     ru: "Восстановление временно недоступно",
+    ar: "الاسترداد غير متاح مؤقتا",
   },
   caffoldCouldNotConfirmTaskSCurrentCodexState: {
     en: "Caffold could not confirm this Task's current Codex state.",
@@ -418,6 +449,7 @@ export const copy = {
     de: "Caffold konnte den aktuellen Codex-Status dieser Aufgabe nicht bestätigen.",
     it: "Caffold non poteva confermare l'attuale stato Codex di questa attività.",
     ru: "Caffold не смог подтвердить текущее состояние Codex.",
+    ar: "تعذّر على Caffold تأكيد حالة Codex الحالية لهذه المهمة.",
   },
   recheckWhenCodexAvailable: {
     en: "Recheck when Codex is available.",
@@ -431,6 +463,7 @@ export const copy = {
     de: "Überprüfen Sie erneut, wenn Codex verfügbar ist.",
     it: "Ricontrollare quando Codex è disponibile.",
     ru: "Перепроверить, когда Codex доступен.",
+    ar: "أعد الفحص عند توفر Codex.",
   },
   recoveryRequired: {
     en: "Recovery required",
@@ -444,6 +477,7 @@ export const copy = {
     de: "Wiedereinziehung erforderlich",
     it: "Recupero richiesto",
     ru: "Восстановление необходимо",
+    ar: "المبالغ المطلوب استردادها",
   },
   taskRemainsVisible: {
     en: "This Task remains visible.",
@@ -457,6 +491,7 @@ export const copy = {
     de: "Diese Aufgabe bleibt sichtbar.",
     it: "Questo compito rimane visibile.",
     ru: "Эта задача остается видимой.",
+    ar: "وتظل هذه المهمة ظاهرة للعيان.",
   },
   caffoldWillKeepTryingReconcileCodexState: {
     en: "Caffold will keep trying to reconcile its Codex state.",
@@ -470,5 +505,6 @@ export const copy = {
     de: "Caffold wird weiterhin versuchen, seinen Codex-Zustand in Einklang zu bringen.",
     it: "Caffold continuerà a cercare di conciliare il suo stato Codex.",
     ru: "Caffold будет продолжать пытаться примирить свое состояние Codex.",
+    ar: "Caffold سوف يواصل محاولة التوفيق بين حالته Codex.",
   },
 } satisfies Messages;

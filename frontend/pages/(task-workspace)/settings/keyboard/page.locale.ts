@@ -13,6 +13,7 @@ export const copy = {
     de: "Navigieren Sie Caffold mit einzelnen Tasten, wenn Sie nicht eingeben.",
     it: "Navigare Caffold con chiavi singole quando non si digita.",
     ru: "Навигация Caffold с одними клавишами, когда вы не печатаете.",
+    ar: "تنقّل في Caffold بمفاتيح منفردة حين لا تكون بصدد الكتابة.",
   },
   keyboardNavigation: {
     en: "Keyboard navigation",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Tastaturnavigation",
     it: "Navigazione tasti",
     ru: "Навигация по клавиатуре",
+    ar: "التنقل بلوحة المفاتيح",
   },
   enableKeyboardShortcutsOutsideEditingFields: {
     en: "Enable keyboard shortcuts outside editing fields.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Tastenkombinationen außerhalb von Bearbeitungsfeldern aktivieren.",
     it: "Abilitare le scorciatoie della tastiera al di fuori dei campi di editing.",
     ru: "Включите ярлыки клавиатуры вне полей редактирования.",
+    ar: "تمكين الاختصارات على لوحة المفاتيح خارج حقول التحرير.",
   },
   turnKeyboardNavigationOff: {
     en: "Turn keyboard navigation off",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Tastatur-Navigation ausschalten",
     it: "Spegnere la navigazione della tastiera",
     ru: "Выключите навигацию клавиатуры",
+    ar: "إيقاف التنقل بلوحة المفاتيح",
   },
   keyboardShortcuts: {
     en: "Keyboard shortcuts",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Tastenkürzel",
     it: "Tasti di scelta rapida",
     ru: "Ярлыки клавиатуры",
+    ar: "اختصارات لوحة المفاتيح",
   },
   singleKeysNeedKeyboardNavigationOnKeyCombinationsAlways: {
     en: "Single keys need Keyboard navigation on; key combinations always work.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Einzelne Tasten benötigen Tastaturnavigation; Tastenkombinationen funktionieren immer.",
     it: "Le chiavi singole hanno bisogno di navigazione a tastiera; le combinazioni chiave funzionano sempre.",
     ru: "Одиночные клавиши требуют навигации по клавиатуре; комбинации клавиш всегда работают.",
+    ar: "المفاتيح الفردية تحتاج إلى التنقل على لوحة المفاتيح؛ تجمعات المفاتيح تعمل دائما.",
   },
   keyboardSettings: {
     en: "Keyboard settings",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Einstellungen für die Tastatur",
     it: "Impostazioni della tastiera",
     ru: "Настройки клавиатуры",
+    ar: "إعدادات لوحة المفاتيح",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Spracheinstellungen konnten nicht geladen werden.",
     it: "Le impostazioni vocali non potrebbero essere caricate.",
     ru: "Голосовые настройки не могли быть загружены.",
+    ar: "لم يكن من الممكن تحميل الإعدادات الصوتية.",
   },
   voiceProviderCouldNotBeChanged: {
     en: "The voice provider could not be changed.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Der Voice-Provider konnte nicht geändert werden.",
     it: "Il fornitore di voce non potrebbe essere cambiato.",
     ru: "Поставщик голосовых услуг не может быть изменен.",
+    ar: "لم يكن من الممكن تغيير مقدم الصوت.",
   },
   whisperDownloadCouldNotBeStarted: {
     en: "The Whisper download could not be started.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Der Whisper Download konnte nicht gestartet werden.",
     it: "Il download di Whisper non poteva essere avviato.",
     ru: "Загрузка Whisper не могла быть начата.",
+    ar: "لم يكن من الممكن بدء تنزيل Whisper.",
   },
   whisperModelCouldNotBeRemoved: {
     en: "The Whisper model could not be removed.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Das Whisper-Modell konnte nicht entfernt werden.",
     it: "Il modello Whisper non poteva essere rimosso.",
     ru: "Модель Whisper удалить не удалось.",
+    ar: "لم يكن من الممكن إزالة نموذج Whisper.",
   },
   aPIKeyCouldNotBeSaved: {
     en: "The API key could not be saved.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Der API-Schlüssel konnte nicht gespeichert werden.",
     it: "La chiave API non può essere salvata.",
     ru: "Ключ API не может быть сохранен.",
+    ar: "تعذّر حفظ مفتاح API.",
   },
   aPIKeyCouldNotBeRemoved: {
     en: "The API key could not be removed.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Der API Schlüssel konnte nicht entfernt werden.",
     it: "La chiave API non può essere rimossa.",
     ru: "Ключ API удалить не удалось.",
+    ar: "لم يكن من الممكن إزالة مفتاح API.",
   },
   voiceSettingsCouldNotBeRefreshed: {
     en: "Voice settings could not be refreshed.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Die Spracheinstellungen konnten nicht aktualisiert werden.",
     it: "Le impostazioni vocali non potrebbero essere aggiornate.",
     ru: "Голосовые настройки не могли быть обновлены.",
+    ar: "لم يتسن تحديث الإعدادات الصوتية.",
   },
   caffoldReturnedInvalidVoiceSettings: {
     en: "Caffold returned invalid voice settings.",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Caffold hat ungültige Spracheinstellungen zurückgegeben.",
     it: "Caffold ha restituito impostazioni vocali non valide.",
     ru: "Caffold возвращает недействительные настройки голоса.",
+    ar: "Caffold أعاد إعدادات صوتية غير صحيحة.",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Darstellung",
     it: "Aspetto",
     ru: "Оформление",
+    ar: "المظهر",
   },
   "display-language": {
     en: "Display language",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Anzeigesprache",
     it: "Lingua dell’interfaccia",
     ru: "Язык интерфейса",
+    ar: "لغة الواجهة",
   },
   fonts: {
     en: "Fonts",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Schriften",
     it: "Caratteri",
     ru: "Шрифты",
+    ar: "الخطوط",
   },
   keyboard: {
     en: "Keyboard",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Tastatur",
     it: "Tastiera",
     ru: "Клавиатура",
+    ar: "لوحة مفاتيح",
   },
   files: {
     en: "Files",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   "language-servers": {
     en: "Language Servers",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Sprachserver",
     it: "Server di linguaggio",
     ru: "Языковые серверы",
+    ar: "خوادم اللغة",
   },
   notifications: {
     en: "Notifications",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Benachrichtigungen",
     it: "Notifiche",
     ru: "Уведомления",
+    ar: "الإخطارات",
   },
   "name-and-icon": {
     en: "Name & Icon",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Name und Symbol",
     it: "Nome e icona",
     ru: "Имя и значок",
+    ar: "الاسم والأيقونة",
   },
   "remote-access": {
     en: "Remote Access",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Fernzugriff",
     it: "Accesso remoto",
     ru: "Удалённый доступ",
+    ar: "الوصول عن بُعد",
   },
   voice: {
     en: "Voice Input",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Spracheingabe",
     it: "Input vocale",
     ru: "Голосовой ввод",
+    ar: "المدخلات الصوتية",
   },
   "decision-model": {
     en: "Approval Model",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Freigabemodell",
     it: "Modello di approvazione",
     ru: "Модель подтверждения",
+    ar: "نموذج الموافقة",
   },
   codex: {
     en: "Codex",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Codex",
     it: "Codex",
     ru: "Codex",
+    ar: "Codex",
   },
   claude: {
     en: "Claude",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Claude",
     it: "Claude",
     ru: "Claude",
+    ar: "Claude",
   },
   grok: {
     en: "Grok",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Grok",
     it: "Grok",
     ru: "Grok",
+    ar: "Grok",
   },
   antigravity: {
     en: "Antigravity",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Antigravity",
     it: "Antigravity",
     ru: "Antigravity",
+    ar: "Antigravity",
   },
   copilot: {
     en: "GitHub Copilot",
@@ -208,6 +223,7 @@ export const copy = {
     de: "GitHub Copilot",
     it: "GitHub Copilot",
     ru: "GitHub Copilot",
+    ar: "GitHub Copilot",
   },
   about: {
     en: "About Caffold",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Über Caffold",
     it: "Informazioni su Caffold",
     ru: "О Caffold",
+    ar: "عن Caffold",
   },
   settings: {
     en: "Settings",
@@ -234,5 +251,6 @@ export const copy = {
     de: "Einstellungen",
     it: "Impostazioni",
     ru: "Настройки",
+    ar: "الإعدادات",
   },
 } satisfies Messages;

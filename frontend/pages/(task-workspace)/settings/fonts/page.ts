@@ -13,7 +13,7 @@ import {
   type TypefacePreset,
   type TypefaceRole,
 } from "#app/fonts.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import {
   CODE_TYPEFACE_PRESETS,
@@ -310,12 +310,12 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                     noticeKind = "not-on-host";
                     notice = translate(
                       copy.nameIsnTOnHostInsteadUntilItDownloaded,
-                      { name, instead },
+                      { name: directionalValue(name), instead },
                     );
                   } else if (upload?.missing) {
                     noticeKind = "missing-file";
                     notice = translate(copy.nameNeedsFileInstead, {
-                      name,
+                      name: directionalValue(name),
                       file: MISSING_FACES[upload.missing].file,
                       instead,
                     });
@@ -327,7 +327,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                   } else if (hostTypefaceOutcome(role) === "unreadable") {
                     noticeKind = "unreadable";
                     notice = translate(copy.browserCanTReadNameInstead, {
-                      name,
+                      name: directionalValue(name),
                       instead,
                     });
                   }
@@ -351,7 +351,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                               id: `typeface:${choice.setting}`,
                               label: translate(
                                 copy.chooseLowerLabelCurrentName,
-                                { lowerLabel, name },
+                                { lowerLabel, name: directionalValue(name) },
                               ),
                               action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN,
                             })}
@@ -660,9 +660,15 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
       Delete: () => inlineIcon("Trash2", "", "settings-fonts-icon"),
     }[action]();
     const label = {
-      Download: translate(copy.downloadName, { name: preset.name }),
-      Cancel: translate(copy.cancelDownloadingName, { name: preset.name }),
-      Delete: translate(copy.deleteName, { name: preset.name }),
+      Download: translate(copy.downloadName, {
+        name: directionalValue(preset.name),
+      }),
+      Cancel: translate(copy.cancelDownloadingName, {
+        name: directionalValue(preset.name),
+      }),
+      Delete: translate(copy.deleteName, {
+        name: directionalValue(preset.name),
+      }),
     }[action];
     return html`
       <button
@@ -699,7 +705,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
     activate: () => void,
   ) {
     const { busy, fresh } = this.snapshot;
-    const label = `${text} ${action === "delete-upload" ? font.name : translate(copy.forName, { name: font.name })}`;
+    const label = `${text} ${action === "delete-upload" ? font.name : translate(copy.forName, { name: directionalValue(font.name) })}`;
     return html`
       <button
         ${this.hints.button({

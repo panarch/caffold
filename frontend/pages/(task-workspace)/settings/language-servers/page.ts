@@ -12,7 +12,7 @@ import type {
   LanguageServerStatus,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -166,8 +166,12 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                       ${this.hints.switch({
                         id: `language:${id}`,
                         label: enabled
-                          ? message(copy.turnNameOff, { name })
-                          : message(copy.turnNameOn, { name }),
+                          ? message(copy.turnNameOff, {
+                              name: directionalValue(name),
+                            })
+                          : message(copy.turnNameOn, {
+                              name: directionalValue(name),
+                            }),
                         action: ACTION_HINT_ACTION.CONTROL_SWITCH_TOGGLE,
                       })}
                       type="checkbox"
@@ -225,13 +229,15 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                     <input
                       ${this.hints.textbox({
                         id: `repository-path:${server.language}:${path}`,
-                        label: message(copy.focusPathTitle, { title }),
+                        label: message(copy.focusPathTitle, {
+                          title: directionalValue(title),
+                        }),
                         action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
                       })}
                       class="settings-language-server-path"
                       type="text"
                       readonly
-                      aria-label=${message(copy.pathTitle, { title })}
+                      aria-label=${message(copy.pathTitle, { title: directionalValue(title) })}
                       spellcheck="false"
                       .value=${live(path)}
                     >
@@ -240,7 +246,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                     ${this.hints.button({
                       id: `turn-off:${server.language}:${path}`,
                       label: message(copy.turnOffLanguageServersInTitle, {
-                        title,
+                        title: directionalValue(title),
                       }),
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       when: running.stopping === null,

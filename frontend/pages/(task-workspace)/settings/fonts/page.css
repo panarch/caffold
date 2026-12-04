@@ -84,7 +84,7 @@ ul {
 }
 
 .settings-fonts-guide ul {
-  padding-left: 1.25em;
+  padding-inline-start: 1.25em;
 }
 
 .settings-fonts-guide strong {
@@ -96,7 +96,7 @@ ul {
 .settings-fonts-rejected,
 .settings-fonts-notice {
   padding: var(--interface-space-5) var(--interface-space-6);
-  border-left: 3px solid var(--border-strong);
+  border-inline-start: 3px solid var(--border-strong);
   background: var(--surface-subtle);
   color: var(--muted);
   font-size: var(--settings-field-description-size);
@@ -107,7 +107,7 @@ ul {
 .settings-fonts-message,
 .settings-fonts-rejected {
   justify-self: stretch;
-  border-left-color: var(--danger);
+  border-inline-start-color: var(--danger);
 }
 
 .settings-fonts-message {

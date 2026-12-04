@@ -13,6 +13,7 @@ export const copy = {
     de: "System",
     it: "Sistema",
     ru: "Системная",
+    ar: "النظام",
   },
   light: {
     en: "Light",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Hell",
     it: "Chiaro",
     ru: "Светлая",
+    ar: "فاتح",
   },
   dark: {
     en: "Dark",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Dunkel",
     it: "Scuro",
     ru: "Тёмная",
+    ar: "داكن",
   },
 } satisfies Messages;

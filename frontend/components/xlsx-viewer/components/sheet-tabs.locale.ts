@@ -13,6 +13,7 @@ export const copy = {
     de: "Schaublatt {name}",
     it: "Mostra foglio {name}",
     ru: "Шоу {name}",
+    ar: "اعرض ورقة {name}",
   },
   sheets: {
     en: "Sheets",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Blätter",
     it: "Fogli",
     ru: "Листовки",
+    ar: "الأوراق",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgaben",
     it: "Attività",
     ru: "Задачи",
+    ar: "المهام",
   },
   taskContent: {
     en: "Task content",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Aufgabeninhalte",
     it: "Contenuto della missione",
     ru: "Содержание задачи",
+    ar: "مضمون المهمة",
   },
   createdTaskCouldNotTakeOwnershipPrompt: {
     en: "The created Task could not take ownership of its prompt.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Die erstellte Aufgabe konnte nicht das Eigentum an ihrer Aufforderung übernehmen.",
     it: "Il task creato non poteva prendere la proprietà del suo prompt.",
     ru: "Созданная задача не могла взять на себя ответственность за ее быстроту.",
+    ar: "لم تستطع المهمة التي تم إنشاؤها أن تحصل على ملكية التعليمة الخاصة بها.",
   },
 } satisfies Messages;

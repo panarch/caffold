@@ -33,6 +33,82 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("keeps mixed-direction Markdown list markers inside the conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  const source = [
+    "10. **모델 메뉴**에 `Loading models...`와 긴 설명을 함께 표시합니다.",
+    "",
+    "11. 선택한 모델과 기존 줄바꿈을 확인합니다.",
+    "",
+    "### نتائج الاختبار",
+    "",
+    "- **تحقّق من المسار** `src/planner.rs` قبل المراجعة.",
+    "",
+    "- 항목 안의 한국어 문장도 읽을 수 있습니다.",
+    "",
+    "  - Nested list in English",
+    "",
+    "~~~text",
+    "cargo test planner",
+    "~~~",
+  ].join("\n");
+  const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
+  await fixture.seedCompletedTask();
+  await page.goto(`/tasks/${fixture.threadId}`);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const numbered = markdown.locator("ol");
+  await expect(numbered).toBeVisible();
+  const scroller = page.locator(".task-conversation-scroll");
+  expect(await scroller.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  await expect(numbered).toHaveCSS("direction", "ltr");
+  await expect(numbered.locator("li").first()).toHaveCSS("direction", "ltr");
+  const bulleted = markdown.locator(".markdown-body > ul");
+  await expect(bulleted).toHaveCSS("direction", "rtl");
+  await expect(bulleted.locator(":scope > li").last()).toHaveCSS("direction", "rtl");
+  await expect(bulleted.locator("ul")).toHaveCSS("direction", "ltr");
+  await expect(markdown.locator("code").first()).toHaveCSS("direction", "ltr");
+  await captureReviewScreenshot(page, testInfo, "rtl-conversation-lists");
+});
+
+test("places each Markdown quote border on its reading start", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  const source = [
+    "> أحيانًا تكشف نافذة صغيرة شيئًا.",
+    ">",
+    "> Some paragraphs inside the quote are in English.",
+    "",
+    "An intervening paragraph.",
+    "",
+    "> The next quotation starts in English.",
+    "",
+    "A second intervening paragraph.",
+    "",
+    "> - بند داخل اقتباس",
+  ].join("\n");
+  const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
+  await fixture.seedCompletedTask();
+  await page.goto(`/tasks/${fixture.threadId}`);
+  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const arabic = markdown.locator("blockquote").filter({ hasText: "أحيانًا تكشف نافذة" });
+  await expect(arabic).toHaveCSS("border-right-width", "3px");
+  await expect(arabic).toHaveCSS("border-left-width", "0px");
+  await expect(arabic.getByText("Some paragraphs inside the quote are in English.")).toHaveCSS("direction", "ltr");
+
+  const english = markdown.locator("blockquote").filter({ hasText: "The next quotation starts in English." });
+  await expect(english).toHaveCSS("border-left-width", "3px");
+  await expect(english).toHaveCSS("border-right-width", "0px");
+
+  const quotedList = markdown.locator("blockquote").filter({ hasText: "بند داخل اقتباس" });
+  await expect(quotedList).toHaveCSS("border-right-width", "3px");
+  await expect(quotedList.locator("ul")).toHaveCSS("direction", "rtl");
+  await captureReviewScreenshot(page, testInfo, "rtl-conversation-quotes");
+});
+
 test("keeps folded work before the final answer after a late unbound permission settlement", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse: "Implemented the planner changes and verified the tests.",
@@ -781,6 +857,7 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
     await attributes.locator("ol").evaluateAll((lists) =>
       lists.map((list) => ({
         attributes: [...list.attributes].map((attribute) => attribute.name).sort(),
+        direction: list.getAttribute("dir"),
         effectiveStart: list.start,
         itemAttributes: [...list.querySelector("li").attributes].map(
           (attribute) => attribute.name,
@@ -789,17 +866,18 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
       })),
     ),
   ).toEqual([
-    { attributes: ["start"], effectiveStart: 7, itemAttributes: [], start: "7" },
-    { attributes: [], effectiveStart: 1, itemAttributes: [], start: null },
-    { attributes: [], effectiveStart: 1, itemAttributes: [], start: null },
-    { attributes: [], effectiveStart: 1, itemAttributes: [], start: null },
-    { attributes: ["start"], effectiveStart: -2, itemAttributes: [], start: "-2" },
+    { attributes: ["dir", "start"], direction: "auto", effectiveStart: 7, itemAttributes: [], start: "7" },
+    { attributes: ["dir"], direction: "auto", effectiveStart: 1, itemAttributes: [], start: null },
+    { attributes: ["dir"], direction: "auto", effectiveStart: 1, itemAttributes: [], start: null },
+    { attributes: ["dir"], direction: "auto", effectiveStart: 1, itemAttributes: [], start: null },
+    { attributes: ["dir", "start"], direction: "auto", effectiveStart: -2, itemAttributes: [], start: "-2" },
   ]);
+  await expect(attributes.locator("ul")).toHaveAttribute("dir", "auto");
   expect(
     await attributes.locator("ul").evaluate((list) =>
       [...list.attributes].map((attribute) => attribute.name),
     ),
-  ).toEqual([]);
+  ).toEqual(["dir"]);
 
   const listFeatures = page.locator(
     'caffold-task-markdown[data-test-probe="list-features"]',

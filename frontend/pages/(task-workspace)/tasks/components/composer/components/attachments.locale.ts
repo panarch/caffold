@@ -13,6 +13,7 @@ export const copy = {
     de: "Bilder zum Senden",
     it: "Immagini da inviare",
     ru: "Изображения для отправки",
+    ar: "الصور التي سترسل",
   },
   filesSend: {
     en: "Files to send",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zu übermittelnde Dateien",
     it: "File da inviare",
     ru: "Файлы для отправки",
+    ar: "الملفات التي يتعين إرسالها",
   },
   previewName: {
     en: "Preview {name}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Vorschau {name}",
     it: "Anteprima {name}",
     ru: "Предварительный просмотр {name}",
+    ar: "معاينة {name}",
   },
   previewImage: {
     en: "Preview image",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Vorschaubild",
     it: "Anteprima immagine",
     ru: "Предварительный просмотр изображения",
+    ar: "صورة مسبقة",
   },
   removeName: {
     en: "Remove {name}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "{name} entfernen",
     it: "Rimuovere {name}",
     ru: "Удалить {name}",
+    ar: "أزِل {name}",
   },
   removeImage: {
     en: "Remove image",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Bild entfernen",
     it: "Rimuovi l'immagine",
     ru: "Удалить изображение",
+    ar: "أزل الصورة",
   },
   file: {
     en: "File",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Datei",
     it: "File",
     ru: "Файл",
+    ar: "ملف",
   },
   removeFile: {
     en: "Remove file",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Datei entfernen",
     it: "Rimuovi il file",
     ru: "Удалить файл",
+    ar: "أزل الملف",
   },
 } satisfies Messages;

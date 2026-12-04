@@ -20,7 +20,8 @@
 
 .task-list {
   min-height: 0;
-  margin: 0 0 0 var(--task-repository-indent);
+  margin: 0;
+  margin-inline-start: var(--task-repository-indent);
   padding: 0;
   list-style: none;
 }
@@ -34,7 +35,8 @@
   gap: 0.4375rem;
   align-self: stretch;
   min-width: 0;
-  padding: 0.1875rem 0 0.1875rem var(--interface-space-6);
+  padding-block: 0.1875rem;
+  padding-inline: var(--interface-space-6) 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -313,7 +315,7 @@ button.task-repository-select:focus-visible,
   }
 
   .task-repository-select {
-    padding-left: var(--task-workspace-edge-line);
+    padding-inline-start: var(--task-workspace-edge-line);
   }
 }
 

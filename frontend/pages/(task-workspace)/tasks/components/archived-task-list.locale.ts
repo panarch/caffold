@@ -13,6 +13,7 @@ export const copy = {
     de: "Die wiederhergestellte Task-Antwort fehlt ihre kanonische Task.",
     it: "La risposta del compito restaurato manca il suo compito canonico.",
     ru: "Реакция «восстановленной задачи» не соответствует канонической задаче.",
+    ar: "استجابة المهمة المستعادة تفتقر إلى مهمتها الأساسية.",
   },
   loading: {
     en: "Loading...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Wird geladen…",
     it: "Caricamento…",
     ru: "Загрузка…",
+    ar: "جارٍ التحميل…",
   },
   retry: {
     en: "Retry",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   noArchivedCaffoldTasks: {
     en: "No archived Caffold tasks.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Keine archivierten Caffold-Aufgaben.",
     it: "Nessuna attività archiviata Caffold.",
     ru: "Нет архивных задач Caffold.",
+    ar: "لا توجد مهام مؤرشفة في Caffold.",
   },
   archived: {
     en: "Archived",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Archiv",
     it: "Archiviate",
     ru: "Архив",
+    ar: "المؤرشف",
   },
   archivedCaffoldTasks: {
     en: "Archived Caffold Tasks",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Archivierte Caffold Aufgaben",
     it: "Archiviato Caffold Tasks",
     ru: "Задачи Caffold",
+    ar: "مهام المحفوظات Caffold",
   },
   gitRepository: {
     en: "Git repository",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Git-Repository",
     it: "Repositore Git",
     ru: "Репозиторий Git",
+    ar: "مستودع Git",
   },
   directory: {
     en: "Directory",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Verzeichnis",
     it: "Cartella",
     ru: "Каталог",
+    ar: "مجلد",
   },
   deleteLoadedArchivedTasksInGroupName: {
     en: "Delete loaded archived tasks in {groupName}",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Löschen Sie geladene archivierte Aufgaben in {groupName}",
     it: "Eliminare le attività archiviate caricate in {groupName}",
     ru: "Удалить загруженные архивные задачи в {groupName}",
+    ar: "حذف المهام المحفوظة المحملة في {groupName}",
   },
   restoringTitle: {
     en: "Restoring {title}",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Wiederherstellung von {title}",
     it: "Ripristino {title}",
     ru: "Восстановление {title}",
+    ar: "جارٍ استعادة {title}",
   },
   retryRestoringTitle: {
     en: "Retry restoring {title}",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Wiederherstellen von {title}",
     it: "Ripristino di {title}",
     ru: "Восстановление {title}",
+    ar: "أعد محاولة استعادة {title}",
   },
   restoreTitle: {
     en: "Restore {title}",
@@ -156,6 +167,7 @@ export const copy = {
     de: "{title} wiederherstellen",
     it: "Ripristinare {title}",
     ru: "Восстановление {title}",
+    ar: "استعد {title}",
   },
   deletingTitle: {
     en: "Deleting {title}",
@@ -169,6 +181,7 @@ export const copy = {
     de: "{title} löschen",
     it: "Cancellazione {title}",
     ru: "Удаление {title}",
+    ar: "جارٍ حذف {title}",
   },
   retryDeletingTitle: {
     en: "Retry deleting {title}",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Löschen von {title}",
     it: "Eliminazione di ripristini {title}",
     ru: "Удаление {title}",
+    ar: "أعد محاولة حذف {title}",
   },
   deleteTitle: {
     en: "Delete {title}",
@@ -195,6 +209,7 @@ export const copy = {
     de: "{title} löschen",
     it: "Eliminare {title}",
     ru: "Удалить {title}",
+    ar: "تحذف {title}",
   },
   conversationUnavailableRestoreNotAvailable: {
     en: "Conversation unavailable; restore is not available",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Konversation nicht verfügbar; Wiederherstellung ist nicht verfügbar",
     it: "Conversazione non disponibile; il ripristino non è disponibile",
     ru: "Беседа недоступна; восстановление недоступно",
+    ar: "المحادثة غير متاحة؛ الاسترداد غير متاح",
   },
   restoringTask: {
     en: "Restoring task",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Wiederherstellungsaufgabe",
     it: "Recuperare il compito",
     ru: "Восстановление задачи",
+    ar: "مهمة الاستعادة",
   },
   restoreTask: {
     en: "Restore task",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Aufgabe wiederherstellen",
     it: "Ripristinare l'attività",
     ru: "Восстановить задачу",
+    ar: "استعادة المهمة",
   },
   linkedWorktreeRetained: {
     en: "Linked worktree retained",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Verbundener Baum beibehalten",
     it: "Trattamenti di lavoro collegati",
     ru: "Связанное дерево сохранилось",
+    ar: "الاحتفاظ بشجرة العمل المرتبطة",
   },
   deletingTask: {
     en: "Deleting task",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Löschen der Aufgabe",
     it: "Delezione del compito",
     ru: "Удаление задачи",
+    ar: "حذف المهمة",
   },
   permanentlyDeleteTask: {
     en: "Permanently delete task",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Aufgabe dauerhaft löschen",
     it: "Eliminare permanentemente l'attività",
     ru: "Постоянно удалять задание",
+    ar: "حذف المهمة بشكل دائم",
   },
   loadingMoreArchivedTasks: {
     en: "Loading more archived tasks...",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Mehr archivierte Aufgaben laden...",
     it: "Caricamento di più attività archiviate...",
     ru: "Загрузка архивных заданий...",
+    ar: "تحميل المزيد من المهام المحفوظة...",
   },
   retryLoadingMoreArchivedTasks: {
     en: "Retry loading more archived tasks",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Retry Laden von mehr archivierten Aufgaben",
     it: "Recuperare i compiti più archiviati",
     ru: "Retry загружает больше архивных задач",
+    ar: "حاول تحميل المزيد من المهام المحفوظة",
   },
   loadMoreArchivedTasks: {
     en: "Load more archived tasks",
@@ -312,5 +335,6 @@ export const copy = {
     de: "Mehr archivierte Aufgaben laden",
     it: "Caricare più attività archiviate",
     ru: "Загрузите больше архивных задач",
+    ar: "تحميل المزيد من المهام المحفوظة",
   },
 } satisfies Messages;

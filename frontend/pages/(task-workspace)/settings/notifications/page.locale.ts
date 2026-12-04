@@ -13,6 +13,7 @@ export const copy = {
     de: "Nicht unterstützt",
     it: "Non supportato",
     ru: "Неподдерживаемый",
+    ar: "غير مدعومة",
   },
   browserDoesNotProvideRequiredNotificationServiceWorkerAnd: {
     en: "This browser does not provide the required Notification, Service Worker, and Push APIs.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Dieser Browser bietet nicht die erforderlichen Benachrichtigungs-, Service Worker- und Push-APIs.",
     it: "Questo browser non fornisce le API di notifica, Service Worker e Push richieste.",
     ru: "Этот браузер не предоставляет требуемые API-интерфейсы Notification, Service Worker и Push.",
+    ar: "هذا المتصفح لا يدعم واجهات الإشعارات وعامل الخدمة والإشعارات الفورية المطلوبة.",
   },
   installCaffoldFirst: {
     en: "Install Caffold first",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Installieren Sie Caffold zuerst",
     it: "Installare prima Caffold",
     ru: "Установите Caffold первым",
+    ar: "ثبّت Caffold أولًا",
   },
   onDeviceWebPushAvailableOnlyAfterCaffoldAdded: {
     en: "On this device, Web Push is available only after Caffold is added to the Home Screen.",
@@ -54,6 +57,7 @@ export const copy = {
     de: "Auf diesem Gerät ist Web Push nur verfügbar, nachdem Caffold zum Home Screen hinzugefügt wurde.",
     it: "Su questo dispositivo, Web Push è disponibile solo dopo che Caffold è aggiunto alla schermata iniziale.",
     ru: "На этом устройстве Web Push доступен только после добавления Caffold на домашний экран.",
+    ar: "تتوفر إشعارات الويب على هذا الجهاز بعد إضافة Caffold إلى الشاشة الرئيسية.",
   },
   blockedByBrowser: {
     en: "Blocked by browser",
@@ -67,6 +71,7 @@ export const copy = {
     de: "Blockiert durch Browser",
     it: "Bloccato dal browser",
     ru: "Заблокировано браузером",
+    ar: "مسدودة من قبل المتصفح",
   },
   notificationPermissionDeniedReEnableItInBrowserOr: {
     en: "Notification permission is denied. Re-enable it in the browser or system settings.",
@@ -80,6 +85,7 @@ export const copy = {
     de: "Die Benachrichtigungsberechtigung wird verweigert. Aktivieren Sie sie in den Browser- oder Systemeinstellungen wieder.",
     it: "Il permesso di notifica è negato. Re-enable esso nelle impostazioni del browser o del sistema.",
     ru: "Разрешение на уведомление отказано. Повторно включить его в настройках браузера или системы.",
+    ar: "رفض الإذن بالإخطار. أعد تفعيله في إعدادات المتصفح أو النظام.",
   },
   permissionGrantedNotSubscribed: {
     en: "Permission granted, not subscribed",
@@ -93,6 +99,7 @@ export const copy = {
     de: "Genehmigung erteilt, nicht gezeichnet",
     it: "Permesso concesso, non sottoscritto",
     ru: "Разрешение предоставлено, не подписано",
+    ar: "الإذن ممنوح، لم يشترك",
   },
   browserHasPermissionButNoActiveCaffoldPushRegistration: {
     en: "This browser has permission but no active Caffold Push registration. Enable to create or repair one.",
@@ -108,6 +115,7 @@ export const copy = {
     de: "Dieser Browser hat die Berechtigung, aber keine aktive Caffold Push-Registrierung.",
     it: "Questo browser ha il permesso, ma non attivo Caffold Push registrazione.",
     ru: "У этого браузера есть разрешение, но нет активной регистрации Caffold Push.",
+    ar: "يملك هذا المتصفح إذن الإشعارات، لكن تسجيل Caffold Push غير نشط. فعّل الإشعارات لإنشاء التسجيل أو إصلاحه.",
   },
   syncing: {
     en: "Syncing",
@@ -121,6 +129,7 @@ export const copy = {
     de: "Synchronisierung",
     it: "Sincronizzazione",
     ru: "Синхронизация",
+    ar: "تزامن",
   },
   reconcilingBrowserWithCaffoldSStoredSubscriptionState: {
     en: "Reconciling this browser with Caffold’s stored subscription state.",
@@ -134,6 +143,7 @@ export const copy = {
     de: "Abgleich dieses Browsers mit dem gespeicherten Abonnementstatus von Caffold.",
     it: "Riconciliando questo browser con lo stato di abbonamento memorizzato di Caffold.",
     ru: "Согласование этого браузера с сохраненным состоянием подписки Caffold.",
+    ar: "جارٍ مزامنة المتصفح مع حالة الاشتراك المحفوظة في Caffold.",
   },
   subscribed: {
     en: "Subscribed",
@@ -147,6 +157,7 @@ export const copy = {
     de: "Unterzeichnet",
     it: "Abbonati",
     ru: "Подписанный",
+    ar: "المشتركون",
   },
   browserWillReceiveNotificationsForTerminalTaskTurns: {
     en: "This browser will receive notifications for terminal task turns.",
@@ -160,6 +171,7 @@ export const copy = {
     de: "Dieser Browser erhält Benachrichtigungen für Terminalaufgabenwechsel.",
     it: "Questo browser riceverà notifiche per l'attività terminale gira.",
     ru: "Этот браузер будет получать уведомления для поворотов задач терминала.",
+    ar: "سيتلقى هذا المتصفح إشعارات بدورات مهام الطرفية.",
   },
   disabled: {
     en: "Disabled",
@@ -173,6 +185,7 @@ export const copy = {
     de: "Behinderte",
     it: "Disabili",
     ru: "инвалид",
+    ar: "المعوقون",
   },
   notificationsAreOffForBrowserInstallation: {
     en: "Notifications are off for this browser installation.",
@@ -186,6 +199,7 @@ export const copy = {
     de: "Benachrichtigungen sind für diese Browserinstallation deaktiviert.",
     it: "Le notifiche sono spente per questa installazione del browser.",
     ru: "Уведомления отключены для этой установки браузера.",
+    ar: "الإشعارات معطلة لهذا التصفح.",
   },
   staleServerRegistrationWasRemovedBecauseBrowserNoLonger: {
     en: "The stale server registration was removed because this browser no longer has its subscription.",
@@ -199,6 +213,7 @@ export const copy = {
     de: "Die veraltete Serverregistrierung wurde entfernt, da dieser Browser kein Abonnement mehr hat.",
     it: "La registrazione del server stale è stata rimossa perché questo browser non ha più il suo abbonamento.",
     ru: "Застойная регистрация сервера была удалена, потому что этот браузер больше не имеет своей подписки.",
+    ar: "وقد أزيل تسجيل الخادم القديم لأن هذا المتصفح لم يعد مشتركاً فيه.",
   },
   notificationStateCouldNotBeLoaded: {
     en: "Notification state could not be loaded.",
@@ -212,6 +227,7 @@ export const copy = {
     de: "Der Benachrichtigungsstatus konnte nicht geladen werden.",
     it: "Lo stato di notifica non poteva essere caricato.",
     ru: "Состояние уведомления не может быть загружено.",
+    ar: "لم يكن من الممكن تحميل حالة الإخطار.",
   },
   noBrowsersAreCurrentlySubscribed: {
     en: "No browsers are currently subscribed.",
@@ -225,6 +241,7 @@ export const copy = {
     de: "Derzeit sind keine Browser abonniert.",
     it: "Nessun browser è attualmente sottoscritto.",
     ru: "В настоящее время браузеры не подписаны.",
+    ar: "لا توجد متصفحات مشتركة حاليا.",
   },
   receiveSystemNotificationWhenManagedTaskTurnCompletesFails: {
     en: "Receive a system notification when a managed task turn completes, fails, or is interrupted, and when a task waits for you to answer an approval.",
@@ -240,6 +257,7 @@ export const copy = {
     de: "Erhalten Sie eine Systembenachrichtigung, wenn eine verwaltete Aufgabenfolge abgeschlossen ist, fehlschlägt oder unterbrochen wird und wenn eine Aufgabe darauf wartet, dass Sie eine Genehmigung erhalten.",
     it: "Ricevi una notifica di sistema quando un'attività gestita si completa, fallisce, o viene interrotta, e quando un compito ti aspetta per rispondere a un'approvazione.",
     ru: "Получите системное уведомление, когда управляемая задача завершается, выходит из строя или прерывается, и когда задача ждет, пока вы ответите на одобрение.",
+    ar: "تلقّي إخطار من النظام عندما يكتمل دور مهمة منظمة أو يفشل أو يتوقف، وعندما تنتظر مهمة منك الرد على موافقة.",
   },
   notificationsIncludeOnlyCurrentTaskNameWithTerminalStatus: {
     en: "Notifications include only the current task name with its terminal status or that an approval is required—never what was asked, prompts, generated content, repository paths, or working directories.",
@@ -255,6 +273,7 @@ export const copy = {
     de: "Benachrichtigungen enthalten nur den aktuellen Aufgabennamen mit dem Terminalstatus oder dass eine Genehmigung erforderlich ist - niemals das, was angefordert wurde, Aufforderungen, generierte Inhalte, Repository-Pfade oder Arbeitsverzeichnisse.",
     it: "Le notifiche includono solo il nome dell'attività corrente con il suo stato terminale o che è richiesta un'approvazione, non più quello che è stato chiesto, i suggerimenti, i contenuti generati, i percorsi di repository o le directory di lavoro.",
     ru: "Уведомления включают в себя только текущее имя задачи с его терминальным статусом или что требуется одобрение - никогда не запрашивалось, не запрашивалось, не запрашивалось, не генерировалось содержимое, пути репозитория или рабочие каталоги.",
+    ar: "تتضمن الإخطارات فقط اسم المهمة الحالية مع وضعها النهائي أو أن الموافقة مطلوبة - أبدا ما تم طلبه، أو النداءات، أو المحتوى المولد، أو مسارات المستودعات، أو أدلة العمل.",
   },
   refresh: {
     en: "Refresh",
@@ -268,6 +287,7 @@ export const copy = {
     de: "Aktualisieren",
     it: "Aggiorna",
     ru: "Обновить",
+    ar: "تحديث",
   },
   enable: {
     en: "Enable",
@@ -281,6 +301,7 @@ export const copy = {
     de: ".",
     it: "Abilitare",
     ru: "допускать",
+    ar: "تمكين",
   },
   disable: {
     en: "Disable",
@@ -294,6 +315,7 @@ export const copy = {
     de: "Deaktivierung",
     it: "Disattivare",
     ru: "инвалид",
+    ar: "تعطيل",
   },
   subscribedBrowsers: {
     en: "Subscribed browsers",
@@ -307,6 +329,7 @@ export const copy = {
     de: "Abonnierte Browser",
     it: "I browser sottoscritti",
     ru: "Подписанные браузеры",
+    ar: "المتصفحات المشتركة",
   },
   eachBrowserReceivesNotificationsIndependentlyShortIDsDistinguishSimilar: {
     en: "Each browser receives notifications independently. Short IDs distinguish similar devices.",
@@ -320,6 +343,7 @@ export const copy = {
     de: "Jeder Browser erhält unabhängig voneinander Benachrichtigungen. Short IDs unterscheidet ähnliche Geräte.",
     it: "Ogni browser riceve notifiche indipendentemente. Breve IDs distingue dispositivi simili.",
     ru: "Каждый браузер получает уведомления самостоятельно.Короткий IDs различает похожие устройства.",
+    ar: "ويتلقى كل بروزر إخطارات بصورة مستقلة، ويميز الرقم القصير IDs أجهزة مماثلة.",
   },
   notificationSettings: {
     en: "Notification settings",
@@ -333,6 +357,7 @@ export const copy = {
     de: "Einstellungen für Mitteilungen",
     it: "Impostazioni di notifica",
     ru: "Настройки уведомлений",
+    ar: "إعدادات الإخطار",
   },
   browser: {
     en: "This browser",
@@ -346,6 +371,7 @@ export const copy = {
     de: "Dieser Browser",
     it: "Questo browser",
     ru: "Этот браузер",
+    ar: "هذا المتصفح",
   },
   oneBrowser: {
     en: "{count} browser",
@@ -359,6 +385,7 @@ export const copy = {
     de: "{count} Browser",
     it: "browser {count}",
     ru: "{count} браузер",
+    ar: "عدد المتصفحات: {count}",
   },
   browsers: {
     en: "{count} browsers",
@@ -372,6 +399,7 @@ export const copy = {
     de: "{count} Browser",
     it: "browser {count}",
     ru: "Браузеры {count}",
+    ar: "عدد المتصفحات: {count}",
   },
   recently: {
     en: "recently",
@@ -385,6 +413,7 @@ export const copy = {
     de: "vor kurzem",
     it: "di recente",
     ru: "недавно",
+    ar: "مؤخرا",
   },
   updatedUpdated: {
     en: "Updated {updated}",
@@ -398,6 +427,7 @@ export const copy = {
     de: "Aktualisiert {updated}",
     it: "Aggiornato {updated}",
     ru: "Обновленный {updated}",
+    ar: "تحديث {updated}",
   },
   removeInstallationLabel: {
     en: "Remove {installationLabel}",
@@ -411,6 +441,7 @@ export const copy = {
     de: "{installationLabel} entfernen",
     it: "Rimuovere {installationLabel}",
     ru: "Удалить {installationLabel}",
+    ar: "أزِل {installationLabel}",
   },
   remove: {
     en: "Remove",
@@ -424,6 +455,7 @@ export const copy = {
     de: "Entfernen",
     it: "Rimuovi",
     ru: "Удалить",
+    ar: "حذف",
   },
   notificationsEnabledForBrowser: {
     en: "Notifications enabled for this browser.",
@@ -437,6 +469,7 @@ export const copy = {
     de: "Benachrichtigungen für diesen Browser aktiviert.",
     it: "Notifiche abilitate per questo browser.",
     ru: "Уведомления включены для этого браузера.",
+    ar: "الإشعارات تمكين لهذا المتصفح.",
   },
   notificationsCouldNotBeEnabled: {
     en: "Notifications could not be enabled.",
@@ -450,6 +483,7 @@ export const copy = {
     de: "Benachrichtigungen konnten nicht aktiviert werden.",
     it: "Le notifiche non potrebbero essere abilitate.",
     ru: "Уведомления не могли быть включены.",
+    ar: "لم يكن من الممكن تمكين الإخطارات.",
   },
   notificationsAreDisabledOnServerBrowserWillRetryLocal: {
     en: "Notifications are disabled on the server. This browser will retry local cleanup when the setting is reopened.",
@@ -464,6 +498,7 @@ export const copy = {
     de: "Benachrichtigungen sind auf dem Server deaktiviert. Dieser Browser wiederholt die lokale Bereinigung, wenn die Einstellung wieder geöffnet wird.",
     it: "Le notifiche sono disabilitate sul server. Questo browser riproverà la pulizia locale quando l'impostazione viene riaperta.",
     ru: "Уведомления отключаются на сервере. Этот браузер будет повторно использовать локальную очистку при повторном открытии настройки.",
+    ar: "الإشعارات معطلة على الخادم. سيحاول هذا المتصفح إعادة التنظيف المحلي عند إعادة فتح الإعداد.",
   },
   notificationsDisabledForBrowser: {
     en: "Notifications disabled for this browser.",
@@ -477,6 +512,7 @@ export const copy = {
     de: "Benachrichtigungen für diesen Browser deaktiviert.",
     it: "Notifiche disabilitate per questo browser.",
     ru: "Уведомления отключены для этого браузера.",
+    ar: "الإشعارات معطلة لهذا المتصفح.",
   },
   notificationsCouldNotBeDisabled: {
     en: "Notifications could not be disabled.",
@@ -490,6 +526,7 @@ export const copy = {
     de: "Benachrichtigungen konnten nicht deaktiviert werden.",
     it: "Le notifiche non potrebbero essere disabilitate.",
     ru: "Уведомления не могли быть отключены.",
+    ar: "الإخطارات لا يمكن تعطيلها.",
   },
   browserInstallationRemoved: {
     en: "Browser installation removed.",
@@ -503,6 +540,7 @@ export const copy = {
     de: "Browserinstallation entfernt.",
     it: "Installazione del browser rimosso.",
     ru: "Установка браузера удалена.",
+    ar: "تم إزالة تثبيت المتصفح.",
   },
   browserInstallationCouldNotBeRemoved: {
     en: "Browser installation could not be removed.",
@@ -516,5 +554,6 @@ export const copy = {
     de: "Die Browserinstallation konnte nicht entfernt werden.",
     it: "L'installazione del browser non può essere rimossa.",
     ru: "Установка браузера не может быть удалена.",
+    ar: "لم يكن من الممكن إزالة تثبيت المتصفح.",
   },
 } satisfies Messages;

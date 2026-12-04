@@ -13,6 +13,7 @@ export const copy = {
     de: "Bestehende Gespräche",
     it: "Conversazioni esistenti",
     ru: "Существующие разговоры",
+    ar: "المحادثات الجارية",
   },
   createTaskHereWithExistingConversationSHistory: {
     en: "Create a Task here with an existing conversation's history.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Erstellen Sie hier eine Aufgabe mit dem Verlauf einer bestehenden Konversation.",
     it: "Creare un compito qui con la storia di una conversazione esistente.",
     ru: "Создайте здесь Задание с историей существующего разговора.",
+    ar: "إنشاء مهمة هنا مع تاريخ المحادثة القائمة.",
   },
   forkConversation: {
     en: "Fork conversation",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Unterhaltung duplizieren",
     it: "Duplica conversazione",
     ru: "Дублировать переписку",
+    ar: "محادثة شفرة",
   },
   targetSectionUnavailable: {
     en: "The target Section is unavailable.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Der Zielabschnitt ist nicht verfügbar.",
     it: "La sezione di destinazione non è disponibile.",
     ru: "Целевой раздел недоступен.",
+    ar: "القسم المستهدف غير متاح.",
   },
   reconnectCaffoldForkConversation: {
     en: "Reconnect to Caffold to fork a conversation.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Verbinden Sie sich wieder mit Caffold, um eine Konversation zu forken.",
     it: "Ricollegare a Caffold per fork una conversazione.",
     ru: "Подключитесь к Caffold, чтобы развязать разговор.",
+    ar: "أعد الاتصال بـ Caffold لتكرار محادثة.",
   },
   tasksAreTemporarilyUnavailable: {
     en: "Tasks are temporarily unavailable.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Aufgaben sind vorübergehend nicht verfügbar.",
     it: "Le attività sono temporaneamente non disponibili.",
     ru: "Задачи временно недоступны.",
+    ar: "المهام غير متاحة مؤقتا.",
   },
 } satisfies Messages;

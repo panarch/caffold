@@ -13,6 +13,7 @@ export const copy = {
     de: "Weiter mit einem anderen Agenten",
     it: "Continuare con un altro agente",
     ru: "Продолжить с другим агентом",
+    ar: "واصل مع وكيل آخر",
   },
   agentHandoffSetup: {
     en: "Agent handoff setup",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Agent Handoff Setup",
     it: "Impostazione dell'agente handoff",
     ru: "Настройка передачи агенту",
+    ar: "إنشاء خدمة نقل الوكالة",
   },
   selectedModelReadsPreviousTaskSHistoryAndCurrent: {
     en: "The selected model reads the previous Task's history and current files, summarizes the situation, and waits for your next request. Only the selected model runs the preparation turn.",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Das ausgewählte Modell liest den Verlauf der vorherigen Aufgabe und aktuelle Dateien, fasst die Situation zusammen und wartet auf Ihre nächste Anfrage.",
     it: "Il modello selezionato legge la storia del task precedente e i file attuali, riassume la situazione e aspetta la tua prossima richiesta.",
     ru: "Выбранная модель считывает историю предыдущей Задачи и текущие файлы, суммирует ситуацию и ждет вашего следующего запроса. Только выбранная модель запускает поворот подготовки.",
+    ar: "النموذج المختار يقرأ تاريخ المهمة السابقة والملفات الحالية، ويلخص الوضع، وينتظر طلبك التالي. النموذج المختار فقط هو الذي يقوم بتنفيذ دورة الإعداد.",
   },
   workingDirectoryCwd: {
     en: "Working directory: {cwd}",
@@ -54,6 +57,7 @@ export const copy = {
     de: "Arbeitsverzeichnis: {cwd}",
     it: "directory di lavoro: {cwd}",
     ru: "Рабочий каталог: {cwd}",
+    ar: "دليل العمل: {cwd}",
   },
   worktreeMovesNewTaskPreviousTaskRemainsAvailableFor: {
     en: "This worktree moves to the new Task. The previous Task remains available for reading its history.",
@@ -68,6 +72,7 @@ export const copy = {
     de: "Dieser Worktree bewegt sich zur neuen Aufgabe. Die vorherige Aufgabe bleibt für das Lesen ihrer Geschichte verfügbar.",
     it: "Questo gruppo di lavoro si sposta verso il nuovo compito. Il compito precedente rimane disponibile per la lettura della sua storia.",
     ru: "Это дерево переходит к новой задаче. Предыдущая задача остается доступной для чтения его истории.",
+    ar: "تنتقل شجرة العمل هذه إلى المهمة الجديدة. وتظل المهمة السابقة متاحة لقراءة تاريخها.",
   },
   newTaskUsesDirectoryPreviousTaskRemainsUsable: {
     en: "The new Task uses this directory. The previous Task remains usable.",
@@ -81,6 +86,7 @@ export const copy = {
     de: "Der neue Task verwendet dieses Verzeichnis. Der vorherige Task bleibt verwendbar.",
     it: "Il nuovo Task utilizza questa directory. Il Task precedente rimane utilizzabile.",
     ru: "Новая задача использует этот каталог. Предыдущая задача остается полезной.",
+    ar: "المهمة الجديدة تستخدم هذا الدليل. المهمة السابقة تظل قابلة للاستخدام.",
   },
   openCreatedTask: {
     en: "Open created Task",
@@ -94,6 +100,7 @@ export const copy = {
     de: "Offen angelegte Aufgabe",
     it: "Aprire il task creato",
     ru: "Открытая созданная задача",
+    ar: "المهمة المنشأة",
   },
   cancel: {
     en: "Cancel",
@@ -107,6 +114,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   continueWithSelectedAgent: {
     en: "Continue with selected agent",
@@ -120,6 +128,7 @@ export const copy = {
     de: "Weiter mit ausgewähltem Agenten",
     it: "Continuare con l'agente selezionato",
     ru: "Продолжить с выбранным агентом",
+    ar: "مواصلة مع الوكيل المختار",
   },
   preparing: {
     en: "Preparing...",
@@ -133,6 +142,7 @@ export const copy = {
     de: "Vorbereitung...",
     it: "Preparare...",
     ru: "Подготовить...",
+    ar: "...الإعداد",
   },
   openContinuedTask: {
     en: "Open continued Task",
@@ -146,6 +156,7 @@ export const copy = {
     de: "Offene Fortsetzung der Aufgabe",
     it: "Aprire il compito continuato",
     ru: "Открытое продолжение задачи",
+    ar: "مفتوح مستمر",
   },
   taskWasCreatedButCouldNotBeOpenedRetry: {
     en: "The Task was created but could not be opened. Retry to open the same Task.",
@@ -159,6 +170,7 @@ export const copy = {
     de: "Die Aufgabe wurde erstellt, konnte aber nicht geöffnet werden.",
     it: "Il compito è stato creato, ma non può essere aperto.",
     ru: "Задание было создано, но не могло быть открыто. Попробуй открыть то же задание.",
+    ar: "تم إنشاء المهمة ولكن لم يكن من الممكن فتحها. حاول إعادة فتح نفس المهمة.",
   },
   creationResultUnknownCheckTaskListBeforeRetrying: {
     en: " The creation result is unknown. Check the Task list before retrying.",
@@ -172,5 +184,6 @@ export const copy = {
     de: " Das Erstellungsergebnis ist unbekannt. Überprüfen Sie die Aufgabenliste, bevor Sie erneut versuchen.",
     it: " Il risultato della creazione è sconosciuto. Controllare l'elenco delle attività prima di riprovare.",
     ru: " Результат создания неизвестен. Проверьте список задач перед повторным использованием.",
+    ar: "= نتيجة الإنشاء غير معروفة. تحقق من قائمة المهام قبل المحاولة من جديد.",
   },
 } satisfies Messages;

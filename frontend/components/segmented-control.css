@@ -114,14 +114,14 @@ button[aria-pressed="true"]:focus-visible > span {
 button + button::before {
   position: absolute;
   top: 50%;
-  left: 0;
+  inset-inline-start: 0;
   width: 1px;
   height: 0.875rem;
   background: var(--border);
   content: "";
   opacity: 0.72;
   pointer-events: none;
-  transform: translate(-0.5px, -50%);
+  transform: translate(calc(-0.5px * var(--interface-direction-sign, 1)), -50%);
 }
 
 button[aria-pressed="true"] + button::before,

@@ -167,7 +167,7 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
           clipRoots: () => [this, this.pre.value],
         })}
         class="code-block-content"
-      ><pre ${drawn(this.pre)}><code>${this.text}</code></pre></div>
+      ><pre ${drawn(this.pre)} dir="ltr"><code>${this.text}</code></pre></div>
     `;
   }
 

@@ -13,6 +13,7 @@ export const copy = {
     de: "Plan-Updates pausiert",
     it: "Aggiornamenti di piano interrotti",
     ru: "Обновления плана приостановлены",
+    ar: "تحديثات الخطة المعلقة",
   },
   couldnTLoadPlan: {
     en: "Couldn't load plan",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Konnte den Plan nicht laden",
     it: "Non poteva caricare il piano",
     ru: "Не смог загрузить план",
+    ar: "لم يكن من الممكن تحميل الخطة",
   },
   planFiles: {
     en: "Plan files",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Plandateien",
     it: "File di piano",
     ru: "Планирование файлов",
+    ar: "ملفات الخطة",
   },
   currentPlanResponseHasInvalidStatus: {
     en: "Current plan response has an invalid status.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Die aktuelle Planantwort hat einen ungültigen Status.",
     it: "La risposta del piano attuale ha uno stato non valido.",
     ru: "Действующий план реагирования имеет недействительный статус.",
+    ar: "استجابة الخطة الحالية لها وضع غير صحيح.",
   },
   currentPlanResponseHasNoWatchPath: {
     en: "Current plan response has no watch path.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Die aktuelle Planantwort hat keinen Beobachtungspfad.",
     it: "La risposta attuale del piano non ha percorso di orologio.",
     ru: "Текущий план реагирования не имеет пути наблюдения.",
+    ar: "لا يوجد مسار مراقبة للاستجابة للخطة الحالية.",
   },
   currentPlanResponseHasInvalidProblems: {
     en: "Current plan response has invalid problems.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Die aktuelle Antwort des Plans hat ungültige Probleme.",
     it: "La risposta del piano attuale ha problemi non validi.",
     ru: "Текущий план реагирования имеет недействительные проблемы.",
+    ar: "توجد مشاكل غير صحيحة في استجابة الخطة الحالية.",
   },
   currentPlanResponseHasInvalidProgressOrDocuments: {
     en: "Current plan response has invalid progress or documents.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Die aktuelle Antwort des Plans hat ungültige Fortschritte oder Dokumente.",
     it: "La risposta del piano attuale ha un progresso o documenti non validi.",
     ru: "Текущий план реагирования имеет недействительный прогресс или документы.",
+    ar: "تتضمن استجابة الخطة الحالية تقدما أو وثائق غير صحيحة.",
   },
   currentPlan: {
     en: "Current plan",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Aktueller Plan",
     it: "Piano attuale",
     ru: "Текущий план",
+    ar: "الخطة الحالية",
   },
 } satisfies Messages;

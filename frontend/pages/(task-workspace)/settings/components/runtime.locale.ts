@@ -13,6 +13,7 @@ export const copy = {
     de: "Laufzeit",
     it: "Tempo di esecuzione",
     ru: "Время выполнения",
+    ar: "وقت التنفيذ",
   },
   restartRuntime: {
     en: "Restart runtime",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Laufzeit neu starten",
     it: "Riavviare i tempi di esecuzione",
     ru: "Перезагрузить Runtime",
+    ar: "إعادة تشغيل وقت التنفيذ",
   },
   restarting: {
     en: "Restarting…",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Neustart...",
     it: "Riavviare...",
     ru: "Восстановление...",
+    ar: "إعادة التشغيل",
   },
   runner: {
     en: "Runner",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Runner",
     it: "Runner",
     ru: "бегун",
+    ar: "المشغّل",
   },
   unavailableValue1: {
     en: "Unavailable{value1}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Nicht verfügbar{value1}",
     it: "Non disponibile{value1}",
     ru: "Недоступный {value1}",
+    ar: "غير متاح{value1}",
   },
   notRunning: {
     en: "Not running",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Nicht laufend",
     it: "Non correre",
     ru: "Не бегать",
+    ar: "غير عاملة",
   },
   runningPidPid: {
     en: "Running · pid {pid}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Laufen · pid {pid}",
     it: "Correre · pid {pid}",
     ru: "Бег · Pid {pid}",
+    ar: "تشغيل حامض {pid}",
   },
   sessions: {
     en: "Sessions",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Sitzungen",
     it: "Sessioni",
     ru: "Сессии",
+    ar: "الدورات",
   },
   runnerBuild: {
     en: "Runner build",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Runner Build",
     it: "Costruzione Runner",
     ru: "Бегущий строит",
+    ar: "إنشاء رافعة",
   },
   idleTimeout: {
     en: "Idle timeout",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Leerlaufzeit",
     it: "Tempo libero",
     ru: "Нерабочий тайм-аут",
+    ar: "انتهاء الوقت غير النشط",
   },
   minutesMin: {
     en: "{minutes} min",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{minutes} min",
     it: "{minutes} min",
     ru: "{minutes} мин.",
+    ar: "{minutes} دقيقة",
   },
   seconds: {
     en: "{seconds}s",
@@ -156,5 +167,6 @@ export const copy = {
     de: "{seconds}s",
     it: "{seconds}s",
     ru: "{seconds}s",
+    ar: "{seconds} ث",
   },
 } satisfies Messages;

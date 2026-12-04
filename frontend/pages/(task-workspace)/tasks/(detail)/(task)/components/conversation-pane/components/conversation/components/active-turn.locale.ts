@@ -13,5 +13,6 @@ export const copy = {
     de: "Denken",
     it: "Pensare",
     ru: "размышление",
+    ar: "التفكير",
   },
 } satisfies Messages;

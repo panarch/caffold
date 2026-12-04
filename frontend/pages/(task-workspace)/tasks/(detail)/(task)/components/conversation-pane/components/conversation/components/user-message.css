@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: flex-end;
   min-height: 1rem;
-  padding-right: 0.625rem;
+  padding-inline-end: 0.625rem;
   color: var(--muted);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
@@ -21,7 +21,7 @@
 }
 
 .task-user-message-header > .task-user-message-delivery {
-  margin-right: 0.4375rem;
+  margin-inline-end: 0.4375rem;
   color: var(--warning);
   font-size: var(--interface-meta-font-size);
 }

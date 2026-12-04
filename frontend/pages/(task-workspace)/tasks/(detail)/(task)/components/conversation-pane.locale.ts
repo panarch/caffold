@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabengespräch",
     it: "Conversazione del compito",
     ru: "Обсуждение задач",
+    ar: "محادثة مهمة",
   },
   promptBelongsTaskThatNoLongerSelected: {
     en: "This prompt belongs to a task that is no longer selected.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Dieser Prompt gehört zu einer Aufgabe, die nicht mehr ausgewählt ist.",
     it: "Questo prompt appartiene a un'attività che non è più selezionata.",
     ru: "Эта подсказка относится к задаче, которая больше не выбирается.",
+    ar: "ينتمي هذا الطلب إلى مهمة لم تعد مختارة.",
   },
 } satisfies Messages;

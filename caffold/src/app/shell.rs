@@ -127,6 +127,7 @@ async fn index(State(state): State<ShellState>) -> Response {
 fn render_index(settings: &ServerSettings) -> String {
     static_assets::INDEX
         .replace("{{CAFFOLD_DISPLAY_LOCALE}}", shell_language(settings))
+        .replace("{{CAFFOLD_DISPLAY_DIRECTION}}", shell_direction(settings))
         .replace("{{CAFFOLD_SERVER_NAME}}", &escape_html(&settings.name))
         .replace("{{CAFFOLD_SERVER_ICON}}", settings.icon.id())
 }
@@ -144,6 +145,14 @@ fn shell_language(settings: &ServerSettings) -> &'static str {
         DisplayLocale::De => "de",
         DisplayLocale::It => "it",
         DisplayLocale::Ru => "ru",
+        DisplayLocale::Ar => "ar",
+    }
+}
+
+fn shell_direction(settings: &ServerSettings) -> &'static str {
+    match settings.display_locale {
+        Some(DisplayLocale::Ar) => "rtl",
+        _ => "ltr",
     }
 }
 
@@ -290,6 +299,7 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
     manifest["name"] = JsonValue::String(settings.name.clone());
     manifest["short_name"] = JsonValue::String(settings.name.clone());
     manifest["lang"] = shell_language(settings).into();
+    manifest["dir"] = shell_direction(settings).into();
     manifest["description"] = match settings.display_locale.unwrap_or(DisplayLocale::En) {
         DisplayLocale::En => {
             "A browser-based review and control surface for agent-assisted development."
@@ -306,6 +316,7 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         DisplayLocale::De => "Aufgaben von Agenten im Browser prüfen und verwalten.",
         DisplayLocale::It => "Esamina e gestisci le attività degli agenti nel browser.",
         DisplayLocale::Ru => "Проверяйте задачи агентов и управляйте ими в браузере.",
+        DisplayLocale::Ar => "راجع مهام الوكلاء وأدرها في المتصفح.",
     }
     .into();
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
@@ -494,6 +505,7 @@ mod tests {
         let manifest = get_path(&router, "/assets/manifest.webmanifest", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
         assert_eq!(manifest["lang"], "en");
+        assert_eq!(manifest["dir"], "ltr");
         assert_eq!(
             manifest["description"],
             "A browser-based review and control surface for agent-assisted development."
@@ -509,7 +521,7 @@ mod tests {
         assert_eq!(late["displayLocale"], "ko");
         let page = get_path(&router, "/settings/display-language", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
-        assert!(page.contains(r#"<html lang="ko">"#));
+        assert!(page.contains(r#"<html lang="ko" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ko""#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=en", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
@@ -525,7 +537,7 @@ mod tests {
         assert_eq!(changed["displayLocale"], "ja");
         let page = get_path(&router, "/settings/display-language", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
-        assert!(page.contains(r#"<html lang="ja">"#));
+        assert!(page.contains(r#"<html lang="ja" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ja""#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ko", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
@@ -541,7 +553,7 @@ mod tests {
         assert_eq!(changed["displayLocale"], "es");
         let page = get_path(&router, "/settings/display-language", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
-        assert!(page.contains(r#"<html lang="es">"#));
+        assert!(page.contains(r#"<html lang="es" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=es""#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ja", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
@@ -557,7 +569,7 @@ mod tests {
         assert_eq!(changed["displayLocale"], "zh-Hans");
         let page = get_path(&router, "/settings/display-language", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
-        assert!(page.contains(r#"<html lang="zh-Hans">"#));
+        assert!(page.contains(r#"<html lang="zh-Hans" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=zh-Hans""#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=es", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
@@ -570,7 +582,7 @@ mod tests {
         assert_eq!(changed["displayLocale"], "zh-Hant");
         let page = get_path(&router, "/settings/display-language", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
-        assert!(page.contains(r#"<html lang="zh-Hant">"#));
+        assert!(page.contains(r#"<html lang="zh-Hant" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=zh-Hant""#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=zh-Hans", None).await;
         let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
@@ -610,7 +622,7 @@ mod tests {
             assert_eq!(saved["displayLocale"], locale);
             let page = get_path(&router, "/settings/display-language", None).await;
             let page = String::from_utf8(body(page).await).unwrap();
-            assert!(page.contains(&format!(r#"<html lang="{locale}">"#)));
+            assert!(page.contains(&format!(r#"<html lang="{locale}" dir="ltr">"#)));
             assert!(page.contains(&format!(
                 r#"href="/assets/manifest.webmanifest?lang={locale}""#
             )));
@@ -619,6 +631,39 @@ mod tests {
             assert_eq!(manifest["lang"], locale);
             assert_eq!(manifest["description"], description);
         }
+    }
+
+    #[tokio::test]
+    async fn arabic_shell_and_manifest_follow_the_saved_direction() {
+        let (_root, router) = shell_router();
+        let (status, initialized) =
+            settings_request(&router, "PATCH", Some(r#"{"initialDisplayLocale":"ar"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(initialized["displayLocale"], "ar");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="ar" dir="rtl">"#));
+        assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ar""#));
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=en", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "ar");
+        assert_eq!(manifest["dir"], "rtl");
+        assert_eq!(
+            manifest["description"],
+            "راجع مهام الوكلاء وأدرها في المتصفح."
+        );
+
+        let (status, changed) =
+            settings_request(&router, "PATCH", Some(r#"{"displayLocale":"en"}"#)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["displayLocale"], "en");
+        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = String::from_utf8(body(page).await).unwrap();
+        assert!(page.contains(r#"<html lang="en" dir="ltr">"#));
+        let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ar", None).await;
+        let manifest: JsonValue = serde_json::from_slice(&body(manifest).await).unwrap();
+        assert_eq!(manifest["lang"], "en");
+        assert_eq!(manifest["dir"], "ltr");
     }
 
     #[tokio::test]

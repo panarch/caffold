@@ -13,6 +13,7 @@ export const copy = {
     de: "Ordner zuerst",
     it: "Cartelle prima",
     ru: "Складки первые",
+    ar: "المجلدات أولًا",
   },
   showFoldersBeforeFilesAndOtherEntries: {
     en: "Show folders before files and other entries.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zeigen Sie Ordner vor Dateien und anderen Einträgen.",
     it: "Mostra cartelle prima di file e altre voci.",
     ru: "Показать папки перед файлами и другими записями.",
+    ar: "أظهر المجلد قبل الملفات وغيرها من المدخلات.",
   },
   allEntriesByName: {
     en: "All entries by name",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Alle Einträge mit Namen",
     it: "Tutte le voci per nome",
     ru: "Все записи по имени",
+    ar: "جميع القيودات حسب الاسم",
   },
   mixFoldersFilesAndOtherEntriesUsingTheirNames: {
     en: "Mix folders, files, and other entries using their names.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Mischen Sie Ordner, Dateien und andere Einträge unter Verwendung ihrer Namen.",
     it: "Mescolare cartelle, file e altre voci utilizzando i loro nomi.",
     ru: "Смешайте папки, файлы и другие записи, используя их имена.",
+    ar: "مزج المجلدات والملفات وغيرها من المدخلات باستخدام أسمائهم.",
   },
   useLabelOrdering: {
     en: "Use {label} ordering",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Verwenden {label} Bestellung",
     it: "Utilizzare l'ordine {label}",
     ru: "Использование {label} Ordering",
+    ar: "استخدم ترتيب {label}",
   },
   chooseHowCaffoldOrdersSharedFileTreesInBrowser: {
     en: "Choose how Caffold orders shared file trees in this browser.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Wählen Sie aus, wie Caffold freigegebene Dateibäume in diesem Browser bestellt.",
     it: "Scegliere come Caffold ordina alberi di file condivisi in questo browser.",
     ru: "Выберите, как Caffold заказывает общие деревья файлов в этом браузере.",
+    ar: "اختر ترتيب شجرات الملفات المشتركة في Caffold داخل هذا المتصفح.",
   },
   fileTreeOrdering: {
     en: "File tree ordering",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Anordnung des Dateibaums",
     it: "Ordine albero file",
     ru: "Заказ файлового дерева",
+    ar: "ترتيب شجرة الملفات",
   },
   fileSettings: {
     en: "File settings",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Dateieinstellungen",
     it: "Impostazioni file",
     ru: "Настройка файлов",
+    ar: "إعدادات الملف",
   },
 } satisfies Messages;

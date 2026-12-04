@@ -13,7 +13,7 @@ import {
   type LanguageServerPlace,
   type LanguageServerRepository,
 } from "#app/api.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   hasScrollLayoutBox,
@@ -1431,7 +1431,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       } else {
         this.selectedFile.showCodeNameMessage(position, () =>
           translate(copy.definedInFileNameLineLineOutsideFolderCaffoldServes, {
-            fileName: first.fileName,
+            fileName: directionalValue(first.fileName),
             line: first.line,
           }),
         );

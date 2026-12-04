@@ -13,6 +13,7 @@ export const copy = {
     de: "Workspace Live Updates sind nicht verfügbar.",
     it: "Gli aggiornamenti dal vivo dello spazio di lavoro non sono disponibili.",
     ru: "Обновления Workspace Live недоступны.",
+    ar: "التحديثات الحية لحيز العمل غير متاحة.",
   },
   caffoldTasks: {
     en: "Caffold Tasks",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Caffold Aufgaben",
     it: "Compiti Caffold",
     ru: "Задания Caffold",
+    ar: "مهام Caffold",
   },
   caffoldTaskLedgerUnavailable: {
     en: "Caffold Task ledger unavailable.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Caffold Task-Ledger nicht verfügbar.",
     it: "Caffold Task ledger non disponibile.",
     ru: "Реестр задач Caffold недоступен.",
+    ar: "Caffold دفتر حسابات غير متاح.",
   },
   taskListRecoveryFailed: {
     en: "Task list recovery failed.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Die Wiederherstellung der Aufgabenliste ist fehlgeschlagen.",
     it: "Il recupero dell'elenco delle attività è fallito.",
     ru: "Восстановление списка задач провалилось.",
+    ar: "فشل استرداد قائمة المهام.",
   },
   loading: {
     en: "Loading...",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Wird geladen…",
     it: "Caricamento…",
     ru: "Загрузка…",
+    ar: "جارٍ التحميل…",
   },
   retry: {
     en: "Retry",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   noActiveTasks: {
     en: "No active Tasks",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Keine aktiven Aufgaben",
     it: "Nessuna attività attiva",
     ru: "Нет активных задач",
+    ar: "لا توجد مهام نشطة",
   },
   newTask: {
     en: "New Task",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Neue Aufgabe",
     it: "Nuova attività",
     ru: "Новая задача",
+    ar: "مهمة جديدة",
   },
   moveWasnTSavedMoveItAgainRetry: {
     en: "Move wasn't saved. Move it again to retry.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Move wurde nicht gespeichert. Verschieben Sie es erneut, um es erneut zu versuchen.",
     it: "Spostati non e' stato salvato, spostalo di nuovo per riprovare.",
     ru: "Перемещение не было сохранено. Переместить его снова, чтобы повторить.",
+    ar: "لم يتم حفظ التحرك، تحرك مرة أخرى لإعادة المحاولة.",
   },
   couldNotMoveSubjectTitleSavedOrderWasRestoredMove: {
     en: "Could not move {subjectTitle}. The saved order was restored. Move it again to retry.",
@@ -132,6 +141,7 @@ export const copy = {
     de: "{subjectTitle} konnte nicht bewegt werden. Die gespeicherte Reihenfolge wurde wiederhergestellt.",
     it: "Non poteva spostare {subjectTitle}. L'ordine salvato è stato ripristinato. Spostare di nuovo per riprovare.",
     ru: "Не удалось переместить {subjectTitle}. Сохраненный заказ был восстановлен. Переместить его снова на повторную попытку.",
+    ar: "تعذّر نقل {subjectTitle}. أُعيد الترتيب المحفوظ. انقله مجددًا لإعادة المحاولة.",
   },
   labelAlreadyFirst: {
     en: "{label} is already first.",
@@ -145,6 +155,7 @@ export const copy = {
     de: "{label} ist bereits der erste.",
     it: "{label} è già il primo.",
     ru: "{label} стал первым.",
+    ar: "{label} هو الأول بالفعل",
   },
   labelAlreadyLast: {
     en: "{label} is already last.",
@@ -158,6 +169,7 @@ export const copy = {
     de: "{label} ist bereits der letzte.",
     it: "{label} è già l'ultima.",
     ru: "{label} является последним.",
+    ar: "{label} هو بالفعل الأخير.",
   },
   titleAlreadyFirstInWhere: {
     en: "{title} is already first in {where}.",
@@ -171,6 +183,7 @@ export const copy = {
     de: "{title} ist bereits der erste in {where}.",
     it: "{title} è già il primo in {where}.",
     ru: "{title} является первым в {where}.",
+    ar: "{title} في أول {where} بالفعل.",
   },
   titleAlreadyLastInWhere: {
     en: "{title} is already last in {where}.",
@@ -184,6 +197,7 @@ export const copy = {
     de: "{title} ist bereits zuletzt in {where}.",
     it: "{title} è già ultimato in {where}.",
     ru: "{title} является последним в {where}.",
+    ar: "{title} في آخر {where} بالفعل.",
   },
   titleMovedPositionPositionLengthInSection: {
     en: "{title} moved to position {position} of {length} in {section}.",
@@ -197,6 +211,7 @@ export const copy = {
     de: "{title} bewegte sich zu Position {position} von {length} in {section}.",
     it: "{title} si è spostato in posizione {position} di {length} in {section}.",
     ru: "{title} переместился на позицию {position} из {length} в {section}.",
+    ar: "انتقل {title} إلى الموضع {position} من {length} في {section}.",
   },
   sectionSectionMovedPositionPositionLength: {
     en: "Section {section} moved to position {position} of {length}.",
@@ -210,5 +225,6 @@ export const copy = {
     de: "Abschnitt {section} bewegte sich zu Position {position} von {length}.",
     it: "Sezione {section} si è spostata in posizione {position} di {length}.",
     ru: "Раздел {section} переместился на позицию {position} {length}.",
+    ar: "انتقلت الفصيلة {section} إلى الموقع {position} من {length}.",
   },
 } satisfies Messages;

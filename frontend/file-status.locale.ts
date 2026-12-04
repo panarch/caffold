@@ -13,6 +13,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   added: {
     en: "Added",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Zugesetzt",
     it: "Aggiunto",
     ru: "Добавлено",
+    ar: "أضيف",
   },
   modified: {
     en: "Modified",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Geändert",
     it: "Modificato",
     ru: "Изменён",
+    ar: "آخر تعديل",
   },
   deleted: {
     en: "Deleted",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Gelöscht",
     it: "Eliminato",
     ru: "Удаленный",
+    ar: "حذفت",
   },
   renamed: {
     en: "Renamed",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Umbenannt",
     it: "Rinominati",
     ru: "Переименованный",
+    ar: "أعيدت تسميته",
   },
   copied: {
     en: "Copied",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   typeChanged: {
     en: "Type changed",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Typ geändert",
     it: "Tipo cambiato",
     ru: "Изменился тип",
+    ar: "تغير النوع",
   },
   unmerged: {
     en: "Unmerged",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Nicht zusammengeschlossen",
     it: "Non sommerso",
     ru: "незатопленный",
+    ar: "غير مدمج",
   },
 } satisfies Messages;

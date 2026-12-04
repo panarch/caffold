@@ -53,6 +53,7 @@ export class CaffoldTaskCommand extends CaffoldElement {
         >${presentation.statusLabel}</span>
         <code
           class="task-command-summary-label"
+          dir=${presentation.commandDirection}
         >${presentation.commandLine}</code>
         <span
           class="task-command-summary-meta"

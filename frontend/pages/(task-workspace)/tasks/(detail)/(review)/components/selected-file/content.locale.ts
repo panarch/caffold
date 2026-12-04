@@ -13,6 +13,7 @@ export const copy = {
     de: "Diese Datei wurde im ausgewählten Scope gelöscht. {views}",
     it: "Questo file è stato cancellato nell'ambito selezionato. {views}",
     ru: "Этот файл был удален в выбранном объеме. {views}",
+    ar: "حُذف هذا الملف من النطاق المحدد. {views}",
   },
   sourceUnavailableForFile: {
     en: "Source is unavailable for this file.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Die Quelle ist für diese Datei nicht verfügbar.",
     it: "Fonte non è disponibile per questo file.",
     ru: "Источник недоступен для этого файла.",
+    ar: "المصدر غير متاح لهذا الملف.",
   },
   viewPreview: {
     en: "View preview",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Vorschauansicht",
     it: "Visualizza anteprima",
     ru: "Просмотр предварительного просмотра",
+    ar: "عرض المعاينة",
   },
   previewUnavailableForFile: {
     en: "Preview is unavailable for this file.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Die Vorschau ist für diese Datei nicht verfügbar.",
     it: "L'anteprima non è disponibile per questo file.",
     ru: "Предварительный просмотр недоступен для этого файла.",
+    ar: "العرض المسبق غير متاح لهذا الملف.",
   },
   viewSource: {
     en: "View source",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Ansichtsquelle",
     it: "Visualizza sorgente",
     ru: "Источник изображения",
+    ar: "رؤية المصدر",
   },
   noChangesInScope: {
     en: "No changes in this scope.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "An diesem Anwendungsbereich ändert sich nichts.",
     it: "Nessun cambiamento in questo campo.",
     ru: "Никаких изменений в этой сфере.",
+    ar: "لم يطرأ أي تغيير على هذا النطاق.",
   },
   diffAndVisualRemainAvailable: {
     en: "Diff and Visual remain available.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Diff und Visual bleiben verfügbar.",
     it: "Diff e Visual rimangono disponibili.",
     ru: "Diff и Visual остаются доступными.",
+    ar: "يظل Diff وعرض الصورة متاحين.",
   },
   visualRemainsAvailable: {
     en: "Visual remains available.",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Visual bleibt verfügbar.",
     it: "Resta visibile disponibile.",
     ru: "Визуальное остается доступным.",
+    ar: "لا تزال الصورة متاحة.",
   },
   diffRemainsAvailable: {
     en: "Diff remains available.",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Diff bleibt verfügbar.",
     it: "Diff rimane disponibile.",
     ru: "Diff остается доступным.",
+    ar: "لا يزال Diff متاحاً.",
   },
 } satisfies Messages;

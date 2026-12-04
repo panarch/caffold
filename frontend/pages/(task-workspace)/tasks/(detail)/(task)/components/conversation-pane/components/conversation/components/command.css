@@ -36,7 +36,7 @@
   border-radius: inherit;
   background: transparent;
   color: var(--text);
-  text-align: left;
+  text-align: start;
 }
 
 .task-command-summary-status,

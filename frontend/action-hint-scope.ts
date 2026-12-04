@@ -1,4 +1,4 @@
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./action-hint-scope.locale.js";
 // The kinds of control an Action Hint target can be. Each kind has its own
 // activation: a press, a focus, or a native picker.
@@ -14,12 +14,15 @@ export type ActionHintControlKind =
   | "separator"
   | "reorder-handle";
 
-// Where a badge sits on its target's anchor, the vertical position first.
+// Where a badge sits on its anchor, with the vertical position first and the
+// horizontal edge relative to the anchor's reading direction.
 export type ActionHintBadgePlacement =
-  | "top-left"
-  | "top-right"
-  | "center-left"
-  | "center-right"
+  | "top-start"
+  | "top-end"
+  | "center-start"
+  | "center-end"
+  | "bottom-start"
+  | "bottom-end"
   | "center";
 
 export interface ActionHintTarget {
@@ -174,12 +177,12 @@ export function linkActionHintLabel(control: Element) {
     return "";
   }
   if (binding.href.trim().toLowerCase().startsWith("mailto:")) {
-    return message(copy.openNameInEmailApp, { name });
+    return message(copy.openNameInEmailApp, { name: directionalValue(name) });
   }
   if (binding.target?.toLowerCase() === "_blank") {
-    return message(copy.openNameInNewTab, { name });
+    return message(copy.openNameInNewTab, { name: directionalValue(name) });
   }
-  return message(copy.openName, { name });
+  return message(copy.openName, { name: directionalValue(name) });
 }
 
 export function disclosureActionHintTarget({
@@ -423,7 +426,7 @@ function focusActionHintTarget({
   control,
   anchor = control,
   clipRoots,
-  badgeAt = "top-left",
+  badgeAt = "top-start",
   activationKey,
 }: ActionHintTargetOptions & {
   controlKind: ActionHintControlKind;

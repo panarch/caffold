@@ -601,6 +601,18 @@ test("sorts badge and allocation order by visual reading order", () => {
   );
 });
 
+test("orders right-to-left hints within each row", () => {
+  const targets = [
+    { id: "next-row", visibleRect: { top: 30, left: 100 } },
+    { id: "left", visibleRect: { top: 10, left: 20 } },
+    { id: "right", visibleRect: { top: 10, left: 80 } },
+  ];
+  assert.deepEqual(
+    sortByVisualOrder(targets, true).map(({ id }) => id),
+    ["right", "left", "next-row"],
+  );
+});
+
 function taskCodes(count) {
   return allocateActionHintCodes(
     Array.from({ length: count }, (_, index) =>

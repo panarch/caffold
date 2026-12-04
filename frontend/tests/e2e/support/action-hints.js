@@ -57,15 +57,17 @@ export async function waitForActionHintTarget(page, accessibleName) {
 
 // Whether a badge ends where its row ends and is centred on the row's height.
 export async function badgeAtRowEndMiddle(badge, row) {
-  const [badgeBox, rowBox] = await Promise.all([
+  const [badgeBox, rowBox, direction] = await Promise.all([
     badge.boundingBox(),
     row.boundingBox(),
+    row.evaluate((element) => getComputedStyle(element).direction),
   ]);
   if (!badgeBox || !rowBox) {
     return null;
   }
+  const end = ({ x, width }) => direction === "rtl" ? x : x + width;
   return {
-    atEnd: Math.abs(badgeBox.x + badgeBox.width - (rowBox.x + rowBox.width)) <= 0.5,
+    atEnd: Math.abs(end(badgeBox) - end(rowBox)) <= 0.5,
     middle: Math.abs(badgeBox.y + badgeBox.height / 2 - (rowBox.y + rowBox.height / 2)) <= 0.5,
   };
 }

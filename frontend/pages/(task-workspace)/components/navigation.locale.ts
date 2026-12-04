@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgaben",
     it: "Attività",
     ru: "Задачи",
+    ar: "المهام",
   },
   notes: {
     en: "Notes",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Notizen",
     it: "Note",
     ru: "Заметки",
+    ar: "الملاحظات",
   },
   settings: {
     en: "Settings",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Einstellungen",
     it: "Impostazioni",
     ru: "Настройки",
+    ar: "الإعدادات",
   },
   caffoldUpdateAvailable: {
     en: "Caffold update available",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Caffold Update verfügbar",
     it: "Aggiornamento Caffold disponibile",
     ru: "Обновление Caffold доступно",
+    ar: "يتوفر تحديث لـ Caffold",
   },
   reloadUpdate: {
     en: "reload to update",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Reload zum Update",
     it: "ricaricare per aggiornare",
     ru: "Перезагрузка для обновления",
+    ar: "أعد التحميل للتحديث",
   },
   workspace: {
     en: "Workspace",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Arbeitsbereich",
     it: "Area di lavoro",
     ru: "Рабочая область",
+    ar: "حيز العمل",
   },
   settingsNotices: {
     en: "Settings — {notices}",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Einstellungen — {notices}",
     it: "Impostazioni — {notices}",
     ru: "Настройки — {notices}",
+    ar: "التركيبات - {notices}",
   },
   openLabel: {
     en: "Open {label}",
@@ -104,5 +111,6 @@ export const copy = {
     de: "Open {label}",
     it: "Aprire {label}",
     ru: "Открыть {label}",
+    ar: "افتح {label}",
   },
 } satisfies Messages;

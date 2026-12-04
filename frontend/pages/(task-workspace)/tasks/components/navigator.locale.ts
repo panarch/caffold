@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabenliste",
     it: "Elenco delle attività",
     ru: "Список задач",
+    ar: "قائمة المهام",
   },
   finishReorderingSections: {
     en: "Finish reordering Sections",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Beenden Sie die Reordering Sections",
     it: "Finitura sezioni di riordino",
     ru: "Завершить переупорядочение разделов",
+    ar: "إتمام إعادة الترتيب",
   },
   finishReorderingTasks: {
     en: "Finish reordering Tasks",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Beenden Sie die Neuordnung von Aufgaben",
     it: "Finire le attività di riordino",
     ru: "Завершить переупорядочение задач",
+    ar: "إتمام إعادة الترتيب",
   },
   taskListActions: {
     en: "Task list actions",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Maßnahmen auf der Aufgabenliste",
     it: "Azioni dell'elenco delle attività",
     ru: "Перечень задач",
+    ar: "إجراءات قائمة المهام",
   },
   switchTask: {
     en: "Switch task",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aufgabe wechseln",
     it: "Cambia attività",
     ru: "Переключить задачу",
+    ar: "تغيير المهمة",
   },
   tasks: {
     en: "Tasks",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Aufgaben",
     it: "Attività",
     ru: "Задачи",
+    ar: "المهام",
   },
   newTask: {
     en: "New Task",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Neue Aufgabe",
     it: "Nuova attività",
     ru: "Новая задача",
+    ar: "مهمة جديدة",
   },
   reorderTasks: {
     en: "Reorder Tasks",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Aufgaben neu ordnen",
     it: "Compiti di riordine",
     ru: "Задачи переупорядочения",
+    ar: "إعادة ترتيب المهام",
   },
   reorderSections: {
     en: "Reorder Sections",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Reorder-Abschnitte",
     it: "Sezioni di riordine",
     ru: "Переупорядочивать разделы",
+    ar: "إعادة ترتيب الأقسام",
   },
 } satisfies Messages;

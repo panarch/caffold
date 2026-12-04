@@ -13,5 +13,6 @@ export const copy = {
     de: "Caffold hat eine ungültige Sprachserver-Antwort zurückgegeben.",
     it: "Caffold ha restituito una risposta del server di lingua non valida.",
     ru: "Caffold вернул недействительный ответ сервера языка.",
+    ar: "أعاد Caffold استجابة غير صالحة من خادم اللغة.",
   },
 } satisfies Messages;

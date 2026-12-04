@@ -7,7 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { listDirectory } from "#app/api.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
@@ -651,7 +651,9 @@ function rowNode(row: DirectoryFieldRow): FileTreeNode {
         hidden: row.name.startsWith("."),
         ignored: row.gitIgnored,
         selection: false,
-        ariaLabel: translate(copy.openNameFolder, { name: row.name }),
+        ariaLabel: translate(copy.openNameFolder, {
+          name: directionalValue(row.name),
+        }),
       };
 }
 

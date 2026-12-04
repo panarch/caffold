@@ -278,17 +278,22 @@ export class CaffoldActionHintDialog extends CaffoldElement {
       }
       const bounds = this.badgeSizes.get(badge) ?? measured;
       const rect = target.visibleRect;
+      const left = rect.left;
+      const right = rect.right - bounds.width;
+      const rtl = getComputedStyle(target.anchor).direction === "rtl";
+      const start = rtl ? right : left;
+      const end = rtl ? left : right;
       const middle = (rect.top + rect.bottom - bounds.height) / 2;
+      const bottom = rect.bottom - bounds.height;
       const placed = {
-        "top-left": { left: rect.left, top: rect.top },
-        "top-right": { left: rect.right - bounds.width, top: rect.top },
-        "center-left": { left: rect.left, top: middle },
-        "center-right": { left: rect.right - bounds.width, top: middle },
-        center: {
-          left: (rect.left + rect.right - bounds.width) / 2,
-          top: middle,
-        },
-      } satisfies Record<ActionHintSessionTarget["badgeAt"], unknown>;
+        "top-start": { left: start, top: rect.top },
+        "top-end": { left: end, top: rect.top },
+        "center-start": { left: start, top: middle },
+        "center-end": { left: end, top: middle },
+        "bottom-start": { left: start, top: bottom },
+        "bottom-end": { left: end, top: bottom },
+        center: { left: (left + right) / 2, top: middle },
+      };
       const position = clampBadgePosition(
         placed[target.badgeAt],
         bounds,

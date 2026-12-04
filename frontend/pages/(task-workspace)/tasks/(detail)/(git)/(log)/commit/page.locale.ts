@@ -13,6 +13,7 @@ export const copy = {
     de: "Überprüfungsseitenblatt",
     it: "pannello laterale",
     ru: "обзорная боковая панель",
+    ar: "اللوحة الجانبية للمراجعة",
   },
   resizePane: {
     en: "Resize review side panel",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Resize Review Seitenteil",
     it: "Ridimensiona il pannello laterale di revisione",
     ru: "Побочная панель обзора размеров",
+    ar: "تغيير حجم اللوحة الجانبية للمراجعة",
   },
   backCommit: {
     en: "Back to commit",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Zurück zu Commit",
     it: "Ritorno all'impegno",
     ru: "Назад, чтобы совершить",
+    ar: "العودة إلى الالتزام",
   },
   commitFiles: {
     en: "Commit files",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Übermittelungsdateien",
     it: "Emettere file",
     ru: "Совершать файлы",
+    ar: "تسليم الملفات",
   },
   fileNoLongerPartCommit: {
     en: "This file is no longer part of the commit.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Diese Datei ist nicht mehr Teil des Commits.",
     it: "Questo file non fa più parte del commit.",
     ru: "Этот файл больше не является частью обязательства.",
+    ar: "هذا الملف لم يعد جزءا من التسليم.",
   },
   changes: {
     en: "Changes",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Änderungen",
     it: "Modifiche",
     ru: "Изменения",
+    ar: "التغييرات",
   },
 } satisfies Messages;

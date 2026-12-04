@@ -13,6 +13,7 @@ export const copy = {
     de: "Konnte Caffold nicht erreichen, um {name} hochzuladen.",
     it: "Non poteva raggiungere Caffold per caricare {name}.",
     ru: "Не удалось достичь Caffold для загрузки {name}.",
+    ar: "تعذّر الاتصال بـ Caffold لرفع {name}.",
   },
   uploadWasCancelled: {
     en: "The upload was cancelled.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Der Upload wurde abgesagt.",
     it: "L'upload è stato cancellato.",
     ru: "Загрузка была отменена.",
+    ar: "أُلغي رفع الملف.",
   },
 } satisfies Messages;

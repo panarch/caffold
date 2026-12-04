@@ -13,6 +13,7 @@ export const copy = {
     de: "Der Fetch wurde abgesagt.",
     it: "L'impresa e' stata cancellata.",
     ru: "Привлечение было отменено.",
+    ar: "أُلغي طلب الجلب.",
   },
   fileRequestFailedWithStatus: {
     en: "File request failed with {status}.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Dateianforderung mit {status} fehlgeschlagen.",
     it: "La richiesta di file non è riuscita con {status}.",
     ru: "Запрос на файл не удался с {status}.",
+    ar: "فشل طلب الملف بالحالة {status}.",
   },
   fileRequestFailed: {
     en: "File request failed.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Dateianforderung fehlgeschlagen.",
     it: "La richiesta di file è fallita.",
     ru: "Запрос на подачу не удался.",
+    ar: "فشل طلب الملف.",
   },
 } satisfies Messages;

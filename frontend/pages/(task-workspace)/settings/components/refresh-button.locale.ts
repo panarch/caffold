@@ -13,5 +13,6 @@ export const copy = {
     de: "Aktualisieren",
     it: "Aggiorna",
     ru: "Обновить",
+    ar: "تحديث",
   },
 } satisfies Messages;

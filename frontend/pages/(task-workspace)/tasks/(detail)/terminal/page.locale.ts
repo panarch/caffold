@@ -13,6 +13,7 @@ export const copy = {
     de: "Showheader",
     it: "Mostra l'intestazione",
     ru: "Показать заголовок",
+    ar: "أظهر العنوان",
   },
   hideHeader: {
     en: "Hide header",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Hide-Header",
     it: "Nascondi l'intestazione",
     ru: "Спрятать заголовок",
+    ar: "إخفاء العنوان",
   },
   specialKeys: {
     en: "Special keys",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Spezialschlüssel",
     it: "Tasti speciali",
     ru: "Специальные ключи",
+    ar: "مفاتيح خاصة",
   },
   killTerminal: {
     en: "Kill terminal",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Kill-Terminal",
     it: "Morsettiere Kill",
     ru: "Убить терминал",
+    ar: "إقتله",
   },
   leaveTerminal: {
     en: "Leave terminal",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Auslaufterminal",
     it: "Lasciare il terminale",
     ru: "Выходной терминал",
+    ar: "نهاية الإجازة",
   },
   focusTerminal: {
     en: "Focus terminal",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Fokussierungsterminal",
     it: "Terminale di messa a fuoco",
     ru: "Фокусный терминал",
+    ar: "محطة طرفية مركزة",
   },
   terminalConnectionFailed: {
     en: "The terminal connection failed.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Die Anschlussklemme ist ausgefallen.",
     it: "La connessione terminale è fallita.",
     ru: "Терминальное соединение отказало.",
+    ar: "فشل الاتصال بالطرفية.",
   },
   noTerminalRunningHere: {
     en: "No terminal is running here.",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Hier läuft kein Terminal.",
     it: "Nessun terminale è in esecuzione qui.",
     ru: "Здесь не работает терминал.",
+    ar: "لا يوجد محطة طرفية تعمل هنا.",
   },
   terminalOpenOnAnotherScreen: {
     en: "This terminal is open on another screen.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Dieses Terminal ist auf einem anderen Bildschirm geöffnet.",
     it: "Questo terminale è aperto su un altro schermo.",
     ru: "Этот терминал открыт на другом экране.",
+    ar: "هذه المحطة مفتوحة على شاشة أخرى",
   },
   terminalConnectionWasLost: {
     en: "The terminal connection was lost.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Der Terminalanschluss ging verloren.",
     it: "La connessione terminale è stata persa.",
     ru: "Терминальное соединение было потеряно.",
+    ar: "فقدت الوصلة الطرفية",
   },
   openTerminal: {
     en: "Open terminal",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Offenes Terminal",
     it: "Terminale aperto",
     ru: "Открытый терминал",
+    ar: "المحطة الطرفية المفتوحة",
   },
   openHere: {
     en: "Open here",
@@ -156,5 +167,6 @@ export const copy = {
     de: "Hier offen",
     it: "Apri qui!",
     ru: "Открыть здесь",
+    ar: "افتح هنا",
   },
 } satisfies Messages;

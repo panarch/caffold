@@ -373,6 +373,35 @@ test("the tree opens one directory at a time, directories first, beside the open
   await captureReviewScreenshot(page, testInfo, "notes-long-names");
 });
 
+test("joins Arabic Notes tree guides to their folders beside an open Note", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+  await stubNotes(page);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto("/notes/history");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(notesTitle(page)).toHaveText(LONG_NOTE_NAME);
+  const folder = treeEntry(page, LONG_DIRECTORY_NAME);
+  const entry = treeEntry(page, LONG_NOTE_NAME);
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect(entry).toHaveAttribute("aria-current", "true");
+  const folderIcon = await folder.locator(".file-tree-icon").boundingBox();
+  const noteIcon = await entry.locator(".file-tree-icon").boundingBox();
+  const branch = await entry.locator(".file-tree-guides").evaluate((element) => {
+    const right = element.getBoundingClientRect().right;
+    const stem = getComputedStyle(element, "::before");
+    const elbow = getComputedStyle(element, "::after");
+    const stemStart = right - Number.parseFloat(stem.insetInlineStart);
+    const elbowStart = right - Number.parseFloat(elbow.insetInlineStart);
+    return { stemStart, elbowStart, elbowEnd: elbowStart - Number.parseFloat(elbow.width) };
+  });
+  expect(branch.stemStart).toBeCloseTo(folderIcon.x + folderIcon.width / 2, 0);
+  expect(branch.elbowStart).toBeCloseTo(branch.stemStart - 1, 0);
+  expect(branch.elbowEnd).toBeGreaterThan(noteIcon.x + noteIcon.width / 2);
+  expect(branch.elbowEnd).toBeLessThan(noteIcon.x + noteIcon.width);
+  await captureReviewScreenshot(page, testInfo, "rtl-notes-tree");
+});
+
 test("an archived Task that wrote a Note is named without a link", { tag: "@server-steady" }, async ({
   page,
 }) => {

@@ -15,6 +15,7 @@ export const copy = {
     de: "Sprachserver antworten Gehen Sie zu Definition und Suchen Sie Referenzen in den Code-Viewern. Schalten Sie hier eine Sprache ein und schalten Sie dann Sprachserver für ein Repository in Task-Details ein, das auch die Installation eines fehlenden Servers bietet.",
     it: "Vai alla definizione e Trova riferimenti negli viewer di codice. Accendere una lingua qui, quindi attivare i server di lingua per un repository nei dettagli delle attività, che offre anche di installare un server mancante.",
     ru: "Языковые серверы отвечают Перейти к определению и Найти ссылки в коде зрителей.Включить язык здесь, затем включить языковые серверы для репозитория в деталях Задачи, который также предлагает установить отсутствующий сервер.",
+    ar: "تقوم خوادم اللغة بالإجابة على خياري الذهاب إلى التعريف وإيجاد المراجع في برامج عرض الشفرة. قم بتشغيل لغة هنا، ثم قم بتشغيل خوادم اللغة للمستودع في تفاصيل المهمة، والتي تعرض أيضاً تثبيت خادم مفقود.",
   },
   languageServersSettings: {
     en: "Language Servers settings",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Einstellungen für Sprachserver",
     it: "Impostazioni dei server di lingua",
     ru: "Настройки языковых серверов",
+    ar: "إعدادات خوادم اللغة",
   },
   languages: {
     en: "Languages",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Sprachen",
     it: "Lingue",
     ru: "Языки",
+    ar: "اللغات",
   },
   readingLanguages: {
     en: "Reading languages…",
@@ -54,6 +57,7 @@ export const copy = {
     de: "Sprachen lesen...",
     it: "Lingue di lettura...",
     ru: "Чтение языков...",
+    ar: "قراءة اللغات",
   },
   retryReadingLanguages: {
     en: "Retry reading languages",
@@ -67,6 +71,7 @@ export const copy = {
     de: "Versuchen Sie Sprachen zu lesen",
     it: "Recuperare le lingue di lettura",
     ru: "Retry Чтение языков",
+    ar: "حاول قراءة اللغات مجدداً",
   },
   retry: {
     en: "Retry",
@@ -80,6 +85,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   turnNameOff: {
     en: "Turn {name} off",
@@ -93,6 +99,7 @@ export const copy = {
     de: "{name} ausschalten",
     it: "Spegni {name}",
     ru: "Выключите {name}",
+    ar: "عطّل {name}",
   },
   turnNameOn: {
     en: "Turn {name} on",
@@ -106,6 +113,7 @@ export const copy = {
     de: "{name} wird aktiviert",
     it: "Accendere {name}",
     ru: "Включите {name}",
+    ar: "شغل {name}",
   },
   runningTotalInTotal: {
     en: "Running · {total} in total",
@@ -119,6 +127,7 @@ export const copy = {
     de: "Laufen · {total} insgesamt",
     it: "Correre · {total} in totale",
     ru: "Бег · {total} в общей сложности",
+    ar: "{total} في المجموع",
   },
   running: {
     en: "Running",
@@ -132,6 +141,7 @@ export const copy = {
     de: "Laufen",
     it: "Esecuzione",
     ru: "бегать",
+    ar: "التشغيل",
   },
   none: {
     en: "None.",
@@ -145,6 +155,7 @@ export const copy = {
     de: "Keine.",
     it: "Nessuno.",
     ru: "Ни одного.",
+    ar: "لا شيء.",
   },
   focusPathTitle: {
     en: "Focus the path of {title}",
@@ -158,6 +169,7 @@ export const copy = {
     de: "Konzentrieren Sie den Weg von {title}",
     it: "Concentra il percorso di {title}",
     ru: "Сосредоточьте путь {title}",
+    ar: "انقل التركيز إلى مسار {title}",
   },
   pathTitle: {
     en: "Path of {title}",
@@ -171,6 +183,7 @@ export const copy = {
     de: "Pfad von {title}",
     it: "Percorso di {title}",
     ru: "Обсуждение {title}",
+    ar: "مسار {title}",
   },
   turnOffLanguageServersInTitle: {
     en: "Turn off language servers in {title}",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Deaktivieren Sie Sprachserver in {title}",
     it: "Disattivare i server di lingua in {title}",
     ru: "Отключите языковые серверы в {title}",
+    ar: "إطفاء خوادم اللغة في {title}",
   },
   turningOff: {
     en: "Turning off...",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Ausschalten...",
     it: "Spegnere...",
     ru: "Выключить...",
+    ar: "إطفاء...",
   },
   turnOff: {
     en: "Turn off",
@@ -210,6 +225,7 @@ export const copy = {
     de: "Abschalten",
     it: "Spegnilo.",
     ru: "выключать",
+    ar: "أطفئ",
   },
   gettingReadyProgress: {
     en: "Getting ready · {progress}",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Bereitmachen · {progress}",
     it: "Prepararsi · {progress}",
     ru: "Приготовление: {progress}",
+    ar: "جارٍ التجهيز · {progress}",
   },
   gettingReady: {
     en: "Getting ready",
@@ -236,6 +253,7 @@ export const copy = {
     de: "Vorbereiten",
     it: "Prepararsi",
     ru: "Приготовиться",
+    ar: "جارٍ التجهيز",
   },
   ready: {
     en: "Ready",
@@ -249,6 +267,7 @@ export const copy = {
     de: "Fertig",
     it: "Pronti",
     ru: "Готовы",
+    ar: "جاهز",
   },
   sleeping: {
     en: "Sleeping",
@@ -262,6 +281,7 @@ export const copy = {
     de: "Schlafen",
     it: "Dormire",
     ru: "спящий",
+    ar: "النوم",
   },
   off: {
     en: "Off",
@@ -275,6 +295,7 @@ export const copy = {
     de: "Ausgeschaltet",
     it: "Fuori!",
     ru: "Остановиться",
+    ar: "قف",
   },
   notInstalledForToolchainToolchain: {
     en: "Not installed for the {toolchain} toolchain",
@@ -288,6 +309,7 @@ export const copy = {
     de: "Nicht installiert für die {toolchain} Toolchain",
     it: "Non installato per la toolchain {toolchain}",
     ru: "Не установлен для инструмента {toolchain}",
+    ar: "لم يكن مركبا لسلسلة الأدوات {toolchain}",
   },
   notInstalled: {
     en: "Not installed",
@@ -301,6 +323,7 @@ export const copy = {
     de: "nicht installiert",
     it: "Non installato",
     ru: "Не установлен",
+    ar: "لم تتركَّب",
   },
   couldNotStart: {
     en: "Could not start",
@@ -314,6 +337,7 @@ export const copy = {
     de: "Konnte nicht anfangen",
     it: "Non poteva cominciare",
     ru: "Не могу начать",
+    ar: "لم يكن بالإمكان البدء",
   },
   stopped: {
     en: "Stopped",
@@ -327,6 +351,7 @@ export const copy = {
     de: "Angehalten",
     it: "Fermata",
     ru: "Остановиться",
+    ar: "توقفت",
   },
   failed: {
     en: "Failed",
@@ -340,5 +365,6 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "Fatta.",
     ru: "неудачник",
+    ar: "فشلت",
   },
 } satisfies Messages;

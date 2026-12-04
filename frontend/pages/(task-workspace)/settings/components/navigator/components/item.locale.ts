@@ -13,6 +13,7 @@ export const copy = {
     de: "Update verfügbar",
     it: "aggiornamento disponibile",
     ru: "Обновление доступно",
+    ar: "آخر تحديث متاح",
   },
   reload: {
     en: "reload to update",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Reload zum Update",
     it: "ricaricare per aggiornare",
     ru: "Перезагрузка для обновления",
+    ar: "أعد التحميل للتحديث",
   },
   open: {
     en: "Open {section} settings",
@@ -39,5 +41,6 @@ export const copy = {
     de: "{section}-Einstellungen öffnen",
     it: "Aprire le impostazioni di {section}",
     ru: "Открытые настройки {section}",
+    ar: "افتح إعدادات {section}",
   },
 } satisfies Messages;

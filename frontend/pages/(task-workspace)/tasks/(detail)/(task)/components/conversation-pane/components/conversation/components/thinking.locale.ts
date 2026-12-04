@@ -13,6 +13,7 @@ export const copy = {
     de: "Kollapsdenken",
     it: "Collapse Pensando",
     ru: "Коллапс мышления",
+    ar: "التفكير الانهياري",
   },
   expandThinking: {
     en: "Expand Thinking",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Denken erweitern",
     it: "Espandi il pensiero",
     ru: "Расширяйте мышление",
+    ar: "توسيع التفكير",
   },
   thinking: {
     en: "Thinking",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Denken",
     it: "Pensare",
     ru: "размышление",
+    ar: "التفكير",
   },
 } satisfies Messages;

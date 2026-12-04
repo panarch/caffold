@@ -13,6 +13,7 @@ export const copy = {
     de: "Kopieren von {label}",
     it: "Copia {label}",
     ru: "Копирование {label}",
+    ar: "جارٍ نسخ {label}",
   },
   copied: {
     en: "Copied",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyFailedRetryCopyLabel: {
     en: "Copy failed. Retry copy {label}",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{label} konnte nicht kopiert werden. Erneut versuchen.",
     it: "Copia di {label} non riuscita. Riprova.",
     ru: "Не удалось скопировать {label}. Повторить попытку.",
+    ar: "فشل النسخ. أعد محاولة نسخ {label}",
   },
   copyFailed: {
     en: "Copy failed",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Kopieren fehlgeschlagen",
     it: "Copia non riuscita",
     ru: "Не удалось скопировать",
+    ar: "فشل النسخ",
   },
   copyLabel: {
     en: "Copy {label}",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Kopieren Sie {label}",
     it: "Copia {label}",
     ru: "Копия {label}",
+    ar: "انسخ {label}",
   },
 } satisfies Messages;

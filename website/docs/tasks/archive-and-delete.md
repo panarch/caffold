@@ -6,7 +6,7 @@ also be deleted from its error screen.
 
 ## Archive
 
-Open the Task, choose **Task details** at its top right, and choose
+Open the Task, choose **Task details** in its header, and choose
 **Archive task**.
 
 ![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-light-desktop.png#only-light)

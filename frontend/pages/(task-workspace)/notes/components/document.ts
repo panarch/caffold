@@ -8,7 +8,11 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { Note } from "#app/api.js";
-import { type LocalizedText, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  type LocalizedText,
+  message as translate,
+} from "#app/localization.js";
 import {
   mergeScrollSurfaceScopes,
   type ScrollSurfacePull,
@@ -180,14 +184,14 @@ export class CaffoldNoteDocument extends CaffoldElement {
             ${this.hints.button({
               id: "choose",
               label: translate(copy.titleChooseAnotherNote, {
-                title: title || translate(copy.note),
+                title: directionalValue(title || translate(copy.note)),
               }),
               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             })}
             type="button"
             class="note-document-title-picker"
             data-action="choose"
-            aria-label=${translate(copy.titleChooseAnotherNote, { title: title || translate(copy.note) })}
+            aria-label=${translate(copy.titleChooseAnotherNote, { title: directionalValue(title || translate(copy.note)) })}
             @click=${this.intent}
           ><span>${paired ? title : ""}</span><span
             data-title-chevron

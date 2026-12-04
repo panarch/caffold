@@ -13,5 +13,6 @@ export const copy = {
     de: "{name} konnte nicht hochgeladen werden: {reason}",
     it: "Non poteva caricare {name}: {reason}",
     ru: "Не удалось загрузить {name}: {reason}",
+    ar: "لم يتمكن من تحميل {name}: {reason}",
   },
 } satisfies Messages;

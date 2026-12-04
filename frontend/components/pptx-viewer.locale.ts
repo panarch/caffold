@@ -13,5 +13,6 @@ export const copy = {
     de: "PowerPoint Vorschau",
     it: "anteprima di PowerPoint",
     ru: "Предварительный просмотр PowerPoint",
+    ar: "معاينة PowerPoint",
   },
 } satisfies Messages;

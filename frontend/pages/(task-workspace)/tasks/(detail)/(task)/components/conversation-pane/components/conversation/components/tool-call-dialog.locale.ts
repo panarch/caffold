@@ -13,6 +13,7 @@ export const copy = {
     de: "Nähere Angaben zum Tool Call",
     it: "Chiudere i dettagli della chiamata dello strumento",
     ru: "Закрытый инструмент для получения подробностей",
+    ar: "إغلاق تفاصيل استدعاء الأداة",
   },
   toolCallDetails: {
     en: "Tool call details",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Angaben zum Werkzeugaufruf",
     it: "Dettagli della chiamata dello strumento",
     ru: "Инструмент для вызова деталей",
+    ar: "تفاصيل استدعاء الأدوات",
   },
   tool: {
     en: "Tool",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Werkzeug",
     it: "Strumento",
     ru: "Инструмент",
+    ar: "أداة",
   },
   toolCall: {
     en: "Tool call",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Instrumentenanruf",
     it: "Chiamata dello strumento",
     ru: "Звонок из инструмента",
+    ar: "استدعاء الأدوات",
   },
   server: {
     en: "Server",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Server",
     it: "Server",
     ru: "Сервер",
+    ar: "حاسوب خدمة الشبكة",
   },
   status: {
     en: "Status",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   duration: {
     en: "Duration",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Dauer",
     it: "Durata",
     ru: "Продолжительность",
+    ar: "المدة",
   },
   timelineTime: {
     en: "Timeline time",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Zeitleiste",
     it: "Timeline timeline",
     ru: "Время по времени",
+    ar: "الوقت المحدد",
   },
   input: {
     en: "Input",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Input",
     it: "Input",
     ru: "Ввод",
+    ar: "المدخلات",
   },
   toolCallInput: {
     en: "Tool call input",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Eingabe des Werkzeugaufrufs",
     it: "Ingresso della chiamata dello strumento",
     ru: "Инструмент call input",
+    ar: "مدخلات استدعاء الأدوات",
   },
   noInput: {
     en: "(No input)",
@@ -143,6 +153,7 @@ export const copy = {
     de: "(Kein Input)",
     it: "(Nessun input)",
     ru: "(Входа нет)",
+    ar: "(لا يوجد مدخل)",
   },
   result: {
     en: "Result",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Ergebnis",
     it: "Risultato",
     ru: "Результат",
+    ar: "النتيجة",
   },
   toolCallResultNumber: {
     en: "Tool call result {number}",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Tool Call Ergebnis {number}",
     it: "Risultato della chiamata utensile {number}",
     ru: "Результат вызова инструмента {number}",
+    ar: "نتيجة المكالمة من طراز {number}",
   },
   mediaTypeNotShown: {
     en: "({mediaType} not shown)",
@@ -182,6 +195,7 @@ export const copy = {
     de: "({mediaType} nicht gezeigt)",
     it: "({mediaType} non mostrato)",
     ru: "({mediaType} не показан)",
+    ar: "({mediaType} غير معروض)",
   },
   binaryContentNotShown: {
     en: "(Binary content not shown)",
@@ -195,6 +209,7 @@ export const copy = {
     de: "(Binärer Inhalt nicht dargestellt)",
     it: "(Contenuto informativo non indicato)",
     ru: "(Бинарный контент не отображается)",
+    ar: "(لم يظهر المحتوى الثنائي)",
   },
   plainText: {
     en: "Plain text",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Klartext",
     it: "Testo in bianco",
     ru: "Простой текст",
+    ar: "نص بسيط",
   },
   noResultYet: {
     en: "(No result yet)",
@@ -221,6 +237,7 @@ export const copy = {
     de: "(Noch kein Ergebnis)",
     it: "(Nessun risultato ancora)",
     ru: "(Пока нет результата)",
+    ar: "(لا توجد نتيجة بعد)",
   },
   noResult: {
     en: "(No result)",
@@ -234,6 +251,7 @@ export const copy = {
     de: "(Kein Ergebnis)",
     it: "(Nessun risultato)",
     ru: "(нет результата)",
+    ar: "(لا توجد نتيجة)",
   },
   completed: {
     en: "Completed",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Abgeschlossen",
     it: "Completo",
     ru: "Завершено",
+    ar: "أنجزت",
   },
   failed: {
     en: "Failed",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "Fatta.",
     ru: "неудачник",
+    ar: "فشلت",
   },
   declined: {
     en: "Declined",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Abgelehnt",
     it: "Declinato",
     ru: "уменьшившийся",
+    ar: "مرفوض",
   },
   inProgress: {
     en: "In progress",
@@ -286,5 +307,6 @@ export const copy = {
     de: "Im Gange",
     it: "In corso",
     ru: "В процессе",
+    ar: "قيد التنفيذ",
   },
 } satisfies Messages;

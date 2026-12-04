@@ -13,6 +13,7 @@ export const copy = {
     de: "Flucht",
     it: "Fuga",
     ru: "Побег",
+    ar: "الهروب",
   },
   tabKey: {
     en: "Tab",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Tab.",
     it: "Scheda",
     ru: "Табличка",
+    ar: "علامة تبويب",
   },
   controlKey: {
     en: "Control",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Kontrolle",
     it: "Controllo",
     ru: "Контроль",
+    ar: "الرقابة",
   },
   leftArrow: {
     en: "Left arrow",
@@ -52,6 +55,7 @@ export const copy = {
     de: "linker Pfeil",
     it: "freccia sinistra",
     ru: "Левая стрела",
+    ar: "سهم يساري",
   },
   upArrow: {
     en: "Up arrow",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Aufwärtspfeil",
     it: "freccia su",
     ru: "Вверх по стрелке",
+    ar: "سهم للأعلى",
   },
   downArrow: {
     en: "Down arrow",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Abwärtspfeil",
     it: "freccia giù",
     ru: "Вниз по стрелке",
+    ar: "سهم إلى أسفل",
   },
   rightArrow: {
     en: "Right arrow",
@@ -91,6 +97,7 @@ export const copy = {
     de: "rechter Pfeil",
     it: "freccia destra",
     ru: "Правая стрела",
+    ar: "سهم إلى اليمين",
   },
   copy: {
     en: "Copy",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Kopie",
     it: "Copia",
     ru: "Копия",
+    ar: "نسخ",
   },
   copied: {
     en: "Copied",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Kopiert",
     it: "Copiato",
     ru: "Скопировано",
+    ar: "تم النسخ",
   },
   copyFailed: {
     en: "Copy failed",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Kopieren fehlgeschlagen",
     it: "Copia non riuscita",
     ru: "Не удалось скопировать",
+    ar: "فشل النسخ",
   },
   specialKeys: {
     en: "Special keys",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Spezialschlüssel",
     it: "Tasti speciali",
     ru: "Специальные ключи",
+    ar: "مفاتيح خاصة",
   },
   pasteFailed: {
     en: "Paste failed",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Paste fehlgeschlagen",
     it: "Paste fallito",
     ru: "Паста провалилась",
+    ar: "فشل في اللصق",
   },
   paste: {
     en: "Paste",
@@ -169,5 +181,6 @@ export const copy = {
     de: "Paste",
     it: "Paste",
     ru: "паста",
+    ar: "لصق",
   },
 } satisfies Messages;

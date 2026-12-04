@@ -13,6 +13,7 @@ export const copy = {
     de: "Name",
     it: "Nome",
     ru: "Имя",
+    ar: "الاسم",
   },
   nameLineLine: {
     en: "{name}, line {line}",
@@ -26,5 +27,6 @@ export const copy = {
     de: "{name}, Linie {line}",
     it: "{name}, linea {line}",
     ru: "{name}, линия {line}",
+    ar: "{name}، السطر {line}",
   },
 } satisfies Messages;

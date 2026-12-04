@@ -25,16 +25,15 @@
   display: flex;
   align-items: center;
   min-height: var(--task-workspace-header-size);
-  padding: var(--interface-space-4)
-    calc(
-      var(--task-recovery-header-padding-inline) +
-      var(--task-header-trailing-space, 0rem)
-    )
-    var(--interface-space-4)
-    calc(
-      var(--task-recovery-header-padding-inline) +
-      var(--task-header-leading-space, 0rem)
-    );
+  padding-block: var(--interface-space-4);
+  padding-inline-start: calc(
+    var(--task-recovery-header-padding-inline) +
+    var(--task-header-leading-space, 0rem)
+  );
+  padding-inline-end: calc(
+    var(--task-recovery-header-padding-inline) +
+    var(--task-header-trailing-space, 0rem)
+  );
   border-bottom: 1px solid var(--border);
   box-shadow: var(--structural-shadow-block-end);
 }

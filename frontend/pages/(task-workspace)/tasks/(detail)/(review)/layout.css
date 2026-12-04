@@ -158,7 +158,7 @@ caffold-review-selected-file {
 }
 
 .task-review-pane-axis {
-  right: var(--review-action-inline-end);
+  inset-inline-end: var(--review-action-inline-end);
 }
 
 .task-review-pane-axis[hidden] {
@@ -262,7 +262,7 @@ caffold-review-selected-file {
 
   .task-review-viewer-axis {
     top: var(--review-header-height);
-    right: auto;
-    left: var(--review-action-inline-start);
+    inset-inline-end: auto;
+    inset-inline-start: var(--review-action-inline-start);
   }
 }

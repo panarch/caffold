@@ -21,4 +21,5 @@ ul > li > code {
   color: var(--text);
   font-size: var(--code-font-size);
   line-height: var(--code-line-height);
+  text-align: start;
 }

@@ -13,6 +13,7 @@ export const copy = {
     de: "Modelloptionen",
     it: "Opzioni di modello",
     ru: "Типовые варианты",
+    ar: "خيارات النموذج",
   },
   model: {
     en: "Model",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Modell",
     it: "Modello",
     ru: "Модель",
+    ar: "النموذج",
   },
   reasoning: {
     en: "Reasoning",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Argumentation",
     it: "Ragione",
     ru: "рассуждение",
+    ar: "التعليل",
   },
   chooseChosen: {
     en: "Choose {chosen}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Wählen Sie {chosen}",
     it: "Scegli {chosen}",
     ru: "Выберите {chosen}",
+    ar: "اختر {chosen}",
   },
   initialRestOptions: {
     en: "{initial}{rest} options",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Optionen für {initial}{rest}",
     it: "Opzioni di {initial}{rest}",
     ru: "Параметры: {initial}{rest}",
+    ar: "خيارات {initial}{rest}",
   },
   modelReasoningAndSpeedCanBeChangedAfterActive: {
     en: "Model, reasoning, and speed can be changed after the active turn finishes.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Modell, Argumentation und Geschwindigkeit können geändert werden, nachdem die aktive Runde beendet ist.",
     it: "Modello, ragionamento e velocità possono essere cambiati dopo la svolta attiva termina.",
     ru: "Модель, рассуждения и скорость могут быть изменены после завершения активного поворота.",
+    ar: "النموذج، والتفكير، والسرعة يمكن تغييرها بعد انتهاء الدور النشط.",
   },
   loadingModels: {
     en: "Loading models",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Lademodelle",
     it: "Modelli di caricamento",
     ru: "Погрузочные модели",
+    ar: "نماذج التحميل",
   },
   modelsCouldNotBeLoadedUnavailableReason: {
     en: "Models could not be loaded. {unavailableReason}",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Modelle konnten nicht geladen werden. {unavailableReason}",
     it: "I modelli non potrebbero essere caricati. {unavailableReason}",
     ru: "Модели не смогли загрузиться. {unavailableReason}",
+    ar: "تعذّر تحميل النماذج. {unavailableReason}",
   },
   providers: {
     en: "Providers",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Anbieter",
     it: "Fornitori",
     ru: "Поставщики",
+    ar: "مقدمو الخدمات",
   },
   provider: {
     en: "Provider",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Anbieter",
     it: "Fornitore",
     ru: "поставщик",
+    ar: "مقدم الخدمة",
   },
   continueWithLabel: {
     en: "Continue with {label}",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Weiter mit {label}",
     it: "Continuare con {label}",
     ru: "Продолжить чтение {label}",
+    ar: "متابعة باستخدام {label}",
   },
   startNewTaskInSameDirectoryLabelReadsConversation: {
     en: "Start a new Task in the same directory. {label} reads this conversation and the current files, then summarizes the situation.",
@@ -158,6 +169,7 @@ export const copy = {
     de: "Starten Sie eine neue Aufgabe im selben Verzeichnis. {label} liest diese Konversation und die aktuellen Dateien und fasst dann die Situation zusammen.",
     it: "Avviare una nuova attività nella stessa directory. {label} legge questa conversazione e i file attuali, quindi riassume la situazione.",
     ru: "Запустите новую Задачу в том же каталоге. {label} читает этот разговор и текущие файлы, затем суммирует ситуацию.",
+    ar: "ابدأ مهمة جديدة في المجلد نفسه. يقرأ {label} هذه المحادثة والملفات الحالية، ثم يلخّص الحالة.",
   },
   models: {
     en: "Models",
@@ -171,6 +183,7 @@ export const copy = {
     de: "Modelle",
     it: "Modelli",
     ru: "Модели",
+    ar: "النماذج",
   },
   unavailable: {
     en: "Unavailable",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Nicht verfügbar",
     it: "Non disponibile",
     ru: "Недоступно",
+    ar: "غير متاحة",
   },
   reasoningLevel: {
     en: "Reasoning level",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Begründungsniveau",
     it: "Livello di ragionamento",
     ru: "Разумный уровень",
+    ar: "مستوى المنطق",
   },
   speed: {
     en: "Speed",
@@ -210,6 +225,7 @@ export const copy = {
     de: "Drehzahl",
     it: "Velocità",
     ru: "Скорость",
+    ar: "السرعة",
   },
   normal: {
     en: "Normal",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Normal",
     it: "Normale",
     ru: "Нормальная норма",
+    ar: "المعدل العادي",
   },
   loadingModels2: {
     en: "Loading models...",
@@ -236,6 +253,7 @@ export const copy = {
     de: "Lademodelle...",
     it: "Modelli di caricamento...",
     ru: "Погрузочные модели...",
+    ar: "تحميل النماذج...",
   },
   modelsCouldNotBeLoadedReasonReloadPageTry: {
     en: "Models could not be loaded. {reason} Reload the page to try again.",
@@ -249,5 +267,6 @@ export const copy = {
     de: "Modelle konnten nicht geladen werden. {reason} Laden Sie die Seite neu, um es erneut zu versuchen.",
     it: "I modelli non possono essere caricati. {reason} Ricaricare la pagina per provare di nuovo.",
     ru: "Модели не могли быть загружены. {reason} Перезагрузите страницу, чтобы попробовать еще раз.",
+    ar: "تعذّر تحميل النماذج. {reason} أعد تحميل الصفحة للمحاولة مجددًا.",
   },
 } satisfies Messages;

@@ -8,7 +8,7 @@ import {
 } from "#app/action-hints.js";
 import type { Note, NoteTask } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./info.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { formatModified } from "#components/dom.js";
@@ -224,7 +224,9 @@ export class CaffoldNotesInfo extends CaffoldElement {
       return message(copy.deletedTask);
     }
     if (task.state === "archived") {
-      return message(copy.archivedTask, { name: task.displayName });
+      return message(copy.archivedTask, {
+        name: directionalValue(task.displayName),
+      });
     }
     return html`<a
       ${this.hints.link({

@@ -149,6 +149,7 @@
 .file-details-path-value {
   min-width: 0;
   overflow-wrap: anywhere;
+  text-align: match-parent;
 }
 
 /* However long the folder or a path, its icon, the chevron, and Copy stand on

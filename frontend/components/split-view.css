@@ -63,7 +63,7 @@
 }
 
 caffold-pane-resizer {
-  left: var(--split-view-list-width, 320px);
+  inset-inline-start: var(--split-view-list-width, 320px);
 }
 
 .split-view-strip,
@@ -120,12 +120,18 @@ caffold-pane-resizer {
     position: absolute;
     z-index: 4;
     inset-block: 0;
-    left: 0;
+    inset-inline-start: 0;
     width: var(--split-view-list-width, 320px);
     overflow: visible;
     background: var(--surface);
     box-shadow: 3px 0 10px rgb(var(--shadow-rgb) / 10%);
-    transform: translateX(calc(var(--split-view-strip-width) - 100%));
+    --drawer-fold-offset: calc(var(--split-view-strip-width) - 100%);
+    transform: translateX(var(--drawer-fold-offset));
+  }
+
+  :host([detail-open]:dir(rtl)) .split-view-list {
+    --drawer-fold-offset: calc(100% - var(--split-view-strip-width));
+    box-shadow: -3px 0 10px rgb(var(--shadow-rgb) / 14%);
   }
 
   /* The open drawer's deeper shadow fades in over the folded edge's. */
@@ -152,7 +158,7 @@ caffold-pane-resizer {
   :host([detail-open]) .split-view-strip {
     position: absolute;
     inset-block: 0;
-    right: 0;
+    inset-inline-end: 0;
     display: grid;
     width: var(--split-view-strip-width);
     align-content: center;

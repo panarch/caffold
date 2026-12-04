@@ -13,5 +13,6 @@ export const copy = {
     de: "Offene Seite {page}",
     it: "Pagina iniziale {page}",
     ru: "Открытая страница {page}",
+    ar: "افتح الصفحة {page}",
   },
 } satisfies Messages;

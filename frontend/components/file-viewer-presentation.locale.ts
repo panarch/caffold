@@ -13,6 +13,7 @@ export const copy = {
     de: "Klartext",
     it: "Testo della lamina",
     ru: "Простой текст",
+    ar: "نص عادي",
   },
   file: {
     en: "File",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Datei",
     it: "File",
     ru: "Файл",
+    ar: "ملف",
   },
   size: {
     en: "Size",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Größe",
     it: "Dimensione",
     ru: "Размер",
+    ar: "الحجم",
   },
   modified: {
     en: "Modified",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Geändert",
     it: "Modificato",
     ru: "Изменён",
+    ar: "آخر تعديل",
   },
   unknown: {
     en: "Unknown",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   path: {
     en: "Path",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Pfad",
     it: "Percorso",
     ru: "Путь",
+    ar: "المسار",
   },
   repository: {
     en: "Repository",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Repository",
     it: "Repository",
     ru: "Репозиторий",
+    ar: "المستودع",
   },
   diff: {
     en: "Diff",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Diff",
     it: "Diff",
     ru: "Diff",
+    ar: "Diff",
   },
   versusRef: {
     en: "vs {ref}",
@@ -117,6 +125,7 @@ export const copy = {
     de: "vs. {ref}",
     it: "rispetto a {ref}",
     ru: "Для {ref}",
+    ar: "مقابل {ref}",
   },
   commitFact: {
     en: "commit {sha}",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Verpflichten {sha}",
     it: "commit {sha}",
     ru: "Обсуждение {sha}",
+    ar: "الإيداع {sha}",
   },
   commitSha: {
     en: "Commit {sha}",
@@ -143,5 +153,6 @@ export const copy = {
     de: "Commit {sha}",
     it: "Impegno {sha}",
     ru: "Обновление {sha}",
+    ar: "الإيداع {sha}",
   },
 } satisfies Messages;

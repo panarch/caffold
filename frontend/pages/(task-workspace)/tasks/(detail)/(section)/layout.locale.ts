@@ -13,6 +13,7 @@ export const copy = {
     de: "Abschnitt {name}",
     it: "Sezione {name}",
     ru: "Раздел {name}",
+    ar: "القسم {name}",
   },
   section: {
     en: "Section",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Abschnitt",
     it: "Sezione",
     ru: "Раздел",
+    ar: "قسم",
   },
 } satisfies Messages;

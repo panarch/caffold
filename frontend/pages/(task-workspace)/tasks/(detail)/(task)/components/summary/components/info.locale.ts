@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgaben-ID",
     it: "ID attività",
     ru: "ID задачи",
+    ar: "معرّف المهمة",
   },
   taskDetailsStatusLabel: {
     en: "Task details, {statusLabel}",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Aufgabenangaben, {statusLabel}",
     it: "Dettagli delle attività, {statusLabel}",
     ru: "Детали задания, {statusLabel}",
+    ar: "تفاصيل المهام، {statusLabel}",
   },
   taskDetails: {
     en: "Task details",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Aufgabendetails",
     it: "Dettagli dell’attività",
     ru: "Сведения о задаче",
+    ar: "تفاصيل المهمة",
   },
   hidePaths: {
     en: "Hide paths",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Pfade ausblenden",
     it: "Nascondi i sentieri",
     ru: "Спрятанные пути",
+    ar: "إخفاء المسارات",
   },
   showPaths: {
     en: "Show paths",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Pfade anzeigen",
     it: "Mostra i percorsi",
     ru: "Показывать пути",
+    ar: "إظهار المسارات",
   },
   worktree: {
     en: "worktree",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Baumbaum",
     it: "lavorazione",
     ru: "рабочее дерево",
+    ar: "شجرة العمل",
   },
   claudeConfig: {
     en: "Claude config",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Claude-Konfiguration",
     it: "Configurazione Claude",
     ru: "Claude конфигурация",
+    ar: "إعدادات Claude",
   },
   claudeConfigDirectory: {
     en: "Claude config directory",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Claude-Konfigurationsverzeichnis",
     it: "directory di configurazione Claude",
     ru: "Claude Config Directory",
+    ar: "مجلد إعدادات Claude",
   },
   path: {
     en: "Path",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Pfad",
     it: "Percorso",
     ru: "Путь",
+    ar: "المسار",
   },
   repository: {
     en: "Repository",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Repository",
     it: "Repository",
     ru: "Репозиторий",
+    ar: "المستودع",
   },
   repositoryPath: {
     en: "repository path",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Datenspeicherpfad",
     it: "percorso del repository",
     ru: "путь репозитория",
+    ar: "مسار المستودع",
   },
   worktree2: {
     en: "Worktree",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Arbeitsbaum",
     it: "Albero di lavoro",
     ru: "Рабочее дерево",
+    ar: "شجرة العمل",
   },
   worktreePath: {
     en: "worktree path",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Arbeitsbaumweg",
     it: "percorso di lavorazione",
     ru: "тропинка из дерева",
+    ar: "مسار شجرة العمل",
   },
   workingDirectory: {
     en: "Working directory",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Arbeitsverzeichnis",
     it: "Cartella di lavoro",
     ru: "Рабочий каталог",
+    ar: "دليل العمل",
   },
   workingDirectoryPath: {
     en: "working directory path",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Arbeitsverzeichnispfad",
     it: "percorso directory di lavoro",
     ru: "Путь рабочей директории",
+    ar: "مسار دليل العمل",
   },
   statusLabel: {
     en: "Status: {status}",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Status: {status}",
     it: "Stato: {status}",
     ru: "Состояние: {status}",
+    ar: "الحالة: {status}",
   },
   unavailable: {
     en: "unavailable",
@@ -221,5 +237,6 @@ export const copy = {
     de: "nicht verfügbar",
     it: "non disponibile",
     ru: "недоступный",
+    ar: "غير متاح",
   },
 } satisfies Messages;

@@ -452,6 +452,44 @@ test("opens Git and selects its destination through declared keyboard contexts",
   );
 });
 
+test("starts Arabic Git menu rows on the right and keeps the badge room on the left", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  await installTaskGitFixture(page);
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await page.goto(`/tasks/${THREAD_ID}`);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.locator(".task-git-button").click();
+  const popover = page.locator(".task-git-popover:popover-open");
+  const compare = popover.getByRole("button", { name: "مقارنة", exact: true });
+  await expect(compare).toBeVisible();
+  const popoverBox = await popover.boundingBox();
+  expect(popoverBox.x).toBeGreaterThanOrEqual(0);
+  expect(popoverBox.x + popoverBox.width).toBeLessThanOrEqual(page.viewportSize().width);
+
+  const rightEdges = [];
+  for (const row of await popover.locator(":scope > button").all()) {
+    const button = await row.boundingBox();
+    const icon = await row.locator(".task-git-action-icon").boundingBox();
+    const label = await row.locator(".task-git-action-label").boundingBox();
+    rightEdges.push(icon.x + icon.width);
+    expect(label.x + label.width).toBeLessThan(icon.x);
+    const endPadding = await row.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingLeft));
+    expect(button.x + button.width - icon.x - icon.width).toBeLessThan(endPadding);
+  }
+  expect(new Set(rightEdges).size).toBe(1);
+  await captureReviewScreenshot(page, testInfo, "rtl-git-action-menu");
+
+  await page.keyboard.press("f");
+  const badge = popoverActionHintDialog(page).getByRole("button", { name: / — مقارنة$/ });
+  await expect(badge).toBeVisible();
+  await expect.poll(() => badgeAtRowEndMiddle(badge, compare))
+    .toEqual({ atEnd: true, middle: true });
+  const badgeBox = await badge.boundingBox();
+  const labelBox = await compare.locator(".task-git-action-label").boundingBox();
+  expect(badgeBox.x + badgeBox.width).toBeLessThan(labelBox.x);
+});
+
 test("changing the base ref closes the Task's compared file", { tag: "@server-steady" }, async ({ page }) => {
   await installTaskGitFixture(page);
   await page.goto(

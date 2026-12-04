@@ -27,7 +27,7 @@ export class CaffoldKeyboardShortcutList extends CaffoldElement {
                     : alternatives
                       ? html`<span class="keyboard-shortcut-or">${message(copy.or)}</span>`
                       : html`<span aria-hidden="true">/</span>`
-                }<kbd>${key}</kbd>`,
+                }<kbd dir="ltr">${key}</kbd>`,
             )}</dt>
             <dd>${description}</dd>
           </div>`,

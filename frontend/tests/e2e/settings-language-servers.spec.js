@@ -94,6 +94,18 @@ function runningRows(page) {
   );
 }
 
+test("uses the same Arabic language server term in navigation and settings", { tag: "@server-steady" }, async ({ page }) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await installLanguageServers(page, { languages: [rust()] });
+  await page.goto("/settings/language-servers");
+
+  await expect(page.getByRole("heading", { level: 1, name: "خوادم اللغة" })).toBeVisible();
+  await expect(page.locator("caffold-settings-navigator").getByText("خوادم اللغة", { exact: true })).toBeVisible();
+  await expect(page.locator("caffold-settings-language-servers-page header p")).toContainText("خوادم اللغة");
+});
+
 test("turns each language on and off, naming its server, and offers nothing to install", { tag: "@server-steady" }, async ({ page }) => {
   const { requests } = await installLanguageServers(page, {
     languages: [rust(), typescript({ enabled: true })],

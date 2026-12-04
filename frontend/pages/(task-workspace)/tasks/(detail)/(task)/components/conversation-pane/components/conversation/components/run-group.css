@@ -75,7 +75,7 @@ details[open] .task-run-group-chevron-expanded {
 .task-run-group-results {
   display: inline-flex;
   gap: var(--interface-space-4);
-  margin-left: auto;
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 
@@ -110,7 +110,7 @@ details[open] .task-run-group-chevron-expanded {
 }
 
 .task-run-group-thinking-row > time {
-  margin-left: auto;
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 

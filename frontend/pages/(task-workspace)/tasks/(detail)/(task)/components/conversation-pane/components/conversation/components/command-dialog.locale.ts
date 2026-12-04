@@ -13,6 +13,7 @@ export const copy = {
     de: "Befehlsausgabe",
     it: "Uscita di comando",
     ru: "Командный выход",
+    ar: "ناتج القيادة",
   },
   closeCommandOutput: {
     en: "Close command output",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Close Command Output",
     it: "Uscita di comando chiusa",
     ru: "Закрыть командный вывод",
+    ar: "خروجية أمر الإغلاق",
   },
   commandDialog: {
     en: "Command dialog",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Befehlsdialog",
     it: "dialogo di comando",
     ru: "Командный диалог",
+    ar: "حوار الأوامر",
   },
   noOutputYet: {
     en: "(No output yet)",
@@ -52,6 +55,7 @@ export const copy = {
     de: "(Noch kein Output)",
     it: "(Nessun output ancora)",
     ru: "(пока нет выхода)",
+    ar: "(لا يوجد ناتج بعد)",
   },
   noOutput: {
     en: "(No output)",
@@ -65,6 +69,7 @@ export const copy = {
     de: "(kein Output)",
     it: "(Nessun output)",
     ru: "(отсутствует выход)",
+    ar: "(لا يوجد ناتج)",
   },
   command: {
     en: "Command",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Befehl",
     it: "Comando",
     ru: "Команда",
+    ar: "القيادة",
   },
   commandUnavailable: {
     en: "(command unavailable)",
@@ -91,6 +97,7 @@ export const copy = {
     de: "(Befehl nicht verfügbar)",
     it: "(comandi non disponibili)",
     ru: "(командир недоступен)",
+    ar: "(الأمر غير متاح)",
   },
   workingDirectory: {
     en: "Working directory",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Arbeitsverzeichnis",
     it: "Cartella di lavoro",
     ru: "Рабочий каталог",
+    ar: "دليل العمل",
   },
   status: {
     en: "Status",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   duration: {
     en: "Duration",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Dauer",
     it: "Durata",
     ru: "Продолжительность",
+    ar: "المدة",
   },
   exitCode: {
     en: "Exit code",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Ausstiegscode",
     it: "Codice di uscita",
     ru: "Код выхода",
+    ar: "رمز الخروج",
   },
   timelineTime: {
     en: "Timeline time",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Zeitleiste",
     it: "Timeline timeline",
     ru: "Время по времени",
+    ar: "الوقت المحدد",
   },
   output: {
     en: "Output",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Output",
     it: "Produzione",
     ru: "выход",
+    ar: "الناتج",
   },
   plainText: {
     en: "Plain text",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Klartext",
     it: "Testo in bianco",
     ru: "Простой текст",
+    ar: "نص بسيط",
   },
   completed: {
     en: "Completed",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Abgeschlossen",
     it: "Completo",
     ru: "Завершено",
+    ar: "أنجزت",
   },
   failed: {
     en: "Failed",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Fehlgeschlagen",
     it: "Fatta.",
     ru: "неудачник",
+    ar: "فشلت",
   },
   declined: {
     en: "Declined",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Abgelehnt",
     it: "Declinato",
     ru: "уменьшившийся",
+    ar: "مرفوض",
   },
   inProgress: {
     en: "In progress",
@@ -234,5 +251,6 @@ export const copy = {
     de: "Im Gange",
     it: "In corso",
     ru: "В процессе",
+    ar: "قيد التنفيذ",
   },
 } satisfies Messages;

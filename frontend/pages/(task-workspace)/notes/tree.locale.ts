@@ -13,5 +13,6 @@ export const copy = {
     de: "Beladung...",
     it: "Caricamento...",
     ru: "Загрузка...",
+    ar: "جارٍ التحميل…",
   },
 } satisfies Messages;

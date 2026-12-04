@@ -7,7 +7,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { inlineIcon } from "#components/icons.js";
 import { requestTaskImagePreview } from "../../image-preview-dialog.js";
 import { copy } from "./attachments.locale.js";
@@ -125,14 +125,16 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
     ><button
         ${this.hints.button({
           id: `preview-image:${image.id}`,
-          label: message(copy.previewName, { name: image.name }),
+          label: message(copy.previewName, {
+            name: directionalValue(image.name),
+          }),
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
         class="task-composer-attachment-preview"
         data-attachment-action="preview-image"
         data-attachment-id=${image.id}
-        aria-label=${message(copy.previewName, { name: image.name })}
+        aria-label=${message(copy.previewName, { name: directionalValue(image.name) })}
         title=${message(copy.previewImage)}
         @click=${(event: Event) => this.preview(event, image)}
       ><img
@@ -143,14 +145,16 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
             ? html`<button
               ${this.hints.button({
                 id: `remove-image:${image.id}`,
-                label: message(copy.removeName, { name: image.name }),
+                label: message(copy.removeName, {
+                  name: directionalValue(image.name),
+                }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               class="task-composer-attachment-remove"
               data-attachment-action="remove-image"
               data-attachment-id=${image.id}
-              aria-label=${message(copy.removeName, { name: image.name })}
+              aria-label=${message(copy.removeName, { name: directionalValue(image.name) })}
               title=${message(copy.removeImage)}
               @click=${(event: Event) => this.requestRemoval(event, image)}
             >${inlineIcon(
@@ -182,14 +186,16 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
             ? html`<button
               ${this.hints.button({
                 id: `remove-file:${file.id}`,
-                label: message(copy.removeName, { name: file.name }),
+                label: message(copy.removeName, {
+                  name: directionalValue(file.name),
+                }),
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
               class="task-composer-file-remove"
               data-attachment-action="remove-file"
               data-attachment-id=${file.id}
-              aria-label=${message(copy.removeName, { name: file.name })}
+              aria-label=${message(copy.removeName, { name: directionalValue(file.name) })}
               title=${message(copy.removeFile)}
               @click=${(event: Event) => this.requestRemoval(event, file)}
             >${inlineIcon(

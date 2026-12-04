@@ -13,6 +13,7 @@ export const copy = {
     de: "Auslaufterminal",
     it: "Lasciare il terminale",
     ru: "Выходной терминал",
+    ar: "نهاية الإجازة",
   },
   openTerminal: {
     en: "Open terminal",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Offenes Terminal",
     it: "Terminale aperto",
     ru: "Открытый терминал",
+    ar: "المحطة الطرفية المفتوحة",
   },
   terminal: {
     en: "Terminal",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Terminal",
     it: "Terminale",
     ru: "Терминал",
+    ar: "الطرفية",
   },
   terminalCtrl: {
     en: "Terminal (Ctrl+`)",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Terminal (Strg+`)",
     it: "Terminal (Ctrl+`)",
     ru: "Терминал (Ctrl+`)",
+    ar: "الطرفية (Ctrl+`)",
   },
   terminalOpensOnceTaskHasLoaded: {
     en: "Terminal opens once the Task has loaded",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Terminal wird geöffnet, sobald die Aufgabe geladen wurde",
     it: "Il terminale si apre una volta che il task è stato caricato",
     ru: "Терминал открывается после загрузки Задания",
+    ar: "يفتح الطرفية بمجرد تحميل المهمة",
   },
 } satisfies Messages;

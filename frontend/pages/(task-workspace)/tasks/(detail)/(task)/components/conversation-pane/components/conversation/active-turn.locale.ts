@@ -13,6 +13,7 @@ export const copy = {
     de: "Arbeiten",
     it: "Lavorazione",
     ru: "работа",
+    ar: "العمل",
   },
   workingForDuration: {
     en: "Working for {duration}",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Arbeiten für {duration}",
     it: "Lavorare per {duration}",
     ru: "Обсуждение {duration}",
+    ar: "يعمل لحساب {duration}",
   },
   thinking: {
     en: "Thinking",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Denken",
     it: "Pensare",
     ru: "размышление",
+    ar: "التفكير",
   },
   runningCommand: {
     en: "Running command",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Ausführungsbefehl",
     it: "Comando in esecuzione",
     ru: "Запуск команды",
+    ar: "أمر تشغيل",
   },
   editingFiles: {
     en: "Editing files",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Bearbeiten von Dateien",
     it: "Modifica dei file",
     ru: "Редактирование файлов",
+    ar: "تحرير الملفات",
   },
   updatingPlan: {
     en: "Updating plan",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Aktualisierungsplan",
     it: "Aggiornamento del piano",
     ru: "Обновление плана",
+    ar: "تحديث الخطة",
   },
 } satisfies Messages;

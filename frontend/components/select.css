@@ -103,7 +103,7 @@
 .select-chevron {
   position: absolute;
   top: 50%;
-  right: var(--interface-space-5);
+  inset-inline-end: var(--interface-space-5);
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
   color: var(--muted);
@@ -112,7 +112,7 @@
 }
 
 :host([text]) .select-chevron {
-  right: var(--interface-space-2);
+  inset-inline-end: var(--interface-space-2);
 }
 
 :host([text]:focus-within),

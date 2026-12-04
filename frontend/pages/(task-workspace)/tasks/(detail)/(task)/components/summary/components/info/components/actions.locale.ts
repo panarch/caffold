@@ -13,6 +13,7 @@ export const copy = {
     de: "Verfügbar, wenn die Aufgabe im Leerlauf ist.",
     it: "Disponibile quando il Compito è inattivo.",
     ru: "Доступно, когда задача простаивает.",
+    ar: "متاح عندما تكون المهمة غير نشطة.",
   },
   unavailableWhileTaskArchiving: {
     en: "Unavailable while the Task is archiving.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Nicht verfügbar, während die Aufgabe archiviert wird.",
     it: "Non disponibile durante l'archiviazione del Task.",
     ru: "Недоступно, пока задача архивируется.",
+    ar: "غير متاح أثناء حفظ المهمة.",
   },
   unpinTask: {
     en: "Unpin task",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Unpin-Aufgabe",
     it: "Disattivare il compito",
     ru: "Задание на спину",
+    ar: "فك ربط المهمة",
   },
   pinTask: {
     en: "Pin task",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Pin-Aufgabe",
     it: "Competenza Pin",
     ru: "Пин-задача",
+    ar: "تثبيت المهمة",
   },
   returnItSection: {
     en: "Return it to its Section.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Bringen Sie es in seine Sektion zurück.",
     it: "Ritorna alla sua sezione.",
     ru: "Верните его в свой раздел.",
+    ar: "أعيدها إلى قسمها.",
   },
   keepItAtTopTaskList: {
     en: "Keep it at the top of the Task list.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Halten Sie es an der Spitze der Aufgabenliste.",
     it: "Tienilo in cima alla lista delle attività.",
     ru: "Держите его в верхней части списка задач.",
+    ar: "إبقيه في أعلى قائمة المهام.",
   },
   turningOffLanguageServers: {
     en: "Turning off language servers...",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Sprachserver ausschalten...",
     it: "Spegnere i server di lingua...",
     ru: "Отключение языковых серверов...",
+    ar: "إطفاء خوادم اللغة...",
   },
   startingLanguageServers: {
     en: "Starting language servers...",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Sprachserver starten...",
     it: "Avvio di server di lingua...",
     ru: "Запуск языковых серверов...",
+    ar: "إطلاق خوادم اللغة...",
   },
   goDefinitionAndFindReferences: {
     en: "Go to definition and Find references.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Gehen Sie zu Definition und Suchen Sie Referenzen.",
     it: "Vai alla definizione e Trova riferimenti.",
     ru: "Перейдите к определению и найдите ссылки.",
+    ar: "اذهب إلى التعريف و ابحث عن المراجع.",
   },
   askAgentInstallServerName: {
     en: "Ask an agent to install {serverName}",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Bitten Sie einen Agenten, {serverName} zu installieren",
     it: "Chiedere a un agente di installare {serverName}",
     ru: "Попросите агента установить {serverName}",
+    ar: "اطلب من وكيل تثبيت {serverName}",
   },
   askAgentInstallLengthServers: {
     en: "Ask an agent to install {length} servers",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Bitten Sie einen Agenten, {length}-Server zu installieren",
     it: "Chiedere a un agente di installare server {length}",
     ru: "Попросите агента установить серверы {length}",
+    ar: "اطلب من وكيل تثبيت الخوادم ({length})",
   },
   unpinning: {
     en: "Unpinning...",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Unpinning...",
     it: "Sconfittante...",
     ru: "Разворачивание...",
+    ar: "جارٍ إلغاء التثبيت في القائمة…",
   },
   pinning: {
     en: "Pinning...",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Anheften...",
     it: "Pinning...",
     ru: "Пиннинг...",
+    ar: "تثبيت...",
   },
   languageServers: {
     en: "Language servers",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Sprachserver",
     it: "Server linguistici",
     ru: "Языковые серверы",
+    ar: "خوادم اللغة",
   },
   turnOffLanguageServers: {
     en: "Turn off language servers",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Sprachserver deaktivieren",
     it: "Disattivare i server di lingua",
     ru: "Отключите языковые серверы",
+    ar: "إطفاء خوادم اللغة",
   },
   turnOnLanguageServers: {
     en: "Turn on language servers",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Sprachserver einschalten",
     it: "Attivare i server di lingua",
     ru: "Включите языковые серверы",
+    ar: "تشغيل خوادم اللغة",
   },
   forkTask: {
     en: "Fork task",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Aufgabe duplizieren",
     it: "Duplica attività",
     ru: "Дублировать задачу",
+    ar: "مهمة الشفرة",
   },
   copiesConversationNotFilesIntoNewTask: {
     en: "Copies the conversation, not the files, into a new Task.",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Kopiert die Konversation, nicht die Dateien, in eine neue Aufgabe.",
     it: "Copia la conversazione, non i file, in un nuovo compito.",
     ru: "Копиирует разговор, а не файлы, в новую задачу.",
+    ar: "تنسخ المحادثة، وليس الملفات، إلى مهمة جديدة.",
   },
   archiveTask: {
     en: "Archive task",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Archivierung",
     it: "Attività di archivio",
     ru: "Архивная задача",
+    ar: "مهمة المحفوظات",
   },
   archiving: {
     en: "Archiving...",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Archivierung...",
     it: "Archiviazione...",
     ru: "Архивировать...",
+    ar: "حفظ...",
   },
   removesWorktreeAndKeepsBranch: {
     en: "Removes its worktree and keeps the branch.",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Entfernt seinen Worktree und behält den Ast.",
     it: "Rimuove il suo lavoro e mantiene il ramo.",
     ru: "Снимает свое дерево и держит ветку.",
+    ar: "يزيل شجرة عمله ويحافظ على الفرع.",
   },
   removesItFromActiveList: {
     en: "Removes it from the active list.",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Entfernt es aus der aktiven Liste.",
     it: "Lo rimuove dall'elenco attivo.",
     ru: "Удалите его из активного списка.",
+    ar: "يزيلها من القائمة النشطة.",
   },
   discardChangesAndArchive: {
     en: "Discard changes and archive",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Discard-Änderungen und Archiv",
     it: "Eliminare i cambiamenti e l'archivio",
     ru: "Откажитесь от изменений и архива",
+    ar: "التخلي عن التغييرات وحفظها",
   },
   nameGettingReadyProgress: {
     en: "{name}: getting ready · {progress}",
@@ -312,6 +335,7 @@ export const copy = {
     de: "{name}: Bereitmachen · {progress}",
     it: "{name}: prepararsi · {progress}",
     ru: "{name}: готовимся · {progress}",
+    ar: "{name}: الحصول على استعداد: {progress}",
   },
   nameGettingReady: {
     en: "{name}: getting ready",
@@ -325,6 +349,7 @@ export const copy = {
     de: "{name}: Machen Sie sich bereit",
     it: "{name}: prepararsi",
     ru: "{name}: готовимся",
+    ar: "{name}: الحصول على استعداد",
   },
   nameReady: {
     en: "{name}: ready",
@@ -338,6 +363,7 @@ export const copy = {
     de: "{name}: bereit",
     it: "{name}: pronto",
     ru: "{name}: готово",
+    ar: "{name}: جاهزة",
   },
   nameSleeping: {
     en: "{name}: sleeping",
@@ -351,6 +377,7 @@ export const copy = {
     de: "{name}: Schlafen",
     it: "{name}: dormire",
     ru: "{name}: Спящий",
+    ar: "{name}: نائم",
   },
   nameServerNameNotInstalledForToolchainToolchain: {
     en: "{name}: {serverName} is not installed for the {toolchain} toolchain.",
@@ -364,6 +391,7 @@ export const copy = {
     de: "{name}: {serverName} ist nicht für die {toolchain}-Toolchain installiert.",
     it: "{name}: {serverName} non è installato per la toolchain {toolchain}.",
     ru: "{name}: {serverName} не установлен для инструмента {toolchain}.",
+    ar: "{name}: لم يُثبّت {serverName} لسلسلة الأدوات {toolchain}.",
   },
   nameServerNameNotInstalled: {
     en: "{name}: {serverName} is not installed.",
@@ -377,6 +405,7 @@ export const copy = {
     de: "{name}: {serverName} ist nicht installiert.",
     it: "{name}: {serverName} non è installato.",
     ru: "{name}: {serverName} не установлен.",
+    ar: "{name}: لم يُثبّت {serverName}.",
   },
   nameServerNameStopped: {
     en: "{name}: {serverName} stopped.",
@@ -390,6 +419,7 @@ export const copy = {
     de: "{name}: {serverName} gestoppt.",
     it: "{name}: {serverName} si è fermato.",
     ru: "{name}: {serverName} остановлен.",
+    ar: "{name}: توقف {serverName}.",
   },
   nameServerNameCouldNotStart: {
     en: "{name}: {serverName} could not start.",
@@ -403,6 +433,7 @@ export const copy = {
     de: "{name}: {serverName} konnte nicht starten.",
     it: "{name}: {serverName} non poteva iniziare.",
     ru: "{name}: {serverName} не может начаться.",
+    ar: "{name}: تعذّر تشغيل {serverName}.",
   },
   availableOnceTaskDetailsLoad: {
     en: "Available once Task details load.",
@@ -416,6 +447,7 @@ export const copy = {
     de: "Verfügbar, sobald die Task-Details geladen sind.",
     it: "Disponibile una volta caricati i dettagli delle attività.",
     ru: "Доступно после загрузки деталей задания.",
+    ar: "متاح بمجرد تحميل تفاصيل المهمة.",
   },
   unavailableWhileTaskConnectionInterrupted: {
     en: "Unavailable while the Task connection is interrupted.",
@@ -429,5 +461,6 @@ export const copy = {
     de: "Nicht verfügbar, während die Task-Verbindung unterbrochen wird.",
     it: "Non disponibile mentre la connessione Task viene interrotta.",
     ru: "Недоступно, когда соединение задачи прерывается.",
+    ar: "غير متاح أثناء انقطاع الاتصال بالمهمة.",
   },
 } satisfies Messages;

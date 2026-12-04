@@ -1,5 +1,5 @@
 import { type TaskResponseError, uploadTaskFile } from "#app/api.js";
-import { localizedError } from "#app/localization.js";
+import { directionalValue, localizedError } from "#app/localization.js";
 import type { ComposerSubmission } from "#tasks/components/composer.js";
 import {
   promptWithAttachedFiles,
@@ -77,7 +77,7 @@ export class PromptUpload {
         const failure: TaskResponseError = localizedError(
           copy.couldNotUploadNameReason,
           {
-            name: file.name,
+            name: directionalValue(file.name),
             reason: String(cause?.message ?? error),
           },
         );

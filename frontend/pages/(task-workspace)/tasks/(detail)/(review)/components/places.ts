@@ -2,7 +2,7 @@ import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { type ActionHintPull, ActionHints } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { copy } from "./places.locale.js";
@@ -135,7 +135,7 @@ export class CaffoldReviewPlaces extends CaffoldElement {
     const count = snapshot.status === "ready" ? snapshot.places.length : null;
     const title = reviewFindTitle(snapshot.kind);
     const closeLabel = translate(copy.closeTitle, {
-      title: title.toLowerCase(),
+      title: directionalValue(title.toLowerCase()),
     });
     return html`<header class="review-places-header">
         <div class="review-places-heading">
@@ -210,7 +210,7 @@ export class CaffoldReviewPlaces extends CaffoldElement {
                   ${this.hints.button({
                     id: `place:${key}`,
                     label: translate(copy.fileNameLineLine, {
-                      fileName: group.fileName,
+                      fileName: directionalValue(group.fileName),
                       line: place.line,
                     }),
                     role: "place",

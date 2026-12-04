@@ -13,6 +13,7 @@ export const copy = {
     de: "Überprüfungsseitenblatt",
     it: "pannello laterale",
     ru: "обзорная боковая панель",
+    ar: "اللوحة الجانبية للمراجعة",
   },
   resizePane: {
     en: "Resize review side panel",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Resize Review Seitenteil",
     it: "Ridimensiona il pannello laterale di revisione",
     ru: "Побочная панель обзора размеров",
+    ar: "تغيير حجم اللوحة الجانبية للمراجعة",
   },
   backCompare: {
     en: "Back to compare",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Zurück zum Vergleich",
     it: "Torna a confrontare",
     ru: "Назад для сравнения",
+    ar: "العودة إلى المقارنة",
   },
   comparedFiles: {
     en: "Compared files",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Vergleichsdateien",
     it: "File comparati",
     ru: "Сравнение файлов",
+    ar: "الملفات المقارَنة",
   },
   fileNoLongerPartComparison: {
     en: "This file is no longer part of the comparison.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Diese Datei ist nicht mehr Teil des Vergleichs.",
     it: "Questo file non è più parte del confronto.",
     ru: "Этот файл больше не является частью сравнения.",
+    ar: "ولم يعد هذا الملف جزءا من المقارنة.",
   },
   changes: {
     en: "Changes",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Änderungen",
     it: "Modifiche",
     ru: "Изменения",
+    ar: "التغييرات",
   },
 } satisfies Messages;

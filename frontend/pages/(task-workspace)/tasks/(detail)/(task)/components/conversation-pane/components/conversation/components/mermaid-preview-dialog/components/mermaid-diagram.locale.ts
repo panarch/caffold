@@ -13,6 +13,7 @@ export const copy = {
     de: "Darstellungsschema ...",
     it: "Diagramma di rendering...",
     ru: "Схема оформления...",
+    ar: "رسم بياني للعرض...",
   },
   mermaidSource: {
     en: "Mermaid source",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Mermaid-Quelle",
     it: "sorgente Mermaid",
     ru: "Источник Mermaid",
+    ar: "مصدر Mermaid",
   },
   retryDiagram: {
     en: "Retry diagram",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Versuchsdiagramm",
     it: "Schema di riesame",
     ru: "Диаграмма повторного использования",
+    ar: "إعادة المحاولة",
   },
   retry: {
     en: "Retry",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   mermaidDiagram: {
     en: "Mermaid diagram",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Mermaid-Diagramm",
     it: "Schema Mermaid",
     ru: "Диаграмма Mermaid",
+    ar: "مخطط Mermaid",
   },
   diagramRenderingFailed: {
     en: "Diagram rendering failed.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Diagramm-Rendering fehlgeschlagen.",
     it: "Il rendering del diagramma non è riuscito.",
     ru: "Диаграмма рендеринга провалилась.",
+    ar: "فشل عرض الرسم البياني.",
   },
 } satisfies Messages;

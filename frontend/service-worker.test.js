@@ -386,7 +386,7 @@ test("an offline browser without a known host language uses its first supported 
         ["/.caffold/display-language", new Response("unknown")],
       ]),
     },
-    languages: ["ar", "ja-JP", "ko-KR", "en-US"],
+    languages: ["nl", "ja-JP", "ko-KR", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks" });
@@ -397,7 +397,7 @@ test("an offline browser without a known host language uses its first supported 
 test("unavailable storage and unsupported browser languages leave the offline response in English", async () => {
   const harness = createHarness({
     matchStorage: async () => { throw new Error("storage unavailable"); },
-    languages: ["ar", "pl-PL"],
+    languages: ["nl", "pl-PL"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
@@ -422,7 +422,7 @@ test("offline navigation keeps the host's Simplified Chinese over a Traditional 
 
 test("an offline browser in Hong Kong uses Traditional Chinese while the host language is unknown", async () => {
   const harness = createHarness({
-    languages: ["ar", "zh-HK", "en-US"],
+    languages: ["nl", "zh-HK", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
@@ -432,7 +432,7 @@ test("an offline browser in Hong Kong uses Traditional Chinese while the host la
 
 test("an offline Russian browser uses Russian while the host language is unknown", async () => {
   const harness = createHarness({
-    languages: ["ar", "ru-RU", "en-US"],
+    languages: ["nl", "ru-RU", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
@@ -588,6 +588,20 @@ test("uses the host language for a terminal turn with no open windows", async ()
 test("the classic worker has copy for every supported app language", () => {
   const { workerLanguages } = createHarness();
   assert.deepEqual(Array.from(workerLanguages).sort(), Object.keys(displayLanguages).sort());
+});
+
+test("keeps a mixed-direction task title readable in an Arabic notification", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ar", kind: "actionRequired", threadId: "thread-1",
+    taskName: "Review src/main.ts:147", tag: "topic_123",
+  }) } });
+  const [title, options] = harness.notifications[0];
+  assert.equal(title, "\u2068Review src/main.ts:147\u2069");
+  assert.equal(options.body, "الموافقة مطلوبة");
+  assert.equal(options.lang, "ar");
+  assert.equal(options.dir, "rtl");
+  assert.equal(options.data.route, "/tasks/thread-1");
 });
 
 test("shows a Korean approval notification when the task has no name", async () => {

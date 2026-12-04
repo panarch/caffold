@@ -3,7 +3,7 @@
   z-index: 3;
   inset-block: 0;
   width: 0.375rem;
-  margin-left: -0.1875rem;
+  margin-inline-start: -0.1875rem;
   cursor: col-resize;
   touch-action: none;
 }

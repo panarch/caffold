@@ -13,6 +13,7 @@ export const copy = {
     de: "Kein Agent bot ein Modell an.",
     it: "Nessun agente ha offerto un modello.",
     ru: "Ни один агент не предложил модель.",
+    ar: "لم يقدم أي وكيل نموذجا.",
   },
   requestFailed: {
     en: "The request failed.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Der Antrag ist fehlgeschlagen.",
     it: "La richiesta è fallita.",
     ru: "Запрос провалился.",
+    ar: "فشل الطلب.",
   },
 } satisfies Messages;

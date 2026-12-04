@@ -8,7 +8,7 @@
   justify-content: stretch;
   width: fit-content;
   max-width: min(100%, 384px);
-  text-align: left;
+  text-align: start;
 }
 
 /* A track is declared only when something occupies it. A model that works at
@@ -109,8 +109,8 @@
   min-width: 0;
   align-self: stretch;
   overflow-y: auto;
-  padding-left: var(--interface-space-3);
-  border-left: 1px solid var(--border-subtle);
+  padding-inline-start: var(--interface-space-3);
+  border-inline-start: 1px solid var(--border-subtle);
 }
 
 /* The heading and the list take rows of the column, so the least height the
@@ -147,7 +147,7 @@
   max-width: 100%;
   font: inherit;
   font-size: var(--interface-meta-font-size);
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 

@@ -25,6 +25,7 @@ import {
 import { copy } from "./markdown-preview.locale.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
+import { setMarkdownDirection } from "./dom.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 
 import styles from "./markdown-preview.css.js";
@@ -161,7 +162,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
       this.renderState === "markdown"
         ? this.renderedContent
         : this.renderState === "plain"
-          ? html`<pre class="markdown-preview-fallback">${this.markdown}</pre>`
+          ? html`<pre class="markdown-preview-fallback" dir="auto">${this.markdown}</pre>`
           : this.renderState === "loading"
             ? html`<span
                 class="markdown-preview-loading"
@@ -521,6 +522,7 @@ async function markdownContent(
   const template = document.createElement("template");
   template.innerHTML = new TextDecoder().decode(wordsHtml);
   sanitizeChildren(template.content, images);
+  setMarkdownDirection(template.content);
   wrapTables(template.content);
   return template.content;
 }

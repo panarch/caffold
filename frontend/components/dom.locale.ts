@@ -13,6 +13,7 @@ export const copy = {
     de: "Bild",
     it: "Immagine",
     ru: "изображение",
+    ar: "صورة",
   },
   visual: {
     en: "Visual",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Bild",
     it: "Immagine",
     ru: "Изображение",
+    ar: "صورة",
   },
   diff: {
     en: "Diff",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Diff",
     it: "Diff",
     ru: "Diff",
+    ar: "Diff",
   },
   blocked: {
     en: "blocked",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Blockiert",
     it: "bloccato",
     ru: "заблокированный",
+    ar: "محظور",
   },
   dir: {
     en: "dir",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Schmutz",
     it: "Divertimenti",
     ru: "режь",
+    ar: "مجلد",
   },
   dirLink: {
     en: "dir link",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Dirlink",
     it: "dir link",
     ru: "ссылка",
+    ar: "رابط مجلد",
   },
   file: {
     en: "file",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Datei",
     it: "file",
     ru: "файл",
+    ar: "ملف",
   },
   fileLink: {
     en: "file link",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Dateilink",
     it: "link di file",
     ru: "Файловая ссылка",
+    ar: "رابط ملف",
   },
   link: {
     en: "link",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Verbindung",
     it: "link link",
     ru: "ссылка",
+    ar: "رابط",
   },
   other: {
     en: "other",
@@ -130,6 +139,7 @@ export const copy = {
     de: "andere",
     it: "altri",
     ru: "другой",
+    ar: "أخرى",
   },
   lineStats: {
     en: "{additions} additions and {deletions} deletions",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{additions}-Additionen und {deletions}-Deletionen",
     it: "aggiunte {additions} e cancellazioni {deletions}",
     ru: "Добавления {additions} и делеции {deletions}",
+    ar: "الإضافات: {additions}، الحذف: {deletions}",
   },
   avifImage: {
     en: "AVIF image",
@@ -156,6 +167,7 @@ export const copy = {
     de: "AVIF-Bild",
     it: "Immagine AVIF",
     ru: "Изображение AVIF",
+    ar: "صورة AVIF",
   },
   gifImage: {
     en: "GIF image",
@@ -169,6 +181,7 @@ export const copy = {
     de: "GIF-Bild",
     it: "Immagine GIF",
     ru: "Изображение GIF",
+    ar: "صورة GIF",
   },
   jpegImage: {
     en: "JPEG image",
@@ -182,6 +195,7 @@ export const copy = {
     de: "JPEG-Bild",
     it: "Immagine JPEG",
     ru: "JPEG изображение",
+    ar: "صورة JPEG",
   },
   pngImage: {
     en: "PNG image",
@@ -195,6 +209,7 @@ export const copy = {
     de: "PNG-Bild",
     it: "Immagine di PNG",
     ru: "Изображение PNG",
+    ar: "صورة PNG",
   },
   svgImage: {
     en: "SVG image",
@@ -208,6 +223,7 @@ export const copy = {
     de: "SVG Bild",
     it: "Immagine SVG",
     ru: "Изображение SVG",
+    ar: "صورة SVG",
   },
   webpImage: {
     en: "WebP image",
@@ -221,5 +237,6 @@ export const copy = {
     de: "WebP-Bild",
     it: "Immagine di WebP",
     ru: "Изображение WebP",
+    ar: "صورة WebP",
   },
 } satisfies Messages;

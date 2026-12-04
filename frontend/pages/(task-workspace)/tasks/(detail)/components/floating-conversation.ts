@@ -258,7 +258,7 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
             label: message(copy.foldConversation),
             action: ACTION_HINT_ACTION.CONVERSATION_FOLD,
             when: open,
-            badgeAt: "center-right",
+            badgeAt: "center-end",
           })}
           type="button"
           class="floating-conversation-header"
@@ -399,8 +399,9 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
       return;
     }
     event.preventDefault();
+    const inlineSign = this.matches(":dir(rtl)") ? -1 : 1;
     this.size = clampSize(
-      drag.width + drag.startX - event.clientX,
+      drag.width + (drag.startX - event.clientX) * inlineSign,
       drag.height + drag.startY - event.clientY,
       drag,
     );
@@ -442,8 +443,9 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
     }
     event.preventDefault();
     const step = event.shiftKey ? KEY_STEP_LARGE_PX : KEY_STEP_PX;
+    const inlineSign = this.matches(":dir(rtl)") ? -1 : 1;
     this.size = clampSize(
-      range.width + direction[0] * step,
+      range.width + direction[0] * step * inlineSign,
       range.height + direction[1] * step,
       range,
     );
@@ -460,7 +462,9 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
     }
     const body = this.getBoundingClientRect();
     const box = card.getBoundingClientRect();
-    const inset = body.right - box.right;
+    const inset = this.matches(":dir(rtl)")
+      ? box.left - body.left
+      : body.right - box.right;
     const rootSize = Number.parseFloat(
       getComputedStyle(document.documentElement).fontSize,
     );

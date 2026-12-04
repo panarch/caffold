@@ -10,7 +10,7 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./current-plan.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -191,7 +191,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
       "task-current-plan-segment-icon-svg",
     );
     const planLabel = plan
-      ? message(copy.openPlanTitle, { title: plan.title })
+      ? message(copy.openPlanTitle, { title: directionalValue(plan.title) })
       : message(copy.openPlan);
     const checklistLabel = !plan
       ? message(copy.openChecklist)
@@ -329,7 +329,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
               id: "refresh",
               label: refreshLabel,
               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              badgeAt: "top-right",
+              badgeAt: "top-end",
             })}
             type="button"
             class="task-secondary-button"

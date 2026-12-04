@@ -13,6 +13,7 @@ export const copy = {
     de: "OPEN",
     it: "APERTURA",
     ru: "Открыть",
+    ar: "مفتوح",
   },
   closed: {
     en: "CLOSED",
@@ -26,6 +27,7 @@ export const copy = {
     de: "ABGESCHLOSSEN",
     it: "CHIUSO",
     ru: "Закрытый",
+    ar: "مغلقة",
   },
   merged: {
     en: "MERGED",
@@ -39,6 +41,7 @@ export const copy = {
     de: "VERSCHMELZT",
     it: "MERGED",
     ru: "Свергнутый",
+    ar: "مدمج",
   },
   approved: {
     en: "APPROVED",
@@ -52,6 +55,7 @@ export const copy = {
     de: "GENEHMIGUNG",
     it: "MIGLIORATO",
     ru: "Утверждено",
+    ar: "الوظائف المعتمدة",
   },
   changesRequested: {
     en: "CHANGES_REQUESTED",
@@ -65,6 +69,7 @@ export const copy = {
     de: "ÄNDERUNGEN_ANWENDUNG",
     it: "CAPITOLO",
     ru: "Перемены_необходимо",
+    ar: "التغييرات المطلوبة",
   },
   commented: {
     en: "COMMENTED",
@@ -78,6 +83,7 @@ export const copy = {
     de: "STELLUNGNAHMEN",
     it: "COMMENTO",
     ru: "КОМИТЕТ",
+    ar: "معلقة",
   },
   dismissed: {
     en: "DISMISSED",
@@ -91,6 +97,7 @@ export const copy = {
     de: "ENTWICKLUNG",
     it: "DISMISSIONE",
     ru: "разорвано",
+    ar: "مستبعد",
   },
   pending: {
     en: "PENDING",
@@ -104,5 +111,6 @@ export const copy = {
     de: "PENDING",
     it: "FINE",
     ru: "ПЕНДИНГ",
+    ar: "معلقة",
   },
 } satisfies Messages;

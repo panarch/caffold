@@ -23,6 +23,36 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("reads shortcut chords left to right in Arabic help", { tag: ["@server-steady", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await installActionHintFixture(page, actionHintTasks(2));
+  await page.goto("/tasks");
+  await page.locator(".task-workspace-surface").focus();
+  await page.keyboard.press("?");
+
+  const help = page.locator("caffold-keyboard-shortcut-dialog > dialog:modal");
+  await expect(help).toHaveCSS("direction", "rtl");
+  const chord = help.locator("kbd").filter({ hasText: /^⌘J$/ });
+  await chord.scrollIntoViewIfNeeded();
+  await expect(chord).toHaveCSS("direction", "ltr");
+  const order = await chord.evaluate((element) => {
+    const text = Array.from(element.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    const modifier = range.getBoundingClientRect().left;
+    range.setStart(text, 1);
+    range.setEnd(text, 2);
+    return { modifier, letter: range.getBoundingClientRect().left };
+  });
+  expect(order.modifier).toBeLessThan(order.letter);
+  const alternative = help.locator("kbd").filter({ hasText: /^Ctrl\+`$/ });
+  await expect(alternative).toHaveCSS("direction", "ltr");
+  await captureReviewScreenshot(page, testInfo, "rtl-shortcut-chords");
+});
+
 test("shows only declared visible targets in frozen visual order", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -149,6 +179,52 @@ test("shows only declared visible targets in frozen visual order", { tag: "@all-
   await expect(dialog).toBeHidden();
   await expect(menu).toBeFocused();
   await expect(surface).toBeVisible();
+});
+
+test("separates Arabic task and section hints from trailing controls", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+  }));
+  await installActionHintFixture(page, actionHintTasks(3));
+  await page.goto("/tasks");
+  const task = page.locator("caffold-active-task-row button.task-row").first();
+  await expect(task).toHaveCSS("direction", "rtl");
+  await page.locator(".task-list-actions").focus();
+  await page.keyboard.press("f");
+
+  const dialog = actionHintDialog(page);
+  const taskBadge = dialog.getByRole("button", { name: /المهمة المفتوحة:.*Action Hint Task 01/ });
+  await expect(taskBadge).toBeVisible();
+  const viewportRight = await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    return viewport ? viewport.offsetLeft + viewport.width : window.innerWidth;
+  });
+  const [taskBox, indicators, taskHint] = await Promise.all([
+    task.boundingBox(),
+    task.locator(".task-row-indicators").boundingBox(),
+    taskBadge.boundingBox(),
+  ]);
+  // Badges stay four pixels inside the viewport even against a full-width row.
+  const taskStart = Math.min(taskBox.x + taskBox.width, viewportRight - 4);
+  expect(Math.abs(taskStart - taskHint.x - taskHint.width)).toBeLessThanOrEqual(1);
+  expect(taskHint.x).toBeGreaterThan(indicators.x + indicators.width);
+
+  const section = page.locator(".task-repository-header").filter({ has: page.locator(".section-open") }).first();
+  const collapseBadge = dialog.getByRole("button", { name: / — طي action-hints$/ });
+  const createBadge = dialog.getByRole("button", { name: / — مهمة جديدة في action-hints$/ });
+  await expect(collapseBadge).toBeVisible();
+  await expect(createBadge).toBeVisible();
+  const [foldButton, plusButton, foldHint, plusHint] = await Promise.all([
+    section.locator(".task-repository-select").boundingBox(),
+    section.locator(".section-open").boundingBox(),
+    collapseBadge.boundingBox(),
+    createBadge.boundingBox(),
+  ]);
+  const foldStart = Math.min(foldButton.x + foldButton.width, viewportRight - 4);
+  expect(Math.abs(foldStart - foldHint.x - foldHint.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(plusButton.x + plusButton.width - plusHint.x - plusHint.width)).toBeLessThanOrEqual(1);
+  expect(foldHint.x).toBeGreaterThan(plusHint.x + plusHint.width);
+  await captureReviewScreenshot(page, testInfo, "rtl-task-action-hint-positions");
 });
 
 test("retires newly covered Task rows on panel resize without reallocating frozen codes", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {

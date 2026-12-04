@@ -13,6 +13,7 @@ export const copy = {
     de: "Fassung",
     it: "Versione",
     ru: "Версия",
+    ar: "النسخة",
   },
   path: {
     en: "Path",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Pfad",
     it: "Percorso",
     ru: "Путь",
+    ar: "المسار",
   },
   account: {
     en: "Account",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Konto",
     it: "Conto",
     ru: "Счет",
+    ar: "الحساب",
   },
   plan: {
     en: "Plan",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Plan",
     it: "Piano",
     ru: "План",
+    ar: "الخطة",
   },
   claudeCodeInstallationServerDrives: {
     en: "The Claude Code installation this server drives.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Die Claude Code-Installation, die dieser Server steuert.",
     it: "L'installazione di Claude Code questa unità server.",
     ru: "Установка Claude Code этого сервера приводит в движение.",
+    ar: "نسخة Claude Code التي يديرها هذا الخادم.",
   },
   serviceStatus: {
     en: "Service status",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Servicestatus",
     it: "Stato di servizio",
     ru: "Статус службы",
+    ar: "حالة الخدمة",
   },
   usage: {
     en: "Usage",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Verwendung",
     it: "Utilizzo",
     ru: "использование",
+    ar: "الاستخدام",
   },
   configDirectory: {
     en: "Config directory",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Konfigurierungsverzeichnis",
     it: "Directory di configurazione",
     ru: "Каталог Config",
+    ar: "دليل التهيئة",
   },
   configDirectoryDescription: {
     en: "The folder Claude Code keeps its sign-in, settings, and conversations in ({variable}). Leave it empty for the default. New Tasks use the folder set when they are created; existing Tasks keep theirs.",
@@ -119,6 +127,7 @@ export const copy = {
     de: "Der Ordner Claude Code behält seine Anmeldung, Einstellungen und Gespräche in ({variable}). Lassen Sie es für den Standard leer. Neue Aufgaben verwenden den Ordnersatz, wenn sie erstellt werden; bestehende Aufgaben behalten ihre.",
     it: "La cartella Claude Code mantiene il suo accesso, le impostazioni e le conversazioni in ({variable}). Lasciala vuota per il default. Le nuove attività utilizzano la cartella impostata quando vengono create; le attività esistenti mantengono la loro.",
     ru: "Папка Claude Code сохраняет свой вход, настройки и разговоры ({variable}). Оставьте ее пустой по умолчанию. Новые задачи используют набор папок при их создании; существующие задачи сохраняют свои.",
+    ar: "يحفظ المجلد Claude Code تسجيل الدخول والإعدادات والمحادثات في ({variable}). اتركه فارغا للوضع الافتراضي. تستخدم المهام الجديدة المجلد المحدد عند إنشائها؛ وتحتفظ المهام القائمة بمجلدها.",
   },
   focusConfigDirectory: {
     en: "Focus Config directory",
@@ -132,6 +141,7 @@ export const copy = {
     de: "Focus Config Verzeichnis",
     it: "directory Focus Config",
     ru: "Диалог Focus Config",
+    ar: "دليل التركيز على التكوين",
   },
   defaultDefaultConfigDir: {
     en: "Default · {defaultConfigDir}",
@@ -145,6 +155,7 @@ export const copy = {
     de: "Standard · {defaultConfigDir}",
     it: "Predefinita · {defaultConfigDir}",
     ru: "По умолчанию · {defaultConfigDir}",
+    ar: "الافتراض: {defaultConfigDir}",
   },
   default: {
     en: "Default",
@@ -158,6 +169,7 @@ export const copy = {
     de: "Ausfall",
     it: "Predefinito",
     ru: "по умолчанию",
+    ar: "الافتراضي",
   },
   saveConfigDirectory: {
     en: "Save the config directory",
@@ -171,6 +183,7 @@ export const copy = {
     de: "Speichern des Config-Verzeichnisses",
     it: "Salvare la directory di configurazione",
     ru: "Сохранить каталог конфигураций",
+    ar: "حفظ دليل التعريف",
   },
   save: {
     en: "Save",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Speichern",
     it: "Salva",
     ru: "Сохранить",
+    ar: "حفظ",
   },
   useDefaultConfigDirectory: {
     en: "Use the default config directory",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Verwenden Sie das Default Config Directory",
     it: "Utilizzare la directory di configurazione predefinita",
     ru: "Используйте каталог конфигураций по умолчанию",
+    ar: "استخدم دليل التهيئة الافتراضي",
   },
   useDefault: {
     en: "Use default",
@@ -210,6 +225,7 @@ export const copy = {
     de: "Verwendungsvorschrift",
     it: "Utilizzare il default",
     ru: "Используйте по умолчанию",
+    ar: "استخدام الافتراض",
   },
   retryLoadingConfigDirectory: {
     en: "Retry loading the config directory",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Retry Laden des Config-Verzeichnisses",
     it: "Ripristina il caricamento della directory config",
     ru: "Retry loading the config directory (недоступная ссылка)",
+    ar: "أعد محاولة تحميل مجلد الإعدادات",
   },
   retry: {
     en: "Retry",
@@ -236,6 +253,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   agent: {
     en: "Agent",
@@ -249,6 +267,7 @@ export const copy = {
     de: "Agent",
     it: "Agente",
     ru: "Агент",
+    ar: "الوكالة",
   },
   runtime: {
     en: "Runtime",
@@ -262,6 +281,7 @@ export const copy = {
     de: "Laufzeit",
     it: "Tempo di esecuzione",
     ru: "Время выполнения",
+    ar: "وقت التنفيذ",
   },
   restartingStopsRunnerAndEveryClaudeSessionItHolds: {
     en: "Restarting stops the runner and every Claude session it holds. Conversations resume from their files as their Tasks are opened.",
@@ -277,6 +297,7 @@ export const copy = {
     de: "Der Neustart stoppt den Läufer und jede Claude-Sitzung, die er abhält. Gespräche werden aus ihren Dateien fortgesetzt, wenn ihre Aufgaben geöffnet werden.",
     it: "Riavviare arresta il corridore e ogni sessione Claude che tiene. Le conversazioni riprendono dai loro file come i loro compiti sono aperti.",
     ru: "Перезапуск останавливает бегуна и каждый сеанс Claude, который он проводит. Разговоры возобновляются из их файлов по мере открытия их Заданий.",
+    ar: "توقف إعادة التشغيل المشغّل وكل جلسات Claude التابعة له. تُستأنف المحادثات من ملفاتها عند فتح مهامها.",
   },
   claudeSettings: {
     en: "Claude settings",
@@ -290,6 +311,7 @@ export const copy = {
     de: "Claude Einstellungen",
     it: "Impostazioni Claude",
     ru: "Настройка Claude",
+    ar: "إعدادات Claude",
   },
   status: {
     en: "Status",
@@ -303,6 +325,7 @@ export const copy = {
     de: "Status",
     it: "Stato",
     ru: "статус",
+    ar: "الحالة",
   },
   noneReported: {
     en: "None reported",
@@ -316,6 +339,7 @@ export const copy = {
     de: "Keine Meldung",
     it: "Nessuna segnalazione",
     ru: "Никто не сообщил",
+    ar: "لم يبلغ عنها",
   },
   runner: {
     en: "Runner",
@@ -329,6 +353,7 @@ export const copy = {
     de: "Runner",
     it: "Runner",
     ru: "бегун",
+    ar: "المشغّل",
   },
   notRunning: {
     en: "Not running",
@@ -342,6 +367,7 @@ export const copy = {
     de: "Nicht laufend",
     it: "Non correre",
     ru: "Не бегать",
+    ar: "غير عاملة",
   },
   runningPidPid: {
     en: "Running · pid {pid}",
@@ -355,6 +381,7 @@ export const copy = {
     de: "Laufen · pid {pid}",
     it: "Correre · pid {pid}",
     ru: "Бег · Pid {pid}",
+    ar: "تشغيل حامض {pid}",
   },
   running: {
     en: "Running",
@@ -368,6 +395,7 @@ export const copy = {
     de: "Laufen",
     it: "Esecuzione",
     ru: "бегать",
+    ar: "التشغيل",
   },
   sessions: {
     en: "Sessions",
@@ -381,6 +409,7 @@ export const copy = {
     de: "Sitzungen",
     it: "Sessioni",
     ru: "Сессии",
+    ar: "الدورات",
   },
   runnerBuild: {
     en: "Runner build",
@@ -394,6 +423,7 @@ export const copy = {
     de: "Runner Build",
     it: "Costruzione Runner",
     ru: "Бегущий строит",
+    ar: "إنشاء رافعة",
   },
   idleTimeout: {
     en: "Idle timeout",
@@ -407,6 +437,7 @@ export const copy = {
     de: "Leerlaufzeit",
     it: "Tempo libero",
     ru: "Нерабочий тайм-аут",
+    ar: "انتهاء الوقت غير النشط",
   },
   serverDidNotAnswer: {
     en: "The server did not answer.",
@@ -420,6 +451,7 @@ export const copy = {
     de: "Der Server antwortete nicht.",
     it: "Il server non ha risposto.",
     ru: "Сервер не ответил.",
+    ar: "ولم يرد حاسوب الخدمة.",
   },
   unknown: {
     en: "Unknown",
@@ -433,6 +465,7 @@ export const copy = {
     de: "Unbekannt",
     it: "Sconosciuto",
     ru: "неизвестный",
+    ar: "غير معروف",
   },
   notDetected: {
     en: "Not detected",
@@ -446,6 +479,7 @@ export const copy = {
     de: "Nicht erkannt",
     it: "Non rilevato",
     ru: "Не обнаружено",
+    ar: "لم يُكتشف",
   },
   none: {
     en: "None",
@@ -459,6 +493,7 @@ export const copy = {
     de: "Keine",
     it: "Nessuno",
     ru: "Никто.",
+    ar: "لا شيء",
   },
   signedOut: {
     en: "Signed out",
@@ -472,6 +507,7 @@ export const copy = {
     de: "Abgezeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "توقيع",
   },
   signedIn: {
     en: "Signed in",
@@ -485,6 +521,7 @@ export const copy = {
     de: "Unterzeichnet",
     it: "Firmato",
     ru: "Подписано",
+    ar: "موقعة",
   },
   unavailableProblem: {
     en: "Unavailable — {problem}",
@@ -498,6 +535,7 @@ export const copy = {
     de: "Nicht verfügbar — {problem}",
     it: "Non disponibile — {problem}",
     ru: "Недоступно: {problem}",
+    ar: "غير متاح - {problem}",
   },
   usageWindows: {
     en: "Windows",
@@ -511,5 +549,6 @@ export const copy = {
     de: "Windows",
     it: "Windows",
     ru: "Windows",
+    ar: "نافذة",
   },
 } satisfies Messages;

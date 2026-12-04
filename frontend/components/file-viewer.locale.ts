@@ -13,6 +13,7 @@ export const copy = {
     de: "Zurück zu Dateien",
     it: "Torna ai file",
     ru: "Вернуться в Файлы",
+    ar: "العودة إلى الملفات",
   },
   selectFileInspectIt: {
     en: "Select a file to inspect it.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Wählen Sie eine Datei, um es zu inspizieren.",
     it: "Selezionare un file per controllarlo.",
     ru: "Выберите файл для его проверки.",
+    ar: "اختر ملفًا لمراجعته.",
   },
   file: {
     en: "File",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Datei",
     it: "File",
     ru: "Файл",
+    ar: "ملف",
   },
   stopWrappingCodeLines: {
     en: "Stop wrapping code lines",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Stop wraping code lines",
     it: "Smettere di avvolgere le linee di codice",
     ru: "Прекратите обертывать строки кода",
+    ar: "إيقاف التفاف أسطر الكود",
   },
   wrapCodeLines: {
     en: "Wrap code lines",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Umschlagcodezeilen",
     it: "Linee di codice Wrap",
     ru: "Оберните строки кода",
+    ar: "التفاف أسطر الكود",
   },
   zoom: {
     en: "Zoom",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Zoom",
     it: "Zoom Zoom",
     ru: "Зум",
+    ar: "التكبير",
   },
   changedFiles: {
     en: "Changed files",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Geänderte Dateien",
     it: "File modificati",
     ru: "Измененные файлы",
+    ar: "الملفات التي تغيّرت",
   },
   loadingFile: {
     en: "Loading file...",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Ladedatei...",
     it: "Caricamento file...",
     ru: "Загрузка файла...",
+    ar: "جارٍ تحميل الملف…",
   },
   titleNotice: {
     en: "{title} notice",
@@ -117,6 +125,7 @@ export const copy = {
     de: "{title}",
     it: "Avviso {title}",
     ru: "{title} уведомление",
+    ar: "إشعار {title}",
   },
   loadingImage: {
     en: "Loading image...",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Ladebild...",
     it: "Caricamento immagine...",
     ru: "Загрузка изображения...",
+    ar: "جارٍ تحميل الصورة…",
   },
   nameImage: {
     en: "{name} image",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{name} Bild",
     it: "Immagine {name}",
     ru: "Изображение {name}",
+    ar: "صورة {name}",
   },
   changeView: {
     en: "Change view",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Änderungsansicht",
     it: "Cambia la vista",
     ru: "Изменить мнение",
+    ar: "تغيير العرض",
   },
   show: {
     en: "Show",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Anzeigen",
     it: "Mostra",
     ru: "Показать",
+    ar: "عرض",
   },
   titleSource: {
     en: "{title} source",
@@ -182,6 +195,7 @@ export const copy = {
     de: "{title}-Quelle",
     it: "sorgente {title}",
     ru: "Источник {title}",
+    ar: "مصدر {title}",
   },
   titleDiff: {
     en: "{title} diff",
@@ -195,6 +209,7 @@ export const copy = {
     de: "{title} diff",
     it: "{title} diffuso",
     ru: "Дискография {title}",
+    ar: "Diff للملف {title}",
   },
   titleVisual: {
     en: "{title} visual",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Bildansicht von {title}",
     it: "Vista immagine di {title}",
     ru: "Изображение {title}",
+    ar: "عرض صورة {title}",
   },
   titlePreview: {
     en: "{title} preview",
@@ -221,6 +237,7 @@ export const copy = {
     de: "{title} Vorschau",
     it: "Anteprima {title}",
     ru: "{title} Preview",
+    ar: "معاينة {title}",
   },
   previousFileName: {
     en: "Previous file {name}",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Vorherige Datei {name}",
     it: "File precedente {name}",
     ru: "Предыдущий файл {name}",
+    ar: "الملف السابق {name}",
   },
   previous: {
     en: "Previous",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Vorherig",
     it: "Precedente",
     ru: "Предыдущее",
+    ar: "السابق",
   },
   nextFileName: {
     en: "Next file {name}",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Nächste Datei {name}",
     it: "Il prossimo file {name}",
     ru: "Следующий файл {name}",
+    ar: "الملف التالي {name}",
   },
   next: {
     en: "Next",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Nächster Artikel",
     it: "IL prossimo Articolo",
     ru: "Следующий",
+    ar: "التالي",
   },
   imagePreviewFailedLoad: {
     en: "Image preview failed to load.",
@@ -286,5 +307,6 @@ export const copy = {
     de: "Die Bildvorschau konnte nicht geladen werden.",
     it: "L'anteprima dell'immagine non è riuscita a caricare.",
     ru: "Предварительный просмотр изображения не загружался.",
+    ar: "تعذّر تحميل معاينة الصورة.",
   },
 } satisfies Messages;

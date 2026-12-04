@@ -8,7 +8,12 @@ import {
   type GitRepository,
   getGitLog,
 } from "#app/api.js";
-import { displayLocale, message, pluralRules } from "#app/localization.js";
+import {
+  directionalValue,
+  displayLocale,
+  message,
+  pluralRules,
+} from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
@@ -412,19 +417,27 @@ function fetchRelationship(state: FetchState) {
   const ahead = Number(result.ahead ?? 0);
   const behind = Number(result.behind ?? 0);
   if (ahead === 0 && behind === 0) {
-    return message(copy.upDateWithBranch, { branch });
+    return message(copy.upDateWithBranch, {
+      branch: directionalValue(branch, "ltr"),
+    });
   }
   if (ahead > 0 && behind > 0) {
     return message(copy.aheadAheadBehindBehindBranch, {
       ahead,
       behind,
-      branch,
+      branch: directionalValue(branch, "ltr"),
     });
   }
   if (ahead > 0) {
-    return message(copy.aheadAheadBranch, { ahead, branch });
+    return message(copy.aheadAheadBranch, {
+      ahead,
+      branch: directionalValue(branch, "ltr"),
+    });
   }
-  return message(copy.behindBehindBranch, { behind, branch });
+  return message(copy.behindBehindBranch, {
+    behind,
+    branch: directionalValue(branch, "ltr"),
+  });
 }
 
 function transitionFetchState(

@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabe archiviert",
     it: "Attività archiviate",
     ru: "Задание архивировано",
+    ar: "حفظت المهمة",
   },
   taskWasArchived: {
     en: "This Task was archived.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Diese Aufgabe wurde archiviert.",
     it: "Questo compito è stato archiviato.",
     ru: "Эта задача была заархивирована.",
+    ar: "تم حفظ هذه المهمة.",
   },
   restoreItOpenConversationAgain: {
     en: "Restore it to open its conversation again.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Stellen sie es wieder her, um ihre konversation wieder zu öffnen.",
     it: "Ripristinalo ad aprire di nuovo la sua conversazione.",
     ru: "Восстановите его, чтобы снова начать разговор.",
+    ar: "استردها لفتح محادثتها مرة أخرى.",
   },
   taskNotFound: {
     en: "Task not found",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Aufgabe nicht gefunden",
     it: "Compito non trovato",
     ru: "Задание не найдено",
+    ar: "لم يتم العثور على المهمة",
   },
   caffoldHasNoRecordTask: {
     en: "Caffold has no record of this Task.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Caffold hat keine Aufzeichnung dieser Aufgabe.",
     it: "Caffold non ha alcun record di questa attività.",
     ru: "Caffold не имеет записей об этой задаче.",
+    ar: "لا يوجد لدى Caffold سجل لهذه المهمة.",
   },
   itMayHaveBeenDeletedOrLinkMayBe: {
     en: "It may have been deleted, or the link may be wrong.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Es wurde möglicherweise gelöscht oder der Link ist möglicherweise falsch.",
     it: "Potrebbe essere stato cancellato, o il link potrebbe essere sbagliato.",
     ru: "Он может быть удален, или ссылка может быть неправильной.",
+    ar: "قد تكون قد حذفت، أو ربما الرابط خاطئ.",
   },
   unavailableTask: {
     en: "Unavailable Task",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Nicht verfügbare Aufgabe",
     it: "Compito non disponibile",
     ru: "Недоступная задача",
+    ar: "المهمة غير متاحة",
   },
   restore: {
     en: "Restore",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Wiederherstellung",
     it: "Ripristino",
     ru: "Восстановление",
+    ar: "استعادة",
   },
   restoringTask: {
     en: "Restoring Task…",
@@ -117,5 +125,6 @@ export const copy = {
     de: "Wiederherstellung der Aufgabe...",
     it: "Ripristino delle attività...",
     ru: "Восстановление задачи...",
+    ar: "استعادة المهمة...",
   },
 } satisfies Messages;

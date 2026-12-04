@@ -139,7 +139,7 @@ details[open] .task-work-details-chevron-expanded {
 }
 
 .task-work-details-item > header > time {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--interface-meta-font-size);
 }
 

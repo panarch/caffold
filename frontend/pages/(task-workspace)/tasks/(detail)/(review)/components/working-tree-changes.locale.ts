@@ -13,6 +13,7 @@ export const copy = {
     de: "Überprüfen Sie zugesagte Änderungen gegenüber der Niederlassungsbasis.",
     it: "La revisione ha commesso cambiamenti contro la base del ramo.",
     ru: "Проверка совершенных изменений в отношении филиальной базы.",
+    ar: "راجع التغييرات المودعة مقارنةً بمرجع الفرع الأساسي.",
   },
   reviewBranchChanges: {
     en: "Review branch changes",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Zweigstellenänderungen überprüfen",
     it: "Cambiamenti di ramo di revisione",
     ru: "Обзор изменений в филиалах",
+    ar: "استعراض التغييرات في الفروع",
   },
 } satisfies Messages;

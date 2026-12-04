@@ -13,6 +13,7 @@ export const copy = {
     de: "Senden Sie eine weitere Aufforderung an diese Aufgabe",
     it: "Invia un'altra richiesta a questo compito",
     ru: "Отправьте еще одну подсказку для этой задачи",
+    ar: "إرسال علامة أخرى إلى هذه المهمة",
   },
   sendPrompt: {
     en: "Send prompt",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Senden Sie prompt",
     it: "Invia richiesta",
     ru: "Отправить Быстрый",
+    ar: "إرسال الطلب",
   },
   openCurrentWorkspaceOwner: {
     en: "Open the current workspace owner",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Öffnen Sie den aktuellen Workspace Owner",
     it: "Aprire l'attuale proprietario dello spazio di lavoro",
     ru: "Откройте текущее рабочее пространство владельца",
+    ar: "افتح مالك مساحة العمل الحالية",
   },
   openCurrentTask: {
     en: "Open the current Task",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Öffnen Sie die aktuelle Task",
     it: "Aprire l'attività corrente",
     ru: "Откройте текущую задачу",
+    ar: "فتح المهمة الحالية",
   },
   followUpPrompt: {
     en: "Follow-up prompt",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Follow-up-Aufforderung",
     it: "Richiesta di follow-up",
     ru: "Незамедлительные последующие действия",
+    ar: "إجراء المتابعة الفوري",
   },
   readOnlyWorktree: {
     en: "This worktree belongs to another Task. You can read this conversation.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Dieser Worktree gehört zu einer anderen Aufgabe. Sie können dieses Gespräch lesen.",
     it: "Questo worktree appartiene ad un altro compito. È possibile leggere questa conversazione.",
     ru: "Это дерево принадлежит к другой задаче. Вы можете прочитать этот разговор.",
+    ar: "تنتمي شجرة العمل هذه إلى مهمة أخرى. يمكنك قراءة هذه المحادثة.",
   },
 } satisfies Messages;

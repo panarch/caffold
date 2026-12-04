@@ -13,6 +13,7 @@ export const copy = {
     de: "Mermaid Vorschau",
     it: "Anteprima Mermaid",
     ru: "Mermaid Preview",
+    ar: "معاينة Mermaid",
   },
   closeMermaidPreview: {
     en: "Close Mermaid preview",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Mermaid Vorschau",
     it: "Anteprima di Mermaid",
     ru: "Закрыть Mermaid Preview",
+    ar: "اغلق ملف Mermaid",
   },
 } satisfies Messages;

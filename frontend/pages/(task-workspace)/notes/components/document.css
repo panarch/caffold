@@ -31,7 +31,7 @@
   border-bottom: 1px solid var(--border);
   /* Note details stands where Task details does. */
   padding: var(--interface-space-5) var(--task-workspace-edge-padding);
-  padding-left: calc(
+  padding-inline-start: calc(
     var(--interface-space-7) +
     var(--task-header-leading-space, 0rem)
   );
@@ -161,7 +161,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 

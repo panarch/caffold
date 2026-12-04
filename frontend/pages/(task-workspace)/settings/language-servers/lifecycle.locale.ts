@@ -13,6 +13,7 @@ export const copy = {
     de: "Die Sprache konnte nicht ein- oder ausgeschaltet werden.",
     it: "La lingua non poteva essere attivata o disattivata.",
     ru: "Язык нельзя было ни включить, ни выключить.",
+    ar: "ولم يكن من الممكن تشغيل أو إيقاف تشغيل اللغة.",
   },
   caffoldCouldNotReadLanguages: {
     en: "Caffold could not read the languages.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Caffold konnte die Sprachen nicht lesen.",
     it: "Caffold non poteva leggere le lingue.",
     ru: "Caffold не умеет читать языки.",
+    ar: "تعذّر على Caffold قراءة اللغات.",
   },
   languageServersCouldNotBeTurnedOff: {
     en: "The language servers could not be turned off.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Die Sprachserver konnten nicht ausgeschaltet werden.",
     it: "I server di lingua non potrebbero essere disattivati.",
     ru: "Языковые серверы не могут быть отключены.",
+    ar: "ولم يتسن إغلاق خوادم اللغة.",
   },
   caffoldCouldNotReadRunningLanguageServers: {
     en: "Caffold could not read the running language servers.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Caffold konnte die laufenden Sprachserver nicht lesen.",
     it: "Caffold non poteva leggere i server di lingua in esecuzione.",
     ru: "Caffold не может читать серверы.",
+    ar: "تعذّر على Caffold قراءة خوادم اللغة قيد التشغيل.",
   },
   caffoldReturnedInvalidLanguageServerSettings: {
     en: "Caffold returned invalid language server settings.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Caffold hat ungültige Sprachservereinstellungen zurückgegeben.",
     it: "Caffold ha restituito le impostazioni del server di lingua non valida.",
     ru: "Caffold возвращает недействительные настройки сервера языка.",
+    ar: "أعاد Caffold إعدادات غير صحيحة لخادم اللغة.",
   },
   caffoldReturnedInvalidRunningLanguageServers: {
     en: "Caffold returned invalid running language servers.",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Caffold hat ungültige Sprachserver zurückgegeben.",
     it: "Caffold ha restituito server di lingua in esecuzione non validi.",
     ru: "Caffold возвращает недействительные серверы.",
+    ar: "أعاد Caffold بيانات غير صالحة لخوادم اللغة قيد التشغيل.",
   },
 } satisfies Messages;

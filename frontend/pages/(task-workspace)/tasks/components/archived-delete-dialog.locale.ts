@@ -13,6 +13,7 @@ export const copy = {
     de: "Archivierte Task dauerhaft löschen?",
     it: "Eliminare permanentemente l'attività archiviata?",
     ru: "Постоянно удалять архивные задачи?",
+    ar: "هل تحذف المهمة المحفوظة بصورة دائمة؟",
   },
   deletesAgentConversationHistoryAndCaffoldOwnedTaskData: {
     en: "This deletes the agent conversation history and Caffold-owned task data.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Dadurch werden der Agent-Konversationsverlauf und die Caffold-eigenen Aufgabendaten gelöscht.",
     it: "Questo elimina la cronologia delle conversazioni dell'agente e i dati delle attività di proprietà di Caffold.",
     ru: "Это удаляет историю разговора агента и данные задач, принадлежащие Caffold.",
+    ar: "هذا يحذف تاريخ محادثة الوكيل وبيانات المهمة المملوكة لـ Caffold.",
   },
   itCannotBeRestored: {
     en: "It cannot be restored.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Es kann nicht wiederhergestellt werden.",
     it: "Non può essere ripristinato.",
     ru: "Его нельзя восстановить.",
+    ar: "ولا يمكن إعادته.",
   },
   yourLocalGitBranchWillBeKept: {
     en: "Your local Git branch will be kept.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Ihre lokale Git-Niederlassung wird beibehalten.",
     it: "La tua filiale locale di Git sarà tenuta.",
     ru: "Ваш местный филиал Git будет сохранен.",
+    ar: "سوف يتم الاحتفاظ بفرع Git المحلي الخاص بك.",
   },
   yourLocalGitBranchesWillBeKept: {
     en: "Your local Git branches will be kept.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Ihre lokalen Git-Niederlassungen werden beibehalten.",
     it: "I vostri rami Git locali saranno tenuti.",
     ru: "Ваши местные филиалы Git будут сохранены.",
+    ar: "سوف يتم الاحتفاظ بغصن Git المحلي الخاص بك.",
   },
   cancel: {
     en: "Cancel",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   deletePermanently: {
     en: "Delete permanently",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Endgültig löschen",
     it: "Elimina definitivamente",
     ru: "Удалить навсегда",
+    ar: "حذف نهائيًا",
   },
   deleteOne: {
     en: "Permanently delete {count} loaded archived task?",
@@ -104,6 +111,7 @@ export const copy = {
     de: "{count} geladene archivierte Aufgabe dauerhaft löschen?",
     it: "Eliminare permanentemente {count} caricata attività archiviata?",
     ru: "Постоянно удалять загруженную архивную задачу {count}?",
+    ar: "هل تريد الحذف نهائيًا؟ عدد المهام المؤرشفة المحمّلة التي ستُحذف: {count}.",
   },
   deleteMany: {
     en: "Permanently delete {count} loaded archived tasks?",
@@ -117,5 +125,6 @@ export const copy = {
     de: "{count} geladene archivierte Aufgaben dauerhaft löschen?",
     it: "Eliminare permanentemente le attività archiviate caricate {count}?",
     ru: "Постоянно удалять загруженные архивные задачи {count}?",
+    ar: "هل تريد الحذف نهائيًا؟ عدد المهام المؤرشفة المحمّلة التي ستُحذف: {count}.",
   },
 } satisfies Messages;

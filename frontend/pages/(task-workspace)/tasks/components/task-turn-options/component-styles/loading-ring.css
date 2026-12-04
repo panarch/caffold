@@ -2,7 +2,7 @@
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
   border: 2px solid currentColor;
-  border-right-color: transparent;
+  border-inline-end-color: transparent;
   border-radius: 999px;
   color: var(--control-fg);
 }

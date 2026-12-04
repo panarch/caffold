@@ -14,7 +14,7 @@ import {
   linkActionHintTarget,
 } from "#app/action-hint-scope.js";
 import type { ActionHintPull } from "#app/action-hints.js";
-import { message as translate } from "#app/localization.js";
+import { directionalValue, message as translate } from "#app/localization.js";
 import type { DocumentPreviewFile } from "../../dom.js";
 import { copy } from "./document.locale.js";
 import "../../loading-text.js";
@@ -414,7 +414,9 @@ function scriptedLinkLabel(control: Element) {
     return text ? translate(copy.goTextSlideSlide, { text, slide }) : title;
   }
   if (/^(?:https?|mailto):/i.test(title)) {
-    return translate(copy.openTitle, { title: text || title });
+    return translate(copy.openTitle, {
+      title: directionalValue(text || title),
+    });
   }
   return text ? translate(copy.goText, { text }) : title;
 }

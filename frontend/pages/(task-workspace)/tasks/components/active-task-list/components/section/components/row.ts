@@ -6,7 +6,7 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import type { ActiveTaskRecovery } from "#app/api.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
 import {
   type TaskOperationsPresentation,
   taskStoreOperationsPresentation,
@@ -155,7 +155,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     const busy = status === "running" ? "true" : nothing;
     if (this.snapshot.reorderMode && this.snapshot.reorderable) {
       const label = message(copy.reorderTitleUseUpAndDownArrowKeysMove, {
-        title: task.title,
+        title: directionalValue(task.title),
       });
       return html`<div
         class="task-row task-row-reorder-mode"
@@ -165,7 +165,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         aria-current=${selected}
         aria-busy=${busy}
       >
-        <span class="task-row-title">${task.title}</span>
+        <span class="task-row-title"><bdi>${task.title}</bdi></span>
         <span class="task-row-indicators task-row-reorder-slot"><button
           ${drawn(this.handle)}
           ${this.hints.reorderHandle({
@@ -199,8 +199,12 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       ${this.hints.button({
         id: `task:${threadId}`,
         label: recovery
-          ? message(copy.openTaskRecoveryTitle, { title: task.title })
-          : message(copy.openTaskTitle, { title: task.title }),
+          ? message(copy.openTaskRecoveryTitle, {
+              title: directionalValue(task.title),
+            })
+          : message(copy.openTaskTitle, {
+              title: directionalValue(task.title),
+            }),
         action: recovery
           ? ACTION_HINT_ACTION.TASK_OPEN_RECOVERY
           : ACTION_HINT_ACTION.TASK_OPEN,
@@ -220,7 +224,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       ?disabled=${blocked}
       @click=${this.handleOpen}
     >
-      <span class="task-row-title">${task.title}</span>
+      <span class="task-row-title"><bdi>${task.title}</bdi></span>
       <span class="task-row-indicators">${
         task.worktree === true
           ? html`<span class="task-row-worktree">${inlineIcon(
@@ -262,6 +266,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     const age = formatRelativeAgePresentation(ms);
     return html`<time
       class="task-row-meta task-row-time"
+      dir="ltr"
       datetime=${Number.isNaN(date.getTime()) ? "" : date.toISOString()}
       aria-label=${age.label}
     >${age.text}</time>`;

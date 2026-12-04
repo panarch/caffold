@@ -13,6 +13,7 @@ export const copy = {
     de: "In der Aufzeichnung wurde keine Sprache festgestellt.",
     it: "Nessun discorso è stato rilevato nella registrazione.",
     ru: "В записи не было обнаружено речи.",
+    ar: "ولم يُكتشف أي حديث في التسجيل.",
   },
   couldNotTranscribeRecording: {
     en: "Could not transcribe the recording.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Konnte die Aufzeichnung nicht transkribieren.",
     it: "Non poteva trascrivere la registrazione.",
     ru: "Не удалось расшифровать запись.",
+    ar: "لم أتمكن من نسخ التسجيل",
   },
   voiceInputUnavailable: {
     en: "Voice input is unavailable.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Voice Input ist nicht verfügbar.",
     it: "L'ingresso vocale non è disponibile.",
     ru: "Голосовой ввод недоступен.",
+    ar: "المدخلات الصوتية غير متاحة.",
   },
   microphoneAccessWasDeniedAllowItInBrowserSettings: {
     en: "Microphone access was denied. Allow it in the browser settings and try again.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Mikrofonzugriff wurde verweigert. Lassen Sie es in den Browsereinstellungen und versuchen Sie es erneut.",
     it: "L'accesso al microfono è stato negato. Permetterlo nelle impostazioni del browser e riprovare.",
     ru: "В доступе к микрофону было отказано. Разрешите его в настройках браузера и попробуйте еще раз.",
+    ar: "رفض الوصول إلى الميكروفون، يرجى السماح به في إعدادات المتصفح وحاول مرة أخرى.",
   },
   noMicrophoneWasFoundOnDevice: {
     en: "No microphone was found on this device.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Auf diesem Gerät wurde kein Mikrofon gefunden.",
     it: "Nessun microfono è stato trovato su questo dispositivo.",
     ru: "На этом устройстве не было найдено микрофона.",
+    ar: "ولم يعثر على ميكروفون في هذا الجهاز.",
   },
   microphoneBusyOrUnavailable: {
     en: "The microphone is busy or unavailable.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Das Mikrofon ist ausgelastet oder nicht verfügbar.",
     it: "Il microfono è occupato o non disponibile.",
     ru: "Микрофон занят или недоступен.",
+    ar: "الميكروفون مشغول أو غير متاح.",
   },
   couldNotStartMicrophoneCapture: {
     en: "Could not start microphone capture.",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Mikrofonaufnahme konnte nicht gestartet werden.",
     it: "Non poteva iniziare la cattura del microfono.",
     ru: "Не удалось запустить микрофонный захват.",
+    ar: "لم يكن بالإمكان بدء التقاط الميكروفون.",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Beiliegendes Bild",
     it: "Immagine allegato",
     ru: "Прикрепленное изображение",
+    ar: "الصورة المرفقة",
   },
   imagePreviewUnavailable: {
     en: "Image preview unavailable",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Bildvorschau nicht verfügbar",
     it: "Anteprima immagine non disponibile",
     ru: "Предварительный просмотр изображений недоступен",
+    ar: "معاينة الصورة غير متاحة",
   },
   attachedImages: {
     en: "Attached images",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Beiliegende Bilder",
     it: "Immagini in allegato",
     ru: "Прикрепленные изображения",
+    ar: "الصور المرفقة",
   },
   previewName: {
     en: "Preview {name}",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Vorschau {name}",
     it: "Anteprima {name}",
     ru: "Предварительный просмотр {name}",
+    ar: "معاينة {name}",
   },
   previewImage: {
     en: "Preview image",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Vorschaubild",
     it: "Anteprima immagine",
     ru: "Предварительный просмотр изображения",
+    ar: "صورة مسبقة",
   },
   previewUnavailable: {
     en: "Preview unavailable",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Preview nicht verfügbar",
     it: "Anteprima non disponibile",
     ru: "Предварительный просмотр недоступен",
+    ar: "العرض المسبق غير متاح",
   },
   loadingImage: {
     en: "Loading image...",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Ladebild...",
     it: "Caricamento immagine...",
     ru: "Загрузка изображения...",
+    ar: "جارٍ تحميل الصورة…",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "Verwerfen und Archivieren?",
     it: "Eliminare i cambiamenti e l'archivio?",
     ru: "Откажитесь от изменений и архива?",
+    ar: "هل ترفض التغييرات وتحفظ؟",
   },
   deletesTaskSWorktreeFolderIncludingUncommittedChangesUntracked: {
     en: "This deletes the Task's worktree folder, including uncommitted changes, untracked files, and ignored files. Discarded changes cannot be restored.",
@@ -28,6 +29,7 @@ export const copy = {
     de: "Dadurch wird der Worktree-Ordner des Tasks gelöscht, einschließlich nicht festgelegter Änderungen, nicht verfolgter Dateien und ignorierter Dateien. Verworfene Änderungen können nicht wiederhergestellt werden.",
     it: "Questo elimina la cartella di worktree del Task, comprese le modifiche non accettate, i file non estratti e i file ignorati.",
     ru: "Это удаляет папку рабочего дерева Задачи, включая несовершенные изменения, неотслеживаемые файлы и проигнорированные файлы. Отброшенные изменения не могут быть восстановлены.",
+    ar: "هذا يحذف مجلد شجرة العمل للمهمة، بما في ذلك التغييرات غير الملتزم بها، والملفات غير المتتبعة، والملفات المتجاهلة. لا يمكن استعادة التغييرات الملغاة.",
   },
   conversationAndLocalGitBranchesWillBeKept: {
     en: "The conversation and local Git branches will be kept.",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Die Konversation und die lokalen Git-Filialen werden beibehalten.",
     it: "La conversazione e i rami locali di Git saranno tenuti.",
     ru: "Разговор и местные филиалы Git будут сохранены.",
+    ar: "سيتم الاحتفاظ بالمحادثة و فروع Git المحلية.",
   },
   cancel: {
     en: "Cancel",
@@ -54,6 +57,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   discardChangesAndArchive2: {
     en: "Discard changes and archive",
@@ -67,5 +71,6 @@ export const copy = {
     de: "Discard-Änderungen und Archiv",
     it: "Eliminare i cambiamenti e l'archivio",
     ru: "Откажитесь от изменений и архива",
+    ar: "التخلي عن التغييرات وحفظها",
   },
 } satisfies Messages;

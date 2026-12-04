@@ -13,6 +13,7 @@ export const copy = {
     de: "Aufgabe mit fehlendem Worktree löschen?",
     it: "Eliminare l'attività con il worktree mancante?",
     ru: "Удалить задание с отсутствующим деревом?",
+    ar: "هل تحذف المهمة مع شجرة العمل المفقودة؟",
   },
   deleteTaskAndRemainingWorktreeFiles: {
     en: "Delete task and remaining worktree files?",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Löschen von Tasks und verbleibenden Worktree-Dateien?",
     it: "Eliminare l'attività e i file di worktree rimanenti?",
     ru: "Удалить задание и оставшиеся файлы рабочего дерева?",
+    ar: "هل تحذف المهام وملفات شجرة العمل المتبقية؟",
   },
   worktreeFolderMissingPermanentlyDeletesConversationAndCaffoldOwned: {
     en: "The worktree folder is missing. This permanently deletes this conversation and Caffold-owned task data. This cannot be undone.",
@@ -41,6 +43,7 @@ export const copy = {
     de: "Der Worktree-Ordner fehlt. Dadurch werden diese Konversation und Caffold-eigene Aufgabendaten dauerhaft gelöscht.",
     it: "Manca la cartella di lavorazione, eliminando in modo permanente questa conversazione e i dati dell'attività di proprietà di Caffold.",
     ru: 'Отсутствует папка "Рабочее дерево". Это навсегда удаляет этот разговор и данные о задачах, принадлежащие Caffold. Это нельзя отменить.',
+    ar: "مجلد شجرة العمل مفقود. هذا يحذف بشكل دائم هذه المحادثة وبيانات المهمة المملوكة لـ Caffold. لا يمكن إلغاء هذا.",
   },
   caffoldCannotCheckForUncommittedChangesInWorktreePermanently: {
     en: "Caffold cannot check for uncommitted changes in this worktree. This permanently deletes the remaining worktree files, this conversation, and Caffold-owned task data. This cannot be undone.",
@@ -56,6 +59,7 @@ export const copy = {
     de: "Caffold kann nicht nach unverbindlichen Änderungen in diesem Worktree suchen. Dadurch werden die verbleibenden Worktree-Dateien, diese Konversation und Caffold-eigene Aufgabendaten dauerhaft gelöscht.",
     it: "Caffold non può controllare le modifiche non ricevute in questo worktree. Questo elimina definitivamente i file di worktree rimanenti, questa conversazione e i dati di attività di Caffold.",
     ru: "Caffold не может проверить наличие незавершенных изменений в этом рабочем дереве. Это навсегда удаляет оставшиеся файлы рабочего дерева, этот разговор и данные задач, принадлежащие Caffold. Это не может быть отменено.",
+    ar: "يتعذّر على Caffold التحقق من التغييرات غير المودعة في شجرة العمل هذه. سيُحذف نهائيًا ما تبقّى من ملفات شجرة العمل وهذه المحادثة وبيانات المهمة التي يديرها Caffold. لا يمكن التراجع عن الحذف.",
   },
   localGitBranchesWillBeKept: {
     en: "Local Git branches will be kept.",
@@ -69,6 +73,7 @@ export const copy = {
     de: "Lokale Git-Filialen werden beibehalten.",
     it: "I rami locali di Git saranno tenuti.",
     ru: "Местные филиалы Git будут сохранены.",
+    ar: "سيتم الاحتفاظ بفروع Git المحلية.",
   },
   cancel: {
     en: "Cancel",
@@ -82,6 +87,7 @@ export const copy = {
     de: "Abbrechen",
     it: "Annulla",
     ru: "Отменить",
+    ar: "إلغاء",
   },
   deleteTask: {
     en: "Delete task",
@@ -95,6 +101,7 @@ export const copy = {
     de: "Aufgabe löschen",
     it: "Eliminare il compito",
     ru: "Исключить задачу",
+    ar: "حذف المهمة",
   },
   deleting: {
     en: "Deleting…",
@@ -108,5 +115,6 @@ export const copy = {
     de: "Streichung...",
     it: "Deleting...",
     ru: "Удаление...",
+    ar: "حذف...",
   },
 } satisfies Messages;

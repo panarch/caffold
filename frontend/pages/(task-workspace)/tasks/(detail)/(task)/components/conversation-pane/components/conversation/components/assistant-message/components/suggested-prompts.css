@@ -32,7 +32,7 @@
   color: var(--control-fg);
   font: inherit;
   font-size: var(--interface-meta-font-size);
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
   cursor: pointer;
 }

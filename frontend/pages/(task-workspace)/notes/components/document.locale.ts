@@ -13,6 +13,7 @@ export const copy = {
     de: "Hinweis nicht gefunden",
     it: "Nota non trovata",
     ru: "Заметка не найдена",
+    ar: "لم يُعثر على الملاحظة",
   },
   chooseNoteReadIt: {
     en: "Choose a note to read it.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Wählen Sie eine Notiz, um es zu lesen.",
     it: "Scegli una nota per leggerla.",
     ru: "Выберите записку, чтобы прочитать ее.",
+    ar: "اختر ملاحظة لقراءتها",
   },
   loadingNote: {
     en: "Loading note…",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ladeschein...",
     it: "Caricamento in corso...",
     ru: "Загрузочная записка...",
+    ar: "جارٍ تحميل الملاحظة…",
   },
   noteNoLongerExists: {
     en: "This note no longer exists.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Diese Notiz existiert nicht mehr.",
     it: "Questa nota non esiste più.",
     ru: "Этой записки больше не существует.",
+    ar: "لم تعد هذه المذكرة موجودة.",
   },
   noteEmpty: {
     en: "This note is empty.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Diese Notiz ist leer.",
     it: "Questa nota è vuota.",
     ru: "Эта записка пуста.",
+    ar: "هذه المذكرة فارغة.",
   },
   backNotes: {
     en: "Back to notes",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Zurück zu den Notizen",
     it: "Torna a note",
     ru: "Вернуться к заметкам",
+    ar: "العودة إلى الملاحظات",
   },
   backTask: {
     en: "Back to task",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Zurück zur Aufgabe",
     it: "Torna all'attività",
     ru: "Вернуться к задаче",
+    ar: "العودة إلى المهمة",
   },
   backPreviousNote: {
     en: "Back to previous note",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Zurück zur vorherigen Note",
     it: "Torna alla nota precedente",
     ru: "Вернуться к предыдущей записке",
+    ar: "العودة إلى الملاحظة السابقة",
   },
   viewSideBySide: {
     en: "View side by side",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Seite an Seite",
     it: "Vista laterale",
     ru: "Смотреть бок о бок",
+    ar: "انظر جانبا",
   },
   closeSideBySide: {
     en: "Close side by side",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Seite an Seite schließen",
     it: "Lato vicino per lato",
     ru: "Рядом сбоку",
+    ar: "إغلاق جانبا",
   },
   titleChooseAnotherNote: {
     en: "{title}, choose another note",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{title}, wählen Sie eine andere Note",
     it: "{title}, scegli un'altra nota",
     ru: "{title}, выберите другую заметку",
+    ar: "{title}، اختر ملاحظة أخرى",
   },
   retry: {
     en: "Retry",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   note: {
     en: "Note",
@@ -169,5 +181,6 @@ export const copy = {
     de: "Notiz",
     it: "Nota",
     ru: "Заметка",
+    ar: "ملاحظة",
   },
 } satisfies Messages;

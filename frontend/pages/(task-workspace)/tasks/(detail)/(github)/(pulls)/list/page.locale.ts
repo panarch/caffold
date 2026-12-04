@@ -13,6 +13,7 @@ export const copy = {
     de: "Neueste Pull Request Seite",
     it: "Nuova pagina di richiesta pull",
     ru: "Новая страница запроса pull",
+    ar: "أحدث صفحة طلب سحب",
   },
   newerPullRequestPage: {
     en: "Newer pull request page",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Neue Pull Request Seite",
     it: "Nuova pagina di richiesta pull",
     ru: "Новая страница запроса pull",
+    ar: "صفحة طلب استنساخ أحدث",
   },
   olderPullRequestPage: {
     en: "Older pull request page",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ältere Pull Request Seite",
     it: "Vecchia pagina di richiesta pull",
     ru: "Старая страница запроса pull",
+    ar: "صفحة طلب سحب أقدم",
   },
   oldestPullRequestPage: {
     en: "Oldest pull request page",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Älteste Pull Request Seite",
     it: "Vecchia pagina di richiesta pull",
     ru: "Самая старая страница запроса pull",
+    ar: "أقدم صفحة طلب سحب",
   },
   noTitle: {
     en: "(no title)",
@@ -65,6 +69,7 @@ export const copy = {
     de: "(ohne Titel)",
     it: "(no titolo)",
     ru: "(заголовок отсутствует)",
+    ar: "(لا عنوان)",
   },
   loadingPullRequests: {
     en: "Loading pull requests...",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Loading Pull Requests ...",
     it: "Caricamento delle richieste di estrazione...",
     ru: "Загрузка тянет запросы...",
+    ar: "تحميل طلبات السحب...",
   },
   gitHubPullRequestsAreUnavailable: {
     en: "GitHub pull requests are unavailable.",
@@ -91,6 +97,7 @@ export const copy = {
     de: "GitHub Pull Requests sind nicht verfügbar.",
     it: "Le richieste di estrazione GitHub non sono disponibili.",
     ru: "Запросы на тягу GitHub недоступны.",
+    ar: "ولا تتوفر طلبات سحب من شركة GitHub.",
   },
   pullRequest: {
     en: "Pull request",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Pull-Antrag",
     it: "Richiedi la richiesta",
     ru: "Запрос на вытягивание",
+    ar: "طلب سحب",
   },
   pullRequestPagination: {
     en: "Pull request pagination",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Pull Request Pagination",
     it: "Tirare la richiesta impaginazione",
     ru: "Pull request скачать",
+    ar: "الصفحة المطلوبة",
   },
   openPullRequestNumberTitle: {
     en: "Open pull request #{number}: {title}",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Pull Request Nr. {number} öffnen: {title}",
     it: "Apri pull request n. {number}: {title}",
     ru: "Открыть пул-реквест № {number}: {title}",
+    ar: "طلب سحب مفتوح #{number}: {title}",
   },
   oneComment: {
     en: "{count} comment",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{count} Kommentar",
     it: "{count} commento",
     ru: "Комментарии ({count})",
+    ar: "عدد التعليقات: {count}",
   },
   commentCount: {
     en: "{count} comments",
@@ -156,6 +167,7 @@ export const copy = {
     de: "{count} Kommentare",
     it: "{count} commenti",
     ru: "Комментарии ({count})",
+    ar: "عدد التعليقات: {count}",
   },
   draft: {
     en: "Draft",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Entwurf",
     it: "Progetto",
     ru: "Проект проекта",
+    ar: "مشروع",
   },
   noPullRequests: {
     en: "No pull requests.",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Keine Pull Requests.",
     it: "Nessuna richiesta di tiro.",
     ru: "Никаких запросов.",
+    ar: "لا طلبات سحب.",
   },
   gitHubPullRequests: {
     en: "GitHub pull requests",
@@ -195,5 +209,6 @@ export const copy = {
     de: "GitHub Pull-Anfragen",
     it: "richieste di estrazione GitHub",
     ru: "GitHub отзывает запросы",
+    ar: "GitHub طلبات سحب",
   },
 } satisfies Messages;

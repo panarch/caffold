@@ -285,7 +285,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         <h3>${translate(copy.continueWithLabel, { label })}</h3>
         <p>${translate(copy.startNewTaskInSameDirectoryLabelReadsConversation, { label })}</p>
         <button
-          ${this.hints.button({ id: `handoff:${provider}`, label: translate(copy.continueWithLabel, { label }), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-right" })}
+          ${this.hints.button({ id: `handoff:${provider}`, label: translate(copy.continueWithLabel, { label }), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-end" })}
           type="button" class="task-model-handoff-button"
           data-turn-options-action="handoff" data-provider=${provider}
         >${inlineIcon("ArrowRight", "", "task-model-handoff-icon")}<span>${translate(copy.continueWithLabel, { label })}</span></button>
@@ -463,7 +463,7 @@ function providerOption(
       id: `provider:${encodeURIComponent(provider)}`,
       label,
       action: ACTION_HINT_ACTION.MODEL_PROVIDER_BROWSE,
-      badgeAt: "center-right",
+      badgeAt: "center-end",
     })}
     type="button"
     class=${buttonClasses("task-model-option task-provider-option", {
@@ -499,7 +499,7 @@ function modelOption(
       id: `model:${id}`,
       label: optionLabel(option.displayName, selected),
       action: ACTION_HINT_ACTION.MODEL_SELECT,
-      badgeAt: "center-left",
+      badgeAt: "center-start",
       clipRoots,
     })}
     type="button"
@@ -566,7 +566,7 @@ function reasoningOption(
       id: `reasoning:${encodeURIComponent(value)}`,
       label: optionLabel(value, selected),
       action: ACTION_HINT_ACTION.REASONING_SELECT,
-      badgeAt: "center-left",
+      badgeAt: "center-start",
     })}
     type="button"
     class="task-model-option has-leading-check"
@@ -591,7 +591,7 @@ function speedOption(
       id: `speed:${encodeURIComponent(speed)}`,
       label: optionLabel(name, selected),
       action: ACTION_HINT_ACTION.SPEED_SELECT,
-      badgeAt: "center-left",
+      badgeAt: "center-start",
     })}
     type="button"
     class="task-model-option has-leading-check"

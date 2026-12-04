@@ -13,6 +13,7 @@ export const copy = {
     de: "Anfrage fehlgeschlagen mit HTTP {status}",
     it: "Richiesta non riuscita con HTTP {status}",
     ru: "Запрос провалился с HTTP {status}",
+    ar: "فشل الطلب بالحالة HTTP {status}",
   },
   taskDetailsAreTemporarilyUnavailable: {
     en: "Task details are temporarily unavailable.",
@@ -26,5 +27,6 @@ export const copy = {
     de: "Aufgabendetails sind vorübergehend nicht verfügbar.",
     it: "I dettagli delle attività sono temporaneamente non disponibili.",
     ru: "Детали задания временно недоступны.",
+    ar: "تفاصيل المهمة غير متاحة مؤقتًا.",
   },
 } satisfies Messages;

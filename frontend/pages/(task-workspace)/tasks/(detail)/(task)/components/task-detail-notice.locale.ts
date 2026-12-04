@@ -13,6 +13,7 @@ export const copy = {
     de: "Archivierung",
     it: "Attività di archivio",
     ru: "Архивная задача",
+    ar: "مهمة المحفوظات",
   },
   reconnectSectionFolder: {
     en: "Reconnect Section folder",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Ordner Reconnect Section",
     it: "Ricollegare la cartella sezione",
     ru: "Воссоединить папку Section",
+    ar: "إعادة ربط مجلد القسم",
   },
   deleteTask: {
     en: "Delete task",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Aufgabe löschen",
     it: "Eliminare il compito",
     ru: "Исключить задачу",
+    ar: "حذف المهمة",
   },
   retry: {
     en: "Retry",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Erneut versuchen",
     it: "Riprova",
     ru: "Повторить",
+    ar: "إعادة المحاولة",
   },
   selectTask: {
     en: "Select a task.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Wählen Sie eine Aufgabe aus.",
     it: "Selezionare un'attività.",
     ru: "Выберите задание.",
+    ar: "انتقِ مهمةً.",
   },
   taskDetailsAreTemporarilyUnavailable: {
     en: "Task details are temporarily unavailable.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Aufgabendetails sind vorübergehend nicht verfügbar.",
     it: "I dettagli delle attività sono temporaneamente non disponibili.",
     ru: "Детали задания временно недоступны.",
+    ar: "تفاصيل المهمة غير متاحة مؤقتًا.",
   },
   loadingTaskContext: {
     en: "Loading Task context...",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Aufgabenkontext laden...",
     it: "Compito di caricamento...",
     ru: "Контекст загрузочной задачи...",
+    ar: "تحميل سياق المهمة...",
   },
   taskArchiveIncomplete: {
     en: "Task archive is incomplete.",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Das Task-Archiv ist unvollständig.",
     it: "L'archivio delle attività è incompleto.",
     ru: "Архив задач неполный.",
+    ar: "محفوظات المهام غير كاملة.",
   },
   taskWorktreeUnavailable: {
     en: "The task worktree is unavailable.",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Der Task Worktree ist nicht verfügbar.",
     it: "Il task worktree non è disponibile.",
     ru: "Рабочее дерево задачи недоступно.",
+    ar: "شجرة عمل المهمة غير متاحة.",
   },
   archiving: {
     en: "Archiving...",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Archivierung...",
     it: "Archiviazione...",
     ru: "Архивировать...",
+    ar: "حفظ...",
   },
 } satisfies Messages;

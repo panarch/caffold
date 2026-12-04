@@ -7,7 +7,7 @@
   min-width: 0;
   min-height: 0;
   height: 100%;
-  border-right: var(--review-places-edge-width) solid var(--border);
+  border-inline-end: var(--review-places-edge-width) solid var(--border);
   background: var(--surface);
 }
 
@@ -174,7 +174,7 @@ h2 {
   color: var(--text);
   font: inherit;
   font-size: var(--code-font-size);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -199,7 +199,7 @@ h2 {
 
 .review-places-line-number {
   color: var(--muted);
-  text-align: right;
+  text-align: end;
 }
 
 .review-places-text {

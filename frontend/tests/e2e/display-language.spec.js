@@ -48,6 +48,7 @@ for (const { browserLocale, displayLocale, label } of [
   { browserLocale: "ja-JP", displayLocale: "ja", label: "日本語" },
   { browserLocale: "zh-TW", displayLocale: "zh-Hant", label: "繁體中文" },
   { browserLocale: "fr-CA", displayLocale: "fr", label: "Français" },
+  { browserLocale: "ar-EG", displayLocale: "ar", label: "العربية" },
 ]) {
   test(`a browser using ${browserLocale} initializes an unconfigured host`, { tag: "@server-changes" }, async ({ browser }, testInfo) => {
     const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
@@ -60,9 +61,13 @@ for (const { browserLocale, displayLocale, label } of [
       await page.goto("/settings/display-language");
       await expect(page.getByRole("radio", { name: label })).toBeChecked();
       await expect(page.locator("html")).toHaveAttribute("lang", displayLocale);
+      await expect(page.locator("html")).toHaveAttribute("dir", displayLocale === "ar" ? "rtl" : "ltr");
       expect(await fetch(baseURL + "/api/server/settings").then((response) => response.json())).toMatchObject({
         displayLocale,
       });
+      if (displayLocale === "ar") {
+        await captureReviewScreenshot(page, testInfo, "rtl-display-language");
+      }
     } finally {
       await context.close();
       host.server.kill("SIGTERM");
@@ -151,6 +156,19 @@ test("changing the host language updates an open Note in an independent browser"
     await expect(draft).toHaveAccessibleName("新任務提示");
     await expect(draft).toHaveValue("Original draft · 초안");
     expect(JSON.parse(await readFile(join(root, "data/server.json"), "utf8")).displayLocale).toBe("zh-Hant");
+    await settings.getByRole("radio", { name: "العربية" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(composer.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(composer.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(draft).toHaveValue("Original draft · 초안");
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveCSS("direction", "ltr");
+    await expect(preview.getByText("Original paragraph.").first()).toHaveCSS("direction", "ltr");
+    await settings.getByRole("radio", { name: "English" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("dir", "ltr");
+    await expect(composer.locator("html")).toHaveAttribute("dir", "ltr");
+    await settings.getByRole("radio", { name: "繁體中文" }).check();
+    await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hant");
 
     const installDialog = notes.locator("caffold-language-server-install-dialog");
     await installDialog.evaluate((dialog) => dialog.open({
@@ -237,6 +255,12 @@ test("the installed app uses the host language for installation and offline navi
       lang: "ru",
       description: "Проверяйте задачи агентов и управляйте ими в браузере.",
     });
+    await page.getByRole("radio", { name: "العربية" }).check();
+    await expect.poll(async () => JSON.parse((await cdp.send("Page.getAppManifest")).data)).toMatchObject({
+      lang: "ar",
+      dir: "rtl",
+      description: "راجع مهام الوكلاء وأدرها في المتصفح.",
+    });
     await cdp.detach();
     // Closing the online window releases its live update stream so the host
     // can shut down before the installed shell starts again without a network.
@@ -247,7 +271,8 @@ test("the installed app uses the host language for installation and offline navi
     const offline = await context.newPage();
     await installExternalModuleDefaults(offline);
     await offline.goto("/settings/display-language");
-    await expect(offline.locator("html")).toHaveAttribute("lang", "ru");
+    await expect(offline.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(offline.locator("html")).toHaveAttribute("dir", "rtl");
     const text = await offline.evaluate(async (path) => (await fetch(path, { cache: "no-store" })).text(), module);
     expect(text).toContain("todas as telas");
     expect(text).toContain("всех экранах");
@@ -259,8 +284,8 @@ test("the installed app uses the host language for installation and offline navi
     });
     const response = await offline.goto("/notes");
     expect(response.status()).toBe(504);
-    expect(response.headers()["content-language"]).toBe("ru");
-    await expect(offline.locator("body")).toHaveText("Не удалось загрузить Caffold.");
+    expect(response.headers()["content-language"]).toBe("ar");
+    await expect(offline.locator("body")).toHaveText("تعذّر تحميل Caffold.");
   } finally {
     await context.close();
     if (!host.server.killed) host.server.kill("SIGTERM");

@@ -13,6 +13,7 @@ export const copy = {
     de: "Hangul Dokumentvorschau",
     it: "Anteprima documento Hangul",
     ru: "Превью документа Хангула",
+    ar: "استعراض وثيقة بالهانغول",
   },
   loadingHangulDocument: {
     en: "Loading Hangul document...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Beladen Hangul Dokument ...",
     it: "Caricamento documento Hangul...",
     ru: "Погрузочный документ Hangul...",
+    ar: "جارٍ تحميل مستند هانغول…",
   },
   hangulDocumentCouldNotBeDisplayed: {
     en: "This Hangul document could not be displayed.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Dieses Hangul-Dokument konnte nicht angezeigt werden.",
     it: "Questo documento Hangul non potrebbe essere visualizzato.",
     ru: "Этот документ Хангула не мог быть показан.",
+    ar: "لم يكن من الممكن عرض هذه الوثيقة بالهانغول.",
   },
   invalidHangulDocumentPageSize: {
     en: "Invalid Hangul document page size",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Größe der ungültigen Hangul-Dokumentseiten",
     it: "Dimensioni della pagina documento Hangul non valido",
     ru: "Недействительный размер страницы документа Hangul",
+    ar: "حجم صفحة وثيقة هانغول غير صحيح",
   },
   canvas2DUnavailable: {
     en: "Canvas 2D is unavailable",
@@ -65,5 +69,6 @@ export const copy = {
     de: "Canvas 2D ist nicht verfügbar",
     it: "Canvas 2D non è disponibile",
     ru: "Canvas 2D недоступен",
+    ar: "لوحة الرسم ثنائية الأبعاد غير متاحة",
   },
 } satisfies Messages;

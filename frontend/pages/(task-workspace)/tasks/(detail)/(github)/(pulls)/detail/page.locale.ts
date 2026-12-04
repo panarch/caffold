@@ -13,6 +13,7 @@ export const copy = {
     de: "Wählen Sie eine Pull-Anfrage, um sie zu inspizieren.",
     it: "Selezionare una richiesta pull per ispezionare.",
     ru: "Выберите запрос на тягу, чтобы проверить его.",
+    ar: "انتقِ طلبَ سحبٍ للتفتيش عليه.",
   },
   loadingPullRequestNumber: {
     en: "Loading pull request #{number}...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Loading Pull Request #{number}...",
     it: "Caricamento pull richiesta #{number}...",
     ru: "Запрос на загрузку #{number}...",
+    ar: 'طلب سحب رقم "{number}"',
   },
   noDescription: {
     en: "No description.",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Keine Beschreibung.",
     it: "Nessuna descrizione.",
     ru: "Никакого описания.",
+    ar: "لا يوجد وصف.",
   },
   openConversationCommentNumberOnGitHubInNewTab: {
     en: "Open conversation comment {number} on GitHub in a new tab",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Offener Gesprächskommentar {number} auf GitHub in einem neuen Tab",
     it: "Aprire il commento di conversazione {number} su GitHub in una nuova scheda",
     ru: "Открытый разговорный комментарий {number} на GitHub в новой вкладке",
+    ar: "فتح تعليق المحادثة {number} على GitHub في علامة تبويب جديدة",
   },
   noCommentBody: {
     en: "No comment body.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Kein Kommentar Body.",
     it: "Nessun commento corpo.",
     ru: "Никакого комментария.",
+    ar: "لا تعليقات على الهيئة.",
   },
   noReviewBody: {
     en: "No review body.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Keine Überprüfungsstelle.",
     it: "Nessun corpo di revisione.",
     ru: "Нет наблюдательного органа.",
+    ar: "لا توجد هيئة استعراض.",
   },
   openCommitShortShaOnGitHubInNewTab: {
     en: "Open commit {shortSha} on GitHub in a new tab",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Open Commit {shortSha} auf GitHub in einem neuen Tab",
     it: "Aprire il commit {shortSha} su GitHub in una nuova scheda",
     ru: "Открытый фикс {shortSha} на GitHub в новой вкладке",
+    ar: "افتح الإيداع {shortSha} على GitHub في علامة تبويب جديدة",
   },
   startTaskForPullRequestNumber: {
     en: "Start Task for pull request #{number}",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Start Aufgabe für Pull Request #{number}",
     it: "Start Task per la richiesta di pull #{number}",
     ru: "Задачи для запуска запроса #{number}",
+    ar: "استهلال مهمة طلب السحب #{number}",
   },
   startTask: {
     en: "Start Task",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Aufgabe starten",
     it: "Avviare attività",
     ru: "Задание на старт",
+    ar: "بدء المهمة",
   },
   openFilesForPRNumber: {
     en: "Open files for PR #{number}",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Offene Dateien für PR #{number}",
     it: "File aperti per PR #{number}",
     ru: "Открытые файлы для PR #{number}",
+    ar: "افتح ملفات طلب الدمج رقم {number}",
   },
   files: {
     en: "Files",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   oneFile: {
     en: "{count} file",
@@ -156,6 +167,7 @@ export const copy = {
     de: "{count} Datei",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   fileCount: {
     en: "{count} files",
@@ -169,6 +181,7 @@ export const copy = {
     de: "{count} Dateien",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   openPullRequestNumberOnGitHubInNewTab: {
     en: "Open pull request #{number} on GitHub in a new tab",
@@ -182,6 +195,7 @@ export const copy = {
     de: "Open Pull Request #{number} auf GitHub in einem neuen Tab",
     it: "Aprire la richiesta di pull #{number} su GitHub in una nuova scheda",
     ru: "Открытый запрос #{number} на GitHub в новой вкладке",
+    ar: "فتح طلب سحب #{number} على GitHub في علامة تبويب جديدة",
   },
   draft: {
     en: "Draft",
@@ -195,6 +209,7 @@ export const copy = {
     de: "Entwurf",
     it: "Progetto",
     ru: "Проект проекта",
+    ar: "مشروع",
   },
   description: {
     en: "Description",
@@ -208,6 +223,7 @@ export const copy = {
     de: "Beschreibung",
     it: "Designazione",
     ru: "Описание",
+    ar: "وصف المشروع",
   },
   conversation: {
     en: "Conversation",
@@ -221,6 +237,7 @@ export const copy = {
     de: "Unterhaltung",
     it: "Conversazione",
     ru: "Переписка",
+    ar: "المحادثة",
   },
   noComments: {
     en: "No comments.",
@@ -234,6 +251,7 @@ export const copy = {
     de: "Keine Kommentare.",
     it: "Nessun commento.",
     ru: "Никаких комментариев.",
+    ar: "لا تعليقات.",
   },
   reviews: {
     en: "Reviews",
@@ -247,6 +265,7 @@ export const copy = {
     de: "Überprüfungen",
     it: "Recensioni",
     ru: "Обзоры",
+    ar: "ألف - الاستعراضات",
   },
   noReviewSummaries: {
     en: "No review summaries.",
@@ -260,6 +279,7 @@ export const copy = {
     de: "Keine Review-Zusammenfassungen.",
     it: "Nessun riassunto di recensione.",
     ru: "Никаких обзорных резюме.",
+    ar: "لا توجد موجزات استعراضية.",
   },
   commits: {
     en: "Commits",
@@ -273,6 +293,7 @@ export const copy = {
     de: "Mittelbindungen",
     it: "Impegni",
     ru: "обязуется",
+    ar: "الإيداعات",
   },
   noCommits: {
     en: "No commits.",
@@ -286,6 +307,7 @@ export const copy = {
     de: "Keine Commits.",
     it: "Nessun impegno.",
     ru: "Никаких обязательств.",
+    ar: "لا توجد تعهدات.",
   },
   pullRequestDetails: {
     en: "Pull request details",
@@ -299,6 +321,7 @@ export const copy = {
     de: "Details zu Pull Request",
     it: "Estrarre i dettagli della richiesta",
     ru: "Запросить подробную информацию",
+    ar: "تفاصيل طلب السحب",
   },
   pullRequestMarkdownNumber: {
     en: "Pull request Markdown {number}",
@@ -312,5 +335,6 @@ export const copy = {
     de: "Pull Request Markdown {number}",
     it: "Richiesta di estrazione Markdown {number}",
     ru: "Скачать Markdown {number}",
+    ar: "طلب سحب Markdown {number}",
   },
 } satisfies Messages;

@@ -13,6 +13,7 @@ export const copy = {
     de: "KI-Gutschriften",
     it: "Crediti all'AI",
     ru: "Кредиты AI",
+    ar: "أرصدة المساعدة التقنية",
   },
   premiumInteractions: {
     en: "Premium interactions",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Premium-Interaktionen",
     it: "Interazioni premium",
     ru: "Премиальные взаимодействия",
+    ar: "التفاعلات العالية الجودة",
   },
   codeCompletions: {
     en: "Code completions",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Codevervollständigungen",
     it: "Completamenti del codice",
     ru: "Завершение кода",
+    ar: "استكمال الرموز",
   },
   unlimited: {
     en: "Unlimited",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Unbegrenzt",
     it: "Illimitata",
     ru: "неограниченный",
+    ar: "غير محدود",
   },
   usedTotal: {
     en: "{used} of {total}",
@@ -65,6 +69,7 @@ export const copy = {
     de: "{used} von {total}",
     it: "{used} di {total}",
     ru: "{used} от {total}",
+    ar: "{used} من {total}",
   },
   usedUnitUsed: {
     en: "{used} {unit} used",
@@ -78,6 +83,7 @@ export const copy = {
     de: "{used} {unit} verwendet",
     it: "{used} {unit} usato",
     ru: "{used} {unit} используется",
+    ar: "المستخدم: {used} {unit}",
   },
   usedUsed: {
     en: "{used} used",
@@ -91,6 +97,7 @@ export const copy = {
     de: "{used} verwendet",
     it: "{used} usato",
     ru: "{used} используется",
+    ar: "المستخدم: {used}",
   },
   percentRemaining: {
     en: "{percent}% remaining",
@@ -104,6 +111,7 @@ export const copy = {
     de: "{percent}% verbleibend",
     it: "{percent}% rimanente",
     ru: "{percent}% оставшийся",
+    ar: "{percent}% متبقية",
   },
   estimatedResetReset: {
     en: "estimated reset {reset}",
@@ -117,6 +125,7 @@ export const copy = {
     de: "geschätzter Reset {reset}",
     it: "Ripristino stimato {reset}",
     ru: "Обсуждение {reset}",
+    ar: "موعد إعادة الضبط التقديري {reset}",
   },
   resetsReset: {
     en: "resets {reset}",
@@ -130,5 +139,6 @@ export const copy = {
     de: "Zurücksetzen von {reset}",
     it: "reset {reset}",
     ru: "Обновление {reset}",
+    ar: "موعد إعادة الضبط {reset}",
   },
 } satisfies Messages;

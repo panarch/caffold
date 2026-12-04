@@ -13,6 +13,7 @@ export const copy = {
     de: "PDF Vorschau",
     it: "Anteprima PDF",
     ru: "PDF Preview",
+    ar: "معاينة PDF",
   },
   loadingPDF: {
     en: "Loading PDF...",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Laden PDF...",
     it: "Caricamento PDF...",
     ru: "Загрузка PDF...",
+    ar: "جارٍ تحميل PDF…",
   },
   pDFCouldNotBeDisplayed: {
     en: "This PDF could not be displayed.",
@@ -39,5 +41,6 @@ export const copy = {
     de: "Dieses PDF konnte nicht angezeigt werden.",
     it: "Questo PDF non potrebbe essere visualizzato.",
     ru: "Этот PDF не может быть показан.",
+    ar: "تعذّر عرض ملف PDF هذا.",
   },
 } satisfies Messages;

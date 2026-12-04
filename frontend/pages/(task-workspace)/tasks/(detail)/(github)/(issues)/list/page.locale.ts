@@ -13,6 +13,7 @@ export const copy = {
     de: "Neueste Ausgabeseite",
     it: "Nuova pagina di emissione",
     ru: "Новая страница вопроса",
+    ar: "أحدث صفحة للمشكلات",
   },
   newerIssuePage: {
     en: "Newer issue page",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Neuere Ausgabeseite",
     it: "Nuova pagina di problemi",
     ru: "Новая страница вопроса",
+    ar: "صفحة مشكلات أحدث",
   },
   olderIssuePage: {
     en: "Older issue page",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Ältere Ausgabeseite",
     it: "Pagina precedente di emissione",
     ru: "Старая страница вопроса",
+    ar: "صفحة العدد القديم",
   },
   oldestIssuePage: {
     en: "Oldest issue page",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Älteste Ausgabeseite",
     it: "Pagina precedente di emissione",
     ru: "Самая старая страница вопроса",
+    ar: "الصفحة الأقدم",
   },
   noTitle: {
     en: "(no title)",
@@ -65,6 +69,7 @@ export const copy = {
     de: "(ohne Titel)",
     it: "(no titolo)",
     ru: "(заголовок отсутствует)",
+    ar: "(لا عنوان)",
   },
   gitHubIssuesAreUnavailable: {
     en: "GitHub issues are unavailable.",
@@ -78,6 +83,7 @@ export const copy = {
     de: "GitHub-Probleme sind nicht verfügbar.",
     it: "I problemi GitHub non sono disponibili.",
     ru: "Проблемы GitHub недоступны.",
+    ar: "مشكلات GitHub غير متاحة.",
   },
   issuePagination: {
     en: "Issue pagination",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Ausgabe-Pagination",
     it: "Fascicolo impaginabile",
     ru: "Проблемное начало",
+    ar: "عدد صفحات المسألة",
   },
   loadingIssues: {
     en: "Loading issues...",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Ladeprobleme...",
     it: "Problemi di caricamento...",
     ru: "Проблемы с загрузкой...",
+    ar: "أنا أعرف...",
   },
   openIssueNumberTitle: {
     en: "Open issue #{number}: {title}",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Offene Ausgabe #{number}: {title}",
     it: "numero aperto #{number}: {title}",
     ru: "Открытый выпуск #{number}: {title}",
+    ar: "العدد المفتوح #{number}: {title}",
   },
   oneComment: {
     en: "{count} comment",
@@ -130,6 +139,7 @@ export const copy = {
     de: "{count} Kommentar",
     it: "{count} commento",
     ru: "Комментарии ({count})",
+    ar: "عدد التعليقات: {count}",
   },
   commentCount: {
     en: "{count} comments",
@@ -143,6 +153,7 @@ export const copy = {
     de: "{count} Kommentare",
     it: "{count} commenti",
     ru: "Комментарии ({count})",
+    ar: "عدد التعليقات: {count}",
   },
   noIssues: {
     en: "No issues.",
@@ -156,6 +167,7 @@ export const copy = {
     de: "Keine Probleme.",
     it: "Nessun problema.",
     ru: "Никаких проблем.",
+    ar: "لا مشكلة",
   },
   gitHubIssues: {
     en: "GitHub issues",
@@ -169,5 +181,6 @@ export const copy = {
     de: "GitHub Probleme",
     it: "Problemi GitHub",
     ru: "GitHub вопросы",
+    ar: "مشكلات GitHub",
   },
 } satisfies Messages;

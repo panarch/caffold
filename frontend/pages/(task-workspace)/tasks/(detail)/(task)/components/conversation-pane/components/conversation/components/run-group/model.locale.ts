@@ -13,6 +13,7 @@ export const copy = {
     de: "Ran {length} Befehle",
     it: "Comandi Ran {length}",
     ru: "Команды Ran {length}",
+    ar: "أطلقت أوامر {length}",
   },
   calledLengthTools: {
     en: "Called {length} tools",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Genannt {length} Tools",
     it: "Chiamati strumenti {length}",
     ru: "Названы инструменты {length}",
+    ar: "أدوات يدعى {length}",
   },
   failedFailed: {
     en: "{failed} failed",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{failed} fehlgeschlagen",
     it: "{failed} fallito",
     ru: "{failed} провалился",
+    ar: "فشل: {failed}",
   },
   declinedDeclined: {
     en: "{declined} declined",
@@ -52,5 +55,6 @@ export const copy = {
     de: "{declined} zurückgegangen",
     it: "{declined} declinato",
     ru: "{declined} снизился",
+    ar: "{declined} رفضت",
   },
 } satisfies Messages;

@@ -27,7 +27,7 @@ test("draws every shortcut section from the shared keymap", () => {
       for (const key of keys) {
         assert.match(
           owner.innerHTML,
-          new RegExp(`<kbd>${escapePattern(key)}</kbd>`),
+          new RegExp(`<kbd dir="ltr">${escapePattern(key)}</kbd>`),
         );
       }
     }
@@ -41,10 +41,10 @@ test("joins a key combination's keys with or, under its description and above it
     owner.innerHTML.indexOf(`<h3>${combinations.title}</h3>`),
   );
   assert.match(section, new RegExp(`</h3>\\s*<p>${escapePattern(combinations.description)}</p>`));
-  assert.match(section, /<kbd>⌘J<\/kbd><span class="keyboard-shortcut-or">or<\/span><kbd>Ctrl\+`<\/kbd>/);
+  assert.match(section, /<kbd dir="ltr">⌘J<\/kbd><span class="keyboard-shortcut-or">or<\/span><kbd dir="ltr">Ctrl\+`<\/kbd>/);
   assert.match(section, new RegExp(`</dl>\\s*<p>${escapePattern(combinations.note)}</p>`));
   // The pairs of the other sections, such as J and K, keep their slash.
-  assert.match(owner.innerHTML, /<kbd>J<\/kbd><span aria-hidden="true">\/<\/span><kbd>K<\/kbd>/);
+  assert.match(owner.innerHTML, /<kbd dir="ltr">J<\/kbd><span aria-hidden="true">\/<\/span><kbd dir="ltr">K<\/kbd>/);
 });
 
 function escapePattern(value) {

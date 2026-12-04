@@ -247,13 +247,13 @@ function commandTemplate(
   return html`<dl class="task-command-dialog-details">
       <div>
         <dt>${message(copy.command)}</dt>
-        <dd><code>${command.command || message(copy.commandUnavailable)}</code></dd>
+        <dd dir=${command.command ? "ltr" : "auto"}><code>${command.command || message(copy.commandUnavailable)}</code></dd>
       </div>
       ${
         command.cwd
           ? html`<div>
             <dt>${message(copy.workingDirectory)}</dt>
-            <dd><code>${command.cwd}</code></dd>
+            <dd dir="ltr"><code>${command.cwd}</code></dd>
           </div>`
           : nothing
       }

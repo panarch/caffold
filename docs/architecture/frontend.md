@@ -159,10 +159,12 @@ preferences use `Intl.Locale` to choose the named or likely script. A plain
 `zh` preference uses Simplified Chinese. The app sends `initialDisplayLocale`
 to the settings PATCH endpoint. The host initializes the value under the same
 lock that persists `server.json`. Settings sends `displayLocale` for an explicit selection.
-Successful reads supply the document language and the active locale used by
-Lit components and browser `Intl` formatters. The manifest link follows the
-confirmed language so the browser reads the host's current install description
-after a switch. Cache Storage keeps the last confirmed language for a cold
+The host sets the shell's `lang` and `dir` from its saved language.
+`applyDisplayLocale()` updates both attributes before notifying Lit components
+and updating their active `Intl` locale. Arabic uses `dir="rtl"`. The other
+display languages use `dir="ltr"`. The manifest link follows the confirmed
+language so the browser reads the host's description and direction after a
+switch. Cache Storage keeps the last confirmed language for a cold
 offline window and the service worker's response when the shell cannot load.
 If that response has no saved language to read, it uses the first supported
 browser language, defaulting to English. Each component reads its
@@ -171,9 +173,12 @@ archived Task lists use the same three-character age notation in every
 language, with localized descriptions for assistive technology. Interface text
 wraps at word boundaries by default. Japanese and Chinese use the browser's
 normal line break points with strict punctuation rules. An unbroken string wider
-than the line can wrap within itself. User content, paths and external
-diagnostics retain their original text. Setup, install and update dialogs send
-the same instructions to agents in every display language.
+than the line can wrap within itself. Markdown blocks and inputs use their
+content's direction. Code, diffs, and the terminal set their own LTR reading
+direction. Localized labels can isolate interpolated values, while paths and
+user content retain their original text for copy, routing, and requests.
+Setup, install and update dialogs send the same instructions to agents in every
+display language.
 
 ## Routed hierarchy
 
@@ -489,7 +494,7 @@ of the master-detail grid after the master and detail panes. Up to 640px of
 available workspace width it takes a separate bottom row of that grid under
 whichever pane is shown, and it is hidden only while Tasks has its detail open.
 Above that boundary, the layout places it as a bounded floating panel at the
-bottom left of the master pane's column and gives content the full pane
+bottom inline start of the master pane's column and gives content the full pane
 height. As an absolutely positioned grid child, the panel takes that column as
 its containing block, and it is hidden whenever the master pane is.
 The panel uses intrinsic `max-content` width and three equal Grid tracks, with
@@ -664,17 +669,18 @@ its element is drawn and leaves with it. The owner's public
 `actionHintScope(pull)` returns `this.hints.scope(pull)`, which reads what the
 owner last drew, puts the parent's scope ID in front of each declared ID,
 and leaves out a declaration whose `when` is false, whose control is disabled,
-or whose anchor has no layout box. Each target's `badgeAt` says where its badge
-sits on its anchor, the vertical position first: `top-left`, which a
-declaration gets when it leaves `badgeAt` out, `top-right`, `center-left`,
-`center-right`, or `center`. Only that value places the badge. A row that
+or whose anchor has no layout box. Each target's `badgeAt` sets a vertical
+position (`top`, `center`, or `bottom`) and a horizontal edge (`start` or
+`end`). The renderer resolves that edge using the anchor's reading direction.
+The default is `top-start`, and `center` centers the badge on both axes. A row that
 starts with an icon names that icon as its `anchor` with `center`, so the badge
 covers the icon and leaves the label clear. Task actions do so for every row,
 the Language servers switch included, since the whole row toggles it. A menu
 item that leaves room for a badge at its end, as the Task list actions, the
-Git and GitHub menu, and a code name's menu do, asks for `center-right`, so the
-badge sits in that room at the row's middle; so does the floating conversation
-card's header, a disclosure as wide as its row. A container adds only
+Git and GitHub menu, and a code name's menu do, asks for `center-end`.
+The badge sits in the reserved space at the row's middle and follows the row's
+direction. The floating conversation card's full-width header asks for
+`center-end`. A container adds only
 which direct children it merges, and reaches them through the `DrawnRef` it
 drew them with rather than by selector. Scroll surfaces are declared the same
 way with `ScrollSurfaces` (`scroll-scope.ts`), and modals and popovers with
@@ -851,14 +857,15 @@ policy. Task selection in the navigator retains generated `T*` codes and New
 Task, Model, and Prompt retain `N`, `M`, and `P`. Showing the floating
 conversation (its round button) and folding it (its card header) retain `C`,
 but only while one of them is shown, and the two never are together: the
-button sits at the bottom right, after every other target in visual order,
+button sits at the bottom inline end, after every other target in visual order,
 and a long file list would otherwise give it a long code that changes with
 the list. A Task switcher row is its
 own action in the automatic pool: apart from its Close button, every target
 that surface offers is that one action, so a prefix would cost a keystroke on
 every jump only to set the rows apart from one button. Task suffixes and
 actions in the automatic pool receive compact, balanced prefix-free codes in
-`ASDFGHJKLQWERTYUIOPZXCVBNM` order after visual sorting. The allocator
+`ASDFGHJKLQWERTYUIOPZXCVBNM` order after visual sorting. Targets on the same
+row start on the right when the document direction is RTL. The allocator
 minimizes the longest code first and total code length second, assigns shorter
 codes to earlier targets, and expands the lowest-priority tail branches first,
 so code lengths within each generated allocation pool differ by at most one.
@@ -912,10 +919,10 @@ button, keyed by what the option chooses, so a refreshed list patches a renamed
 option's label onto its retained badge. The selected Model and Permission
 options carry native `autofocus`, so the popover's initial focus is settled
 before any keyboard session is captured. Permission options and the Model
-menu's providers ask for `center-right`, so each badge sits at the middle of
+menu's providers ask for `center-end`, so each badge sits at the middle of
 its row's end, clear of the label; on the selected Permission option it covers
 the check. The Model menu's model, reasoning-level, and speed options draw
-their check in a leading column and ask for `center-left`, so each badge covers
+their check in a leading column and ask for `center-start`, so each badge covers
 that check, directly before the name the option chooses. A long model list
 scrolls by itself under its heading while the reasoning level and speed stay in
 view, so the list declares its own Scroll surface and clips its options'
@@ -1787,14 +1794,15 @@ to [Product Workflows](../product/workflows.md#current-plan-documents).
 subject slot. As the Conversation screen it steps aside and Task Detail fills
 the body. Over a screen that shows a file, the slot becomes a layer over the
 Detail body that takes the pointer only on the component's button, card, and
-resize handle: a round button at the body's bottom right whose fill alone lets
-the code show through, which opens there into a card whose header folds it.
+resize handle. A round button at the body's bottom inline end opens the card
+and has a translucent fill that shows the code beneath it. The card's header
+folds it.
 Each slot of the screen under it isolates its own stacking, so what that screen
 raises, such as Review's Changes and Files switch, the pane resizer, and a
 foldable's list drawer and its shade, stays under the button and the card. The
 header carries the conversation's icon, takes the focus when the card opens, and
 shows that focus with its hover fill, which the card's rounded corners clip; its
-Action Hint badge sits at its end (`center-right`). The button and the header
+Action Hint badge sits at its end (`center-end`). The button and the header
 both take `C`. The card is a panel the
 person keeps open while reading and scrolling the file beside it, so it is not a
 light-dismiss popover, and not a modal dialog either. At the phone width where
@@ -1806,15 +1814,15 @@ screen and folds the sheet when the sliver above it is tapped. The sheet has no
 grip and no resize handle, and with the focus on its header the keyboard stays
 down until the person taps the Composer.
 
-Outside the phone width the card's top left corner resizes it. The card opens at
+Outside the phone width its top inline-start corner resizes the card. It opens at
 a third of the body's width and two thirds of its height, never smaller than
 Detail's `25rem` by `32.5rem`, and always within the body's insets. A frame of
 the card's size over it, outside the card's clipped corners, carries the handle:
 a `<button>` whose 5px mark runs along the middle of the 1px border, round the
-top left curve and 3px into each side, in the pane resizer's `--border-strong`.
+corner curve and 3px into each side, in the pane resizer's `--border-strong`.
 Under the pointer, in focus, or while dragged, the mark and a 3px line along the
-top and left sides, stopping where the far corners begin to curve, take the pane
-resizer's `--resizer-hover-bg`. Dragging changes the width and height together,
+top and inline-start sides, stopping where the far corners begin to curve, take
+the pane resizer's `--resizer-hover-bg`. Dragging changes the width and height together,
 from `20rem` up to the body less its insets; the arrow keys change them by 24px,
 or 72px with Shift, as the pane resizer's do, and its Action Hint is a
 separator's, which focuses it.
@@ -2210,7 +2218,7 @@ lets the names in Source and on the new side of Diff be pressed.
   Action Hint scope includes them under `code.name.open`, which the keyboard
   coordinator keeps for `G` and leaves out for `F`. The dialog's names look
   dims the code around them and draws each badge small and translucent, and
-  each name's target asks for `center-left`, so its badge sits over the start
+  each name's target asks for `center-start`, so its badge sits over the start
   of the name on the name's own line. Choosing one
   opens the menu with Go to definition focused, so Enter goes; the menu does
   not carry the session on.
@@ -2590,8 +2598,8 @@ owns reloadable ids as described in [Notes routes](navigation.md#notes-routes).
 `notes/components/document.ts` defines `caffold-note-document`. Each retained
 instance owns its header, Markdown Preview, Info, focus, and public keyboard,
 Action Hint, and Scroll providers. The primary instance moves between its
-ordinary detail location and a left slot above the workspace tabs. The
-navigator moves into the right pane for companion selection. Both moves cross
+ordinary detail location and the slot above the workspace tabs. The navigator
+moves into the companion pane for selection. Both moves cross
 owners: the primary leaves the Notes workspace's shadow root for the slot Task
 Workspace draws, and the navigator Task Workspace draws enters that shadow
 root, whose stylesheet sizes it there. `notes/move-into-pane.ts` inserts either

@@ -13,6 +13,7 @@ export const copy = {
     de: "Vorher",
     it: "Prima di prima",
     ru: "Прежде чем",
+    ar: "قبل",
   },
   after: {
     en: "After",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Nach",
     it: "Dopo",
     ru: "После",
+    ar: "بعد",
   },
   sideBySide: {
     en: "Side by side",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Seite an Seite",
     it: "Lato per lato",
     ru: "Сбоку бок о бок",
+    ar: "جنبا إلى جنب",
   },
   difference: {
     en: "Difference",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Differenz",
     it: "Variazione",
     ru: "Разница",
+    ar: "الفرق",
   },
   noChangeForFile: {
     en: "No change for this file.",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Keine Änderung für diese Datei.",
     it: "Nessun cambiamento per questo file.",
     ru: "Никаких изменений в этом файле.",
+    ar: "لا تغيير لهذا الملف.",
   },
   loadingImages: {
     en: "Loading images...",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Ladebilder...",
     it: "Caricamento immagini...",
     ru: "Загрузка изображений...",
+    ar: "جارٍ تحميل الصور…",
   },
   visualComparison: {
     en: "Visual comparison",
@@ -91,6 +97,7 @@ export const copy = {
     de: "Visueller Vergleich",
     it: "Confronto visivo",
     ru: "Визуальное сравнение",
+    ar: "مقارنة بصرية",
   },
   show: {
     en: "Show",
@@ -104,6 +111,7 @@ export const copy = {
     de: "Anzeigen",
     it: "Mostra",
     ru: "Показать",
+    ar: "عرض",
   },
   visual: {
     en: "Visual",
@@ -117,6 +125,7 @@ export const copy = {
     de: "Bild",
     it: "Immagine",
     ru: "Изображение",
+    ar: "صورة",
   },
   pictureCouldNotBeLoaded: {
     en: "This picture could not be loaded.",
@@ -130,6 +139,7 @@ export const copy = {
     de: "Dieses Bild konnte nicht geladen werden.",
     it: "Questa foto non potrebbe essere caricata.",
     ru: "Эту картину нельзя было загрузить.",
+    ar: "لم يكن بالإمكان تحميل هذه الصورة.",
   },
   differenceNeedsBothPictures: {
     en: "Difference needs both pictures.",
@@ -143,6 +153,7 @@ export const copy = {
     de: "Unterschied braucht beide Bilder.",
     it: "La differenza ha bisogno di entrambe le foto.",
     ru: "Разница требует обеих картинок.",
+    ar: "الاختلاف يحتاج إلى الصورتين",
   },
   sidesCouldNotBeLoaded: {
     en: "{sides} could not be loaded.",
@@ -156,6 +167,7 @@ export const copy = {
     de: "{sides} konnte nicht geladen werden.",
     it: "{sides} non poteva essere caricato.",
     ru: "{sides} невозможно загрузить.",
+    ar: "تعذّر تحميل {sides}.",
   },
   differenceComparesPicturesSameSize: {
     en: "Difference compares pictures of the same size.",
@@ -169,6 +181,7 @@ export const copy = {
     de: "Unterschied vergleicht Bilder der gleichen Größe.",
     it: "Difference confronta le immagini della stessa dimensione.",
     ru: "Разница сравнивает изображения одного и того же размера.",
+    ar: "الفرق يقارن الصور ذات الحجم نفسه.",
   },
   beforeWidthHeightAndAfterWidth3Height4SideBy: {
     en: "Before is {width} × {height} and After is {width3} × {height4}. Side by side shows both.",
@@ -184,6 +197,7 @@ export const copy = {
     de: "Vorher ist {width} × {height} und Nachher ist {width3} × {height4}. Seite an Seite zeigt beides.",
     it: "Prima è {width} × {height} e dopo {width3} × {height4}.",
     ru: "До {width} × {height}, а после {width3} × {height4}.",
+    ar: "أبعاد الصورة قبل التغيير {width} × {height} وبعده {width3} × {height4}. يعرض الوضع جنبًا إلى جنب الصورتين.",
   },
   comparingImages: {
     en: "Comparing images...",
@@ -197,6 +211,7 @@ export const copy = {
     de: "Bilder vergleichen...",
     it: "Confronto delle immagini...",
     ru: "Сравнение изображений...",
+    ar: "مقارنة الصور...",
   },
   percentPixelsChanged: {
     en: "{percent} of pixels changed",
@@ -210,6 +225,7 @@ export const copy = {
     de: "{percent} von Pixeln geändert",
     it: "{percent} di pixel modificati",
     ru: "{percent} пикселей изменился",
+    ar: "نسبة البكسلات المتغيّرة: {percent}",
   },
   changed: {
     en: "Changed",
@@ -223,6 +239,7 @@ export const copy = {
     de: "Geändert",
     it: "Variazione",
     ru: "Изменился",
+    ar: "متغيّر",
   },
   changedPixels: {
     en: "Changed pixels",
@@ -236,5 +253,6 @@ export const copy = {
     de: "Geänderte Pixel",
     it: "Cambiati pixel",
     ru: "Измененные пиксели",
+    ar: "البكسلات المتغيّرة",
   },
 } satisfies Messages;

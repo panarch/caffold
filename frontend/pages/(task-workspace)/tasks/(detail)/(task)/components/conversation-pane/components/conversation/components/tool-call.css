@@ -31,7 +31,7 @@
   padding: 0.4375rem 0.6875rem;
   border-radius: inherit;
   color: var(--text);
-  text-align: left;
+  text-align: start;
 }
 
 .task-tool-call-summary-status,

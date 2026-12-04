@@ -13,6 +13,7 @@ export const copy = {
     de: "Pull Request Dateien laden...",
     it: "Caricamento dei file di richiesta pull...",
     ru: "Загрузка файлов запроса pull...",
+    ar: "تحميل ملفات طلب السحب...",
   },
   noFilesChanged: {
     en: "No files changed.",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Es wurden keine Dateien geändert.",
     it: "Nessun file è cambiato.",
     ru: "Файлы не изменились.",
+    ar: "لم تتغير الملفات.",
   },
   oneFile: {
     en: "{count} file",
@@ -39,6 +41,7 @@ export const copy = {
     de: "{count} Datei",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   fileCount: {
     en: "{count} files",
@@ -52,6 +55,7 @@ export const copy = {
     de: "{count} Dateien",
     it: "{count} file",
     ru: "Файлы ({count})",
+    ar: "عدد الملفات: {count}",
   },
   files: {
     en: "Files",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   pullRequestFiles: {
     en: "Pull request files",
@@ -78,6 +83,7 @@ export const copy = {
     de: "Pull Request Dateien",
     it: "Estrarre i file di richiesta",
     ru: "Запросить файлы Pull",
+    ar: "ملفات طلبات الاستخراج",
   },
   showPullRequestDiffForRepoRelativePath: {
     en: "Show pull request diff for {repoRelativePath}",
@@ -91,5 +97,6 @@ export const copy = {
     de: "Zeigen Pull Request Diff für {repoRelativePath}",
     it: "Mostra la richiesta diff per {repoRelativePath}",
     ru: "Скачать игру Show pull request diff для {repoRelativePath}",
+    ar: "عرض طلب سحب diff لـ {repoRelativePath}",
   },
 } satisfies Messages;

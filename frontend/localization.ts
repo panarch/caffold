@@ -10,12 +10,14 @@ export const displayLanguages = {
   de: "Deutsch",
   it: "Italiano",
   ru: "Русский",
+  ar: "العربية",
 } as const;
 export type DisplayLocale = keyof typeof displayLanguages;
 
 export type LocalizedText = Readonly<Record<DisplayLocale, string>>;
+type DirectionalValue = { text: string; direction: "auto" | "ltr" };
 type MessageValues = Readonly<
-  Record<string, string | number | null | undefined>
+  Record<string, string | number | DirectionalValue | null | undefined>
 >;
 export type Messages = Readonly<Record<string, LocalizedText>>;
 
@@ -53,8 +55,10 @@ export function displayLocale(): DisplayLocale {
 }
 
 export function applyDisplayLocale(locale: DisplayLocale) {
-  if (globalThis.document?.documentElement)
+  if (globalThis.document?.documentElement) {
     document.documentElement.lang = locale;
+    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+  }
   if (current === locale) return;
   current = locale;
   localeChanges.dispatchEvent(new Event("change"));
@@ -94,9 +98,33 @@ export function countMessage(
 export function message(text: LocalizedText, values?: MessageValues): string {
   const translation = text[current];
   if (!values) return translation;
-  return translation.replace(/\{(\w+)\}/g, (slot, key: string) =>
-    Object.hasOwn(values, key) ? String(values[key] ?? "") : slot,
-  );
+  return translation.replace(/\{(\w+)\}/g, (slot, key: string) => {
+    if (!Object.hasOwn(values, key)) return slot;
+    const value = values[key];
+    return value && typeof value === "object"
+      ? isolateText(value.text, value.direction)
+      : String(value ?? "");
+  });
+}
+
+export function directionalValue(
+  value: string | number | null | undefined,
+  direction: DirectionalValue["direction"] = "auto",
+): DirectionalValue {
+  return { text: String(value ?? ""), direction };
+}
+
+// Isolate a value in a plain-text label. Keep the unformatted value for
+// clipboard, links, storage, and API calls.
+export function isolateText(value: string, direction: "auto" | "ltr" = "auto") {
+  if (
+    !value ||
+    (current !== "ar" && !/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(value))
+  ) {
+    return value;
+  }
+  const open = direction === "ltr" ? "\u2066" : "\u2068";
+  return `${open}${value}\u2069`;
 }
 
 // A view can keep the same failure while another window switches languages.

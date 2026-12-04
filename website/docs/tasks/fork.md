@@ -4,7 +4,7 @@ Forking starts a new Task with the saved history of a Codex, Claude Code, Grok, 
 
 ## Fork a Task
 
-1. Open an idle Task, choose **Task details** at its top right, and choose
+1. Open an idle Task, choose **Task details** in its header, and choose
    **Fork task**.
 2. Choose the folder the new Task starts in. The folder list starts at the
    Task's Section folder and stays open: choose a folder in it, or choose ✎ to

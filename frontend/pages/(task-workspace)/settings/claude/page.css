@@ -93,7 +93,7 @@
 
 .settings-claude-config-dir-message {
   padding: var(--interface-space-5) var(--interface-space-6);
-  border-left: 3px solid var(--danger);
+  border-inline-start: 3px solid var(--danger);
   background: var(--surface-subtle);
   overflow-wrap: anywhere;
 }
@@ -137,7 +137,7 @@
   display: flex;
   flex: none;
   gap: var(--interface-space-4);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .settings-claude-config-dir-control button {

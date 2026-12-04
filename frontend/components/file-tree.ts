@@ -314,7 +314,7 @@ export class CaffoldFileTree extends CaffoldElement {
                   git: node.git,
                   expanded,
                 })}</span>
-                <span class="file-tree-name">${node.name ?? ""}</span>
+                <span class="file-tree-name"><bdi>${node.name ?? ""}</bdi></span>
               </span>
             </button></li>`;
           },

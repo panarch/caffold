@@ -39,6 +39,7 @@ export function commandPresentation(event: TaskEvent | null) {
     // the event, which the dialog shows.
     commandLine:
       command.replace(/\s+/g, " ") || message(copy.commandUnavailable),
+    commandDirection: command ? "ltr" : "auto",
     metadata: metadata.join(" · "),
     status,
     statusLabel: STATUS_LABELS[status] ?? formatStatus(status),

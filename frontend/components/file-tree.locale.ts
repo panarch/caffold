@@ -13,6 +13,7 @@ export const copy = {
     de: "Open {key}",
     it: "Aprire {key}",
     ru: "Открыть {key}",
+    ar: "افتح {key}",
   },
   files: {
     en: "Files",
@@ -26,6 +27,7 @@ export const copy = {
     de: "Dateien",
     it: "File",
     ru: "Файлы",
+    ar: "الملفات",
   },
   loading: {
     en: "Loading...",
@@ -39,6 +41,7 @@ export const copy = {
     de: "Wird geladen…",
     it: "Caricamento…",
     ru: "Загрузка…",
+    ar: "جارٍ التحميل…",
   },
   unableLoadDirectory: {
     en: "Unable to load directory.",
@@ -52,6 +55,7 @@ export const copy = {
     de: "Verzeichnis nicht laden können.",
     it: "Incapace di caricare la directory.",
     ru: "Невозможно загрузить каталог.",
+    ar: "تعذّر تحميل المجلد.",
   },
   collapse: {
     en: "Collapse",
@@ -65,6 +69,7 @@ export const copy = {
     de: "Kollaps",
     it: "Colpisco",
     ru: "обрушение",
+    ar: "طي",
   },
   expand: {
     en: "Expand",
@@ -78,5 +83,6 @@ export const copy = {
     de: "Erweitern",
     it: "Espulsione",
     ru: "расширять",
+    ar: "توسيع",
   },
 } satisfies Messages;
