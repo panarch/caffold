@@ -868,7 +868,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             ${drawn(this.parts.of("master-resizer"))}
             start-default="380"
             start-min="280"
-            start-max="520"
+            start-max-ratio="0.5"
             end-min="520"
             storage-key="caffold:pane-width:task-workspace"
             collapsed-storage-key="caffold:pane-collapsed:task-workspace"

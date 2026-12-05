@@ -10,7 +10,7 @@ await import("./pane-resizer.js");
 const resizer = registry.element("caffold-pane-resizer").prototype;
 after(() => registry.restore());
 
-test("keeps the start pane within its maximum, the end minimum, and 70% of the container", () => {
+test("keeps the start pane within its share of the container and the end minimum", () => {
   const panel = (container, attributes = {}) =>
     Object.assign(Object.create(resizer), {
       parentElement: { getBoundingClientRect: () => ({ width: container }) },
@@ -19,14 +19,22 @@ test("keeps the start pane within its maximum, the end minimum, and 70% of the c
     });
   const navigation = {
     "start-min": "280",
-    "start-max": "520",
+    "start-max-ratio": "0.5",
     "end-min": "520",
   };
 
-  assert.equal(panel(1280, navigation).clampValue(10_000), 520);
+  assert.equal(panel(1920, navigation).clampValue(10_000), 960);
+  assert.equal(panel(1280, navigation).clampValue(10_000), 640);
+  assert.equal(panel(1000, navigation).clampValue(10_000), 480);
   assert.equal(panel(900, navigation).clampValue(10_000), 380);
   assert.equal(panel(700, navigation).clampValue(10_000), 280);
   assert.equal(panel(1280).clampValue(10_000), 896);
+  for (const ratio of ["0", "1.5", "half"]) {
+    assert.equal(
+      panel(1280, { "start-max-ratio": ratio }).clampValue(10_000),
+      896,
+    );
+  }
 });
 
 test("divides the host of the shadow root it sits at the top of", () => {
@@ -79,7 +87,7 @@ test("returns to the chosen width when its container widens again", () => {
   const updates = [];
   const attributes = {
     "start-min": "280",
-    "start-max": "520",
+    "start-max-ratio": "0.5",
     "end-min": "520",
   };
   const pane = Object.assign(Object.create(resizer), {
