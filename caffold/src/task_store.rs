@@ -16,6 +16,7 @@ mod managed_task;
 mod managed_worktree;
 mod migration;
 mod note;
+mod note_content_change;
 mod note_directory;
 mod push_installation;
 mod push_vapid_key;
@@ -25,7 +26,8 @@ pub(crate) use managed_section::{ManagedSection, SectionComposerSettings};
 pub(crate) use managed_task::{ManagedTask, RecentPrompt, RunBy, TaskProvider};
 pub(crate) use managed_worktree::{CheckoutAnchor, ManagedWorktree, ManagedWorktreeState};
 pub(crate) use migration::migrate_to_latest as migrate_task_store;
-pub(crate) use note::{Note, NoteContentUpdate, NoteSummary};
+pub(crate) use note::{Note, NoteContentUpdate, NoteSummary, NoteVersionOrigin};
+pub(crate) use note_content_change::{NoteChangeSummary, NoteContentChange};
 pub(crate) use note_directory::NoteDirectory;
 pub(crate) use push_installation::{
     PushInstallation, PushInstallationSummary, PushSubscriptionInput,
@@ -53,6 +55,12 @@ impl Default for ComposerSettings {
 
 #[derive(Debug, Error)]
 pub(crate) enum TaskStoreError {
+    #[error("Invalid history for Note {note_id} at v{version}: {reason}")]
+    InvalidNoteHistory {
+        note_id: String,
+        version: i64,
+        reason: &'static str,
+    },
     #[error("invalid thread pagination cursor")]
     InvalidCursor,
     #[error("unexpected task store payload")]
@@ -500,6 +508,51 @@ impl TaskStoreTables<'_> {
                 task_id,
                 now_ms,
             ),
+        }
+    }
+
+    pub(crate) fn note_version_origin(
+        &mut self,
+        note_id: &str,
+    ) -> Result<Option<NoteVersionOrigin>> {
+        match self {
+            Self::Memory(glue) => note::version_origin(glue, note_id),
+            Self::Redb(glue) => note::version_origin(glue, note_id),
+        }
+    }
+
+    pub(crate) fn insert_note_change(&mut self, change: &NoteContentChange) -> Result<()> {
+        match self {
+            Self::Memory(glue) => note_content_change::insert(glue, change),
+            Self::Redb(glue) => note_content_change::insert(glue, change),
+        }
+    }
+
+    pub(crate) fn note_change_summaries(
+        &mut self,
+        note_id: &str,
+    ) -> Result<Vec<NoteChangeSummary>> {
+        match self {
+            Self::Memory(glue) => note_content_change::list(glue, note_id),
+            Self::Redb(glue) => note_content_change::list(glue, note_id),
+        }
+    }
+
+    pub(crate) fn note_change(
+        &mut self,
+        note_id: &str,
+        version: i64,
+    ) -> Result<Option<NoteContentChange>> {
+        match self {
+            Self::Memory(glue) => note_content_change::get(glue, note_id, version),
+            Self::Redb(glue) => note_content_change::get(glue, note_id, version),
+        }
+    }
+
+    pub(crate) fn delete_note_changes(&mut self, note_id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => note_content_change::delete_for_note(glue, note_id),
+            Self::Redb(glue) => note_content_change::delete_for_note(glue, note_id),
         }
     }
 
@@ -1444,7 +1497,10 @@ mod tests {
                     })?;
                     assert_eq!(
                         tables.update_note_content(&note_id, "second", 1, "editor", 2_000)?,
-                        NoteContentUpdate::Updated { content_version: 2 }
+                        NoteContentUpdate::Updated {
+                            content_version: 2,
+                            previous_content: "first".into()
+                        }
                     );
                     assert!(tables.note_directory_has_notes(&directory_id)?);
                     assert!(!tables.note_directory_has_child_directories(&directory_id)?);

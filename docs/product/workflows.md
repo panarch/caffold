@@ -225,8 +225,7 @@ ordinary files in Files.
 ### Keep Notes through a Task
 
 1. In any Task, ask its agent to save something as a Note, or to change, move,
-   or delete Notes. The agent works through the Notes tools every Codex,
-   Claude, Grok, and Antigravity Task receives.
+   or delete Notes. The agent works through the Notes tools available to each managed Task.
 2. The agent finds a Note by listing the Notes tree one directory at a time from
    the top, then reads it. A Note's content changes only against the
    `contentVersion` the agent read, so two Tasks changing the same Note's
@@ -239,7 +238,12 @@ ordinary files in Files.
    to the Note. A later Task can ask its agent to read that Note before starting
    work.
 
-Caffold keeps no Note history: rewritten or deleted content is gone.
+Ask the agent to list a Note's versions or read one of them. The list shows
+the version number, when the body was saved and the Task that saved it, when
+known. A Note that predates history starts with the body it held when history
+began. A rename or move leaves that history intact. Restoring an earlier body
+saves it as a new version if its content differs. Deleting the Note removes
+all of its versions.
 
 ### Reconnect a moved Section folder
 

@@ -1752,6 +1752,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_managed_task_reads_and_restores_note_versions_over_mcp() {
+        let host = memory_host("http://127.0.0.1:5177".into());
+        let store = TaskStore::memory().unwrap();
+        store
+            .claim(
+                ManagedTask::new("writer", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        let (shutdown, _) = broadcast::channel(1);
+        host.attach_runtime(TaskRuntime::for_tests(
+            ClaudeClient::mock().0,
+            GrokClient::unreachable(),
+            AntigravityClient::uninstalled(),
+            TaskSessions::default(),
+            TaskEvents::default(),
+            store,
+            shutdown,
+        ));
+        let session = bind_thread(&host, "writer").await;
+        let catalog = response_json(
+            bound_request(
+                &host,
+                &session,
+                json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+            )
+            .await,
+        )
+        .await;
+        let tools = catalog["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|t| t["name"] == "list_note_versions"));
+        assert!(tools.iter().any(|t| t["name"] == "read_note_version"));
+
+        let call = async |name: &str, arguments: Value| -> Value {
+            let response = response_json(bound_request(&host, &session,
+                json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":name,"arguments":arguments}})).await).await;
+            assert_eq!(response["result"]["isError"], false, "{response}");
+            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap()
+        };
+        let created = call("create_note", json!({"name":"History","content":"first"})).await;
+        let id = &created["noteId"];
+        let updated = call(
+            "update_note_content",
+            json!({"noteId":id,"expectedContentVersion":1,"content":"second"}),
+        )
+        .await;
+        assert_eq!(updated["contentVersion"], 2);
+        let listed = call("list_note_versions", json!({"noteId":id})).await;
+        assert_eq!(listed["versions"][0]["contentVersion"], 2);
+        assert_eq!(listed["versions"][1]["changedByTaskId"], "writer");
+        let past = call("read_note_version", json!({"noteId":id,"contentVersion":1})).await;
+        assert_eq!(past["content"], "first");
+        let current = call("read_note", json!({"noteId":id})).await;
+        let restored = call("update_note_content",json!({"noteId":id, "expectedContentVersion":current["contentVersion"],"content":past["content"]})).await;
+        assert_eq!(restored["contentVersion"], 3);
+        let latest = call("read_note", json!({"noteId":id})).await;
+        assert_eq!(latest["content"], "first");
+        let previous = call("read_note_version", json!({"noteId":id,"contentVersion":2})).await;
+        assert_eq!(previous["content"], "second");
+        let oldest = call("read_note_version", json!({"noteId":id,"contentVersion":1})).await;
+        assert_eq!(oldest["content"], "first");
+    }
+
+    #[tokio::test]
     async fn a_bound_codex_task_reads_archived_claude_items_through_mcp_without_starting_either_model()
      {
         let host = memory_host("http://127.0.0.1:5177".into());
@@ -2543,11 +2608,18 @@ mod tests {
             let note_id = answer["noteId"].as_str().context("created Note id")?;
             let note = store.read(|tables| tables.note(note_id))?.context("stored Note")?;
             ensure!(note.content == "\u{feff}# File\r\n");
+            std::fs::write(root.path().join("result.md"), "# Changed\n")?;
             let updated = client.call_mcp_tool_for_test(&started.thread_id, "update_note_content", json!({"noteId": note_id, "contentPath": root.path().join("result.md"), "expectedContentVersion": 1})).await?;
             ensure!(updated["isError"] != true, "{updated}");
             let stale = client.call_mcp_tool_for_test(&started.thread_id, "update_note_content", json!({"noteId": note_id, "contentPath": root.path().join("result.md"), "expectedContentVersion": 1})).await?;
             ensure!(stale["isError"] == true, "{stale}");
             ensure!(store.read(|tables| tables.note(note_id))?.context("updated Note")?.content_version == 2);
+            let listed = client.call_mcp_tool_for_test(&started.thread_id, "list_note_versions", json!({"noteId": note_id})).await?;
+            let list: Value = serde_json::from_str(listed["content"][0]["text"].as_str().context("version list")?)?;
+            ensure!(list["versions"][0]["contentVersion"] == 2 && list["versions"][1]["contentVersion"] == 1);
+            let read = client.call_mcp_tool_for_test(&started.thread_id, "read_note_version", json!({"noteId":note_id, "contentVersion":1})).await?;
+            let version: Value = serde_json::from_str(read["content"][0]["text"].as_str().context("historical body")?)?;
+            ensure!(version["content"] == "\u{feff}# File\r\n");
             Ok(())
         }.await;
         let cleanup = match thread_id {

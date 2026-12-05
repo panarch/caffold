@@ -2,8 +2,8 @@
 //! Notes tools, and the read-only projection the Notes workspace shows.
 //!
 //! Every change arrives as a tool call from a Task Caffold manages; the
-//! browser only reads. Directories and Notes live in two tables, so each rule
-//! that spans both is checked here inside one store transaction.
+//! browser only reads. Changes spanning Notes, directories, and body history
+//! are composed here inside one store transaction.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -28,12 +28,13 @@ use crate::{
     agent::notes_tools::NotesToolCall,
     fs::RootedFs,
     task_store::{
-        Note, NoteContentUpdate, NoteDirectory, NoteSummary, TaskStore, TaskStoreError,
-        TaskStoreTables,
+        Note, NoteContentChange, NoteContentUpdate, NoteDirectory, NoteSummary, TaskStore,
+        TaskStoreError, TaskStoreTables,
     },
 };
 
 mod content;
+mod history;
 
 pub(in crate::app) fn router(store: TaskStore) -> Router {
     Router::new()
@@ -398,6 +399,11 @@ fn apply_tool(
     match call {
         NotesToolCall::ListNotes { directory_id } => list_notes(store, directory_id.as_deref()),
         NotesToolCall::ReadNote { note_id } => read_note(store, &note_id),
+        NotesToolCall::ListNoteVersions { note_id } => history::list_versions(store, &note_id),
+        NotesToolCall::ReadNoteVersion {
+            note_id,
+            content_version,
+        } => history::read_version(store, &note_id, content_version),
         NotesToolCall::CreateNote {
             name,
             content,
@@ -542,11 +548,36 @@ fn update_note_content(
 ) -> Result<String, String> {
     let update = store
         .transaction(|tables| {
-            tables.update_note_content(note_id, content, expected_content_version, task_id, now_ms)
+            let update = tables.update_note_content(
+                note_id,
+                content,
+                expected_content_version,
+                task_id,
+                now_ms,
+            )?;
+            if let NoteContentUpdate::Updated {
+                content_version,
+                previous_content,
+            } = &update
+            {
+                let change = NoteContentChange::new(
+                    note_id,
+                    *content_version,
+                    previous_content,
+                    content,
+                    task_id,
+                    now_ms,
+                )?;
+                tables.insert_note_change(&change)?;
+            }
+            Ok(update)
         })
         .map_err(store_failure)?;
     match update {
-        NoteContentUpdate::Updated { content_version } => Ok(json!({
+        NoteContentUpdate::Updated {
+            content_version, ..
+        }
+        | NoteContentUpdate::Unchanged { content_version } => Ok(json!({
             "noteId": note_id,
             "contentVersion": content_version,
         })
@@ -603,7 +634,10 @@ fn move_note(
 
 fn delete_note(store: &TaskStore, note_id: &str) -> Result<String, String> {
     let deleted = store
-        .transaction(|tables| tables.delete_note(note_id))
+        .transaction(|tables| {
+            tables.delete_note_changes(note_id)?;
+            tables.delete_note(note_id)
+        })
         .map_err(store_failure)?;
     if !deleted {
         return Err(missing_note(note_id));
@@ -734,7 +768,10 @@ fn missing_directory(directory_id: &str) -> String {
 }
 
 fn store_failure(error: TaskStoreError) -> String {
-    format!("Caffold could not reach its Notes store: {error}")
+    match error {
+        TaskStoreError::InvalidNoteHistory { .. } => error.to_string(),
+        _ => format!("Caffold could not reach its Notes store: {error}"),
+    }
 }
 
 fn note_not_found(note_id: &str) -> ApiError {

@@ -720,7 +720,11 @@ kept permission instructions with an empty list of recent prompts, which fills
 from the Task's next prompt; the instructions are dropped, not converted.
 The v17-to-v18 migration renames the Task table to `managed_tasks` and its identifier
 to `task_id`. Worktree ownership and Note authorship keep their stored Task IDs under the new
-column names.
+column names. Schema v19 adds `note_content_changes`. Each body change stores
+a unified diff from the new body to its predecessor in the same transaction as
+the latest Note. Reconstruction verifies SHA-256 over the exact UTF-8 bytes
+before and after each patch. A store upgraded from v18 starts with each Note's
+existing content version and an empty history table.
 
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,

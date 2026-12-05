@@ -54,10 +54,18 @@ pub(crate) struct Note {
 
 /// What replacing a Note's content did. A content version other than the one
 /// the writer read leaves the Note unchanged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum NoteContentUpdate {
-    Updated { content_version: i64 },
-    Stale { content_version: i64 },
+    Updated {
+        content_version: i64,
+        previous_content: String,
+    },
+    Unchanged {
+        content_version: i64,
+    },
+    Stale {
+        content_version: i64,
+    },
     Missing,
 }
 
@@ -84,7 +92,15 @@ struct NoteSummaryRow {
 
 #[derive(Debug, Clone, PartialEq, Eq, FromGlueRow, ToGlueRow)]
 struct NoteVersionRow {
+    content: String,
     content_version: i64,
+}
+
+#[derive(FromGlueRow, ToGlueRow)]
+pub(crate) struct NoteVersionOrigin {
+    pub content_version: i64,
+    pub created_by_task_id: String,
+    pub created_at: NaiveDateTime,
 }
 
 impl TryFrom<&Note> for NoteRow {
@@ -179,6 +195,23 @@ where
         .transpose()
 }
 
+pub(super) fn version_origin<S>(
+    glue: &mut Glue<S>,
+    note_id: &str,
+) -> Result<Option<NoteVersionOrigin>>
+where
+    S: GStore + GStoreMut + Planner,
+{
+    Ok(table(TABLE_NAME)
+        .select()
+        .filter(col("note_id").eq(text(note_id.to_owned())))
+        .project(columns(NoteVersionOrigin::glue_columns()))
+        .execute(glue)
+        .rows_as::<NoteVersionOrigin>()?
+        .into_iter()
+        .next())
+}
+
 pub(super) fn insert<S>(glue: &mut Glue<S>, note: &Note) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
@@ -236,6 +269,11 @@ where
             content_version: current.content_version,
         });
     }
+    if current.content == content {
+        return Ok(NoteContentUpdate::Unchanged {
+            content_version: current.content_version,
+        });
+    }
     let content_version = current
         .content_version
         .checked_add(1)
@@ -249,7 +287,10 @@ where
         .set("updated_at", timestamp_value(now_ms, "updated_at")?)
         .execute(glue)?;
     match payload {
-        Payload::Update(1) => Ok(NoteContentUpdate::Updated { content_version }),
+        Payload::Update(1) => Ok(NoteContentUpdate::Updated {
+            content_version,
+            previous_content: current.content,
+        }),
         _ => Err(TaskStoreError::UnexpectedPayload),
     }
 }
@@ -414,7 +455,10 @@ mod tests {
 
         assert_eq!(
             update_content(&mut glue, "note", "second", 1, "editor-task", 2_000).unwrap(),
-            NoteContentUpdate::Updated { content_version: 2 }
+            NoteContentUpdate::Updated {
+                content_version: 2,
+                previous_content: "# note\n".into()
+            }
         );
         assert_eq!(
             update_content(&mut glue, "note", "stale write", 1, "late-task", 3_000).unwrap(),

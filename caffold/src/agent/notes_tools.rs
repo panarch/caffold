@@ -34,6 +34,13 @@ pub(crate) enum NotesToolCall {
     ReadNote {
         note_id: String,
     },
+    ListNoteVersions {
+        note_id: String,
+    },
+    ReadNoteVersion {
+        note_id: String,
+        content_version: i64,
+    },
     CreateNote {
         name: String,
         content: NoteContent,
@@ -104,6 +111,20 @@ pub(crate) fn notes_tool_call(
         READ_NOTE => parse::<NoteArguments>(tool, arguments).and_then(|arguments| {
             Ok(NotesToolCall::ReadNote {
                 note_id: required_text("noteId", arguments.note_id)?,
+            })
+        }),
+        LIST_NOTE_VERSIONS => parse::<NoteArguments>(tool, arguments).and_then(|arguments| {
+            Ok(NotesToolCall::ListNoteVersions {
+                note_id: required_text("noteId", arguments.note_id)?,
+            })
+        }),
+        READ_NOTE_VERSION => parse::<ReadNoteVersionArguments>(tool, arguments).and_then(|arguments| {
+            if arguments.content_version < 1 {
+                return Err("`contentVersion` must be a positive Note version.".to_string());
+            }
+            Ok(NotesToolCall::ReadNoteVersion {
+                note_id: required_text("noteId", arguments.note_id)?,
+                content_version: arguments.content_version,
             })
         }),
         CREATE_NOTE => parse::<CreateNoteArguments>(tool, arguments).and_then(|arguments| {
@@ -185,7 +206,7 @@ pub(crate) fn notes_tool_call(
     Some(call)
 }
 
-pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 11] {
+pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
     [
         NotesToolSpec {
             name: LIST_NOTES,
@@ -218,6 +239,25 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 11] {
             input_schema: object_schema(
                 json!({ "noteId": text_schema("The id of the Note to read.") }),
                 &["noteId"],
+            ),
+        },
+        NotesToolSpec {
+            name: LIST_NOTE_VERSIONS,
+            description: "List the readable body versions of one Caffold Note, newest first, with save times, author Task IDs and the current version. An unknown save time or author is null.",
+            input_schema: object_schema(
+                json!({"noteId": text_schema("The Note whose versions to list.")}),
+                &["noteId"],
+            ),
+        },
+        NotesToolSpec {
+            name: READ_NOTE_VERSION,
+            description: "Read the Markdown body of a version from list_note_versions. To restore it when asked, read the current Note with read_note and pass that current contentVersion and the desired body to update_note_content.",
+            input_schema: object_schema(
+                json!({
+                    "noteId": text_schema("The Note to read."),
+                    "contentVersion": {"type": "integer", "minimum": 1, "description": "The body version to read."}
+                }),
+                &["noteId", "contentVersion"],
             ),
         },
         NotesToolSpec {
@@ -256,7 +296,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 11] {
             description: concat!(
                 "Replace a Caffold Note's entire Markdown content ",
                 "only when the user explicitly asks to change that Note. ",
-                "Caffold keeps no history, so the replaced content cannot be recovered. ",
+                "A changed body creates a new version; identical content keeps the current version. ",
                 "Pass the contentVersion read_note returned: ",
                 "if the Note changed since then nothing is written ",
                 "and the result gives the current contentVersion, ",
@@ -318,7 +358,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 11] {
             name: DELETE_NOTE,
             description: concat!(
                 "Delete a Caffold Note only when the user explicitly asks. ",
-                "Caffold keeps no history, so a deleted Note cannot be recovered.",
+                "Deleting a Note permanently removes its current body and all its body versions.",
             ),
             input_schema: object_schema(
                 json!({ "noteId": text_schema("The id of the Note to delete.") }),
@@ -374,7 +414,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 11] {
                 "only when the user explicitly asks. ",
                 "A directory that still holds Notes or directories is not deleted; ",
                 "delete or move what it holds first. ",
-                "Caffold keeps no history, so a deleted directory cannot be recovered.",
+                "Deleting the empty directory is permanent.",
             ),
             input_schema: object_schema(
                 json!({ "directoryId": text_schema("The id of the empty Note directory to delete.") }),
@@ -386,6 +426,8 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 11] {
 
 const LIST_NOTES: &str = "list_notes";
 const READ_NOTE: &str = "read_note";
+const LIST_NOTE_VERSIONS: &str = "list_note_versions";
+const READ_NOTE_VERSION: &str = "read_note_version";
 const CREATE_NOTE: &str = "create_note";
 const UPDATE_NOTE_CONTENT: &str = "update_note_content";
 const RENAME_NOTE: &str = "rename_note";
@@ -406,6 +448,13 @@ struct ListNotesArguments {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NoteArguments {
     note_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReadNoteVersionArguments {
+    note_id: String,
+    content_version: i64,
 }
 
 #[derive(Deserialize)]
@@ -556,6 +605,8 @@ mod tests {
             [
                 "list_notes",
                 "read_note",
+                "list_note_versions",
+                "read_note_version",
                 "create_note",
                 "update_note_content",
                 "rename_note",
@@ -590,7 +641,10 @@ mod tests {
     #[test]
     fn writing_tools_are_described_as_answering_an_explicit_request() {
         for spec in notes_tool_specs() {
-            if matches!(spec.name, "list_notes" | "read_note") {
+            if matches!(
+                spec.name,
+                "list_notes" | "read_note" | "list_note_versions" | "read_note_version"
+            ) {
                 assert!(!spec.description.contains("explicitly asks"));
             } else {
                 assert!(
@@ -602,13 +656,20 @@ mod tests {
             }
         }
         let specs = notes_tool_specs();
-        for irreversible in [
-            "update_note_content",
-            "delete_note",
-            "delete_note_directory",
-        ] {
-            let spec = specs.iter().find(|spec| spec.name == irreversible).unwrap();
-            assert!(spec.description.contains("Caffold keeps no history"));
+        let update = specs
+            .iter()
+            .find(|spec| spec.name == UPDATE_NOTE_CONTENT)
+            .unwrap();
+        assert!(update.description.contains("creates a new version"));
+        for name in [DELETE_NOTE, DELETE_NOTE_DIRECTORY] {
+            assert!(
+                specs
+                    .iter()
+                    .find(|spec| spec.name == name)
+                    .unwrap()
+                    .description
+                    .contains("permanent")
+            );
         }
         for plan_aware in ["list_notes", "create_note"] {
             let spec = specs.iter().find(|spec| spec.name == plan_aware).unwrap();
@@ -622,6 +683,36 @@ mod tests {
                 "{reading} does not keep the agent off the Caffold app"
             );
         }
+    }
+
+    #[test]
+    fn history_queries_validate_the_note_and_requested_version() {
+        assert!(call("list_note_versions", json!({"noteId": " "})).is_err());
+        assert_eq!(
+            call("list_note_versions", json!({"noteId":"note"})).unwrap(),
+            NotesToolCall::ListNoteVersions {
+                note_id: "note".into()
+            }
+        );
+        assert!(
+            call(
+                "read_note_version",
+                json!({"noteId":"note","contentVersion":0})
+            )
+            .is_err()
+        );
+        assert!(call("read_note_version", json!({"noteId":"note"})).is_err());
+        assert_eq!(
+            call(
+                "read_note_version",
+                json!({"noteId":"note","contentVersion":2})
+            )
+            .unwrap(),
+            NotesToolCall::ReadNoteVersion {
+                note_id: "note".into(),
+                content_version: 2
+            }
+        );
     }
 
     #[test]
