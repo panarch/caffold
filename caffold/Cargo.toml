@@ -35,6 +35,7 @@ caffold-runner = { path = "../runners/caffold" }
 chrono = "0.4.45"
 clap = { version = "4.5.40", features = ["derive"] }
 copilot-sdk = { version = "=2.0.0", default-features = false, features = ["local-runtime"] }
+diffy = { version = "0.5.2", features = ["std"] }
 flate2 = "1.1.10"
 futures-util = "0.3.32"
 gluesql = { version = "0.21.0", default-features = false, features = ["gluesql_memory_storage", "gluesql-redb-storage"] }

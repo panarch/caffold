@@ -96,8 +96,8 @@ through each agent's native extension point and allows those calls without
 adding another Caffold approval card. Antigravity and GitHub Copilot can request native permission before an MCP call. Each tool still enforces its own checks, such as
 the Task and Git lifecycle for the Task tools and a Note's content version for
 the Notes tools. An unknown tool or an unmanaged conversation is refused.
-Caffold keeps no Note history, so a Notes tool that replaces or deletes content
-cannot be undone.
+Restoring an earlier Note body goes through the same version-checked write.
+Deleting a Note permanently removes its stored versions.
 
 Codex, Grok, Antigravity, and GitHub Copilot reach Caffold at
 `/api/codex/mcp`, `/api/grok/mcp`, `/api/antigravity/mcp`, and

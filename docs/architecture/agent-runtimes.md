@@ -929,10 +929,11 @@ as an error rather than empty history. No second transcript is persisted.
 ### Notes tools
 
 The same catalogs serve the Notes tools: `list_notes`, `read_note`,
+`list_note_versions`, `read_note_version`,
 `create_note`, `update_note_content`, `rename_note`, `move_note`, `delete_note`,
 `create_note_directory`, `rename_note_directory`, `move_note_directory`, and
 `delete_note_directory`. One definition in `agent/notes_tools.rs` supplies their
-names, descriptions, input schemas, and argument checks to the three HTTP
+names, descriptions, input schemas, and argument checks to the HTTP MCP
 addresses and to Claude's in-process server. A Notes call does the same thing
 whichever agent makes it: it runs only for a Task Caffold manages, reads or
 changes Caffold-owned Notes through the application, and records that Task on
@@ -956,6 +957,12 @@ transaction; the update's `expectedContentVersion` is checked inside the write
 transaction. A failed read or version conflict leaves the Note unchanged.
 Inline content keeps its existing size behavior. Success returns the Note id
 and content version without echoing the content.
+
+`list_note_versions` returns body metadata in descending numeric version order,
+including the earliest readable body. `changedAt` and `changedByTaskId` can
+be null for a pre-history body. A known Task ID survives deletion of the Task.
+`read_note_version` takes a Note ID and version and returns that body. A caller
+restoring it uses the current version from `read_note` as the write precondition.
 
 The application handles both requests through the same Task and Git lifecycle.
 Only delivery and cwd movement differ. Codex accepts a new cwd for the next

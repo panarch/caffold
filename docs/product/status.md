@@ -125,8 +125,8 @@ boundaries.
   [Product Workflows](workflows.md#current-plan-documents).
 - Web Push is best-effort while the backend is running. It has no durable
   delivery queue, provider retry, or startup catch-up.
-- Notes change only through agents, and Caffold keeps no Note history, so
-  replaced or deleted Note content cannot be recovered. The workflow is defined
+- Agents can read and restore earlier bodies of an existing Note. Deleting a
+  Note permanently removes its body history. The workflow is defined
   in [Product Workflows](workflows.md#keep-notes-through-a-task).
 
 ## Supported scenarios

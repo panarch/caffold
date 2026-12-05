@@ -14,6 +14,7 @@ Ask the agent in any Task, in your own words:
 - "Save what we decided about theme tokens as a Note under Lumen / Decisions."
 - "Add the new color to the Theme tokens Note."
 - "Read the Release checklist Note before you start."
+- "Show me the versions of Theme tokens and restore the one from Tuesday."
 
 Every Codex, Claude Code, Grok, Antigravity, and GitHub Copilot Task has Caffold's Notes tools. With them
 the agent can create, read, rename, move, rewrite, and delete Notes and the
@@ -79,7 +80,7 @@ pair back.
 ## Where Notes are kept
 
 Notes are stored with Caffold's data on the host; see
-[Data and privacy](../reference/data-and-privacy.md). Caffold does not keep
-earlier versions of a Note, so content an agent rewrites or deletes cannot be
-recovered, and [removing Caffold's data](../reference/uninstall.md) deletes
-every Note.
+[Data and privacy](../reference/data-and-privacy.md). An agent can read an
+earlier body and save it as the current version. Deleting a Note permanently
+deletes all its versions. [Removing Caffold's data](../reference/uninstall.md)
+deletes every Note.
