@@ -19,7 +19,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { taskStatusView, taskThreadStatusType } from "#tasks/runtime-state.js";
 import { formatRelativeAgePresentation } from "#tasks/task-format.js";
-import { type ListedTask, taskThreadId } from "#tasks/task-list-model.js";
+import { type ListedTask, taskIdOf } from "#tasks/task-list-model.js";
 import { unseenCompleteMark } from "../unseen-complete.js";
 
 import unseenComplete from "../component-styles/unseen-complete.css.js";
@@ -30,7 +30,7 @@ export const ACTIVE_TASK_ROW_INTENT_EVENT = "caffold:active-task-row-intent";
 // What a row shows, as its Section hands it over.
 export interface TaskRowSnapshot {
   task: ListedTask | null;
-  selectedThreadId: string;
+  selectedTaskId: string;
   taskOperations: TaskOperationsPresentation;
   // The list is reordering Tasks, and this row can move.
   reorderMode: boolean;
@@ -76,7 +76,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
 
   private snapshot: TaskRowSnapshot = {
     task: null,
-    selectedThreadId: "",
+    selectedTaskId: "",
     taskOperations: taskStoreOperationsPresentation(null),
     reorderMode: false,
     reorderable: false,
@@ -145,13 +145,13 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
   }
 
   override render() {
-    const { task, selectedThreadId, taskOperations, pending } = this.snapshot;
+    const { task, selectedTaskId, taskOperations, pending } = this.snapshot;
     if (!task) {
       return nothing;
     }
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const status = taskStatusView(task)?.status ?? taskThreadStatusType(task);
-    const selected = threadId === selectedThreadId ? "true" : nothing;
+    const selected = threadId === selectedTaskId ? "true" : nothing;
     const busy = status === "running" ? "true" : nothing;
     if (this.snapshot.reorderMode && this.snapshot.reorderable) {
       const label = message(copy.reorderTitleUseUpAndDownArrowKeysMove, {
@@ -240,7 +240,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
   // The one thing a row says beside its title: why it needs recovering, that
   // it finished unseen, what the agent is doing, or when it last finished.
   private rowMeta(task: ListedTask, recovery: string) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     if (recovery) {
       const icon = inlineIcon(
         "TriangleAlert",
@@ -251,7 +251,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         >${icon}</span
       >`;
     }
-    if (task.unseen && threadId !== this.snapshot.selectedThreadId) {
+    if (task.unseen && threadId !== this.snapshot.selectedTaskId) {
       return unseenCompleteMark(threadId, "task-row-meta");
     }
     if (taskStatusView(task)) {
@@ -275,7 +275,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
   private handleOpen(event: Event) {
     event.stopPropagation();
     const task = this.snapshot.task;
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     if (!task || !threadId) {
       return;
     }
@@ -299,7 +299,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     event.stopPropagation();
     this.emitIntent({
       type: "move",
-      threadId: taskThreadId(this.snapshot.task),
+      threadId: taskIdOf(this.snapshot.task),
       direction,
     });
   }
@@ -334,7 +334,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     if (gesture?.pointerId !== event.pointerId) {
       return;
     }
-    const threadId = taskThreadId(this.snapshot.task);
+    const threadId = taskIdOf(this.snapshot.task);
     if (!gesture.dragging) {
       const distance = Math.hypot(
         event.clientX - gesture.startX,
@@ -362,7 +362,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       event.preventDefault();
       this.emitIntent({
         type: "drag-end",
-        threadId: taskThreadId(this.snapshot.task),
+        threadId: taskIdOf(this.snapshot.task),
         clientY: event.clientY,
       });
     }
@@ -380,7 +380,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     if (dragging && announce) {
       this.emitIntent({
         type: "drag-cancel",
-        threadId: taskThreadId(this.snapshot.task),
+        threadId: taskIdOf(this.snapshot.task),
       });
     }
   }

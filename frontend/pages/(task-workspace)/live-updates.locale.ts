@@ -1,19 +1,19 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
-  taskDetailLiveUpdatesRequireThreadID: {
-    en: "Task Detail live updates require a thread ID.",
-    ko: "작업 상세 정보 실시간 업데이트에는 스레드 ID가 필요합니다.",
-    ja: "タスク詳細のリアルタイム更新にはスレッド ID が必要です。",
-    es: "Las actualizaciones en tiempo real de la tarea requieren un ID de hilo.",
-    "zh-Hans": "任务详细实时更新需要一个线程ID。",
-    "zh-Hant": "任務詳細實時更新需要一個執行緒ID。",
-    pt: "As atualizações ao vivo de detalhes de tarefas exigem um tópico ID.",
-    fr: "Les mises à jour en direct de Task Detail nécessitent un thread ID.",
-    de: "Task Detail Live-Updates erfordern einen Thread ID.",
-    it: "Dettaglio attività aggiornamenti dal vivo richiedono un thread ID.",
-    ru: "Для обновления Task Detail требуется поток ID.",
-    ar: "تحديثات تفاصيل المهمة الحية تتطلب خيط ID.",
+  taskDetailLiveUpdatesRequireTaskID: {
+    en: "Task Detail live updates require a Task ID.",
+    ko: "작업 상세 화면을 실시간으로 업데이트하려면 작업 ID가 필요합니다.",
+    ja: "タスク詳細をリアルタイムで更新するには、タスク ID が必要です。",
+    es: "Las actualizaciones en tiempo real de los detalles de la tarea requieren un ID de tarea.",
+    "zh-Hans": "实时更新任务详情需要任务 ID。",
+    "zh-Hant": "即時更新任務詳細資料需要任務 ID。",
+    pt: "As atualizações em tempo real dos detalhes da tarefa exigem um ID de tarefa.",
+    fr: "La mise à jour en temps réel des détails de la tâche nécessite un identifiant de tâche.",
+    de: "Für Live-Aktualisierungen der Aufgabendetails ist eine Aufgaben-ID erforderlich.",
+    it: "Per aggiornare in tempo reale i dettagli dell'attività serve un ID attività.",
+    ru: "Для обновления сведений о задаче в реальном времени нужен идентификатор задачи.",
+    ar: "يلزم معرّف المهمة لتحديث تفاصيلها في الوقت الفعلي.",
   },
   liveUpdatesAreUnavailable: {
     en: "Live updates are unavailable.",

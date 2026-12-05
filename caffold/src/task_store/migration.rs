@@ -29,8 +29,8 @@ use std::{
 use uuid::Uuid;
 
 use super::{
-    Result, TaskStoreError, managed_section, managed_thread, managed_worktree, note,
-    note_directory, push_installation, push_vapid_key, schema_migration,
+    Result, TaskStoreError, managed_section, managed_task, managed_worktree, note, note_directory,
+    push_installation, push_vapid_key, schema_migration,
 };
 
 const LATEST_SCHEMA_VERSION: i64 = 18;
@@ -476,7 +476,7 @@ pub(super) fn create_latest_schema<S>(glue: &mut Glue<S>, applied_at: NaiveDateT
 where
     S: GStore + GStoreMut + Planner,
 {
-    managed_thread::create_table(glue)?;
+    managed_task::create_table(glue)?;
     managed_section::create_table(glue)?;
     managed_worktree::create_table(glue)?;
     push_installation::create_table(glue)?;

@@ -201,7 +201,7 @@ impl TaskRuntime {
                             Err(error) => {
                                 eprintln!(
                                     "failed to route Claude conversation {}: {error}",
-                                    managed.thread_id
+                                    managed.task_id
                                 );
                                 return;
                             }
@@ -209,12 +209,12 @@ impl TaskRuntime {
                         runtime
                             .sessions
                             .restore_managed_composer_settings(
-                                &managed.thread_id,
+                                &managed.task_id,
                                 &managed.speed,
                                 managed.permission_mode.as_deref(),
                             )
                             .await;
-                        let thread_id = managed.thread_id;
+                        let thread_id = managed.task_id;
                         match runtime
                             .sessions
                             .recover_live_claude_session(&driver, CLAUDE_GENERATION, &thread_id)
@@ -530,7 +530,7 @@ mod tests {
     use crate::app::tasks::test_support::task_state_with_agents;
     use crate::app::tasks::{TaskDetailPublication, TaskState};
     use crate::fs::RootedFs;
-    use crate::task_store::{ComposerSettings, ManagedThread, RunBy};
+    use crate::task_store::{ComposerSettings, ManagedTask, RunBy};
 
     const SESSION: &str = "claude-thread-1";
     const WAIT: Duration = Duration::from_secs(2);
@@ -564,14 +564,14 @@ mod tests {
         (state, runner)
     }
 
-    fn managed_claude_row(cwd: &std::path::Path) -> ManagedThread {
-        ManagedThread {
+    fn managed_claude_row(cwd: &std::path::Path) -> ManagedTask {
+        ManagedTask {
             run_by: RunBy::Claude {
                 cwd: cwd.display().to_string(),
                 config_dir: None,
             },
             display_name: "The name before".to_string(),
-            ..ManagedThread::new(SESSION, RunBy::Codex, Some(1_000), None, None)
+            ..ManagedTask::new(SESSION, RunBy::Codex, Some(1_000), None, None)
         }
     }
 
@@ -996,7 +996,7 @@ mod tests {
             .expect("the Note is stored");
         assert_eq!(note.name, "Findings");
         assert_eq!(note.content, "# Findings\n");
-        assert_eq!(note.created_by_thread_id, SESSION);
+        assert_eq!(note.created_by_task_id, SESSION);
     }
 
     #[tokio::test]
@@ -1121,7 +1121,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     model: Some("opus[1m]".to_string()),
                     reasoning_effort: Some("xhigh".to_string()),
                     permission_mode: Some("auto".to_string()),
@@ -1142,7 +1142,7 @@ mod tests {
         state
             .task_store
             .transaction(|tables| {
-                tables.update_managed_thread_composer_settings(
+                tables.update_managed_task_composer_settings(
                     SESSION,
                     &ComposerSettings {
                         model: Some("sonnet".to_string()),
@@ -1223,7 +1223,7 @@ mod tests {
         // The worktree is recorded for the Task...
         let worktree = state
             .task_store
-            .worktree_for_thread(SESSION)
+            .worktree_for_task(SESSION)
             .unwrap()
             .expect("the Task has a worktree now");
         // ...and the very session that asked was moved into it.
@@ -1338,7 +1338,7 @@ mod tests {
         assert!(
             state
                 .task_store
-                .worktree_for_thread(SESSION)
+                .worktree_for_task(SESSION)
                 .unwrap()
                 .is_none(),
             "nothing was prepared for a refused ask"

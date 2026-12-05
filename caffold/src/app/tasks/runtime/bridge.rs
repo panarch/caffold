@@ -172,7 +172,7 @@ mod tests {
     };
     use crate::app::terminal::TaskTerminals;
     use crate::fs::RootedFs;
-    use crate::task_store::{ManagedThread, PushSubscriptionInput, RunBy, TaskStore};
+    use crate::task_store::{ManagedTask, PushSubscriptionInput, RunBy, TaskStore};
     use serde_json::{Value as JsonValue, json};
     use tokio::sync::broadcast;
 
@@ -286,7 +286,7 @@ mod tests {
         let thread_id = "thread-untitled";
         store
             .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, None, None, None),
+                ManagedTask::new(thread_id, RunBy::Codex, None, None, None),
                 1_000,
             )
             .unwrap();
@@ -347,7 +347,7 @@ mod tests {
         let (runtime, list_events) = runtime_with_list_events(TaskEvents::default(), store.clone());
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, Some(1_000), None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, Some(1_000), None, None),
                 1_000,
             )
             .unwrap();
@@ -378,7 +378,7 @@ mod tests {
         let (runtime, list_events) = runtime_with_list_events(TaskEvents::default(), store.clone());
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, Some(1_000), None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, Some(1_000), None, None),
                 1_000,
             )
             .unwrap();
@@ -461,7 +461,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("managed", RunBy::Codex, None, None, None),
+                ManagedTask::new("managed", RunBy::Codex, None, None, None),
                 1_000,
             )
             .unwrap();

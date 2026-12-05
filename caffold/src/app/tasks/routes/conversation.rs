@@ -1,5 +1,5 @@
 use super::TaskDetailQuery;
-use super::commands::apply_managed_thread_metadata;
+use super::commands::apply_managed_task_metadata;
 use super::store::task_store_mark_seen;
 use crate::agent::{Conversation, ThreadStatus};
 use crate::app::error::ApiError;
@@ -7,7 +7,7 @@ use crate::app::tasks::active_list::{ActiveTask, runs_in_managed_worktree};
 use crate::app::tasks::generated_images::GeneratedImageError;
 use crate::app::tasks::presence::{active_record, moved_refusal};
 use crate::app::tasks::{TaskDetailResponse, TaskRecord, TaskState, task_activity_ms};
-use crate::task_store::ManagedThread;
+use crate::task_store::ManagedTask;
 use axum::Json;
 use axum::body::Body;
 use axum::extract::Path as AxumPath;
@@ -84,7 +84,7 @@ pub(super) async fn mark_task_seen(
     else {
         return Err(moved_refusal(&state.task_store, &thread_id).await);
     };
-    apply_managed_thread_metadata(&mut task, &managed);
+    apply_managed_task_metadata(&mut task, &managed);
     notify_task_updated(&state, ActiveTask::of(&task, worktree));
     state.detail.publish_seen(&thread_id).await;
     Ok(Json(task))
@@ -133,13 +133,13 @@ pub(super) fn generated_image_api_error(
     }
 }
 
-fn unavailable_task_record(managed: &ManagedThread) -> TaskRecord {
+fn unavailable_task_record(managed: &ManagedTask) -> TaskRecord {
     let activity_ms = managed
         .last_observed_recency_ms
         .unwrap_or(managed.claimed_at_ms);
     TaskRecord {
-        id: managed.thread_id.clone(),
-        thread_id: managed.thread_id.clone(),
+        id: managed.task_id.clone(),
+        thread_id: managed.task_id.clone(),
         conversation_available: false,
         title: managed.display_name.clone(),
         preview: "Conversation unavailable".to_string(),
@@ -187,7 +187,7 @@ mod tests {
             test_support::*,
         },
         fs::RootedFs,
-        task_store::{ManagedThread, ManagedWorktreeState, RunBy},
+        task_store::{ManagedTask, ManagedWorktreeState, RunBy},
     };
 
     #[tokio::test]
@@ -531,7 +531,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                ManagedTask::new(thread_id, RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();
@@ -567,12 +567,12 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     run_by: RunBy::Claude {
                         cwd: root.path().display().to_string(),
                         config_dir: None,
                     },
-                    ..ManagedThread::new(thread_id, RunBy::Codex, Some(1_000), None, None)
+                    ..ManagedTask::new(thread_id, RunBy::Codex, Some(1_000), None, None)
                 },
                 1,
             )
@@ -616,7 +616,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     thread_id,
                     RunBy::Claude {
                         cwd: root.path().display().to_string(),
@@ -752,7 +752,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     thread_id,
                     RunBy::Antigravity {
                         cwd: root.path().display().to_string(),

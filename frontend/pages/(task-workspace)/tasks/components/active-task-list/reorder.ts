@@ -1,6 +1,6 @@
 import { reorderSection, reorderTask } from "#app/api.js";
 import { sectionLabel } from "#tasks/task-format.js";
-import { taskThreadId } from "#tasks/task-list-model.js";
+import { taskIdOf } from "#tasks/task-list-model.js";
 import type { ListedSection, ReorderMode } from "./components/section.js";
 
 export interface ListMove {
@@ -111,10 +111,10 @@ export class TaskListReorder<Section extends ListedSection> {
     const group = this.host
       .taskGroups()
       .find((section) =>
-        section.tasks.some((task) => taskThreadId(task) === move.id),
+        section.tasks.some((task) => taskIdOf(task) === move.id),
       );
     if (!group) return null;
-    const changed = movedBefore(group.tasks, taskThreadId, move);
+    const changed = movedBefore(group.tasks, taskIdOf, move);
     if (!changed) return null;
     group.tasks = changed.order;
     return {
@@ -136,8 +136,7 @@ export class TaskListReorder<Section extends ListedSection> {
     const group = this.host
       .taskGroups()
       .find((section) => section.id === original.groupId);
-    if (group)
-      group.tasks = restoredOrder(group.tasks, taskThreadId, original.ids);
+    if (group) group.tasks = restoredOrder(group.tasks, taskIdOf, original.ids);
   }
 }
 

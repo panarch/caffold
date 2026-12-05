@@ -13,7 +13,7 @@ use crate::agent::http_mcp::{
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
 use crate::app::notes;
 use crate::app::tasks::worktrees::{IsolateOutcome, inspect_ready_worktree};
-use crate::task_store::{ManagedThread, ManagedWorktreeState, RunBy, TaskProvider};
+use crate::task_store::{ManagedTask, ManagedWorktreeState, RunBy, TaskProvider};
 
 impl TaskRuntime {
     pub(in crate::app::tasks) async fn execute_http_mcp_tool(
@@ -25,7 +25,7 @@ impl TaskRuntime {
     ) -> Result<String, String> {
         if let Some(provider) = required_provider {
             let managed = self
-                .managed_thread(task)
+                .managed_task(task)
                 .await?
                 .ok_or_else(|| "Caffold does not manage this Task".to_string())?;
             if managed.run_by.provider() != provider {
@@ -60,7 +60,7 @@ impl TaskRuntime {
             return self.current_task_agent_settings(thread_id).await;
         }
         let tool = mcp_task_tool(tool)?;
-        let Some(managed) = self.managed_thread(thread_id).await? else {
+        let Some(managed) = self.managed_task(thread_id).await? else {
             return Err(unmanaged_task_error(tool));
         };
         match &managed.run_by {
@@ -88,11 +88,11 @@ impl TaskRuntime {
     async fn execute_caffold_tool(
         &self,
         client: &CodexThreadClient,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
     ) -> Result<String, String> {
-        let thread_id = managed.thread_id.as_str();
+        let thread_id = managed.task_id.as_str();
         if matches!(tool, CaffoldTaskTool::RenameCurrentTask) {
             let name = RenameCurrentTaskArguments::parse(arguments)?;
             client
@@ -165,11 +165,11 @@ impl TaskRuntime {
     /// what gets written down here.
     async fn execute_grok_tool(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
     ) -> Result<String, String> {
-        let thread_id = managed.thread_id.as_str();
+        let thread_id = managed.task_id.as_str();
         match tool {
             CaffoldTaskTool::RenameCurrentTask => {
                 let name = RenameCurrentTaskArguments::parse(arguments)?;
@@ -251,11 +251,11 @@ impl TaskRuntime {
 
     async fn execute_copilot_tool(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
     ) -> Result<String, String> {
-        let id = &managed.thread_id;
+        let id = &managed.task_id;
         match tool {
             CaffoldTaskTool::RenameCurrentTask => {
                 let name = RenameCurrentTaskArguments::parse(arguments)?;
@@ -320,11 +320,11 @@ impl TaskRuntime {
 
     async fn execute_antigravity_tool(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
     ) -> Result<String, String> {
-        let task = &managed.thread_id;
+        let task = &managed.task_id;
         match tool {
             CaffoldTaskTool::RenameCurrentTask => {
                 let name = RenameCurrentTaskArguments::parse(arguments)?;
@@ -384,7 +384,7 @@ impl TaskRuntime {
     /// The name Caffold keeps for the Task that asked. The name is Caffold's
     /// own, so every agent is answered from the same row and none is asked.
     pub(super) async fn current_task_name(&self, thread_id: &str) -> Result<String, String> {
-        match self.managed_thread(thread_id).await? {
+        match self.managed_task(thread_id).await? {
             Some(managed) => Ok(managed.display_name),
             None => Err("Caffold can only read the name of a task that it manages.".to_string()),
         }
@@ -397,7 +397,7 @@ impl TaskRuntime {
         &self,
         thread_id: &str,
     ) -> Result<String, String> {
-        let Some(managed) = self.managed_thread(thread_id).await? else {
+        let Some(managed) = self.managed_task(thread_id).await? else {
             return Err(
                 "Caffold can only read the agent settings of a task that it manages.".to_string(),
             );
@@ -418,7 +418,7 @@ impl TaskRuntime {
         caller: &str,
         arguments: &HistoryArguments,
     ) -> Result<String, String> {
-        if self.managed_thread(caller).await?.is_none() {
+        if self.managed_task(caller).await?.is_none() {
             return Err("Caffold only serves history to a Task it manages.".into());
         }
         let store = self.task_store.clone();
@@ -447,7 +447,7 @@ impl TaskRuntime {
         thread_id: &str,
         call: NotesToolCall,
     ) -> Result<String, String> {
-        let Some(managed) = self.managed_thread(thread_id).await? else {
+        let Some(managed) = self.managed_task(thread_id).await? else {
             return Err("Caffold only serves Notes to a task that it manages.".to_string());
         };
         let cwd = if call.needs_working_directory() {
@@ -467,12 +467,12 @@ impl TaskRuntime {
 
     /// Relative Note input follows the Task's effective cwd, while RootedFs
     /// separately owns the server-wide file access boundary.
-    async fn notes_working_directory(&self, managed: &ManagedThread) -> Result<PathBuf, String> {
+    async fn notes_working_directory(&self, managed: &ManagedTask) -> Result<PathBuf, String> {
         let store = self.task_store.clone();
-        let thread_id = managed.thread_id.clone();
+        let thread_id = managed.task_id.clone();
         let worktree = tokio::task::spawn_blocking(move || {
             let Some(worktree) = store
-                .worktree_for_thread(&thread_id)
+                .worktree_for_task(&thread_id)
                 .map_err(|error| error.to_string())?
             else {
                 return Ok(None);
@@ -495,29 +495,29 @@ impl TaskRuntime {
                 let connection = self.connection().await.map_err(notes_cwd_unavailable)?;
                 connection
                     .client
-                    .read_thread(&managed.thread_id)
+                    .read_thread(&managed.task_id)
                     .await
                     .map(|thread| thread.cwd)
                     .map_err(|error| error.to_string())
             }
             RunBy::Claude { .. } => self
                 .claude
-                .working_directory(&managed.thread_id)
+                .working_directory(&managed.task_id)
                 .await
                 .ok_or_else(|| "the Claude session's directory is unavailable".to_string()),
             RunBy::Grok { .. } => self
                 .grok
-                .working_directory(&managed.thread_id)
+                .working_directory(&managed.task_id)
                 .await
                 .map_err(|error| error.to_string()),
             RunBy::Copilot { .. } => self
                 .copilot
-                .working_directory(&managed.thread_id)
+                .working_directory(&managed.task_id)
                 .await
                 .map_err(|e| e.to_string()),
             RunBy::Antigravity { .. } => self
                 .antigravity
-                .working_directory(&managed.thread_id)
+                .working_directory(&managed.task_id)
                 .await
                 .map_err(|e| e.to_string()),
         }
@@ -536,10 +536,10 @@ impl TaskRuntime {
         .map_err(notes_cwd_unavailable)?
     }
 
-    async fn managed_thread(&self, thread_id: &str) -> Result<Option<ManagedThread>, String> {
+    async fn managed_task(&self, task_id: &str) -> Result<Option<ManagedTask>, String> {
         let store = self.task_store.clone();
-        let thread_id = thread_id.to_string();
-        tokio::task::spawn_blocking(move || store.get(&thread_id))
+        let task_id = task_id.to_string();
+        tokio::task::spawn_blocking(move || store.get(&task_id))
             .await
             .map_err(|error| format!("Caffold could not verify the current task: {error}"))?
             .map_err(|error| format!("Caffold could not verify the current task: {error}"))
@@ -769,7 +769,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -794,7 +794,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -825,7 +825,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -883,11 +883,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rename_mcp_tool_updates_only_the_current_managed_thread() {
+    async fn rename_mcp_tool_updates_only_the_current_managed_task() {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1_750_000_000_000,
             )
             .unwrap();
@@ -935,7 +935,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1018,7 +1018,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "thread_source",
                     RunBy::Codex,
                     None,
@@ -1086,7 +1086,7 @@ mod tests {
 
         let records = store.managed_worktrees().unwrap();
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].thread_id.as_deref(), Some("thread_source"));
+        assert_eq!(records[0].task_id.as_deref(), Some("thread_source"));
         let live_branch = inspect_ready_worktree(&records[0]).unwrap().branch_name;
         assert!(live_branch.starts_with("caffold/review-issue-42-"));
         assert!(Path::new(&records[0].worktree_path).is_dir());
@@ -1174,7 +1174,7 @@ mod tests {
     async fn copilot_rename_preserves_the_display_name_when_the_native_binding_is_missing() {
         let task_id = "65cc6a55-e138-40c9-9486-0908e302bc66";
         let store = TaskStore::memory().unwrap();
-        let mut managed = ManagedThread::new(
+        let mut managed = ManagedTask::new(
             task_id,
             RunBy::Copilot {
                 cwd: "/project".into(),
@@ -1208,7 +1208,7 @@ mod tests {
     async fn antigravity_rename_updates_the_display_name_without_a_native_session() {
         let task_id = "antigravity-task";
         let store = TaskStore::memory().unwrap();
-        let managed = ManagedThread::new(
+        let managed = ManagedTask::new(
             task_id,
             RunBy::Antigravity {
                 cwd: "/project".into(),
@@ -1239,7 +1239,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("source", RunBy::Codex, None, None, None),
+                ManagedTask::new("source", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1270,7 +1270,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("notes-codex", RunBy::Codex, None, None, None),
+                ManagedTask::new("notes-codex", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1328,7 +1328,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "notes-claude",
                     RunBy::Claude {
                         cwd: root.path().display().to_string(),
@@ -1361,7 +1361,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: "not-ready".to_string(),
-                thread_id: Some("notes-claude".to_string()),
+                task_id: Some("notes-claude".to_string()),
                 repository_git_dir: root.path().join(".git").display().to_string(),
                 worktree_path: root.path().join("worktree").display().to_string(),
                 state: ManagedWorktreeState::Creating,

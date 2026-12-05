@@ -3,7 +3,7 @@ import {
   isTaskActivelyWorking,
   taskThreadStatusType,
 } from "#tasks/runtime-state.js";
-import { taskThreadId } from "#tasks/task-list-model.js";
+import { taskIdOf } from "#tasks/task-list-model.js";
 
 // Stop holds the Composer until its request answers or the server reports that
 // work has ended. In awaitingReply another Stop can start. The superseded
@@ -43,7 +43,7 @@ export class TurnInterrupt {
   start(threadId: string, task: Task | null | undefined) {
     if (
       !threadId ||
-      taskThreadId(task) !== threadId ||
+      taskIdOf(task) !== threadId ||
       !isTaskActivelyWorking(task)
     ) {
       return null;
@@ -59,7 +59,7 @@ export class TurnInterrupt {
 
   observe(task: Task | null | undefined) {
     const { target } = this.state;
-    if (!target || !task || taskThreadId(task) !== target.threadId) return;
+    if (!target || !task || taskIdOf(task) !== target.threadId) return;
     // Working without a named turn is itself stoppable, e.g. a background agent.
     const status = taskThreadStatusType(task);
     if (

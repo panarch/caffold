@@ -32,7 +32,7 @@ import type {
   CaffoldTaskAbsence,
   TaskAbsenceIntent,
 } from "../components/task-absence.js";
-import { taskThreadId } from "../task-list-model.js";
+import { taskIdOf } from "../task-list-model.js";
 
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import actionIcon from "#tasks/component-styles/action-icon.css.js";
@@ -148,7 +148,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     clipRoots = [],
     ...pull
   }: ActionHintPull = {}) {
-    const threadId = taskThreadId(this.recovery);
+    const threadId = taskIdOf(this.recovery);
     const own = this.hints.scope({
       ...pull,
       clipRoots,
@@ -171,7 +171,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     return this.surfaces.scope({
       ...pull,
       label,
-      scopeId: `${scopeId}:${taskThreadId(this.recovery)}`,
+      scopeId: `${scopeId}:${taskIdOf(this.recovery)}`,
     });
   }
 
@@ -370,7 +370,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
             </div>
             <div class="task-recovery-thread">
               <span>${translate(localeCopy.thread)}</span>
-              <code>${taskThreadId(recovery)}</code>
+              <code>${taskIdOf(recovery)}</code>
             </div>
           </div>
         </div>
@@ -420,7 +420,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async restore() {
-    const threadId = taskThreadId(this.recovery);
+    const threadId = taskIdOf(this.recovery);
     if (!threadId) {
       return;
     }
@@ -441,7 +441,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   // Restore from the notice of a Task archived elsewhere. One restored
   // elsewhere meanwhile is back to the recovery it needed.
   private async restoreArchived() {
-    const threadId = taskThreadId(this.recovery);
+    const threadId = taskIdOf(this.recovery);
     if (!threadId || this.pendingAction) {
       return;
     }
@@ -460,7 +460,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async recheck() {
-    const threadId = taskThreadId(this.recovery);
+    const threadId = taskIdOf(this.recovery);
     if (!threadId) {
       return;
     }
@@ -476,7 +476,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async archive() {
-    const threadId = taskThreadId(this.recovery);
+    const threadId = taskIdOf(this.recovery);
     if (!threadId) {
       return;
     }
@@ -490,7 +490,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async removeTask() {
-    const threadId = taskThreadId(this.recovery);
+    const threadId = taskIdOf(this.recovery);
     if (!threadId) {
       return;
     }
@@ -559,7 +559,7 @@ function sameRecoveryPresentation(
   const leftActions = left?.recovery?.actions ?? [];
   const rightActions = right?.recovery?.actions ?? [];
   return (
-    taskThreadId(left) === taskThreadId(right) &&
+    taskIdOf(left) === taskIdOf(right) &&
     left?.title === right?.title &&
     left?.recovery?.reason === right?.recovery?.reason &&
     leftActions.length === rightActions.length &&

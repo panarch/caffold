@@ -4,7 +4,7 @@ use crate::app::tasks::projection::{
     TaskWorktreeContext, conversation_from_row, project_managed_worktree_cwd,
 };
 use crate::fs::RootedFs;
-use crate::task_store::{ManagedThread, TaskStore};
+use crate::task_store::{ManagedTask, TaskStore};
 use serde::Serialize;
 
 /// What the Archived list needs to find, restore, or delete a Task.
@@ -30,7 +30,7 @@ impl ArchivedTaskRecord {
         fs: &RootedFs,
         store: &TaskStore,
         driver: &Driver,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
         described: Option<Conversation>,
     ) -> Result<Self, ApiError> {
         match described {
@@ -38,8 +38,7 @@ impl ArchivedTaskRecord {
             None => {
                 let conversation = conversation_from_row(managed)?;
                 let mut task = Self::from_conversation(fs, store, managed, conversation)?;
-                task.conversation_available =
-                    driver.conversation_exists(&managed.thread_id).await?;
+                task.conversation_available = driver.conversation_exists(&managed.task_id).await?;
                 Ok(task)
             }
         }
@@ -48,13 +47,13 @@ impl ArchivedTaskRecord {
     pub(super) fn from_conversation(
         fs: &RootedFs,
         store: &TaskStore,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
         conversation: Conversation,
     ) -> Result<Self, ApiError> {
         let (conversation, resolved) = project_managed_worktree_cwd(fs, store, conversation)?;
         let cwd_path = resolved.as_ref().and_then(|cwd| cwd.logical_cwd.clone());
         Ok(Self {
-            thread_id: managed.thread_id.clone(),
+            thread_id: managed.task_id.clone(),
             conversation_available: true,
             title: managed.display_name.clone(),
             relative_cwd: cwd_path.clone().unwrap_or_else(|| conversation.cwd.clone()),
@@ -70,13 +69,13 @@ impl ArchivedTaskRecord {
     }
 
     /// An unaskable provider does not hide Caffold's retained row.
-    pub(super) fn unavailable(managed: &ManagedThread) -> Self {
+    pub(super) fn unavailable(managed: &ManagedTask) -> Self {
         let activity_ms = managed
             .last_observed_recency_ms
             .or(managed.archived_at_ms)
             .unwrap_or(managed.claimed_at_ms);
         Self {
-            thread_id: managed.thread_id.clone(),
+            thread_id: managed.task_id.clone(),
             conversation_available: false,
             title: managed.display_name.clone(),
             cwd: String::new(),
@@ -109,7 +108,7 @@ mod tests {
         let fs = RootedFs::new(root.path()).unwrap();
         let store = TaskStore::memory().unwrap();
         let driver = AntigravityClient::in_data_dir(root.path()).driver();
-        let managed = ManagedThread::new(
+        let managed = ManagedTask::new(
             Uuid::new_v4().to_string(),
             RunBy::Antigravity {
                 cwd: root.path().display().to_string(),
@@ -124,7 +123,7 @@ mod tests {
             .unwrap();
 
         assert!(!row.conversation_available);
-        assert_eq!(row.thread_id, managed.thread_id);
+        assert_eq!(row.thread_id, managed.task_id);
         assert_eq!(row.recency_ms, Some(42));
     }
 
@@ -138,7 +137,7 @@ mod tests {
         let fs = RootedFs::new(root.path()).unwrap();
         let store = TaskStore::memory().unwrap();
         let driver = AntigravityClient::in_data_dir(root.path()).driver();
-        let managed = ManagedThread::new(
+        let managed = ManagedTask::new(
             task_id,
             RunBy::Antigravity {
                 cwd: root.path().display().to_string(),

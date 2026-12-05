@@ -893,8 +893,8 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
     "pages/(task-workspace)/tasks/components/active-task-list/components/section.css",
   );
 
-  assert.match(api, /export async function reorderTask\(\s*threadId: string,\s*beforeThreadId: string \| null,\s*\)/);
-  assert.match(api, /body: \{ beforeThreadId: beforeThreadId \?\? null \}/);
+  assert.match(api, /export async function reorderTask\(\s*taskId: string,\s*beforeTaskId: string \| null,?\s*\)/);
+  assert.match(api, /body: \{ beforeThreadId: beforeTaskId \?\? null \}/);
   assert.match(api, /export async function reorderSection\(\s*sectionId: string,\s*beforeSectionId: string \| null,\s*\)/);
   assert.match(api, /body: \{ beforeSectionId: beforeSectionId \?\? null \}/);
   const switcherControl = navigator.indexOf(

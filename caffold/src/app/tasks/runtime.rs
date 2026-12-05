@@ -27,7 +27,7 @@ use crate::{
     app::decision_model::{PermissionReviewer, ReviewerOffer},
     app::tasks::sessions::{SessionSnapshot, TaskSessions},
     fs::RootedFs,
-    task_store::{ManagedThread, RunBy, TaskProvider, TaskStore},
+    task_store::{ManagedTask, RunBy, TaskProvider, TaskStore},
 };
 
 mod bridge;
@@ -212,23 +212,23 @@ impl From<CodexThreadError> for ApprovalResolveError {
 impl TaskRuntime {
     pub(in crate::app::tasks) async fn workspace_access(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
     ) -> Result<WorkspaceAccess, AgentError> {
         let cwd = self.working_directory(managed).await?;
         let lifecycle = self
             .lifecycle
             .as_ref()
             .ok_or_else(|| AgentError::Failed("Task workspace access is unavailable.".into()))?;
-        Ok(lifecycle.workspace_access(&managed.thread_id, &cwd).await)
+        Ok(lifecycle.workspace_access(&managed.task_id, &cwd).await)
     }
 
     pub(in crate::app::tasks) async fn working_directory(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
     ) -> Result<String, AgentError> {
         let store = self.task_store.clone();
-        let id = managed.thread_id.clone();
-        let owned = tokio::task::spawn_blocking(move || store.worktree_for_thread(&id))
+        let id = managed.task_id.clone();
+        let owned = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
             .await
             .map_err(|error| AgentError::Failed(error.to_string()))?
             .map_err(|error| AgentError::Failed(error.to_string()))?;
@@ -239,22 +239,20 @@ impl TaskRuntime {
                     self.connection()
                         .await?
                         .client
-                        .read_thread(&managed.thread_id)
+                        .read_thread(&managed.task_id)
                         .await?
                         .cwd
                 }
                 RunBy::Claude { cwd, .. } => self
                     .claude
-                    .working_directory(&managed.thread_id)
+                    .working_directory(&managed.task_id)
                     .await
                     .unwrap_or_else(|| cwd.clone()),
-                RunBy::Grok { .. } => self.grok.working_directory(&managed.thread_id).await?,
+                RunBy::Grok { .. } => self.grok.working_directory(&managed.task_id).await?,
                 RunBy::Antigravity { .. } => {
-                    self.antigravity
-                        .working_directory(&managed.thread_id)
-                        .await?
+                    self.antigravity.working_directory(&managed.task_id).await?
                 }
-                RunBy::Copilot { .. } => self.copilot.working_directory(&managed.thread_id).await?,
+                RunBy::Copilot { .. } => self.copilot.working_directory(&managed.task_id).await?,
             },
         };
         Ok(cwd)
@@ -262,9 +260,9 @@ impl TaskRuntime {
 
     pub(in crate::app::tasks) async fn require_workspace_write(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
     ) -> Result<(), AgentError> {
-        if !self.has_other_managed_workspace(&managed.thread_id).await? {
+        if !self.has_other_managed_workspace(&managed.task_id).await? {
             return Ok(());
         }
         self.workspace_access(managed)
@@ -288,7 +286,7 @@ impl TaskRuntime {
                 let records = tables
                     .managed_worktrees()?
                     .iter()
-                    .any(|record| record.thread_id.as_deref() != Some(task.as_str()));
+                    .any(|record| record.task_id.as_deref() != Some(task.as_str()));
                 let directories = root.as_ref().is_some_and(|root| {
                     std::fs::read_dir(root)
                         .map(|mut entries| entries.next().is_some())
@@ -576,15 +574,15 @@ impl TaskRuntime {
             .flatten()
             .filter(|task| task.run_by.provider() == provider)
         {
-            let _request = self.sessions.reserve_request(&task.thread_id).await;
+            let _request = self.sessions.reserve_request(&task.task_id).await;
             let snapshot = async {
                 let agent = self.agent_for(&task).await?;
                 self.sessions
-                    .ensure_subscribed(&agent.driver(), agent.generation(), &task.thread_id)
+                    .ensure_subscribed(&agent.driver(), agent.generation(), &task.task_id)
                     .await
             }
             .await;
-            let thread_id = task.thread_id;
+            let thread_id = task.task_id;
             match snapshot {
                 Ok(snapshot) => {
                     let _ = self.signals.send(TaskRuntimeSignal::SessionChanged {
@@ -702,15 +700,15 @@ impl TaskRuntime {
     /// directory only for a Task that never moved.
     pub(in crate::app::tasks) async fn agent_for(
         &self,
-        managed: &ManagedThread,
+        managed: &ManagedTask,
     ) -> Result<TaskAgent, AgentError> {
         match &managed.run_by {
             RunBy::Claude { cwd, config_dir } => {
                 let home = cwd.clone();
                 let store = self.task_store.clone();
-                let thread_id = managed.thread_id.clone();
+                let thread_id = managed.task_id.clone();
                 let worktree =
-                    tokio::task::spawn_blocking(move || store.worktree_for_thread(&thread_id))
+                    tokio::task::spawn_blocking(move || store.worktree_for_task(&thread_id))
                         .await
                         .map_err(|error| {
                             AgentError::Failed(format!("task store worker failed: {error}"))
@@ -728,7 +726,7 @@ impl TaskRuntime {
             RunBy::Grok { .. } => Ok(TaskAgent::Grok {
                 driver: self
                     .grok
-                    .driver_for_task(&managed.thread_id, managed.permission_mode.as_deref()),
+                    .driver_for_task(&managed.task_id, managed.permission_mode.as_deref()),
             }),
             RunBy::Antigravity { .. } => Ok(TaskAgent::Antigravity {
                 driver: self.antigravity.driver(),

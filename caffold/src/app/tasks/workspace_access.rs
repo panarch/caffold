@@ -112,7 +112,7 @@ impl WorkspaceAccess {
         if repository.root != root || metadata.common_dir != common {
             return Err("The checkout no longer matches its managed-worktree identity.".into());
         }
-        match record.thread_id.as_deref() {
+        match record.task_id.as_deref() {
             Some(owner)
                 if store
                     .find(owner)
@@ -137,7 +137,7 @@ impl WorkspaceAccess {
 mod tests {
     use super::*;
     use crate::task_store::ManagedWorktree;
-    use crate::task_store::{ManagedThread, RunBy};
+    use crate::task_store::{ManagedTask, RunBy};
     use std::process::Command;
 
     fn git(cwd: &Path, args: &[&str]) {
@@ -190,7 +190,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("target", RunBy::Codex, Some(1), None, None),
+                ManagedTask::new("target", RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();
@@ -232,7 +232,7 @@ mod tests {
         ));
         let record = ManagedWorktree {
             worktree_id: "same-worktree".into(),
-            thread_id: Some("target".into()),
+            task_id: Some("target".into()),
             repository_git_dir: repo.join(".git").to_string_lossy().into_owned(),
             worktree_path: external.to_string_lossy().into_owned(),
             state: ManagedWorktreeState::Ready,

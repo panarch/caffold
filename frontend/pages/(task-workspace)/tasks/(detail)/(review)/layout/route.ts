@@ -1,4 +1,4 @@
-import { taskThreadId } from "#tasks/task-list-model.js";
+import { taskIdOf } from "#tasks/task-list-model.js";
 import {
   isFileRepresentation,
   isReviewViewer,
@@ -64,7 +64,7 @@ export function normalizeReviewRoute(
     line: path ? positiveLine(route?.line) : null,
     baseRef: `${route?.baseRef ?? ""}`,
     find: reviewFind(route?.reviewFind, route?.reviewFindAt),
-    ...(task ? { threadId: taskThreadId(task) } : {}),
+    ...(task ? { threadId: taskIdOf(task) } : {}),
   };
 }
 
@@ -134,11 +134,9 @@ export function routeForSelectedFile(
 }
 
 export function reviewContextKey(task: ReviewTask | null) {
-  return [
-    taskThreadId(task),
-    taskRootPath(task),
-    taskWorktreeRootPath(task),
-  ].join("\u0000");
+  return [taskIdOf(task), taskRootPath(task), taskWorktreeRootPath(task)].join(
+    "\u0000",
+  );
 }
 
 // Where a find's name is, as the address writes it: `<file>:<line>:<column>`

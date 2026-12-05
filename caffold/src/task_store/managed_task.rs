@@ -261,8 +261,8 @@ impl Order {
     }
 
     /// Where a Task stands in this run, if it is in it.
-    fn position_of(&self, thread: &ManagedThread) -> Option<i64> {
-        let placement = thread.placement.as_ref()?;
+    fn position_of(&self, task: &ManagedTask) -> Option<i64> {
+        let placement = task.placement.as_ref()?;
         match (self, placement.position) {
             (Self::Section(section_id), Position::InSection(position))
                 if placement.section_id == *section_id =>
@@ -300,8 +300,8 @@ const COLUMN_DEFINITIONS: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ManagedThread {
-    pub thread_id: String,
+pub(crate) struct ManagedTask {
+    pub task_id: String,
     /// How this Task is run.
     ///
     /// Known before the agent is woken, because the Task list has to decide who
@@ -322,18 +322,18 @@ pub(crate) struct ManagedThread {
     pub permission_mode: Option<String>,
 }
 
-impl ManagedThread {
+impl ManagedTask {
     pub(crate) fn new(
-        thread_id: impl Into<String>,
+        task_id: impl Into<String>,
         run_by: RunBy,
         last_observed_recency_ms: Option<u64>,
         model: Option<String>,
         reasoning_effort: Option<String>,
     ) -> Self {
-        let thread_id = thread_id.into();
+        let task_id = task_id.into();
         Self {
-            display_name: fallback_display_name(&thread_id),
-            thread_id,
+            display_name: fallback_display_name(&task_id),
+            task_id,
             run_by,
             placement: None,
             archived_at_ms: None,
@@ -395,7 +395,7 @@ impl ManagedThread {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, FromGlueRow, ToGlueRow)]
-pub(super) struct ManagedThreadRow {
+pub(super) struct ManagedTaskRow {
     pub task_id: String,
     pub archived_at: Option<NaiveDateTime>,
     pub last_observed_recency_at: Option<NaiveDateTime>,
@@ -409,7 +409,7 @@ pub(super) struct ManagedThreadRow {
     pub permission_mode: Option<String>,
     /// The person's latest prompts, as JSON, oldest first.
     ///
-    /// It stays off [`ManagedThread`] because it is read only when a
+    /// It stays off [`ManagedTask`] because it is read only when a
     /// permission request is being judged, and a Task list has no use for it.
     pub recent_prompts: Option<String>,
     pub display_name: String,
@@ -421,57 +421,54 @@ pub(super) struct ManagedThreadRow {
     pub claude_config_dir: Option<String>,
 }
 
-impl TryFrom<&ManagedThread> for ManagedThreadRow {
+impl TryFrom<&ManagedTask> for ManagedTaskRow {
     type Error = TaskStoreError;
 
-    fn try_from(thread: &ManagedThread) -> Result<Self> {
+    fn try_from(task: &ManagedTask) -> Result<Self> {
         let (section_id, position_in_section, pin_position) =
-            Placement::to_row(thread.placement.as_ref(), thread.archived_at_ms.is_some())?;
+            Placement::to_row(task.placement.as_ref(), task.archived_at_ms.is_some())?;
         Ok(Self {
-            task_id: thread.thread_id.clone(),
-            provider: thread.run_by.provider().as_str().to_string(),
-            cwd: thread.run_by.cwd().map(str::to_string),
-            claude_config_dir: thread.run_by.claude_config_dir().map(str::to_string),
-            display_name: validate_display_name(&thread.display_name)?.to_string(),
+            task_id: task.task_id.clone(),
+            provider: task.run_by.provider().as_str().to_string(),
+            cwd: task.run_by.cwd().map(str::to_string),
+            claude_config_dir: task.run_by.claude_config_dir().map(str::to_string),
+            display_name: validate_display_name(&task.display_name)?.to_string(),
             section_id,
             position_in_section,
             pin_position,
-            archived_at: to_optional_db_timestamp(thread.archived_at_ms, "archived_at_ms")?,
+            archived_at: to_optional_db_timestamp(task.archived_at_ms, "archived_at_ms")?,
             last_observed_recency_at: to_optional_db_timestamp(
-                thread.last_observed_recency_ms,
+                task.last_observed_recency_ms,
                 "last_observed_recency_ms",
             )?,
-            claimed_at: to_db_timestamp(thread.claimed_at_ms, "claimed_at_ms")?,
-            last_opened_at: to_optional_db_timestamp(
-                thread.last_opened_at_ms,
-                "last_opened_at_ms",
-            )?,
+            claimed_at: to_db_timestamp(task.claimed_at_ms, "claimed_at_ms")?,
+            last_opened_at: to_optional_db_timestamp(task.last_opened_at_ms, "last_opened_at_ms")?,
             last_seen_activity_at: to_optional_db_timestamp(
-                thread.last_seen_activity_ms,
+                task.last_seen_activity_ms,
                 "last_seen_activity_ms",
             )?,
             last_completed_at: to_optional_db_timestamp(
-                thread.last_completed_at_ms,
+                task.last_completed_at_ms,
                 "last_completed_at_ms",
             )?,
-            model: thread.model.clone(),
-            reasoning_effort: thread.reasoning_effort.clone(),
-            speed: thread.speed.clone(),
-            permission_mode: thread.permission_mode.clone(),
+            model: task.model.clone(),
+            reasoning_effort: task.reasoning_effort.clone(),
+            speed: task.speed.clone(),
+            permission_mode: task.permission_mode.clone(),
             // A Task has heard nothing from the person when it is first
-            // written, and every later whole-thread write names the fields it
+            // written, and every later whole-Task write names the fields it
             // changes.
             recent_prompts: None,
         })
     }
 }
 
-impl TryFrom<ManagedThreadRow> for ManagedThread {
+impl TryFrom<ManagedTaskRow> for ManagedTask {
     type Error = TaskStoreError;
 
-    fn try_from(row: ManagedThreadRow) -> Result<Self> {
+    fn try_from(row: ManagedTaskRow) -> Result<Self> {
         Ok(Self {
-            thread_id: row.task_id,
+            task_id: row.task_id,
             run_by: RunBy::from_row(&row.provider, row.cwd, row.claude_config_dir)?,
             display_name: validate_display_name(&row.display_name)?.to_string(),
             placement: Placement::from_row(
@@ -548,79 +545,77 @@ where
 
 pub(super) fn claim<S>(
     glue: &mut Glue<S>,
-    mut thread: ManagedThread,
+    mut task: ManagedTask,
     now_ms: u64,
-) -> Result<ManagedThread>
+) -> Result<ManagedTask>
 where
     S: GStore + GStoreMut + Planner,
 {
-    if let Some(existing) = get(glue, &thread.thread_id)? {
-        thread.archived_at_ms = None;
+    if let Some(existing) = get(glue, &task.task_id)? {
+        task.archived_at_ms = None;
         // Which agent runs a Task is settled when the Task is created and never
         // again. A claim carries whatever the caller happened to build, so
         // taking it here would let a Task change agent — and lose the working
         // directory its agent is started in.
-        thread.run_by = existing.run_by;
-        thread.display_name = existing.display_name;
-        thread.placement = existing.placement;
-        thread.claimed_at_ms = existing.claimed_at_ms;
-        thread.last_opened_at_ms = max_optional(existing.last_opened_at_ms, Some(now_ms));
-        thread.last_completed_at_ms =
-            max_optional(existing.last_completed_at_ms, thread.last_completed_at_ms);
-        thread.last_seen_activity_ms =
-            max_optional(existing.last_seen_activity_ms, thread.last_completed_at_ms);
-        if thread.model.is_none() {
-            thread.model = existing.model;
+        task.run_by = existing.run_by;
+        task.display_name = existing.display_name;
+        task.placement = existing.placement;
+        task.claimed_at_ms = existing.claimed_at_ms;
+        task.last_opened_at_ms = max_optional(existing.last_opened_at_ms, Some(now_ms));
+        task.last_completed_at_ms =
+            max_optional(existing.last_completed_at_ms, task.last_completed_at_ms);
+        task.last_seen_activity_ms =
+            max_optional(existing.last_seen_activity_ms, task.last_completed_at_ms);
+        if task.model.is_none() {
+            task.model = existing.model;
         }
-        if thread.reasoning_effort.is_none() {
-            thread.reasoning_effort = existing.reasoning_effort;
+        if task.reasoning_effort.is_none() {
+            task.reasoning_effort = existing.reasoning_effort;
         }
-        thread.speed = existing.speed;
-        if thread.permission_mode.is_none() {
-            thread.permission_mode = existing.permission_mode;
+        task.speed = existing.speed;
+        if task.permission_mode.is_none() {
+            task.permission_mode = existing.permission_mode;
         }
-        update_all(glue, &thread)?;
+        update_all(glue, &task)?;
     } else {
-        if get_archived(glue, &thread.thread_id)?.is_some() {
-            return Err(TaskStoreError::ArchivedThreadCannotBeClaimed(
-                thread.thread_id,
-            ));
+        if get_archived(glue, &task.task_id)?.is_some() {
+            return Err(TaskStoreError::ArchivedTaskCannotBeClaimed(task.task_id));
         }
-        thread.archived_at_ms = None;
-        thread.claimed_at_ms = now_ms;
-        thread.last_opened_at_ms = Some(now_ms);
-        thread.last_seen_activity_ms = thread.last_completed_at_ms;
-        insert(glue, &thread)?;
+        task.archived_at_ms = None;
+        task.claimed_at_ms = now_ms;
+        task.last_opened_at_ms = Some(now_ms);
+        task.last_seen_activity_ms = task.last_completed_at_ms;
+        insert(glue, &task)?;
     }
-    Ok(thread)
+    Ok(task)
 }
 
-pub(super) fn get<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<Option<ManagedThread>>
+pub(super) fn get<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    get_by_membership(glue, thread_id, Membership::Active)
+    get_by_membership(glue, task_id, Membership::Active)
 }
 
-pub(super) fn get_archived<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<Option<ManagedThread>>
+pub(super) fn get_archived<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    get_by_membership(glue, thread_id, Membership::Archived)
+    get_by_membership(glue, task_id, Membership::Archived)
 }
 
 /// A Task's record on whichever list holds it.
-pub(super) fn find<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<Option<ManagedThread>>
+pub(super) fn find<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
     let rows = table(TABLE_NAME)
         .select()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .project(columns())
         .limit(1)
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?;
+        .rows_as::<ManagedTaskRow>()?;
     rows.into_iter().next().map(TryInto::try_into).transpose()
 }
 
@@ -628,7 +623,7 @@ pub(super) fn list<S>(
     glue: &mut Glue<S>,
     cursor: Option<&str>,
     limit: usize,
-) -> Result<(Vec<ManagedThread>, Option<String>)>
+) -> Result<(Vec<ManagedTask>, Option<String>)>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -644,7 +639,7 @@ pub(super) fn list_archived<S>(
     glue: &mut Glue<S>,
     cursor: Option<&str>,
     limit: usize,
-) -> Result<(Vec<ManagedThread>, Option<String>)>
+) -> Result<(Vec<ManagedTask>, Option<String>)>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -656,7 +651,7 @@ where
     )
 }
 
-pub(super) fn list_all_active<S>(glue: &mut Glue<S>) -> Result<Vec<ManagedThread>>
+pub(super) fn list_all_active<S>(glue: &mut Glue<S>) -> Result<Vec<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -667,7 +662,7 @@ where
 pub(super) fn list_for_provider<S>(
     glue: &mut Glue<S>,
     provider: TaskProvider,
-) -> Result<Vec<ManagedThread>>
+) -> Result<Vec<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -676,78 +671,74 @@ where
         .filter(col("provider").eq(text(provider.as_str())))
         .project(columns())
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?
+        .rows_as::<ManagedTaskRow>()?
         .into_iter()
-        .map(ManagedThread::try_from)
+        .map(ManagedTask::try_from)
         .collect()
 }
 
 pub(super) fn claim_at_top<S>(
     glue: &mut Glue<S>,
-    mut thread: ManagedThread,
+    mut task: ManagedTask,
     display_name: &str,
     section_id: &str,
     now_ms: u64,
-) -> Result<ManagedThread>
+) -> Result<ManagedTask>
 where
     S: GStore + GStoreMut + Planner,
 {
-    thread.display_name = validate_display_name(display_name)?.to_string();
-    let mut claimed = claim(glue, thread, now_ms)?;
+    task.display_name = validate_display_name(display_name)?.to_string();
+    let mut claimed = claim(glue, task, now_ms)?;
     claimed.display_name = display_name.to_string();
     place_at_top_inner(glue, claimed, section_id)
 }
 
 pub(super) fn place_at_top<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     section_id: &str,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(thread) = get(glue, thread_id)? else {
+    let Some(task) = get(glue, task_id)? else {
         return Ok(None);
     };
-    place_at_top_inner(glue, thread, section_id).map(Some)
+    place_at_top_inner(glue, task, section_id).map(Some)
 }
 
 pub(super) fn restore_at_top<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     section_id: &str,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(thread) = restore(glue, thread_id)? else {
+    let Some(task) = restore(glue, task_id)? else {
         return Ok(None);
     };
-    place_at_top_inner(glue, thread, section_id).map(Some)
+    place_at_top_inner(glue, task, section_id).map(Some)
 }
 
 pub(super) fn update_display_name<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     display_name: &str,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
     let display_name = validate_display_name(display_name)?;
-    let Some(mut thread) = get(glue, thread_id)? else {
+    let Some(mut task) = get(glue, task_id)? else {
         return Ok(None);
     };
-    thread.display_name = display_name.to_string();
-    update_all(glue, &thread)?;
-    Ok(Some(thread))
+    task.display_name = display_name.to_string();
+    update_all(glue, &task)?;
+    Ok(Some(task))
 }
 
-pub(super) fn reconnect_cwd<S>(
-    glue: &mut Glue<S>,
-    expected: &ManagedThread,
-    cwd: &str,
-) -> Result<()>
+pub(super) fn reconnect_cwd<S>(glue: &mut Glue<S>, expected: &ManagedTask, cwd: &str) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -757,8 +748,8 @@ where
         Membership::Active
     };
     let current = match membership {
-        Membership::Active => get(glue, &expected.thread_id)?,
-        Membership::Archived => get_archived(glue, &expected.thread_id)?,
+        Membership::Active => get(glue, &expected.task_id)?,
+        Membership::Archived => get_archived(glue, &expected.task_id)?,
     };
     if current.as_ref() != Some(expected) {
         return Err(TaskStoreError::InvalidRow(
@@ -773,7 +764,7 @@ where
     }
     table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(expected.thread_id.clone())))
+        .filter(col("task_id").eq(text(expected.task_id.clone())))
         .filter(membership.filter())
         .set("cwd", text(cwd.to_string()))
         .execute(glue)?;
@@ -782,18 +773,18 @@ where
 
 pub(super) fn archive<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     archived_at_ms: u64,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    if get(glue, thread_id)?.is_none() {
+    if get(glue, task_id)?.is_none() {
         return Ok(None);
     }
     let payload = table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(Membership::Active.filter())
         .set(
             "archived_at",
@@ -804,59 +795,59 @@ where
         .set("pin_position", null())
         .execute(glue)?;
     expect_single_update(payload)?;
-    get_archived(glue, thread_id)
+    get_archived(glue, task_id)
 }
 
-pub(super) fn restore<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<Option<ManagedThread>>
+pub(super) fn restore<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    if get_archived(glue, thread_id)?.is_none() {
+    if get_archived(glue, task_id)?.is_none() {
         return Ok(None);
     }
     let payload = table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(Membership::Archived.filter())
         .set("archived_at", null())
         .execute(glue)?;
     expect_single_update(payload)?;
-    get(glue, thread_id)
+    get(glue, task_id)
 }
 
 pub(super) fn update_observed_recency<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     activity_ms: u64,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    update_observed_recency_by_membership(glue, thread_id, activity_ms, Membership::Active)
+    update_observed_recency_by_membership(glue, task_id, activity_ms, Membership::Active)
 }
 
 #[cfg(test)]
 pub(super) fn update_archived_observed_recency<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     activity_ms: u64,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    update_observed_recency_by_membership(glue, thread_id, activity_ms, Membership::Archived)
+    update_observed_recency_by_membership(glue, task_id, activity_ms, Membership::Archived)
 }
 
 #[cfg(test)]
 pub(super) fn update_completed_at<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     completed_at_ms: u64,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(existing) = get(glue, thread_id)? else {
+    let Some(existing) = get(glue, task_id)? else {
         return Ok(None);
     };
     let completed_at_ms = existing
@@ -865,78 +856,76 @@ where
         .max(completed_at_ms);
     table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(Membership::Active.filter())
         .set(
             "last_completed_at",
             timestamp_expr(completed_at_ms, "last_completed_at_ms")?,
         )
         .execute(glue)?;
-    get(glue, thread_id)
+    get(glue, task_id)
 }
 
 pub(super) fn record_completed_turn<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     completed_at_ms: u64,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(mut thread) = get(glue, thread_id)? else {
+    let Some(mut task) = get(glue, task_id)? else {
         return Ok(None);
     };
-    thread.last_completed_at_ms = Some(
-        thread
-            .last_completed_at_ms
+    task.last_completed_at_ms = Some(
+        task.last_completed_at_ms
             .unwrap_or_default()
             .max(completed_at_ms),
     );
-    thread.last_observed_recency_ms = Some(
-        thread
-            .last_observed_recency_ms
+    task.last_observed_recency_ms = Some(
+        task.last_observed_recency_ms
             .unwrap_or_default()
             .max(completed_at_ms),
     );
-    update_all(glue, &thread)?;
-    Ok(Some(thread))
+    update_all(glue, &task)?;
+    Ok(Some(task))
 }
 
 pub(super) fn mark_seen<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     canonical_activity_ms: u64,
     completed_at_ms: Option<u64>,
     opened_at_ms: u64,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(mut thread) = get(glue, thread_id)? else {
+    let Some(mut task) = get(glue, task_id)? else {
         return Ok(None);
     };
-    thread.last_observed_recency_ms =
-        max_optional(thread.last_observed_recency_ms, Some(canonical_activity_ms));
-    thread.last_opened_at_ms = max_optional(thread.last_opened_at_ms, Some(opened_at_ms));
-    thread.last_seen_activity_ms = max_optional(thread.last_seen_activity_ms, completed_at_ms);
-    update_all(glue, &thread)?;
-    Ok(Some(thread))
+    task.last_observed_recency_ms =
+        max_optional(task.last_observed_recency_ms, Some(canonical_activity_ms));
+    task.last_opened_at_ms = max_optional(task.last_opened_at_ms, Some(opened_at_ms));
+    task.last_seen_activity_ms = max_optional(task.last_seen_activity_ms, completed_at_ms);
+    update_all(glue, &task)?;
+    Ok(Some(task))
 }
 
 pub(super) fn update_composer_settings<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     settings: &ComposerSettings,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    if get(glue, thread_id)?.is_none() {
+    if get(glue, task_id)?.is_none() {
         return Ok(None);
     }
     let mut query = table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(Membership::Active.filter())
         .set("model", optional_text(settings.model.as_deref()))
         .set(
@@ -948,7 +937,7 @@ where
         query = query.set("permission_mode", optional_text(Some(permission_mode)));
     }
     query.execute(glue)?;
-    get(glue, thread_id)
+    get(glue, task_id)
 }
 
 /// How many of the person's latest prompts a Task keeps.
@@ -966,24 +955,24 @@ pub(crate) struct RecentPrompt {
 
 /// The person's latest prompts to this Task, oldest first. Empty when there
 /// is no such active Task or it has heard nothing yet.
-pub(super) fn recent_prompts<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<Vec<RecentPrompt>>
+pub(super) fn recent_prompts<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Vec<RecentPrompt>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    Ok(read_recent_prompts(glue, thread_id)?.unwrap_or_default())
+    Ok(read_recent_prompts(glue, task_id)?.unwrap_or_default())
 }
 
 /// Adds one prompt to the end, dropping the oldest past
 /// [`RECENT_PROMPT_LIMIT`]. `false` when there is no such active Task.
 pub(super) fn record_prompt<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     prompt: RecentPrompt,
 ) -> Result<bool>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(mut prompts) = read_recent_prompts(glue, thread_id)? else {
+    let Some(mut prompts) = read_recent_prompts(glue, task_id)? else {
         return Ok(false);
     };
     prompts.push(prompt);
@@ -993,7 +982,7 @@ where
         .map_err(|_| TaskStoreError::InvalidRow("recent_prompts"))?;
     table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(Membership::Active.filter())
         .set("recent_prompts", text(stored))
         .execute(glue)?;
@@ -1001,7 +990,7 @@ where
 }
 
 /// `None` when no active Task has this identifier.
-fn read_recent_prompts<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<Option<Vec<RecentPrompt>>>
+fn read_recent_prompts<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<Vec<RecentPrompt>>>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -1009,7 +998,7 @@ where
         .select()
         .filter(
             col("task_id")
-                .eq(text(thread_id.to_owned()))
+                .eq(text(task_id.to_owned()))
                 .and(Membership::Active.filter()),
         )
         .project(vec![col("recent_prompts")])
@@ -1031,7 +1020,7 @@ struct RecentPromptsRow {
     recent_prompts: Option<String>,
 }
 
-pub(super) fn delete<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<bool>
+pub(super) fn delete<S>(glue: &mut Glue<S>, task_id: &str) -> Result<bool>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -1039,14 +1028,14 @@ where
         .delete()
         .filter(
             col("task_id")
-                .eq(text(thread_id.to_owned()))
+                .eq(text(task_id.to_owned()))
                 .and(Membership::Active.filter()),
         )
         .execute(glue)?;
     deleted(payload)
 }
 
-pub(super) fn delete_archived<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<bool>
+pub(super) fn delete_archived<S>(glue: &mut Glue<S>, task_id: &str) -> Result<bool>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -1054,7 +1043,7 @@ where
         .delete()
         .filter(
             col("task_id")
-                .eq(text(thread_id.to_owned()))
+                .eq(text(task_id.to_owned()))
                 .and(Membership::Archived.filter()),
         )
         .execute(glue)?;
@@ -1062,7 +1051,7 @@ where
 }
 
 pub(super) fn columns() -> Vec<ExprNode<'static>> {
-    ManagedThreadRow::glue_columns()
+    ManagedTaskRow::glue_columns()
         .iter()
         .map(|column| col(*column))
         .collect()
@@ -1077,29 +1066,29 @@ pub(super) fn to_db_timestamp(value: u64, field: &'static str) -> Result<NaiveDa
 
 fn get_by_membership<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     membership: Membership,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
     let rows = table(TABLE_NAME)
         .select()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(membership.filter())
         .project(columns())
         .limit(1)
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?;
+        .rows_as::<ManagedTaskRow>()?;
     rows.into_iter().next().map(TryInto::try_into).transpose()
 }
 
 fn list_by_membership<S>(
     glue: &mut Glue<S>,
-    cursor: Option<&ManagedThreadCursor>,
+    cursor: Option<&ManagedTaskCursor>,
     limit: usize,
     membership: Membership,
-) -> Result<(Vec<ManagedThread>, Option<String>)>
+) -> Result<(Vec<ManagedTask>, Option<String>)>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -1111,35 +1100,33 @@ where
         .filter(membership.filter())
         .project(columns())
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?;
-    let mut threads = rows
+        .rows_as::<ManagedTaskRow>()?;
+    let mut tasks = rows
         .into_iter()
         .map(TryInto::try_into)
         .collect::<Result<Vec<_>>>()?;
-    threads.sort_by(managed_thread_order);
+    tasks.sort_by(managed_task_order);
     if let Some(cursor) = cursor {
-        threads.retain(|thread| managed_thread_is_after(thread, cursor));
+        tasks.retain(|task| managed_task_is_after(task, cursor));
     }
-    let has_more = threads.len() > limit;
-    threads.truncate(limit);
-    let next_cursor = has_more
-        .then(|| threads.last().map(encode_cursor))
-        .flatten();
-    Ok((threads, next_cursor))
+    let has_more = tasks.len() > limit;
+    tasks.truncate(limit);
+    let next_cursor = has_more.then(|| tasks.last().map(encode_cursor)).flatten();
+    Ok((tasks, next_cursor))
 }
 
 fn update_observed_recency_by_membership<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
+    task_id: &str,
     activity_ms: u64,
     membership: Membership,
-) -> Result<Option<ManagedThread>>
+) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
     let existing = match membership {
-        Membership::Active => get(glue, thread_id)?,
-        Membership::Archived => get_archived(glue, thread_id)?,
+        Membership::Active => get(glue, task_id)?,
+        Membership::Archived => get_archived(glue, task_id)?,
     };
     let Some(existing) = existing else {
         return Ok(None);
@@ -1150,7 +1137,7 @@ where
         .max(activity_ms);
     table(TABLE_NAME)
         .update()
-        .filter(col("task_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(membership.filter())
         .set(
             "last_observed_recency_at",
@@ -1158,16 +1145,16 @@ where
         )
         .execute(glue)?;
     match membership {
-        Membership::Active => get(glue, thread_id),
-        Membership::Archived => get_archived(glue, thread_id),
+        Membership::Active => get(glue, task_id),
+        Membership::Archived => get_archived(glue, task_id),
     }
 }
 
-fn insert<S>(glue: &mut Glue<S>, thread: &ManagedThread) -> Result<()>
+fn insert<S>(glue: &mut Glue<S>, task: &ManagedTask) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let row = ManagedThreadRow::try_from(thread)?;
+    let row = ManagedTaskRow::try_from(task)?;
     table(TABLE_NAME)
         .insert()
         .values_from(std::slice::from_ref(&row))?
@@ -1175,11 +1162,11 @@ where
     Ok(())
 }
 
-pub(super) fn update_all<S>(glue: &mut Glue<S>, thread: &ManagedThread) -> Result<()>
+pub(super) fn update_all<S>(glue: &mut Glue<S>, task: &ManagedTask) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let row = ManagedThreadRow::try_from(thread)?;
+    let row = ManagedTaskRow::try_from(task)?;
     table(TABLE_NAME)
         .update()
         .filter(col("task_id").eq(text(row.task_id)))
@@ -1264,9 +1251,9 @@ fn max_optional(left: Option<u64>, right: Option<u64>) -> Option<u64> {
 
 fn place_at_top_inner<S>(
     glue: &mut Glue<S>,
-    mut target: ManagedThread,
+    mut target: ManagedTask,
     section_id: &str,
-) -> Result<ManagedThread>
+) -> Result<ManagedTask>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -1290,18 +1277,18 @@ where
 
 fn place_first_in_section<S>(
     glue: &mut Glue<S>,
-    mut target: ManagedThread,
+    mut target: ManagedTask,
     section_id: &str,
-) -> Result<ManagedThread>
+) -> Result<ManagedTask>
 where
     S: GStore + GStoreMut + Planner,
 {
     let order = Order::Section(section_id.to_string());
     let others = ordered(glue, &order)?
         .into_iter()
-        .filter(|thread| thread.thread_id != target.thread_id)
+        .filter(|task| task.task_id != target.task_id)
         .collect::<Vec<_>>();
-    let first = others.first().and_then(|thread| order.position_of(thread));
+    let first = others.first().and_then(|task| order.position_of(task));
     if order
         .position_of(&target)
         .is_some_and(|position| first.is_none_or(|first| position < first))
@@ -1330,11 +1317,11 @@ where
 
 /// Put a placed Task first among the pinned Tasks. Reports whether it moved;
 /// a Task already pinned stays where it is.
-pub(super) fn pin<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<bool>
+pub(super) fn pin<S>(glue: &mut Glue<S>, task_id: &str) -> Result<bool>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(mut target) = get(glue, thread_id)? else {
+    let Some(mut target) = get(glue, task_id)? else {
         return Err(TaskStoreError::TaskPinUnavailable(
             "pinned Task is not managed and active",
         ));
@@ -1372,11 +1359,11 @@ where
 
 /// Return a pinned Task to the top of its Section. Reports whether it moved;
 /// a Task that is not pinned stays where it is.
-pub(super) fn unpin<S>(glue: &mut Glue<S>, thread_id: &str) -> Result<bool>
+pub(super) fn unpin<S>(glue: &mut Glue<S>, task_id: &str) -> Result<bool>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(target) = get(glue, thread_id)? else {
+    let Some(target) = get(glue, task_id)? else {
         return Err(TaskStoreError::TaskPinUnavailable(
             "unpinned Task is not managed and active",
         ));
@@ -1397,13 +1384,13 @@ where
 /// pinned Tasks. The anchor has to be in the same run.
 pub(super) fn move_before<S>(
     glue: &mut Glue<S>,
-    thread_id: &str,
-    before_thread_id: Option<&str>,
+    task_id: &str,
+    before_task_id: Option<&str>,
 ) -> Result<bool>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let Some(target) = get(glue, thread_id)? else {
+    let Some(target) = get(glue, task_id)? else {
         return Err(TaskStoreError::TaskReorderUnavailable(
             "moved Task is not managed and active",
         ));
@@ -1413,13 +1400,13 @@ where
             "moved Task has no canonical Section placement",
         ));
     };
-    if before_thread_id == Some(thread_id) {
+    if before_task_id == Some(task_id) {
         return Err(TaskStoreError::TaskReorderConflict(
             "a Task cannot be placed before itself",
         ));
     }
-    if let Some(before_thread_id) = before_thread_id {
-        let Some(anchor) = get(glue, before_thread_id)? else {
+    if let Some(before_task_id) = before_task_id {
+        let Some(anchor) = get(glue, before_task_id)? else {
             return Err(TaskStoreError::TaskReorderConflict(
                 "the requested anchor is missing or inactive",
             ));
@@ -1433,24 +1420,21 @@ where
     }
 
     let original = ordered(glue, &order)?;
-    let Some(target_index) = original
-        .iter()
-        .position(|thread| thread.thread_id == thread_id)
-    else {
+    let Some(target_index) = original.iter().position(|task| task.task_id == task_id) else {
         return Err(TaskStoreError::TaskReorderUnavailable(
             "moved Task is absent from its canonical Section",
         ));
     };
     let original_ids = original
         .iter()
-        .map(|thread| thread.thread_id.as_str())
+        .map(|task| task.task_id.as_str())
         .collect::<Vec<_>>();
     let mut final_order = original.clone();
     let target = final_order.remove(target_index);
-    let destination = match before_thread_id {
+    let destination = match before_task_id {
         Some(anchor_id) => final_order
             .iter()
-            .position(|thread| thread.thread_id == anchor_id)
+            .position(|task| task.task_id == anchor_id)
             .ok_or(TaskStoreError::TaskReorderConflict(
                 "the requested anchor changed before the move committed",
             ))?,
@@ -1459,7 +1443,7 @@ where
     final_order.insert(destination, target);
     if final_order
         .iter()
-        .map(|thread| thread.thread_id.as_str())
+        .map(|task| task.task_id.as_str())
         .eq(original_ids)
     {
         return Ok(false);
@@ -1467,14 +1451,14 @@ where
 
     let moved_index = final_order
         .iter()
-        .position(|thread| thread.thread_id == thread_id)
+        .position(|task| task.task_id == task_id)
         .ok_or(TaskStoreError::UnexpectedPayload)?;
     let previous = moved_index
         .checked_sub(1)
         .and_then(|index| order.position_of(&final_order[index]));
     let next = final_order
         .get(moved_index + 1)
-        .and_then(|thread| order.position_of(thread));
+        .and_then(|task| order.position_of(task));
     match (
         sparse_position_between(previous, next),
         final_order[moved_index].placement.as_mut(),
@@ -1489,22 +1473,22 @@ where
 }
 
 /// The active Tasks in one run of the list, in their order.
-fn ordered<S>(glue: &mut Glue<S>, order: &Order) -> Result<Vec<ManagedThread>>
+fn ordered<S>(glue: &mut Glue<S>, order: &Order) -> Result<Vec<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let mut threads = list(glue, None, usize::MAX)?
+    let mut tasks = list(glue, None, usize::MAX)?
         .0
         .into_iter()
-        .filter(|thread| order.position_of(thread).is_some())
+        .filter(|task| order.position_of(task).is_some())
         .collect::<Vec<_>>();
-    threads.sort_by(|left, right| {
+    tasks.sort_by(|left, right| {
         order
             .position_of(left)
             .cmp(&order.position_of(right))
-            .then_with(|| left.thread_id.cmp(&right.thread_id))
+            .then_with(|| left.task_id.cmp(&right.task_id))
     });
-    Ok(threads)
+    Ok(tasks)
 }
 
 fn to_optional_db_timestamp(
@@ -1531,8 +1515,8 @@ fn from_optional_db_timestamp(
         .transpose()
 }
 
-pub(crate) fn fallback_display_name(thread_id: &str) -> String {
-    format!("Thread {}", thread_id.chars().take(8).collect::<String>())
+pub(crate) fn fallback_display_name(task_id: &str) -> String {
+    format!("Thread {}", task_id.chars().take(8).collect::<String>())
 }
 
 fn validate_display_name(display_name: &str) -> Result<&str> {
@@ -1556,12 +1540,12 @@ fn sparse_position_between(previous: Option<i64>, next: Option<i64>) -> Option<i
     }
 }
 
-fn rebalance<S>(glue: &mut Glue<S>, threads: &mut [ManagedThread]) -> Result<()>
+fn rebalance<S>(glue: &mut Glue<S>, tasks: &mut [ManagedTask]) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
-    for (index, thread) in threads.iter_mut().enumerate() {
-        let placement = thread
+    for (index, task) in tasks.iter_mut().enumerate() {
+        let placement = task
             .placement
             .as_mut()
             .ok_or(TaskStoreError::InvalidRow("section_placement"))?;
@@ -1570,63 +1554,63 @@ where
             .and_then(|index| index.checked_mul(POSITION_STEP))
             .ok_or(TaskStoreError::InvalidRow("section_placement"))?;
         placement.position = placement.position.at(position);
-        update_all(glue, thread)?;
+        update_all(glue, task)?;
     }
     Ok(())
 }
 
-fn managed_thread_order(left: &ManagedThread, right: &ManagedThread) -> std::cmp::Ordering {
+fn managed_task_order(left: &ManagedTask, right: &ManagedTask) -> std::cmp::Ordering {
     right
         .last_observed_recency_ms
         .cmp(&left.last_observed_recency_ms)
-        .then_with(|| left.thread_id.cmp(&right.thread_id))
+        .then_with(|| left.task_id.cmp(&right.task_id))
 }
 
-fn managed_thread_is_after(thread: &ManagedThread, cursor: &ManagedThreadCursor) -> bool {
+fn managed_task_is_after(task: &ManagedTask, cursor: &ManagedTaskCursor) -> bool {
     match (
-        thread.last_observed_recency_ms,
+        task.last_observed_recency_ms,
         cursor.last_observed_recency_ms,
     ) {
-        (Some(thread_recency), Some(cursor_recency)) => {
-            thread_recency < cursor_recency
-                || (thread_recency == cursor_recency && thread.thread_id > cursor.thread_id)
+        (Some(task_recency), Some(cursor_recency)) => {
+            task_recency < cursor_recency
+                || (task_recency == cursor_recency && task.task_id > cursor.task_id)
         }
         (None, Some(_)) => true,
         (Some(_), None) => false,
-        (None, None) => thread.thread_id > cursor.thread_id,
+        (None, None) => task.task_id > cursor.task_id,
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ManagedThreadCursor {
+struct ManagedTaskCursor {
     last_observed_recency_ms: Option<u64>,
-    thread_id: String,
+    task_id: String,
 }
 
-fn encode_cursor(thread: &ManagedThread) -> String {
-    let recency = thread
+fn encode_cursor(task: &ManagedTask) -> String {
+    let recency = task
         .last_observed_recency_ms
         .map_or_else(|| "-".to_string(), |value| value.to_string());
-    format!("v2:{recency}:{}", thread.thread_id)
+    format!("v2:{recency}:{}", task.task_id)
 }
 
-fn decode_cursor(cursor: Option<&str>) -> Result<Option<ManagedThreadCursor>> {
+fn decode_cursor(cursor: Option<&str>) -> Result<Option<ManagedTaskCursor>> {
     let Some(cursor) = cursor.map(str::trim).filter(|cursor| !cursor.is_empty()) else {
         return Ok(None);
     };
-    let (recency, thread_id) = cursor
+    let (recency, task_id) = cursor
         .strip_prefix("v2:")
         .and_then(|value| value.split_once(':'))
-        .filter(|(_, thread_id)| !thread_id.is_empty())
+        .filter(|(_, task_id)| !task_id.is_empty())
         .ok_or(TaskStoreError::InvalidCursor)?;
     let last_observed_recency_ms = if recency == "-" {
         None
     } else {
         Some(recency.parse().map_err(|_| TaskStoreError::InvalidCursor)?)
     };
-    Ok(Some(ManagedThreadCursor {
+    Ok(Some(ManagedTaskCursor {
         last_observed_recency_ms,
-        thread_id: thread_id.to_string(),
+        task_id: task_id.to_string(),
     }))
 }
 
@@ -1642,12 +1626,12 @@ mod tests {
         glue
     }
 
-    fn thread(id: &str, recency_ms: Option<u64>) -> ManagedThread {
-        ManagedThread::new(id, RunBy::Codex, recency_ms, None, None)
+    fn task(id: &str, recency_ms: Option<u64>) -> ManagedTask {
+        ManagedTask::new(id, RunBy::Codex, recency_ms, None, None)
     }
 
     fn place_with_rank(glue: &mut Glue<MemoryStorage>, id: &str, section_id: &str, position: i64) {
-        let mut managed = claim(glue, thread(id, Some(1)), 1).unwrap();
+        let mut managed = claim(glue, task(id, Some(1)), 1).unwrap();
         managed.placement = Some(Placement {
             section_id: section_id.to_string(),
             position: Position::InSection(position),
@@ -1659,9 +1643,9 @@ mod tests {
         ordered(glue, order)
             .unwrap()
             .into_iter()
-            .map(|thread| {
-                let position = order.position_of(&thread).unwrap();
-                (thread.thread_id, position)
+            .map(|task| {
+                let position = order.position_of(&task).unwrap();
+                (task.task_id, position)
             })
             .collect()
     }
@@ -1675,40 +1659,39 @@ mod tests {
     }
 
     fn position_in_section(glue: &mut Glue<MemoryStorage>, id: &str) -> Option<i64> {
-        let thread = get(glue, id).unwrap().unwrap();
-        thread
-            .section_id()
-            .and_then(|section_id| Order::Section(section_id.to_string()).position_of(&thread))
+        let task = get(glue, id).unwrap().unwrap();
+        task.section_id()
+            .and_then(|section_id| Order::Section(section_id.to_string()).position_of(&task))
     }
 
     #[test]
     fn listing_a_providers_tasks_includes_active_and_archived_owners() {
         let mut glue = memory();
         for id in ["active", "archived"] {
-            let mut task = thread(id, Some(1));
+            let mut task = task(id, Some(1));
             task.run_by = RunBy::Copilot {
                 cwd: "/repo".into(),
             };
             claim(&mut glue, task, 1).unwrap();
         }
         archive(&mut glue, "archived", 2).unwrap();
-        claim(&mut glue, thread("another-provider", Some(1)), 1).unwrap();
+        claim(&mut glue, task("another-provider", Some(1)), 1).unwrap();
         let mut owners = list_for_provider(&mut glue, TaskProvider::Copilot).unwrap();
-        owners.sort_by(|a, b| a.thread_id.cmp(&b.thread_id));
+        owners.sort_by(|a, b| a.task_id.cmp(&b.task_id));
         assert_eq!(owners.len(), 2);
-        assert_eq!(owners[0].thread_id, "active");
+        assert_eq!(owners[0].task_id, "active");
         assert!(owners[0].archived_at_ms.is_none());
-        assert_eq!(owners[1].thread_id, "archived");
+        assert_eq!(owners[1].task_id, "archived");
         assert_eq!(owners[1].archived_at_ms, Some(2));
     }
 
     #[test]
     fn find_reads_a_task_on_either_list_and_nothing_once_it_is_deleted() {
         let mut glue = memory();
-        claim(&mut glue, thread("active", Some(1)), 1).unwrap();
-        claim(&mut glue, thread("archived", Some(1)), 1).unwrap();
+        claim(&mut glue, task("active", Some(1)), 1).unwrap();
+        claim(&mut glue, task("archived", Some(1)), 1).unwrap();
         archive(&mut glue, "archived", 2).unwrap();
-        claim(&mut glue, thread("deleted", Some(1)), 1).unwrap();
+        claim(&mut glue, task("deleted", Some(1)), 1).unwrap();
         archive(&mut glue, "deleted", 2).unwrap();
         assert!(delete_archived(&mut glue, "deleted").unwrap());
 
@@ -1723,7 +1706,7 @@ mod tests {
     #[test]
     fn recent_prompts_keep_the_latest_ones_oldest_first() {
         let mut glue = memory();
-        claim(&mut glue, thread("task-1", Some(1)), 1).unwrap();
+        claim(&mut glue, task("task-1", Some(1)), 1).unwrap();
         let sent = |index: usize| RecentPrompt {
             turn_id: format!("turn-{}", index / 2),
             prompt: format!("prompt {index}"),
@@ -1744,8 +1727,8 @@ mod tests {
     #[test]
     fn each_task_keeps_only_its_own_prompts() {
         let mut glue = memory();
-        claim(&mut glue, thread("task-1", Some(1)), 1).unwrap();
-        claim(&mut glue, thread("task-2", Some(2)), 2).unwrap();
+        claim(&mut glue, task("task-1", Some(1)), 1).unwrap();
+        claim(&mut glue, task("task-2", Some(2)), 2).unwrap();
         let first = RecentPrompt {
             turn_id: "turn-1".to_string(),
             prompt: "target 밑은 지워도 돼".to_string(),
@@ -1770,9 +1753,9 @@ mod tests {
     }
 
     #[test]
-    fn recent_prompts_survive_a_whole_thread_update_that_does_not_name_them() {
+    fn recent_prompts_survive_a_whole_task_update_that_does_not_name_them() {
         let mut glue = memory();
-        let managed = claim(&mut glue, thread("task-1", Some(1)), 1).unwrap();
+        let managed = claim(&mut glue, task("task-1", Some(1)), 1).unwrap();
         let prompt = RecentPrompt {
             turn_id: "turn-1".to_string(),
             prompt: "테스트 돌려도 돼".to_string(),
@@ -1787,7 +1770,7 @@ mod tests {
     #[test]
     fn unreadable_recent_prompts_are_an_error_rather_than_none() {
         let mut glue = memory();
-        claim(&mut glue, thread("task-1", Some(1)), 1).unwrap();
+        claim(&mut glue, task("task-1", Some(1)), 1).unwrap();
         table(TABLE_NAME)
             .update()
             .filter(col("task_id").eq(text("task-1")))
@@ -1825,9 +1808,9 @@ mod tests {
     }
 
     /// A row as the table would hold it for an ordinary Codex Task.
-    fn stored_row(thread_id: &str) -> ManagedThreadRow {
-        ManagedThreadRow::try_from(&ManagedThread::new(
-            thread_id,
+    fn stored_row(task_id: &str) -> ManagedTaskRow {
+        ManagedTaskRow::try_from(&ManagedTask::new(
+            task_id,
             RunBy::Codex,
             Some(10),
             None,
@@ -1845,7 +1828,7 @@ mod tests {
         row.provider = "claude".to_string();
         row.cwd = None;
 
-        let refused = ManagedThread::try_from(row);
+        let refused = ManagedTask::try_from(row);
 
         assert!(matches!(refused, Err(TaskStoreError::InvalidRow("cwd"))));
     }
@@ -1858,14 +1841,14 @@ mod tests {
         let mut row = stored_row("thread-1");
         row.claude_config_dir = Some("/Users/example/.claude-work".to_string());
         assert!(matches!(
-            ManagedThread::try_from(row.clone()),
+            ManagedTask::try_from(row.clone()),
             Err(TaskStoreError::InvalidRow("claude_config_dir"))
         ));
 
         row.provider = "claude".to_string();
         row.cwd = Some("/Users/example/project".to_string());
         assert_eq!(
-            ManagedThread::try_from(row.clone()).unwrap().run_by,
+            ManagedTask::try_from(row.clone()).unwrap().run_by,
             RunBy::Claude {
                 cwd: "/Users/example/project".to_string(),
                 config_dir: Some("/Users/example/.claude-work".to_string()),
@@ -1874,7 +1857,7 @@ mod tests {
 
         row.claude_config_dir = Some("  ".to_string());
         assert!(matches!(
-            ManagedThread::try_from(row),
+            ManagedTask::try_from(row),
             Err(TaskStoreError::InvalidRow("claude_config_dir"))
         ));
     }
@@ -1882,12 +1865,12 @@ mod tests {
     #[test]
     fn a_task_keeps_the_config_dir_it_was_claimed_under() {
         let mut glue = memory();
-        let claude = ManagedThread {
+        let claude = ManagedTask {
             run_by: RunBy::Claude {
                 cwd: "/Users/example/project".to_string(),
                 config_dir: Some("/Users/example/.claude-work".to_string()),
             },
-            ..ManagedThread::new("thread-1", RunBy::Codex, Some(10), None, None)
+            ..ManagedTask::new("thread-1", RunBy::Codex, Some(10), None, None)
         };
         claim(&mut glue, claude.clone(), 100).unwrap();
         update_display_name(&mut glue, "thread-1", "Renamed").unwrap();
@@ -1910,7 +1893,7 @@ mod tests {
         row.provider = "some-later-agent".to_string();
         row.cwd = Some("/Users/example/project".to_string());
 
-        let refused = ManagedThread::try_from(row);
+        let refused = ManagedTask::try_from(row);
 
         assert!(matches!(
             refused,
@@ -1924,18 +1907,18 @@ mod tests {
         // agent would convert a Claude Task to Codex and lose the directory its
         // session is started in — silently, because both are valid values.
         let mut glue = memory();
-        let claude = ManagedThread {
+        let claude = ManagedTask {
             run_by: RunBy::Claude {
                 cwd: "/Users/example/project".to_string(),
                 config_dir: None,
             },
-            ..ManagedThread::new("thread-1", RunBy::Codex, Some(10), None, None)
+            ..ManagedTask::new("thread-1", RunBy::Codex, Some(10), None, None)
         };
         claim(&mut glue, claude.clone(), 100).unwrap();
 
         claim(
             &mut glue,
-            ManagedThread::new("thread-1", RunBy::Codex, Some(20), None, None),
+            ManagedTask::new("thread-1", RunBy::Codex, Some(20), None, None),
             200,
         )
         .unwrap();
@@ -1946,8 +1929,8 @@ mod tests {
 
     #[test]
     fn row_conversion_round_trips_all_persisted_fields() {
-        let thread = ManagedThread {
-            thread_id: "fully-populated".to_string(),
+        let task = ManagedTask {
+            task_id: "fully-populated".to_string(),
             run_by: RunBy::Claude {
                 cwd: "/Users/example/project".to_string(),
                 config_dir: Some("/Users/example/.claude-work".to_string()),
@@ -1966,64 +1949,64 @@ mod tests {
             permission_mode: Some("autoMode".to_string()),
         };
 
-        let row = ManagedThreadRow::try_from(&thread).unwrap();
-        assert_eq!(ManagedThread::try_from(row).unwrap(), thread);
+        let row = ManagedTaskRow::try_from(&task).unwrap();
+        assert_eq!(ManagedTask::try_from(row).unwrap(), task);
 
-        let mut invalid = thread;
+        let mut invalid = task;
         invalid.claimed_at_ms = u64::MAX;
         assert!(matches!(
-            ManagedThreadRow::try_from(&invalid),
+            ManagedTaskRow::try_from(&invalid),
             Err(TaskStoreError::InvalidRow("claimed_at_ms"))
         ));
     }
 
     #[test]
     fn row_conversion_rejects_each_out_of_range_optional_timestamp() {
-        fn assert_thread_error(
-            mut thread: ManagedThread,
+        fn assert_task_error(
+            mut task: ManagedTask,
             field: &'static str,
-            make_invalid: impl FnOnce(&mut ManagedThread),
+            make_invalid: impl FnOnce(&mut ManagedTask),
         ) {
-            make_invalid(&mut thread);
+            make_invalid(&mut task);
             assert!(matches!(
-                ManagedThreadRow::try_from(&thread),
+                ManagedTaskRow::try_from(&task),
                 Err(TaskStoreError::InvalidRow(found)) if found == field
             ));
         }
 
-        let thread = ManagedThread::new("invalid", RunBy::Codex, None, None, None);
-        assert_thread_error(thread.clone(), "archived_at_ms", |thread| {
-            thread.archived_at_ms = Some(u64::MAX);
+        let task = ManagedTask::new("invalid", RunBy::Codex, None, None, None);
+        assert_task_error(task.clone(), "archived_at_ms", |task| {
+            task.archived_at_ms = Some(u64::MAX);
         });
-        assert_thread_error(thread.clone(), "last_observed_recency_ms", |thread| {
-            thread.last_observed_recency_ms = Some(u64::MAX);
+        assert_task_error(task.clone(), "last_observed_recency_ms", |task| {
+            task.last_observed_recency_ms = Some(u64::MAX);
         });
-        assert_thread_error(thread.clone(), "last_opened_at_ms", |thread| {
-            thread.last_opened_at_ms = Some(u64::MAX);
+        assert_task_error(task.clone(), "last_opened_at_ms", |task| {
+            task.last_opened_at_ms = Some(u64::MAX);
         });
-        assert_thread_error(thread.clone(), "last_seen_activity_ms", |thread| {
-            thread.last_seen_activity_ms = Some(u64::MAX);
+        assert_task_error(task.clone(), "last_seen_activity_ms", |task| {
+            task.last_seen_activity_ms = Some(u64::MAX);
         });
-        assert_thread_error(thread.clone(), "last_completed_at_ms", |thread| {
-            thread.last_completed_at_ms = Some(u64::MAX);
+        assert_task_error(task.clone(), "last_completed_at_ms", |task| {
+            task.last_completed_at_ms = Some(u64::MAX);
         });
 
         fn assert_row_error(
-            mut row: ManagedThreadRow,
+            mut row: ManagedTaskRow,
             field: &'static str,
-            make_invalid: impl FnOnce(&mut ManagedThreadRow, NaiveDateTime),
+            make_invalid: impl FnOnce(&mut ManagedTaskRow, NaiveDateTime),
         ) {
             let before_epoch = DateTime::<Utc>::from_timestamp_millis(-1)
                 .unwrap()
                 .naive_utc();
             make_invalid(&mut row, before_epoch);
             assert!(matches!(
-                ManagedThread::try_from(row),
+                ManagedTask::try_from(row),
                 Err(TaskStoreError::InvalidRow(found)) if found == field
             ));
         }
 
-        let row = ManagedThreadRow::try_from(&thread).unwrap();
+        let row = ManagedTaskRow::try_from(&task).unwrap();
         assert_row_error(row.clone(), "archived_at_ms", |row, value| {
             row.archived_at = Some(value);
         });
@@ -2044,33 +2027,34 @@ mod tests {
     #[test]
     fn claims_lists_and_paginates_by_observed_recency() {
         let mut glue = memory();
-        claim(&mut glue, thread("older", Some(20)), 100).unwrap();
-        claim(&mut glue, thread("newer", Some(30)), 110).unwrap();
+        claim(&mut glue, task("older", Some(20)), 100).unwrap();
+        claim(&mut glue, task("newer", Some(30)), 110).unwrap();
 
         let (first, cursor) = list(&mut glue, None, 1).unwrap();
-        assert_eq!(first[0].thread_id, "newer");
-        let (second, cursor) = list(&mut glue, cursor.as_deref(), 1).unwrap();
-        assert_eq!(second[0].thread_id, "older");
+        assert_eq!(first[0].task_id, "newer");
+        assert_eq!(cursor.as_deref(), Some("v2:30:newer"));
+        let (second, cursor) = list(&mut glue, Some("v2:30:newer"), 1).unwrap();
+        assert_eq!(second[0].task_id, "older");
         assert!(cursor.is_none());
     }
 
     #[test]
     fn pagination_cursor_covers_equal_and_missing_recency() {
         let mut glue = memory();
-        for thread in [
-            thread("same-a", Some(30)),
-            thread("same-b", Some(30)),
-            thread("none-a", None),
-            thread("none-b", None),
+        for task in [
+            task("same-a", Some(30)),
+            task("same-b", Some(30)),
+            task("none-a", None),
+            task("none-b", None),
         ] {
-            claim(&mut glue, thread, 100).unwrap();
+            claim(&mut glue, task, 100).unwrap();
         }
 
         let mut ids = Vec::new();
         let mut cursor = None;
         loop {
             let (page, next) = list(&mut glue, cursor.as_deref(), 1).unwrap();
-            ids.extend(page.into_iter().map(|thread| thread.thread_id));
+            ids.extend(page.into_iter().map(|task| task.task_id));
             let Some(next) = next else {
                 break;
             };
@@ -2083,22 +2067,22 @@ mod tests {
     #[test]
     fn pagination_cursor_survives_updates_to_the_previous_page() {
         let mut glue = memory();
-        claim(&mut glue, thread("first", Some(40)), 100).unwrap();
-        claim(&mut glue, thread("second", Some(30)), 100).unwrap();
-        claim(&mut glue, thread("third", Some(20)), 100).unwrap();
+        claim(&mut glue, task("first", Some(40)), 100).unwrap();
+        claim(&mut glue, task("second", Some(30)), 100).unwrap();
+        claim(&mut glue, task("third", Some(20)), 100).unwrap();
 
         let (first_page, cursor) = list(&mut glue, None, 2).unwrap();
         assert_eq!(
             first_page
                 .iter()
-                .map(|thread| thread.thread_id.as_str())
+                .map(|task| task.task_id.as_str())
                 .collect::<Vec<_>>(),
             ["first", "second"]
         );
         update_observed_recency(&mut glue, "second", 50).unwrap();
 
         let (second_page, cursor) = list(&mut glue, cursor.as_deref(), 2).unwrap();
-        assert_eq!(second_page[0].thread_id, "third");
+        assert_eq!(second_page[0].task_id, "third");
         assert!(cursor.is_none());
     }
 
@@ -2115,15 +2099,15 @@ mod tests {
     }
 
     #[test]
-    fn reclaiming_an_active_thread_preserves_owned_history() {
+    fn reclaiming_an_active_task_preserves_owned_history() {
         let mut glue = memory();
-        let mut initial = thread("task", Some(20));
+        let mut initial = task("task", Some(20));
         initial.model = Some("gpt-test".to_string());
         initial.reasoning_effort = Some("xhigh".to_string());
         claim(&mut glue, initial, 100).unwrap();
         update_completed_at(&mut glue, "task", 40).unwrap();
 
-        let mut incoming = thread("task", Some(50));
+        let mut incoming = task("task", Some(50));
         incoming.last_completed_at_ms = Some(35);
         let reclaimed = claim(&mut glue, incoming, 150).unwrap();
 
@@ -2138,7 +2122,7 @@ mod tests {
     #[test]
     fn completion_seen_and_composer_metadata_update_independently() {
         let mut glue = memory();
-        let claimed = claim(&mut glue, thread("task", Some(20)), 100).unwrap();
+        let claimed = claim(&mut glue, task("task", Some(20)), 100).unwrap();
         assert_eq!(claimed.claimed_at_ms, 100);
         assert_eq!(claimed.last_seen_activity_ms, None);
         assert!(!claimed.unseen());
@@ -2181,7 +2165,7 @@ mod tests {
     #[test]
     fn seeing_recovered_history_does_not_acknowledge_a_later_completion() {
         let mut glue = memory();
-        claim(&mut glue, thread("task", Some(20)), 100).unwrap();
+        claim(&mut glue, task("task", Some(20)), 100).unwrap();
         // History was recovered without observing its live completion event.
         let seen = mark_seen(&mut glue, "task", 40, Some(45), 150)
             .unwrap()
@@ -2202,7 +2186,7 @@ mod tests {
     #[test]
     fn archive_and_restore_update_one_row_without_losing_metadata() {
         let mut glue = memory();
-        let mut managed = thread("task", Some(40));
+        let mut managed = task("task", Some(40));
         managed.model = Some("gpt-test".to_string());
         managed.reasoning_effort = Some("xhigh".to_string());
         let claimed = claim(&mut glue, managed, 100).unwrap();
@@ -2230,17 +2214,17 @@ mod tests {
     }
 
     #[test]
-    fn archived_thread_cannot_be_claimed_without_restore() {
+    fn archived_task_cannot_be_claimed_without_restore() {
         let mut glue = memory();
-        claim(&mut glue, thread("archived", Some(20)), 100).unwrap();
+        claim(&mut glue, task("archived", Some(20)), 100).unwrap();
         archive(&mut glue, "archived", 200).unwrap().unwrap();
 
-        let error = claim(&mut glue, thread("archived", Some(30)), 300)
+        let error = claim(&mut glue, task("archived", Some(30)), 300)
             .expect_err("claim must not bypass archived membership");
         assert!(matches!(
             error,
-            TaskStoreError::ArchivedThreadCannotBeClaimed(thread_id)
-                if thread_id == "archived"
+            TaskStoreError::ArchivedTaskCannotBeClaimed(task_id)
+                if task_id == "archived"
         ));
         assert!(get(&mut glue, "archived").unwrap().is_none());
         assert_eq!(
@@ -2255,9 +2239,9 @@ mod tests {
     #[test]
     fn deletes_target_only_the_requested_membership() {
         let mut glue = memory();
-        claim(&mut glue, thread("active", Some(20)), 100).unwrap();
-        claim(&mut glue, thread("other-active", Some(25)), 100).unwrap();
-        claim(&mut glue, thread("archived", Some(30)), 100).unwrap();
+        claim(&mut glue, task("active", Some(20)), 100).unwrap();
+        claim(&mut glue, task("other-active", Some(25)), 100).unwrap();
+        claim(&mut glue, task("archived", Some(30)), 100).unwrap();
         archive(&mut glue, "archived", 200).unwrap().unwrap();
 
         assert!(!delete_archived(&mut glue, "active").unwrap());
@@ -2271,7 +2255,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_thread_mutations_are_noops() {
+    fn missing_task_mutations_are_noops() {
         let mut glue = memory();
         assert_eq!(archive(&mut glue, "missing", 100).unwrap(), None);
         assert_eq!(restore(&mut glue, "missing").unwrap(), None);
@@ -2302,7 +2286,7 @@ mod tests {
     #[test]
     fn query_builder_round_trips_literal_text_without_manual_escaping() {
         let mut glue = memory();
-        let quoted = ManagedThread::new(
+        let quoted = ManagedTask::new(
             "task'quoted",
             RunBy::Codex,
             Some(20),
@@ -2311,11 +2295,11 @@ mod tests {
         );
 
         claim(&mut glue, quoted.clone(), 100).unwrap();
-        let stored = get(&mut glue, &quoted.thread_id).unwrap().unwrap();
+        let stored = get(&mut glue, &quoted.task_id).unwrap().unwrap();
         assert_eq!(stored.model, quoted.model);
         assert_eq!(stored.reasoning_effort, quoted.reasoning_effort);
-        assert!(delete(&mut glue, &quoted.thread_id).unwrap());
-        assert!(get(&mut glue, &quoted.thread_id).unwrap().is_none());
+        assert!(delete(&mut glue, &quoted.task_id).unwrap());
+        assert!(get(&mut glue, &quoted.task_id).unwrap().is_none());
     }
 
     #[test]
@@ -2337,7 +2321,7 @@ mod tests {
     fn section_lifecycle_uses_sparse_top_ranks_and_preserves_gaps_and_names() {
         let mut glue = memory();
         for (id, name) in [("a", "Task A"), ("b", "Task B"), ("c", "Task C")] {
-            claim_at_top(&mut glue, thread(id, Some(1)), name, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), name, "one", 1).unwrap();
         }
         assert_eq!(position_in_section(&mut glue, "c"), Some(-2048));
 
@@ -2363,10 +2347,10 @@ mod tests {
     }
 
     #[test]
-    fn deleting_an_active_thread_preserves_section_rank_gaps() {
+    fn deleting_an_active_task_preserves_section_rank_gaps() {
         let mut glue = memory();
         for id in ["a", "b", "c"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
 
         assert!(delete(&mut glue, "b").unwrap());
@@ -2381,7 +2365,7 @@ mod tests {
     fn moving_between_sections_leaves_the_previous_section_rank_untouched() {
         let mut glue = memory();
         for id in ["a", "b"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
         place_at_top(&mut glue, "a", "two").unwrap();
         assert_eq!(position_in_section(&mut glue, "b"), Some(-1024));
@@ -2392,7 +2376,7 @@ mod tests {
     fn move_before_places_at_top_middle_and_end_with_successful_noops() {
         let mut glue = memory();
         for id in ["c", "b", "a"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
 
         assert!(move_before(&mut glue, "c", Some("a")).unwrap());
@@ -2471,7 +2455,7 @@ mod tests {
     fn placing_at_top_rebalances_checked_rank_underflow() {
         let mut glue = memory();
         place_with_rank(&mut glue, "a", "one", i64::MIN);
-        claim(&mut glue, thread("b", Some(1)), 1).unwrap();
+        claim(&mut glue, task("b", Some(1)), 1).unwrap();
 
         place_at_top(&mut glue, "b", "one").unwrap();
 
@@ -2486,7 +2470,7 @@ mod tests {
         let mut glue = memory();
         place_with_rank(&mut glue, "a", "one", 0);
         place_with_rank(&mut glue, "b", "two", 0);
-        claim(&mut glue, thread("unplaced", Some(1)), 1).unwrap();
+        claim(&mut glue, task("unplaced", Some(1)), 1).unwrap();
         place_with_rank(&mut glue, "archived", "one", 1024);
         archive(&mut glue, "archived", 2).unwrap();
 
@@ -2566,7 +2550,7 @@ mod tests {
     fn pinning_puts_a_task_first_among_the_pinned_and_out_of_its_section() {
         let mut glue = memory();
         for id in ["a", "b", "c"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
 
         assert!(pin(&mut glue, "b").unwrap());
@@ -2593,7 +2577,7 @@ mod tests {
     fn unpinning_returns_a_task_to_the_top_of_its_section() {
         let mut glue = memory();
         for id in ["a", "b", "c"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
         pin(&mut glue, "a").unwrap();
         pin(&mut glue, "b").unwrap();
@@ -2613,7 +2597,7 @@ mod tests {
     fn pinned_tasks_reorder_among_themselves_only() {
         let mut glue = memory();
         for id in ["a", "b", "c", "d"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
         for id in ["a", "b", "c"] {
             pin(&mut glue, id).unwrap();
@@ -2676,7 +2660,7 @@ mod tests {
     fn placing_the_first_task_at_its_section_top_leaves_it_in_place() {
         let mut glue = memory();
         for id in ["a", "b"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
 
         place_at_top(&mut glue, "b", "one").unwrap();
@@ -2691,12 +2675,12 @@ mod tests {
     fn placing_at_a_section_top_leaves_a_pinned_task_pinned() {
         let mut glue = memory();
         for id in ["a", "b"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
         pin(&mut glue, "a").unwrap();
 
         place_at_top(&mut glue, "a", "one").unwrap();
-        claim_at_top(&mut glue, thread("a", Some(2)), "a", "one", 2).unwrap();
+        claim_at_top(&mut glue, task("a", Some(2)), "a", "one", 2).unwrap();
         assert_eq!(pinned_order(&mut glue), [("a".to_string(), 0)]);
         assert_eq!(section_order(&mut glue, "one"), [("b".to_string(), -1024)]);
 
@@ -2712,7 +2696,7 @@ mod tests {
     fn archiving_unpins_and_restoring_places_at_the_section_top() {
         let mut glue = memory();
         for id in ["a", "b"] {
-            claim_at_top(&mut glue, thread(id, Some(1)), id, "one", 1).unwrap();
+            claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
         pin(&mut glue, "a").unwrap();
 
@@ -2731,7 +2715,7 @@ mod tests {
     #[test]
     fn pinning_needs_an_active_task_with_a_section() {
         let mut glue = memory();
-        claim(&mut glue, thread("unplaced", Some(1)), 1).unwrap();
+        claim(&mut glue, task("unplaced", Some(1)), 1).unwrap();
         place_with_rank(&mut glue, "archived", "one", 0);
         archive(&mut glue, "archived", 2).unwrap();
 

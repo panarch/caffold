@@ -113,7 +113,7 @@ pub(crate) struct CheckoutAnchor {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ManagedWorktree {
     pub worktree_id: String,
-    pub thread_id: Option<String>,
+    pub task_id: Option<String>,
     pub repository_git_dir: String,
     pub worktree_path: String,
     pub state: ManagedWorktreeState,
@@ -142,7 +142,7 @@ impl TryFrom<&ManagedWorktree> for ManagedWorktreeRow {
         validate_checkout_anchor(worktree.state, worktree.checkout_anchor.as_ref())?;
         Ok(Self {
             worktree_id: worktree.worktree_id.clone(),
-            task_id: worktree.thread_id.clone(),
+            task_id: worktree.task_id.clone(),
             repository_git_dir: worktree.repository_git_dir.clone(),
             worktree_path: worktree.worktree_path.clone(),
             state: worktree.state.as_str().to_string(),
@@ -176,7 +176,7 @@ impl TryFrom<ManagedWorktreeRow> for ManagedWorktree {
         validate_checkout_anchor(state, checkout_anchor.as_ref())?;
         Ok(Self {
             worktree_id: row.worktree_id,
-            thread_id: row.task_id,
+            task_id: row.task_id,
             repository_git_dir: row.repository_git_dir,
             worktree_path: row.worktree_path,
             state,
@@ -219,11 +219,11 @@ pub(super) fn create<S>(glue: &mut Glue<S>, worktree: ManagedWorktree) -> Result
 where
     S: GStore + GStoreMut + Planner,
 {
-    if let Some(thread_id) = worktree.thread_id.as_deref()
-        && get_for_thread(glue, thread_id)?.is_some()
+    if let Some(task_id) = worktree.task_id.as_deref()
+        && get_for_task(glue, task_id)?.is_some()
     {
-        return Err(TaskStoreError::DuplicateManagedWorktreeThread(
-            thread_id.to_string(),
+        return Err(TaskStoreError::DuplicateManagedWorktreeTask(
+            task_id.to_string(),
         ));
     }
     if get_for_path(glue, &worktree.worktree_path)?.is_some() {
@@ -246,14 +246,11 @@ where
     select_one(glue, col("worktree_id").eq(text(worktree_id.to_owned())))
 }
 
-pub(super) fn get_for_thread<S>(
-    glue: &mut Glue<S>,
-    thread_id: &str,
-) -> Result<Option<ManagedWorktree>>
+pub(super) fn get_for_task<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<ManagedWorktree>>
 where
     S: GStore + GStoreMut + Planner,
 {
-    select_one(glue, col("task_id").eq(text(thread_id.to_owned())))
+    select_one(glue, col("task_id").eq(text(task_id.to_owned())))
 }
 
 fn get_for_path<S>(glue: &mut Glue<S>, worktree_path: &str) -> Result<Option<ManagedWorktree>>
@@ -341,12 +338,10 @@ where
     if &current != expected || current.state != ManagedWorktreeState::Ready {
         return Err(TaskStoreError::UnexpectedPayload);
     }
-    if get_for_thread(glue, target)?.is_some() {
-        return Err(TaskStoreError::DuplicateManagedWorktreeThread(
-            target.into(),
-        ));
+    if get_for_task(glue, target)?.is_some() {
+        return Err(TaskStoreError::DuplicateManagedWorktreeTask(target.into()));
     }
-    current.thread_id = Some(target.into());
+    current.task_id = Some(target.into());
     current.updated_at_ms = now_ms;
     update_all(glue, &current)
 }
@@ -485,7 +480,7 @@ mod tests {
     fn worktree(id: &str, path: &str) -> ManagedWorktree {
         ManagedWorktree {
             worktree_id: id.to_string(),
-            thread_id: None,
+            task_id: None,
             repository_git_dir: "/repo/.git".to_string(),
             worktree_path: path.to_string(),
             state: ManagedWorktreeState::IsolatingClean,
@@ -666,20 +661,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_duplicate_owned_paths_and_threads() {
+    fn rejects_duplicate_owned_paths_and_tasks() {
         let mut glue = glue();
         let mut first = worktree("one", "/managed/one");
-        first.thread_id = Some("thread".to_string());
+        first.task_id = Some("thread".to_string());
         create(&mut glue, first).unwrap();
         assert!(matches!(
             create(&mut glue, worktree("two", "/managed/one")),
             Err(TaskStoreError::DuplicateManagedWorktreePath(_))
         ));
-        let mut duplicate_thread = worktree("three", "/managed/three");
-        duplicate_thread.thread_id = Some("thread".to_string());
+        let mut duplicate_task = worktree("three", "/managed/three");
+        duplicate_task.task_id = Some("thread".to_string());
         assert!(matches!(
-            create(&mut glue, duplicate_thread),
-            Err(TaskStoreError::DuplicateManagedWorktreeThread(_))
+            create(&mut glue, duplicate_task),
+            Err(TaskStoreError::DuplicateManagedWorktreeTask(_))
         ));
     }
 }

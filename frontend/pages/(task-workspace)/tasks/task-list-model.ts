@@ -27,14 +27,14 @@ export interface TaskRepositoryGroup {
   tasks: ArchivedTask[];
 }
 
-export function taskThreadId(
+export function taskIdOf(
   task: { threadId?: string | null; id?: string | null } | null | undefined,
 ) {
   return `${task?.threadId ?? task?.id ?? ""}`;
 }
 
 // The Task a Task detail answers for.
-export function taskDetailThreadId(
+export function taskDetailId(
   detail:
     | {
         threadId?: string | null;
@@ -43,7 +43,7 @@ export function taskDetailThreadId(
     | null
     | undefined,
 ) {
-  return `${detail?.threadId ?? taskThreadId(detail?.task)}`;
+  return `${detail?.threadId ?? taskIdOf(detail?.task)}`;
 }
 
 export function taskUpdatedMs(task: ArchivedTask) {
@@ -91,9 +91,9 @@ export function mergeTaskListPage(
   current: ArchivedTask[],
   incoming: ArchivedTask[],
 ) {
-  const tasks = new Map(current.map((task) => [taskThreadId(task), task]));
+  const tasks = new Map(current.map((task) => [taskIdOf(task), task]));
   for (const task of incoming) {
-    tasks.set(taskThreadId(task), task);
+    tasks.set(taskIdOf(task), task);
   }
   return [...tasks.values()];
 }
@@ -159,8 +159,8 @@ export function taskWorktreeLabel(
 
 // The Tasks with `task` first in place of any it replaces.
 export function upsertTask(tasks: ArchivedTask[], task: ArchivedTask) {
-  const threadId = taskThreadId(task);
-  const existing = tasks.filter((entry) => taskThreadId(entry) !== threadId);
+  const threadId = taskIdOf(task);
+  const existing = tasks.filter((entry) => taskIdOf(entry) !== threadId);
   existing.unshift(task);
   return existing;
 }

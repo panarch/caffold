@@ -185,12 +185,12 @@ test("draws no unviewed completion on the Task open now", () => {
   const row = (threadId) =>
     html(switcher).match(new RegExp(`data-thread-id="${threadId}".*?</li>`))[0];
 
-  switcher.open({ rows, selectedThreadId: "thread-open" });
+  switcher.open({ rows, selectedTaskId: "thread-open" });
   assert.doesNotMatch(row("thread-open"), /task-switcher-row-unseen/);
   assert.match(row("thread-open"), /<time class="task-switcher-row-meta task-switcher-row-time"/);
   assert.match(row("thread-other"), /task-switcher-row-unseen/);
 
-  switcher.updateTasks({ rows, selectedThreadId: "thread-other" });
+  switcher.updateTasks({ rows, selectedTaskId: "thread-other" });
   assert.match(row("thread-open"), /task-switcher-row-unseen/);
   assert.doesNotMatch(row("thread-other"), /task-switcher-row-unseen/);
 });

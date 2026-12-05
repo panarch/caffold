@@ -1,10 +1,10 @@
 use crate::{
     app::error::ApiError,
-    task_store::{ComposerSettings, ManagedSection, ManagedThread, TaskStore, TaskStoreError},
+    task_store::{ComposerSettings, ManagedSection, ManagedTask, TaskStore, TaskStoreError},
 };
 
 pub(super) struct PersistedComposerSettings {
-    pub(super) thread: ManagedThread,
+    pub(super) thread: ManagedTask,
     pub(super) section: Option<ManagedSection>,
 }
 
@@ -17,7 +17,7 @@ pub(super) async fn persist_started_turn_composer_settings(
     tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
             let Some(thread) =
-                tables.update_managed_thread_composer_settings(&thread_id, &settings)?
+                tables.update_managed_task_composer_settings(&thread_id, &settings)?
             else {
                 return Ok(None);
             };
@@ -64,8 +64,8 @@ mod tests {
                     position: 0,
                     last_composer_settings: None,
                 })?;
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(thread_id, run_by, Some(1), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(thread_id, run_by, Some(1), None, None),
                     thread_id,
                     section_id,
                     1,
@@ -131,8 +131,8 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new("thread-orphan", RunBy::Codex, Some(1), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new("thread-orphan", RunBy::Codex, Some(1), None, None),
                     "Orphan",
                     "missing-section",
                     1,
@@ -163,7 +163,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread-unsectioned", RunBy::Codex, Some(1), None, None),
+                ManagedTask::new("thread-unsectioned", RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();

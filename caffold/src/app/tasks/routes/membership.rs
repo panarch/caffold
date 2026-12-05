@@ -1,8 +1,8 @@
 use super::archived::ArchivedTaskRecord;
-use super::commands::{apply_managed_thread_metadata, require_codex_thread_connection};
+use super::commands::{apply_managed_task_metadata, require_codex_thread_connection};
 use super::store::{
     ManagedTaskMembership, task_store_api_error, task_store_archive, task_store_delete_task_rows,
-    task_store_get, task_store_worktree_for_thread,
+    task_store_get, task_store_worktree_for_task,
 };
 use super::{
     SectionReorderRequest, SectionReorderResponse, TaskDeleteRequest, TaskDeleteResponse,
@@ -20,7 +20,7 @@ use crate::app::tasks::recovery::{
 };
 use crate::app::tasks::{TaskRecord, TaskState};
 use crate::app::tasks::{recovery, worktrees};
-use crate::task_store::{ManagedThread, ManagedWorktreeState, RunBy};
+use crate::task_store::{ManagedTask, ManagedWorktreeState, RunBy};
 use axum::Json;
 use axum::extract::Path as AxumPath;
 use axum::extract::State;
@@ -33,7 +33,7 @@ pub(super) async fn task_delete(
     let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
     let request = request.map(|Json(request)| request).unwrap_or_default();
     if let Some(managed) = task_store_get(&state, &thread_id).await? {
-        if task_store_worktree_for_thread(&state, &thread_id)
+        if task_store_worktree_for_task(&state, &thread_id)
             .await?
             .is_none()
         {
@@ -50,7 +50,7 @@ pub(super) async fn task_delete(
         });
     }
     let archived = archived_record(&state.task_store, &thread_id).await?;
-    let worktree = task_store_worktree_for_thread(&state, &thread_id).await?;
+    let worktree = task_store_worktree_for_task(&state, &thread_id).await?;
     if let Some(worktree) = &worktree
         && worktree.state != ManagedWorktreeState::Archived
     {
@@ -86,10 +86,10 @@ pub(super) async fn task_delete(
 
 async fn delete_broken_task(
     state: &TaskState,
-    managed: ManagedThread,
+    managed: ManagedTask,
     request: TaskDeleteRequest,
 ) -> Result<Json<TaskDeleteResponse>, ApiError> {
-    let thread_id = managed.thread_id;
+    let thread_id = managed.task_id;
     let Some(expected_id) = request
         .expected_worktree_id
         .filter(|_| request.confirm_broken_worktree_deletion)
@@ -185,7 +185,7 @@ async fn archive_task(
         }
     };
     let task = match &driver {
-        Some(driver) => match driver.describe(&managed.thread_id).await {
+        Some(driver) => match driver.describe(&managed.task_id).await {
             Ok(described) => {
                 let active = described.as_ref().is_some_and(|conversation| {
                     matches!(conversation.status, agent::ThreadStatus::Active { .. })
@@ -337,7 +337,7 @@ async fn archive_failure(state: &TaskState, thread_id: &str, error: ApiError) ->
     if !code.starts_with("managed_worktree_") {
         return error;
     }
-    let Ok(Some(record)) = task_store_worktree_for_thread(state, thread_id).await else {
+    let Ok(Some(record)) = task_store_worktree_for_task(state, thread_id).await else {
         return error;
     };
     if state
@@ -362,7 +362,7 @@ async fn archive_failure(state: &TaskState, thread_id: &str, error: ApiError) ->
 /// provider and may be degraded by archive/list callers.
 pub(super) async fn task_provider_driver(
     state: &TaskState,
-    managed: &ManagedThread,
+    managed: &ManagedTask,
 ) -> Result<Result<Driver, agent::AgentError>, ApiError> {
     match &managed.run_by {
         RunBy::Codex => Ok(state
@@ -372,7 +372,7 @@ pub(super) async fn task_provider_driver(
             .map(|connection| connection.driver())
             .map_err(agent::AgentError::from)),
         RunBy::Claude { cwd, config_dir } => {
-            let worktree = task_store_worktree_for_thread(state, &managed.thread_id).await?;
+            let worktree = task_store_worktree_for_task(state, &managed.task_id).await?;
             let cwd = worktree
                 .as_ref()
                 .map(|worktree| worktree.worktree_path.as_str())
@@ -436,20 +436,20 @@ async fn rollback_provider_archive(
 pub(super) async fn described_task(
     state: &TaskState,
     driver: &Driver,
-    managed: &ManagedThread,
+    managed: &ManagedTask,
 ) -> Result<TaskRecord, ApiError> {
-    let described = driver.describe(&managed.thread_id).await?;
+    let described = driver.describe(&managed.task_id).await?;
     let mut task = match described {
         Some(conversation) => state.detail.record_from_conversation(&conversation)?,
         None => {
             let mut task = state
                 .detail
                 .record_from_conversation(&conversation_from_row(managed)?)?;
-            task.conversation_available = driver.conversation_exists(&managed.thread_id).await?;
+            task.conversation_available = driver.conversation_exists(&managed.task_id).await?;
             task
         }
     };
-    apply_managed_thread_metadata(&mut task, managed);
+    apply_managed_task_metadata(&mut task, managed);
     Ok(task)
 }
 
@@ -477,7 +477,7 @@ pub(super) async fn task_restore(
                 .observe_thread_metadata(conversation.clone())
                 .await;
             let mut task = state.detail.record_from_conversation(&conversation)?;
-            apply_managed_thread_metadata(&mut task, &archived);
+            apply_managed_task_metadata(&mut task, &archived);
             task
         }
         // An agent that had nothing to take back out has nothing to describe
@@ -528,7 +528,7 @@ pub(super) async fn task_reorder(
     let requested_anchor = before_thread_id.clone();
     let changed = tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
-            tables.move_managed_thread_before(&moved_thread_id, requested_anchor.as_deref())
+            tables.move_managed_task_before(&moved_thread_id, requested_anchor.as_deref())
         })
     })
     .await
@@ -568,9 +568,9 @@ async fn change_pin(
     let changed = tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
             if pinned {
-                tables.pin_managed_thread(&target_thread_id)
+                tables.pin_managed_task(&target_thread_id)
             } else {
-                tables.unpin_managed_thread(&target_thread_id)
+                tables.unpin_managed_task(&target_thread_id)
             }
         })
     })
@@ -641,7 +641,7 @@ pub(super) async fn task_recovery_recheck(
                 .record_from_conversation(&Conversation::from(&thread))
             {
                 Ok(mut task) => {
-                    apply_managed_thread_metadata(&mut task, &managed);
+                    apply_managed_task_metadata(&mut task, &managed);
                     ActiveTaskRecovery::new(
                         ActiveTask::of(&task, worktree),
                         ActiveTaskRecoveryReason::SectionPlacementPending,
@@ -660,7 +660,7 @@ pub(super) async fn task_recovery_recheck(
                 .record_from_conversation(&Conversation::from(&thread))
             {
                 Ok(mut task) => {
-                    apply_managed_thread_metadata(&mut task, &managed);
+                    apply_managed_task_metadata(&mut task, &managed);
                     ActiveTaskRecovery::new(
                         ActiveTask::of(&task, worktree),
                         ActiveTaskRecoveryReason::CodexArchived,
@@ -703,7 +703,7 @@ pub(super) async fn task_recovery_restore(
     let mut task = state
         .detail
         .record_from_conversation(&Conversation::from(&thread))?;
-    apply_managed_thread_metadata(&mut task, &managed);
+    apply_managed_task_metadata(&mut task, &managed);
     let placement = match state.lifecycle.place_active_task(&task).await {
         Ok(Some(placement)) => placement,
         Ok(None) => {
@@ -797,7 +797,7 @@ pub(super) async fn task_recovery_remove(
         return Err(task_recovery_changed_error());
     }
 
-    let worktree = task_store_worktree_for_thread(&state, &thread_id).await?;
+    let worktree = task_store_worktree_for_task(&state, &thread_id).await?;
     state
         .lifecycle
         .preflight_archive_worktree(thread_id.clone())
@@ -1032,7 +1032,7 @@ mod tests {
             .body(Body::from(json!({"confirmBrokenWorktreeDeletion": true, "expectedWorktreeId": worktree.worktree_id}).to_string())).unwrap()).await.unwrap();
         assert_eq!(response.status(), axum::http::StatusCode::OK);
         assert!(state.task_store.get(id).unwrap().is_none());
-        assert!(state.task_store.worktree_for_thread(id).unwrap().is_none());
+        assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
         assert!(!checkout.path.exists());
         assert!(git_branch_exists(&source, &checkout.branch_name));
         assert_eq!(
@@ -1064,7 +1064,7 @@ mod tests {
             )
             .await
             .unwrap();
-        state.task_store.worktree_for_thread(id).unwrap().unwrap()
+        state.task_store.worktree_for_task(id).unwrap().unwrap()
     }
 
     #[tokio::test]
@@ -1171,7 +1171,7 @@ mod tests {
             }
             assert!(checkout.path.exists());
             assert!(state.task_store.get(id).unwrap().is_some());
-            assert!(state.task_store.worktree_for_thread(id).unwrap().is_some());
+            assert!(state.task_store.worktree_for_task(id).unwrap().is_some());
             assert_eq!(
                 client.mock_requests().await.len(),
                 if fail_delete { 2 } else { 1 }
@@ -1222,14 +1222,14 @@ mod tests {
         assert!(first.is_err());
         assert!(checkout.path.exists());
         assert!(state.task_store.get(id).unwrap().is_some());
-        assert!(state.task_store.worktree_for_thread(id).unwrap().is_some());
+        assert!(state.task_store.worktree_for_task(id).unwrap().is_some());
         assert_eq!(
             state
                 .lifecycle
                 .preflight_broken_deletion(id.to_string(), worktree.worktree_id.clone())
                 .await
                 .unwrap()
-                .thread_id
+                .task_id
                 .as_deref(),
             Some(id)
         );
@@ -1242,7 +1242,7 @@ mod tests {
         assert_eq!(deleted.thread_id, id);
         assert!(!checkout.path.exists());
         assert!(state.task_store.get(id).unwrap().is_none());
-        assert!(state.task_store.worktree_for_thread(id).unwrap().is_none());
+        assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
         assert!(git_branch_exists(&source, &checkout.branch_name));
         assert_eq!(client.mock_requests().await.len(), 4);
     }
@@ -1275,13 +1275,13 @@ mod tests {
         state
             .task_store
             .claim(
-                task_store::ManagedThread {
+                task_store::ManagedTask {
                     run_by: task_store::RunBy::Claude {
                         cwd: cwd.display().to_string(),
                         config_dir: None,
                     },
                     display_name: "A Claude Task".to_string(),
-                    ..task_store::ManagedThread::new(
+                    ..task_store::ManagedTask::new(
                         thread_id,
                         task_store::RunBy::Codex,
                         Some(1_000),
@@ -1433,7 +1433,7 @@ mod tests {
         assert_eq!(removal.thread_id, id);
         assert_eq!(removal.reason, "deleted");
         assert!(state.task_store.get(id).unwrap().is_none());
-        assert!(state.task_store.worktree_for_thread(id).unwrap().is_none());
+        assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
         assert!(!checkout.path.exists());
         assert_eq!(leader.requests("_x.ai/session/delete").len(), 1);
         // Only the driver's private, now-orphaned reference remains. It does
@@ -1517,7 +1517,7 @@ mod tests {
             .unwrap();
         let worktree = state
             .task_store
-            .worktree_for_thread(thread_id)
+            .worktree_for_task(thread_id)
             .unwrap()
             .unwrap();
         let branch_name = inspect_ready_worktree(&worktree).unwrap().branch_name;
@@ -1536,7 +1536,7 @@ mod tests {
         assert!(
             state
                 .task_store
-                .worktree_for_thread(thread_id)
+                .worktree_for_task(thread_id)
                 .unwrap()
                 .is_none()
         );
@@ -1771,7 +1771,7 @@ mod tests {
             .unwrap();
         let worktree = state
             .task_store
-            .worktree_for_thread(thread_id)
+            .worktree_for_task(thread_id)
             .unwrap()
             .unwrap();
         fs::write(
@@ -1795,7 +1795,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .worktree_for_thread(thread_id)
+                .worktree_for_task(thread_id)
                 .unwrap()
                 .unwrap()
                 .state,
@@ -2006,7 +2006,7 @@ mod tests {
             .unwrap();
         let worktree = state
             .task_store
-            .worktree_for_thread(thread_id)
+            .worktree_for_task(thread_id)
             .unwrap()
             .unwrap();
 
@@ -2021,7 +2021,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .worktree_for_thread(thread_id)
+                .worktree_for_task(thread_id)
                 .unwrap()
                 .unwrap()
                 .state,
@@ -2048,7 +2048,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     &id,
                     RunBy::Antigravity {
                         cwd: root.path().display().to_string(),
@@ -2162,7 +2162,7 @@ mod tests {
             .unwrap();
         let worktree = state
             .task_store
-            .worktree_for_thread(thread_id)
+            .worktree_for_task(thread_id)
             .unwrap()
             .unwrap();
         assert!(Path::new(&worktree.worktree_path).is_dir());
@@ -2182,7 +2182,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .worktree_for_thread(thread_id)
+                .worktree_for_task(thread_id)
                 .unwrap()
                 .unwrap()
                 .state,
@@ -2201,7 +2201,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .worktree_for_thread(thread_id)
+                .worktree_for_task(thread_id)
                 .unwrap()
                 .unwrap()
                 .state,
@@ -2319,7 +2319,7 @@ mod tests {
         .unwrap();
         assert_eq!(body["error"]["code"], "task_archived");
         assert_eq!(
-            state.task_store.worktree_for_thread(id).unwrap().unwrap(),
+            state.task_store.worktree_for_task(id).unwrap().unwrap(),
             removed
         );
         assert!(!path.exists());
@@ -2642,11 +2642,11 @@ mod tests {
             assert!(!Path::new(&worktree.worktree_path).exists());
             assert!(state.task_store.get(id).unwrap().is_none());
             let archived = state.task_store.get_archived(id).unwrap().unwrap();
-            assert_eq!(archived.thread_id, id);
+            assert_eq!(archived.task_id, id);
             assert_eq!(
                 state
                     .task_store
-                    .worktree_for_thread(id)
+                    .worktree_for_task(id)
                     .unwrap()
                     .unwrap()
                     .state,
@@ -2836,7 +2836,7 @@ mod tests {
             .unwrap();
         let worktree = state
             .task_store
-            .worktree_for_thread(thread_id)
+            .worktree_for_task(thread_id)
             .unwrap()
             .unwrap();
         let _ = task_archive(State(state.clone()), AxumPath(thread_id.to_string()))
@@ -2852,7 +2852,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .worktree_for_thread(thread_id)
+                .worktree_for_task(thread_id)
                 .unwrap()
                 .unwrap()
                 .state,
@@ -2945,7 +2945,7 @@ mod tests {
         assert_eq!(
             threads
                 .iter()
-                .map(|thread| thread.thread_id.as_str())
+                .map(|thread| thread.task_id.as_str())
                 .collect::<Vec<_>>(),
             ["thread-c", "thread-a", "thread-b"]
         );
@@ -3031,7 +3031,7 @@ mod tests {
         assert_eq!(
             threads
                 .iter()
-                .find(|thread| thread.thread_id == "thread-one")
+                .find(|thread| thread.task_id == "thread-one")
                 .unwrap()
                 .position_in_section(),
             Some(0)
@@ -3078,7 +3078,7 @@ mod tests {
         let (_, threads) = cached_projection_rows(&state);
         let pinned = threads
             .iter()
-            .find(|thread| thread.thread_id == "thread-b")
+            .find(|thread| thread.task_id == "thread-b")
             .unwrap();
         assert!(pinned.pinned());
         assert_eq!(pinned.section_id(), Some("section-one"));
@@ -3100,7 +3100,7 @@ mod tests {
         assert_eq!(
             threads
                 .iter()
-                .map(|thread| thread.thread_id.as_str())
+                .map(|thread| thread.task_id.as_str())
                 .collect::<Vec<_>>(),
             ["thread-b", "thread-a"]
         );
@@ -3117,7 +3117,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new("thread-unplaced", RunBy::Codex, Some(1), None, None),
+                ManagedTask::new("thread-unplaced", RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();
@@ -3448,7 +3448,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                ManagedTask::new(thread_id, RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();
@@ -3487,7 +3487,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                ManagedTask::new(thread_id, RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();

@@ -18,6 +18,7 @@ import {
   openTerminal,
   previewTaskForkSource,
   reorderSection,
+  reorderTask,
   sendTaskPrompt,
   TASK_ABSENCE,
   taskAbsence,
@@ -258,6 +259,23 @@ test("does not report reachability for a network exception", async () => {
 
   await assert.rejects(getHealth(), /Failed to fetch/);
   assert.equal(reachable, 0);
+});
+
+test("sends the Task reorder target under the existing API key", async () => {
+  let request;
+  installBrowserHarness(async (url, options) => {
+    request = { url: String(url), body: JSON.parse(options.body) };
+    return jsonResponse({ changed: true });
+  });
+
+  await reorderTask("task/one", "task two");
+  assert.deepEqual(request, {
+    url: "http://127.0.0.1/api/tasks/task%2Fone/reorder",
+    body: { beforeThreadId: "task two" },
+  });
+
+  await reorderTask("task/one", null);
+  assert.deepEqual(request.body, { beforeThreadId: null });
 });
 
 test("serializes Section reorder intent at the API owner", async () => {

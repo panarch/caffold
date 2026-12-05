@@ -6,7 +6,7 @@ import {
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
 import { cleanLogicalPath } from "../../task-format.js";
-import { type ListedTask, taskThreadId } from "../../task-list-model.js";
+import { type ListedTask, taskIdOf } from "../../task-list-model.js";
 import type { DetailSection } from "../(section)/layout.js";
 import type { TaskSubjectSnapshot } from "../(task)/layout.js";
 
@@ -79,7 +79,7 @@ export class DetailSubject {
     const current = this.taskBinding;
     if (!current || current.route.threadId !== snapshot.threadId) return false;
     const task = snapshot.task;
-    if (task && taskThreadId(task) !== snapshot.threadId) return false;
+    if (task && taskIdOf(task) !== snapshot.threadId) return false;
     if (snapshot.absent) {
       return this.transition({ ...current, node: "taskAbsent", snapshot });
     }
@@ -97,7 +97,7 @@ export class DetailSubject {
     const current = this.taskBinding;
     if (
       !current ||
-      (listed && taskThreadId(listed.task) !== current.route.threadId)
+      (listed && taskIdOf(listed.task) !== current.route.threadId)
     ) {
       return false;
     }

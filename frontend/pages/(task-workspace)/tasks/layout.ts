@@ -60,7 +60,7 @@ import type {
 } from "./recovery/page.js";
 import type { TaskTransportState } from "./runtime-state.js";
 import { TASK_TRANSPORT_STATE } from "./runtime-state.js";
-import { taskDetailThreadId } from "./task-list-model.js";
+import { taskDetailId } from "./task-list-model.js";
 import type { TaskNavigatorIntentDetail } from "./task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "./task-navigator-intent-event.js";
 
@@ -417,13 +417,12 @@ export class CaffoldTasksPage extends CaffoldElement {
     const preserveAdopted =
       nextThreadId &&
       this.adoptedThreadId === nextThreadId &&
-      taskDetailThreadId(this.taskDetail()?.currentDetail()) === nextThreadId;
+      taskDetailId(this.taskDetail()?.currentDetail()) === nextThreadId;
     const preserveLoadedTask =
       Boolean(options.preserveLoadedTask) ||
       Boolean(preserveAdopted) ||
       (this.selectedThreadId === nextThreadId &&
-        taskDetailThreadId(this.taskDetail()?.currentDetail()) ===
-          nextThreadId);
+        taskDetailId(this.taskDetail()?.currentDetail()) === nextThreadId);
 
     this.view = nextView;
     this.detailView = nextDetailView;
@@ -810,7 +809,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     submission: Partial<ComposerSubmission> | null | undefined,
   ) {
     const detail = created?.detail;
-    const threadId = taskDetailThreadId(detail);
+    const threadId = taskDetailId(detail);
     if (!created || !threadId || !detail?.task) {
       return false;
     }
@@ -849,7 +848,7 @@ export class CaffoldTasksPage extends CaffoldElement {
   }
 
   private applyRecheckedRecovery(recovery: ActiveTaskRecovery) {
-    const threadId = taskDetailThreadId({ task: recovery });
+    const threadId = taskDetailId({ task: recovery });
     if (
       !threadId ||
       threadId !== this.selectedThreadId ||

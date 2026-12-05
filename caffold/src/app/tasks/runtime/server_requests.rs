@@ -847,7 +847,7 @@ mod tests {
         runtime::{test_runtime, test_runtime_with_store},
     };
     use crate::fs::RootedFs;
-    use crate::task_store::{ManagedThread, PushSubscriptionInput, RunBy, TaskStore};
+    use crate::task_store::{ManagedTask, PushSubscriptionInput, RunBy, TaskStore};
 
     fn permission_approval_request(request_id: i64) -> CodexServerRequest {
         codex::decode_server_request(
@@ -1015,7 +1015,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1_000,
             )
             .unwrap();
@@ -1164,7 +1164,7 @@ mod tests {
         let cwd = root.path().display().to_string();
         // Claimed from one directory, working in another: a Task that moved
         // into a worktree leaves the row naming where it started.
-        let mut managed = ManagedThread::new(
+        let mut managed = ManagedTask::new(
             "claude-reviewed",
             RunBy::Claude {
                 cwd: format!("{cwd}/claimed-elsewhere"),
@@ -1246,7 +1246,7 @@ mod tests {
         let (base, asked) = jev_answering(1.0).await;
         let store = TaskStore::memory().unwrap();
         let task = uuid::Uuid::new_v4().to_string();
-        let mut managed = ManagedThread::new(
+        let mut managed = ManagedTask::new(
             &task,
             RunBy::Copilot { cwd: "/tmp".into() },
             None,
@@ -1374,7 +1374,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         let task = "copilot-task";
         let id = "copilot:copilot-task:native-request";
-        let mut managed = ManagedThread::new(
+        let mut managed = ManagedTask::new(
             task,
             RunBy::Copilot { cwd: "/tmp".into() },
             None,
@@ -1474,7 +1474,7 @@ mod tests {
             let (base, asked) = jev_answering(1.0).await;
             let store = TaskStore::memory().unwrap();
             let task = uuid::Uuid::new_v4().to_string();
-            let mut managed = ManagedThread::new(
+            let mut managed = ManagedTask::new(
                 &task,
                 RunBy::Copilot { cwd: "/tmp".into() },
                 None,
@@ -1685,7 +1685,7 @@ mod tests {
         runtime
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-approval",
                     RunBy::Claude {
                         cwd: cwd.clone(),
@@ -1867,7 +1867,7 @@ mod tests {
             "Allow the project's tests.",
         );
         let store = TaskStore::memory().unwrap();
-        let mut task = ManagedThread::new("thread_1", RunBy::Codex, None, None, None);
+        let mut task = ManagedTask::new("thread_1", RunBy::Codex, None, None, None);
         task.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
         store.claim(task, now_ms()).unwrap();
         let runtime = test_runtime(store).with_permission_reviewer(reviewer);
@@ -1907,7 +1907,7 @@ mod tests {
             "Allow the project's tests.",
         );
         let store = TaskStore::memory().unwrap();
-        let mut task = ManagedThread::new("thread_1", RunBy::Codex, None, None, None);
+        let mut task = ManagedTask::new("thread_1", RunBy::Codex, None, None, None);
         task.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
         store.claim(task, now_ms()).unwrap();
         let runtime = test_runtime(store).with_permission_reviewer(reviewer);

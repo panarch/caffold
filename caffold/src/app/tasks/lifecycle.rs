@@ -15,7 +15,7 @@ use crate::{
     app::tasks::sessions::{ConversationSettings, RequestLease, TaskSessions},
     app::terminal::TaskTerminals,
     fs::RootedFs,
-    task_store::{ManagedThread, ManagedWorktree, RunBy, TaskStore, TaskStoreError},
+    task_store::{ManagedTask, ManagedWorktree, RunBy, TaskStore, TaskStoreError},
 };
 
 use super::{
@@ -75,11 +75,11 @@ struct TaskSectionIdentity {
 
 enum LocalPlacementMutation {
     Claim {
-        thread: Box<ManagedThread>,
+        thread: Box<ManagedTask>,
         display_name: String,
     },
     ClaimInSection {
-        thread: Box<ManagedThread>,
+        thread: Box<ManagedTask>,
         display_name: String,
         section_id: String,
         handoff: Option<Box<handoff::HandoffSource>>,
@@ -187,7 +187,7 @@ impl TaskLifecycle {
         let conversation_id = started.conversation.id.clone();
         if handoff
             .as_ref()
-            .is_some_and(|source| source.managed.thread_id == conversation_id)
+            .is_some_and(|source| source.managed.task_id == conversation_id)
         {
             return Err(ApiError::Conflict {
                 code: "task_handoff_target_not_new",
@@ -257,7 +257,7 @@ impl TaskLifecycle {
                 return Err(error);
             }
         };
-        let managed = managed_thread_from_task_record(
+        let managed = managed_task_from_task_record(
             &task,
             agent.run_by(&cwd),
             effective_model.clone(),
@@ -496,7 +496,7 @@ impl TaskLifecycle {
 
     async fn claim_at_top(
         &self,
-        thread: ManagedThread,
+        thread: ManagedTask,
         display_name: &str,
         task: &TaskRecord,
     ) -> Result<ActiveTaskTopPlacement, ApiError> {
@@ -554,13 +554,13 @@ impl TaskLifecycle {
                     },
                 };
                 let before_thread_id = tables
-                    .active_managed_threads()?
+                    .active_managed_tasks()?
                     .into_iter()
                     .filter(|thread| {
-                        thread.thread_id != thread_id
+                        thread.task_id != thread_id
                             && thread.section_id() == Some(section.section_id.as_str())
                     })
-                    .filter_map(|thread| Some((thread.position_in_section()?, thread.thread_id)))
+                    .filter_map(|thread| Some((thread.position_in_section()?, thread.task_id)))
                     .min()
                     .map(|(_, thread_id)| thread_id);
                 if let LocalPlacementMutation::ClaimInSection {
@@ -569,7 +569,7 @@ impl TaskLifecycle {
                 } = &mutation
                 {
                     let current = tables
-                        .managed_thread(&source.managed.thread_id)?
+                        .managed_task(&source.managed.task_id)?
                         .ok_or(TaskStoreError::UnexpectedPayload)?;
                     if current.run_by.provider() != source.managed.run_by.provider()
                         || current.section_id() != source.managed.section_id()
@@ -577,7 +577,7 @@ impl TaskLifecycle {
                         return Err(TaskStoreError::UnexpectedPayload);
                     }
                     if let Some(worktree) = &source.worktree {
-                        tables.reconnect_managed_thread(&current, &worktree.worktree_path)?;
+                        tables.reconnect_managed_task(&current, &worktree.worktree_path)?;
                         tables.transfer_worktree_owner(worktree, &thread_id, now_ms())?;
                     }
                 }
@@ -590,24 +590,24 @@ impl TaskLifecycle {
                         thread,
                         display_name,
                         ..
-                    } => Some(tables.claim_managed_thread_at_top(
+                    } => Some(tables.claim_managed_task_at_top(
                         *thread,
                         &display_name,
                         &section.section_id,
                         now_ms(),
                     )?),
                     LocalPlacementMutation::Place => {
-                        tables.place_managed_thread_at_top(&thread_id, &section.section_id)?
+                        tables.place_managed_task_at_top(&thread_id, &section.section_id)?
                     }
                     LocalPlacementMutation::Restore => {
-                        tables.restore_managed_thread_at_top(&thread_id, &section.section_id)?
+                        tables.restore_managed_task_at_top(&thread_id, &section.section_id)?
                     }
                 };
                 let Some(_) = managed else {
                     return Ok(None);
                 };
                 let active_section_ids = tables
-                    .active_managed_threads()?
+                    .active_managed_tasks()?
                     .into_iter()
                     .filter_map(|thread| thread.section_id().map(str::to_string))
                     .collect::<std::collections::HashSet<_>>();
@@ -698,15 +698,15 @@ fn short_thread_id(thread_id: &str) -> &str {
     thread_id.get(..8).unwrap_or(thread_id)
 }
 
-fn managed_thread_from_task_record(
+fn managed_task_from_task_record(
     task: &TaskRecord,
     run_by: RunBy,
     model: Option<String>,
     reasoning_effort: Option<String>,
     speed: String,
     permission_mode: Option<String>,
-) -> ManagedThread {
-    let mut managed = ManagedThread::new(
+) -> ManagedTask {
+    let mut managed = ManagedTask::new(
         task.thread_id.clone(),
         run_by,
         Some(task_activity_ms(task)),
@@ -819,7 +819,7 @@ mod tests {
 
         let first_placement = lifecycle
             .claim_at_top(
-                managed_thread_from_task_record(
+                managed_task_from_task_record(
                     &first,
                     RunBy::Codex,
                     None,
@@ -834,7 +834,7 @@ mod tests {
             .unwrap();
         let second_placement = lifecycle
             .claim_at_top(
-                managed_thread_from_task_record(
+                managed_task_from_task_record(
                     &second,
                     RunBy::Codex,
                     None,
@@ -857,14 +857,14 @@ mod tests {
         );
         let (sections, mut threads) = lifecycle
             .store
-            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap();
         assert_eq!(sections.len(), 1);
         threads.sort_by_key(|thread| thread.position_in_section());
         assert_eq!(
             threads
                 .iter()
-                .map(|thread| (thread.thread_id.as_str(), thread.position_in_section()))
+                .map(|thread| (thread.task_id.as_str(), thread.position_in_section()))
                 .collect::<Vec<_>>(),
             [("thread-second", Some(-1024)), ("thread-first", Some(0))]
         );
@@ -881,7 +881,7 @@ mod tests {
         let second = task(&lifecycle, "thread-second", &second_directory);
         let first_placement = lifecycle
             .claim_at_top(
-                managed_thread_from_task_record(
+                managed_task_from_task_record(
                     &first,
                     RunBy::Codex,
                     None,
@@ -896,7 +896,7 @@ mod tests {
             .unwrap();
         let second_placement = lifecycle
             .claim_at_top(
-                managed_thread_from_task_record(
+                managed_task_from_task_record(
                     &second,
                     RunBy::Codex,
                     None,
@@ -932,7 +932,7 @@ mod tests {
         let first_replacement = task(&lifecycle, "thread-first-next", &first_directory);
         let replacement_placement = lifecycle
             .claim_at_top(
-                managed_thread_from_task_record(
+                managed_task_from_task_record(
                     &first_replacement,
                     RunBy::Codex,
                     None,

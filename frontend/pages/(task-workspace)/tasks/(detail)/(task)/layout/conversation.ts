@@ -1,5 +1,5 @@
 import type { TaskDetail, TaskEvent, TaskFileLink } from "#app/api.js";
-import { taskDetailThreadId } from "#tasks/task-list-model.js";
+import { taskDetailId } from "#tasks/task-list-model.js";
 import type { TaskEventMessage } from "../session.js";
 import { ConversationProjection } from "./conversation/projection.js";
 import { sameDetailValue } from "./detail-value.js";
@@ -31,7 +31,7 @@ export class TaskConversations {
   }
 
   applySnapshot(detail: TaskDetail) {
-    const conversation = this.forTask(taskDetailThreadId(detail));
+    const conversation = this.forTask(taskDetailId(detail));
     const events = conversation.projection.snapshot(conversation.events, {
       ...detail,
       events: withDetailFileLinks(detail.events ?? [], detail.fileLinks),

@@ -32,11 +32,7 @@ import {
   taskThreadStatusType,
 } from "../runtime-state.js";
 import { sectionLabel } from "../task-format.js";
-import {
-  type ListedTask,
-  taskDetailThreadId,
-  taskThreadId,
-} from "../task-list-model.js";
+import { type ListedTask, taskDetailId, taskIdOf } from "../task-list-model.js";
 import { copy } from "./layout.locale.js";
 import "./(section)/layout.js";
 import type {
@@ -178,13 +174,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
     submission?: Partial<ComposerSubmission> | null,
   ) {
     this.performUpdate();
-    const threadId = taskDetailThreadId(detail);
+    const threadId = taskDetailId(detail);
     const child = this.taskDetail.value;
     if (
       !child ||
       !detail?.task ||
       !threadId.trim() ||
-      taskThreadId(detail.task) !== threadId
+      taskIdOf(detail.task) !== threadId
     )
       return false;
     this.bindTask(threadId);

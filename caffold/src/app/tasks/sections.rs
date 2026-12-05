@@ -6,7 +6,7 @@ use crate::{
     fs::{FsError, RootedFs},
     git::{self, WorktreeReconnection},
     task_store::{
-        ManagedSection, ManagedThread, ManagedWorktree, ManagedWorktreeState, TaskStore,
+        ManagedSection, ManagedTask, ManagedWorktree, ManagedWorktreeState, TaskStore,
         TaskStoreError,
     },
 };
@@ -78,10 +78,10 @@ pub(super) struct Reconnection {
     destination: String,
     common_dir: Option<PathBuf>,
     records: Vec<ManagedWorktree>,
-    section_tasks: Vec<ManagedThread>,
+    section_tasks: Vec<ManagedTask>,
     links: Vec<(ManagedWorktree, WorktreeReconnection)>,
     pub active_threads: Vec<String>,
-    pub direct_tasks: Vec<ManagedThread>,
+    pub direct_tasks: Vec<ManagedTask>,
     pub original: PathBuf,
     pub target: PathBuf,
 }
@@ -123,9 +123,9 @@ impl Reconnection {
         let mut threads = self
             .records
             .iter()
-            .filter_map(|record| record.thread_id.clone())
+            .filter_map(|record| record.task_id.clone())
             .collect::<Vec<_>>();
-        threads.extend(self.direct_tasks.iter().map(|task| task.thread_id.clone()));
+        threads.extend(self.direct_tasks.iter().map(|task| task.task_id.clone()));
         threads.sort();
         threads.dedup();
         threads
@@ -240,12 +240,7 @@ impl SectionDirectories {
         let old_common = original.join(".git");
         let (active, worktrees) = self
             .store
-            .read(|tables| {
-                Ok((
-                    tables.active_managed_threads()?,
-                    tables.managed_worktrees()?,
-                ))
-            })
+            .read(|tables| Ok((tables.active_managed_tasks()?, tables.managed_worktrees()?)))
             .map_err(store_error)?;
         let section_tasks = active
             .into_iter()
@@ -259,7 +254,7 @@ impl SectionDirectories {
                     && (Path::new(&record.repository_git_dir) == old_common
                         || (Path::new(&record.repository_git_dir) == new_common
                             && section_tasks.iter().any(|task| {
-                                record.thread_id.as_deref() == Some(task.thread_id.as_str())
+                                record.task_id.as_deref() == Some(task.task_id.as_str())
                             })))
             })
             .cloned()
@@ -270,14 +265,14 @@ impl SectionDirectories {
             .filter(|task| {
                 !worktrees
                     .iter()
-                    .any(|record| record.thread_id.as_deref() == Some(task.thread_id.as_str()))
+                    .any(|record| record.task_id.as_deref() == Some(task.task_id.as_str()))
             })
             .cloned()
             .collect::<Vec<_>>();
         let mut links = Vec::new();
         let mut active_threads = direct_tasks
             .iter()
-            .map(|task| task.thread_id.clone())
+            .map(|task| task.task_id.clone())
             .collect::<Vec<_>>();
         let mut common_dir = None;
         if !records.is_empty() {
@@ -304,7 +299,7 @@ impl SectionDirectories {
                                 },
                             )?,
                         ));
-                        if let Some(thread) = &record.thread_id {
+                        if let Some(thread) = &record.task_id {
                             active_threads.push(thread.clone());
                         }
                     }
@@ -332,11 +327,11 @@ impl SectionDirectories {
         }))
     }
 
-    pub fn reconnect_thread(&self, expected: &ManagedThread, cwd: &str) -> Result<(), ApiError> {
+    pub fn reconnect_thread(&self, expected: &ManagedTask, cwd: &str) -> Result<(), ApiError> {
         self.store
-            .transaction(|tables| tables.reconnect_managed_thread(expected, cwd))
+            .transaction(|tables| tables.reconnect_managed_task(expected, cwd))
             .map_err(store_error)?;
-        self.terminals.close(&expected.thread_id);
+        self.terminals.close(&expected.task_id);
         Ok(())
     }
 
@@ -346,7 +341,7 @@ impl SectionDirectories {
         thread_id: &str,
     ) -> Result<(), ApiError> {
         for (record, link) in &plan.links {
-            if record.thread_id.as_deref() == Some(thread_id) {
+            if record.task_id.as_deref() == Some(thread_id) {
                 self.reconnect_worktree(
                     record,
                     link,
@@ -405,7 +400,7 @@ impl SectionDirectories {
                 let sections = tables.managed_sections()?;
                 let worktrees = tables.managed_worktrees()?;
                 let section_tasks = tables
-                    .active_managed_threads()?
+                    .active_managed_tasks()?
                     .into_iter()
                     .filter(|task| task.section_id() == Some(plan.section.section_id.as_str()))
                     .collect::<Vec<_>>();
@@ -418,7 +413,7 @@ impl SectionDirectories {
                             && (Path::new(&record.repository_git_dir) == old_common
                                 || (Path::new(&record.repository_git_dir) == new_common
                                     && section_tasks.iter().any(|task| {
-                                        record.thread_id.as_deref() == Some(task.thread_id.as_str())
+                                        record.task_id.as_deref() == Some(task.task_id.as_str())
                                     })))
                     })
                     .cloned()
@@ -566,8 +561,8 @@ mod tests {
             .unwrap();
         store
             .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new("new", RunBy::Codex, Some(1), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new("new", RunBy::Codex, Some(1), None, None),
                     "New Task",
                     "section",
                     1,

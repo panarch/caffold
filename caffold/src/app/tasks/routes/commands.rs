@@ -1,5 +1,5 @@
 use super::store::{
-    task_store_record_prompt, task_store_update_composer_settings, task_store_worktree_for_thread,
+    task_store_record_prompt, task_store_update_composer_settings, task_store_worktree_for_task,
 };
 use super::uploads::uploaded_file;
 use super::{
@@ -23,7 +23,7 @@ use crate::app::tasks::{
 use crate::fs::MAX_IMAGE_BYTES;
 #[cfg(test)]
 use crate::task_store::RunBy;
-use crate::task_store::{ManagedThread, ManagedWorktree, ManagedWorktreeState, RecentPrompt};
+use crate::task_store::{ManagedTask, ManagedWorktree, ManagedWorktreeState, RecentPrompt};
 use axum::Json;
 use axum::extract::Path as AxumPath;
 use axum::extract::{Query, State};
@@ -99,7 +99,7 @@ async fn task_prompt_owned(
     let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
     let _request = state.task_sessions.reserve_request(&thread_id).await;
     let managed = active_record(&state.task_store, &thread_id).await?;
-    let managed_worktree = task_store_worktree_for_thread(&state, &thread_id).await?;
+    let managed_worktree = task_store_worktree_for_task(&state, &thread_id).await?;
     let managed_cwd = managed_prompt_cwd(managed_worktree.as_ref())?;
     state.task_runtime.require_workspace_write(&managed).await?;
     let (prompt, image_paths) = normalize_task_input(&request.prompt, request.image_paths)?;
@@ -578,13 +578,13 @@ async fn recover_agent_connection(state: &TaskState, agent: &TaskAgent, error: &
 }
 
 #[cfg(test)]
-pub(super) fn managed_thread_from_task_record(
+pub(super) fn managed_task_from_task_record(
     task: &TaskRecord,
     model: Option<String>,
     reasoning_effort: Option<String>,
     speed: &str,
-) -> ManagedThread {
-    let mut managed = ManagedThread::new(
+) -> ManagedTask {
+    let mut managed = ManagedTask::new(
         task.thread_id.clone(),
         RunBy::Codex,
         Some(task_activity_ms(task)),
@@ -596,7 +596,7 @@ pub(super) fn managed_thread_from_task_record(
     managed
 }
 
-pub(super) fn apply_managed_thread_metadata(task: &mut TaskRecord, managed: &ManagedThread) {
+pub(super) fn apply_managed_task_metadata(task: &mut TaskRecord, managed: &ManagedTask) {
     task.title = managed.display_name.clone();
     task.claude_config_dir = managed.run_by.claude_config_dir().map(str::to_string);
     task.last_completed_ms = task.last_completed_ms.max(managed.last_completed_at_ms);
@@ -755,7 +755,7 @@ mod tests {
     use crate::{
         app::tasks::test_support::*,
         fs::RootedFs,
-        task_store::{CheckoutAnchor, ManagedThread, RunBy},
+        task_store::{CheckoutAnchor, ManagedTask, RunBy},
     };
 
     async fn publish_permission_approval(
@@ -967,7 +967,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(thread_id, RunBy::Codex, Some(1), None, None),
+                ManagedTask::new(thread_id, RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();
@@ -1371,10 +1371,10 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .read(|tables| tables.active_managed_threads())
+                .read(|tables| tables.active_managed_tasks())
                 .unwrap()
                 .into_iter()
-                .filter(|thread| thread.thread_id == thread_id)
+                .filter(|thread| thread.task_id == thread_id)
                 .count(),
             1
         );
@@ -1508,7 +1508,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         state
             .task_store
-            .claim(ManagedThread::new(id, RunBy::Codex, Some(1), None, None), 1)
+            .claim(ManagedTask::new(id, RunBy::Codex, Some(1), None, None), 1)
             .unwrap();
         let request = tokio::spawn(
             router(state.clone()).oneshot(
@@ -1609,7 +1609,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "worktree-missing".to_string(),
-                thread_id: Some(thread_id.to_string()),
+                task_id: Some(thread_id.to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: missing.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -1658,7 +1658,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "worktree-recovery".to_string(),
-                thread_id: Some(thread_id.to_string()),
+                task_id: Some(thread_id.to_string()),
                 repository_git_dir: root.path().join(".git").display().to_string(),
                 worktree_path: root.path().join("managed/recovery").display().to_string(),
                 state: ManagedWorktreeState::RecoveryRequired,
@@ -1779,7 +1779,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "13f5b3f8-0020-4fe6-a86e-1d060748334f".to_string(),
-                thread_id: Some(thread_id.to_string()),
+                task_id: Some(thread_id.to_string()),
                 repository_git_dir: checkout.common_dir.display().to_string(),
                 worktree_path: managed_cwd.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -1876,7 +1876,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "13f5b3f8-0020-4fe6-a86e-1d060748334f".to_string(),
-                thread_id: Some(thread_id.to_string()),
+                task_id: Some(thread_id.to_string()),
                 repository_git_dir: checkout.common_dir.display().to_string(),
                 worktree_path: managed_cwd.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -1975,7 +1975,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "13f5b3f8-0020-4fe6-a86e-1d060748334f".to_string(),
-                thread_id: Some(thread_id.to_string()),
+                task_id: Some(thread_id.to_string()),
                 repository_git_dir: checkout.common_dir.display().to_string(),
                 worktree_path: managed_cwd.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -2552,7 +2552,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         state
             .task_store
-            .claim(ManagedThread::new(id, RunBy::Codex, Some(1), None, None), 1)
+            .claim(ManagedTask::new(id, RunBy::Codex, Some(1), None, None), 1)
             .unwrap();
         let response = router(state.clone())
             .oneshot(
@@ -3673,7 +3673,7 @@ mod grok_tests {
     use crate::app::tasks::runtime::{TaskRuntime, TaskRuntimeSignal};
     use crate::app::tasks::test_support::{task_state_with_agents, task_state_with_grok};
     use crate::fs::RootedFs;
-    use crate::task_store::{ManagedThread, RecentPrompt, RunBy};
+    use crate::task_store::{ManagedTask, RecentPrompt, RunBy};
 
     use super::http_calls::{call, post};
 
@@ -3934,7 +3934,7 @@ mod grok_tests {
             .unwrap()
             .cwds
             .insert(thread_id.clone(), cwd.clone());
-        let mut task = ManagedThread::new(&thread_id, RunBy::Grok { cwd }, Some(2_000), None, None);
+        let mut task = ManagedTask::new(&thread_id, RunBy::Grok { cwd }, Some(2_000), None, None);
         task.permission_mode = Some("autoMode".into());
         state.task_store.claim(task, 2_000).unwrap();
 
@@ -4422,7 +4422,7 @@ mod claude_tests {
     use crate::app::tasks::sessions::{SessionLifecycle, SessionSnapshot};
     use crate::app::tasks::test_support::task_state_with_agents;
     use crate::fs::RootedFs;
-    use crate::task_store::{ManagedThread, RunBy};
+    use crate::task_store::{ManagedTask, RunBy};
 
     use super::http_calls::{call, post};
     use super::new_task_agent;
@@ -5356,12 +5356,12 @@ mod claude_tests {
         state
             .task_store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     run_by: RunBy::Claude {
                         cwd: cwd.clone(),
                         config_dir: config_dir.map(str::to_string),
                     },
-                    ..ManagedThread::new(SESSION, RunBy::Codex, Some(1_000), None, None)
+                    ..ManagedTask::new(SESSION, RunBy::Codex, Some(1_000), None, None)
                 },
                 1,
             )

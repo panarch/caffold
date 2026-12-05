@@ -154,6 +154,13 @@ function runNextTimer(windowTarget) {
   return timer;
 }
 
+test("a blank Task Detail subscription identifies the missing task ID", () => {
+  const { liveUpdates } = harness();
+  assert.throws(() => liveUpdates.subscribeTaskDetail("  ", {}), {
+    message: "Task Detail live updates require a Task ID.",
+  });
+});
+
 test("multiplexes Task List, Task Detail, and independent Watch scopes", async () => {
   const browser = harness();
   const listEvents = [];

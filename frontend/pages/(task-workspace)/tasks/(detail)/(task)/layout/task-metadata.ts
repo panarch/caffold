@@ -1,5 +1,5 @@
 import type { Task, TaskDetail } from "#app/api.js";
-import { taskDetailThreadId } from "#tasks/task-list-model.js";
+import { taskDetailId } from "#tasks/task-list-model.js";
 import type { TaskStateMessage } from "../session.js";
 import { sameDetailValue } from "./detail-value.js";
 
@@ -18,7 +18,7 @@ export class TaskMetadataState {
   }
 
   retainFor(threadId: string) {
-    if (taskDetailThreadId(this.detail) !== threadId) this.clear();
+    if (taskDetailId(this.detail) !== threadId) this.clear();
   }
 
   clear() {
@@ -26,7 +26,7 @@ export class TaskMetadataState {
   }
 
   applyDetail(detail: TaskDetail, revision = detail.revision) {
-    if (!this.acceptRevision(taskDetailThreadId(detail), revision)) {
+    if (!this.acceptRevision(taskDetailId(detail), revision)) {
       this.seedIfMissing(detail);
       return false;
     }
@@ -44,7 +44,7 @@ export class TaskMetadataState {
     const current = this.detail;
     if (
       !current ||
-      taskDetailThreadId(current) !== message.threadId ||
+      taskDetailId(current) !== message.threadId ||
       !message.task ||
       !this.acceptRevision(message.threadId, message.revision)
     ) {
@@ -69,7 +69,7 @@ export class TaskMetadataState {
     return (
       !incoming?.task &&
       Boolean(this.detail?.task) &&
-      taskDetailThreadId(this.detail) === threadId
+      taskDetailId(this.detail) === threadId
     );
   }
 

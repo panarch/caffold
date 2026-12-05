@@ -7,7 +7,7 @@ use super::{
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::active_list;
-use crate::task_store::{ManagedThread, ManagedWorktreeState};
+use crate::task_store::{ManagedTask, ManagedWorktreeState};
 use std::path::Path;
 
 use axum::Json;
@@ -35,7 +35,7 @@ pub(super) async fn list_archived_tasks(
             let state = state.clone();
             async move {
                 let mut task = archived_task(&state, &managed).await?;
-                task.repository_path = archived_repository_path(&state, &managed.thread_id).await?;
+                task.repository_path = archived_repository_path(&state, &managed.task_id).await?;
                 Ok::<_, ApiError>(task)
             }
         })
@@ -64,7 +64,7 @@ async fn archived_repository_path(
     let thread_id = thread_id.to_string();
     tokio::task::spawn_blocking(move || {
         let worktree = store
-            .worktree_for_thread(&thread_id)
+            .worktree_for_task(&thread_id)
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         let Some(worktree) =
             worktree.filter(|worktree| worktree.state == ManagedWorktreeState::Archived)
@@ -100,24 +100,24 @@ async fn archived_repository_path(
 /// path failures after a successful description remain request failures.
 async fn archived_task(
     state: &TaskState,
-    managed: &ManagedThread,
+    managed: &ManagedTask,
 ) -> Result<ArchivedTaskRecord, ApiError> {
     let driver = match task_provider_driver(state, managed).await? {
         Ok(driver) => driver,
         Err(error) => {
             eprintln!(
                 "failed to acquire the provider while listing archived Task {}; using its Caffold row: {error}",
-                managed.thread_id
+                managed.task_id
             );
             return Ok(ArchivedTaskRecord::unavailable(managed));
         }
     };
-    let described = match driver.describe(&managed.thread_id).await {
+    let described = match driver.describe(&managed.task_id).await {
         Ok(described) => described,
         Err(error) => {
             eprintln!(
                 "failed to describe the provider conversation while listing archived Task {}; using its Caffold row: {error}",
-                managed.thread_id
+                managed.task_id
             );
             return Ok(ArchivedTaskRecord::unavailable(managed));
         }
@@ -127,7 +127,7 @@ async fn archived_task(
 
 #[cfg(test)]
 mod tests {
-    use super::super::commands::managed_thread_from_task_record;
+    use super::super::commands::managed_task_from_task_record;
     use super::super::store::task_store_claim;
     use super::super::store::{task_store_archive, task_store_get_archived};
     use crate::agent::Conversation;
@@ -187,7 +187,7 @@ mod tests {
         let task = task_record_from_conversation(&conversation, &[], resolved.as_ref());
         task_store_claim(
             &state,
-            managed_thread_from_task_record(&task, None, None, NORMAL_SPEED),
+            managed_task_from_task_record(&task, None, None, NORMAL_SPEED),
         )
         .await
         .unwrap();
@@ -416,7 +416,7 @@ mod tests {
                 .task_store
                 .create_worktree(ManagedWorktree {
                     worktree_id: worktree_id.to_string(),
-                    thread_id: Some(id.to_string()),
+                    task_id: Some(id.to_string()),
                     repository_git_dir: checkout.common_dir.display().to_string(),
                     worktree_path: path.display().to_string(),
                     state: ManagedWorktreeState::Ready,
@@ -542,7 +542,7 @@ mod tests {
                 .task_store
                 .create_worktree(ManagedWorktree {
                     worktree_id: id.to_string(),
-                    thread_id: Some(id.to_string()),
+                    task_id: Some(id.to_string()),
                     repository_git_dir: common_dir.display().to_string(),
                     worktree_path: root.path().join(id).display().to_string(),
                     state: status,
@@ -584,7 +584,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "escaped".to_string(),
-                thread_id: Some("escaped".to_string()),
+                task_id: Some("escaped".to_string()),
                 repository_git_dir: root.path().join("escaped/.git").display().to_string(),
                 worktree_path: root.path().join("removed").display().to_string(),
                 state: ManagedWorktreeState::Archived,
@@ -623,7 +623,7 @@ mod tests {
             .task_store
             .create_worktree(ManagedWorktree {
                 worktree_id: "archived".to_string(),
-                thread_id: Some(id.to_string()),
+                task_id: Some(id.to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: root.path().join("removed").display().to_string(),
                 state: ManagedWorktreeState::Archived,

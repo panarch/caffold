@@ -54,9 +54,9 @@ import {
 } from "../../runtime-state.js";
 import { cleanLogicalPath } from "../../task-format.js";
 import {
-  taskDetailThreadId,
+  taskDetailId,
+  taskIdOf,
   taskRepositoryPath,
-  taskThreadId,
 } from "../../task-list-model.js";
 import "./components/conversation-pane.js";
 import type {
@@ -291,7 +291,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (
       options.preserveLoadedTask &&
       this.selectedThreadId === targetThreadId &&
-      taskDetailThreadId(this.metadata.current) === targetThreadId
+      taskDetailId(this.metadata.current) === targetThreadId
     ) {
       const wasShown = this.shownView === "conversation";
       this.reviewView = taskDetailSurface(options.route, targetThreadId);
@@ -327,7 +327,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     if (
       options.preserveLoadedTask &&
-      taskDetailThreadId(this.metadata.current) === targetThreadId
+      taskDetailId(this.metadata.current) === targetThreadId
     ) {
       this.loading = false;
       this.markDisplayedTaskSeen(targetThreadId, this.metadata.current?.task);
@@ -341,7 +341,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     detail: TaskDetail | null | undefined,
     submission?: Partial<ComposerSubmission> | null,
   ) {
-    const threadId = taskDetailThreadId(detail);
+    const threadId = taskDetailId(detail);
     if (!threadId || !detail?.task) {
       return false;
     }
@@ -396,7 +396,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const task = this.metadata.current?.task ?? null;
     return {
       threadId: this.selectedThreadId,
-      task: task && taskThreadId(task) === this.selectedThreadId ? task : null,
+      task: task && taskIdOf(task) === this.selectedThreadId ? task : null,
       transportState: this.detailSession.state,
       absent: Boolean(this.detailSession.absence),
       contextPath: this.activeCwdPath(),
@@ -627,7 +627,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     return (
       !!detail &&
       threadId === this.selectedThreadId &&
-      taskDetailThreadId(detail) === threadId
+      taskDetailId(detail) === threadId
     );
   }
 
@@ -677,7 +677,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   ) {
     if (
       !task?.unseen ||
-      taskThreadId(task) !== threadId ||
+      taskIdOf(task) !== threadId ||
       this.shownView !== "conversation" ||
       document.visibilityState !== "visible"
     ) {
@@ -791,7 +791,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.endTaskRequests();
     this.absentTaskTitle =
       this.metadata.current?.task?.title ||
-      (taskThreadId(this.managedTask) === this.selectedThreadId
+      (taskIdOf(this.managedTask) === this.selectedThreadId
         ? this.managedTask?.title
         : "") ||
       this.absentTaskTitle;
@@ -883,7 +883,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     }
     if (
       this.selectedThreadId !== threadId ||
-      taskThreadId(this.metadata.current?.task) !== threadId
+      taskIdOf(this.metadata.current?.task) !== threadId
     ) {
       resolve({
         status: "rejected",
@@ -947,7 +947,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const reply = this.turnInterrupt.finish(request);
     if (!reply) return;
     const { cancelledPrompts, ...detail } = response;
-    if (taskDetailThreadId(detail) === threadId) {
+    if (taskDetailId(detail) === threadId) {
       this.conversationPane.value?.restoreCancelledPrompts(
         threadId,
         cancelledPrompts,
@@ -1171,7 +1171,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
 
   private followUpComposerState(): FollowUpComposerState | null {
     const detail = this.metadata.current;
-    const threadId = taskThreadId(detail?.task);
+    const threadId = taskIdOf(detail?.task);
     if (!detail?.task || threadId !== this.selectedThreadId) return null;
     return {
       threadId,
@@ -1207,7 +1207,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private conversationSnapshot() {
     const threadId = this.selectedThreadId;
     const current = this.metadata.current?.task;
-    const task = current && taskThreadId(current) === threadId ? current : null;
+    const task = current && taskIdOf(current) === threadId ? current : null;
     const transportState = this.detailSession.state;
     return {
       threadId,
@@ -1269,7 +1269,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.presentation = this.panePresentation();
     const task = this.metadata.current?.task;
     if (this.presentation === "pane" && task) {
-      this.pane = { threadId: taskThreadId(task), view: this.shownView };
+      this.pane = { threadId: taskIdOf(task), view: this.shownView };
     }
   }
 
@@ -1331,7 +1331,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         kind: "load-error",
         threadId: this.selectedThreadId,
         title:
-          taskThreadId(this.managedTask) === this.selectedThreadId
+          taskIdOf(this.managedTask) === this.selectedThreadId
             ? this.managedTask?.title
             : this.metadata.current?.task?.title,
         domain,

@@ -5,7 +5,7 @@ use super::push;
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskDetailResponse;
 #[cfg(test)]
-use crate::task_store::ManagedThread;
+use crate::task_store::ManagedTask;
 #[cfg(test)]
 use crate::task_store::RunBy;
 #[cfg(test)]
@@ -36,7 +36,7 @@ mod uploads;
 use agent::{agent_installations, agent_models, agent_permissions};
 use archived::ArchivedTaskRecord;
 #[cfg(test)]
-use commands::managed_thread_from_task_record;
+use commands::managed_task_from_task_record;
 use commands::{create_task, task_approval, task_interrupt, task_prompt};
 use conversation::{mark_task_seen, task_detail, task_generated_image};
 use list::{list_archived_tasks, list_managed_tasks};
@@ -379,7 +379,7 @@ pub(super) async fn test_task_stream(
 pub(super) async fn test_claim_task(state: &TaskState, task: &TaskRecord) -> Result<(), ApiError> {
     task_store_claim(
         state,
-        managed_thread_from_task_record(task, None, None, NORMAL_SPEED),
+        managed_task_from_task_record(task, None, None, NORMAL_SPEED),
     )
     .await
     .map(|_| ())
@@ -389,7 +389,7 @@ pub(super) async fn test_claim_task(state: &TaskState, task: &TaskRecord) -> Res
 pub(super) async fn test_store_get(
     state: &TaskState,
     thread_id: &str,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     task_store_get(state, thread_id).await
 }
 
@@ -401,7 +401,7 @@ pub(super) async fn test_store_update_composer_settings(
     reasoning_effort: Option<&str>,
     speed: &str,
     permission_mode: Option<&str>,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     task_store_update_composer_settings(
         state,
         thread_id,
@@ -514,8 +514,8 @@ pub(super) mod test_support {
                     last_composer_settings: None,
                 };
                 tables.upsert_managed_section(&section)?;
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
                     display_name,
                     &section.section_id,
                     recency_ms,
@@ -540,10 +540,10 @@ pub(super) mod test_support {
 
     pub(super) fn cached_projection_rows(
         state: &TaskState,
-    ) -> (Vec<ManagedSection>, Vec<ManagedThread>) {
+    ) -> (Vec<ManagedSection>, Vec<ManagedTask>) {
         state
             .task_store
-            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap()
     }
 

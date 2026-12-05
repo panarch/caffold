@@ -4,10 +4,10 @@ use super::{CreateTask, CreatedTask, LocalPlacementMutation, TaskLifecycle};
 use crate::agent::{AgentError, Driver, ThreadStatus};
 use crate::app::error::ApiError;
 use crate::app::tasks::{TaskAgent, TaskRecord};
-use crate::task_store::{ManagedThread, ManagedWorktree, ManagedWorktreeState};
+use crate::task_store::{ManagedTask, ManagedWorktree, ManagedWorktreeState};
 
 pub(super) struct HandoffSource {
-    pub(super) managed: ManagedThread,
+    pub(super) managed: ManagedTask,
     pub(super) worktree: Option<ManagedWorktree>,
     driver: Driver,
 }
@@ -15,13 +15,13 @@ pub(super) struct HandoffSource {
 impl TaskLifecycle {
     pub(in crate::app::tasks) async fn handoff_task(
         &self,
-        source: ManagedThread,
+        source: ManagedTask,
         source_driver: &Driver,
         target: &TaskAgent,
         request: CreateTask,
     ) -> Result<CreatedTask, ApiError> {
-        let _mutation = self.sessions.reserve_mutation(&source.thread_id).await;
-        self.workspace_access(&source.thread_id, &request.cwd)
+        let _mutation = self.sessions.reserve_mutation(&source.task_id).await;
+        self.workspace_access(&source.task_id, &request.cwd)
             .await
             .require_write()
             .map_err(|message| ApiError::Conflict {
@@ -29,8 +29,8 @@ impl TaskLifecycle {
                 message,
             })?;
         let store = self.store.clone();
-        let id = source.thread_id.clone();
-        let worktree = tokio::task::spawn_blocking(move || store.worktree_for_thread(&id))
+        let id = source.task_id.clone();
+        let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
             .await
             .map_err(|error| ApiError::Internal(error.to_string()))?
             .map_err(|error| ApiError::Internal(error.to_string()))?;
@@ -43,7 +43,7 @@ impl TaskLifecycle {
                     message: "The source worktree is not ready at the expected directory.".into(),
                 });
             }
-            if let Some(conversation) = source_driver.handoff_source(&source.thread_id).await? {
+            if let Some(conversation) = source_driver.handoff_source(&source.task_id).await? {
                 if matches!(conversation.status, ThreadStatus::Active { .. })
                     || conversation.background_work
                 {
@@ -55,7 +55,7 @@ impl TaskLifecycle {
                 }
                 if conversation.cwd != request.cwd {
                     source_driver
-                        .move_working_directory(&source.thread_id, &request.cwd, &source.speed)
+                        .move_working_directory(&source.task_id, &request.cwd, &source.speed)
                         .await?;
                 }
             }
@@ -82,7 +82,7 @@ impl TaskLifecycle {
         if source.worktree.is_none() {
             return Ok(());
         }
-        let id = &source.managed.thread_id;
+        let id = &source.managed.task_id;
         self.workspace_access(
             id,
             &source
@@ -140,7 +140,7 @@ impl TaskLifecycle {
 
     pub(super) async fn claim_handoff(
         &self,
-        managed: ManagedThread,
+        managed: ManagedTask,
         task: &TaskRecord,
         source: HandoffSource,
     ) -> Result<super::ActiveTaskTopPlacement, ApiError> {

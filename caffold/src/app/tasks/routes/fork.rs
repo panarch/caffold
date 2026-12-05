@@ -11,7 +11,7 @@ use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::lifecycle::{ForkTarget, ForkTask, ForkTaskSource};
 use crate::app::tasks::runtime::TaskAgent;
-use crate::task_store::{ManagedSection, ManagedThread, RunBy, TaskProvider};
+use crate::task_store::{ManagedSection, ManagedTask, RunBy, TaskProvider};
 use axum::extract::State;
 use axum::routing::post;
 use axum::{Json, Router};
@@ -205,7 +205,7 @@ async fn fork_task_owned(
 async fn fork_agent(
     state: &TaskState,
     provider: &str,
-    owner: Option<&ManagedThread>,
+    owner: Option<&ManagedTask>,
     cwd: &str,
 ) -> Result<TaskAgent, ApiError> {
     match owner.map(|owner| &owner.run_by) {
@@ -287,7 +287,7 @@ async fn external_fork_source(
     {
         let store = state.task_store.clone();
         let tasks = tokio::task::spawn_blocking(move || {
-            store.read(|tables| tables.managed_threads_for_provider(provider))
+            store.read(|tables| tables.managed_tasks_for_provider(provider))
         })
         .await
         .map_err(task_store_join_error)?
@@ -297,14 +297,14 @@ async fn external_fork_source(
                 state
                     .task_runtime
                     .grok()
-                    .owns_fork_source(&task.thread_id, source_id)
+                    .owns_fork_source(&task.task_id, source_id)
                     .await
                     .map_err(AgentError::from)?
             } else {
                 state
                     .task_runtime
                     .copilot()
-                    .owns_fork_source(&task.thread_id, source_id)
+                    .owns_fork_source(&task.task_id, source_id)
                     .await?
             };
             if owns {
@@ -402,15 +402,15 @@ fn task_fork_source_provider_mismatch() -> ApiError {
     }
 }
 
-async fn fork_source_task(state: &TaskState, thread_id: &str) -> Result<ManagedThread, ApiError> {
+async fn fork_source_task(state: &TaskState, thread_id: &str) -> Result<ManagedTask, ApiError> {
     let store = state.task_store.clone();
     let wanted = thread_id.to_string();
     let source = tokio::task::spawn_blocking(move || {
         store.read(|tables| {
             Ok(tables
-                .active_managed_threads()?
+                .active_managed_tasks()?
                 .into_iter()
-                .find(|thread| thread.thread_id == wanted))
+                .find(|thread| thread.task_id == wanted))
         })
     })
     .await
@@ -436,7 +436,7 @@ mod tests {
     use crate::{
         app::tasks::test_support::*,
         fs::RootedFs,
-        task_store::{ManagedThread, RunBy},
+        task_store::{ManagedTask, RunBy},
     };
 
     fn fork_thread(thread_id: &str, cwd: &std::path::Path, updated_at: f64) -> JsonValue {
@@ -551,8 +551,8 @@ mod tests {
         state
             .task_store
             .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(
                         source_thread_id,
                         RunBy::Claude {
                             cwd: root.path().display().to_string(),
@@ -810,7 +810,7 @@ mod tests {
         assert!(
             state
                 .task_store
-                .read(|tables| tables.active_managed_threads())
+                .read(|tables| tables.active_managed_tasks())
                 .unwrap()
                 .is_empty()
         );
@@ -1122,8 +1122,8 @@ mod tests {
         state
             .task_store
             .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(
                         source_thread_id,
                         RunBy::Antigravity {
                             cwd: root.path().display().to_string(),
@@ -1201,7 +1201,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .read(|tables| tables.active_managed_threads())
+                .read(|tables| tables.active_managed_tasks())
                 .unwrap()
                 .len(),
             1
@@ -1222,12 +1222,12 @@ mod tests {
             .run_new_tasks_under("/Volumes/settings/.claude")
             .await;
         let cwd = root.path().display().to_string();
-        let owner = ManagedThread {
+        let owner = ManagedTask {
             run_by: RunBy::Claude {
                 cwd: cwd.clone(),
                 config_dir: Some("/Volumes/work/.claude".to_string()),
             },
-            ..ManagedThread::new("source", RunBy::Codex, Some(1), None, None)
+            ..ManagedTask::new("source", RunBy::Codex, Some(1), None, None)
         };
 
         let owned = fork_agent(&state, "claude", Some(&owner), &cwd)
@@ -1384,18 +1384,18 @@ mod tests {
         assert!(
             state
                 .task_store
-                .worktree_for_thread(child_thread_id)
+                .worktree_for_task(child_thread_id)
                 .unwrap()
                 .is_none()
         );
         let active = state
             .task_store
-            .read(|tables| tables.active_managed_threads())
+            .read(|tables| tables.active_managed_tasks())
             .unwrap();
         assert_eq!(
             active
                 .iter()
-                .map(|thread| thread.thread_id.as_str())
+                .map(|thread| thread.task_id.as_str())
                 .collect::<Vec<_>>(),
             [child_thread_id, source_thread_id]
         );
@@ -1529,7 +1529,7 @@ mod tests {
                 state
                     .task_store
                     .transaction(|tables| {
-                        let mut managed = ManagedThread::new(
+                        let mut managed = ManagedTask::new(
                             &source.id,
                             RunBy::Grok { cwd: cwd.clone() },
                             Some(2_000),
@@ -1538,7 +1538,7 @@ mod tests {
                         );
                         managed.permission_mode =
                             Some(crate::agent::driver::REVIEWED_PERMISSION_MODE.into());
-                        tables.claim_managed_thread_at_top(
+                        tables.claim_managed_task_at_top(
                             managed,
                             "Grok source",
                             "section-root",

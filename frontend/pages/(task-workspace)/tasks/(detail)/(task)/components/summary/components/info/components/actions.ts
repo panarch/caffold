@@ -24,7 +24,7 @@ import {
   type TaskTransportState,
   taskThreadStatusType,
 } from "#tasks/runtime-state.js";
-import { type ListedTask, taskThreadId } from "#tasks/task-list-model.js";
+import { type ListedTask, taskIdOf } from "#tasks/task-list-model.js";
 import {
   LanguageServersLifecycle,
   type LanguageServersSnapshot,
@@ -161,7 +161,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     if (!snapshot?.task) {
       return nothing;
     }
-    const threadId = taskThreadId(snapshot.task);
+    const threadId = taskIdOf(snapshot.task);
     const archiving = snapshot.archiveState.loading;
     // Every row but Archive waits while the Task archives. A row whose own
     // request runs keeps showing it; any other says why it waits.
