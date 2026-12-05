@@ -1245,7 +1245,7 @@ fn parse_status_entries(output: &[u8]) -> Vec<StatusEntry> {
         let unstaged = record[1] as char;
         let repo_relative_path = String::from_utf8_lossy(&record[3..]).into_owned();
 
-        if matches!(staged, 'R' | 'C') {
+        if matches!(staged, 'R' | 'C') || matches!(unstaged, 'R' | 'C') {
             let _old_path = records.next();
         }
 
@@ -1662,6 +1662,18 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn porcelain_copies_consume_their_source_before_the_next_status() {
+        let entries = parse_status_entries(
+            b"C  staged.rs\0original.rs\0 C unstaged.rs\0source.rs\0 M next.rs\0",
+        );
+        let paths: Vec<_> = entries
+            .iter()
+            .map(|entry| entry.repo_relative_path.as_str())
+            .collect();
+        assert_eq!(paths, ["staged.rs", "unstaged.rs", "next.rs"]);
     }
 
     #[test]

@@ -1623,6 +1623,40 @@ mod tests {
     }
 
     #[test]
+    fn working_tree_status_lists_only_the_destination_of_a_rename() {
+        if !git_is_available() {
+            return;
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path();
+        git(repo, &["init"]);
+        git(repo, &["config", "status.renames", "true"]);
+        fs::create_dir(repo.join("caffold")).unwrap();
+        fs::write(repo.join("caffold/old.rs"), "unchanged\n").unwrap();
+        git(repo, &["add", "caffold/old.rs"]);
+        commit(repo, "Add original file");
+
+        let rooted = RootedFs::new(repo).unwrap();
+        fs::rename(repo.join("caffold/old.rs"), repo.join("caffold/new.rs")).unwrap();
+        git(repo, &["add", "-N", "caffold/new.rs"]);
+        let status = rooted.git_status("").unwrap();
+        assert_eq!(status.files.len(), 1, "{:?}", status.files);
+        let file = &status.files[0];
+        assert_eq!(file.repo_relative_path, "caffold/new.rs");
+        assert_eq!(file.status, "R");
+        assert_eq!(file.category, GitChangeCategory::Unstaged);
+
+        git(repo, &["add", "-A"]);
+        let status = rooted.git_status("").unwrap();
+        assert_eq!(status.files.len(), 1, "{:?}", status.files);
+        let file = &status.files[0];
+        assert_eq!(file.repo_relative_path, "caffold/new.rs");
+        assert_eq!(file.status, "R");
+        assert_eq!(file.category, GitChangeCategory::Staged);
+    }
+
+    #[test]
     fn lists_branch_changes_since_the_base_with_untracked_files() {
         if !git_is_available() {
             return;
