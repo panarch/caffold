@@ -372,8 +372,9 @@ test("marks Settings and About with the green dot while a newer Caffold exists",
   await captureReviewScreenshot(page, testInfo, "update-dot-dark");
   await page.emulateMedia({ colorScheme: "light" });
 
-  // The dot stays inside the icon's width, so it never crowds the label.
-  for (const [icon, label] of [
+  // The dot sits on the icon's corner beside the label, inside the icon's
+  // width, so it never crowds the label. Arabic moves it to the other corner.
+  const marks = [
     [
       settings.locator("[data-workspace-navigation-icon]"),
       settings.locator(":scope > span:not([data-workspace-navigation-icon])"),
@@ -382,16 +383,33 @@ test("marks Settings and About with the green dot while a newer Caffold exists",
       about.locator(".settings-navigator-item-icon-slot"),
       about.locator(".settings-navigator-item-label"),
     ],
-  ]) {
-    const iconBox = await icon.boundingBox();
-    const labelBox = await label.boundingBox();
-    const dotRight = await icon.evaluate((element) => {
+  ];
+  const dotEdges = (icon) =>
+    icon.evaluate((element) => {
       const box = element.getBoundingClientRect();
       const style = getComputedStyle(element, "::after");
-      return box.right - parseFloat(style.right);
+      return {
+        left: box.left + parseFloat(style.left),
+        right: box.right - parseFloat(style.right),
+      };
     });
-    expect(dotRight).toBeLessThanOrEqual(iconBox.x + iconBox.width + 0.5);
-    expect(labelBox.x - dotRight).toBeGreaterThan(0);
+  for (const [icon, label] of marks) {
+    const iconBox = await icon.boundingBox();
+    const labelBox = await label.boundingBox();
+    const dot = await dotEdges(icon);
+    expect(dot.right).toBeCloseTo(iconBox.x + iconBox.width, 0);
+    expect(labelBox.x - dot.right).toBeGreaterThan(0);
+  }
+  await page.evaluate(async () =>
+    (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await captureReviewScreenshot(page, testInfo, "update-dot-ar");
+  for (const [icon, label] of marks) {
+    const iconBox = await icon.boundingBox();
+    const labelBox = await label.boundingBox();
+    const dot = await dotEdges(icon);
+    expect(dot.left).toBeCloseTo(iconBox.x, 0);
+    expect(dot.left - (labelBox.x + labelBox.width)).toBeGreaterThan(0);
   }
 
   answer.status = mockCaffoldUpdate();

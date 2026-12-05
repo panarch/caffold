@@ -19,8 +19,8 @@ pair displayed side by side stays in place.
 
 While a newer Caffold release exists, or this window has a new build ready
 to load, Settings and its About Caffold entry
-carry a small static green dot on the icon's top right, in the color of a
-Task's unseen-completion dot; their accessible names say which.
+carry a small static green dot on the icon's top corner beside its label, in
+the color of a Task's unseen-completion dot; their accessible names say which.
 
 At workspace widths up to 640px, the navigation fills a separate bar at the
 bottom of the workspace. The bar stays under an open Note or Settings page and
