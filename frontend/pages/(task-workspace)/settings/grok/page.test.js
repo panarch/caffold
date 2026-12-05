@@ -13,9 +13,9 @@ after(() => registry.restore());
 test("reads each block for itself, so one silent source costs one block", () => {
   const owner = {
     status: {
-      executable: { path: "/Users/example/.local/bin/grok", version: "grok 1.0.30 (04b7ffed98c6) [stable]" },
-      leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: true, socketStale: false, pid: 36832, version: "1.0.29" },
-      connection: { state: "ready", agentVersion: "1.0.30", authMethods: ["cached_token", "Grok"], defaultAuthMethod: "cached_token" },
+      executable: { path: "/Users/example/.local/bin/grok", version: "grok 1.0.100 (a43f92cc35ed) [alpha]" },
+      leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: true, socketStale: false, pid: 36832, version: "1.0.98" },
+      connection: { state: "ready", agentVersion: "1.0.100", authMethods: ["cached_token", "Grok"], defaultAuthMethod: "cached_token" },
       auth: { cachedSignIn: true },
       problems: { auth: "Grok did not answer within 30 seconds" },
     },
@@ -23,17 +23,17 @@ test("reads each block for itself, so one silent source costs one block", () => 
   };
   const value = (rows, key) => rows.find((row) => row.key === key);
 
-  assert.equal(value(grok.agentRows.call(owner), "version").value, "grok 1.0.30 (04b7ffed98c6) [stable]");
+  assert.equal(value(grok.agentRows.call(owner), "version").value, "grok 1.0.100 (a43f92cc35ed) [alpha]");
   assert.equal(value(grok.accountRows.call(owner), "account").value, "Unavailable — Grok did not answer within 30 seconds");
   assert.equal(value(grok.accountRows.call(owner), "method").value, "Unknown");
   assert.equal(value(grok.leaderRows.call(owner), "leader").value, "Running · pid 36832");
   assert.deepEqual(value(grok.leaderRows.call(owner), "leader-build"), {
     key: "leader-build",
     label: "Leader build",
-    value: "1.0.29 — differs from the installed 1.0.30",
+    value: "1.0.98 — differs from the installed 1.0.100",
     state: "negative",
   });
-  assert.equal(value(grok.connectionRows.call(owner), "connection").value, "Connected · agent 1.0.30");
+  assert.equal(value(grok.connectionRows.call(owner), "connection").value, "Connected · agent 1.0.100");
   assert.equal(value(grok.connectionRows.call(owner), "auth-methods").value, "cached_token · Grok");
 
   owner.status = {
@@ -99,9 +99,9 @@ test("a period at zero used still says 0% used", () => {
 test("a silent billing source costs the usage block and no more", () => {
   const owner = {
     status: {
-      executable: { path: "/Users/example/.local/bin/grok", version: "grok 1.0.30 (04b7ffed98c6) [stable]" },
-      leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: true, socketStale: false, pid: 36832, version: "1.0.30" },
-      connection: { state: "ready", agentVersion: "1.0.30", authMethods: ["cached_token"], defaultAuthMethod: "cached_token" },
+      executable: { path: "/Users/example/.local/bin/grok", version: "grok 1.0.100 (a43f92cc35ed) [alpha]" },
+      leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: true, socketStale: false, pid: 36832, version: "1.0.100" },
+      connection: { state: "ready", agentVersion: "1.0.100", authMethods: ["cached_token"], defaultAuthMethod: "cached_token" },
       auth: {
         cachedSignIn: true,
         verified: { authenticated: true, mode: "Oidc", subscriptionTier: "SuperGrok", email: "user@example.com" },

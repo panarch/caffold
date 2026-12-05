@@ -1621,7 +1621,7 @@ test("shows what the Grok installation is on its Settings page", { tag: "@all-vi
   await page.goto("/settings/grok");
   const settings = page.locator("caffold-settings-grok-page");
 
-  await expect(settings).toContainText("grok 1.0.30 (04b7ffed98c6) [stable]");
+  await expect(settings).toContainText("grok 1.0.100 (a43f92cc35ed) [alpha]");
   await expect(settings).toContainText("/Users/example/.local/bin/grok");
   await expect(settings).toContainText("user@example.com · SuperGrok");
   await expect(settings).toContainText("Oidc");
@@ -1629,7 +1629,7 @@ test("shows what the Grok installation is on its Settings page", { tag: "@all-vi
   await expect(settings).toContainText("8% used");
   await expect(settings).toContainText("Running · pid 36832");
   await expect(settings).toContainText("/Users/example/.grok/leader-caffold.sock");
-  await expect(settings).toContainText("Connected · agent 1.0.30");
+  await expect(settings).toContainText("Connected · agent 1.0.100");
   await expect(settings).toContainText("cached_token · Grok");
   await captureReviewScreenshot(page, testInfo, "settings-grok");
 });
@@ -1663,8 +1663,28 @@ test("a Grok source that could not answer costs its block and no more", { tag: "
   await expect(settings).toContainText("Unavailable — Grok did not answer in time");
   await expect(settings).toContainText("8% used");
   await expect(settings).toContainText("Running · pid 36832");
-  await expect(settings).toContainText("Connected · agent 1.0.30");
+  await expect(settings).toContainText("Connected · agent 1.0.100");
   await captureReviewScreenshot(page, testInfo, "settings-grok-unavailable");
+});
+
+test("shows the minimum version and detected path when the Grok CLI is too old", { tag: "@server-steady" }, async ({ page }) => {
+  await page.route(/\/api\/grok\/status(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: mockGrokStatus({
+        executable: { path: "/Users/example/.local/bin/grok", version: "grok 1.0.92" },
+        leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: false, socketStale: false },
+        connection: { state: "down", authMethods: [] },
+        auth: { cachedSignIn: true },
+        usage: undefined,
+        problems: { executable: "Grok CLI 1.0.98 or newer is required (found grok 1.0.92)" },
+      }),
+    }),
+  );
+
+  await page.goto("/settings/grok");
+  const settings = page.locator("caffold-settings-grok-page");
+  await expect(settings).toContainText("Grok CLI 1.0.98 or newer is required (found grok 1.0.92)");
+  await expect(settings).toContainText("/Users/example/.local/bin/grok");
 });
 
 test("refreshing the Grok report reads the leader that appeared and names a build behind the installed one", { tag: "@server-changes" }, async ({
@@ -1691,7 +1711,7 @@ test("refreshing the Grok report reads the leader that appeared and names a buil
             usage: undefined,
           })
           : mockGrokStatus({
-            leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: true, socketStale: false, pid: 36832, version: "1.0.29", protocolVersion: 1 },
+            leader: { socketPath: "/Users/example/.grok/leader-caffold.sock", running: true, socketStale: false, pid: 36832, version: "1.0.98", protocolVersion: 1 },
           }),
       ),
     });
@@ -1715,7 +1735,7 @@ test("refreshing the Grok report reads the leader that appeared and names a buil
 
   releaseSecondReport();
   await expect(settings).toContainText("Running · pid 36832");
-  await expect(settings).toContainText("1.0.29 — differs from the installed 1.0.30");
+  await expect(settings).toContainText("1.0.98 — differs from the installed 1.0.100");
   await expect(settings).toContainText("user@example.com · SuperGrok");
   await expect(settings).toContainText("8% used");
   await expect(refresh).toBeEnabled();

@@ -255,9 +255,7 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
       },
       {
         ...AGENT_ROWS[1],
-        value: problem
-          ? message(copy.unknown)
-          : (executable?.path ?? message(copy.notDetected)),
+        value: executable?.path ?? message(problem ? copy.unknown : copy.notDetected),
       },
     ];
   }

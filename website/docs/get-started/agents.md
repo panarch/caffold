@@ -49,7 +49,7 @@ Claude's own error.
 
 ## Grok
 
-Caffold supports the Grok CLI `1.0.30` or newer. Install it with its official
+Caffold requires the Grok CLI `1.0.98` or newer. Install it with its official
 setup, run `grok` once, and complete sign-in. Caffold looks for `grok` on its
 `PATH` and at `~/.grok/bin/grok` and `~/.local/bin/grok`.
 

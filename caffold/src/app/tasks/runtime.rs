@@ -726,7 +726,9 @@ impl TaskRuntime {
             RunBy::Codex => Ok(TaskAgent::Codex(self.connection().await?)),
             // The binding, not the row, says where a Grok Task runs now.
             RunBy::Grok { .. } => Ok(TaskAgent::Grok {
-                driver: self.grok.driver(),
+                driver: self
+                    .grok
+                    .driver_for_task(&managed.thread_id, managed.permission_mode.as_deref()),
             }),
             RunBy::Antigravity { .. } => Ok(TaskAgent::Antigravity {
                 driver: self.antigravity.driver(),

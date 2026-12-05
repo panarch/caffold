@@ -41,8 +41,8 @@ implemented outer lifecycle.
    logical path.
 3. Choose a model. Each offered model identifies its agent, so this choice also
    binds the new Task to Codex, Claude, Grok, Antigravity, or GitHub Copilot. Choose the available effort, speed,
-   and permission mode, then send a prompt. Grok keeps that permission mode for
-   the rest of the Task.
+   and permission mode, then send a prompt. For Grok, choose the Task's
+   permission mode at creation.
 4. Caffold starts the chosen agent's empty conversation in that cwd, durably
    records the Task's managed membership, agent, and current composer settings
    including permission mode,

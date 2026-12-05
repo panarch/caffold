@@ -281,7 +281,7 @@ impl GrokClient {
             });
             session.state.lock().await.loaded_on = bridge.generation;
             self.remember(session.clone()).await;
-            let (loaded, info) = self.load_and_check(&bridge, &id, &native).await?;
+            let (loaded, info) = self.load_and_check(&bridge, &id, &native, None).await?;
             if info.result.cwd.as_deref() != Some(cwd)
                 || info.result.session_id.as_deref() != Some(&id)
             {

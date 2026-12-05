@@ -571,13 +571,13 @@ mod tests {
         };
         assert_eq!(
             entry(AgentInstallation::Ready {
-                version: "grok 1.0.30 (04b7ffed98c6) [stable]".to_string()
+                version: "grok 1.0.100 (a43f92cc35ed) [alpha]".to_string()
             }),
             json!({
                 "provider": "grok",
                 "name": "Grok",
                 "state": "ready",
-                "version": "grok 1.0.30 (04b7ffed98c6) [stable]",
+                "version": "grok 1.0.100 (a43f92cc35ed) [alpha]",
             })
         );
         assert_eq!(

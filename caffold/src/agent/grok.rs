@@ -56,7 +56,7 @@ use self::{
         SetConfigOptionResult, Update, UpdatesResult, UpdatesWindow,
     },
     session::{Session, SessionState},
-    transport::{Bridge, LEADER_SOCKET_FILE_NAME, Transport},
+    transport::{ANSWER_TIMEOUT, Bridge, LEADER_SOCKET_FILE_NAME, Transport},
 };
 use super::{
     ActivityStatus, ApprovalDecision, ApprovalRequest, CAFFOLD_SESSION_INSTRUCTIONS, ContextUsage,
@@ -160,6 +160,12 @@ pub(crate) struct GrokTurnOptions {
 #[derive(Clone)]
 pub(crate) struct GrokClient {
     inner: Arc<GrokClientInner>,
+    saved_permission: Option<Arc<SavedTaskPermission>>,
+}
+
+struct SavedTaskPermission {
+    thread_id: String,
+    mode: PermissionMode,
 }
 
 struct GrokClientInner {
@@ -272,11 +278,26 @@ impl GrokClient {
                 switching: StdMutex::new(HashSet::new()),
                 switch_runs: AsyncMutex::new(HashMap::new()),
             }),
+            saved_permission: None,
         }
     }
 
     pub(crate) fn driver(&self) -> Driver {
         Driver::Grok(self.clone())
+    }
+
+    /// Bind the Task's saved permission choice to its own session opens.
+    pub(crate) fn driver_for_task(&self, thread_id: &str, permission_mode: Option<&str>) -> Driver {
+        let mut client = self.clone();
+        client.saved_permission = grok_permission_mode(permission_mode)
+            .and_then(PermissionMode::from_name)
+            .map(|mode| {
+                Arc::new(SavedTaskPermission {
+                    thread_id: thread_id.to_string(),
+                    mode,
+                })
+            });
+        client.driver()
     }
 
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<GrokRuntimeEvent> {
@@ -1132,8 +1153,16 @@ impl GrokClient {
                 session
             }
         };
-        if session.state.lock().await.loaded_on == bridge.generation {
-            return Ok(session);
+        {
+            let mut state = session.state.lock().await;
+            if let Some(saved) = &self.saved_permission
+                && saved.thread_id == thread_id
+            {
+                state.load_permission_mode.get_or_insert(saved.mode);
+            }
+            if state.loaded_on == bridge.generation {
+                return Ok(session.clone());
+            }
         }
         // A worktree switch that got past the fork loads the copy, not the
         // source; one that has not waits until the source is loaded and seen
@@ -1148,8 +1177,12 @@ impl GrokClient {
         // the leader streams while loading — a turn another client left
         // running — is routed rather than dropped. A failed load takes the
         // claim back.
-        session.state.lock().await.loaded_on = bridge.generation;
-        let loaded = self.load_and_check(&bridge, thread_id, &native).await;
+        let mode = {
+            let mut state = session.state.lock().await;
+            state.loaded_on = bridge.generation;
+            state.load_permission_mode
+        };
+        let loaded = self.load_and_check(&bridge, thread_id, &native, mode).await;
         let (loaded, info) = match loaded {
             Ok(answered) => answered,
             Err(error) => {
@@ -1221,6 +1254,9 @@ impl GrokClient {
         let ask = {
             let mut state = session.state.lock().await;
             state.closed = false;
+            if let Some(mode) = state.load_permission_mode {
+                state.mode = Some(mode);
+            }
             apply_catalog_facts(
                 &mut state,
                 loaded.models.as_ref(),
@@ -1305,12 +1341,13 @@ impl GrokClient {
         bridge: &Bridge,
         thread_id: &str,
         native: &NativeSession,
+        mode: Option<PermissionMode>,
     ) -> Result<(SessionLoadResult, SessionInfoResult), GrokError> {
         let (mcp_servers, offered) = self.mcp_servers_for(thread_id).await;
         let loaded = bridge
             .call(
                 "session/load",
-                protocol::session_load_params(&native.session_id, &native.cwd, mcp_servers),
+                protocol::session_load_params(&native.session_id, &native.cwd, mcp_servers, mode),
                 Some(LOAD_TIMEOUT),
             )
             .await;
@@ -1318,11 +1355,11 @@ impl GrokClient {
             .await;
         let loaded: SessionLoadResult = serde_json::from_value(loaded?).unwrap_or_default();
         let info: SessionInfoResult = serde_json::from_value(
-            self.inner
-                .transport
+            bridge
                 .call(
                     "_x.ai/session/info",
                     protocol::session_params(&native.session_id),
+                    Some(ANSWER_TIMEOUT),
                 )
                 .await?,
         )
@@ -2638,6 +2675,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reopening_on_a_replacement_bridge_reapplies_explicit_allow_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let (client, bridges) = GrokClient::mock(dir.path());
+        let (leader, _) = scripted_leader(bridges);
+        client.watch();
+        let conversation = client
+            .start_conversation(
+                CWD,
+                &GrokTurnOptions {
+                    permission_mode: Some("yoloMode".into()),
+                    ..GrokTurnOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        let id = conversation.id;
+        let mut events = client.subscribe();
+        leader.drop_bridge();
+        assert!(matches!(
+            next_event(&mut events).await,
+            GrokRuntimeEvent::Unreachable { .. }
+        ));
+
+        client.open_conversation(&id).await.unwrap();
+
+        let loaded = leader.wait_for("session/load").await;
+        assert_eq!(loaded["sessionId"], id);
+        assert_eq!(
+            loaded["_meta"],
+            json!({ "autoMode": false, "yoloMode": true })
+        );
+    }
+
+    #[tokio::test]
     async fn a_reopened_session_does_not_invent_ask() {
         let (client, leader, _dir) = client().await;
         let conversation = client
@@ -2659,6 +2730,7 @@ mod tests {
                 .contains_key("permissionMode")
         );
         client.open_conversation(&conversation.id).await.unwrap();
+        assert!(leader.wait_for("session/load").await.get("_meta").is_none());
         assert!(
             !client
                 .settings_of(&conversation.id)
@@ -3229,7 +3301,11 @@ mod tests {
             bindings.authorize_session(again, &session).await,
             McpSessionAuthorization::Task(id.clone())
         );
-        assert!(loaded.get("_meta").is_none());
+        assert!(loaded["_meta"].get("rules").is_none());
+        assert_eq!(
+            loaded["_meta"],
+            json!({ "autoMode": false, "yoloMode": false })
+        );
 
         client.close_conversation(&id).await.unwrap();
         assert!(

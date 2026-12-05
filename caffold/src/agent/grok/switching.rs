@@ -396,13 +396,19 @@ impl GrokClient {
         };
         // Claimed and routed before the load, so what the leader streams
         // while loading the copy reaches this session.
-        let previous = mem::replace(&mut session.state.lock().await.loaded_on, bridge.generation);
+        let (previous, mode) = {
+            let mut state = session.state.lock().await;
+            (
+                mem::replace(&mut state.loaded_on, bridge.generation),
+                state.load_permission_mode,
+            )
+        };
         self.inner
             .natives
             .lock()
             .await
             .insert(copy.session_id.clone(), thread_id.to_string());
-        match self.load_and_check(&bridge, thread_id, &copy).await {
+        match self.load_and_check(&bridge, thread_id, &copy, mode).await {
             Ok((loaded, info)) => {
                 let source = mem::replace(&mut *session.native.lock().await, copy);
                 self.inner.natives.lock().await.remove(&source.session_id);
@@ -585,10 +591,16 @@ mod tests {
     async fn the_task_moves_into_its_worktree_when_the_turn_that_asked_ends() {
         let dir = tempfile::tempdir().unwrap();
         let (client, bridges) = GrokClient::mock(dir.path());
-        let (leader, _memory) = scripted_leader(bridges);
+        let (leader, _) = scripted_leader(bridges);
         client.watch();
         let conversation = client
-            .start_conversation(CWD, &GrokTurnOptions::default())
+            .start_conversation(
+                CWD,
+                &GrokTurnOptions {
+                    permission_mode: Some("autoMode".into()),
+                    ..GrokTurnOptions::default()
+                },
+            )
             .await
             .unwrap();
         let id = conversation.id.clone();
@@ -638,6 +650,10 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0]["sessionId"], copy);
         assert_eq!(loaded[0]["cwd"], TARGET);
+        assert_eq!(
+            loaded[0]["_meta"],
+            serde_json::json!({ "autoMode": true, "yoloMode": false })
+        );
         let closed = leader.requests("session/close");
         assert_eq!(closed.len(), 1);
         assert_eq!(closed[0]["sessionId"], id);
