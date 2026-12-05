@@ -108,7 +108,6 @@ export class CaffoldTaskWorkspaceNavigation extends CaffoldElement {
               id: `mode:${mode}`,
               label: notice || message(copy.openLabel, { label }),
               action: ACTION_HINT_ACTION.WORKSPACE_SELECT,
-              when: mode !== this.mode,
             })}
             type="button"
             data-workspace-mode=${mode}
