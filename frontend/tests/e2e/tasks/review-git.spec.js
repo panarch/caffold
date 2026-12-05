@@ -435,7 +435,7 @@ test("keeps selectedPath while scope, navigator, and viewer switch independently
   // An open file has the width below a wide window, with the navigator off
   // screen.
   if (testInfo.project.name !== "desktop") {
-    await expect(taskReview.locator(".task-review-navigator-axis")).toBeHidden();
+    await expect(taskReview.locator('caffold-segmented-control[data-review-axis="navigator"]:visible')).toHaveCount(0);
     await taskReview.evaluate((review) => review.updateRoute({ navigator: "files" }));
   } else {
     await taskReview.getByRole("button", { name: "Files", exact: true }).click();
@@ -449,6 +449,49 @@ test("keeps selectedPath while scope, navigator, and viewer switch independently
 
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-branch-compare");
+});
+
+test("offers the file's representations in its header before a file is chosen", { tag: "@desktop" }, async ({
+  page,
+}) => {
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  const viewer = taskReview.locator("caffold-review-file-viewer");
+  const header = viewer.locator(".viewer-header");
+  const choices = header.locator(".viewer-change-control");
+  await expect(choices.getByRole("button")).toHaveText(["Diff", "Source"]);
+  await expect(choices.getByRole("button", { name: "Diff" })).toHaveAttribute("aria-pressed", "true");
+  // The header holds the choices alone, as tall as the list's heading beside
+  // it, with the message under it.
+  await expect(header.locator("h2")).toHaveText("");
+  await expect(header.locator(".viewer-wrap-button, caffold-file-details")).toHaveCount(0);
+  const message = viewer.locator(".viewer-empty-message");
+  await expect(message).toBeVisible();
+  const [headerBox, headingBox, messageBox] = await Promise.all([
+    header.boundingBox(),
+    taskReview.locator("caffold-git-diff-changes-tree .changes-tree-panel > header").boundingBox(),
+    message.boundingBox(),
+  ]);
+  expect(Math.abs(headerBox.y - headingBox.y)).toBeLessThan(0.5);
+  expect(Math.abs(headerBox.height - headingBox.height)).toBeLessThan(0.5);
+  expect(messageBox.y).toBeGreaterThan(headerBox.y + headerBox.height);
+  // Each label has the Detail header's padding beside it.
+  const insets = await choices.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const bounds = button.getBoundingClientRect();
+      const icon = button.querySelector(".segmented-choice-icon").getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(button.querySelector(".segmented-choice-label"));
+      const padding = 0.5 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return Math.abs(icon.left - bounds.left - padding) < 0.5 &&
+        Math.abs(bounds.right - range.getBoundingClientRect().right - padding) < 0.5;
+    }),
+  );
+  expect(insets).toEqual([true, true]);
+
+  await choices.getByRole("button", { name: "Source" }).click();
+  await expect(page).toHaveURL(/view=source/);
+  await expect(choices.getByRole("button", { name: "Source" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("supports every scope navigator and viewer combination", { tag: "@all-viewports" }, async ({ page }) => {
@@ -1493,7 +1536,6 @@ test("keeps compact review controls and available panes inside the workspace", {
     ),
   ).toBeLessThanOrEqual(0.1);
   const changesAlignment = await taskReview.evaluate((review, [summary, summaryInfo]) => {
-    const pane = review.shadowRoot.querySelector(".task-review-navigator-pane");
     const changesTree = review.shadowRoot
       .querySelector("caffold-review-working-tree-changes")
       .shadowRoot.querySelector("caffold-git-diff-changes-tree");
@@ -1501,10 +1543,9 @@ test("keeps compact review controls and available panes inside the workspace", {
       ".changes-tree-panel > header",
     );
     const count = header.querySelector(".change-count");
-    const controls = review.shadowRoot.querySelector(
-      '.task-review-navigator-axis caffold-segmented-control[data-review-axis="navigator"]',
-    );
-    const paneRect = pane.getBoundingClientRect();
+    const controls = [...review.shadowRoot.querySelectorAll(
+      'caffold-segmented-control[data-review-axis="navigator"]',
+    )].find((control) => control.getClientRects().length > 0);
     const controlsRect = controls.getBoundingClientRect();
     const rootStyle = getComputedStyle(document.documentElement);
     const info = summaryInfo.getBoundingClientRect();
@@ -1517,7 +1558,7 @@ test("keeps compact review controls and available panes inside the workspace", {
         (square.backgroundColor === "rgba(0, 0, 0, 0)"
           ? summaryInfo.querySelector("svg").getBoundingClientRect().right
           : info.right - Number.parseFloat(square.right)),
-      controlRightInset: paneRect.right - controlsRect.right,
+      controlRightInset: header.getBoundingClientRect().right - controlsRect.right,
       labelGap: controlsRect.left - count.getBoundingClientRect().right,
       expectedLabelGap:
         Number.parseFloat(rootStyle.getPropertyValue("--interface-space-5")) *
@@ -1537,7 +1578,7 @@ test("keeps compact review controls and available panes inside the workspace", {
   );
   await taskReview
     .locator(
-      'caffold-segmented-control[data-review-axis="navigator"] '
+      'caffold-segmented-control[data-review-axis="navigator"]:visible '
         + 'button[data-segmented-value="files"]',
     )
     .click();
@@ -1566,9 +1607,9 @@ test("keeps compact review controls and available panes inside the workspace", {
   ).toBeLessThanOrEqual(0.1);
   const filesAlignment = await taskReview.evaluate((review, header) => {
     const count = header.querySelector(".entry-count");
-    const controls = review.shadowRoot.querySelector(
-      '.task-review-navigator-axis caffold-segmented-control[data-review-axis="navigator"]',
-    );
+    const controls = [...review.shadowRoot.querySelectorAll(
+      'caffold-segmented-control[data-review-axis="navigator"]',
+    )].find((control) => control.getClientRects().length > 0);
     const rootStyle = getComputedStyle(document.documentElement);
     return {
       labelGap:
@@ -1584,7 +1625,7 @@ test("keeps compact review controls and available panes inside the workspace", {
   );
   await taskReview
     .locator(
-      'caffold-segmented-control[data-review-axis="navigator"] '
+      'caffold-segmented-control[data-review-axis="navigator"]:visible '
         + 'button[data-segmented-value="changes"]',
     )
     .click();
@@ -1645,54 +1686,44 @@ test("keeps compact review controls and available panes inside the workspace", {
           };
         }),
       },
-      axisControlWidths: Object.fromEntries(
-        [...element.shadowRoot.querySelectorAll(".task-review-pane-axis")]
-          .filter((axis) => axis.getClientRects().length > 0)
-          .map((axis) => {
-            const control = axis.querySelector("caffold-segmented-control");
-            return [
-              control.getAttribute("aria-label"),
-              control.getBoundingClientRect().width,
-            ];
-          }),
-      ),
       layoutStartsAtWorkspaceTop:
         Math.abs(
           element.shadowRoot.querySelector(".task-review-layout").getBoundingClientRect().top -
             workspaceRect.top,
         ) <= 1,
-      visiblePaneAxes: [...element.shadowRoot.querySelectorAll(".task-review-pane-axis")]
-        .filter((axis) => axis.getClientRects().length > 0)
-        .map((axis) => axis.querySelector("caffold-segmented-control").getAttribute("aria-label")),
-      paneAxisClearances: [...element.shadowRoot.querySelectorAll(".task-review-pane-axis")]
-        .filter((axis) => axis.getClientRects().length > 0)
-        .map((axis) => {
-          const axisBounds = axis.getBoundingClientRect();
-          const controlsBounds = axis
-            .querySelector("caffold-segmented-control")
-            .getBoundingClientRect();
+      // Review's choice bars: the shown list's Changes and Files at its
+      // heading's end, and the file's representations in its header, which
+      // stands even before a file is chosen.
+      paneControls: [
+        ...element.shadowRoot.querySelectorAll('caffold-segmented-control[data-review-axis="navigator"]'),
+        ...element.shadowRoot
+          .querySelector("caffold-review-selected-file")
+          .shadowRoot.querySelector("caffold-review-file-viewer")
+          .shadowRoot.querySelectorAll(".viewer-change-control"),
+      ]
+        .filter((control) => control.getClientRects().length > 0)
+        .map((control) => {
+          let slot = control.assignedSlot;
+          while (slot?.assignedSlot) slot = slot.assignedSlot;
+          const header = (slot ?? control).closest("header").getBoundingClientRect();
+          const bounds = control.getBoundingClientRect();
+          const style = getComputedStyle(control);
+          const buttons = [...control.shadowRoot.querySelectorAll("button")];
           return {
-            top: controlsBounds.top - axisBounds.top,
-            bottom: axisBounds.bottom - controlsBounds.bottom,
+            name: control.getAttribute("aria-label"),
+            width: bounds.width,
+            height: bounds.height,
+            borderInlineWidth:
+              Number.parseFloat(style.borderLeftWidth) +
+              Number.parseFloat(style.borderRightWidth),
+            buttonWidths: buttons.map((button) => button.getBoundingClientRect().width),
+            buttonHeights: buttons.map((button) => button.getBoundingClientRect().height),
+            labelsShown: buttons.map((button) =>
+              getComputedStyle(button.querySelector(".segmented-choice-label")).display !== "none"),
+            top: bounds.top - header.top,
+            bottom: header.bottom - bounds.bottom,
           };
         }),
-      emptyViewerHeaderVisible:
-        element.shadowRoot.querySelector(".task-review-viewer-empty-header").getClientRects().length > 0,
-      visualControlHeights: [
-        ...element.shadowRoot.querySelectorAll(
-          ".task-review-pane-axis > caffold-segmented-control",
-        ),
-      ]
-        .filter((control) => control.getClientRects().length > 0)
-        .map((control) => control.getBoundingClientRect().height),
-      directTouchControlHeights: [
-        ...element.shadowRoot.querySelectorAll(
-          ".task-review-pane-axis > caffold-segmented-control",
-        ),
-      ]
-        .flatMap((control) => [...control.shadowRoot.querySelectorAll("button")])
-        .filter((control) => control.getClientRects().length > 0)
-        .map((control) => control.getBoundingClientRect().height),
     };
   }, [
     await page.locator("caffold-segmented-control[data-detail-view-switch]").elementHandle(),
@@ -1749,52 +1780,49 @@ test("keeps compact review controls and available panes inside the workspace", {
       1,
     );
   }
-  // A pane axis takes two touch targets inside its border when it shows icons
-  // alone. The viewer reserves more width for labels alongside its icons.
-  const axisWidth = (width, iconsBelowRem, labeledWidthRem) =>
-    width < layout.rootFontSize * iconsBelowRem
-      ? 2 * compactTarget + 2
-      : layout.rootFontSize * labeledWidthRem;
-  expect(layout.axisControlWidths["Review navigator"]).toBeCloseTo(
-    axisWidth(layout.navigatorWidth, 24, 9.5),
-    0,
-  );
-  if (testInfo.project.name !== "phone") {
-    expect(layout.axisControlWidths["Review viewer"]).toBeCloseTo(
-      axisWidth(layout.reviewWidth, 56, 10.5),
-      0,
-    );
-  }
-  expect(layout.visiblePaneAxes).toEqual(
+  // Each bar is as wide as its choices, each at least a touch target, and
+  // shows its labels where its container leaves the title 12rem beside them:
+  // the navigator pane from 26.5rem, the Task workspace from 50.25rem for the
+  // file's two representations.
+  expect(layout.paneControls.map(({ name }) => name)).toEqual(
     testInfo.project.name === "phone"
       ? ["Review navigator"]
-      : ["Review navigator", "Review viewer"],
+      : ["Review navigator", "Change view"],
   );
-  for (const clearance of layout.paneAxisClearances) {
-    expect(clearance.top).toBeGreaterThanOrEqual(testInfo.project.name === "desktop" ? 7 : 4);
-    expect(clearance.bottom).toBeGreaterThanOrEqual(
-      testInfo.project.name === "desktop" ? 7 : 4,
+  for (const control of layout.paneControls) {
+    const container = control.name === "Review navigator"
+      ? [layout.navigatorWidth, 26.5]
+      : [layout.detailSwitch.appWidth, 50.25];
+    const labels = container[0] >= layout.rootFontSize * container[1];
+    expect(control.labelsShown, control.name).toEqual(control.buttonWidths.map(() => labels));
+    expect(control.width, control.name).toBeCloseTo(
+      control.borderInlineWidth +
+        control.buttonWidths.reduce((width, button) => width + button, 0),
+      0,
+    );
+    for (const width of control.buttonWidths) {
+      expect(width, control.name).toBeGreaterThanOrEqual(compactTarget - 0.5);
+    }
+    // Centred above the heading's bottom line, with room on both sides.
+    expect(Math.abs(control.top - (control.bottom - 1)), control.name).toBeLessThan(0.5);
+    expect(control.top, control.name).toBeGreaterThanOrEqual(
+      testInfo.project.name === "desktop" ? 7 : 3,
     );
   }
-  expect(layout.emptyViewerHeaderVisible).toBe(testInfo.project.name !== "phone");
-  expect(
-    Math.max(...layout.visualControlHeights) -
-      Math.min(...layout.visualControlHeights),
-  ).toBeLessThanOrEqual(1);
+  const heights = layout.paneControls.map(({ height }) => height);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
   if (testInfo.project.name !== "desktop") {
-    expect(Math.max(...layout.visualControlHeights)).toBeLessThanOrEqual(34);
-    expect(Math.min(...layout.directTouchControlHeights)).toBeGreaterThanOrEqual(40);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(34);
+    expect(
+      Math.min(...layout.paneControls.flatMap(({ buttonHeights }) => buttonHeights)),
+    ).toBeGreaterThanOrEqual(40);
   }
 
-  const navigatorAxis = taskReview.locator(".task-review-navigator-axis");
-  const viewerAxis = taskReview.locator(".task-review-viewer-axis");
-  await expect(navigatorAxis.locator(":scope > caffold-segmented-control")).toHaveCount(1);
-  await expect(viewerAxis.locator(":scope > caffold-segmented-control")).toHaveCount(1);
   await expect(
-    navigatorAxis.locator(":scope > caffold-segmented-control > button"),
+    taskReview.locator('caffold-segmented-control[data-review-axis="navigator"]:visible button'),
   ).toHaveCount(2);
   await expect(
-    viewerAxis.locator(":scope > caffold-segmented-control > button"),
+    taskReview.locator("caffold-review-file-viewer .viewer-change-control button"),
   ).toHaveCount(2);
 });
 
@@ -1960,7 +1988,7 @@ test("maps the visible source line when Diff and Source representations switch",
 
   const viewer = taskReview.locator("caffold-review-file-viewer");
   const viewerAxis = taskReview.locator(
-    '.task-review-viewer-axis caffold-segmented-control[data-review-axis="viewer"]',
+    'caffold-review-file-viewer .viewer-change-control',
   );
   const controlMetrics = () => viewerAxis.evaluate((group) => {
     const selected = group.shadowRoot.querySelector(

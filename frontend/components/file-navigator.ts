@@ -99,7 +99,7 @@ export class CaffoldFileNavigator extends CaffoldElement {
       @caffold:open-directory=${this.openDirectory}
       @caffold:open-file=${this.openFile}
       @caffold:refresh-file-list=${this.refreshFileList}
-    ></caffold-file-list>`;
+    ><slot name="header-end" slot="header-end"></slot></caffold-file-list>`;
   }
 
   async loadDirectory(

@@ -1803,8 +1803,8 @@ resize handle. A round button at the body's bottom inline end opens the card
 and has a translucent fill that shows the code beneath it. The card's header
 folds it.
 Each slot of the screen under it isolates its own stacking, so what that screen
-raises, such as Review's Changes and Files switch, the pane resizer, and a
-foldable's list drawer and its shade, stays under the button and the card. The
+raises, such as the pane resizer and a foldable's list drawer and its shade,
+stays under the button and the card. The
 header carries the conversation's icon, takes the focus when the card opens, and
 shows that focus with its hover fill, which the card's rounded corners clip; its
 Action Hint badge sits at its end (`center-end`). The button and the header
@@ -1892,13 +1892,23 @@ that only draws:
   untracked files included, in the shared `caffold-git-compare-tree`;
 - `caffold-review-selected-file` decides what `caffold-review-file-viewer`
   shows for the selected file and representation, loads it, and keeps where
-  each view was last read. A notice's action, such as View source, comes back
-  from the viewer as `caffold:file-viewer-notice-action`, which it turns into
-  a representation intent.
+  each view was last read. It hands the viewer the representations Review
+  offers with `setChangeChoices()`, which the viewer's header draws even before
+  a file is chosen, as Commit and Compare offer Diff and Visual. A choice there,
+  `caffold:file-viewer-change-intent`, and a notice's action, such as View
+  source, `caffold:file-viewer-notice-action`, both come back from the viewer
+  as a representation intent.
 
 Both changes components answer the selected file's change, its diff, and the
 versions its diff compares for the viewer, and raise intents for the route
 changes they ask for.
+
+Changes and Files end each list's heading. The drawing components leave a
+`header-end` slot at their heading's end, which the changes components and
+`caffold-file-navigator` pass on, and Review puts a choice in each list's. The
+heading's grid gives its text what the choice leaves. A choice pressed from the
+keyboard hides with its list, so once the route shows the other list, Review
+focuses the same choice in that list's heading.
 
 A view's place is kept in the terms of the leaf that drew it: for source or a
 diff, whose wrapped rows change height with the viewer's width, the row at the
@@ -2250,16 +2260,15 @@ Detail gives Integrated Review's and Git's slots one heading height,
 `--review-header-height`, a compact touch target with room above and below it
 only where a pointer aims. Git's file viewers draw the compact chrome
 Integrated Review's does, and every list and file heading ends its last
-control at the workspace's edge inset, as the Detail header does; Integrated
-Review alone widens that end to leave its axis room. On a phone, where compact
-buttons draw no square, the workspace publishes `--task-workspace-edge-line`,
-the line a compact button at the edge draws its icon on. Headings, list rows,
-the conversation's shared edge, Section and New Task boxes, and the terminal's
-key row and button column start and end there; the terminal's text keeps its
-own inset. The compact chrome takes two rows there, Back and the path over the
-file's buttons, and Integrated Review stands its viewer axis at the second
-row's start instead of leaving room for it at the first row's end; Visual's
-comparison choice starts under it.
+control at the workspace's edge inset, as the Detail header does. On a phone,
+where compact buttons draw no square, the workspace publishes
+`--task-workspace-edge-line`, the line a compact button at the edge draws its
+icon on. Headings, list rows, the conversation's shared edge, Section and New
+Task boxes, and the terminal's key row and button column start and end there;
+the terminal's text keeps its own inset. The compact chrome takes two rows
+there: Back and the path, then the owner's choice of representation at the
+second row's start and the file's buttons at its end; Visual's comparison
+choice starts under the choice.
 
 ### GitHub
 
@@ -2512,9 +2521,9 @@ Source and a diff offer Wrap in the file viewer's header. The file viewer owns
 the choice and hands it to `caffold-code-viewer` and `caffold-diff-viewer` as
 `wrap`; wrapped, their lines fit the viewer's width and go on from the start of
 the code column, with each line's numbers beside its first row. Wrap sits
-beside the choice of representation: right after the header's own Diff and
-Visual where Commit or Compare offers them, and otherwise last, which in
-Integrated Review is beside its viewer axis. Each browser keeps the choice in
+right after the choice of representation an owner offers in the header,
+Integrated Review's or Commit's and Compare's Diff and Visual, and otherwise
+last. Each browser keeps the choice in
 `localStorage` as `caffold:file-viewer-wrap`. A file viewer reads it whenever
 it connects; the one whose Wrap is pressed stores the new choice and sends
 `caffold:file-viewer-wrap-change` on `window`, and every connected file viewer
@@ -3288,21 +3297,24 @@ the bundled faces come from and links to the upstream preset catalog.
 owner. It patches value-keyed buttons from a choices snapshot, owns pressed
 semantics and visual separators, and emits value intent. Every choice names a
 Lucide icon, drawn before its label; a button's accessible name is its label,
-and its tooltip is the choice's title or else the label. Task Detail and
-Integrated Review retain route state, choice availability, and host placement.
-The placement also decides when the labels give way: below a container width
-it explains in its stylesheet, it sets `--segmented-control-label-display:
-none` and `--segmented-control-icon-size`, so each choice shows its icon alone
-at least a compact touch target wide. It picks a container whose width pressing
-a choice or opening a file does not change, so a bar keeps one look while it is
+and its tooltip is the choice's title or else the label. With its labels a bar
+is as wide as they are with its own padding; a placement sets neither its width
+nor, while the labels show, their padding. Task Detail and Integrated Review
+retain route state and choice availability, and the owner of the row it stands
+in places it. The
+placement also decides when the labels give way: below a container width it
+explains in its stylesheet, from the widest labels any display language gives
+in the system typeface, it sets `--segmented-control-label-display: none` and
+`--segmented-control-icon-size`, so each choice shows its icon alone at least
+a compact touch target wide. It picks a container whose width pressing a
+choice or opening a file does not change, so a bar keeps one look while it is
 used. Task Detail's view switch follows the Task workspace, because Working
 Tree, Branch, Git, and GitHub put their own file tree in the Task list's place
-and widen the header. Integrated Review's file choices follow the same
-workspace, which Review fills, because opening a file folds a narrow navigator
-into a strip and widens the viewer. The
-navigator's choices follow the navigator pane, and Diff and Visual in Commit
-and Compare follow the file viewer header. Visual's comparison choice keeps its
-labels. The Excel viewer's sheet
+and widen the header. The file viewer's choice of representation, Integrated
+Review's and Commit's and Compare's, follows the same workspace, because
+opening a file folds a narrow navigator into a strip and widens the viewer. The
+navigator's choices follow the navigator pane. Visual's comparison choice keeps
+its labels. The Excel viewer's sheet
 tabs are their own component, `caffold-xlsx-sheet-tabs`, since their buttons
 are the workbook's sheet names.
 

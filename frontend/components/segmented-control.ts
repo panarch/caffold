@@ -140,6 +140,15 @@ export class CaffoldSegmentedControl extends CaffoldElement {
     return this.hints.scope(pull);
   }
 
+  async focusChoice(value: string) {
+    await this.updateComplete;
+    this.renderRoot
+      .querySelector<HTMLButtonElement>(
+        `button[data-segmented-value="${CSS.escape(value)}"]`,
+      )
+      ?.focus();
+  }
+
   private readonly iconsReady = () => this.requestUpdate();
 
   private choose(value: string) {

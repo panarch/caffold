@@ -2,6 +2,7 @@
    toward the file, which the one-pane width turns into a line below. */
 :host {
   --review-places-edge-width: 1px;
+  --review-places-header-rule-width: 1px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
@@ -30,27 +31,25 @@
   padding: 0
     calc(
       var(--review-action-inline-end, 0.75rem) -
-      var(--interface-compact-hit-outset) -
-      var(--review-places-edge-width)
+      var(--interface-compact-hit-outset)
     )
     0 var(--review-navigator-header-padding-inline, 0.75rem);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--review-places-header-rule-width) solid var(--border);
 }
 
-/* The close button's drawn square stands where the navigator's own control
-   does: at its action inset, centred in the header's first row however the
-   name wraps. Its hit area reaches past the square. */
+/* The close button's drawn square stands where the lists' Changes and Files
+   do: at the heading's end inset inside the edge toward the file, centred
+   above the heading's bottom line in its first row however the name wraps.
+   Its hit area reaches past the square. */
 .review-places-close {
   align-self: start;
   margin-top: calc(
     (
       var(--review-header-height, 2.625rem) -
-      var(--interface-compact-hit-size) +
-      2 *
-      var(--interface-compact-hit-outset)
+      var(--review-places-header-rule-width) -
+      var(--interface-compact-hit-size)
     ) /
-    2 -
-    var(--interface-compact-hit-outset)
+    2
   );
   color: var(--control-fg);
 }

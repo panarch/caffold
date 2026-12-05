@@ -372,15 +372,17 @@ test("Find references lists the places in the navigator's place until closed", {
   const navigatorControl = await taskReview.evaluate((review) => {
     const root = review.shadowRoot;
     const pane = root.querySelector(".task-review-navigator-pane").getBoundingClientRect();
-    const control = root
-      .querySelector(".task-review-navigator-axis > caffold-segmented-control")
-      .getBoundingClientRect();
+    const shown = [...root.querySelectorAll('caffold-segmented-control[data-review-axis="navigator"]')]
+      .find((axis) => axis.getClientRects().length > 0);
+    const control = shown.getBoundingClientRect();
+    // The heading the control stands in, through the slots that pass it on.
+    let slot = shown.assignedSlot;
+    while (slot.assignedSlot) slot = slot.assignedSlot;
     return {
       top: control.top - pane.top,
       right: pane.right - control.right,
       height: control.height,
-      // The axis spans the header's height.
-      header: root.querySelector(".task-review-navigator-axis").getBoundingClientRect().height,
+      header: slot.closest("header").getBoundingClientRect().height,
     };
   });
   for (const edge of ["top", "right", "height", "header"]) {

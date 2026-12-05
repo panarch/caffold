@@ -55,7 +55,7 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
     return html`<caffold-git-compare-tree
       ${drawn(this.treeElement)}
       @caffold:select-compare-base=${this.chooseBase}
-    ></caffold-git-compare-tree>`;
+    ><slot name="header-end" slot="header-end"></slot></caffold-git-compare-tree>`;
   }
 
   setContext({

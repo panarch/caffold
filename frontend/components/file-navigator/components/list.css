@@ -16,16 +16,29 @@
 .file-list-panel > header {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.125rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
+  align-items: center;
   height: var(--review-header-height, auto);
   min-height: 0;
   overflow: hidden;
   padding: 0 0.875rem;
   padding-inline-start: var(--review-navigator-header-padding-inline, 0.875rem);
-  padding-inline-end: var(--review-pane-action-clearance, 0.875rem);
+  padding-inline-end: var(--task-workspace-edge-inset, 0.875rem);
   border-bottom: 1px solid var(--border);
+}
+
+.file-list-heading {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+/* What the owner puts at the heading's end stands beside its lines; with
+   nothing there it takes no room. */
+slot[name="header-end"] {
+  display: flex;
+  align-items: center;
 }
 
 h2 {
@@ -111,5 +124,12 @@ h2 {
   :host {
     border-inline-end: 0;
     border-bottom: 1px solid var(--border);
+  }
+}
+
+/* On a phone the heading ends on the workspace's edge line. */
+@media (max-width: 520px) {
+  .file-list-panel > header {
+    padding-inline-end: var(--task-workspace-edge-line, 0.875rem);
   }
 }

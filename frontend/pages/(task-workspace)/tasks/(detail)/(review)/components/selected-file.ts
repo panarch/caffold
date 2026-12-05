@@ -15,6 +15,8 @@ import type {
   CodeNameMessage,
   CodeNamePosition,
   CodeNamesState,
+  FileViewerChangeChoices,
+  FileViewerChangeIntentDetail,
   FileViewerNoticeActionDetail,
   ReadingPosition,
 } from "#components/file-viewer.js";
@@ -63,7 +65,8 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     return html`<caffold-review-file-viewer
       ${drawn(this.viewerElement)}
       compact-chrome
-      @caffold:file-viewer-notice-action=${this.chooseRepresentation}
+      @caffold:file-viewer-change-intent=${this.chooseChange}
+      @caffold:file-viewer-notice-action=${this.chooseNoticeRepresentation}
     ></caffold-review-file-viewer>`;
   }
 
@@ -134,6 +137,12 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     this.viewer.setAdjacentFiles(files);
   }
 
+  // The representations Review offers, which the file's header draws even
+  // before a file is chosen.
+  setChangeChoices(snapshot: FileViewerChangeChoices) {
+    this.viewer.setChangeChoices(snapshot);
+  }
+
   actionHintScope(pull: ActionHintPull = {}) {
     return this.viewer.actionHintScope(pull);
   }
@@ -154,22 +163,27 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     return this.viewer.showCodeNameMessage(position, message);
   }
 
-  private chooseRepresentation(
+  private chooseChange(event: CustomEvent<FileViewerChangeIntentDetail>) {
+    this.requestRepresentation(event.detail.representation);
+  }
+
+  private chooseNoticeRepresentation(
     event: CustomEvent<FileViewerNoticeActionDetail>,
   ) {
     const { action } = event.detail;
     if (action !== "view-source" && action !== "view-preview") {
       return;
     }
+    this.requestRepresentation(
+      action === "view-preview" ? "preview" : "source",
+    );
+  }
+
+  private requestRepresentation(representation: string) {
     this.dispatchEvent(
       new CustomEvent<ReviewRepresentationIntentDetail>(
         "caffold:review-representation-intent",
-        {
-          bubbles: true,
-          detail: {
-            representation: action === "view-preview" ? "preview" : "source",
-          },
-        },
+        { bubbles: true, detail: { representation } },
       ),
     );
   }

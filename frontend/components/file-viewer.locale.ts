@@ -164,9 +164,9 @@ export const copy = {
     "zh-Hant": "更改檢視",
     pt: "Alterar visualização",
     fr: "Modifier la vue",
-    de: "Änderungsansicht",
+    de: "Ansicht ändern",
     it: "Cambia la vista",
-    ru: "Изменить мнение",
+    ru: "Изменить вид",
     ar: "تغيير العرض",
   },
   show: {

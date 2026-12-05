@@ -263,3 +263,38 @@ test("keeps the reading position on a reread only while it shows the same view",
 
   assert.deepEqual(loads, [true, false, true, false]);
 });
+
+test("hands Review's representations to the file's header and a choice there back as Review's intent", () => {
+  const handed = [];
+  const intents = [];
+  const owner = {
+    viewer: { setChangeChoices: (snapshot) => handed.push(snapshot) },
+    dispatchEvent: (event) =>
+      intents.push([event.type, event.bubbles, event.detail]),
+    requestRepresentation: selectedFile.requestRepresentation,
+  };
+  const choices = {
+    selected: "diff",
+    choices: [
+      { value: "diff", label: "Diff", icon: "FileDiff" },
+      { value: "source", label: "Source", icon: "CodeXml" },
+    ],
+  };
+
+  selectedFile.setChangeChoices.call(owner, choices);
+  selectedFile.chooseChange.call(owner, {
+    detail: { representation: "source" },
+  });
+  selectedFile.chooseNoticeRepresentation.call(owner, {
+    detail: { action: "view-preview" },
+  });
+  selectedFile.chooseNoticeRepresentation.call(owner, {
+    detail: { action: "retry" },
+  });
+
+  assert.deepEqual(handed, [choices]);
+  assert.deepEqual(intents, [
+    ["caffold:review-representation-intent", true, { representation: "source" }],
+    ["caffold:review-representation-intent", true, { representation: "preview" }],
+  ]);
+});
