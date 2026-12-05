@@ -445,8 +445,12 @@ caffold-visual-diff {
   cursor: pointer;
 }
 
+/* Each card sets its lines at its own edge rather than aligning their text:
+   the folder line runs right to left for its ellipsis, so its own start is
+   the right. */
 .viewer-adjacent-previous {
   grid-column: 1;
+  justify-items: start;
 }
 
 .viewer-adjacent-next {

@@ -2336,6 +2336,40 @@ test("keeps a card for a file at the repository root as tall as one with a folde
   expect(nextBox.height).toBe(previousBox.height);
 });
 
+test("lines the previous card's folder up with its file name in either reading direction", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await taskReview
+    .locator('caffold-git-diff-changes-tree button[data-file-tree-relative-path="lib.rs"]')
+    .click();
+  // Found by class: the cards' accessible name follows the display language.
+  const previous = taskReview.locator(
+    "nav.viewer-adjacent-files .viewer-adjacent-previous",
+  );
+  // The folder is short, so its line shows where it is set, not an ellipsis.
+  await expect(previous.locator(".viewer-adjacent-folder")).toHaveText("tests");
+  const name = previous.locator(".viewer-adjacent-name bdi");
+  const folder = previous.locator(".viewer-adjacent-folder > span");
+  const edges = async () => {
+    const [nameBox, folderBox] = await Promise.all([
+      name.boundingBox(),
+      folder.boundingBox(),
+    ]);
+    return {
+      left: folderBox.x - nameBox.x,
+      right: folderBox.x + folderBox.width - (nameBox.x + nameBox.width),
+    };
+  };
+
+  await expect.poll(async () => (await edges()).left).toBeCloseTo(0, 0);
+  await page.evaluate(async () =>
+    (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect.poll(async () => (await edges()).right).toBeCloseTo(0, 0);
+});
+
 test("stops the adjacent files higher above a phone's bottom edge", { tag: ["@desktop", "@phone"] }, async ({
   page,
 }, testInfo) => {
