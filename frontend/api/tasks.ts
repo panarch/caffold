@@ -91,16 +91,13 @@ export interface ArchivedTask {
   repositoryPath: string | null;
 }
 
-export async function reorderTask(
-  threadId: string,
-  beforeThreadId: string | null,
-) {
+export async function reorderTask(taskId: string, beforeTaskId: string | null) {
   return requestJson(
-    `/api/tasks/${encodeURIComponent(threadId)}/reorder`,
+    `/api/tasks/${encodeURIComponent(taskId)}/reorder`,
     {},
     {
       method: "POST",
-      body: { beforeThreadId: beforeThreadId ?? null },
+      body: { beforeThreadId: beforeTaskId ?? null },
     },
   );
 }
@@ -119,17 +116,17 @@ export async function reorderSection(
   );
 }
 
-export async function pinTask(threadId: string) {
+export async function pinTask(taskId: string) {
   return requestJson<TaskPinChange>(
-    `/api/tasks/${encodeURIComponent(threadId)}/pin`,
+    `/api/tasks/${encodeURIComponent(taskId)}/pin`,
     {},
     { method: "POST" },
   );
 }
 
-export async function unpinTask(threadId: string) {
+export async function unpinTask(taskId: string) {
   return requestJson<TaskPinChange>(
-    `/api/tasks/${encodeURIComponent(threadId)}/unpin`,
+    `/api/tasks/${encodeURIComponent(taskId)}/unpin`,
     {},
     { method: "POST" },
   );
@@ -155,9 +152,9 @@ export async function createTask(task: Record<string, unknown>) {
 
 // A new Task that starts from this one's conversation in `cwd`, a directory
 // below the server root as a new Task's is.
-export async function forkTask(threadId: string, { cwd }: { cwd: string }) {
+export async function forkTask(taskId: string, { cwd }: { cwd: string }) {
   return requestJson<CreatedTask>(
-    `/api/tasks/${encodeURIComponent(threadId)}/fork`,
+    `/api/tasks/${encodeURIComponent(taskId)}/fork`,
     {},
     {
       method: "POST",
@@ -167,7 +164,7 @@ export async function forkTask(threadId: string, { cwd }: { cwd: string }) {
 }
 
 export async function handoffTask(
-  threadId: string,
+  taskId: string,
   options: {
     provider?: string;
     model?: string;
@@ -177,7 +174,7 @@ export async function handoffTask(
   },
 ) {
   return requestJson<CreatedTask & { prompt: string }>(
-    `/api/tasks/${encodeURIComponent(threadId)}/handoff`,
+    `/api/tasks/${encodeURIComponent(taskId)}/handoff`,
     {},
     { method: "POST", body: options },
   );
@@ -243,9 +240,9 @@ export interface ActiveTaskTopPlacement {
   beforeThreadId?: string;
 }
 
-export async function archiveTask(threadId: string) {
+export async function archiveTask(taskId: string) {
   return requestJson<ArchivedTask>(
-    `/api/tasks/${encodeURIComponent(threadId)}/archive`,
+    `/api/tasks/${encodeURIComponent(taskId)}/archive`,
     {},
     {
       method: "POST",
@@ -254,11 +251,11 @@ export async function archiveTask(threadId: string) {
 }
 
 export async function forceArchiveTask(
-  threadId: string,
+  taskId: string,
   expectedWorktreeId: string,
 ) {
   return requestJson<ArchivedTask>(
-    `/api/tasks/${encodeURIComponent(threadId)}/archive/force`,
+    `/api/tasks/${encodeURIComponent(taskId)}/archive/force`,
     {},
     {
       method: "POST",
@@ -267,12 +264,12 @@ export async function forceArchiveTask(
   );
 }
 
-export async function restoreTask(threadId: string) {
+export async function restoreTask(taskId: string) {
   return requestJson<{
     task: ActiveTask;
     activeTopPlacement: ActiveTaskTopPlacement;
   }>(
-    `/api/tasks/${encodeURIComponent(threadId)}/restore`,
+    `/api/tasks/${encodeURIComponent(taskId)}/restore`,
     {},
     {
       method: "POST",
@@ -282,36 +279,36 @@ export async function restoreTask(threadId: string) {
 
 // What a Task that needs recovery can do: go back to Active, be checked
 // again, move to Archived, or leave Caffold.
-export async function restoreRecoveryTask(threadId: string) {
+export async function restoreRecoveryTask(taskId: string) {
   return requestJson<{
     task: ActiveTask;
     activeTopPlacement: ActiveTaskTopPlacement;
   }>(
-    `/api/tasks/${encodeURIComponent(threadId)}/recovery/restore`,
+    `/api/tasks/${encodeURIComponent(taskId)}/recovery/restore`,
     {},
     { method: "POST" },
   );
 }
 
-export async function recheckRecoveryTask(threadId: string) {
+export async function recheckRecoveryTask(taskId: string) {
   return requestJson<ActiveTaskRecovery>(
-    `/api/tasks/${encodeURIComponent(threadId)}/recovery/recheck`,
+    `/api/tasks/${encodeURIComponent(taskId)}/recovery/recheck`,
     {},
     { method: "POST" },
   );
 }
 
-export async function archiveRecoveryTask(threadId: string) {
+export async function archiveRecoveryTask(taskId: string) {
   return requestJson<ArchivedTask>(
-    `/api/tasks/${encodeURIComponent(threadId)}/recovery/archive`,
+    `/api/tasks/${encodeURIComponent(taskId)}/recovery/archive`,
     {},
     { method: "POST" },
   );
 }
 
-export async function removeRecoveryTask(threadId: string) {
+export async function removeRecoveryTask(taskId: string) {
   return requestJson(
-    `/api/tasks/${encodeURIComponent(threadId)}/recovery/remove`,
+    `/api/tasks/${encodeURIComponent(taskId)}/recovery/remove`,
     {},
     { method: "POST" },
   );
@@ -320,14 +317,14 @@ export async function removeRecoveryTask(threadId: string) {
 // A Task whose worktree is broken is deleted only with the worktree its
 // diagnosis named.
 export async function deleteTask(
-  threadId: string,
+  taskId: string,
   confirmation: {
     confirmBrokenWorktreeDeletion: boolean;
     expectedWorktreeId: string;
   } | null = null,
 ) {
   return requestJson(
-    `/api/tasks/${encodeURIComponent(threadId)}`,
+    `/api/tasks/${encodeURIComponent(taskId)}`,
     {},
     {
       method: "DELETE",

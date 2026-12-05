@@ -7,14 +7,14 @@
 
 use crate::{
     app::error::ApiError,
-    task_store::{ManagedThread, TaskStore},
+    task_store::{ManagedTask, TaskStore},
 };
 
 /// The record of an active Task, or the refusal saying where it is instead.
 pub(in crate::app::tasks) async fn active_record(
     store: &TaskStore,
     thread_id: &str,
-) -> Result<ManagedThread, ApiError> {
+) -> Result<ManagedTask, ApiError> {
     match find(store, thread_id).await? {
         Some(managed) if managed.archived_at_ms.is_none() => Ok(managed),
         found => Err(refusal(found.as_ref())),
@@ -25,7 +25,7 @@ pub(in crate::app::tasks) async fn active_record(
 pub(in crate::app::tasks) async fn archived_record(
     store: &TaskStore,
     thread_id: &str,
-) -> Result<ManagedThread, ApiError> {
+) -> Result<ManagedTask, ApiError> {
     match find(store, thread_id).await? {
         Some(managed) if managed.archived_at_ms.is_some() => Ok(managed),
         found => Err(refusal(found.as_ref())),
@@ -43,7 +43,7 @@ pub(in crate::app::tasks) async fn moved_refusal(store: &TaskStore, thread_id: &
 
 /// The refusal for a request about a Task, from the record found for it on
 /// either list.
-pub(in crate::app::tasks) fn refusal(found: Option<&ManagedThread>) -> ApiError {
+pub(in crate::app::tasks) fn refusal(found: Option<&ManagedTask>) -> ApiError {
     match found {
         None => ApiError::NotFound {
             code: "task_not_found",
@@ -60,7 +60,7 @@ pub(in crate::app::tasks) fn refusal(found: Option<&ManagedThread>) -> ApiError 
     }
 }
 
-async fn find(store: &TaskStore, thread_id: &str) -> Result<Option<ManagedThread>, ApiError> {
+async fn find(store: &TaskStore, thread_id: &str) -> Result<Option<ManagedTask>, ApiError> {
     let store = store.clone();
     let thread_id = thread_id.to_string();
     tokio::task::spawn_blocking(move || store.find(&thread_id))
@@ -78,10 +78,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         for id in active.iter().chain(archived) {
             store
-                .claim(
-                    ManagedThread::new(*id, RunBy::Codex, Some(1), None, None),
-                    1,
-                )
+                .claim(ManagedTask::new(*id, RunBy::Codex, Some(1), None, None), 1)
                 .unwrap();
         }
         for id in archived {
@@ -125,7 +122,7 @@ mod tests {
         let store = store_with(&["active"], &["archived"]);
 
         assert_eq!(
-            active_record(&store, "active").await.unwrap().thread_id,
+            active_record(&store, "active").await.unwrap().task_id,
             "active"
         );
         assert!(is_archived(
@@ -141,7 +138,7 @@ mod tests {
         let store = store_with(&["active"], &["archived"]);
 
         assert_eq!(
-            archived_record(&store, "archived").await.unwrap().thread_id,
+            archived_record(&store, "archived").await.unwrap().task_id,
             "archived"
         );
         assert!(is_not_archived(

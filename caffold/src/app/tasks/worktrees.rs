@@ -212,7 +212,7 @@ impl ManagedWorktrees {
         &self,
         thread_id: &str,
     ) -> Result<Option<ErrorBody>, ManagedWorktreeError> {
-        let Some(record) = self.store.worktree_for_thread(thread_id)? else {
+        let Some(record) = self.store.worktree_for_task(thread_id)? else {
             return Ok(None);
         };
         if record.state == ManagedWorktreeState::Archived && self.store.get(thread_id)?.is_some() {
@@ -319,7 +319,7 @@ impl ManagedWorktrees {
         thread_id: &str,
         expected_id: &str,
     ) -> Result<ManagedWorktree, ManagedWorktreeError> {
-        let record = self.store.worktree_for_thread(thread_id)?.ok_or_else(|| {
+        let record = self.store.worktree_for_task(thread_id)?.ok_or_else(|| {
             ManagedWorktreeError::UnownedPath("Task no longer has a managed worktree".to_string())
         })?;
         if record.worktree_id != expected_id
@@ -361,7 +361,7 @@ impl ManagedWorktrees {
         base_ref: Option<&str>,
         include_changes: bool,
     ) -> Result<IsolateOutcome, ManagedWorktreeError> {
-        if let Some(existing) = self.store.worktree_for_thread(thread_id)? {
+        if let Some(existing) = self.store.worktree_for_task(thread_id)? {
             return if existing.state == ManagedWorktreeState::Ready {
                 let checkout = inspect_ready_worktree(&existing)?;
                 Ok(IsolateOutcome::AlreadyReady {
@@ -394,7 +394,7 @@ impl ManagedWorktrees {
         let created_at_ms = now_ms()?;
         self.store.create_worktree(ManagedWorktree {
             worktree_id: worktree_id.clone(),
-            thread_id: Some(thread_id.to_string()),
+            task_id: Some(thread_id.to_string()),
             repository_git_dir: path_text(&plan.common_dir)?.to_string(),
             worktree_path: path_text(&path)?.to_string(),
             state: active_state,
@@ -556,7 +556,7 @@ impl ManagedWorktrees {
         &self,
         thread_id: &str,
     ) -> Result<Option<ManagedWorktree>, ManagedWorktreeError> {
-        let Some(record) = self.store.worktree_for_thread(thread_id)? else {
+        let Some(record) = self.store.worktree_for_task(thread_id)? else {
             return Ok(None);
         };
         if record.state == ManagedWorktreeState::Archived {
@@ -624,7 +624,7 @@ impl ManagedWorktrees {
     }
 
     fn restore_blocking(&self, thread_id: &str) -> Result<RestoreOutcome, ManagedWorktreeError> {
-        let Some(record) = self.store.worktree_for_thread(thread_id)? else {
+        let Some(record) = self.store.worktree_for_task(thread_id)? else {
             return Ok(RestoreOutcome::NotManaged);
         };
         require_state(&record, ManagedWorktreeState::Archived)?;
@@ -671,7 +671,7 @@ impl ManagedWorktrees {
         for record in self.store.managed_worktrees()? {
             let path = self.owned_path(&record)?;
             match record.state {
-                ManagedWorktreeState::Creating if record.thread_id.is_none() => {
+                ManagedWorktreeState::Creating if record.task_id.is_none() => {
                     let anchor = required_anchor(&record)?;
                     if path.exists() {
                         remove_attached_worktree(
@@ -690,7 +690,7 @@ impl ManagedWorktrees {
                 | ManagedWorktreeState::CleanRecoveryRequired
                 | ManagedWorktreeState::HandoffRecoveryRequired
                 | ManagedWorktreeState::RecoveryRequired
-                    if record.thread_id.is_some() =>
+                    if record.task_id.is_some() =>
                 {
                     if let Err(error) = self.recover_owned_isolation(&record, &path) {
                         self.mark_recovery_required(&record.worktree_id);
@@ -1223,7 +1223,7 @@ mod tests {
         let (_temp, _source, worktrees, _record) = deletion_fixture();
         let record = worktrees
             .store
-            .worktree_for_thread("broken")
+            .worktree_for_task("broken")
             .unwrap()
             .unwrap();
         let checkout = inspect_ready_worktree(&record).unwrap();
@@ -1863,7 +1863,7 @@ mod tests {
             panic!("first isolation should create a managed worktree");
         };
         let target = Path::new(&worktree.worktree_path);
-        assert_eq!(worktree.thread_id.as_deref(), Some("thread-1"));
+        assert_eq!(worktree.task_id.as_deref(), Some("thread-1"));
         assert_eq!(worktree.state, ManagedWorktreeState::Ready);
         assert!(checkout.branch_name.starts_with("caffold/review-issue-42-"));
         assert_eq!(git_output(&source, &["branch", "--show-current"]), "main");
@@ -2030,7 +2030,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-clean-recovery".to_string()),
+                task_id: Some("thread-clean-recovery".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::IsolatingClean,
@@ -2094,7 +2094,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-clean-recovery".to_string()),
+                task_id: Some("thread-clean-recovery".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::IsolatingClean,
@@ -2145,7 +2145,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-clean-handoff".to_string()),
+                task_id: Some("thread-clean-handoff".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::HandingOff,
@@ -2201,7 +2201,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-handoff-recovery".to_string()),
+                task_id: Some("thread-handoff-recovery".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::HandingOff,
@@ -2267,7 +2267,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::Transferring,
@@ -2350,7 +2350,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::Transferring,
@@ -2429,7 +2429,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::Transferring,
@@ -2487,7 +2487,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::Transferring,
@@ -2604,7 +2604,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: checkout.common_dir.display().to_string(),
                 worktree_path: owned_slot.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -2750,7 +2750,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: creating_id.clone(),
-                thread_id: None,
+                task_id: None,
                 repository_git_dir: creating_checkout.common_dir.display().to_string(),
                 worktree_path: creating_path.display().to_string(),
                 state: ManagedWorktreeState::Creating,
@@ -3036,7 +3036,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-missing-ready".to_string()),
+                task_id: Some("thread-missing-ready".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -3082,7 +3082,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-restoring".to_string()),
+                task_id: Some("thread-restoring".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: worktree_path.display().to_string(),
                 state: ManagedWorktreeState::Restoring,
@@ -3135,7 +3135,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: worktree_id.clone(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: temp.path().join("repository/.git").display().to_string(),
                 worktree_path: temp.path().join("not-owned").display().to_string(),
                 state: ManagedWorktreeState::Ready,

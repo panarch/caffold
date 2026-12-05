@@ -30,7 +30,7 @@ function snapshot(overrides = {}) {
       tasks: [{ threadId: "thread-a" }, { threadId: "thread-b" }],
     },
     selectedSectionId: "",
-    selectedThreadId: "",
+    selectedTaskId: "",
     taskOperations,
     reorderMode: "none",
     pending: false,
@@ -173,14 +173,14 @@ test("a folded header shows the first unseen finish, or else the most pressing s
 
   assert.match(draw(tasks), /<span class="task-repository-end"><span class="task-repository-mark task-unseen-complete"/);
   assert.match(
-    draw(tasks, { selectedThreadId: "thread-b" }),
+    draw(tasks, { selectedTaskId: "thread-b" }),
     /<span class="task-repository-end"><caffold-task-status-chip class="task-repository-mark" \.task="" staggered>/,
     "the open Task has been seen",
   );
   const pressing = sectionHost({
     snapshot: snapshot({
       section: { ...snapshot().section, tasks },
-      selectedThreadId: "thread-b",
+      selectedTaskId: "thread-b",
     }),
     folded: true,
   });
@@ -212,20 +212,20 @@ test("takes the fold this browser stored, and unfolds when the selected Task com
   arrive(snapshot());
   assert.equal(section.folded, true);
 
-  arrive(snapshot({ selectedThreadId: "thread-c" }));
+  arrive(snapshot({ selectedTaskId: "thread-c" }));
   assert.equal(section.folded, true, "a Task elsewhere leaves it folded");
 
-  arrive(snapshot({ selectedThreadId: "thread-b" }));
+  arrive(snapshot({ selectedTaskId: "thread-b" }));
   assert.equal(section.folded, false);
   assert.deepEqual(groups(), ["pinned"]);
 
   section.toggleFold(new Event("click"));
   assert.equal(section.folded, true);
   assert.deepEqual(groups(), ["pinned", "section-a"]);
-  arrive(snapshot({ selectedThreadId: "thread-b" }));
+  arrive(snapshot({ selectedTaskId: "thread-b" }));
   assert.equal(section.folded, true, "folding the selected Task's group keeps it folded");
 
-  const moved = snapshot({ selectedThreadId: "thread-z" });
+  const moved = snapshot({ selectedTaskId: "thread-z" });
   arrive(moved);
   arrive({
     ...moved,

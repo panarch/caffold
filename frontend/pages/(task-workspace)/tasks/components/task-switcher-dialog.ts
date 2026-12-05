@@ -11,7 +11,7 @@ import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { taskStatusKey, taskStatusView } from "../runtime-state.js";
 import { formatRelativeAgePresentation } from "../task-format.js";
-import { type ListedTask, taskThreadId } from "../task-list-model.js";
+import { type ListedTask, taskIdOf } from "../task-list-model.js";
 import type { TaskWithSection } from "./active-task-list.js";
 import "./task-status-chip.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -31,7 +31,7 @@ export interface TaskSwitcherSelectDetail {
 export interface TaskSwitcherSnapshot {
   rows?: TaskWithSection[];
   loaded?: boolean;
-  selectedThreadId?: string;
+  selectedTaskId?: string;
 }
 
 /**
@@ -52,7 +52,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   static override styles = styles;
 
   private tasksLoaded = true;
-  private selectedThreadId = "";
+  private selectedTaskId = "";
   // Thread IDs in the order taken when the dialog opened, and the ones that
   // were pinned then.
   private order: string[] = [];
@@ -81,14 +81,14 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   open({
     rows = [],
     loaded = true,
-    selectedThreadId = "",
+    selectedTaskId = "",
   }: TaskSwitcherSnapshot = {}) {
     const dialog = this.dialog;
     if (!dialog || dialog.open) {
       return false;
     }
     this.tasksLoaded = loaded;
-    this.selectedThreadId = selectedThreadId;
+    this.selectedTaskId = selectedTaskId;
     this.takeOrder(rows);
     this.draw();
     // The opening focus goes to the list, which is marked `autofocus`. On a
@@ -121,14 +121,14 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   updateTasks({
     rows = [],
     loaded = true,
-    selectedThreadId = "",
+    selectedTaskId = "",
   }: TaskSwitcherSnapshot = {}) {
     if (!this.dialog?.open) {
       return false;
     }
     const wasLoaded = this.tasksLoaded;
     this.tasksLoaded = loaded;
-    this.selectedThreadId = selectedThreadId;
+    this.selectedTaskId = selectedTaskId;
     if (!wasLoaded && loaded) {
       this.takeOrder(rows);
     } else {
@@ -152,10 +152,10 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
       return entry ? [entry] : [];
     });
     const pinned = rows.filter(({ task }) =>
-      this.pinnedAtOpen.has(taskThreadId(task)),
+      this.pinnedAtOpen.has(taskIdOf(task)),
     );
     const others = rows.filter(
-      ({ task }) => !this.pinnedAtOpen.has(taskThreadId(task)),
+      ({ task }) => !this.pinnedAtOpen.has(taskIdOf(task)),
     );
     const closeLabel = message(copy.closeTaskSwitcher);
     const closeIcon = inlineIcon("X", closeLabel, "task-switcher-close-icon");
@@ -199,7 +199,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
           >
             <ul class="task-switcher-list">${repeat(
               pinned,
-              ({ task }) => taskThreadId(task),
+              ({ task }) => taskIdOf(task),
               (entry) => this.rowTemplate(entry),
             )}${
               pinned.length && others.length
@@ -207,7 +207,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
                 : nothing
             }${repeat(
               others,
-              ({ task }) => taskThreadId(task),
+              ({ task }) => taskIdOf(task),
               (entry) => this.rowTemplate(entry),
             )}</ul>
             <p class="task-switcher-empty" ?hidden=${rows.length > 0}>${
@@ -230,7 +230,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   }
 
   private rowTemplate({ task, sectionName }: TaskWithSection) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const recovery = "recovery" in task;
     const indicatorsId = `task-switcher-state-${encodeURIComponent(threadId)}`;
     return html`<li
@@ -260,7 +260,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
           >${sectionName}</span
         >
         <span id=${indicatorsId} class="task-switcher-row-indicators"
-          >${rowMeta(task, threadId === this.selectedThreadId)}</span
+          >${rowMeta(task, threadId === this.selectedTaskId)}</span
         >
       </button>
     </li>`;
@@ -283,9 +283,9 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
       finishingOrder(left.task, right.task),
     );
     const pinned = entries.filter((entry) => entry.pinned);
-    this.pinnedAtOpen = new Set(pinned.map(({ task }) => taskThreadId(task)));
+    this.pinnedAtOpen = new Set(pinned.map(({ task }) => taskIdOf(task)));
     this.order = [...pinned, ...entries.filter((entry) => !entry.pinned)].map(
-      ({ task }) => taskThreadId(task),
+      ({ task }) => taskIdOf(task),
     );
   }
 
@@ -297,8 +297,8 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
 function byThread(rows: TaskWithSection[]) {
   return new Map(
     rows
-      .filter(({ task }) => taskThreadId(task))
-      .map((entry) => [taskThreadId(entry.task), entry]),
+      .filter(({ task }) => taskIdOf(task))
+      .map((entry) => [taskIdOf(entry.task), entry]),
   );
 }
 

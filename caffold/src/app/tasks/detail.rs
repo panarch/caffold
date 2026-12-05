@@ -38,7 +38,7 @@ use crate::{
     app::error::{ApiError, ErrorBody},
     app::tasks::sessions::{SessionSnapshot, TaskSessions, ViewerLease},
     fs::RootedFs,
-    task_store::{ManagedThread, TaskProvider, TaskStore, TaskStoreError},
+    task_store::{ManagedTask, TaskProvider, TaskStore, TaskStoreError},
 };
 
 pub(super) const TASK_DETAIL_TURNS_PAGE_SIZE: usize = 8;
@@ -800,7 +800,7 @@ impl DetailContext {
         Ok(())
     }
 
-    async fn store_get(&self, thread_id: &str) -> Result<Option<ManagedThread>, ApiError> {
+    async fn store_get(&self, thread_id: &str) -> Result<Option<ManagedTask>, ApiError> {
         let store = self.store.clone();
         let thread_id = thread_id.to_string();
         tokio::task::spawn_blocking(move || store.get(&thread_id))
@@ -825,7 +825,7 @@ impl DetailContext {
 pub(in crate::app::tasks) fn loading_detail(
     thread_id: &str,
     revision: u64,
-    managed: Option<&ManagedThread>,
+    managed: Option<&ManagedTask>,
 ) -> TaskDetailResponse {
     TaskDetailResponse {
         workspace_access: None,
@@ -1440,7 +1440,7 @@ mod request_tests {
             .unwrap();
         let worktree = state
             .task_store
-            .worktree_for_thread(thread_id)
+            .worktree_for_task(thread_id)
             .unwrap()
             .unwrap();
         let checkout = inspect_ready_worktree(&worktree).unwrap();
@@ -1565,7 +1565,7 @@ mod request_tests {
     }
 
     #[tokio::test]
-    async fn cached_task_detail_restores_managed_thread_composer_settings() {
+    async fn cached_task_detail_restores_managed_task_composer_settings() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-cached-model-settings";
         let client = CodexThreadClient::mock(Vec::new());

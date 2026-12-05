@@ -5,7 +5,8 @@ import {
   groupTasksByRepository,
   mergeTaskListPage,
   sortTasksByRecency,
-  taskDetailThreadId,
+  taskDetailId,
+  taskIdOf,
   upsertTask,
 } from "./task-list-model.js";
 
@@ -19,7 +20,16 @@ function task(threadId, recencyMs, overrides = {}) {
   };
 }
 
-test("incoming canonical list records replace cached page records by thread ID", () => {
+test("list and detail helpers read the existing Task ID fields", () => {
+  assert.equal(taskIdOf({ threadId: "listed", id: "other" }), "listed");
+  assert.equal(taskIdOf({ id: "fallback" }), "fallback");
+  assert.equal(taskIdOf({ threadId: "", id: "other" }), "");
+  assert.equal(taskIdOf(null), "");
+  assert.equal(taskDetailId({ task: { threadId: "nested" } }), "nested");
+  assert.equal(taskDetailId(undefined), "");
+});
+
+test("incoming canonical list records replace cached page records by task ID", () => {
   const stale = task("thread-1", 200, { title: "Stale" });
   const canonical = task("thread-1", 100, { title: "Canonical" });
   const other = task("thread-2", 150);
@@ -70,13 +80,13 @@ test("repository grouping sorts groups and tasks by canonical recency", () => {
   ]);
 });
 
-test("upsert and detail identity use canonical thread IDs", () => {
+test("upsert and detail identity use canonical task IDs", () => {
   const next = task("thread-1", 20, { title: "Next" });
   const tasks = upsertTask([task("thread-1", 10), task("thread-2", 5)], next);
 
   assert.deepEqual(tasks.map(({ threadId }) => threadId), ["thread-1", "thread-2"]);
   assert.equal(tasks[0].title, "Next");
-  assert.equal(taskDetailThreadId({ threadId: "detail-thread", task: next }), "detail-thread");
+  assert.equal(taskDetailId({ threadId: "detail-thread", task: next }), "detail-thread");
 });
 
 test("archived worktrees group by their recorded repository after their directories are removed", () => {

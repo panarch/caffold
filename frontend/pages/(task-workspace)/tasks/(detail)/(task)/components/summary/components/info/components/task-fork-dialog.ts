@@ -28,7 +28,7 @@ import type {
 import "#tasks/components/directory-field.js";
 import type { ServerPaths } from "#tasks/components/directory-path.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
-import { taskDetailThreadId } from "#tasks/task-list-model.js";
+import { taskDetailId } from "#tasks/task-list-model.js";
 
 import styles from "./task-fork-dialog.css.js";
 
@@ -302,7 +302,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
       if (generation !== this.generation || !this.isConnected) {
         return;
       }
-      const childId = taskDetailThreadId(created?.detail);
+      const childId = taskDetailId(created?.detail);
       if (!childId || childId === source.taskId || !created.detail.task) {
         throw localizedError(copy.agentDidNotReturnDistinctForkedTask);
       }

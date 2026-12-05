@@ -9,7 +9,7 @@ use crate::{
             sections::{Reconnection, SectionDirectories, SectionDirectory},
         },
     },
-    task_store::{ManagedThread, TaskStoreError},
+    task_store::{ManagedTask, TaskStoreError},
 };
 use axum::{
     Json,
@@ -107,15 +107,12 @@ async fn reconnect_owned(
 async fn reconnect_active_task(
     state: &TaskState,
     plan: Arc<Reconnection>,
-    managed: &ManagedThread,
+    managed: &ManagedTask,
 ) -> Result<(), ApiError> {
-    let thread = &managed.thread_id;
+    let thread = &managed.task_id;
     let agent = state.task_runtime.agent_for(managed).await?;
     let driver = agent.driver();
-    let direct = plan
-        .direct_tasks
-        .iter()
-        .any(|task| &task.thread_id == thread);
+    let direct = plan.direct_tasks.iter().any(|task| &task.task_id == thread);
     let described = driver.describe(thread).await?;
     let observed = if direct {
         let cwd = match &described {
@@ -228,13 +225,13 @@ async fn reconnect_archived(state: &TaskState, plan: Arc<Reconnection>) {
     {
         Ok(Ok(records)) => {
             for record in records {
-                let _mutation = match &record.thread_id {
+                let _mutation = match &record.task_id {
                     Some(id) => Some(state.task_sessions.reserve_mutation(id).await),
                     None => None,
                 };
                 let name = tasks
                     .iter()
-                    .find(|task| record.thread_id.as_deref() == Some(task.thread_id.as_str()))
+                    .find(|task| record.task_id.as_deref() == Some(task.task_id.as_str()))
                     .map(|task| task.display_name.clone())
                     .unwrap_or_else(|| record.worktree_id.clone());
                 let directories = state.section_directories.clone();
@@ -264,7 +261,7 @@ async fn reconnect_archived(state: &TaskState, plan: Arc<Reconnection>) {
     for managed in tasks {
         if worktrees
             .iter()
-            .any(|record| record.thread_id.as_deref() == Some(managed.thread_id.as_str()))
+            .any(|record| record.task_id.as_deref() == Some(managed.task_id.as_str()))
         {
             continue;
         }
@@ -275,14 +272,11 @@ async fn reconnect_archived(state: &TaskState, plan: Arc<Reconnection>) {
         {
             continue;
         }
-        let _mutation = state
-            .task_sessions
-            .reserve_mutation(&managed.thread_id)
-            .await;
+        let _mutation = state.task_sessions.reserve_mutation(&managed.task_id).await;
         if let Err(error) = reconnect_archived_task(state, &plan, &managed).await {
             eprintln!(
                 "could not reconnect archived Task {}: {error}",
-                managed.thread_id
+                managed.task_id
             );
         }
     }
@@ -291,12 +285,12 @@ async fn reconnect_archived(state: &TaskState, plan: Arc<Reconnection>) {
 async fn reconnect_archived_task(
     state: &TaskState,
     plan: &Reconnection,
-    managed: &ManagedThread,
+    managed: &ManagedTask,
 ) -> Result<(), ApiError> {
     let store = state.task_store.clone();
-    let thread = managed.thread_id.clone();
+    let thread = managed.task_id.clone();
     let current = tokio::task::spawn_blocking(move || {
-        store.read(|tables| tables.archived_managed_thread(&thread))
+        store.read(|tables| tables.archived_managed_task(&thread))
     })
     .await
     .map_err(task_store_join_error)?
@@ -304,10 +298,10 @@ async fn reconnect_archived_task(
     if current.as_ref() != Some(managed) {
         return Err(changed());
     }
-    ensure_not_running(state, &managed.thread_id).await?;
+    ensure_not_running(state, &managed.task_id).await?;
     let agent = state.task_runtime.agent_for(managed).await?;
     let driver = agent.driver();
-    let described = driver.describe(&managed.thread_id).await?;
+    let described = driver.describe(&managed.task_id).await?;
     if described
         .as_ref()
         .is_some_and(|conversation| matches!(conversation.status, ThreadStatus::Active { .. }))
@@ -323,16 +317,16 @@ async fn reconnect_archived_task(
     };
     let destination = rooted_destination(state, destination).await?;
     let conversation = driver
-        .reconnect_archived_directory(&managed.thread_id, &destination, &managed.speed)
+        .reconnect_archived_directory(&managed.task_id, &destination, &managed.speed)
         .await?;
-    verify_move(&managed.thread_id, &destination, &conversation)?;
+    verify_move(&managed.task_id, &destination, &conversation)?;
     save_directory(state, managed, &destination).await?;
     Ok(())
 }
 
 async fn save_directory(
     state: &TaskState,
-    managed: &ManagedThread,
+    managed: &ManagedTask,
     cwd: &str,
 ) -> Result<(), ApiError> {
     let directories = state.section_directories.clone();
@@ -466,7 +460,7 @@ mod tests {
                     .task_store
                     .create_worktree(ManagedWorktree {
                         worktree_id: id,
-                        thread_id: Some(thread.to_string()),
+                        task_id: Some(thread.to_string()),
                         repository_git_dir: checkout.common_dir.display().to_string(),
                         worktree_path: checkout.path.display().to_string(),
                         state: ManagedWorktreeState::Ready,
@@ -485,7 +479,7 @@ mod tests {
         state.task_store.archive("archived", 2).unwrap();
         records[2] = state
             .task_store
-            .worktree_for_thread("archived")
+            .worktree_for_task("archived")
             .unwrap()
             .unwrap();
         (temp, state, source, records)
@@ -693,7 +687,7 @@ mod tests {
             "source"
         );
         assert_eq!(
-            state.task_store.worktree_for_thread("one").unwrap(),
+            state.task_store.worktree_for_task("one").unwrap(),
             Some(records[0].clone())
         );
     }
@@ -748,12 +742,8 @@ mod tests {
             assert!(snapshot.conversation.is_none());
             assert_eq!(snapshot.viewer_leases, 0);
             assert!(!snapshot.runtime_lease);
-            assert!(state.task_store.worktree_for_thread(id).unwrap().is_none());
-            let owner = state
-                .task_store
-                .worktree_for_thread("one")
-                .unwrap()
-                .unwrap();
+            assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
+            let owner = state.task_store.worktree_for_task("one").unwrap().unwrap();
             assert_eq!(owner.worktree_id, records[0].worktree_id);
             assert_eq!(
                 owner.repository_git_dir,
@@ -779,8 +769,8 @@ mod tests {
         state
             .task_store
             .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(
                         id,
                         RunBy::Claude {
                             cwd: cwd.to_string_lossy().into_owned(),
@@ -836,7 +826,7 @@ mod tests {
     async fn reconnect_preserves_direct_subpaths_and_leaves_independent_directories_alone() {
         use crate::{
             app::tasks::test_support::resumed_task,
-            task_store::{ManagedThread, RunBy},
+            task_store::{ManagedTask, RunBy},
         };
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().canonicalize().unwrap();
@@ -879,7 +869,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "archived-claude",
                     RunBy::Claude {
                         cwd: outside.to_string_lossy().into_owned(),
@@ -1030,7 +1020,7 @@ mod tests {
         use super::super::test_support::seed_section;
         use crate::{
             app::tasks::test_support::task_state_with_agents,
-            task_store::{ManagedThread, RunBy},
+            task_store::{ManagedTask, RunBy},
         };
 
         for archived in [false, true] {
@@ -1060,8 +1050,8 @@ mod tests {
             let mut thread = state
                 .task_store
                 .transaction(|tables| {
-                    tables.claim_managed_thread_at_top(
-                        ManagedThread::new(
+                    tables.claim_managed_task_at_top(
+                        ManagedTask::new(
                             id,
                             RunBy::Claude {
                                 cwd: source.to_string_lossy().into_owned(),
@@ -1241,11 +1231,7 @@ mod tests {
             state.section_directories.read("section").unwrap().path,
             "source"
         );
-        let repaired = state
-            .task_store
-            .worktree_for_thread("one")
-            .unwrap()
-            .unwrap();
+        let repaired = state.task_store.worktree_for_task("one").unwrap().unwrap();
         assert_eq!(
             repaired.repository_git_dir,
             moved.join(".git").to_string_lossy()
@@ -1257,7 +1243,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            state.task_store.worktree_for_thread("two").unwrap(),
+            state.task_store.worktree_for_task("two").unwrap(),
             Some(records[1].clone())
         );
         assert_eq!(
@@ -1351,7 +1337,7 @@ mod tests {
     async fn reconnect_archived_only_worktree_failure_does_not_block_a_plain_folder() {
         let (_temp, state, source, records) = fixture("idle").await;
         for record in &records[..2] {
-            let id = record.thread_id.as_ref().unwrap();
+            let id = record.task_id.as_ref().unwrap();
             state
                 .lifecycle
                 .force_archive_worktree(id.clone(), record.worktree_id.clone())
@@ -1412,7 +1398,7 @@ mod tests {
         let external_marker = fs::read(external.join(".git")).unwrap();
         let before = state
             .task_store
-            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap();
         let moved = state.fs.root().join("moved");
         fs::rename(&source, &moved).unwrap();
@@ -1429,7 +1415,7 @@ mod tests {
         assert_eq!(body["directory"]["status"], "available");
         let after = state
             .task_store
-            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap();
         let mut expected_section = before.0[0].clone();
         expected_section.logical_path = "moved".to_string();
@@ -1439,7 +1425,7 @@ mod tests {
         for original in &records {
             let actual = state
                 .task_store
-                .worktree_for_thread(original.thread_id.as_deref().unwrap())
+                .worktree_for_task(original.task_id.as_deref().unwrap())
                 .unwrap()
                 .unwrap();
             let mut expected = original.clone();
@@ -1530,7 +1516,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .worktree_for_thread("one")
+                .worktree_for_task("one")
                 .unwrap()
                 .unwrap()
                 .repository_git_dir,

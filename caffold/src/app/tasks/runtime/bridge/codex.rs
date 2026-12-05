@@ -127,7 +127,7 @@ impl TaskRuntime {
             }
         };
         let task_store = self.task_store.clone();
-        let managed_threads = match tokio::task::spawn_blocking(move || {
+        let managed_tasks = match tokio::task::spawn_blocking(move || {
             loaded_thread_ids
                 .into_iter()
                 .map(|thread_id| task_store.get(&thread_id))
@@ -150,20 +150,20 @@ impl TaskRuntime {
             }
         };
 
-        stream::iter(managed_threads)
+        stream::iter(managed_tasks)
             .for_each_concurrent(8, |managed| {
                 let runtime = self.clone();
                 let connection = connection.clone();
                 async move {
-                    let _mutation = runtime.sessions.reserve_mutation(&managed.thread_id).await;
+                    let _mutation = runtime.sessions.reserve_mutation(&managed.task_id).await;
                     if let Err(error) = runtime.require_workspace_write(&managed).await {
                         eprintln!(
                             "not reopening workspace for Task {}: {error}",
-                            managed.thread_id
+                            managed.task_id
                         );
                         return;
                     }
-                    let thread_id = managed.thread_id;
+                    let thread_id = managed.task_id;
                     runtime
                         .sessions
                         .restore_managed_composer_settings(
@@ -225,7 +225,7 @@ mod tests {
     use crate::app::tasks::{
         events::TaskEvents, runtime::test_runtime_with_store, test_support::active_codex_resume,
     };
-    use crate::task_store::{ComposerSettings, ManagedThread, RunBy, TaskStore};
+    use crate::task_store::{ComposerSettings, ManagedTask, RunBy, TaskStore};
 
     #[tokio::test]
     async fn event_notification_has_no_session_changed_signal_of_its_own() {
@@ -370,7 +370,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("managed", RunBy::Codex, None, None, None),
+                ManagedTask::new("managed", RunBy::Codex, None, None, None),
                 10,
             )
             .unwrap();
@@ -427,7 +427,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("managed", RunBy::Codex, None, None, None),
+                ManagedTask::new("managed", RunBy::Codex, None, None, None),
                 10,
             )
             .unwrap();

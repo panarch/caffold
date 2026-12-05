@@ -16,7 +16,7 @@ use crate::{
     app::tasks::sessions::{SessionLifecycle, TaskSessions},
     fs::RootedFs,
     task_store::{
-        ManagedSection, ManagedThread, ManagedWorktree, ManagedWorktreeState, RunBy,
+        ManagedSection, ManagedTask, ManagedWorktree, ManagedWorktreeState, RunBy,
         SectionComposerSettings, TaskProvider, TaskStore,
     },
 };
@@ -128,7 +128,7 @@ pub(in crate::app::tasks) async fn load_cached(
         store.read(|tables| {
             Ok((
                 tables.managed_sections()?,
-                tables.active_managed_threads()?,
+                tables.active_managed_tasks()?,
                 tables.managed_worktrees()?,
             ))
         })
@@ -160,10 +160,10 @@ pub(in crate::app::tasks) async fn load_cached(
     .await
     .map_err(|error| ApiError::Internal(format!("Section directory worker failed: {error}")))?;
     let isolated = tasks_in_managed_worktrees(&worktrees);
-    let stored_task = |managed: &ManagedThread| {
-        ActiveTask::stored(managed, isolated.contains(managed.thread_id.as_str()))
+    let stored_task = |managed: &ManagedTask| {
+        ActiveTask::stored(managed, isolated.contains(managed.task_id.as_str()))
     };
-    let mut grouped = BTreeMap::<String, Vec<ManagedThread>>::new();
+    let mut grouped = BTreeMap::<String, Vec<ManagedTask>>::new();
     let mut recovery = Vec::new();
     for managed in active_threads {
         match managed.section_id() {
@@ -196,7 +196,7 @@ pub(in crate::app::tasks) async fn load_cached(
             threads.sort_by(|left, right| {
                 left.position_in_section()
                     .cmp(&right.position_in_section())
-                    .then_with(|| left.thread_id.cmp(&right.thread_id))
+                    .then_with(|| left.task_id.cmp(&right.task_id))
             });
             Some(ActiveTaskSection {
                 id: section.section_id.clone(),
@@ -222,7 +222,7 @@ pub(in crate::app::tasks) async fn load_cached(
     pinned.sort_by(|(_, left), (_, right)| {
         left.pin_position()
             .cmp(&right.pin_position())
-            .then_with(|| left.thread_id.cmp(&right.thread_id))
+            .then_with(|| left.task_id.cmp(&right.task_id))
     });
     Ok(ActiveTaskProjection {
         pinned: pinned
@@ -245,19 +245,14 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     grok: &GrokClient,
 ) -> Result<ActiveTaskRuntimeProjection, ApiError> {
     let (managed, worktrees) = tokio::task::spawn_blocking(move || {
-        store.read(|tables| {
-            Ok((
-                tables.active_managed_threads()?,
-                tables.managed_worktrees()?,
-            ))
-        })
+        store.read(|tables| Ok((tables.active_managed_tasks()?, tables.managed_worktrees()?)))
     })
     .await
     .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?
     .map_err(|error| ApiError::Internal(error.to_string()))?;
     let managed = managed
         .into_iter()
-        .map(|thread| (thread.thread_id.clone(), thread))
+        .map(|thread| (thread.task_id.clone(), thread))
         .collect::<BTreeMap<_, _>>();
     if managed.is_empty() {
         return Ok(ActiveTaskRuntimeProjection {
@@ -281,18 +276,18 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
             // count must not be stamped over it.
             if matches!(managed.run_by, RunBy::Codex) {
                 sessions
-                    .track_listed_codex_thread(connection.generation, &managed.thread_id)
+                    .track_listed_codex_thread(connection.generation, &managed.task_id)
                     .await;
             }
         }
     }
 
     let isolated = tasks_in_managed_worktrees(&worktrees);
-    let observed_task = |managed: &ManagedThread, conversation: &Conversation| {
+    let observed_task = |managed: &ManagedTask, conversation: &Conversation| {
         ActiveTask::observed(
             managed,
             conversation,
-            isolated.contains(managed.thread_id.as_str()),
+            isolated.contains(managed.task_id.as_str()),
         )
     };
     let mut tasks = Vec::new();
@@ -313,13 +308,13 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     for managed in managed.values() {
         let conversation = match &managed.run_by {
             RunBy::Codex => continue,
-            RunBy::Claude { .. } => claude.watched_conversation(&managed.thread_id).await,
+            RunBy::Claude { .. } => claude.watched_conversation(&managed.task_id).await,
             // Grok's leader holds every session, but only the ones this
             // process has loaded are being watched; the rest are described
             // from their rows, like Claude's.
-            RunBy::Grok { .. } => grok.watched_conversation(&managed.thread_id).await,
+            RunBy::Grok { .. } => grok.watched_conversation(&managed.task_id).await,
             RunBy::Antigravity { .. } | RunBy::Copilot { .. } => sessions
-                .snapshot(&managed.thread_id)
+                .snapshot(&managed.task_id)
                 .await
                 .filter(|snapshot| snapshot.lifecycle == SessionLifecycle::Subscribed)
                 .and_then(|snapshot| snapshot.conversation),
@@ -359,12 +354,12 @@ async fn listed_codex_threads(codex: Option<&CodexConnection>) -> Vec<CodexThrea
 
 impl ActiveTask {
     /// A Task as its row describes it, before any agent has answered for it.
-    pub(in crate::app::tasks) fn stored(managed: &ManagedThread, worktree: bool) -> Self {
+    pub(in crate::app::tasks) fn stored(managed: &ManagedTask, worktree: bool) -> Self {
         let activity_ms = managed
             .last_observed_recency_ms
             .unwrap_or(managed.claimed_at_ms);
         Self {
-            thread_id: managed.thread_id.clone(),
+            thread_id: managed.task_id.clone(),
             title: managed.display_name.clone(),
             thread_status: ThreadStatus::NotLoaded,
             background_work: false,
@@ -377,9 +372,9 @@ impl ActiveTask {
     }
 
     /// A Task as its agent reports it now, named and marked by its row.
-    fn observed(managed: &ManagedThread, conversation: &Conversation, worktree: bool) -> Self {
+    fn observed(managed: &ManagedTask, conversation: &Conversation, worktree: bool) -> Self {
         Self {
-            thread_id: managed.thread_id.clone(),
+            thread_id: managed.task_id.clone(),
             title: managed.display_name.clone(),
             thread_status: conversation.status.clone(),
             background_work: conversation.background_work,
@@ -427,7 +422,7 @@ pub(in crate::app::tasks) async fn runs_in_managed_worktree(
 ) -> Result<bool, ApiError> {
     let store = store.clone();
     let thread_id = thread_id.to_string();
-    let worktree = tokio::task::spawn_blocking(move || store.worktree_for_thread(&thread_id))
+    let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&thread_id))
         .await
         .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?
         .map_err(|error| ApiError::Internal(error.to_string()))?;
@@ -438,7 +433,7 @@ fn tasks_in_managed_worktrees(worktrees: &[ManagedWorktree]) -> HashSet<&str> {
     worktrees
         .iter()
         .filter(|worktree| isolates_task(worktree))
-        .filter_map(|worktree| worktree.thread_id.as_deref())
+        .filter_map(|worktree| worktree.task_id.as_deref())
         .collect()
 }
 
@@ -504,8 +499,8 @@ mod tests {
                     last_composer_settings: None,
                 };
                 tables.upsert_managed_section(&section)?;
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
                     display_name,
                     &section.section_id,
                     recency_ms,
@@ -514,9 +509,9 @@ mod tests {
             .unwrap();
     }
 
-    fn cached_rows(store: &TaskStore) -> (Vec<ManagedSection>, Vec<ManagedThread>) {
+    fn cached_rows(store: &TaskStore) -> (Vec<ManagedSection>, Vec<ManagedTask>) {
         store
-            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap()
     }
 
@@ -557,7 +552,7 @@ mod tests {
         let cwd = "/Users/example/project";
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-1",
                     RunBy::Claude {
                         cwd: cwd.to_string(),
@@ -624,7 +619,7 @@ mod tests {
         let cwd = "/Users/example/project";
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-1",
                     RunBy::Claude {
                         cwd: cwd.to_string(),
@@ -679,7 +674,7 @@ mod tests {
         let cwd = "/Users/example/project";
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-1",
                     RunBy::Claude {
                         cwd: cwd.to_string(),
@@ -739,7 +734,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-quiet",
                     RunBy::Claude {
                         cwd: "/Users/example/project".to_string(),
@@ -779,7 +774,7 @@ mod tests {
         let cwd = "/Users/example/project";
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-isolated",
                     RunBy::Claude {
                         cwd: cwd.to_string(),
@@ -819,13 +814,13 @@ mod tests {
         let cwd = "/Users/example/project";
         store
             .claim(
-                ManagedThread::new("codex-1", RunBy::Codex, Some(400), None, None),
+                ManagedTask::new("codex-1", RunBy::Codex, Some(400), None, None),
                 400,
             )
             .unwrap();
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-1",
                     RunBy::Claude {
                         cwd: cwd.to_string(),
@@ -1025,8 +1020,8 @@ mod tests {
         claim_at_top(&store, "b-1", "b-1", 300, "section-b", "Workspace/b", 1024);
         store
             .transaction(|tables| {
-                tables.pin_managed_thread("a-1")?;
-                tables.pin_managed_thread("b-1")?;
+                tables.pin_managed_task("a-1")?;
+                tables.pin_managed_task("b-1")?;
                 Ok(())
             })
             .unwrap();
@@ -1065,7 +1060,7 @@ mod tests {
         let (_root, fs, store) = fixture();
         store
             .claim(
-                ManagedThread::new("unplaced", RunBy::Codex, Some(500), None, None),
+                ManagedTask::new("unplaced", RunBy::Codex, Some(500), None, None),
                 500,
             )
             .unwrap();
@@ -1092,7 +1087,7 @@ mod tests {
         claim_at_top(&store, "plain", "Plain", 100, "section-a", "a", 0);
         store
             .claim(
-                ManagedThread::new("unplaced", RunBy::Codex, Some(50), None, None),
+                ManagedTask::new("unplaced", RunBy::Codex, Some(50), None, None),
                 50,
             )
             .unwrap();

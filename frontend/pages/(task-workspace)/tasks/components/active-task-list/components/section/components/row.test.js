@@ -37,7 +37,7 @@ function listedTask(overrides = {}) {
 function snapshot(overrides = {}) {
   return {
     task: listedTask(),
-    selectedThreadId: "",
+    selectedTaskId: "",
     taskOperations,
     reorderMode: false,
     reorderable: true,
@@ -62,7 +62,7 @@ test("draws one thing beside the title: recovery, an unseen finish, the agent's 
   const unseen = draw({ task: listedTask({ unseen: true }) });
   assert.match(unseen, /class="task-row-meta task-unseen-complete"[^>]*style="--task-unseen-attention-delay: -\d+ms"/);
   assert.doesNotMatch(
-    draw({ task: listedTask({ unseen: true }), selectedThreadId: "thread-a" }),
+    draw({ task: listedTask({ unseen: true }), selectedTaskId: "thread-a" }),
     /task-unseen-complete/,
     "the open Task has been seen",
   );

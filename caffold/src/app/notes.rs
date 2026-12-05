@@ -43,11 +43,11 @@ pub(in crate::app) fn router(store: TaskStore) -> Router {
         .with_state(NotesState { store })
 }
 
-/// Carry out a Notes tool call made by the managed Task `thread_id`, and say
+/// Carry out a Notes tool call made by the managed Task `task_id`, and say
 /// what happened in the words the agent reads.
 pub(in crate::app) async fn execute_tool(
     store: TaskStore,
-    thread_id: String,
+    task_id: String,
     call: NotesToolCall,
     fs: Option<Arc<RootedFs>>,
     task_cwd: Option<PathBuf>,
@@ -55,7 +55,7 @@ pub(in crate::app) async fn execute_tool(
     tokio::task::spawn_blocking(move || {
         apply_tool(
             &store,
-            &thread_id,
+            &task_id,
             call,
             now_ms(),
             fs.as_deref(),
@@ -206,8 +206,8 @@ async fn note_detail(
                 return Ok(None);
             };
             let location = note_location(&tables.note_directories()?, note.directory_id.as_deref());
-            let created_by = note_task_state(tables, &note.created_by_thread_id)?;
-            let updated_by = note_task_state(tables, &note.updated_by_thread_id)?;
+            let created_by = note_task_state(tables, &note.created_by_task_id)?;
+            let updated_by = note_task_state(tables, &note.updated_by_task_id)?;
             Ok(Some((note, location, created_by, updated_by)))
         })
     })
@@ -225,11 +225,11 @@ async fn note_detail(
         created_at_ms: note.created_at_ms,
         updated_at_ms: note.updated_at_ms,
         created_by: NoteTaskResponse {
-            thread_id: note.created_by_thread_id,
+            thread_id: note.created_by_task_id,
             state: created_by,
         },
         updated_by: NoteTaskResponse {
-            thread_id: note.updated_by_thread_id,
+            thread_id: note.updated_by_task_id,
             state: updated_by,
         },
     }))
@@ -372,14 +372,14 @@ fn note_location(
 
 fn note_task_state(
     tables: &mut TaskStoreTables<'_>,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<NoteTaskState, TaskStoreError> {
-    if let Some(task) = tables.managed_thread(thread_id)? {
+    if let Some(task) = tables.managed_task(task_id)? {
         return Ok(NoteTaskState::Active {
             display_name: task.display_name,
         });
     }
-    Ok(match tables.archived_managed_thread(thread_id)? {
+    Ok(match tables.archived_managed_task(task_id)? {
         Some(task) => NoteTaskState::Archived {
             display_name: task.display_name,
         },
@@ -389,7 +389,7 @@ fn note_task_state(
 
 fn apply_tool(
     store: &TaskStore,
-    thread_id: &str,
+    task_id: &str,
     call: NotesToolCall,
     now_ms: u64,
     fs: Option<&RootedFs>,
@@ -410,8 +410,8 @@ fn apply_tool(
                 name,
                 content: content::resolve(content, fs, task_cwd)?,
                 content_version: 1,
-                created_by_thread_id: thread_id.to_string(),
-                updated_by_thread_id: thread_id.to_string(),
+                created_by_task_id: task_id.to_string(),
+                updated_by_task_id: task_id.to_string(),
                 created_at_ms: now_ms,
                 updated_at_ms: now_ms,
             },
@@ -425,16 +425,16 @@ fn apply_tool(
             &note_id,
             &content::resolve(content, fs, task_cwd)?,
             expected_content_version,
-            thread_id,
+            task_id,
             now_ms,
         ),
         NotesToolCall::RenameNote { note_id, name } => {
-            rename_note(store, &note_id, &name, thread_id, now_ms)
+            rename_note(store, &note_id, &name, task_id, now_ms)
         }
         NotesToolCall::MoveNote {
             note_id,
             directory_id,
-        } => move_note(store, &note_id, directory_id.as_deref(), thread_id, now_ms),
+        } => move_note(store, &note_id, directory_id.as_deref(), task_id, now_ms),
         NotesToolCall::DeleteNote { note_id } => delete_note(store, &note_id),
         NotesToolCall::CreateNoteDirectory {
             name,
@@ -537,18 +537,12 @@ fn update_note_content(
     note_id: &str,
     content: &str,
     expected_content_version: i64,
-    thread_id: &str,
+    task_id: &str,
     now_ms: u64,
 ) -> Result<String, String> {
     let update = store
         .transaction(|tables| {
-            tables.update_note_content(
-                note_id,
-                content,
-                expected_content_version,
-                thread_id,
-                now_ms,
-            )
+            tables.update_note_content(note_id, content, expected_content_version, task_id, now_ms)
         })
         .map_err(store_failure)?;
     match update {
@@ -568,11 +562,11 @@ fn rename_note(
     store: &TaskStore,
     note_id: &str,
     name: &str,
-    thread_id: &str,
+    task_id: &str,
     now_ms: u64,
 ) -> Result<String, String> {
     let renamed = store
-        .transaction(|tables| tables.rename_note(note_id, name, thread_id, now_ms))
+        .transaction(|tables| tables.rename_note(note_id, name, task_id, now_ms))
         .map_err(store_failure)?;
     if !renamed {
         return Err(missing_note(note_id));
@@ -584,7 +578,7 @@ fn move_note(
     store: &TaskStore,
     note_id: &str,
     directory_id: Option<&str>,
-    thread_id: &str,
+    task_id: &str,
     now_ms: u64,
 ) -> Result<String, String> {
     store
@@ -594,7 +588,7 @@ fn move_note(
             {
                 return Ok(Err(missing_directory(directory_id)));
             }
-            if !tables.move_note(note_id, directory_id, thread_id, now_ms)? {
+            if !tables.move_note(note_id, directory_id, task_id, now_ms)? {
                 return Ok(Err(missing_note(note_id)));
             }
             Ok(Ok(match directory_id {
@@ -784,22 +778,22 @@ mod tests {
 
     use super::{apply_tool as apply_with_context, *};
     use crate::agent::notes_tools::{MAX_NOTE_FILE_BYTES, NoteContent, notes_tool_call};
-    use crate::task_store::{ManagedThread, RunBy};
+    use crate::task_store::{ManagedTask, RunBy};
     use std::fs;
 
     fn apply_tool(
         store: &TaskStore,
-        thread_id: &str,
+        task_id: &str,
         call: NotesToolCall,
         now_ms: u64,
     ) -> Result<String, String> {
-        apply_with_context(store, thread_id, call, now_ms, None, None)
+        apply_with_context(store, task_id, call, now_ms, None, None)
     }
 
     #[tokio::test]
     async fn the_browser_reads_the_tree_and_one_note_with_the_tasks_that_wrote_it() {
         let store = TaskStore::memory().unwrap();
-        let mut writer = ManagedThread::new("task-writer", RunBy::Codex, None, None, None);
+        let mut writer = ManagedTask::new("task-writer", RunBy::Codex, None, None, None);
         writer.display_name = "Write storage notes".to_string();
         store.claim(writer, 100).unwrap();
         let directory = directory_id(&apply(
@@ -887,6 +881,13 @@ mod tests {
                 "state": "archived",
                 "displayName": "Write storage notes",
             })
+        );
+
+        assert!(store.delete_archived("task-writer").unwrap());
+        let after_delete = get_json(&app, &format!("/api/notes/{note_id}")).await;
+        assert_eq!(
+            after_delete["createdBy"],
+            json!({ "threadId": "task-writer", "state": "deleted" })
         );
 
         for (uri, code) in [
@@ -1030,7 +1031,7 @@ mod tests {
         let initial = store.read(|tables| tables.note(note_id)).unwrap().unwrap();
         assert_eq!(initial.content.as_bytes(), original.as_bytes());
         assert_eq!(initial.content_version, 1);
-        assert_eq!(initial.created_by_thread_id, "writer");
+        assert_eq!(initial.created_by_task_id, "writer");
 
         fs::write(&path, "# Updated\n").unwrap();
         let updated = execute_tool(
@@ -1051,7 +1052,7 @@ mod tests {
         );
         let expected = store.read(|tables| tables.note(note_id)).unwrap().unwrap();
         assert_eq!(expected.content, "# Updated\n");
-        assert_eq!(expected.updated_by_thread_id, "editor");
+        assert_eq!(expected.updated_by_task_id, "editor");
         let stale = execute_tool(
             store.clone(),
             "stale".to_string(),
@@ -1158,8 +1159,8 @@ mod tests {
         );
     }
 
-    fn apply(store: &TaskStore, thread_id: &str, call: NotesToolCall, now_ms: u64) -> Value {
-        let answer = apply_tool(store, thread_id, call, now_ms).unwrap();
+    fn apply(store: &TaskStore, task_id: &str, call: NotesToolCall, now_ms: u64) -> Value {
+        let answer = apply_tool(store, task_id, call, now_ms).unwrap();
         serde_json::from_str(&answer).unwrap_or(Value::String(answer))
     }
 
@@ -1299,8 +1300,8 @@ mod tests {
         assert_eq!(stored.directory_id, None);
         assert_eq!(stored.content, "# Storage\n\nUse redb.\n");
         assert_eq!(stored.content_version, 2);
-        assert_eq!(stored.created_by_thread_id, "task-a");
-        assert_eq!(stored.updated_by_thread_id, "task-c");
+        assert_eq!(stored.created_by_task_id, "task-a");
+        assert_eq!(stored.updated_by_task_id, "task-c");
         assert_eq!(stored.updated_at_ms, 7_000);
 
         assert_eq!(
@@ -1501,7 +1502,7 @@ mod tests {
 
         let note = store.read(|tables| tables.note(&note_id)).unwrap().unwrap();
         assert_eq!(note.directory_id.as_deref(), Some(directory.as_str()));
-        assert_eq!(note.updated_by_thread_id, "mover");
+        assert_eq!(note.updated_by_task_id, "mover");
         let renamed = store
             .read(|tables| tables.note_directory(&directory))
             .unwrap()

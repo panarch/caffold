@@ -11,7 +11,7 @@ use crate::{
         fork::{ForkSource, ForkSourceId},
     },
     app::error::ApiError,
-    task_store::{ManagedSection, ManagedThread},
+    task_store::{ManagedSection, ManagedTask},
 };
 
 use super::super::{
@@ -20,7 +20,7 @@ use super::super::{
 };
 use super::{
     ActiveTaskTopPlacement, CreatedTask, LocalPlacementMutation, TaskLifecycle,
-    managed_thread_from_task_record, task_store_worker_error,
+    managed_task_from_task_record, task_store_worker_error,
 };
 
 pub(in crate::app::tasks) struct ForkTask {
@@ -39,15 +39,15 @@ pub(in crate::app::tasks) enum ForkTarget {
 }
 
 pub(in crate::app::tasks) enum ForkTaskSource {
-    Managed(Box<ManagedThread>),
+    Managed(Box<ManagedTask>),
     External {
         thread_id: String,
-        owner: Option<Box<ManagedThread>>,
+        owner: Option<Box<ManagedTask>>,
     },
 }
 
 impl ForkTaskSource {
-    pub(in crate::app::tasks) fn owner(&self) -> Option<&ManagedThread> {
+    pub(in crate::app::tasks) fn owner(&self) -> Option<&ManagedTask> {
         match self {
             Self::Managed(source) => Some(source),
             Self::External { owner, .. } => owner.as_deref(),
@@ -56,10 +56,10 @@ impl ForkTaskSource {
 
     fn address(&self) -> ForkSourceId<'_> {
         match self {
-            Self::Managed(task) => ForkSourceId::Task(&task.thread_id),
+            Self::Managed(task) => ForkSourceId::Task(&task.task_id),
             Self::External { thread_id, owner } => ForkSourceId::Native {
                 id: thread_id,
-                owner: owner.as_ref().map(|task| task.thread_id.as_str()),
+                owner: owner.as_ref().map(|task| task.task_id.as_str()),
             },
         }
     }
@@ -133,7 +133,7 @@ impl TaskLifecycle {
             cwd,
         } = request;
         let _mutation = match source.owner() {
-            Some(owner) => Some(self.sessions.reserve_mutation(&owner.thread_id).await),
+            Some(owner) => Some(self.sessions.reserve_mutation(&owner.task_id).await),
             None => None,
         };
         self.ensure_fork_target_is_current(&target).await?;
@@ -190,7 +190,7 @@ impl TaskLifecycle {
                 self.ensure_managed_fork_source_is_current(owner).await?;
             }
             let task = self.record_from_conversation(&forked.conversation)?;
-            let managed = managed_thread_from_task_record(
+            let managed = managed_task_from_task_record(
                 &task,
                 agent.run_by(&cwd),
                 forked.settings.model.clone(),
@@ -244,7 +244,7 @@ impl TaskLifecycle {
 
     async fn claim_in_section_at_top(
         &self,
-        thread: ManagedThread,
+        thread: ManagedTask,
         display_name: &str,
         task: &TaskRecord,
         section: &ManagedSection,
@@ -264,10 +264,10 @@ impl TaskLifecycle {
 
     async fn ensure_managed_fork_source_is_current(
         &self,
-        source: &ManagedThread,
+        source: &ManagedTask,
     ) -> Result<(), ApiError> {
         let store = self.store.clone();
-        let source_thread_id = source.thread_id.clone();
+        let source_thread_id = source.task_id.clone();
         let section_id = source.section_id().map(str::to_string);
         let provider = source.run_by.provider();
         let archived_at_ms = source.archived_at_ms;
@@ -341,7 +341,7 @@ mod tests {
         agent::codex::{CodexThreadClient, CodexThreadError, MockCodexResponse},
         app::tasks::{TaskState, test_support::task_state_with_codex_client},
         fs::RootedFs,
-        task_store::{ManagedSection, ManagedThread, RunBy},
+        task_store::{ManagedSection, ManagedTask, RunBy},
     };
 
     fn source_thread(thread_id: &str, cwd: &Path, updated_at: f64) -> JsonValue {
@@ -377,7 +377,7 @@ mod tests {
         state: &TaskState,
         thread_id: &str,
         display_name: &str,
-    ) -> (ManagedThread, ManagedSection) {
+    ) -> (ManagedTask, ManagedSection) {
         let section = ManagedSection {
             section_id: "section-root".to_string(),
             logical_path: String::new(),
@@ -388,8 +388,8 @@ mod tests {
             .task_store
             .transaction(|tables| {
                 tables.upsert_managed_section(&section)?;
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(thread_id, RunBy::Codex, Some(2_000), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(thread_id, RunBy::Codex, Some(2_000), None, None),
                     display_name,
                     &section.section_id,
                     2_000,
@@ -407,7 +407,7 @@ mod tests {
 
     async fn fork_managed_source(
         state: &TaskState,
-        source: ManagedThread,
+        source: ManagedTask,
         target: ForkTarget,
         cwd: &Path,
     ) -> Result<CreatedTask, ApiError> {
@@ -519,7 +519,7 @@ mod tests {
         assert_eq!(
             state
                 .task_store
-                .read(|tables| tables.active_managed_threads())
+                .read(|tables| tables.active_managed_tasks())
                 .unwrap()
                 .len(),
             1

@@ -10,7 +10,7 @@ use crate::app::tasks::{
     projection::{conversation_from_row, resolve_conversation_cwd, task_record_from_conversation},
     workspace_access::WorkspaceAccess,
 };
-use crate::task_store::ManagedThread;
+use crate::task_store::ManagedTask;
 
 impl DetailContext {
     /// Tell a recorded Task's viewers what changed by sending its recorded
@@ -54,13 +54,13 @@ impl DetailContext {
     pub(super) async fn recorded_access(
         &self,
         task: &str,
-    ) -> Result<Option<(ManagedThread, WorkspaceAccess)>, ApiError> {
+    ) -> Result<Option<(ManagedTask, WorkspaceAccess)>, ApiError> {
         if !self.runtime.has_other_managed_workspace(task).await? {
             return Ok(None);
         }
         let store = self.store.clone();
         let id = task.to_string();
-        if tokio::task::spawn_blocking(move || store.worktree_for_thread(&id))
+        if tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
             .await
             .map_err(|error| ApiError::Internal(error.to_string()))?
             .map_err(|error| ApiError::Internal(error.to_string()))?

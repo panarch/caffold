@@ -3,13 +3,13 @@ use crate::app::error::ApiError;
 use crate::app::tasks::composer_settings;
 use crate::app::tasks::{TaskState, now_ms};
 use crate::task_store;
-use crate::task_store::{ManagedThread, ManagedWorktree, RecentPrompt, TaskStoreError};
+use crate::task_store::{ManagedTask, ManagedWorktree, RecentPrompt, TaskStoreError};
 
 pub(super) async fn task_store_list_archived(
     state: &TaskState,
     cursor: Option<&str>,
     limit: usize,
-) -> Result<(Vec<ManagedThread>, Option<String>), ApiError> {
+) -> Result<(Vec<ManagedTask>, Option<String>), ApiError> {
     let store = state.task_store.clone();
     let cursor = cursor.map(ToOwned::to_owned);
     tokio::task::spawn_blocking(move || store.list_archived(cursor.as_deref(), limit))
@@ -21,7 +21,7 @@ pub(super) async fn task_store_list_archived(
 pub(super) async fn task_store_get(
     state: &TaskState,
     thread_id: &str,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
     let thread_id = thread_id.to_string();
     tokio::task::spawn_blocking(move || store.get(&thread_id))
@@ -34,7 +34,7 @@ pub(super) async fn task_store_get(
 pub(super) async fn task_store_get_archived(
     state: &TaskState,
     thread_id: &str,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
     let thread_id = thread_id.to_string();
     tokio::task::spawn_blocking(move || store.get_archived(&thread_id))
@@ -43,13 +43,13 @@ pub(super) async fn task_store_get_archived(
         .map_err(task_store_api_error)
 }
 
-pub(super) async fn task_store_worktree_for_thread(
+pub(super) async fn task_store_worktree_for_task(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<Option<ManagedWorktree>, ApiError> {
     let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
-    tokio::task::spawn_blocking(move || store.worktree_for_thread(&thread_id))
+    let task_id = task_id.to_string();
+    tokio::task::spawn_blocking(move || store.worktree_for_task(&task_id))
         .await
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)
@@ -58,8 +58,8 @@ pub(super) async fn task_store_worktree_for_thread(
 #[cfg(test)]
 pub(super) async fn task_store_claim(
     state: &TaskState,
-    thread: ManagedThread,
-) -> Result<ManagedThread, ApiError> {
+    thread: ManagedTask,
+) -> Result<ManagedTask, ApiError> {
     let store = state.task_store.clone();
     tokio::task::spawn_blocking(move || store.claim(thread, now_ms()))
         .await
@@ -85,7 +85,7 @@ pub(super) async fn task_store_mark_seen(
     thread_id: &str,
     canonical_activity_ms: u64,
     completed_at_ms: Option<u64>,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
     let thread_id = thread_id.to_string();
     tokio::task::spawn_blocking(move || {
@@ -103,7 +103,7 @@ pub(super) async fn task_store_update_composer_settings(
     reasoning_effort: Option<&str>,
     speed: &str,
     permission_mode: Option<&str>,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     let persisted = composer_settings::persist_started_turn_composer_settings(
         state.task_store.clone(),
         thread_id,
@@ -127,7 +127,7 @@ pub(super) async fn task_store_update_composer_settings(
 pub(super) async fn task_store_archive(
     state: &TaskState,
     thread_id: &str,
-) -> Result<Option<ManagedThread>, ApiError> {
+) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
     let thread_id = thread_id.to_string();
     tokio::task::spawn_blocking(move || store.archive(&thread_id, now_ms()))
@@ -154,9 +154,9 @@ pub(super) async fn task_store_delete_task_rows(
     tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
             let deleted = match membership {
-                ManagedTaskMembership::Active => tables.delete_active_managed_thread(&thread_id)?,
+                ManagedTaskMembership::Active => tables.delete_active_managed_task(&thread_id)?,
                 ManagedTaskMembership::Archived => {
-                    tables.delete_archived_managed_thread(&thread_id)?
+                    tables.delete_archived_managed_task(&thread_id)?
                 }
             };
             if !deleted {

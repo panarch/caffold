@@ -399,9 +399,7 @@ mod tests {
             },
         },
         fs::RootedFs,
-        task_store::{
-            ComposerSettings, ManagedSection, ManagedThread, ManagedWorktreeState, RunBy,
-        },
+        task_store::{ComposerSettings, ManagedSection, ManagedTask, ManagedWorktreeState, RunBy},
     };
 
     /// Everything an Active list row says, and nothing Task Detail reads.
@@ -437,7 +435,7 @@ mod tests {
         for thread_id in thread_ids {
             store
                 .claim(
-                    ManagedThread::new(*thread_id, RunBy::Codex, Some(1), None, None),
+                    ManagedTask::new(*thread_id, RunBy::Codex, Some(1), None, None),
                     1,
                 )
                 .unwrap();
@@ -596,7 +594,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new("thread-archived", RunBy::Codex, Some(1), None, None),
+                ManagedTask::new("thread-archived", RunBy::Codex, Some(1), None, None),
                 1,
             )
             .unwrap();
@@ -748,7 +746,7 @@ mod tests {
             ActiveTaskRuntimeSnapshot { tasks: Vec::new() },
             TaskStore::memory().unwrap(),
         );
-        let placed = ManagedThread::new("thread-placed", RunBy::Codex, Some(1), None, None);
+        let placed = ManagedTask::new("thread-placed", RunBy::Codex, Some(1), None, None);
         events.place(
             ActiveTask::stored(&placed, false),
             ActiveTaskTopPlacement {
@@ -1077,7 +1075,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     "claude-only",
                     RunBy::Claude {
                         cwd: root.path().display().to_string(),
@@ -1129,7 +1127,7 @@ mod tests {
         state
             .task_store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     thread_id,
                     RunBy::Claude {
                         cwd: cwd.clone(),
@@ -1280,8 +1278,8 @@ mod tests {
                     last_composer_settings: None,
                 };
                 tables.upsert_managed_section(&section)?;
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
                     display_name,
                     &section.section_id,
                     recency_ms,
@@ -1290,10 +1288,10 @@ mod tests {
             .unwrap();
     }
 
-    fn cached_projection_rows(state: &TaskState) -> (Vec<ManagedSection>, Vec<ManagedThread>) {
+    fn cached_projection_rows(state: &TaskState) -> (Vec<ManagedSection>, Vec<ManagedTask>) {
         state
             .task_store
-            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+            .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap()
     }
 }

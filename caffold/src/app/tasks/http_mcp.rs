@@ -291,7 +291,7 @@ mod tests {
             test_support::task_state_with_grok,
         },
         fs::RootedFs,
-        task_store::{ManagedThread, RunBy, TaskStore},
+        task_store::{ManagedTask, RunBy, TaskStore},
     };
 
     async fn send(
@@ -457,12 +457,12 @@ mod tests {
         let thread_id = "claude-only-thread";
         store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     run_by: RunBy::Claude {
                         cwd: root.path().display().to_string(),
                         config_dir: None,
                     },
-                    ..ManagedThread::new(thread_id, RunBy::Codex, None, None, None)
+                    ..ManagedTask::new(thread_id, RunBy::Codex, None, None, None)
                 },
                 1,
             )
@@ -1010,7 +1010,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1309,7 +1309,7 @@ mod tests {
         let task = "grok-task";
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     task,
                     RunBy::Grok {
                         cwd: "/project".into(),
@@ -1366,12 +1366,12 @@ mod tests {
         let thread_id = "claude-thread";
         store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     run_by: RunBy::Claude {
                         cwd: root.path().display().to_string(),
                         config_dir: None,
                     },
-                    ..ManagedThread::new(thread_id, RunBy::Codex, None, None, None)
+                    ..ManagedTask::new(thread_id, RunBy::Codex, None, None, None)
                 },
                 1,
             )
@@ -1421,7 +1421,7 @@ mod tests {
         for thread_id in ["thread_1", "thread_2"] {
             store
                 .claim(
-                    ManagedThread::new(thread_id, RunBy::Codex, None, None, None),
+                    ManagedTask::new(thread_id, RunBy::Codex, None, None, None),
                     1,
                 )
                 .unwrap();
@@ -1480,7 +1480,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1534,7 +1534,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1591,7 +1591,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1680,7 +1680,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("thread_1", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -1720,7 +1720,7 @@ mod tests {
             .read(|tables| tables.note(answer["noteId"].as_str().unwrap()))
             .unwrap()
             .expect("the Note is stored");
-        assert_eq!(note.created_by_thread_id, "thread_1");
+        assert_eq!(note.created_by_task_id, "thread_1");
 
         let from_file = json!({
             "jsonrpc": "2.0", "id": 7, "method": "tools/call",
@@ -1736,7 +1736,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(note.content, "# Findings from file\n");
-        assert_eq!(note.created_by_thread_id, "thread_1");
+        assert_eq!(note.created_by_task_id, "thread_1");
 
         let refused = response_json(bound_request(&host, &unmanaged, from_file).await).await;
         assert_eq!(refused["result"]["isError"], true);
@@ -1758,14 +1758,14 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread::new("receiver", RunBy::Codex, None, None, None),
+                ManagedTask::new("receiver", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
         let source = "bc2500b7-3062-488f-b46c-f3719136d742";
         store
             .claim(
-                ManagedThread::new(
+                ManagedTask::new(
                     source,
                     RunBy::Claude {
                         cwd: "/history-project".into(),
@@ -1841,9 +1841,9 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     display_name: "Codex MCP task".to_string(),
-                    ..ManagedThread::new("thread_1", RunBy::Codex, None, None, None)
+                    ..ManagedTask::new("thread_1", RunBy::Codex, None, None, None)
                 },
                 1,
             )
@@ -1908,7 +1908,7 @@ mod tests {
     async fn copilot_reads_its_task_name_through_its_http_address() {
         let host = HttpMcpHost::copilot("http://localhost", McpSessionSigner::memory());
         let store = TaskStore::memory().unwrap();
-        let mut task = ManagedThread::new(
+        let mut task = ManagedTask::new(
             "cp-task",
             RunBy::Copilot {
                 cwd: "/project".into(),
@@ -1962,10 +1962,10 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
-                ManagedThread {
+                ManagedTask {
                     speed: "ultrafast".to_string(),
                     permission_mode: Some("caffold:decides".to_string()),
-                    ..ManagedThread::new(
+                    ..ManagedTask::new(
                         "thread_1",
                         RunBy::Codex,
                         None,
@@ -1978,7 +1978,7 @@ mod tests {
             .unwrap();
         store
             .claim(
-                ManagedThread::new("thread_2", RunBy::Codex, None, None, None),
+                ManagedTask::new("thread_2", RunBy::Codex, None, None, None),
                 1,
             )
             .unwrap();
@@ -2075,10 +2075,10 @@ mod tests {
             let store = TaskStore::memory().unwrap();
             store
                 .claim(
-                    ManagedThread {
+                    ManagedTask {
                         run_by,
                         permission_mode: Some(mode.to_string()),
-                        ..ManagedThread::new(
+                        ..ManagedTask::new(
                             "thread_1",
                             RunBy::Codex,
                             None,
@@ -2258,8 +2258,8 @@ mod tests {
             .unwrap()
             .expect("the Note is stored");
         assert_eq!(note.content, "# Bridge\n");
-        assert_eq!(note.created_by_thread_id, thread_id);
-        assert_eq!(note.updated_by_thread_id, thread_id);
+        assert_eq!(note.created_by_task_id, thread_id);
+        assert_eq!(note.updated_by_task_id, thread_id);
     }
 
     /// A Grok Task calls the rename and isolate tools through its own address:
@@ -2375,7 +2375,7 @@ mod tests {
         );
         assert!(text.contains("End this turn; the user's next request will continue there."));
         let worktree = store
-            .worktree_for_thread(&thread_id)
+            .worktree_for_task(&thread_id)
             .unwrap()
             .expect("the Task owns a worktree now");
         // Nothing is running, so the move follows at once: the session is
@@ -2536,7 +2536,7 @@ mod tests {
         let result: Result<()> = async {
             let started = client.start_thread(cwd.to_str().unwrap(), None, NORMAL_SERVICE_TIER_ID).await?;
             thread_id = Some(started.thread_id.clone());
-            store.claim(ManagedThread::new(&started.thread_id, RunBy::Codex, None, None, None), 1)?;
+            store.claim(ManagedTask::new(&started.thread_id, RunBy::Codex, None, None, None), 1)?;
             let created = client.call_mcp_tool_for_test(&started.thread_id, "create_note", json!({"name": "Live file", "contentPath": "../result.md"})).await?;
             ensure!(created["isError"] != true, "{created}");
             let answer: Value = serde_json::from_str(created["content"][0]["text"].as_str().context("Note result text")?)?;
@@ -2617,7 +2617,7 @@ mod tests {
             let thread_id = started.thread_id.clone();
             created_thread_id = Some(thread_id.clone());
             store.claim(
-                ManagedThread::new(&thread_id, RunBy::Codex, None, None, None),
+                ManagedTask::new(&thread_id, RunBy::Codex, None, None, None),
                 1,
             )?;
 
@@ -2884,7 +2884,7 @@ mod tests {
             let thread_id = started.thread_id;
             created_thread_id = Some(thread_id.clone());
             store.claim(
-                ManagedThread::new(&thread_id, RunBy::Codex, None, None, None),
+                ManagedTask::new(&thread_id, RunBy::Codex, None, None, None),
                 1,
             )?;
 

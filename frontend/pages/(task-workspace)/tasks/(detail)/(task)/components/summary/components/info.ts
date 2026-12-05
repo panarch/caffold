@@ -30,7 +30,7 @@ import {
   sectionLabel,
   shortId,
 } from "#tasks/task-format.js";
-import { taskRepositoryPath, taskThreadId } from "#tasks/task-list-model.js";
+import { taskIdOf, taskRepositoryPath } from "#tasks/task-list-model.js";
 import "./info/components/force-archive-dialog.js";
 import "./info/components/task-fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -150,8 +150,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   protected override willUpdate(changed: PropertyValues<this>) {
     if (
       changed.has("snapshot") &&
-      taskThreadId(changed.get("snapshot")?.task) !==
-        taskThreadId(this.snapshot.task)
+      taskIdOf(changed.get("snapshot")?.task) !== taskIdOf(this.snapshot.task)
     ) {
       this.pathsOpen = false;
       this.deactivate();
@@ -175,7 +174,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
       ? taskLocation(canonical, this.snapshot.serverPaths)
       : null;
     const claudeConfigDir = canonical?.claudeConfigDir ?? "";
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const taskIdLabel = message(copy.taskID);
     const label = message(copy.taskDetailsStatusLabel, { statusLabel });
     return html`
@@ -372,7 +371,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   }: {
     scopeId?: string;
   } = {}) {
-    const threadId = taskThreadId(this.snapshot.task);
+    const threadId = taskIdOf(this.snapshot.task);
     const popover = this.keyboard.contexts({
       scopeId,
       actionHints: (pull) =>
@@ -431,7 +430,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
       const canonical = task as Task;
       this.forkDialog.value?.open(
         {
-          taskId: taskThreadId(canonical),
+          taskId: taskIdOf(canonical),
           folder: taskRepositoryPath(canonical),
           worktree: Boolean(canonical.worktree?.linked),
           server: snapshot.serverPaths,
@@ -440,11 +439,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
       );
     } else if (type === "force-archive") {
       const { forceTarget, loading } = snapshot.archiveState;
-      if (
-        loading ||
-        !forceTarget ||
-        forceTarget.threadId !== taskThreadId(task)
-      )
+      if (loading || !forceTarget || forceTarget.threadId !== taskIdOf(task))
         return;
       this.forceArchiveDialog.value?.openTask(
         {

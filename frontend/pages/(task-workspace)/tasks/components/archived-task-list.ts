@@ -39,7 +39,7 @@ import {
   mergeTaskListPage,
   sortTasksByRecency,
   type TaskRepositoryGroup,
-  taskThreadId,
+  taskIdOf,
   taskWorktreeLabel,
   upsertTask,
 } from "../task-list-model.js";
@@ -180,7 +180,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   }
 
   acceptTask(task: ArchivedTask) {
-    if (!taskThreadId(task)) {
+    if (!taskIdOf(task)) {
       return;
     }
     this.archivedTasks = upsertTask(this.archivedTasks, task);
@@ -194,7 +194,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       return;
     }
     const remaining = this.archivedTasks.filter(
-      (candidate) => taskThreadId(candidate) !== threadId,
+      (candidate) => taskIdOf(candidate) !== threadId,
     );
     if (remaining.length === this.archivedTasks.length) {
       return;
@@ -220,7 +220,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
         throw localizedError(copy.restoredTaskResponseMissingCanonicalTask);
       }
       this.archivedTasks = this.archivedTasks.filter(
-        (candidate) => taskThreadId(candidate) !== threadId,
+        (candidate) => taskIdOf(candidate) !== threadId,
       );
       this.draw();
       this.dispatchEvent(
@@ -434,25 +434,25 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
           data-task-action="delete-archived-group"
           aria-label=${deleteLabel}
           title=${deleteLabel}
-          ?disabled=${group.tasks.some((task) => !this.canChange(taskThreadId(task)))}
+          ?disabled=${group.tasks.some((task) => !this.canChange(taskIdOf(task)))}
           @click=${(event: Event) =>
             this.requestDelete(event, {
               kind: "group",
               label: groupName,
-              threadIds: group.tasks.map(taskThreadId),
+              threadIds: group.tasks.map(taskIdOf),
             })}
         >${inlineIcon("Trash2", deleteLabel, "task-archived-action-icon")}</button>
       </div>
       <ol class="task-list">${repeat(
         group.tasks,
-        (task) => taskThreadId(task),
+        (task) => taskIdOf(task),
         (task) => this.rowTemplate(task, group.key),
       )}</ol>
     </li>`;
   }
 
   private rowTemplate(task: ArchivedTask, repositoryKey: string) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const restoring = this.restoring.has(threadId);
     const deleting = this.deletions.get(threadId) === "deleting";
     const disabled = !this.canChange(threadId);
@@ -725,9 +725,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
 
   // A read started before DELETE succeeded can still include the deleted Task.
   private survivingTasks(tasks: ArchivedTask[]) {
-    return tasks.filter(
-      (task) => !this.deletedDuringRead.has(taskThreadId(task)),
-    );
+    return tasks.filter((task) => !this.deletedDuringRead.has(taskIdOf(task)));
   }
 
   // The first answer, either way, is announced once after drawing it.

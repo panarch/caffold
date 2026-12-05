@@ -28,7 +28,7 @@ import type { CaffoldFileNavigator } from "#components/file-navigator.js";
 import "#components/segmented-control.js";
 import type { CaffoldSegmentedControl } from "#components/segmented-control.js";
 import { cleanLogicalPath } from "#tasks/task-format.js";
-import { taskThreadId } from "#tasks/task-list-model.js";
+import { taskIdOf } from "#tasks/task-list-model.js";
 import "./components/branch-changes.js";
 import type { CaffoldReviewBranchChanges } from "./components/branch-changes.js";
 import "./components/places.js";
@@ -391,7 +391,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   }
 
   currentTaskRoute() {
-    const threadId = taskThreadId(this.task);
+    const threadId = taskIdOf(this.task);
     if (!threadId) {
       return null;
     }
@@ -399,7 +399,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   }
 
   actionHintScope() {
-    const subjectId = taskThreadId(this.task);
+    const subjectId = taskIdOf(this.task);
     if (!this.active || this.hidden || !subjectId || !this.contextKey) {
       return emptyActionHintScope();
     }
@@ -501,7 +501,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   }
 
   scrollSurfaceScope() {
-    const subjectId = taskThreadId(this.task);
+    const subjectId = taskIdOf(this.task);
     if (!this.active || this.hidden || !subjectId || !this.contextKey) {
       return emptyScrollSurfaceScope();
     }
@@ -555,7 +555,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const subjectId = taskThreadId(this.task);
+    const subjectId = taskIdOf(this.task);
     if (
       !this.active ||
       this.hidden ||
@@ -1128,7 +1128,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   }
 
   private requestRoute(state: ReviewRoute) {
-    const route = taskRouteForReview(taskThreadId(this.task), state);
+    const route = taskRouteForReview(taskIdOf(this.task), state);
     this.dispatchEvent(
       new CustomEvent<TaskReviewRouteIntentDetail>(
         "caffold:task-review-route-intent",

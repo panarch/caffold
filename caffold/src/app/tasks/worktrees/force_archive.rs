@@ -91,7 +91,7 @@ impl ManagedWorktrees {
         thread_id: &str,
         expected_id: &str,
     ) -> Result<ManagedWorktree, ManagedWorktreeError> {
-        let record = self.store.worktree_for_thread(thread_id)?.ok_or_else(|| {
+        let record = self.store.worktree_for_task(thread_id)?.ok_or_else(|| {
             ManagedWorktreeError::UnownedPath("Task no longer has a managed worktree".to_string())
         })?;
         if record.worktree_id != expected_id
@@ -166,7 +166,7 @@ mod tests {
     #[tokio::test]
     async fn force_archive_accepts_a_missing_slot_but_never_removes_a_reoccupied_archive() {
         let (_temp, _source, worktrees, record) = fixture();
-        let id = record.thread_id.clone().unwrap();
+        let id = record.task_id.clone().unwrap();
         let path = Path::new(&record.worktree_path);
         fs::remove_dir_all(path).unwrap();
         worktrees

@@ -8,7 +8,7 @@ use crate::{
     app::error::ApiError,
     fs::RootedFs,
     git,
-    task_store::{ManagedThread, ManagedWorktreeState, TaskStore},
+    task_store::{ManagedTask, ManagedWorktreeState, TaskStore},
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -112,12 +112,12 @@ pub(in crate::app::tasks) fn task_record_from_conversation(
 /// The recorded working directory supplies the Section and worktree context
 /// while the provider has no live observation to offer.
 pub(in crate::app::tasks) fn conversation_from_row(
-    managed: &ManagedThread,
+    managed: &ManagedTask,
 ) -> Result<Conversation, ApiError> {
     let Some(cwd) = managed.run_by.cwd() else {
         return Err(ApiError::Internal(format!(
             "no agent answered for Task {}",
-            managed.thread_id
+            managed.task_id
         )));
     };
     let seen_at_ms = managed
@@ -125,7 +125,7 @@ pub(in crate::app::tasks) fn conversation_from_row(
         .or(managed.archived_at_ms)
         .unwrap_or(managed.claimed_at_ms);
     Ok(Conversation {
-        id: managed.thread_id.clone(),
+        id: managed.task_id.clone(),
         title: Some(managed.display_name.clone()),
         preview: String::new(),
         status: ThreadStatus::NotLoaded,
@@ -182,7 +182,7 @@ pub(in crate::app::tasks) fn project_managed_worktree_cwd(
     mut conversation: Conversation,
 ) -> Result<(Conversation, Option<ResolvedTaskCwd>), ApiError> {
     let worktree = store
-        .worktree_for_thread(&conversation.id)
+        .worktree_for_task(&conversation.id)
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     if let Some(worktree) = worktree
         && worktree.state == ManagedWorktreeState::Ready
@@ -412,7 +412,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: "worktree-1".to_string(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: checkout.common_dir.display().to_string(),
                 worktree_path: managed.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -463,7 +463,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: "worktree-1".to_string(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: repository.common_dir.display().to_string(),
                 worktree_path: missing.display().to_string(),
                 state: ManagedWorktreeState::Ready,
@@ -501,7 +501,7 @@ mod tests {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: "worktree-1".to_string(),
-                thread_id: Some("thread-1".to_string()),
+                task_id: Some("thread-1".to_string()),
                 repository_git_dir: temp.path().join(".git").display().to_string(),
                 worktree_path: managed.display().to_string(),
                 state: ManagedWorktreeState::RecoveryRequired,

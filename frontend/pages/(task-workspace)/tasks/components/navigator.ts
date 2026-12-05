@@ -24,7 +24,7 @@ import {
   taskStoreOperationsPresentation,
 } from "../../task-store-status.js";
 import type { TaskTransportState } from "../runtime-state.js";
-import { type ListedTask, taskThreadId } from "../task-list-model.js";
+import { type ListedTask, taskIdOf } from "../task-list-model.js";
 import "./active-task-list.js";
 import type {
   ActiveTaskListState,
@@ -185,7 +185,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   }
 
   acceptArchivedTask(task: ArchivedTask) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     if (!threadId) {
       return;
     }
@@ -194,7 +194,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   }
 
   acceptRestoredTask(task: ActiveTask, placement: ActiveTaskTopPlacement) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     if (!threadId) {
       return;
     }
@@ -220,11 +220,11 @@ export class CaffoldTaskNavigator extends CaffoldElement {
 
   activeTaskSnapshot() {
     const activeList = this.activeTaskList;
-    const { loaded, selectedThreadId } = activeList.listState();
+    const { loaded, selectedTaskId } = activeList.listState();
     return {
       rows: activeList.tasksWithSections(),
       loaded,
-      selectedThreadId,
+      selectedTaskId,
     };
   }
 

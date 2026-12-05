@@ -498,7 +498,7 @@ mod tests {
         assert!(path.is_file());
         assert_eq!(
             store
-                .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+                .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
                 .unwrap(),
             (Vec::new(), Vec::new())
         );

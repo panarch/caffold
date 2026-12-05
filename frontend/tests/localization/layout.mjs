@@ -34,7 +34,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     taskRow.setSnapshot({
       task: { threadId: "example", title: "Example", worktree: true,
         lastCompletedMs: Date.now() - 11 * 30 * 86400000 },
-      taskOperations: { blocked: false }, selectedThreadId: "",
+      taskOperations: { blocked: false }, selectedTaskId: "",
       reorderMode: false, reorderable: false, pending: false,
     });
     const info = document.createElement("caffold-notes-info");

@@ -21,7 +21,7 @@ import { copy } from "./section.locale.js";
 import "#tasks/components/task-status-chip.js";
 import { type TaskStatusView, taskStatusView } from "#tasks/runtime-state.js";
 import { sectionLabel } from "#tasks/task-format.js";
-import { type ListedTask, taskThreadId } from "#tasks/task-list-model.js";
+import { type ListedTask, taskIdOf } from "#tasks/task-list-model.js";
 import { moveListItemBefore } from "../move-list-item.js";
 import {
   CaffoldActiveTaskRow,
@@ -58,7 +58,7 @@ export interface ListedSection {
 export interface SectionSnapshot {
   section: ListedSection | null;
   selectedSectionId: string;
-  selectedThreadId: string;
+  selectedTaskId: string;
   taskOperations: TaskOperationsPresentation;
   reorderMode: ReorderMode;
   // The Tasks slide back in as Section reordering ends.
@@ -127,7 +127,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   private snapshot: SectionSnapshot = {
     section: null,
     selectedSectionId: "",
-    selectedThreadId: "",
+    selectedTaskId: "",
     taskOperations: taskStoreOperationsPresentation(null),
     reorderMode: "none",
     revealTasks: false,
@@ -282,7 +282,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // A Task changed without moving: only its row draws again, and the header
   // when it speaks for the folded rows.
   updateTask(task: ListedTask) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const row = this.rowFor(threadId);
     const section = this.snapshot.section;
     if (!threadId || !row || !section) {
@@ -293,7 +293,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       section: {
         ...section,
         tasks: section.tasks.map((candidate) =>
-          taskThreadId(candidate) === threadId ? task : candidate,
+          taskIdOf(candidate) === threadId ? task : candidate,
         ),
       },
     };
@@ -340,9 +340,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   }
 
   pruneRows() {
-    const listed = new Set(
-      (this.snapshot.section?.tasks ?? []).map(taskThreadId),
-    );
+    const listed = new Set((this.snapshot.section?.tasks ?? []).map(taskIdOf));
     for (const row of this.rows()) {
       if (!listed.has(row.dataset.threadId ?? "")) {
         row.remove();
@@ -512,12 +510,12 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // What a folded header says for the rows it hides, in a row's own order:
   // the first Task that finished unseen, or else the most pressing state.
   private foldedMark(section: ListedSection) {
-    const { selectedThreadId } = this.snapshot;
+    const { selectedTaskId } = this.snapshot;
     const unseen = section.tasks.find(
-      (task) => task.unseen && taskThreadId(task) !== selectedThreadId,
+      (task) => task.unseen && taskIdOf(task) !== selectedTaskId,
     );
     if (unseen) {
-      return unseenCompleteMark(taskThreadId(unseen), "task-repository-mark");
+      return unseenCompleteMark(taskIdOf(unseen), "task-repository-mark");
     }
     const pressing = mostPressing(section.tasks);
     return pressing
@@ -533,16 +531,16 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // arrives, and a folded group unfolds when the selected Task comes into it.
   // Folding the group of the selected Task keeps it folded.
   private settleFold(previous: SectionSnapshot) {
-    const { section, selectedThreadId } = this.snapshot;
+    const { section, selectedTaskId } = this.snapshot;
     const id = section?.id ?? "";
     if (id !== (previous.section?.id ?? "")) {
       this.folded = foldedGroups().has(id);
     }
     const arrived =
-      holdsTask(section, selectedThreadId) &&
+      holdsTask(section, selectedTaskId) &&
       !(
-        selectedThreadId === previous.selectedThreadId &&
-        holdsTask(previous.section, selectedThreadId)
+        selectedTaskId === previous.selectedTaskId &&
+        holdsTask(previous.section, selectedTaskId)
       );
     if (arrived && this.folded) {
       this.setFold(false);
@@ -578,7 +576,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     if (!section || !list) {
       return;
     }
-    const listed = new Set(section.tasks.map(taskThreadId));
+    const listed = new Set(section.tasks.map(taskIdOf));
     const nextListedRow = (start: Element | null) => {
       let row = start;
       while (row && !listed.has(row.getAttribute("data-thread-id") ?? "")) {
@@ -588,7 +586,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     };
     let nextRow = nextListedRow(list.firstElementChild);
     for (const task of section.tasks) {
-      const threadId = taskThreadId(task);
+      const threadId = taskIdOf(task);
       const row =
         this.rowFor(threadId) ??
         availableRows.get(threadId) ??
@@ -612,11 +610,11 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       rowComponents.set(row, component);
       row.replaceChildren(component);
     }
-    const { section, selectedThreadId, taskOperations, reorderMode, pending } =
+    const { section, selectedTaskId, taskOperations, reorderMode, pending } =
       this.snapshot;
     component.setSnapshot({
       task,
-      selectedThreadId,
+      selectedTaskId,
       taskOperations,
       reorderMode: reorderMode === "tasks",
       reorderable: !section?.recovery,
@@ -794,7 +792,7 @@ export function listedSectionLabel(section: ListedSection) {
 
 function holdsTask(section: ListedSection | null, threadId: string) {
   return Boolean(
-    threadId && section?.tasks.some((task) => taskThreadId(task) === threadId),
+    threadId && section?.tasks.some((task) => taskIdOf(task) === threadId),
   );
 }
 

@@ -39,7 +39,7 @@ import {
 } from "../runtime-state.js";
 import { TaskStreamLifecycle, type TaskStreamRecovery } from "../stream.js";
 import { sectionLabel } from "../task-format.js";
-import { type ListedTask, taskThreadId } from "../task-list-model.js";
+import { type ListedTask, taskIdOf } from "../task-list-model.js";
 import type { ActiveTaskListIntent } from "../task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 import {
@@ -109,7 +109,7 @@ export interface ActiveTaskListState {
   loaded: boolean;
   loading: boolean;
   error: string;
-  selectedThreadId: string;
+  selectedTaskId: string;
   selectedSection: SectionSummary | null;
   selectedRecovery: {
     threadId: string;
@@ -218,7 +218,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   >();
   private pendingRuntimeSnapshot: ActiveTask[] | null = null;
   private settled = false;
-  private selectedThreadId = "";
+  private selectedTaskId = "";
   private selectedSectionId = "";
   private readonly revisionByThread = new Map<string, number>();
   private readonly hints = new ActionHints(this);
@@ -319,12 +319,12 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const threadId = subject?.kind === "task" ? subject.id : "";
     const sectionId = subject?.kind === "section" ? subject.id : "";
     if (
-      this.selectedThreadId === threadId &&
+      this.selectedTaskId === threadId &&
       this.selectedSectionId === sectionId
     ) {
       return;
     }
-    this.selectedThreadId = threadId;
+    this.selectedTaskId = threadId;
     this.selectedSectionId = sectionId;
     this.syncSections();
     this.revealSelectedTask(threadId);
@@ -338,7 +338,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return;
     }
     requestAnimationFrame(() => {
-      if (!this.isConnected || this.selectedThreadId !== threadId) {
+      if (!this.isConnected || this.selectedTaskId !== threadId) {
         return;
       }
       const sectionId = this.sectionContext(threadId)?.section.id ?? "";
@@ -359,7 +359,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   // A Task changed where it stands. A Task the person must recover keeps that
   // entry until the server says otherwise.
   upsertCanonicalTask(task: ListedTask) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     if (!this.taskListLoaded || !threadId) {
       return;
     }
@@ -380,7 +380,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   acceptTask(task: ListedTask, placement: ActiveTaskTopPlacement) {
-    if (taskThreadId(task)) {
+    if (taskIdOf(task)) {
       this.placeCanonicalTaskAtTop(task, placement);
     }
   }
@@ -389,7 +389,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     task: ListedTask,
     placement: ActiveTaskTopPlacement | null | undefined,
   ) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const place = topPlacement(placement);
     if (!threadId || !place) {
       return false;
@@ -422,7 +422,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.pinnedGroup = withoutPinned(this.pinnedGroup, threadId);
     this.sections = this.withoutTask(this.sections, threadId);
     this.unsectioned = this.unsectioned.filter(
-      (candidate) => taskThreadId(candidate) !== threadId,
+      (candidate) => taskIdOf(candidate) !== threadId,
     );
     if (this.allTasks().length === previousCount) {
       return;
@@ -442,7 +442,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     if (section && nextTask) {
       queueMicrotask(() =>
         this.sectionComponentFor(section.id)?.focusTaskHandle(
-          taskThreadId(nextTask),
+          taskIdOf(nextTask),
         ),
       );
     } else {
@@ -543,7 +543,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     return [
       ...this.pinnedGroup.tasks.map((task) => ({
         task,
-        sectionName: this.pinnedSectionName(taskThreadId(task)),
+        sectionName: this.pinnedSectionName(taskIdOf(task)),
         pinned: true,
       })),
       ...this.sections.flatMap((section) =>
@@ -571,9 +571,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   taskFor(threadId: string) {
-    return (
-      this.allTasks().find((task) => taskThreadId(task) === threadId) ?? null
-    );
+    return this.allTasks().find((task) => taskIdOf(task) === threadId) ?? null;
   }
 
   sectionFor(sectionId: string): SectionSummary | null {
@@ -615,22 +613,22 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     return (
       this.unsectioned
         .filter(needsRecovery)
-        .find((task) => taskThreadId(task) === threadId) ?? null
+        .find((task) => taskIdOf(task) === threadId) ?? null
     );
   }
 
   listState(): ActiveTaskListState {
-    const recovery = this.recoveryFor(this.selectedThreadId);
+    const recovery = this.recoveryFor(this.selectedTaskId);
     return {
       count: this.allTasks().length,
       loaded: this.taskListLoaded,
       loading: this.taskListLoading() || !this.settled,
       error: this.taskListError?.message ?? "",
-      selectedThreadId: this.selectedThreadId,
+      selectedTaskId: this.selectedTaskId,
       selectedSection: this.sectionFor(this.selectedSectionId),
       selectedRecovery: recovery
         ? {
-            threadId: taskThreadId(recovery),
+            threadId: taskIdOf(recovery),
             title: recovery.title,
             reason: recovery.recovery.reason,
             actions: recovery.recovery.actions,
@@ -732,11 +730,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const tasksBySection = new Map(
       sections.map((section) => [
         section.id,
-        new Set(section.tasks.map(taskThreadId)),
+        new Set(section.tasks.map(taskIdOf)),
       ]),
     );
     const listedThreadIds = new Set(
-      sections.flatMap((section) => section.tasks.map(taskThreadId)),
+      sections.flatMap((section) => section.tasks.map(taskIdOf)),
     );
     // A Task that moved to another Section takes its row element along.
     const availableRows = new Map<string, HTMLLIElement>();
@@ -806,7 +804,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     return {
       section,
       selectedSectionId: this.selectedSectionId,
-      selectedThreadId: this.selectedThreadId,
+      selectedTaskId: this.selectedTaskId,
       taskOperations: this.taskOperations,
       reorderMode: this.reorderMode,
       revealTasks: this.revealTasks,
@@ -1030,8 +1028,8 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     const beforeThreadId =
       direction === "up"
-        ? taskThreadId(section.tasks[index - 1])
-        : taskThreadId(section.tasks[index + 2]) || null;
+        ? taskIdOf(section.tasks[index - 1])
+        : taskIdOf(section.tasks[index + 2]) || null;
     void this.reorder.moveTask(threadId, beforeThreadId);
   }
 
@@ -1043,8 +1041,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     ) {
       return;
     }
-    const nextId =
-      taskThreadId(context.section.tasks[context.index + 1]) || null;
+    const nextId = taskIdOf(context.section.tasks[context.index + 1]) || null;
     this.dragState = {
       threadId,
       sectionId: context.section.id,
@@ -1130,7 +1127,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   private sectionContext(threadId: string) {
     for (const section of this.taskGroups()) {
       const index = section.tasks.findIndex(
-        (task) => taskThreadId(task) === threadId,
+        (task) => taskIdOf(task) === threadId,
       );
       if (index >= 0) {
         return { section, index, task: section.tasks[index] };
@@ -1279,7 +1276,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
 
   private showTaskList(response: TaskListAnswer) {
     const runtimeByThread = new Map(
-      this.allTasks().map((task) => [taskThreadId(task), task]),
+      this.allTasks().map((task) => [taskIdOf(task), task]),
     );
     this.pinnedGroup = heldPinnedGroup(
       listed(response.pinned),
@@ -1291,7 +1288,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       new Set(this.pinnedGroup.sectionIds.values()),
     );
     this.unsectioned = listed(response.unsectioned).map((task) =>
-      withRuntime(task, runtimeByThread.get(taskThreadId(task))),
+      withRuntime(task, runtimeByThread.get(taskIdOf(task))),
     );
     this.reorder.reapply();
     this.taskListLoaded = true;
@@ -1346,7 +1343,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     task: ListedTask,
     placement: TopPlacement,
   ) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const targetId = placement.section.id;
     this.pinnedGroup = withoutPinned(this.pinnedGroup, threadId);
     const remaining = this.withoutTask(this.sections, threadId, targetId);
@@ -1357,7 +1354,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     target.repository = placement.section.repository;
     const beforeIndex = placement.beforeThreadId
       ? target.tasks.findIndex(
-          (candidate) => taskThreadId(candidate) === placement.beforeThreadId,
+          (candidate) => taskIdOf(candidate) === placement.beforeThreadId,
         )
       : target.tasks.length;
     target.tasks.splice(Math.max(beforeIndex, 0), 0, task);
@@ -1368,7 +1365,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     others.splice(Math.max(destination, 0), 0, target);
     this.sections = others;
     this.unsectioned = this.unsectioned.filter(
-      (candidate) => taskThreadId(candidate) !== threadId,
+      (candidate) => taskIdOf(candidate) !== threadId,
     );
   }
 
@@ -1424,7 +1421,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     if (type === "task-updated") {
       const task = parseJson<ActiveTask>(data);
-      const threadId = taskThreadId(task);
+      const threadId = taskIdOf(task);
       if (task && threadId) {
         this.upsertCanonicalTask(task);
         this.dispatchArchiveSync("remove", threadId);
@@ -1440,7 +1437,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const task = message?.task;
     if (
       task &&
-      message.threadId === taskThreadId(task) &&
+      message.threadId === taskIdOf(task) &&
       this.acceptRevision(message.threadId, message.revision)
     ) {
       this.upsertCanonicalTask(task);
@@ -1591,7 +1588,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       .map((section) => ({
         ...section,
         tasks: section.tasks.filter(
-          (candidate) => taskThreadId(candidate) !== threadId,
+          (candidate) => taskIdOf(candidate) !== threadId,
         ),
       }))
       .filter(
@@ -1614,10 +1611,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   // in: a Section id, the pinned group, "unsectioned", or "" when it is not
   // listed.
   private replaceTaskInPlace(task: ListedTask) {
-    const threadId = taskThreadId(task);
+    const threadId = taskIdOf(task);
     const replace = (tasks: ListedTask[]) => {
       const index = tasks.findIndex(
-        (candidate) => taskThreadId(candidate) === threadId,
+        (candidate) => taskIdOf(candidate) === threadId,
       );
       return index < 0
         ? null
@@ -1734,17 +1731,17 @@ function heldPinnedGroup(
   runtimeByThread: Map<string, ListedTask>,
 ): HeldPinnedGroup {
   const entries = pinned.filter(
-    (entry) => entry.sectionId && taskThreadId(entry.task),
+    (entry) => entry.sectionId && taskIdOf(entry.task),
   );
   return {
     id: PINNED_GROUP_ID,
     repository: false,
     pinned: true,
     sectionIds: new Map(
-      entries.map((entry) => [taskThreadId(entry.task), entry.sectionId]),
+      entries.map((entry) => [taskIdOf(entry.task), entry.sectionId]),
     ),
     tasks: entries.map(({ task }) =>
-      withRuntime(task, runtimeByThread.get(taskThreadId(task))),
+      withRuntime(task, runtimeByThread.get(taskIdOf(task))),
     ),
   };
 }
@@ -1761,7 +1758,7 @@ function withoutPinned(
   return {
     ...group,
     sectionIds,
-    tasks: group.tasks.filter((task) => taskThreadId(task) !== threadId),
+    tasks: group.tasks.filter((task) => taskIdOf(task) !== threadId),
   };
 }
 
@@ -1779,7 +1776,7 @@ function heldSections(
       directory: section.directory,
       composerSettings: composerSettings(section.composerSettings),
       tasks: listed(section.tasks).map((task) =>
-        withRuntime(task, runtimeByThread.get(taskThreadId(task))),
+        withRuntime(task, runtimeByThread.get(taskIdOf(task))),
       ),
     }))
     .filter(

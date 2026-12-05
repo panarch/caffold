@@ -623,7 +623,7 @@ pub(in crate::app::tasks) mod test_support {
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: format!("worktree-{thread_id}"),
-                thread_id: Some(thread_id.to_string()),
+                task_id: Some(thread_id.to_string()),
                 repository_git_dir: "/nowhere/repository/.git".to_string(),
                 worktree_path: format!("/nowhere/worktrees/{thread_id}"),
                 state,

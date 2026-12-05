@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::{
     agent::codex::{CodexThread, CodexThreadClient, CodexThreadError},
-    task_store::ManagedThread,
+    task_store::ManagedTask,
 };
 
 use super::active_list::ActiveTask;
@@ -86,7 +86,7 @@ pub(in crate::app::tasks) enum ManagedCodexThreadLocation {
 }
 
 pub(in crate::app::tasks) fn cached_recovery(
-    managed: &ManagedThread,
+    managed: &ManagedTask,
     reason: ActiveTaskRecoveryReason,
     worktree: bool,
 ) -> ActiveTaskRecovery {

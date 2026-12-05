@@ -12,7 +12,7 @@ use thiserror::Error;
 use crate::agent::NORMAL_SPEED;
 
 mod managed_section;
-mod managed_thread;
+mod managed_task;
 mod managed_worktree;
 mod migration;
 mod note;
@@ -22,7 +22,7 @@ mod push_vapid_key;
 mod schema_migration;
 
 pub(crate) use managed_section::{ManagedSection, SectionComposerSettings};
-pub(crate) use managed_thread::{ManagedThread, RecentPrompt, RunBy, TaskProvider};
+pub(crate) use managed_task::{ManagedTask, RecentPrompt, RunBy, TaskProvider};
 pub(crate) use managed_worktree::{CheckoutAnchor, ManagedWorktree, ManagedWorktreeState};
 pub(crate) use migration::migrate_to_latest as migrate_task_store;
 pub(crate) use note::{Note, NoteContentUpdate, NoteSummary};
@@ -60,7 +60,7 @@ pub(crate) enum TaskStoreError {
     #[error("invalid thread row column: {0}")]
     InvalidRow(&'static str),
     #[error("archived thread cannot be claimed as active: {0}")]
-    ArchivedThreadCannotBeClaimed(String),
+    ArchivedTaskCannotBeClaimed(String),
     #[error("task cannot be reordered: {0}")]
     TaskReorderUnavailable(&'static str),
     #[error("task reorder conflicts with the current Section order: {0}")]
@@ -72,7 +72,7 @@ pub(crate) enum TaskStoreError {
     #[error("Section reorder conflicts with the current order: {0}")]
     SectionReorderConflict(&'static str),
     #[error("managed worktree already exists for thread: {0}")]
-    DuplicateManagedWorktreeThread(String),
+    DuplicateManagedWorktreeTask(String),
     #[error("managed worktree path is already owned: {0}")]
     DuplicateManagedWorktreePath(String),
     #[error("invalid managed worktree state: {0}")]
@@ -136,20 +136,20 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn active_managed_threads(&mut self) -> Result<Vec<ManagedThread>> {
+    pub(crate) fn active_managed_tasks(&mut self) -> Result<Vec<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::list_all_active(glue),
-            Self::Redb(glue) => managed_thread::list_all_active(glue),
+            Self::Memory(glue) => managed_task::list_all_active(glue),
+            Self::Redb(glue) => managed_task::list_all_active(glue),
         }
     }
 
-    pub(crate) fn managed_threads_for_provider(
+    pub(crate) fn managed_tasks_for_provider(
         &mut self,
         provider: TaskProvider,
-    ) -> Result<Vec<ManagedThread>> {
+    ) -> Result<Vec<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::list_for_provider(glue, provider),
-            Self::Redb(glue) => managed_thread::list_for_provider(glue, provider),
+            Self::Memory(glue) => managed_task::list_for_provider(glue, provider),
+            Self::Redb(glue) => managed_task::list_for_provider(glue, provider),
         }
     }
 
@@ -160,20 +160,17 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn managed_thread(&mut self, thread_id: &str) -> Result<Option<ManagedThread>> {
+    pub(crate) fn managed_task(&mut self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::get(glue, thread_id),
-            Self::Redb(glue) => managed_thread::get(glue, thread_id),
+            Self::Memory(glue) => managed_task::get(glue, task_id),
+            Self::Redb(glue) => managed_task::get(glue, task_id),
         }
     }
 
-    pub(crate) fn archived_managed_thread(
-        &mut self,
-        thread_id: &str,
-    ) -> Result<Option<ManagedThread>> {
+    pub(crate) fn archived_managed_task(&mut self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::get_archived(glue, thread_id),
-            Self::Redb(glue) => managed_thread::get_archived(glue, thread_id),
+            Self::Memory(glue) => managed_task::get_archived(glue, task_id),
+            Self::Redb(glue) => managed_task::get_archived(glue, task_id),
         }
     }
 
@@ -222,105 +219,103 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn claim_managed_thread_at_top(
+    pub(crate) fn claim_managed_task_at_top(
         &mut self,
-        thread: ManagedThread,
+        task: ManagedTask,
         display_name: &str,
         section_id: &str,
         now_ms: u64,
-    ) -> Result<ManagedThread> {
+    ) -> Result<ManagedTask> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::claim_at_top(glue, thread, display_name, section_id, now_ms)
+                managed_task::claim_at_top(glue, task, display_name, section_id, now_ms)
             }
             Self::Redb(glue) => {
-                managed_thread::claim_at_top(glue, thread, display_name, section_id, now_ms)
+                managed_task::claim_at_top(glue, task, display_name, section_id, now_ms)
             }
         }
     }
 
-    pub(crate) fn place_managed_thread_at_top(
+    pub(crate) fn place_managed_task_at_top(
         &mut self,
-        thread_id: &str,
+        task_id: &str,
         section_id: &str,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::place_at_top(glue, thread_id, section_id),
-            Self::Redb(glue) => managed_thread::place_at_top(glue, thread_id, section_id),
+            Self::Memory(glue) => managed_task::place_at_top(glue, task_id, section_id),
+            Self::Redb(glue) => managed_task::place_at_top(glue, task_id, section_id),
         }
     }
 
-    pub(crate) fn restore_managed_thread_at_top(
+    pub(crate) fn restore_managed_task_at_top(
         &mut self,
-        thread_id: &str,
+        task_id: &str,
         section_id: &str,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::restore_at_top(glue, thread_id, section_id),
-            Self::Redb(glue) => managed_thread::restore_at_top(glue, thread_id, section_id),
+            Self::Memory(glue) => managed_task::restore_at_top(glue, task_id, section_id),
+            Self::Redb(glue) => managed_task::restore_at_top(glue, task_id, section_id),
         }
     }
 
-    pub(crate) fn archive_managed_thread(
+    pub(crate) fn archive_managed_task(
         &mut self,
-        thread_id: &str,
+        task_id: &str,
         archived_at_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::archive(glue, thread_id, archived_at_ms),
-            Self::Redb(glue) => managed_thread::archive(glue, thread_id, archived_at_ms),
+            Self::Memory(glue) => managed_task::archive(glue, task_id, archived_at_ms),
+            Self::Redb(glue) => managed_task::archive(glue, task_id, archived_at_ms),
         }
     }
 
-    pub(crate) fn delete_active_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
+    pub(crate) fn delete_active_managed_task(&mut self, task_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::delete(glue, thread_id),
-            Self::Redb(glue) => managed_thread::delete(glue, thread_id),
+            Self::Memory(glue) => managed_task::delete(glue, task_id),
+            Self::Redb(glue) => managed_task::delete(glue, task_id),
         }
     }
 
-    pub(crate) fn move_managed_thread_before(
+    pub(crate) fn move_managed_task_before(
         &mut self,
-        thread_id: &str,
-        before_thread_id: Option<&str>,
+        task_id: &str,
+        before_task_id: Option<&str>,
     ) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::move_before(glue, thread_id, before_thread_id),
-            Self::Redb(glue) => managed_thread::move_before(glue, thread_id, before_thread_id),
+            Self::Memory(glue) => managed_task::move_before(glue, task_id, before_task_id),
+            Self::Redb(glue) => managed_task::move_before(glue, task_id, before_task_id),
         }
     }
 
-    pub(crate) fn pin_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
+    pub(crate) fn pin_managed_task(&mut self, task_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::pin(glue, thread_id),
-            Self::Redb(glue) => managed_thread::pin(glue, thread_id),
+            Self::Memory(glue) => managed_task::pin(glue, task_id),
+            Self::Redb(glue) => managed_task::pin(glue, task_id),
         }
     }
 
-    pub(crate) fn unpin_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
+    pub(crate) fn unpin_managed_task(&mut self, task_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::unpin(glue, thread_id),
-            Self::Redb(glue) => managed_thread::unpin(glue, thread_id),
+            Self::Memory(glue) => managed_task::unpin(glue, task_id),
+            Self::Redb(glue) => managed_task::unpin(glue, task_id),
         }
     }
 
-    pub(crate) fn update_managed_thread_composer_settings(
+    pub(crate) fn update_managed_task_composer_settings(
         &mut self,
-        thread_id: &str,
+        task_id: &str,
         settings: &ComposerSettings,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => {
-                managed_thread::update_composer_settings(glue, thread_id, settings)
-            }
-            Self::Redb(glue) => managed_thread::update_composer_settings(glue, thread_id, settings),
+            Self::Memory(glue) => managed_task::update_composer_settings(glue, task_id, settings),
+            Self::Redb(glue) => managed_task::update_composer_settings(glue, task_id, settings),
         }
     }
 
-    pub(crate) fn delete_archived_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
+    pub(crate) fn delete_archived_managed_task(&mut self, task_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::delete_archived(glue, thread_id),
-            Self::Redb(glue) => managed_thread::delete_archived(glue, thread_id),
+            Self::Memory(glue) => managed_task::delete_archived(glue, task_id),
+            Self::Redb(glue) => managed_task::delete_archived(glue, task_id),
         }
     }
 
@@ -382,14 +377,14 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn reconnect_managed_thread(
+    pub(crate) fn reconnect_managed_task(
         &mut self,
-        expected: &ManagedThread,
+        expected: &ManagedTask,
         cwd: &str,
     ) -> Result<()> {
         match self {
-            Self::Memory(glue) => managed_thread::reconnect_cwd(glue, expected, cwd),
-            Self::Redb(glue) => managed_thread::reconnect_cwd(glue, expected, cwd),
+            Self::Memory(glue) => managed_task::reconnect_cwd(glue, expected, cwd),
+            Self::Redb(glue) => managed_task::reconnect_cwd(glue, expected, cwd),
         }
     }
 
@@ -485,7 +480,7 @@ impl TaskStoreTables<'_> {
         note_id: &str,
         content: &str,
         expected_content_version: i64,
-        thread_id: &str,
+        task_id: &str,
         now_ms: u64,
     ) -> Result<NoteContentUpdate> {
         match self {
@@ -494,7 +489,7 @@ impl TaskStoreTables<'_> {
                 note_id,
                 content,
                 expected_content_version,
-                thread_id,
+                task_id,
                 now_ms,
             ),
             Self::Redb(glue) => note::update_content(
@@ -502,7 +497,7 @@ impl TaskStoreTables<'_> {
                 note_id,
                 content,
                 expected_content_version,
-                thread_id,
+                task_id,
                 now_ms,
             ),
         }
@@ -512,12 +507,12 @@ impl TaskStoreTables<'_> {
         &mut self,
         note_id: &str,
         name: &str,
-        thread_id: &str,
+        task_id: &str,
         now_ms: u64,
     ) -> Result<bool> {
         match self {
-            Self::Memory(glue) => note::rename(glue, note_id, name, thread_id, now_ms),
-            Self::Redb(glue) => note::rename(glue, note_id, name, thread_id, now_ms),
+            Self::Memory(glue) => note::rename(glue, note_id, name, task_id, now_ms),
+            Self::Redb(glue) => note::rename(glue, note_id, name, task_id, now_ms),
         }
     }
 
@@ -525,12 +520,12 @@ impl TaskStoreTables<'_> {
         &mut self,
         note_id: &str,
         directory_id: Option<&str>,
-        thread_id: &str,
+        task_id: &str,
         now_ms: u64,
     ) -> Result<bool> {
         match self {
-            Self::Memory(glue) => note::move_to(glue, note_id, directory_id, thread_id, now_ms),
-            Self::Redb(glue) => note::move_to(glue, note_id, directory_id, thread_id, now_ms),
+            Self::Memory(glue) => note::move_to(glue, note_id, directory_id, task_id, now_ms),
+            Self::Redb(glue) => note::move_to(glue, note_id, directory_id, task_id, now_ms),
         }
     }
 
@@ -568,24 +563,24 @@ impl TaskStore {
     }
 
     #[cfg(test)]
-    pub(crate) fn claim(&self, thread: ManagedThread, now_ms: u64) -> Result<ManagedThread> {
+    pub(crate) fn claim(&self, task: ManagedTask, now_ms: u64) -> Result<ManagedTask> {
         match self {
-            Self::Memory(glue) => managed_thread::claim(&mut *lock_glue(glue)?, thread, now_ms),
-            Self::Redb(glue) => managed_thread::claim(&mut *lock_glue(glue)?, thread, now_ms),
+            Self::Memory(glue) => managed_task::claim(&mut *lock_glue(glue)?, task, now_ms),
+            Self::Redb(glue) => managed_task::claim(&mut *lock_glue(glue)?, task, now_ms),
         }
     }
 
     pub(crate) fn update_display_name(
         &self,
-        thread_id: &str,
+        task_id: &str,
         display_name: &str,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::update_display_name(&mut *lock_glue(glue)?, thread_id, display_name)
+                managed_task::update_display_name(&mut *lock_glue(glue)?, task_id, display_name)
             }
             Self::Redb(glue) => {
-                managed_thread::update_display_name(&mut *lock_glue(glue)?, thread_id, display_name)
+                managed_task::update_display_name(&mut *lock_glue(glue)?, task_id, display_name)
             }
         }
     }
@@ -643,25 +638,25 @@ impl TaskStore {
         }
     }
 
-    pub(crate) fn get(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
+    pub(crate) fn get(&self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::get(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::get(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::get(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::get(&mut *lock_glue(glue)?, task_id),
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn get_archived(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
+    pub(crate) fn get_archived(&self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::get_archived(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::get_archived(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::get_archived(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::get_archived(&mut *lock_glue(glue)?, task_id),
         }
     }
 
-    pub(crate) fn find(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
+    pub(crate) fn find(&self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::find(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::find(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::find(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::find(&mut *lock_glue(glue)?, task_id),
         }
     }
 
@@ -670,10 +665,10 @@ impl TaskStore {
         &self,
         cursor: Option<&str>,
         limit: usize,
-    ) -> Result<(Vec<ManagedThread>, Option<String>)> {
+    ) -> Result<(Vec<ManagedTask>, Option<String>)> {
         match self {
-            Self::Memory(glue) => managed_thread::list(&mut *lock_glue(glue)?, cursor, limit),
-            Self::Redb(glue) => managed_thread::list(&mut *lock_glue(glue)?, cursor, limit),
+            Self::Memory(glue) => managed_task::list(&mut *lock_glue(glue)?, cursor, limit),
+            Self::Redb(glue) => managed_task::list(&mut *lock_glue(glue)?, cursor, limit),
         }
     }
 
@@ -681,67 +676,61 @@ impl TaskStore {
         &self,
         cursor: Option<&str>,
         limit: usize,
-    ) -> Result<(Vec<ManagedThread>, Option<String>)> {
+    ) -> Result<(Vec<ManagedTask>, Option<String>)> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::list_archived(&mut *lock_glue(glue)?, cursor, limit)
+                managed_task::list_archived(&mut *lock_glue(glue)?, cursor, limit)
             }
-            Self::Redb(glue) => {
-                managed_thread::list_archived(&mut *lock_glue(glue)?, cursor, limit)
-            }
+            Self::Redb(glue) => managed_task::list_archived(&mut *lock_glue(glue)?, cursor, limit),
         }
     }
 
     pub(crate) fn archive(
         &self,
-        thread_id: &str,
+        task_id: &str,
         archived_at_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
-        self.transaction(|tables| tables.archive_managed_thread(thread_id, archived_at_ms))
+    ) -> Result<Option<ManagedTask>> {
+        self.transaction(|tables| tables.archive_managed_task(task_id, archived_at_ms))
     }
 
     #[cfg(test)]
-    pub(crate) fn restore(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
+    pub(crate) fn restore(&self, task_id: &str) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::restore(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::restore(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::restore(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::restore(&mut *lock_glue(glue)?, task_id),
         }
     }
 
     pub(crate) fn update_observed_recency(
         &self,
-        thread_id: &str,
+        task_id: &str,
         activity_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_observed_recency(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                activity_ms,
-            ),
-            Self::Redb(glue) => managed_thread::update_observed_recency(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                activity_ms,
-            ),
+            Self::Memory(glue) => {
+                managed_task::update_observed_recency(&mut *lock_glue(glue)?, task_id, activity_ms)
+            }
+            Self::Redb(glue) => {
+                managed_task::update_observed_recency(&mut *lock_glue(glue)?, task_id, activity_ms)
+            }
         }
     }
 
     #[cfg(test)]
     pub(crate) fn update_archived_observed_recency(
         &self,
-        thread_id: &str,
+        task_id: &str,
         activity_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_archived_observed_recency(
+            Self::Memory(glue) => managed_task::update_archived_observed_recency(
                 &mut *lock_glue(glue)?,
-                thread_id,
+                task_id,
                 activity_ms,
             ),
-            Self::Redb(glue) => managed_thread::update_archived_observed_recency(
+            Self::Redb(glue) => managed_task::update_archived_observed_recency(
                 &mut *lock_glue(glue)?,
-                thread_id,
+                task_id,
                 activity_ms,
             ),
         }
@@ -750,37 +739,33 @@ impl TaskStore {
     #[cfg(test)]
     pub(crate) fn update_completed_at(
         &self,
-        thread_id: &str,
+        task_id: &str,
         completed_at_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_completed_at(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                completed_at_ms,
-            ),
-            Self::Redb(glue) => managed_thread::update_completed_at(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                completed_at_ms,
-            ),
+            Self::Memory(glue) => {
+                managed_task::update_completed_at(&mut *lock_glue(glue)?, task_id, completed_at_ms)
+            }
+            Self::Redb(glue) => {
+                managed_task::update_completed_at(&mut *lock_glue(glue)?, task_id, completed_at_ms)
+            }
         }
     }
 
     pub(crate) fn record_completed_turn(
         &self,
-        thread_id: &str,
+        task_id: &str,
         completed_at_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::record_completed_turn(
+            Self::Memory(glue) => managed_task::record_completed_turn(
                 &mut *lock_glue(glue)?,
-                thread_id,
+                task_id,
                 completed_at_ms,
             ),
-            Self::Redb(glue) => managed_thread::record_completed_turn(
+            Self::Redb(glue) => managed_task::record_completed_turn(
                 &mut *lock_glue(glue)?,
-                thread_id,
+                task_id,
                 completed_at_ms,
             ),
         }
@@ -788,22 +773,22 @@ impl TaskStore {
 
     pub(crate) fn mark_seen(
         &self,
-        thread_id: &str,
+        task_id: &str,
         canonical_activity_ms: u64,
         completed_at_ms: Option<u64>,
         opened_at_ms: u64,
-    ) -> Result<Option<ManagedThread>> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
-            Self::Memory(glue) => managed_thread::mark_seen(
+            Self::Memory(glue) => managed_task::mark_seen(
                 &mut *lock_glue(glue)?,
-                thread_id,
+                task_id,
                 canonical_activity_ms,
                 completed_at_ms,
                 opened_at_ms,
             ),
-            Self::Redb(glue) => managed_thread::mark_seen(
+            Self::Redb(glue) => managed_task::mark_seen(
                 &mut *lock_glue(glue)?,
-                thread_id,
+                task_id,
                 canonical_activity_ms,
                 completed_at_ms,
                 opened_at_ms,
@@ -812,22 +797,22 @@ impl TaskStore {
     }
 
     /// The person's latest prompts to this Task, oldest first.
-    pub(crate) fn recent_prompts(&self, thread_id: &str) -> Result<Vec<RecentPrompt>> {
+    pub(crate) fn recent_prompts(&self, task_id: &str) -> Result<Vec<RecentPrompt>> {
         match self {
-            Self::Memory(glue) => managed_thread::recent_prompts(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::recent_prompts(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::recent_prompts(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::recent_prompts(&mut *lock_glue(glue)?, task_id),
         }
     }
 
     /// Keeps a prompt the Task's agent took, dropping the oldest past the
     /// limit. `false` when there is no such active Task.
-    pub(crate) fn record_prompt(&self, thread_id: &str, prompt: RecentPrompt) -> Result<bool> {
+    pub(crate) fn record_prompt(&self, task_id: &str, prompt: RecentPrompt) -> Result<bool> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::record_prompt(&mut *lock_glue(glue)?, thread_id, prompt)
+                managed_task::record_prompt(&mut *lock_glue(glue)?, task_id, prompt)
             }
             Self::Redb(glue) => {
-                managed_thread::record_prompt(&mut *lock_glue(glue)?, thread_id, prompt)
+                managed_task::record_prompt(&mut *lock_glue(glue)?, task_id, prompt)
             }
         }
     }
@@ -835,38 +820,32 @@ impl TaskStore {
     #[cfg(test)]
     pub(crate) fn update_composer_settings(
         &self,
-        thread_id: &str,
+        task_id: &str,
         settings: &ComposerSettings,
-    ) -> Result<Option<ManagedThread>> {
-        match self {
-            Self::Memory(glue) => managed_thread::update_composer_settings(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                settings,
-            ),
-            Self::Redb(glue) => managed_thread::update_composer_settings(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                settings,
-            ),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn delete(&self, thread_id: &str) -> Result<bool> {
-        match self {
-            Self::Memory(glue) => managed_thread::delete(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::delete(&mut *lock_glue(glue)?, thread_id),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn delete_archived(&self, thread_id: &str) -> Result<bool> {
+    ) -> Result<Option<ManagedTask>> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::delete_archived(&mut *lock_glue(glue)?, thread_id)
+                managed_task::update_composer_settings(&mut *lock_glue(glue)?, task_id, settings)
             }
-            Self::Redb(glue) => managed_thread::delete_archived(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => {
+                managed_task::update_composer_settings(&mut *lock_glue(glue)?, task_id, settings)
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn delete(&self, task_id: &str) -> Result<bool> {
+        match self {
+            Self::Memory(glue) => managed_task::delete(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::delete(&mut *lock_glue(glue)?, task_id),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn delete_archived(&self, task_id: &str) -> Result<bool> {
+        match self {
+            Self::Memory(glue) => managed_task::delete_archived(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_task::delete_archived(&mut *lock_glue(glue)?, task_id),
         }
     }
 
@@ -884,12 +863,10 @@ impl TaskStore {
         }
     }
 
-    pub(crate) fn worktree_for_thread(&self, thread_id: &str) -> Result<Option<ManagedWorktree>> {
+    pub(crate) fn worktree_for_task(&self, task_id: &str) -> Result<Option<ManagedWorktree>> {
         match self {
-            Self::Memory(glue) => {
-                managed_worktree::get_for_thread(&mut *lock_glue(glue)?, thread_id)
-            }
-            Self::Redb(glue) => managed_worktree::get_for_thread(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_worktree::get_for_task(&mut *lock_glue(glue)?, task_id),
+            Self::Redb(glue) => managed_worktree::get_for_task(&mut *lock_glue(glue)?, task_id),
         }
     }
 
@@ -1038,18 +1015,18 @@ mod tests {
             });
             assert!(failed.is_err());
             assert_eq!(
-                store.worktree_for_thread("source").unwrap(),
+                store.worktree_for_task("source").unwrap(),
                 Some(expected.clone())
             );
             store
                 .transaction(|tables| tables.transfer_worktree_owner(&expected, "target", 200))
                 .unwrap();
             let mut transferred = expected.clone();
-            transferred.thread_id = Some("target".into());
+            transferred.task_id = Some("target".into());
             transferred.updated_at_ms = 200;
-            assert_eq!(store.worktree_for_thread("source").unwrap(), None);
+            assert_eq!(store.worktree_for_task("source").unwrap(), None);
             assert_eq!(
-                store.worktree_for_thread("target").unwrap(),
+                store.worktree_for_task("target").unwrap(),
                 Some(transferred)
             );
             assert!(
@@ -1065,13 +1042,13 @@ mod tests {
         let reopened = TaskStore::redb(&path).unwrap();
         assert_eq!(
             reopened
-                .worktree_for_thread("target")
+                .worktree_for_task("target")
                 .unwrap()
                 .unwrap()
                 .worktree_id,
             "same"
         );
-        assert!(reopened.worktree_for_thread("source").unwrap().is_none());
+        assert!(reopened.worktree_for_task("source").unwrap().is_none());
     }
 
     #[test]
@@ -1086,7 +1063,7 @@ mod tests {
             let store = TaskStore::redb(&database).unwrap();
             store
                 .claim(
-                    ManagedThread::new(
+                    ManagedTask::new(
                         "task",
                         RunBy::Grok {
                             cwd: "/repo".into(),
@@ -1123,7 +1100,7 @@ mod tests {
             ("archived", RunBy::Grok { cwd: "/old".into() }, true),
         ] {
             let task = store
-                .claim(ManagedThread::new(id, run_by, Some(1), None, None), 1)
+                .claim(ManagedTask::new(id, run_by, Some(1), None, None), 1)
                 .unwrap();
             originals.push(if archived {
                 store.archive(id, 2).unwrap().unwrap()
@@ -1132,15 +1109,15 @@ mod tests {
             });
         }
         store
-            .transaction(|tables| tables.reconnect_managed_thread(&originals[0], "/new/sub"))
+            .transaction(|tables| tables.reconnect_managed_task(&originals[0], "/new/sub"))
             .unwrap();
         let mut stale = originals[1].clone();
         stale.display_name = "Changed elsewhere".into();
         assert!(
             store
                 .transaction(|tables| {
-                    tables.reconnect_managed_thread(&originals[1], "/new")?;
-                    tables.reconnect_managed_thread(&stale, "/wrong")
+                    tables.reconnect_managed_task(&originals[1], "/new")?;
+                    tables.reconnect_managed_task(&stale, "/wrong")
                 })
                 .is_err()
         );
@@ -1149,7 +1126,7 @@ mod tests {
             Some(originals[1].clone())
         );
         store
-            .transaction(|tables| tables.reconnect_managed_thread(&originals[1], "/new"))
+            .transaction(|tables| tables.reconnect_managed_task(&originals[1], "/new"))
             .unwrap();
         let mut unavailable = worktree("unavailable", "archived");
         unavailable.state = ManagedWorktreeState::Removing;
@@ -1258,14 +1235,14 @@ mod tests {
         );
     }
 
-    fn thread(id: &str) -> ManagedThread {
-        ManagedThread::new(id, RunBy::Codex, Some(20), None, None)
+    fn task(id: &str) -> ManagedTask {
+        ManagedTask::new(id, RunBy::Codex, Some(20), None, None)
     }
 
-    fn worktree(id: &str, thread_id: &str) -> ManagedWorktree {
+    fn worktree(id: &str, task_id: &str) -> ManagedWorktree {
         ManagedWorktree {
             worktree_id: id.to_string(),
-            thread_id: Some(thread_id.to_string()),
+            task_id: Some(task_id.to_string()),
             repository_git_dir: format!("/repositories/{id}/.git"),
             worktree_path: format!("/managed/{id}"),
             state: ManagedWorktreeState::IsolatingClean,
@@ -1286,26 +1263,26 @@ mod tests {
         let redb = TaskStore::redb(&path).unwrap();
 
         for (index, store) in [&memory, &redb].into_iter().enumerate() {
-            let thread_id = format!("task-{index}");
-            let claimed = store.claim(thread(&thread_id), 100).unwrap();
-            assert_eq!(store.get(&thread_id).unwrap(), Some(claimed));
+            let task_id = format!("task-{index}");
+            let claimed = store.claim(task(&task_id), 100).unwrap();
+            assert_eq!(store.get(&task_id).unwrap(), Some(claimed));
             assert_eq!(store.list(None, 10).unwrap().0.len(), 1);
 
             let observed = store
-                .update_observed_recency(&thread_id, 30)
+                .update_observed_recency(&task_id, 30)
                 .unwrap()
                 .unwrap();
             assert_eq!(observed.last_observed_recency_ms, Some(30));
-            let completed = store.update_completed_at(&thread_id, 40).unwrap().unwrap();
+            let completed = store.update_completed_at(&task_id, 40).unwrap().unwrap();
             assert!(completed.unseen());
             let seen = store
-                .mark_seen(&thread_id, 30, Some(40), 50)
+                .mark_seen(&task_id, 30, Some(40), 50)
                 .unwrap()
                 .unwrap();
             assert!(!seen.unseen());
             let configured = store
                 .update_composer_settings(
-                    &thread_id,
+                    &task_id,
                     &ComposerSettings {
                         model: Some("gpt-test".to_string()),
                         reasoning_effort: Some("xhigh".to_string()),
@@ -1345,39 +1322,39 @@ mod tests {
                             .collect::<Vec<_>>(),
                         [section_id.as_str(), peer_section_id.as_str()]
                     );
-                    tables.place_managed_thread_at_top(&thread_id, &section_id)?;
-                    tables.claim_managed_thread_at_top(
-                        thread(&peer_id),
+                    tables.place_managed_task_at_top(&task_id, &section_id)?;
+                    tables.claim_managed_task_at_top(
+                        task(&peer_id),
                         "Peer task",
                         &section_id,
                         100,
                     )?;
-                    assert!(tables.move_managed_thread_before(&thread_id, Some(&peer_id),)?);
+                    assert!(tables.move_managed_task_before(&task_id, Some(&peer_id),)?);
                     Ok(())
                 })
                 .unwrap();
             let ordered = store
                 .read(|tables| {
-                    let mut threads = tables
-                        .active_managed_threads()?
+                    let mut tasks = tables
+                        .active_managed_tasks()?
                         .into_iter()
-                        .filter(|thread| thread.section_id() == Some(section_id.as_str()))
+                        .filter(|task| task.section_id() == Some(section_id.as_str()))
                         .collect::<Vec<_>>();
-                    threads.sort_by_key(|thread| thread.position_in_section());
-                    Ok(threads)
+                    tasks.sort_by_key(|task| task.position_in_section());
+                    Ok(tasks)
                 })
                 .unwrap();
             assert_eq!(
                 ordered
                     .iter()
-                    .map(|thread| thread.thread_id.as_str())
+                    .map(|task| task.task_id.as_str())
                     .collect::<Vec<_>>(),
-                [thread_id.as_str(), peer_id.as_str()]
+                [task_id.as_str(), peer_id.as_str()]
             );
 
             let worktree_id = format!("worktree-{index}");
             store
-                .create_worktree(worktree(&worktree_id, &thread_id))
+                .create_worktree(worktree(&worktree_id, &task_id))
                 .unwrap();
             store
                 .transition_worktree(
@@ -1389,25 +1366,25 @@ mod tests {
                 )
                 .unwrap();
             let ready = store.worktree(&worktree_id).unwrap().unwrap();
-            assert_eq!(store.worktree_for_thread(&thread_id).unwrap(), Some(ready));
+            assert_eq!(store.worktree_for_task(&task_id).unwrap(), Some(ready));
 
-            let archived = store.archive(&thread_id, 60).unwrap().unwrap();
-            assert_eq!(store.get_archived(&thread_id).unwrap(), Some(archived));
+            let archived = store.archive(&task_id, 60).unwrap().unwrap();
+            assert_eq!(store.get_archived(&task_id).unwrap(), Some(archived));
             assert_eq!(store.list_archived(None, 10).unwrap().0.len(), 1);
             let archived = store
-                .update_archived_observed_recency(&thread_id, 70)
+                .update_archived_observed_recency(&task_id, 70)
                 .unwrap()
                 .unwrap();
             assert_eq!(archived.last_observed_recency_ms, Some(70));
 
-            let deleted_thread_id = format!("archived-delete-{index}");
-            store.claim(thread(&deleted_thread_id), 100).unwrap();
-            store.archive(&deleted_thread_id, 60).unwrap().unwrap();
-            assert!(store.delete_archived(&deleted_thread_id).unwrap());
-            assert!(store.get_archived(&deleted_thread_id).unwrap().is_none());
+            let deleted_task_id = format!("archived-delete-{index}");
+            store.claim(task(&deleted_task_id), 100).unwrap();
+            store.archive(&deleted_task_id, 60).unwrap().unwrap();
+            assert!(store.delete_archived(&deleted_task_id).unwrap());
+            assert!(store.get_archived(&deleted_task_id).unwrap().is_none());
 
-            assert!(store.restore(&thread_id).unwrap().is_some());
-            assert!(store.delete(&thread_id).unwrap());
+            assert!(store.restore(&task_id).unwrap().is_some());
+            assert!(store.delete(&task_id).unwrap());
 
             let client_id = format!("00000000-0000-4000-8000-00000000000{index}");
             let subscription = PushSubscriptionInput {
@@ -1460,8 +1437,8 @@ mod tests {
                         name: "Storage".to_string(),
                         content: "first".to_string(),
                         content_version: 1,
-                        created_by_thread_id: "writer".to_string(),
-                        updated_by_thread_id: "writer".to_string(),
+                        created_by_task_id: "writer".to_string(),
+                        updated_by_task_id: "writer".to_string(),
                         created_at_ms: 1_000,
                         updated_at_ms: 1_000,
                     })?;
@@ -1487,10 +1464,10 @@ mod tests {
             assert_eq!(summaries.len(), 1);
             let note = note.unwrap();
             assert_eq!(note.content, "second");
-            assert_eq!(note.updated_by_thread_id, "editor");
+            assert_eq!(note.updated_by_task_id, "editor");
         }
 
-        redb.claim(thread("persisted"), 200).unwrap();
+        redb.claim(task("persisted"), 200).unwrap();
         drop(redb);
         let reopened = TaskStore::redb(&path).unwrap();
         assert!(reopened.get("persisted").unwrap().is_some());
@@ -1570,8 +1547,8 @@ mod tests {
 
         let result = store.transaction(|tables| {
             tables.upsert_managed_section(&section)?;
-            tables.claim_managed_thread_at_top(
-                thread("thread-rollback"),
+            tables.claim_managed_task_at_top(
+                task("thread-rollback"),
                 "Rollback task",
                 &section.section_id,
                 100,
@@ -1585,34 +1562,29 @@ mod tests {
         ));
         assert_eq!(
             store
-                .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_threads()?)))
+                .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
                 .unwrap(),
             (Vec::new(), Vec::new())
         );
     }
 
     #[test]
-    fn scoped_redb_read_lists_managed_worktrees_with_the_threads_they_hold() {
+    fn scoped_redb_read_lists_managed_worktrees_with_the_tasks_they_hold() {
         let temp = tempfile::tempdir().unwrap();
         let store = TaskStore::redb(temp.path().join("caffold.redb")).unwrap();
-        store.claim(thread("thread-isolated"), 100).unwrap();
+        store.claim(task("thread-isolated"), 100).unwrap();
         let recorded = store
             .create_worktree(worktree("worktree-isolated", "thread-isolated"))
             .unwrap();
 
-        let (threads, worktrees) = store
-            .read(|tables| {
-                Ok((
-                    tables.active_managed_threads()?,
-                    tables.managed_worktrees()?,
-                ))
-            })
+        let (tasks, worktrees) = store
+            .read(|tables| Ok((tables.active_managed_tasks()?, tables.managed_worktrees()?)))
             .unwrap();
 
         assert_eq!(
-            threads
+            tasks
                 .iter()
-                .map(|thread| thread.thread_id.as_str())
+                .map(|task| task.task_id.as_str())
                 .collect::<Vec<_>>(),
             ["thread-isolated"]
         );

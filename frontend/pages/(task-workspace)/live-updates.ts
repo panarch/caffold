@@ -282,10 +282,10 @@ export class WorkspaceLiveUpdates {
     return this.bind("task-list", "task-list", listener);
   }
 
-  subscribeTaskDetail(threadId: string, listener: LiveSubscriptionListener) {
-    const context = `${threadId ?? ""}`.trim();
+  subscribeTaskDetail(taskId: string, listener: LiveSubscriptionListener) {
+    const context = `${taskId ?? ""}`.trim();
     if (!context) {
-      throw localizedError(copy.taskDetailLiveUpdatesRequireThreadID);
+      throw localizedError(copy.taskDetailLiveUpdatesRequireTaskID);
     }
     return this.bind("task-detail", context, listener);
   }

@@ -129,7 +129,7 @@ mod tests {
                 test_support::task_state_with_terminals,
             },
             fs::RootedFs,
-            task_store::{ManagedThread, ManagedWorktree, ManagedWorktreeState, RunBy},
+            task_store::{ManagedTask, ManagedWorktree, ManagedWorktreeState, RunBy},
         };
         use axum::{
             body::{Body, to_bytes},
@@ -211,8 +211,8 @@ mod tests {
         state
             .task_store
             .transaction(|tables| {
-                tables.claim_managed_thread_at_top(
-                    ManagedThread::new(
+                tables.claim_managed_task_at_top(
+                    ManagedTask::new(
                         &source,
                         RunBy::Claude {
                             cwd: repo.display().to_string(),
@@ -230,7 +230,7 @@ mod tests {
             .unwrap();
         let original = ManagedWorktree {
             worktree_id: worktree_id.clone(),
-            thread_id: Some(source.clone()),
+            task_id: Some(source.clone()),
             repository_git_dir: repo.join(".git").display().to_string(),
             worktree_path: cwd.display().to_string(),
             state: ManagedWorktreeState::Ready,
@@ -261,7 +261,7 @@ mod tests {
             .unwrap();
         assert_eq!(refused_options.status(), 400);
         assert_eq!(
-            state.task_store.worktree_for_thread(&source).unwrap(),
+            state.task_store.worktree_for_task(&source).unwrap(),
             Some(original.clone())
         );
         assert!(terminals.is_open(&source));
@@ -283,18 +283,14 @@ mod tests {
         assert_eq!(body["activeTask"]["threadId"], target);
         assert!(body["prompt"].as_str().unwrap().contains(&source));
         let mut expected = original.clone();
-        expected.thread_id = Some(target.into());
-        let transferred = state
-            .task_store
-            .worktree_for_thread(target)
-            .unwrap()
-            .unwrap();
+        expected.task_id = Some(target.into());
+        let transferred = state.task_store.worktree_for_task(target).unwrap().unwrap();
         expected.updated_at_ms = transferred.updated_at_ms;
         assert_eq!(transferred, expected);
         assert!(
             state
                 .task_store
-                .worktree_for_thread(&source)
+                .worktree_for_task(&source)
                 .unwrap()
                 .is_none()
         );
@@ -459,7 +455,7 @@ mod tests {
             .unwrap();
         assert!(deleted.status().is_success());
         assert_eq!(
-            state.task_store.worktree_for_thread(target).unwrap(),
+            state.task_store.worktree_for_task(target).unwrap(),
             Some(expected)
         );
         assert_eq!(
