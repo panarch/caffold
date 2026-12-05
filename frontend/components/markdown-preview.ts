@@ -169,7 +169,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
                 role="status"
               >${message(copy.renderingMarkdown)}</span>`
             : nothing;
-    return html`<article
+    return html`<slot></slot><article
       ${drawn(this.body)}
       ${this.surfaces.surface({
         id: "scroll",
