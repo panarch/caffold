@@ -1407,6 +1407,24 @@ test("side-by-side selection replaces either pane, cancels, and closes to the co
   await captureReviewScreenshot(page, testInfo, "notes-side-by-side-closed");
 });
 
+test("side-by-side and note selection buttons draw their icons in the Note details button's color", { tag: "@server-steady" }, async ({ page }) => {
+  await stubNotes(page);
+  await page.goto("/notes/storage");
+  const primary = documentPane(page, "primary");
+  const secondary = documentPane(page, "secondary");
+  const details = primary.getByRole("button", { name: "Note details" });
+  await expect(details).toBeVisible();
+  const color = await details.evaluate((element) => getComputedStyle(element).color);
+
+  await expect(primary.getByRole("button", { name: "View side by side" })).toHaveCSS("color", color);
+  await primary.getByRole("button", { name: "View side by side" }).click();
+  await expect(notesNavigator(page).getByRole("button", { name: "Cancel note selection" })).toHaveCSS("color", color);
+  await treeEntry(page, "Inbox").click();
+  await expect(secondary.getByRole("button", { name: "Close side by side" })).toHaveCSS("color", color);
+  await secondary.getByRole("button", { name: /choose another note/ }).click();
+  await expect(notesNavigator(page).getByRole("button", { name: "Close side by side" })).toHaveCSS("color", color);
+});
+
 test("leaving the Note while choosing its companion leaves focus on the empty pane without a ring", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
   await stubNotes(page);
   await page.goto("/notes");
