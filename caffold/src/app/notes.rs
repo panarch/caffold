@@ -206,8 +206,8 @@ async fn note_detail(
                 return Ok(None);
             };
             let location = note_location(&tables.note_directories()?, note.directory_id.as_deref());
-            let created_by = note_task_state(tables, &note.created_by_task_id)?;
-            let updated_by = note_task_state(tables, &note.updated_by_task_id)?;
+            let created_by = note_task_state(tables, &note.created_by_thread_id)?;
+            let updated_by = note_task_state(tables, &note.updated_by_thread_id)?;
             Ok(Some((note, location, created_by, updated_by)))
         })
     })
@@ -225,11 +225,11 @@ async fn note_detail(
         created_at_ms: note.created_at_ms,
         updated_at_ms: note.updated_at_ms,
         created_by: NoteTaskResponse {
-            thread_id: note.created_by_task_id,
+            thread_id: note.created_by_thread_id,
             state: created_by,
         },
         updated_by: NoteTaskResponse {
-            thread_id: note.updated_by_task_id,
+            thread_id: note.updated_by_thread_id,
             state: updated_by,
         },
     }))
@@ -410,8 +410,8 @@ fn apply_tool(
                 name,
                 content: content::resolve(content, fs, task_cwd)?,
                 content_version: 1,
-                created_by_task_id: thread_id.to_string(),
-                updated_by_task_id: thread_id.to_string(),
+                created_by_thread_id: thread_id.to_string(),
+                updated_by_thread_id: thread_id.to_string(),
                 created_at_ms: now_ms,
                 updated_at_ms: now_ms,
             },
@@ -1030,7 +1030,7 @@ mod tests {
         let initial = store.read(|tables| tables.note(note_id)).unwrap().unwrap();
         assert_eq!(initial.content.as_bytes(), original.as_bytes());
         assert_eq!(initial.content_version, 1);
-        assert_eq!(initial.created_by_task_id, "writer");
+        assert_eq!(initial.created_by_thread_id, "writer");
 
         fs::write(&path, "# Updated\n").unwrap();
         let updated = execute_tool(
@@ -1051,7 +1051,7 @@ mod tests {
         );
         let expected = store.read(|tables| tables.note(note_id)).unwrap().unwrap();
         assert_eq!(expected.content, "# Updated\n");
-        assert_eq!(expected.updated_by_task_id, "editor");
+        assert_eq!(expected.updated_by_thread_id, "editor");
         let stale = execute_tool(
             store.clone(),
             "stale".to_string(),
@@ -1299,8 +1299,8 @@ mod tests {
         assert_eq!(stored.directory_id, None);
         assert_eq!(stored.content, "# Storage\n\nUse redb.\n");
         assert_eq!(stored.content_version, 2);
-        assert_eq!(stored.created_by_task_id, "task-a");
-        assert_eq!(stored.updated_by_task_id, "task-c");
+        assert_eq!(stored.created_by_thread_id, "task-a");
+        assert_eq!(stored.updated_by_thread_id, "task-c");
         assert_eq!(stored.updated_at_ms, 7_000);
 
         assert_eq!(
@@ -1501,7 +1501,7 @@ mod tests {
 
         let note = store.read(|tables| tables.note(&note_id)).unwrap().unwrap();
         assert_eq!(note.directory_id.as_deref(), Some(directory.as_str()));
-        assert_eq!(note.updated_by_task_id, "mover");
+        assert_eq!(note.updated_by_thread_id, "mover");
         let renamed = store
             .read(|tables| tables.note_directory(&directory))
             .unwrap()

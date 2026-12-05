@@ -996,7 +996,7 @@ mod tests {
             .expect("the Note is stored");
         assert_eq!(note.name, "Findings");
         assert_eq!(note.content, "# Findings\n");
-        assert_eq!(note.created_by_task_id, SESSION);
+        assert_eq!(note.created_by_thread_id, SESSION);
     }
 
     #[tokio::test]

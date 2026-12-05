@@ -29,8 +29,8 @@ use std::{
 use uuid::Uuid;
 
 use super::{
-    Result, TaskStoreError, managed_section, managed_task, managed_worktree, note, note_directory,
-    push_installation, push_vapid_key, schema_migration,
+    Result, TaskStoreError, managed_section, managed_thread, managed_worktree, note,
+    note_directory, push_installation, push_vapid_key, schema_migration,
 };
 
 const LATEST_SCHEMA_VERSION: i64 = 18;
@@ -90,6 +90,19 @@ pub(crate) fn migrate_to_latest(path: &Path) -> Result<()> {
     };
     match detected {
         DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V18 => Ok(()),
+        DetectedSchemaVersion::V5 => prepare_v5(path),
+        DetectedSchemaVersion::V6 => prepare_v6(path),
+        DetectedSchemaVersion::V7 => prepare_v7(path),
+        DetectedSchemaVersion::V8 => prepare_v8(path),
+        DetectedSchemaVersion::V9 => prepare_v9(path),
+        DetectedSchemaVersion::V10 => prepare_v10(path),
+        DetectedSchemaVersion::V11 => prepare_v11(path),
+        DetectedSchemaVersion::V12 => prepare_v12(path),
+        DetectedSchemaVersion::V13 => prepare_v13(path),
+        DetectedSchemaVersion::V14 => prepare_v14(path),
+        DetectedSchemaVersion::V15 => prepare_v15(path),
+        DetectedSchemaVersion::V16 => prepare_v16(path),
+        DetectedSchemaVersion::V17 => prepare_v17(path),
         DetectedSchemaVersion::UnsupportedOlder(found) => {
             Err(TaskStoreError::UnsupportedOlderSchemaVersion {
                 found,
@@ -102,13 +115,131 @@ pub(crate) fn migrate_to_latest(path: &Path) -> Result<()> {
                 supported: LATEST_SCHEMA_VERSION,
             })
         }
-        supported => prepare_supported_with_validation(path, supported, |staged_path| {
-            if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
-                return Err(TaskStoreError::IncompleteSchema);
-            }
-            Ok(())
-        }),
     }
+}
+
+fn prepare_v5(path: &Path) -> Result<()> {
+    prepare_v5_with_validation(path, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v5_with_validation<F>(path: &Path, validate_staged: F) -> Result<()>
+where
+    F: FnOnce(&Path) -> Result<()>,
+{
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V5, validate_staged)
+}
+
+fn prepare_v6(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V6, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v7(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V7, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v8(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V8, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v9(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V9, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v10(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V10, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v11(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V11, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v12(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V12, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v13(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V13, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v14(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V14, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v15(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V15, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v16(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V16, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
+}
+
+fn prepare_v17(path: &Path) -> Result<()> {
+    prepare_supported_with_validation(path, DetectedSchemaVersion::V17, |staged_path| {
+        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+            return Err(TaskStoreError::IncompleteSchema);
+        }
+        Ok(())
+    })
 }
 
 fn prepare_supported_with_validation<F>(
@@ -345,7 +476,7 @@ pub(super) fn create_latest_schema<S>(glue: &mut Glue<S>, applied_at: NaiveDateT
 where
     S: GStore + GStoreMut + Planner,
 {
-    managed_task::create_table(glue)?;
+    managed_thread::create_table(glue)?;
     managed_section::create_table(glue)?;
     managed_worktree::create_table(glue)?;
     push_installation::create_table(glue)?;
@@ -398,21 +529,39 @@ where
         return Err(TaskStoreError::UnexpectedSchemaTable(unexpected.clone()));
     }
 
-    let has_threads = table_names.contains(schema::v5::MANAGED_THREADS_TABLE);
+    let has_managed = table_names.contains(schema::v5::MANAGED_THREADS_TABLE);
     let has_tasks = table_names.contains(schema::v18::MANAGED_TASKS_TABLE);
+    let has_worktrees = table_names.contains(schema::v5::MANAGED_WORKTREES_TABLE);
+    let has_push_installations = table_names.contains(schema::v5::PUSH_INSTALLATIONS_TABLE);
+    let has_push_vapid_keys = table_names.contains(schema::v5::PUSH_VAPID_KEYS_TABLE);
+    let has_managed_sections = table_names.contains(schema::v8::MANAGED_SECTIONS_TABLE);
+    let has_notes_tree = table_names.contains(schema::v11::NOTE_DIRECTORIES_TABLE)
+        || table_names.contains(schema::v11::NOTES_TABLE);
     let has_legacy_archived = table_names.contains(LEGACY_ARCHIVED_THREADS_TABLE);
-    if !table_names.contains(schema_migration::TABLE_NAME) {
-        if table_names.is_empty() {
-            return Ok(DetectedSchemaVersion::Fresh);
+    let has_migrations = table_names.contains(schema_migration::TABLE_NAME);
+
+    if !has_migrations {
+        if has_tasks {
+            return Err(TaskStoreError::IncompleteSchema);
         }
-        if has_threads && (table_names.len() == 1 || has_legacy_archived && table_names.len() == 2)
-        {
-            return Ok(DetectedSchemaVersion::UnsupportedOlder(0));
-        }
-        return Err(TaskStoreError::IncompleteSchema);
+        return match (
+            has_managed,
+            has_worktrees,
+            has_push_installations,
+            has_push_vapid_keys,
+            has_managed_sections,
+            has_notes_tree,
+            has_legacy_archived,
+        ) {
+            (false, false, false, false, false, false, false) => Ok(DetectedSchemaVersion::Fresh),
+            (true, false, false, false, false, false, _) => {
+                Ok(DetectedSchemaVersion::UnsupportedOlder(0))
+            }
+            _ => Err(TaskStoreError::IncompleteSchema),
+        };
     }
 
-    if has_threads == has_tasks || has_legacy_archived {
+    if has_managed == has_tasks || has_legacy_archived {
         return Err(TaskStoreError::IncompleteSchema);
     }
     schema_migration::validate_table(glue)?;
