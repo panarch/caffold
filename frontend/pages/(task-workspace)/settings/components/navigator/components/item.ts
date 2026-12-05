@@ -17,16 +17,19 @@ export interface SettingsNavigatorIntentDetail {
 }
 
 // The section an entry opens, its label, and either an icon or a brand mark.
+// An update entry names a waiting update rather than its section, so its
+// label is the notice and it always carries the green dot.
 export interface SettingsNavigatorEntry {
   section: string;
   label: string;
   icon?: string;
   brand?: string;
+  update?: boolean;
 }
 
-// One Settings section in the Settings navigator. A late icon, the selection,
-// and an update notice change this entry's own button, so the list around it
-// keeps its scroll position and focus.
+// One Settings section, or the waiting update, in the Settings navigator. A
+// late icon, the selection, and an update notice change this entry's own
+// button, so the list around it keeps its scroll position and focus.
 @customElement("caffold-settings-navigator-item")
 export class CaffoldSettingsNavigatorItem extends CaffoldElement {
   @property({ attribute: false })
@@ -64,12 +67,16 @@ export class CaffoldSettingsNavigatorItem extends CaffoldElement {
     if (!entry) {
       return nothing;
     }
+    const update = entry.update === true;
     const notices = [
       this.updateAvailable && message(copy.available),
       this.reloadReady && message(copy.reload),
     ].filter(Boolean);
     const label =
       notices.length > 0 ? `${entry.label} — ${notices.join(", ")}` : "";
+    const hint = update
+      ? entry.label
+      : label || message(copy.open, { section: entry.label });
     const mark = entry.brand
       ? html`<img
           class="settings-navigator-item-brand"
@@ -84,15 +91,16 @@ export class CaffoldSettingsNavigatorItem extends CaffoldElement {
     return html`
       <button
         ${this.hints.button({
-          id: `section:${entry.section}`,
-          label: label || message(copy.open, { section: entry.label }),
+          id: update ? "update" : `section:${entry.section}`,
+          label: hint,
           action: ACTION_HINT_ACTION.SETTINGS_SECTION,
           when: !this.selected,
         })}
         type="button"
-        data-settings-section=${entry.section}
+        data-settings-section=${update ? nothing : entry.section}
+        ?data-settings-update=${update}
         ?aria-current=${this.selected}
-        ?data-update-available=${notices.length > 0}
+        ?data-update-available=${update || notices.length > 0}
         aria-label=${label || nothing}
         @click=${this.open}
       >

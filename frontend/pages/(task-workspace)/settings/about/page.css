@@ -211,6 +211,28 @@
   cursor: default;
 }
 
+.settings-about-updates [data-action="reload-update"] {
+  color: var(--primary-action-fg);
+}
+
+.settings-about-updates [data-action="reload-update"]::before {
+  border-color: var(--primary-action-border);
+  background: var(--primary-action-bg);
+}
+
+.settings-about-updates [data-action="reload-update"]:focus-visible::before {
+  border-color: var(--border-strong);
+  background: var(--primary-action-bg);
+}
+
+@media (hover: hover) {
+  .settings-about-updates
+    [data-action="reload-update"]:hover:not(:disabled)::before {
+    border-color: var(--border-strong);
+    background: var(--primary-action-bg);
+  }
+}
+
 .settings-about-actions {
   display: flex;
   flex-wrap: wrap;
@@ -270,27 +292,6 @@
   .settings-about-actions button:hover::before {
     border-color: var(--border-strong);
     background: var(--control-hover-bg);
-  }
-}
-
-.settings-about-actions [data-action="reload-update"] {
-  color: var(--primary-action-fg);
-}
-
-.settings-about-actions [data-action="reload-update"]::before {
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-}
-
-.settings-about-actions [data-action="reload-update"]:focus-visible::before {
-  border-color: var(--border-strong);
-  background: var(--primary-action-bg);
-}
-
-@media (hover: hover) {
-  .settings-about-actions [data-action="reload-update"]:hover::before {
-    border-color: var(--border-strong);
-    background: var(--primary-action-bg);
   }
 }
 

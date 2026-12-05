@@ -854,6 +854,10 @@ The Settings list names four groups of pages: Interface (Appearance, Display Lan
 Keyboard, Voice Input), Code (Files, Language Servers), Server (Name & Icon,
 Remote Access, Notifications), and Agents (Approval Model, Codex, Claude,
 Grok, Antigravity, GitHub Copilot). About Caffold comes last, outside them.
+While an update waits, an update entry with the green dot comes first, above
+the groups, and opens About Caffold. It reads **Caffold update ready** while
+this window has a new build to load, and otherwise **Caffold X available**
+with the newest release's version.
 
 Settings includes:
 
@@ -949,16 +953,18 @@ Settings includes:
   the bottom lists the available models in catalog order;
 - About Caffold in two sections. **Updates** has the shape of Codex Settings'
   Updates panel: the version the server runs, the newest release linked to its
-  page, the last update's outcome, and one button as wide as its label. The
-  button reads **Update Caffold** when the server offers an update Task, and
-  stays disabled while an update runs. Otherwise it reads **Check for
-  Updates**, which has the server ask GitHub at once and keeps the last answer
-  on show until it replies. **Update Caffold** opens a dialog with the Start
-  Task dialog's geometry that confirms the update and chooses the agent; the Task starts in the update directory with the
+  page, the last update's outcome, and one button as wide as its label. While
+  this window has a new build ready to load, the button reads **Reload to
+  update** with the primary action's colors, and the summary says a new build
+  is ready. Otherwise the button reads **Update Caffold** when the server
+  offers an update Task, and stays disabled while an update runs. Otherwise it
+  reads **Check for Updates**, which has the server ask GitHub at once and
+  keeps the last answer on show until it replies. **Update Caffold** opens a
+  dialog with the Start Task dialog's geometry that confirms the update and
+  chooses the agent; the Task starts in the update directory with the
   directory's Section's last turn settings when the Task list knows that
-  Section. **This window** holds the build list, the shared
-  checking/ready/settled update status, and **Reload to update** while a
-  prepared PWA generation remains ready. Copied diagnostics also include the
+  Section. **This window** holds the build list and the shared
+  checking/ready/settled update status. Copied diagnostics also include the
   Caffold version, newest release, last update, private handoff node, target
   and observed worker builds, and navigation-attempt count for stalled-update
   investigation.

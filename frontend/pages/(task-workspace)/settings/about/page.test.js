@@ -78,31 +78,31 @@ test("tells each update state in one sentence", () => {
       version: "0.18.2",
       latest: { text: "Checking…", url: null },
       lastUpdate: null,
-      offersUpdate: false,
+      action: "check-for-updates",
       actionEnabled: false,
     },
   );
-  const action = ({ offersUpdate, actionEnabled }) => ({ offersUpdate, actionEnabled });
-  const check = { offersUpdate: false, actionEnabled: true };
+  const offer = ({ action, actionEnabled }) => ({ action, actionEnabled });
+  const check = { action: "check-for-updates", actionEnabled: true };
 
   const unreachable = view({ checking: false, status: null, error: "Request timed out." });
   assert.equal(unreachable.summary, "Caffold could not check for updates.\nRequest timed out.");
-  assert.deepEqual(action(unreachable), check);
+  assert.deepEqual(offer(unreachable), check);
   const githubFailed = view(answered({ version: "0.18.2", releaseError: "GitHub answered HTTP 403 Forbidden.", updateAvailable: false }));
   assert.equal(
     githubFailed.summary,
     "Caffold could not check for updates.\nGitHub answered HTTP 403 Forbidden.",
   );
-  assert.deepEqual(action(githubFailed), check);
+  assert.deepEqual(offer(githubFailed), check);
   const upToDate = view(answered({ ...NEWER, latestRelease: { ...NEWER.latestRelease, version: "0.18.2" }, updateAvailable: false, updateTask: undefined }));
   assert.equal(upToDate.summary, "Caffold is up to date.");
-  assert.deepEqual(action(upToDate), check);
+  assert.deepEqual(offer(upToDate), check);
   const available = view(answered(NEWER));
   assert.equal(
     available.summary,
     "Caffold 0.18.3 is available. The menu-bar app can also update it.",
   );
-  assert.deepEqual(action(available), { offersUpdate: true, actionEnabled: true });
+  assert.deepEqual(offer(available), { action: "update-caffold", actionEnabled: true });
   assert.deepEqual(available.latest, {
     text: "0.18.3",
     url: "https://github.com/panarch/caffold/releases/tag/v0.18.3",
@@ -114,7 +114,7 @@ test("tells each update state in one sentence", () => {
     elsewhere.summary,
     "Caffold 0.18.3 is available. Install it from the release page.",
   );
-  assert.deepEqual(action(elsewhere), check);
+  assert.deepEqual(offer(elsewhere), check);
 
   const running = view(answered({
     ...NEWER,
@@ -122,7 +122,7 @@ test("tells each update state in one sentence", () => {
   }));
   assert.equal(running.summary, "Updating to Caffold 0.18.3…");
   assert.equal(running.checking, true);
-  assert.deepEqual(action(running), { offersUpdate: true, actionEnabled: false });
+  assert.deepEqual(offer(running), { action: "update-caffold", actionEnabled: false });
 });
 
 test("keeps the last answer on show while a check runs", () => {
@@ -147,8 +147,43 @@ test("keeps the last answer on show while a check runs", () => {
   assert.equal(checking.version, settled.version);
   assert.deepEqual(checking.latest, settled.latest);
   assert.deepEqual(checking.lastUpdate, settled.lastUpdate);
-  assert.equal(checking.offersUpdate, false);
+  assert.equal(checking.action, "check-for-updates");
   assert.equal(checking.actionEnabled, false);
+});
+
+test("offers a reload first while this window has a new build", () => {
+  const upToDate = answered({
+    ...NEWER,
+    latestRelease: { ...NEWER.latestRelease, version: "0.18.2" },
+    updateAvailable: false,
+    updateTask: undefined,
+  });
+  const reload = {
+    summary: "A new build of Caffold is ready. Reload to use it.",
+    checking: false,
+    action: "reload-update",
+    actionEnabled: true,
+  };
+  const offer = ({ summary, checking, action, actionEnabled }) => ({
+    summary,
+    checking,
+    action,
+    actionEnabled,
+  });
+
+  // Alone, before a release to install, and while an answer is on its way.
+  for (const snapshot of [
+    upToDate,
+    answered(NEWER),
+    { ...upToDate, checking: true },
+    { checking: true, status: null, error: null },
+  ]) {
+    assert.deepEqual(offer(caffoldUpdatesView(snapshot, null, true)), reload);
+  }
+  // The release stays on show beside it.
+  const beforeRelease = caffoldUpdatesView(answered(NEWER), null, true);
+  assert.equal(beforeRelease.version, "0.18.2");
+  assert.deepEqual(beforeRelease.latest, caffoldUpdatesView(answered(NEWER)).latest);
 });
 
 test("tells how the last update ended", () => {

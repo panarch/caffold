@@ -46,3 +46,18 @@ test("asks to open its section when its own button is clicked", () => {
   assert.equal(events[0].bubbles, true);
   assert.deepEqual(events[0].detail, { section: "keyboard" });
 });
+
+test("an update entry asks to open the section it names", () => {
+  const host = itemHost({
+    section: "about",
+    label: "Caffold update ready",
+    icon: "CircleArrowUp",
+    update: true,
+  });
+  const events = [];
+  host.dispatchEvent = (event) => events.push(event);
+
+  host.open();
+
+  assert.deepEqual(events[0].detail, { section: "about" });
+});
