@@ -57,7 +57,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
     return html`
       <caffold-git-diff-changes-tree
         ${drawn(this.treeElement)}
-      ></caffold-git-diff-changes-tree>
+      ><slot name="header-end" slot="header-end"></slot></caffold-git-diff-changes-tree>
       <div
         class="working-tree-changes-empty-action"
         ?hidden=${!this.branchActionShown}

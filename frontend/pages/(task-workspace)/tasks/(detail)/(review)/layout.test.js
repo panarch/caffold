@@ -14,7 +14,7 @@ function scope(id) {
   return { targets: [{ id }], mutationRoots: [], scrollRoots: [] };
 }
 
-test("merges Review axes with only the active navigator and selected viewer", () => {
+test("merges the shown list's navigator choices and the file viewer, chosen or not", () => {
   const calls = { working: 0, branch: 0, files: 0, viewer: 0 };
   const actionOptions = {
     working: null,
@@ -29,6 +29,9 @@ test("merges Review axes with only the active navigator and selected viewer", ()
     },
   });
   const panes = { navigator: pane(), viewer: pane() };
+  const axis = (id) => ({
+    value: { actionHintScope: () => scope(`${id}-axis`) },
+  });
   const owner = {
     active: true,
     hidden: false,
@@ -38,9 +41,10 @@ test("merges Review axes with only the active navigator and selected viewer", ()
     performUpdate() {},
     navigatorPane: { value: panes.navigator },
     viewerPane: { value: panes.viewer },
-    axisControl(axis) {
-      return { actionHintScope: () => scope(`${axis}-axis`) };
-    },
+    workingAxis: axis("working"),
+    branchAxis: axis("branch"),
+    filesAxis: axis("files"),
+    shownNavigatorAxis: review.shownNavigatorAxis,
     workingTreeChanges: {
       actionHintScope: (options) => {
         calls.working += 1;
@@ -76,23 +80,25 @@ test("merges Review axes with only the active navigator and selected viewer", ()
     },
   };
 
+  // The file's representations stand in its header before a file is chosen.
   assert.deepEqual(
     review.actionHintScope.call(owner).targets.map(({ id }) => id),
-    ["navigator-axis", "viewer-axis", "working"],
+    ["working-axis", "working", "viewer"],
   );
-  assert.deepEqual(calls, { working: 1, branch: 0, files: 0, viewer: 0 });
+  assert.deepEqual(calls, { working: 1, branch: 0, files: 0, viewer: 1 });
   assert.deepEqual(actionOptions.working.actions, {
     file: "navigation.file.open",
     disclosure: "disclosure.toggle",
     branch: "navigation.review.axis",
   });
+  assert.equal(actionOptions.viewer.actions.axis, "navigation.review.axis");
 
   owner.route = { ...owner.route, scope: "branch", path: "src/a.js" };
   assert.deepEqual(
     review.actionHintScope.call(owner).targets.map(({ id }) => id),
-    ["navigator-axis", "viewer-axis", "branch", "viewer"],
+    ["branch-axis", "branch", "viewer"],
   );
-  assert.deepEqual(calls, { working: 1, branch: 1, files: 0, viewer: 1 });
+  assert.deepEqual(calls, { working: 1, branch: 1, files: 0, viewer: 2 });
   assert.equal(actionOptions.branch.actions.disclosure, "disclosure.toggle");
   assert.equal(actionOptions.branch.actions.select, "control.select.open");
   assert.equal(actionOptions.viewer.actions.link, "link.open");
@@ -100,26 +106,26 @@ test("merges Review axes with only the active navigator and selected viewer", ()
   owner.route = { ...owner.route, navigator: "files" };
   assert.deepEqual(
     review.actionHintScope.call(owner).targets.map(({ id }) => id),
-    ["navigator-axis", "viewer-axis", "files", "viewer"],
+    ["files-axis", "files", "viewer"],
   );
-  assert.deepEqual(calls, { working: 1, branch: 1, files: 1, viewer: 2 });
+  assert.deepEqual(calls, { working: 1, branch: 1, files: 1, viewer: 3 });
   assert.equal(actionOptions.files.actions.disclosure, "disclosure.toggle");
 
   panes.navigator.visible = false;
   assert.deepEqual(
     review.actionHintScope.call(owner).targets.map(({ id }) => id),
-    ["viewer-axis", "viewer"],
+    ["viewer"],
   );
-  assert.deepEqual(calls, { working: 1, branch: 1, files: 1, viewer: 3 });
+  assert.deepEqual(calls, { working: 1, branch: 1, files: 1, viewer: 4 });
 
   panes.navigator.visible = true;
   panes.viewer.visible = false;
   owner.route = { ...owner.route, path: "" };
   assert.deepEqual(
     review.actionHintScope.call(owner).targets.map(({ id }) => id),
-    ["navigator-axis", "files"],
+    ["files-axis", "files"],
   );
-  assert.deepEqual(calls, { working: 1, branch: 1, files: 2, viewer: 3 });
+  assert.deepEqual(calls, { working: 1, branch: 1, files: 2, viewer: 4 });
 });
 
 test("composes the shared Review panel resizer through its public scope", () => {
@@ -140,8 +146,9 @@ test("composes the shared Review panel resizer through its public scope", () => 
     performUpdate() {},
     navigatorPane: { value: { getClientRects: () => [{}] } },
     viewerPane: { value: { getClientRects: () => [{}] } },
-    axisControl: () => ({ actionHintScope: () => null }),
+    shownNavigatorAxis: () => ({ actionHintScope: () => null }),
     workingTreeChanges: { actionHintScope: () => scope("working") },
+    selectedFile: { actionHintScope: () => null },
     split: {
       listShown: () => true,
       detailShown: () => true,
@@ -225,7 +232,10 @@ test("shows a find's list in the navigator's place for Action Hints and Scroll",
     performUpdate() {},
     navigatorPane: { value: { getClientRects: () => [{}] } },
     viewerPane: { value: { getClientRects: () => [{}] } },
-    axisControl: () => ({ actionHintScope: () => scope("axis") }),
+    shownNavigatorAxis: () => {
+      throw new Error("A find hides the navigator's choices.");
+    },
+    selectedFile: { actionHintScope: () => scope("viewer") },
     places: {
       actionHintScope: (input) => {
         options.hints = input;
@@ -245,7 +255,7 @@ test("shows a find's list in the navigator's place for Action Hints and Scroll",
 
   assert.deepEqual(
     review.actionHintScope.call(owner).targets.map(({ id }) => id),
-    ["axis", "places"],
+    ["places", "viewer"],
   );
   assert.equal(options.hints.scopeId, "review:thread-a:places");
   assert.deepEqual(options.hints.actions, {

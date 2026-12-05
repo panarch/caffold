@@ -2560,6 +2560,84 @@ test("opens a picture's change as Visual in Commit and Compare, and offers Diff 
   ]);
 });
 
+test("starts a phone's second heading row in a commit with Diff and Visual under Back, and the way to compare under them", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await installTaskGitFixture(page);
+  const repository = { rootPath: ROOT_PATH, branch: "feature/review", dirty: false };
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="10"><rect width="30" height="10"/></svg>';
+  await page.route(/\/api\/git\/commit(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        repository,
+        commit: COMMIT,
+        additions: 1,
+        deletions: 1,
+        files: [{ path: "src/logo.svg", repoRelativePath: "logo.svg", status: "M" }],
+      },
+    }),
+  );
+  await page.route(/\/api\/git\/commit-diff(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        repository,
+        path: "src/logo.svg",
+        kind: `commit ${COMMIT.shortSha}`,
+        additions: 1,
+        deletions: 1,
+        diff: "@@ -1 +1 @@\n-<rect width=\"20\"/>\n+<rect width=\"30\"/>",
+      },
+    }),
+  );
+  await page.route(/\/api\/git\/commit-diff-versions(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        repository,
+        path: "src/logo.svg",
+        repoRelativePath: "logo.svg",
+        before: { source: "blob", oid: "3".repeat(40) },
+        after: { source: "blob", oid: "3".repeat(40) },
+      },
+    }),
+  );
+  await page.route(/\/api\/git\/blob(?:\?|$)/, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: svg }),
+  );
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=logo.svg`);
+  const viewer = page.locator("caffold-git-log-commit-page caffold-review-file-viewer");
+  const change = viewer.locator(".viewer-change-control");
+  await expect(change.getByRole("button")).toHaveText(["Diff", "Visual"]);
+  const rows = await viewer.evaluate((element) => {
+    const header = element.shadowRoot.querySelector(".viewer-header");
+    const box = (node) => {
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    };
+    return {
+      width: window.innerWidth,
+      back: box(header.querySelector(".viewer-close-button svg")),
+      change: box(header.querySelector(".viewer-change-control")),
+      details: box(
+        header.querySelector("caffold-file-details").shadowRoot.querySelector(".file-details-button svg"),
+      ),
+    };
+  });
+  // Diff and Visual start the second row on the edge line Back's icon stands
+  // on, and the file's buttons end it on the same line from the other side.
+  expect(Math.abs(rows.change.left - rows.back.left)).toBeLessThan(1);
+  expect(rows.change.top).toBeGreaterThanOrEqual(rows.back.bottom);
+  expect(rows.change.right).toBeLessThan(rows.details.left);
+  expect(Math.abs(rows.width - rows.details.right - rows.back.left)).toBeLessThan(1);
+
+  await change.getByRole("button", { name: "Visual" }).click();
+  const modes = viewer.locator("caffold-visual-diff caffold-segmented-control");
+  await expect(modes).toBeVisible();
+  const [changeBox, modesBox] = [await change.boundingBox(), await modes.boundingBox()];
+  expect(Math.abs(modesBox.x - changeBox.x)).toBeLessThan(1);
+});
+
 async function expectDrawnPicture(image) {
   await expect(image).toHaveAttribute("src", /^blob:/);
   await expect.poll(() => image.evaluate((element) => element.complete && element.naturalWidth)).toBeGreaterThan(0);

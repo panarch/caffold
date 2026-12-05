@@ -18,7 +18,7 @@ test("compares an image's change side by side and paints what changed in Differe
   page,
 }, testInfo) => {
   const { taskReview } = await openVisualReview(page, { file: "release-card.png" });
-  const axis = taskReview.locator('caffold-segmented-control[data-review-axis="viewer"]');
+  const axis = taskReview.locator('caffold-review-file-viewer .viewer-change-control');
   const visual = taskReview.locator("caffold-review-file-viewer caffold-visual-diff");
   const before = visual.locator('figure[data-side="before"]');
   const after = visual.locator('figure[data-side="after"]');
@@ -46,7 +46,16 @@ test("compares an image's change side by side and paints what changed in Differe
     // choice; the way to compare starts under it.
     expect(Math.abs(modesBox.x - axisBox.x)).toBeLessThan(1);
   } else {
-    expect(Math.abs(axisBox.x + axisBox.width - (modesBox.x + modesBox.width))).toBeLessThan(1);
+    // Elsewhere it ends on the header's end line, where the last button's
+    // drawn square ends.
+    const lastSquareRight = await taskReview
+      .locator("caffold-review-file-viewer caffold-file-details")
+      .evaluate((details) => {
+        const button = details.shadowRoot.querySelector(".file-details-button");
+        return button.getBoundingClientRect().right -
+          Number.parseFloat(getComputedStyle(button, "::before").right);
+      });
+    expect(Math.abs(modesBox.x + modesBox.width - lastSquareRight)).toBeLessThan(1);
   }
   const header = taskReview.locator("caffold-review-file-viewer .viewer-panel > header");
   const [headerBox, barBox] = [await header.boundingBox(), await visual.locator(".visual-bar").boundingBox()];
@@ -99,7 +108,7 @@ test("keeps the way to compare across files and says what Difference cannot draw
 }) => {
   const { taskReview, requests } = await openVisualReview(page, { file: "release-card.png" });
   const changes = taskReview.locator("caffold-git-diff-changes-tree");
-  const axis = taskReview.locator('caffold-segmented-control[data-review-axis="viewer"]');
+  const axis = taskReview.locator('caffold-review-file-viewer .viewer-change-control');
   const visual = taskReview.locator("caffold-review-file-viewer caffold-visual-diff");
   const open = (path) => changes.locator(`button[data-file-tree-path="src/${path}"]`).click();
 

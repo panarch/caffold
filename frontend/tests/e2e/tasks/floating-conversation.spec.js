@@ -503,7 +503,7 @@ test("draws the card over the controls the file screen raises", { tag: "@desktop
   await openButton.click();
   await expect(card).toBeVisible();
 
-  const axis = taskReview.locator(".task-review-navigator-axis");
+  const axis = taskReview.locator('caffold-segmented-control[data-review-axis="navigator"]:visible');
   const resizer = taskReview.locator("caffold-split-view caffold-pane-resizer");
   for (const control of [axis, resizer]) {
     await expect(control).toBeVisible();

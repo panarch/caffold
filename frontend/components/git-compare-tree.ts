@@ -242,6 +242,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
               <span class="is-deletion">${stats?.deletions ?? ""}</span>
             </span>
           </div>
+          <slot name="header-end"></slot>
         </header>
         ${
           message

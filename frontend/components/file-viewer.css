@@ -40,17 +40,13 @@
 }
 
 /* The last button's drawn square stands at the workspace's edge inset, as the
-   Detail header's last button does; Integrated Review sets the clearance to
-   leave its axis room. */
+   Detail header's last button does. */
 .viewer-panel > header {
   display: grid;
   padding: 0.375rem 0.5rem 0.375rem 0.875rem;
-  padding-inline-end: var(
-    --review-pane-action-clearance,
-    calc(
-      var(--task-workspace-edge-inset, 0.5rem) -
-      var(--interface-compact-hit-outset)
-    )
+  padding-inline-end: calc(
+    var(--task-workspace-edge-inset, 0.5rem) -
+    var(--interface-compact-hit-outset)
   );
   border-bottom: 1px solid var(--border);
   container: file-viewer-header / inline-size;
@@ -162,46 +158,47 @@ h2 {
   color: var(--control-fg);
 }
 
-/* Visual's comparison choice ends where the representation choice above it
-   ends, the Integrated Review axis or the header's own right edge, in a row as
-   tall as the header; where Integrated Review starts its axis at the left, the
-   choice starts there too. */
+/* Visual's comparison choice stands in a row as tall as the header and ends on
+   the header's end line. */
 caffold-visual-diff {
   --visual-bar-block-size: var(--review-header-height, 2.625rem);
-  --visual-bar-inline-start: var(--review-action-inline-start);
-  --visual-bar-inline-end: var(
-    --review-action-inline-end,
-    var(--task-workspace-edge-inset, 0.5rem)
-  );
+  --visual-bar-inline-end: var(--task-workspace-edge-inset, 0.5rem);
 }
 
-/* Commit and Compare offer Diff and Visual here. Each choice takes the width
-   a choice takes in the Integrated Review viewer axis, so the two read alike. */
+/* The owner's choice of representation: Diff and Visual in Commit and
+   Compare, every representation the file has in Integrated Review. */
 .viewer-change-control {
-  --segmented-control-column-size: auto;
-  --segmented-control-label-padding-inline: var(--interface-space-1);
-  --viewer-change-axis-inline-size: 9.5rem;
-
   /* It has no hit area around it, so it keeps the button gap without one. */
   margin-inline-end: var(--interface-compact-hit-outset);
-  width: calc(
-    var(--viewer-change-choice-count, 1) *
-    var(--viewer-change-axis-inline-size) /
-    2
-  );
 }
 
-/* With labels Diff and Visual take 9.5rem. Below this width they show icons
-   alone and leave the file path and its buttons room. They appear with the
-   file they belong to, so opening it does not change their look. */
-@container file-viewer-header (width < 36rem) {
+/* Labelled, the choices are as wide as their names, at most Russian's in the
+   system typeface: 10.9rem for two, 16.8rem for three, 20.4rem for four.
+   Below these Task workspace widths a viewer beside the navigator at its
+   320px default would leave the path less than 12rem with them, so they show
+   icons alone. The workspace decides, not the viewer: opening a file folds a
+   narrow navigator and widens the viewer, and the choices keep one look. */
+@container task-workspace (width < 50.25rem) {
   .viewer-change-control {
-    width: calc(
-      var(--viewer-change-choice-count, 1) *
-      var(--interface-compact-hit-size) +
-      2px
-    );
     --segmented-control-label-display: none;
+    --segmented-control-label-padding-inline: var(--interface-space-1);
+    --segmented-control-icon-size: var(--interface-icon-size);
+  }
+}
+
+@container task-workspace (width < 56.25rem) {
+  .viewer-change-control[data-choice-count="3"],
+  .viewer-change-control[data-choice-count="4"] {
+    --segmented-control-label-display: none;
+    --segmented-control-label-padding-inline: var(--interface-space-1);
+    --segmented-control-icon-size: var(--interface-icon-size);
+  }
+}
+
+@container task-workspace (width < 59.75rem) {
+  .viewer-change-control[data-choice-count="4"] {
+    --segmented-control-label-display: none;
+    --segmented-control-label-padding-inline: var(--interface-space-1);
     --segmented-control-icon-size: var(--interface-icon-size);
   }
 }
@@ -255,6 +252,17 @@ caffold-visual-diff {
 .empty-panel {
   place-items: center;
   color: var(--muted);
+}
+
+/* Before a file is chosen, a header with the owner's choices tops the message,
+   which centers in the room under it. */
+.empty-panel > header {
+  place-self: stretch;
+}
+
+.empty-panel > header ~ .viewer-empty-message,
+.empty-panel > header ~ .viewer-notice-content {
+  grid-row: 2;
 }
 
 .loading-panel > caffold-loading-text {
@@ -366,11 +374,35 @@ caffold-visual-diff {
   }
 }
 
-/* On a phone the file's heading is the screen's only one, so Integrated
-   Review's chrome takes two rows: Back and the path over its change summary,
-   then the file's buttons at the second row's end. Integrated Review stands
-   its view switch at that row's start. */
+/* On a phone the file's heading is the screen's only one, so the compact
+   chrome takes two rows: Back and the path over its change summary, then the
+   owner's choices at the second row's start, on the edge line under Back's
+   icon, and the file's buttons at its end. Visual's comparison choice starts
+   under the choices and ends under the buttons' icons. */
 @media (max-width: 520px) {
+  :host([compact-chrome]) .viewer-actions:has(> .viewer-change-control) {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :host([compact-chrome]) .viewer-change-control {
+    justify-self: start;
+    margin-inline-start: calc(
+      (var(--interface-compact-hit-size) - var(--interface-icon-size)) /
+      2
+    );
+  }
+
+  :host([compact-chrome]) caffold-visual-diff {
+    --visual-bar-inline-end: var(--task-workspace-edge-line);
+  }
+
+  :host([compact-chrome])
+    .viewer-panel:has(.viewer-change-control)
+    caffold-visual-diff {
+    --visual-bar-inline-start: var(--task-workspace-edge-line);
+  }
+
   :host([compact-chrome]) .viewer-panel > header {
     height: auto;
   }

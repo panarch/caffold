@@ -446,7 +446,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await tasksPage
     .locator(
-      'caffold-task-review caffold-segmented-control[data-review-axis="navigator"] button[data-segmented-value="files"]',
+      'caffold-task-review caffold-segmented-control[data-review-axis="navigator"]:visible button[data-segmented-value="files"]',
     )
     .click();
   const taskReview = tasksPage.locator("caffold-task-review");
@@ -455,7 +455,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   } else {
     await taskReview
       .locator(
-        'caffold-segmented-control[data-review-axis="viewer"] button[data-segmented-value="source"]',
+        'caffold-review-file-viewer .viewer-change-control button[data-segmented-value="source"]',
       )
       .click();
   }

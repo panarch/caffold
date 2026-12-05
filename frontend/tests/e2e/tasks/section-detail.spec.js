@@ -304,7 +304,7 @@ test("opens a Section's folder outside Git in Review, its files alone, and reloa
   const review = detail.locator("caffold-task-review");
   // No Git, so no Changes: the navigator offers the folder's files alone.
   await expect(
-    review.locator('caffold-segmented-control[data-review-axis="navigator"] button'),
+    review.locator('caffold-segmented-control[data-review-axis="navigator"]:visible button'),
   ).toHaveText(["Files"]);
   await review.locator('caffold-file-navigator button[data-file-tree-path$="README.md"]').click();
   await expect(page).toHaveURL(

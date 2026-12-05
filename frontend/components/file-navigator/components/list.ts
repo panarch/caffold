@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
   type ActionHintPull,
@@ -123,95 +123,93 @@ export class CaffoldFileList extends CaffoldElement {
       @caffold:file-tree-select=${this.openTreeEntry}
       @caffold:file-tree-load-children=${this.loadTreeChildren}
     ></caffold-file-tree>`;
-    if (state.status !== "ready") {
-      const panelClass =
-        state.status === "error"
-          ? "file-list-panel error-panel"
-          : "file-list-panel";
-      const message =
-        state.status === "loading"
-          ? html`<caffold-loading-text>${translate(copy.loadingFiles)}</caffold-loading-text>`
-          : state.status === "error"
-            ? state.error.message
-            : "";
-      return html`
-        <section
-          class=${panelClass}
-          aria-busy=${state.status === "loading" ? "true" : nothing}
+    // One heading stays through loading, a failure, and the listing, so what
+    // the owner puts at its end keeps its place and focus.
+    let panelClass = "file-list-panel";
+    let content = tree;
+    let actions: TemplateResult | typeof nothing = nothing;
+    let gitSummary: TemplateResult | typeof nothing = nothing;
+    if (state.status === "loading") {
+      content = html`<p class="surface-message"><caffold-loading-text>${translate(copy.loadingFiles)}</caffold-loading-text></p>`;
+    } else if (state.status === "error") {
+      panelClass = "file-list-panel error-panel";
+      if (state.error.message) {
+        content = html`<p class="surface-message">${state.error.message}</p>`;
+      }
+    } else if (state.status === "ready") {
+      const { directory } = state;
+      const git = directory.git;
+      const branch = git?.branch ?? translate(copy.detached);
+      const entryCount = countMessage(
+        directory.entries.length,
+        copy.oneEntry,
+        copy.entryCount,
+      );
+      const refreshClass = {
+        idle: "file-refresh-button",
+        refreshing: "file-refresh-button is-refreshing",
+        unavailable: "file-refresh-button is-unavailable",
+      }[this.refreshState];
+      const refreshTitle =
+        this.refreshState === "unavailable"
+          ? translate(copy.liveUpdatesUnavailableRefreshManually)
+          : translate(copy.refreshFiles);
+      const refreshIcon = inlineIcon(
+        "RefreshCw",
+        translate(copy.refreshFiles),
+        "file-refresh-icon",
+      );
+      actions = html`<div class="file-list-actions">
+        <span class="entry-count">${entryCount}</span>
+        ${
+          this.refreshVisible
+            ? html`
+                <button
+                  ${this.hints.button({
+                    id: "refresh",
+                    label: refreshTitle,
+                    role: "refresh",
+                    clipRoots: () => [this],
+                  })}
+                  type="button"
+                  class=${refreshClass}
+                  data-action="refresh-files"
+                  aria-label=${refreshTitle}
+                  title=${refreshTitle}
+                  @click=${this.requestRefresh}
+                >
+                  ${refreshIcon}
+                </button>
+              `
+            : nothing
+        }
+      </div>`;
+      if (git) {
+        gitSummary = html`<span
+          class="git-summary${git.dirty ? " is-dirty" : ""}"
+          title=${translate(git.dirty ? copy.gitBranchChanges : copy.gitBranchClean, { branch: directionalValue(branch, "ltr") })}
         >
-          <header><h2>${translate(copy.files)}</h2></header>
-          ${message ? html`<p class="surface-message">${message}</p>` : tree}
-        </section>
-      `;
+          ${branch}${git.dirty ? " *" : ""}
+        </span>`;
+      }
     }
-
-    const { directory } = state;
-    const git = directory.git;
-    const branch = git?.branch ?? translate(copy.detached);
-    const entryCount = countMessage(
-      directory.entries.length,
-      copy.oneEntry,
-      copy.entryCount,
-    );
-    const refreshClass = {
-      idle: "file-refresh-button",
-      refreshing: "file-refresh-button is-refreshing",
-      unavailable: "file-refresh-button is-unavailable",
-    }[this.refreshState];
-    const refreshTitle =
-      this.refreshState === "unavailable"
-        ? translate(copy.liveUpdatesUnavailableRefreshManually)
-        : translate(copy.refreshFiles);
-    const refreshIcon = inlineIcon(
-      "RefreshCw",
-      translate(copy.refreshFiles),
-      "file-refresh-icon",
-    );
     return html`
-      <section class="file-list-panel" data-content="ready">
+      <section
+        class=${panelClass}
+        data-content=${state.status === "ready" ? "ready" : nothing}
+        aria-busy=${state.status === "loading" ? "true" : nothing}
+      >
         <header>
-          <div class="file-list-title-row">
-            <h2>${translate(copy.files)}</h2>
-            <div class="file-list-actions">
-              <span class="entry-count">${entryCount}</span>
-              ${
-                this.refreshVisible
-                  ? html`
-                      <button
-                        ${this.hints.button({
-                          id: "refresh",
-                          label: refreshTitle,
-                          role: "refresh",
-                          clipRoots: () => [this],
-                        })}
-                        type="button"
-                        class=${refreshClass}
-                        data-action="refresh-files"
-                        aria-label=${refreshTitle}
-                        title=${refreshTitle}
-                        @click=${this.requestRefresh}
-                      >
-                        ${refreshIcon}
-                      </button>
-                    `
-                  : nothing
-              }
+          <div class="file-list-heading">
+            <div class="file-list-title-row">
+              <h2>${translate(copy.files)}</h2>
+              ${actions}
             </div>
+            ${gitSummary}
           </div>
-          ${
-            git
-              ? html`
-                  <span
-                    class="git-summary${git.dirty ? " is-dirty" : ""}"
-                    title=${translate(git.dirty ? copy.gitBranchChanges : copy.gitBranchClean, { branch: directionalValue(branch, "ltr") })}
-                  >
-                    ${branch}${git.dirty ? " *" : ""}
-                  </span>
-                `
-              : nothing
-          }
+          <slot name="header-end"></slot>
         </header>
-        ${tree}
+        ${content}
       </section>
     `;
   }

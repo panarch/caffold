@@ -16,16 +16,25 @@
 .changes-tree-panel > header {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.125rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 0.125rem;
   align-content: center;
   height: var(--review-header-height, 2.625rem);
   min-height: 0;
   overflow: hidden;
   padding: 0.3125rem 0.75rem;
   padding-inline-start: var(--review-navigator-header-padding-inline, 0.75rem);
-  padding-inline-end: var(--review-pane-action-clearance, 0.75rem);
+  padding-inline-end: var(--task-workspace-edge-inset, 0.75rem);
   border-bottom: 1px solid var(--border);
+}
+
+/* What the owner puts at the heading's end stands beside both lines; with
+   nothing there it takes no room. */
+slot[name="header-end"] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
 }
 
 h2 {
@@ -46,6 +55,7 @@ h2 {
 
 .changes-tree-title-row,
 .changes-tree-meta-row {
+  grid-column: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
@@ -96,5 +106,12 @@ h2 {
   :host {
     border-inline-end: 0;
     border-bottom: 1px solid var(--border);
+  }
+}
+
+/* On a phone the heading ends on the workspace's edge line. */
+@media (max-width: 520px) {
+  .changes-tree-panel > header {
+    padding-inline-end: var(--task-workspace-edge-line, 0.75rem);
   }
 }

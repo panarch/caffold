@@ -692,7 +692,7 @@ test("an open File details popover and Review controls follow the host language"
   await expect(popover.locator('[data-file-details-fact="modified"] dt')).toHaveText("수정됨");
   await expect(filePath.locator(".file-details-path-value")).toHaveText(/planner\/mod\.rs$/);
   await expect(taskReview.getByRole("separator", { name: "리뷰 탐색기 크기 조절" })).toBeVisible();
-  await expect(taskReview.locator('[data-review-axis="viewer"] button[data-segmented-value="source"]')).toHaveAccessibleName("원본");
+  await expect(taskReview.locator('caffold-review-file-viewer .viewer-change-control button[data-segmented-value="source"]')).toHaveAccessibleName("원본");
 });
 
 test("File details keeps a wrapped folder's icon, its chevron, and each path's Copy on the first line", { tag: "@server-steady" }, async ({
@@ -785,7 +785,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   await taskReview.getByRole("button", { name: "Files", exact: true }).click();
 
   const viewerChoice = (value) => taskReview.locator(
-    'caffold-segmented-control[data-review-axis="viewer"] '
+    'caffold-review-file-viewer .viewer-change-control '
       + `button[data-segmented-value="${value}"]`,
   );
   for (const value of ["diff", "source"]) {
@@ -929,17 +929,21 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     element.scrollTop = 0;
   });
 
-  const layout = await taskReview.evaluate((review, previewScroll) => {
-    const axis = review.shadowRoot.querySelector(
-      '.task-review-viewer-axis caffold-segmented-control[data-review-axis="viewer"]',
-    );
+  const layout = await taskReview.evaluate((review, [previewScroll, workspace]) => {
+    const axis = review.shadowRoot
+      .querySelector("caffold-review-selected-file")
+      .shadowRoot.querySelector("caffold-review-file-viewer")
+      .shadowRoot.querySelector(".viewer-change-control");
     const labels = [...axis.shadowRoot.querySelectorAll("button > span")];
     return {
       rootFontSize: Number.parseFloat(
         getComputedStyle(document.documentElement).fontSize,
       ),
       axisWidth: axis.getBoundingClientRect().width,
-      reviewWidth: review.getBoundingClientRect().width,
+      buttonWidths: [...axis.shadowRoot.querySelectorAll("button")].map(
+        (button) => button.getBoundingClientRect().width,
+      ),
+      workspaceWidth: workspace.getBoundingClientRect().width,
       reviewOverflow: review.scrollWidth > review.clientWidth,
       previewOverflow: previewScroll.scrollWidth > previewScroll.clientWidth,
       clippedLabels: labels
@@ -951,19 +955,23 @@ test("renders a route-owned Markdown Preview without changing file selection", {
         })),
       visibleLabels: labels.map((label) => label.textContent.trim()),
     };
-  }, await markdownPreview.elementHandle());
+  }, [
+    await markdownPreview.elementHandle(),
+    await page.locator(".task-workspace-surface").elementHandle(),
+  ]);
   expect(layout.reviewOverflow).toBe(false);
   expect(layout.previewOverflow).toBe(false);
-  // Three choices take 5.25rem each with labels, and a compact touch target
-  // each inside the axis's border where Review is narrower than 56rem.
+  // Three choices show icons alone, a compact touch target each inside the
+  // bar's border, where the Task workspace is narrower than 56.25rem, and are
+  // as wide as their labels beyond.
   const compactTarget = Math.max(
     layout.rootFontSize * 1.875,
     testInfo.project.name === "desktop" ? 0 : 40,
   );
   expect(layout.axisWidth).toBeCloseTo(
-    layout.reviewWidth < layout.rootFontSize * 56
+    layout.workspaceWidth < layout.rootFontSize * 56.25
       ? 3 * compactTarget + 2
-      : layout.rootFontSize * 15.75,
+      : layout.buttonWidths.reduce((width, button) => width + button, 2),
     0,
   );
   expect(layout.clippedLabels).toEqual([]);
@@ -971,7 +979,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-markdown-preview");
 
-  const viewerAxis = taskReview.locator('caffold-segmented-control[data-review-axis="viewer"]');
+  const viewerAxis = taskReview.locator('caffold-review-file-viewer .viewer-change-control');
   const measureSegments = () => viewerAxis.getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => {
       const icon = button.querySelector(".segmented-choice-icon").getBoundingClientRect();
@@ -2803,8 +2811,18 @@ test("spaces the file header's choice and buttons as the Detail header spaces it
       const inset = pseudo ? Number.parseFloat(getComputedStyle(element, pseudo).left) : 0;
       return { left: rect.left + inset, right: rect.right - inset };
     };
-    const look = async (width) => {
+    // The Task workspace decides when the choices show icons alone, so this
+    // bare viewer takes that look as the workspace hands it down.
+    const look = async (width, { iconsAlone }) => {
       viewer.style.width = width;
+      for (const [name, value] of [
+        ["--segmented-control-label-display", "none"],
+        ["--segmented-control-label-padding-inline", "var(--interface-space-1)"],
+        ["--segmented-control-icon-size", "var(--interface-icon-size)"],
+      ]) {
+        if (iconsAlone) viewer.style.setProperty(name, value);
+        else viewer.style.removeProperty(name);
+      }
       await new Promise(requestAnimationFrame);
       const control = root.querySelector(".viewer-change-control");
       const change = surface(control);
@@ -2831,8 +2849,11 @@ test("spaces the file header's choice and buttons as the Detail header spaces it
     document.body.append(probe);
     const header = probe.getBoundingClientRect().width;
     probe.remove();
-    // Diff and Visual show icons alone in a narrow header and labels in a wide one.
-    return { header, narrow: await look("360px"), wide: await look("720px") };
+    return {
+      header,
+      narrow: await look("360px", { iconsAlone: true }),
+      wide: await look("720px", { iconsAlone: false }),
+    };
   });
 
   expect(looks.header).toBeGreaterThan(0);

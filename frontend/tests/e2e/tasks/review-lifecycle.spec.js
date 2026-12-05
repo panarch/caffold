@@ -320,12 +320,11 @@ test("keeps Task view and pane controls mounted and focused through live updates
       + 'button[data-segmented-value="working"]',
   );
   const navigatorControl = taskReview.locator(
-    'caffold-segmented-control[data-review-axis="navigator"] '
+    'caffold-review-working-tree-changes caffold-segmented-control[data-review-axis="navigator"] '
       + 'button[data-segmented-value="files"]',
   );
   const viewerControl = taskReview.locator(
-    'caffold-segmented-control[data-review-axis="viewer"] '
-      + 'button[data-segmented-value="diff"]',
+    'caffold-review-file-viewer .viewer-change-control button[data-segmented-value="diff"]',
   );
   for (const control of [scopeControl, navigatorControl, viewerControl]) {
     await control.evaluate((button) => {
@@ -353,6 +352,60 @@ test("keeps Task view and pane controls mounted and focused through live updates
     viewer: await kept(viewerControl),
   }).toEqual({ scope: true, navigator: true, viewer: true });
   await expect(viewerControl).toBeFocused();
+});
+
+test("keeps the keyboard on Changes and Files as the list they show changes", { tag: ["@desktop", "@webkit"] }, async ({
+  page,
+}) => {
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  // Each list ends its heading with its own Changes and Files.
+  const changesChoices = taskReview.locator(
+    'caffold-review-working-tree-changes caffold-segmented-control[data-review-axis="navigator"]',
+  );
+  const filesChoices = taskReview.locator(
+    'caffold-file-navigator caffold-segmented-control[data-review-axis="navigator"]',
+  );
+  await expect(changesChoices).toBeVisible();
+
+  await changesChoices.locator('button[data-segmented-value="files"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(filesChoices).toBeVisible();
+  await expect(changesChoices).toBeHidden();
+  await expect(filesChoices.locator('button[data-segmented-value="files"]')).toBeFocused();
+
+  // WebKit, as Safari by default, does not Tab between buttons.
+  await filesChoices.locator('button[data-segmented-value="changes"]').focus();
+  await page.keyboard.press("Space");
+  await expect(changesChoices).toBeVisible();
+  await expect(changesChoices.locator('button[data-segmented-value="changes"]')).toBeFocused();
+});
+
+test("keeps the file's header and the keyboard on its representations as they change", { tag: ["@desktop", "@webkit"] }, async ({
+  page,
+}) => {
+  const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+  const viewer = taskReview.locator("caffold-review-file-viewer");
+  const choices = viewer.locator(".viewer-change-control");
+  await expect(viewer.locator("caffold-diff-viewer")).toBeVisible();
+  await viewer.locator(".viewer-header").evaluate((header) => {
+    header.keptHeaderProbe = true;
+  });
+
+  await choices.locator('button[data-segmented-value="source"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(viewer.locator("caffold-code-viewer")).toBeVisible();
+  await expect(choices.locator('button[data-segmented-value="source"]')).toBeFocused();
+
+  await choices.locator('button[data-segmented-value="diff"]').focus();
+  await page.keyboard.press("Space");
+  await expect(viewer.locator("caffold-diff-viewer")).toBeVisible();
+  await expect(choices.locator('button[data-segmented-value="diff"]')).toBeFocused();
+  expect(
+    await viewer.locator(".viewer-header").evaluate((header) => header.keptHeaderProbe === true),
+  ).toBe(true);
 });
 
 test("does not reveal the selected Files entry again during canonical task sync", { tag: "@desktop" }, async ({

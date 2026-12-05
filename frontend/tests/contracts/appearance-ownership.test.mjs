@@ -1211,33 +1211,31 @@ test("dense contextual toolbars separate visual size from coarse-pointer hit are
     segmentedControl,
     /\nbutton \{[\s\S]*min-width: var\(--interface-compact-hit-size\);/,
   );
-  assert.match(reviewLayout, /--review-navigator-axis-inline-size: 11\.5rem;/);
-  assert.match(reviewLayout, /--review-viewer-choice-inline-size: 5\.25rem;/);
+  // Labelled, Review's and the file viewer's choices are as wide as their
+  // names with the shared label padding; only the icons-alone look narrows it.
   assert.match(
-    reviewLayout,
-    /--review-navigator-control-inline-size: calc\([\s\S]*var\(--review-navigator-axis-inline-size\)\s+\/\s+2/,
+    segmentedControl,
+    /var\(--segmented-control-label-padding-inline, var\(--interface-space-4\)\)/,
   );
-  assert.match(
-    reviewLayout,
-    /--review-viewer-control-inline-size: calc\(\s*var\(--review-viewer-choice-count, 1\)\s*\*\s*var\(--review-viewer-choice-inline-size\)/,
-  );
-  assert.doesNotMatch(reviewLayout, /4\.125rem/);
-  // The two Diff and Visual choices in Commit and Compare use their own
-  // compact width in the file viewer header.
   const fileViewer = readFrontend("components/file-viewer.css");
-  assert.match(fileViewer, /--viewer-change-axis-inline-size: 9\.5rem;/);
-  assert.match(
-    fileViewer,
-    /\.viewer-change-control \{[\s\S]*width: calc\([\s\S]*var\(--viewer-change-axis-inline-size\)\s+\/\s+2/,
-  );
-  assert.match(
-    fileViewer,
-    /\.viewer-change-control \{[\s\S]*--segmented-control-label-padding-inline: var\(--interface-space-1\);/,
-  );
-  assert.match(
-    reviewLayout,
-    /--segmented-control-label-padding-inline: var\(--interface-space-1\);/,
-  );
+  for (const [owner, css, container] of [
+    ["Review", reviewLayout, "review-navigator"],
+    ["file viewer", fileViewer, "task-workspace"],
+  ]) {
+    assert.doesNotMatch(
+      css,
+      /--segmented-control-column-size|inline-size: [\d.]+rem;/,
+      owner,
+    );
+    assert.doesNotMatch(css, /\{\s*--segmented-control-label-padding-inline/, owner);
+    assert.match(
+      css,
+      new RegExp(
+        `@container ${container} \\(width < [\\d.]+rem\\) \\{[^@]*--segmented-control-label-display: none;\\s*--segmented-control-label-padding-inline: var\\(--interface-space-1\\);`,
+      ),
+      owner,
+    );
+  }
   assert.match(
     readFrontend("component-styles/compact-icon-button.css"),
     /:scope::before \{[\s\S]*--interface-compact-hit-outset/,

@@ -126,9 +126,15 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
       : summaryInfo.getBoundingClientRect().right - Number.parseFloat(infoSquare.right);
     const navigator = review.shadowRoot.querySelector(".task-review-navigator-pane");
     const viewer = review.shadowRoot.querySelector(".task-review-viewer-pane");
-    const visiblePaneControls = [...review.shadowRoot.querySelectorAll(
-      ".task-review-pane-axis > caffold-segmented-control",
-    )].filter((control) => control.getClientRects().length > 0);
+    // The shown list's Changes and Files, and the file's representations.
+    const visiblePaneControls = [
+      ...review.shadowRoot.querySelectorAll('caffold-segmented-control[data-review-axis="navigator"]'),
+      ...review.shadowRoot
+        .querySelector("caffold-review-selected-file")
+        .shadowRoot.querySelector("caffold-review-file-viewer")
+        .shadowRoot.querySelectorAll(".viewer-change-control"),
+    ].filter((control) => control.getClientRects().length > 0);
+
     const rightmostPaneControl = visiblePaneControls.reduce((rightmost, control) =>
       !rightmost || control.getBoundingClientRect().right > rightmost.getBoundingClientRect().right
         ? control
@@ -145,14 +151,15 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
       actionEdgeDelta: Math.abs(
         infoRight - rightmostPaneControl.getBoundingClientRect().right,
       ),
-      // Each visible pane control stands from its pane's end as the Detail
-      // header's last button stands from the header's.
+      // Each visible pane control ends its heading, standing from the
+      // heading's end as the Detail header's last button stands from the
+      // header's.
       paneEndDeltas: visiblePaneControls.map((control) => {
-        const pane = control
-          .closest(".task-review-navigator-pane, .task-review-viewer-pane")
-          .getBoundingClientRect();
+        let slot = control.assignedSlot;
+        while (slot?.assignedSlot) slot = slot.assignedSlot;
+        const heading = (slot ?? control).closest("header").getBoundingClientRect();
         return Math.abs(
-          pane.right - control.getBoundingClientRect().right -
+          heading.right - control.getBoundingClientRect().right -
             (summaryRect.right - infoRight),
         );
       }),
@@ -275,9 +282,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
       .querySelector("caffold-file-details")
       .shadowRoot.querySelector(".file-details-button");
     const viewerWrap = viewerHeader.querySelector(".viewer-wrap-button");
-    const viewerAxis = review.shadowRoot.querySelector(
-      '.task-review-viewer-axis caffold-segmented-control[data-review-axis="viewer"]',
-    );
+    const viewerAxis = viewerHeader.querySelector(".viewer-change-control");
     const visualBounds = (element, pseudo) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element, pseudo);
@@ -289,9 +294,11 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
     const viewerInfoBounds = visualBounds(viewerInfo, "::before");
     const viewerWrapBounds = visualBounds(viewerWrap, "::before");
     return {
+      // The file's details end its header as the Task's end the Detail
+      // header.
       viewerEndDelta: Math.abs(
         viewer.getBoundingClientRect().right -
-          viewerAxis.getBoundingClientRect().right -
+          viewerInfoBounds.right -
           (summary.getBoundingClientRect().right -
             visualBounds(summaryInfo, "::before").right),
       ),
@@ -303,11 +310,11 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
           viewerInfo.getBoundingClientRect().left,
       wrapWidth: viewerWrapBounds.right - viewerWrapBounds.left,
       infoWidth: viewerInfoBounds.right - viewerInfoBounds.left,
-      // The file header's buttons and the Review viewer axis after them
-      // stand as far apart as the Detail header's terminal and Task details buttons.
-      viewerButtonGap: viewerWrapBounds.left - viewerInfoBounds.right,
+      // The file's representations, Wrap, and its details stand as far
+      // apart as the Detail header's terminal and Task details buttons.
+      viewerButtonGap: viewerInfoBounds.left - viewerWrapBounds.right,
       viewerAxisGap:
-        viewerAxis.getBoundingClientRect().left - viewerWrapBounds.right,
+        viewerWrapBounds.left - viewerAxis.getBoundingClientRect().right,
       headerButtonGap:
         visualBounds(summaryInfo, "::before").left -
           visualBounds(terminal, "::before").right,
@@ -371,9 +378,7 @@ test("puts a picture's Zoom between its details and the file view as the header'
       .querySelector("caffold-file-details")
       .shadowRoot.querySelector(".file-details-button");
     const zoom = viewerHeader.querySelector(".viewer-zoom-button");
-    const axis = review.shadowRoot.querySelector(
-      '.task-review-viewer-axis caffold-segmented-control[data-review-axis="viewer"]',
-    );
+    const axis = viewerHeader.querySelector(".viewer-change-control");
     const visualBounds = (element, pseudo) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element, pseudo);
@@ -391,8 +396,9 @@ test("puts a picture's Zoom between its details and the file view as the header'
       titleClear: titleRect.right <= infoRect.left || titleRect.bottom <= infoRect.top,
       infoWidth: infoBounds.right - infoBounds.left,
       zoomWidth: zoomBounds.right - zoomBounds.left,
-      buttonGap: zoomBounds.left - infoBounds.right,
-      axisGap: axis.getBoundingClientRect().left - zoomBounds.right,
+      // The file's view, then Zoom, then its details.
+      buttonGap: infoBounds.left - zoomBounds.right,
+      axisGap: zoomBounds.left - axis.getBoundingClientRect().right,
       axisBeforeDetails: axis.getBoundingClientRect().right < infoBounds.left,
     };
   });
@@ -423,13 +429,13 @@ test("puts a picture's Zoom between its details and the file view as the header'
   expect(placement).toEqual({ inside: true, clearOfFit: true });
 });
 
-test("labels the navigator's choices by its own width and the file's by Review's, before and after a file opens", { tag: "@all-viewports" }, async ({
+test("labels the navigator's choices by its own width and the file's by the Task workspace's, before and after a file opens", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
   const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  const navigatorAxis = taskReview.locator('caffold-segmented-control[data-review-axis="navigator"]');
-  const viewerAxis = taskReview.locator('caffold-segmented-control[data-review-axis="viewer"]');
+  const navigatorAxis = taskReview.locator('caffold-segmented-control[data-review-axis="navigator"]:visible');
+  const viewerAxis = taskReview.locator("caffold-review-file-viewer .viewer-change-control");
   const labelsShown = (axis) =>
     axis
       .locator(".segmented-choice-label")
@@ -437,38 +443,43 @@ test("labels the navigator's choices by its own width and the file's by Review's
   // What the Lucide stub draws for FileDiff, FolderTree, and CodeXml.
   await expect(navigatorAxis.locator('button[data-segmented-value="changes"] svg path[d="M9 10h6"]')).toHaveCount(1);
   await expect(navigatorAxis.locator('button[data-segmented-value="files"] svg path[d^="M20 10a1 1"]')).toHaveCount(1);
-  // The navigator's content keeps clear of its axis in either look.
+  // The choices end the list's heading, and its text takes what they leave,
+  // in either look.
   const navigatorLayout = () =>
     taskReview.evaluate((review) => {
-      const pane = review.shadowRoot.querySelector(".task-review-navigator-pane");
-      const axis = pane.querySelector("caffold-segmented-control");
-      const probe = document.createElement("div");
-      probe.style.cssText =
-        "position: absolute; width: calc(var(--review-pane-action-clearance) - var(--interface-space-5))";
-      pane.querySelector(".task-review-navigator:not([hidden])").append(probe);
-      const clearance = probe.getBoundingClientRect().width;
-      probe.remove();
+      const axis = [
+        ...review.shadowRoot.querySelectorAll('caffold-segmented-control[data-review-axis="navigator"]'),
+      ].find((control) => control.getClientRects().length > 0);
+      let slot = axis.assignedSlot;
+      while (slot.assignedSlot) slot = slot.assignedSlot;
+      const text = slot.closest("header").querySelector(".changes-tree-title-row").getBoundingClientRect();
+      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       return {
-        axisFromEnd: pane.getBoundingClientRect().right - axis.getBoundingClientRect().left,
-        clearance,
+        gap: axis.getBoundingClientRect().left - text.right,
+        expectedGap: rootFontSize * 0.625,
         overflow: axis.scrollWidth > axis.clientWidth,
       };
     });
   if (testInfo.project.name === "desktop") {
-    // At its 320px default the navigator leaves its title room with icons alone.
+    // At its 320px default and 392px the navigator leaves its title room with
+    // icons alone; from 26.5rem, 424px, with the labels.
     expect(await labelsShown(navigatorAxis)).toEqual([false, false]);
     const iconsAlone = await navigatorLayout();
     expect(iconsAlone.overflow).toBe(false);
-    expect(Math.abs(iconsAlone.clearance - iconsAlone.axisFromEnd)).toBeLessThan(0.1);
+    expect(Math.abs(iconsAlone.gap - iconsAlone.expectedGap)).toBeLessThan(0.5);
     const separator = taskReview.getByRole("separator", { name: "Resize review navigator" });
     await separator.focus();
     await separator.press("Shift+ArrowRight");
     await expect(separator).toHaveAttribute("aria-valuenow", "392");
+    expect(await labelsShown(navigatorAxis)).toEqual([false, false]);
+    await separator.press("Shift+ArrowRight");
+    await expect(separator).toHaveAttribute("aria-valuenow", "464");
     await expect.poll(() => labelsShown(navigatorAxis)).toEqual([true, true]);
     const labelled = await navigatorLayout();
     expect(labelled.overflow).toBe(false);
-    expect(Math.abs(labelled.clearance - labelled.axisFromEnd)).toBeLessThan(0.1);
+    expect(Math.abs(labelled.gap - labelled.expectedGap)).toBeLessThan(0.5);
 
+    // Each label has the Detail header's padding beside it in every language.
     const labelInsets = () => navigatorAxis.getByRole("button").evaluateAll((buttons) =>
       buttons.map((button) => {
         const bounds = button.getBoundingClientRect();
@@ -476,12 +487,12 @@ test("labels the navigator's choices by its own width and the file's by Review's
         const range = document.createRange();
         range.selectNodeContents(button.querySelector(".segmented-choice-label"));
         const text = range.getBoundingClientRect();
-        const minimum = 0.375 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const padding = 0.5 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
         return {
           name: button.getAttribute("aria-label"),
           lines: range.getClientRects().length,
-          padded: icon.left - bounds.left >= minimum - 0.5
-            && bounds.right - text.right >= minimum - 0.5,
+          padded: Math.abs(icon.left - bounds.left - padding) < 0.5
+            && Math.abs(bounds.right - text.right - padding) < 0.5,
         };
       }),
     );
@@ -490,11 +501,11 @@ test("labels the navigator's choices by its own width and the file's by Review's
       await document.fonts.ready;
     }, locale);
 
-    await setLanguage("pt");
-    await expect(navigatorAxis.getByRole("button", { name: "Alterações", exact: true })).toBeVisible();
+    await setLanguage("ko");
+    await expect(navigatorAxis.getByRole("button", { name: "변경 사항", exact: true })).toBeVisible();
     expect(await labelInsets()).toEqual([
-      { name: "Alterações", lines: 1, padded: true },
-      { name: "Arquivos", lines: 1, padded: true },
+      { name: "변경 사항", lines: 1, padded: true },
+      { name: "파일", lines: 1, padded: true },
     ]);
 
     await setLanguage("fr");
@@ -503,14 +514,18 @@ test("labels the navigator's choices by its own width and the file's by Review's
       { name: "Modifications", lines: 1, padded: true },
       { name: "Fichiers", lines: 1, padded: true },
     ]);
+    expect((await navigatorLayout()).overflow).toBe(false);
     await captureReviewScreenshot(page, testInfo, "tasks-review-navigator-fr");
     await setLanguage("en");
   }
 
-  // Only the desktop Review is 56rem wide, room for the labels with the
-  // navigator beside the file. Opening a file folds the foldable's navigator
-  // into a strip and widens the file, and the choices keep their look.
-  const viewerLabels = Array(2).fill(testInfo.project.name === "desktop");
+  // From a 50.25rem Task workspace the file's two representations show their
+  // labels, room for them with the navigator beside the file. Opening a file
+  // folds the foldable's navigator into a strip and widens the file, and the
+  // choices keep their look.
+  const workspaceWidth = await page.locator(".task-workspace-surface").evaluate((surface) =>
+    surface.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const viewerLabels = Array(2).fill(workspaceWidth >= 50.25);
   if (testInfo.project.name !== "phone") {
     expect(await labelsShown(viewerAxis)).toEqual(viewerLabels);
   }
@@ -647,9 +662,7 @@ test("leads a phone screen with an open file's heading, Back and the path over t
       .shadowRoot.querySelector(".file-details-button");
     const wrap = viewerHeader.querySelector(".viewer-wrap-button");
     const title = viewerHeader.querySelector(".viewer-title-block").getBoundingClientRect();
-    const axis = review.shadowRoot
-      .querySelector(".task-review-viewer-axis > caffold-segmented-control")
-      .getBoundingClientRect();
+    const axis = viewerHeader.querySelector(".viewer-change-control").getBoundingClientRect();
     const header = viewerHeader.getBoundingClientRect();
     return {
       overflow: review.scrollWidth > review.clientWidth,
@@ -1486,14 +1499,21 @@ test("keeps Review reflowed at the appearance extremes", { tag: "@all-viewports"
         .shadowRoot.querySelector("caffold-review-file-viewer")
         ?.shadowRoot.querySelector("caffold-diff-viewer")
         ?.shadowRoot.querySelector(".diff-code");
+      // The shown list's Changes and Files, and the file's representations.
+      const paneControls = [
+        ...review.shadowRoot.querySelectorAll('caffold-segmented-control[data-review-axis="navigator"]'),
+        ...(review
+          .shadowRoot.querySelector("caffold-review-selected-file")
+          .shadowRoot.querySelector("caffold-review-file-viewer")
+          ?.shadowRoot.querySelectorAll(".viewer-change-control") ?? []),
+      ].filter((control) => control.getClientRects().length > 0);
       return {
+        paneControlCount: paneControls.length,
         overflow: review.scrollWidth > review.clientWidth,
         modeSwitchOverflow: modeSwitch.scrollWidth > modeSwitch.clientWidth,
         viewerOverflow: viewer.scrollWidth > viewer.clientWidth,
         codeFontSize: code ? getComputedStyle(code).fontSize : null,
-        selectedInsets: [...review.shadowRoot.querySelectorAll(
-          ".task-review-pane-axis > caffold-segmented-control",
-        )].flatMap((control) => [
+        selectedInsets: paneControls.flatMap((control) => [
           ...control.shadowRoot.querySelectorAll('button[aria-pressed="true"] > span'),
         ].map((selected) => {
           const group = control.getBoundingClientRect();
@@ -1503,14 +1523,13 @@ test("keeps Review reflowed at the appearance extremes", { tag: "@all-viewports"
             top: visual.top - group.top,
           };
         })),
-        truncatedAxisLabels: [...review.shadowRoot.querySelectorAll(
-          ".task-review-pane-axis > caffold-segmented-control",
-        )]
+        truncatedAxisLabels: paneControls
           .flatMap((control) => [...control.shadowRoot.querySelectorAll("button > span")])
           .filter((label) => label.scrollWidth > label.clientWidth)
           .map((label) => label.textContent.trim()),
       };
     }, await page.locator("caffold-segmented-control[data-detail-view-switch]").elementHandle());
+    expect(layout.paneControlCount).toBeGreaterThan(0);
     expect(layout.overflow).toBe(false);
     expect(layout.modeSwitchOverflow).toBe(false);
     expect(layout.viewerOverflow).toBe(false);

@@ -93,7 +93,7 @@ test("normalizes a non-Git task to Files and Source", { tag: "@all-viewports" },
   ).toHaveCount(0);
   await expect(
     taskReview.locator(
-      'caffold-segmented-control[data-review-axis="viewer"] '
+      'caffold-review-file-viewer .viewer-change-control '
         + 'button[data-segmented-value="diff"]',
     ),
   ).toHaveCount(0);
@@ -110,7 +110,7 @@ test("normalizes a non-Git task to Files and Source", { tag: "@all-viewports" },
   if (testInfo.project.name === "phone") {
     await expect(
       taskReview.locator(
-        'caffold-segmented-control[data-review-axis="viewer"] '
+        'caffold-review-file-viewer .viewer-change-control '
           + 'button[data-segmented-value="source"]',
       ),
     ).toBeHidden();

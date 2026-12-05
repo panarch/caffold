@@ -1,4 +1,4 @@
-import { html } from "lit";
+import { html, type PropertyValues } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
   emptyActionHintScope,
@@ -19,6 +19,10 @@ import {
   hasScrollLayoutBox,
   mergeScrollSurfaceScopes,
 } from "#app/scroll-scope.js";
+import {
+  containsAcrossShadowRoots,
+  focusedElement,
+} from "#app/shadow-roots.js";
 import { subscribeToWatch, watchChangeAffectsPath } from "#app/watch.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
@@ -172,8 +176,13 @@ export class CaffoldTaskReview extends CaffoldElement {
   private codeNameAsking: AbortController | null = null;
   private readonly navigatorPane = new DrawnRef<HTMLElement>(this);
   private readonly viewerPane = new DrawnRef<HTMLElement>(this);
-  private readonly navigatorAxis = new DrawnRef<CaffoldSegmentedControl>(this);
-  private readonly viewerAxis = new DrawnRef<CaffoldSegmentedControl>(this);
+  // Changes and Files stand at the end of each list's heading.
+  private readonly workingAxis = new DrawnRef<CaffoldSegmentedControl>(this);
+  private readonly branchAxis = new DrawnRef<CaffoldSegmentedControl>(this);
+  private readonly filesAxis = new DrawnRef<CaffoldSegmentedControl>(this);
+  // The navigator choice pressed with the focus in its list's bar, for the
+  // bar of the list it shows to take the focus once drawn.
+  private navigatorFocus: string | null = null;
   private readonly workingList = new DrawnRef<CaffoldReviewWorkingTreeChanges>(
     this,
   );
@@ -244,16 +253,6 @@ export class CaffoldTaskReview extends CaffoldElement {
             aria-label=${translate(copy.reviewNavigator)}
           >
             <div
-              class="task-review-pane-axis task-review-navigator-axis"
-              ?hidden=${findShown}
-            >
-              <caffold-segmented-control
-                ${drawn(this.navigatorAxis)}
-                data-review-axis="navigator"
-                @caffold:segmented-control-intent=${this.chooseAxis}
-              ></caffold-segmented-control>
-            </div>
-            <div
               class="task-review-navigator"
               data-review-navigator="working"
               ?hidden=${!changesShown || route.scope !== "working"}
@@ -263,7 +262,14 @@ export class CaffoldTaskReview extends CaffoldElement {
                 @caffold:review-branch-intent=${this.reviewBranch}
                 @caffold:review-changes-read=${this.followChangesRead}
                 @caffold:open-git-diff=${this.openChange}
-              ></caffold-review-working-tree-changes>
+              >
+                <caffold-segmented-control
+                  ${drawn(this.workingAxis)}
+                  slot="header-end"
+                  data-review-axis="navigator"
+                  @caffold:segmented-control-intent=${this.chooseNavigator}
+                ></caffold-segmented-control>
+              </caffold-review-working-tree-changes>
             </div>
             <div
               class="task-review-navigator"
@@ -275,7 +281,14 @@ export class CaffoldTaskReview extends CaffoldElement {
                 @caffold:review-base-intent=${this.chooseBase}
                 @caffold:review-changes-read=${this.followChangesRead}
                 @caffold:open-compare-diff=${this.openChange}
-              ></caffold-review-branch-changes>
+              >
+                <caffold-segmented-control
+                  ${drawn(this.branchAxis)}
+                  slot="header-end"
+                  data-review-axis="navigator"
+                  @caffold:segmented-control-intent=${this.chooseNavigator}
+                ></caffold-segmented-control>
+              </caffold-review-branch-changes>
             </div>
             <div
               class="task-review-navigator"
@@ -286,7 +299,14 @@ export class CaffoldTaskReview extends CaffoldElement {
                 ${drawn(this.filesList)}
                 @caffold:file-navigator-open-file=${this.openChange}
                 @caffold:file-navigator-refresh-selected=${this.refreshFile}
-              ></caffold-file-navigator>
+              >
+                <caffold-segmented-control
+                  ${drawn(this.filesAxis)}
+                  slot="header-end"
+                  data-review-axis="navigator"
+                  @caffold:segmented-control-intent=${this.chooseNavigator}
+                ></caffold-segmented-control>
+              </caffold-file-navigator>
             </div>
             <caffold-review-places
               ${drawn(this.placesList)}
@@ -303,17 +323,6 @@ export class CaffoldTaskReview extends CaffoldElement {
             class="task-review-viewer-pane"
             aria-label=${translate(copy.reviewFile)}
           >
-            <div
-              class="task-review-viewer-empty-header"
-              aria-hidden="true"
-            ></div>
-            <div class="task-review-pane-axis task-review-viewer-axis">
-              <caffold-segmented-control
-                ${drawn(this.viewerAxis)}
-                data-review-axis="viewer"
-                @caffold:segmented-control-intent=${this.chooseAxis}
-              ></caffold-segmented-control>
-            </div>
             <caffold-review-selected-file
               ${drawn(this.fileViewer)}
               @caffold:review-representation-intent=${this.chooseRepresentation}
@@ -329,6 +338,17 @@ export class CaffoldTaskReview extends CaffoldElement {
 
   protected override updateLocalizedContent() {
     if (this.hasUpdated && this.active) this.patchControls();
+  }
+
+  override updated(changed: PropertyValues) {
+    if (!changed.has("route") || !this.navigatorFocus) {
+      return;
+    }
+    const navigator = this.navigatorFocus;
+    this.navigatorFocus = null;
+    if (this.route.navigator === navigator) {
+      void this.shownNavigatorAxis().focusChoice(navigator);
+    }
   }
 
   override firstUpdated() {
@@ -419,19 +439,12 @@ export class CaffoldTaskReview extends CaffoldElement {
     const find = this.route.find;
     const navigatorAxis =
       navigatorActive && !find
-        ? this.axisControl("navigator").actionHintScope({
+        ? this.shownNavigatorAxis().actionHintScope({
             scopeId: `${scopeId}:navigator-axis`,
             actionId: ACTION_HINT_ACTION.REVIEW_AXIS,
             clipRoots: navigatorClipRoots,
           })
         : null;
-    const viewerAxis = viewerActive
-      ? this.axisControl("viewer").actionHintScope({
-          scopeId: `${scopeId}:viewer-axis`,
-          actionId: ACTION_HINT_ACTION.REVIEW_AXIS,
-          clipRoots: viewerClipRoots,
-        })
-      : null;
     const navigatorScope = !navigatorActive
       ? null
       : find
@@ -472,20 +485,22 @@ export class CaffoldTaskReview extends CaffoldElement {
                 },
                 clipRoots: navigatorClipRoots,
               });
-    const viewerScope =
-      viewerActive && this.route.path
-        ? this.selectedFile.actionHintScope({
-            scopeId: `${scopeId}:viewer`,
-            actions: {
-              parent: ACTION_HINT_ACTION.PARENT,
-              notice: ACTION_HINT_ACTION.REVIEW_AXIS,
-              details: ACTION_HINT_ACTION.FILE_DETAILS_OPEN,
-              link: ACTION_HINT_ACTION.LINK_OPEN,
-              button: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-            },
-            clipRoots: viewerClipRoots,
-          })
-        : null;
+    // The file's representations stand in its header even before a file is
+    // chosen.
+    const viewerScope = viewerActive
+      ? this.selectedFile.actionHintScope({
+          scopeId: `${scopeId}:viewer`,
+          actions: {
+            axis: ACTION_HINT_ACTION.REVIEW_AXIS,
+            parent: ACTION_HINT_ACTION.PARENT,
+            notice: ACTION_HINT_ACTION.REVIEW_AXIS,
+            details: ACTION_HINT_ACTION.FILE_DETAILS_OPEN,
+            link: ACTION_HINT_ACTION.LINK_OPEN,
+            button: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          },
+          clipRoots: viewerClipRoots,
+        })
+      : null;
     const resizerScope = this.split.actionHintScope({
       scopeId: `${scopeId}:navigator`,
       actionId: ACTION_HINT_ACTION.CONTROL_SEPARATOR_FOCUS,
@@ -493,7 +508,6 @@ export class CaffoldTaskReview extends CaffoldElement {
     });
     return mergeActionHintScopes(
       navigatorAxis,
-      viewerAxis,
       navigatorScope,
       resizerScope,
       viewerScope,
@@ -642,15 +656,20 @@ export class CaffoldTaskReview extends CaffoldElement {
     return true;
   }
 
-  private chooseAxis(event: CustomEvent<SegmentedControlIntentDetail>) {
+  private chooseNavigator(event: CustomEvent<SegmentedControlIntentDetail>) {
     event.stopPropagation();
-    const axis = (event.currentTarget as HTMLElement).dataset.reviewAxis;
-    const value = `${event.detail?.value ?? ""}`;
-    if (axis === "navigator") {
-      this.updateRoute({ navigator: value === "files" ? "files" : "changes" });
-    } else {
-      this.chooseViewer(value);
-    }
+    const navigator = event.detail?.value === "files" ? "files" : "changes";
+    // The pressed bar hides with its list, so the shown list's bar takes the
+    // focus the pressed one had.
+    this.navigatorFocus =
+      navigator !== this.route.navigator &&
+      containsAcrossShadowRoots(
+        event.currentTarget as Element,
+        focusedElement(),
+      )
+        ? navigator
+        : null;
+    this.updateRoute({ navigator });
   }
 
   private reviewBranch(event: Event) {
@@ -980,13 +999,14 @@ export class CaffoldTaskReview extends CaffoldElement {
         : []),
       { value: "files", label: translate(copy.files), icon: "FolderTree" },
     ];
-    this.dataset.reviewNavigatorChoiceCount = `${navigatorChoices.length}`;
-    this.axisControl("navigator").setSnapshot({
-      label: translate(copy.reviewNavigator),
-      actionVerb: translate(copy.show),
-      selected: this.route.navigator,
-      choices: navigatorChoices,
-    });
+    for (const axis of this.navigatorAxes()) {
+      axis.setSnapshot({
+        label: translate(copy.reviewNavigator),
+        actionVerb: translate(copy.show),
+        selected: this.route.navigator,
+        choices: navigatorChoices,
+      });
+    }
     // With no file selected, the chosen representation stays on offer.
     const offered = (viewer: ReviewViewer) =>
       this.route.path
@@ -1008,10 +1028,7 @@ export class CaffoldTaskReview extends CaffoldElement {
         ? [{ value: "preview", label: translate(copy.preview), icon: "Eye" }]
         : []),
     ];
-    this.dataset.reviewViewerChoiceCount = `${viewerChoices.length}`;
-    this.axisControl("viewer").setSnapshot({
-      label: translate(copy.reviewViewer),
-      actionVerb: translate(copy.show),
+    this.selectedFile.setChangeChoices({
       selected: this.route.viewer,
       choices: viewerChoices,
     });
@@ -1544,10 +1561,22 @@ export class CaffoldTaskReview extends CaffoldElement {
     return this.splitView.value as CaffoldSplitView;
   }
 
-  private axisControl(axis: "navigator" | "viewer") {
+  private navigatorAxes() {
     this.performUpdate();
-    return (axis === "navigator" ? this.navigatorAxis : this.viewerAxis)
-      .value as CaffoldSegmentedControl;
+    return [this.workingAxis, this.branchAxis, this.filesAxis].map(
+      (axis) => axis.value as CaffoldSegmentedControl,
+    );
+  }
+
+  private shownNavigatorAxis() {
+    this.performUpdate();
+    let axis = this.workingAxis;
+    if (this.route.navigator === "files") {
+      axis = this.filesAxis;
+    } else if (this.route.scope === "branch") {
+      axis = this.branchAxis;
+    }
+    return axis.value as CaffoldSegmentedControl;
   }
 }
 

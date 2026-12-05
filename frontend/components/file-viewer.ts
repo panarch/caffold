@@ -422,16 +422,29 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   override render() {
     const state = this.state;
-    if (state.status === "empty") {
+    const offersChange = this.changeChoices.choices.length > 0;
+    // Before a file is chosen, the header stands only for the choices an
+    // owner offers ahead of it.
+    if (state.status === "empty" && !offersChange) {
       return html`
         <section class="viewer-panel empty-panel">
           <p>${translate(copy.selectFileInspectIt)}</p>
         </section>
       `;
     }
-    const presentation: ViewerPresentation | null =
-      state.status === "notice" ? { title: state.title } : state.presentation;
-    const title = presentation?.title || translate(copy.file);
+    let presentation: ViewerPresentation | null = null;
+    if (state.status === "notice") {
+      presentation = { title: state.title };
+    } else if (state.status !== "empty") {
+      presentation = state.presentation;
+    }
+    // A header without a file, or over an untitled notice, holds only the
+    // owner's choices.
+    const title =
+      presentation?.title ||
+      (state.status === "empty" || state.status === "notice"
+        ? ""
+        : translate(copy.file));
     const subtitle = presentation?.subtitle ?? "";
     const lineStats = presentation?.lineStats ?? null;
     const lineCounts = formatLineStats(lineStats);
@@ -440,9 +453,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
     // Wrap, for source and diffs, and Zoom, for the previews of images and
     // documents but workbooks, sit beside the choice of representation: right
-    // after the header's own, or else last, which in Review is beside the
-    // choice Review places at the header's end.
-    const offersChange = this.changeChoices.choices.length > 0;
+    // after the owner's choices, or else last.
     const zoomable = isZoomable(state);
     const wrapLabel = this.wrap
       ? translate(copy.stopWrappingCodeLines)
@@ -541,7 +552,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 ? html`<caffold-segmented-control
                       ${drawn(this.changeControl)}
                       class="viewer-change-control"
-                      style="--viewer-change-choice-count: ${this.changeChoices.choices.length};"
+                      data-choice-count=${this.changeChoices.choices.length}
                       @caffold:segmented-control-intent=${this.chooseChange}
                     ></caffold-segmented-control>
                     ${wrapButton}${zoomButton}`
@@ -606,89 +617,84 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             inert
           >${this.adjacentCards(false)}</div>`
         : nothing;
+    // The header is written once for every state, so it and the choices in it
+    // stay as the file, its representation, or its loading changes.
+    let panelClass = "viewer-panel";
+    let headerShown = true;
+    let body: TemplateResult;
     switch (state.status) {
+      case "empty":
+        panelClass = "viewer-panel empty-panel";
+        body = html`<p class="viewer-empty-message">${translate(copy.selectFileInspectIt)}</p>`;
+        break;
       case "loading":
-        return html`
-          <section class="viewer-panel loading-panel" aria-busy="true">
-            ${header}
-            <caffold-loading-text
-              ?immediate=${state.waited}
-            >${translate(copy.loadingFile)}</caffold-loading-text>
-          </section>
-        `;
+        panelClass = "viewer-panel loading-panel";
+        body = html`<caffold-loading-text
+          ?immediate=${state.waited}
+        >${translate(copy.loadingFile)}</caffold-loading-text>`;
+        break;
       case "error":
-        return html`
-          <section class="viewer-panel error-panel">
-            ${header}
-            <p class="surface-message">${state.error.message}</p>
-          </section>
-        `;
-      case "notice": {
-        const noticeClass = state.title
+        panelClass = "viewer-panel error-panel";
+        body = html`<p class="surface-message">${state.error.message}</p>`;
+        break;
+      case "notice":
+        panelClass = state.title
           ? "viewer-panel notice-panel"
           : "viewer-panel notice-panel empty-panel";
-        return html`
-          <section class=${noticeClass}>
-            ${state.title ? header : nothing}
-            <div
-              ${drawn(this.noticeContent)}
-              ${this.surfaces.surface({
-                id: "notice:scroll",
-                label: (name) =>
-                  translate(copy.titleNotice, {
-                    title: directionalValue(state.title || name),
-                  }),
-                clipRoots: () => [this, this.noticeContent.value],
-              })}
-              class="viewer-notice-content"
-            >
-              <p>${state.message}</p>
-              ${
-                state.actionLabel && state.action
-                  ? html`<button
-                      ${this.hints.button({
-                        id: `notice:${state.action}`,
-                        label: state.actionLabel,
-                        role: "notice",
-                        when:
-                          state.action === "view-source" ||
-                          state.action === "view-preview",
-                      })}
-                      type="button"
-                      class="task-secondary-button"
-                      data-action=${state.action}
-                      @click=${this.chooseNoticeAction}
-                    >${state.actionLabel}</button>`
-                  : nothing
-              }
-            </div>
-            ${state.title ? adjacentFiles : nothing}
-          </section>
+        headerShown = Boolean(state.title) || offersChange;
+        body = html`
+          <div
+            ${drawn(this.noticeContent)}
+            ${this.surfaces.surface({
+              id: "notice:scroll",
+              label: (name) =>
+                translate(copy.titleNotice, {
+                  title: directionalValue(state.title || name),
+                }),
+              clipRoots: () => [this, this.noticeContent.value],
+            })}
+            class="viewer-notice-content"
+          >
+            <p>${state.message}</p>
+            ${
+              state.actionLabel && state.action
+                ? html`<button
+                    ${this.hints.button({
+                      id: `notice:${state.action}`,
+                      label: state.actionLabel,
+                      role: "notice",
+                      when:
+                        state.action === "view-source" ||
+                        state.action === "view-preview",
+                    })}
+                    type="button"
+                    class="task-secondary-button"
+                    data-action=${state.action}
+                    @click=${this.chooseNoticeAction}
+                  >${state.actionLabel}</button>`
+                : nothing
+            }
+          </div>
+          ${state.title ? adjacentFiles : nothing}
         `;
-      }
+        break;
       case "diff":
-        return html`
-          <section class="viewer-panel file-panel diff-panel">
-            ${header}
-            <caffold-diff-viewer
-              ${drawn(this.diffViewer)}
-              .diff=${state.diff}
-              .position=${state.position}
-              .wrap=${this.wrap}
-              .names=${this.codeNames}
-            >${adjacentFiles}${adjacentRoom}</caffold-diff-viewer>
-          </section>
-        `;
+        panelClass = "viewer-panel file-panel diff-panel";
+        body = html`<caffold-diff-viewer
+          ${drawn(this.diffViewer)}
+          .diff=${state.diff}
+          .position=${state.position}
+          .wrap=${this.wrap}
+          .names=${this.codeNames}
+        >${adjacentFiles}${adjacentRoom}</caffold-diff-viewer>`;
+        break;
       case "visual":
-        return html`
-          <section class="viewer-panel file-panel visual-panel">
-            ${header}
-            <caffold-visual-diff
-              ${drawn(this.visualDiff)}
-              @caffold:visual-diff-mode-intent=${this.chooseVisualMode}
-            >${adjacentFiles}</caffold-visual-diff>
-          </section>
-        `;
+        panelClass = "viewer-panel file-panel visual-panel";
+        body = html`<caffold-visual-diff
+          ${drawn(this.visualDiff)}
+          @caffold:visual-diff-mode-intent=${this.chooseVisualMode}
+        >${adjacentFiles}</caffold-visual-diff>`;
+        break;
       case "image": {
         const imageLoading = this.imageDrawn
           ? nothing
@@ -700,75 +706,71 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           "percent" in zoom && this.imageNaturalWidth
             ? `--image-zoom-width: ${(this.imageNaturalWidth * zoom.percent) / 100}px`
             : nothing;
-        return html`
-          <section class="viewer-panel image-panel">
-            ${header}
-            <div
-              ${drawn(this.imageStage)}
-              ${this.surfaces.surface({
-                id: "image:scroll",
-                label: (name) =>
-                  translate(copy.nameImage, {
-                    name: directionalValue(state.image.name || name),
-                  }),
-                axes: ["vertical", "horizontal"],
-                clipRoots: () => [this, this.imageStage.value],
-              })}
-              class="image-stage"
-              data-zoom=${"fit" in zoom ? zoom.fit : "percent"}
+        panelClass = "viewer-panel image-panel";
+        body = html`
+          <div
+            ${drawn(this.imageStage)}
+            ${this.surfaces.surface({
+              id: "image:scroll",
+              label: (name) =>
+                translate(copy.nameImage, {
+                  name: directionalValue(state.image.name || name),
+                }),
+              axes: ["vertical", "horizontal"],
+              clipRoots: () => [this, this.imageStage.value],
+            })}
+            class="image-stage"
+            data-zoom=${"fit" in zoom ? zoom.fit : "percent"}
+          >
+            <img
+              ${drawn(this.imagePreview)}
+              class="image-preview"
+              style=${zoomWidth}
+              src=${this.imageSource || nothing}
+              alt=${state.image.name}
+              ?hidden=${!this.imageDrawn}
+              @load=${this.showDrawnImage}
+              @error=${this.showImageFailure}
             >
-              <img
-                ${drawn(this.imagePreview)}
-                class="image-preview"
-                style=${zoomWidth}
-                src=${this.imageSource || nothing}
-                alt=${state.image.name}
-                ?hidden=${!this.imageDrawn}
-                @load=${this.showDrawnImage}
-                @error=${this.showImageFailure}
-              >
-              ${imageLoading}
-            </div>
-          </section>
+            ${imageLoading}
+          </div>
         `;
+        break;
       }
       case "document":
-        return html`
-          <section class="viewer-panel file-panel document-panel">
-            ${header}
-            ${DOCUMENT_VIEWERS[state.document.kind]({
-              file: this.previewFiles.document,
-              position: this.documentPosition,
-              viewer: this.documentViewer,
-              zoom: this.zoom,
-              zoomDragging: this.zoomDragging,
-              zoomShown: this.showZoomShown,
-            })}
-          </section>
-        `;
+        panelClass = "viewer-panel file-panel document-panel";
+        body = DOCUMENT_VIEWERS[state.document.kind]({
+          file: this.previewFiles.document,
+          position: this.documentPosition,
+          viewer: this.documentViewer,
+          zoom: this.zoom,
+          zoomDragging: this.zoomDragging,
+          zoomShown: this.showZoomShown,
+        });
+        break;
       case "markdown":
-        return html`
-          <section class="viewer-panel file-panel markdown-panel">
-            ${header}
-            <caffold-markdown-preview
-              ${drawn(this.preview)}
-            ></caffold-markdown-preview>
-          </section>
-        `;
+        panelClass = "viewer-panel file-panel markdown-panel";
+        body = html`<caffold-markdown-preview
+          ${drawn(this.preview)}
+        ></caffold-markdown-preview>`;
+        break;
       case "file":
-        return html`
-          <section class="viewer-panel file-panel">
-            ${header}
-            <caffold-code-viewer
-              ${drawn(this.codeViewer)}
-              .file=${state.file}
-              .position=${state.position}
-              .wrap=${this.wrap}
-              .names=${this.codeNames}
-            >${adjacentFiles}${adjacentRoom}</caffold-code-viewer>
-          </section>
-        `;
+        panelClass = "viewer-panel file-panel";
+        body = html`<caffold-code-viewer
+          ${drawn(this.codeViewer)}
+          .file=${state.file}
+          .position=${state.position}
+          .wrap=${this.wrap}
+          .names=${this.codeNames}
+        >${adjacentFiles}${adjacentRoom}</caffold-code-viewer>`;
+        break;
     }
+    return html`
+      <section
+        class=${panelClass}
+        aria-busy=${state.status === "loading" ? "true" : nothing}
+      >${headerShown ? header : nothing}${body}</section>
+    `;
   }
 
   override updated() {

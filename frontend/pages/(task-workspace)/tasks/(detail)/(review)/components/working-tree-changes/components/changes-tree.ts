@@ -122,6 +122,7 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
                 : nothing
             }
           </div>
+          <slot name="header-end"></slot>
         </header>
         ${
           message
