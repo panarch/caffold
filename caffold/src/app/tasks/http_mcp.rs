@@ -1720,7 +1720,7 @@ mod tests {
             .read(|tables| tables.note(answer["noteId"].as_str().unwrap()))
             .unwrap()
             .expect("the Note is stored");
-        assert_eq!(note.created_by_thread_id, "thread_1");
+        assert_eq!(note.created_by_task_id, "thread_1");
 
         let from_file = json!({
             "jsonrpc": "2.0", "id": 7, "method": "tools/call",
@@ -1736,7 +1736,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(note.content, "# Findings from file\n");
-        assert_eq!(note.created_by_thread_id, "thread_1");
+        assert_eq!(note.created_by_task_id, "thread_1");
 
         let refused = response_json(bound_request(&host, &unmanaged, from_file).await).await;
         assert_eq!(refused["result"]["isError"], true);
@@ -2258,8 +2258,8 @@ mod tests {
             .unwrap()
             .expect("the Note is stored");
         assert_eq!(note.content, "# Bridge\n");
-        assert_eq!(note.created_by_thread_id, thread_id);
-        assert_eq!(note.updated_by_thread_id, thread_id);
+        assert_eq!(note.created_by_task_id, thread_id);
+        assert_eq!(note.updated_by_task_id, thread_id);
     }
 
     /// A Grok Task calls the rename and isolate tools through its own address:

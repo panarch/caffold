@@ -7,6 +7,7 @@ mod v13_to_v14;
 mod v14_to_v15;
 mod v15_to_v16;
 mod v16_to_v17;
+mod v17_to_v18;
 mod v5_to_v6;
 mod v6_to_v7;
 mod v7_to_v8;
@@ -28,11 +29,11 @@ use std::{
 use uuid::Uuid;
 
 use super::{
-    Result, TaskStoreError, managed_section, managed_thread, managed_worktree, note,
-    note_directory, push_installation, push_vapid_key, schema_migration,
+    Result, TaskStoreError, managed_section, managed_task, managed_worktree, note, note_directory,
+    push_installation, push_vapid_key, schema_migration,
 };
 
-const LATEST_SCHEMA_VERSION: i64 = 17;
+const LATEST_SCHEMA_VERSION: i64 = 18;
 const OLDEST_SUPPORTED_SCHEMA_VERSION: i64 = 5;
 const LEGACY_ARCHIVED_THREADS_TABLE: &str = "archived_threads";
 
@@ -59,6 +60,7 @@ enum DetectedSchemaVersion {
     V15,
     V16,
     V17,
+    V18,
     UnsupportedOlder(i64),
     UnsupportedNewer(i64),
 }
@@ -87,19 +89,7 @@ pub(crate) fn migrate_to_latest(path: &Path) -> Result<()> {
         result => result?,
     };
     match detected {
-        DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V17 => Ok(()),
-        DetectedSchemaVersion::V5 => prepare_v5(path),
-        DetectedSchemaVersion::V6 => prepare_v6(path),
-        DetectedSchemaVersion::V7 => prepare_v7(path),
-        DetectedSchemaVersion::V8 => prepare_v8(path),
-        DetectedSchemaVersion::V9 => prepare_v9(path),
-        DetectedSchemaVersion::V10 => prepare_v10(path),
-        DetectedSchemaVersion::V11 => prepare_v11(path),
-        DetectedSchemaVersion::V12 => prepare_v12(path),
-        DetectedSchemaVersion::V13 => prepare_v13(path),
-        DetectedSchemaVersion::V14 => prepare_v14(path),
-        DetectedSchemaVersion::V15 => prepare_v15(path),
-        DetectedSchemaVersion::V16 => prepare_v16(path),
+        DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V18 => Ok(()),
         DetectedSchemaVersion::UnsupportedOlder(found) => {
             Err(TaskStoreError::UnsupportedOlderSchemaVersion {
                 found,
@@ -112,122 +102,13 @@ pub(crate) fn migrate_to_latest(path: &Path) -> Result<()> {
                 supported: LATEST_SCHEMA_VERSION,
             })
         }
+        supported => prepare_supported_with_validation(path, supported, |staged_path| {
+            if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V18 {
+                return Err(TaskStoreError::IncompleteSchema);
+            }
+            Ok(())
+        }),
     }
-}
-
-fn prepare_v5(path: &Path) -> Result<()> {
-    prepare_v5_with_validation(path, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v5_with_validation<F>(path: &Path, validate_staged: F) -> Result<()>
-where
-    F: FnOnce(&Path) -> Result<()>,
-{
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V5, validate_staged)
-}
-
-fn prepare_v6(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V6, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v7(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V7, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v8(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V8, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v9(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V9, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v10(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V10, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v11(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V11, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v12(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V12, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v13(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V13, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v14(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V14, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v15(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V15, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
-}
-
-fn prepare_v16(path: &Path) -> Result<()> {
-    prepare_supported_with_validation(path, DetectedSchemaVersion::V16, |staged_path| {
-        if detect_redb_schema(staged_path)? != DetectedSchemaVersion::V17 {
-            return Err(TaskStoreError::IncompleteSchema);
-        }
-        Ok(())
-    })
 }
 
 fn prepare_supported_with_validation<F>(
@@ -260,6 +141,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V6 => {
             v6_to_v7::migrate(staged.path())?;
@@ -273,6 +155,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V7 => {
             v7_to_v8::migrate(staged.path())?;
@@ -285,6 +168,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V8 => {
             v8_to_v9::migrate(staged.path())?;
@@ -296,6 +180,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V9 => {
             v9_to_v10::migrate(staged.path())?;
@@ -306,6 +191,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V10 => {
             v10_to_v11::migrate(staged.path())?;
@@ -315,6 +201,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V11 => {
             v11_to_v12::migrate(staged.path())?;
@@ -323,6 +210,7 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V12 => {
             v12_to_v13::migrate(staged.path())?;
@@ -330,24 +218,32 @@ fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersio
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V13 => {
             v13_to_v14::migrate(staged.path())?;
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V14 => {
             v14_to_v15::migrate(staged.path())?;
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V15 => {
             v15_to_v16::migrate(staged.path())?;
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
         }
         DetectedSchemaVersion::V16 => {
             v16_to_v17::migrate(staged.path())?;
+            v17_to_v18::migrate(staged.path())?;
+        }
+        DetectedSchemaVersion::V17 => {
+            v17_to_v18::migrate(staged.path())?;
         }
         _ => return Err(TaskStoreError::IncompleteSchema),
     }
@@ -404,7 +300,8 @@ pub(super) fn initialize_redb(glue: &mut Glue<RedbStorage>, path: &Path) -> Resu
     begin().execute(glue)?;
     let result = match detect_schema(glue) {
         Ok(DetectedSchemaVersion::Fresh) => create_latest_schema(glue, Utc::now().naive_utc()),
-        Ok(DetectedSchemaVersion::V17) => Ok(()),
+        Ok(DetectedSchemaVersion::V18) => Ok(()),
+        Ok(DetectedSchemaVersion::V17) => Err(TaskStoreError::MigrationRequired(17)),
         Ok(DetectedSchemaVersion::V16) => Err(TaskStoreError::MigrationRequired(16)),
         Ok(DetectedSchemaVersion::V15) => Err(TaskStoreError::MigrationRequired(15)),
         Ok(DetectedSchemaVersion::V14) => Err(TaskStoreError::MigrationRequired(14)),
@@ -448,7 +345,7 @@ pub(super) fn create_latest_schema<S>(glue: &mut Glue<S>, applied_at: NaiveDateT
 where
     S: GStore + GStoreMut + Planner,
 {
-    managed_thread::create_table(glue)?;
+    managed_task::create_table(glue)?;
     managed_section::create_table(glue)?;
     managed_worktree::create_table(glue)?;
     push_installation::create_table(glue)?;
@@ -487,6 +384,7 @@ where
         .collect::<BTreeSet<_>>();
     let known_names = BTreeSet::from([
         schema::v5::MANAGED_THREADS_TABLE.to_string(),
+        schema::v18::MANAGED_TASKS_TABLE.to_string(),
         schema::v5::MANAGED_WORKTREES_TABLE.to_string(),
         schema::v5::PUSH_INSTALLATIONS_TABLE.to_string(),
         schema::v5::PUSH_VAPID_KEYS_TABLE.to_string(),
@@ -500,35 +398,21 @@ where
         return Err(TaskStoreError::UnexpectedSchemaTable(unexpected.clone()));
     }
 
-    let has_managed = table_names.contains(schema::v5::MANAGED_THREADS_TABLE);
-    let has_worktrees = table_names.contains(schema::v5::MANAGED_WORKTREES_TABLE);
-    let has_push_installations = table_names.contains(schema::v5::PUSH_INSTALLATIONS_TABLE);
-    let has_push_vapid_keys = table_names.contains(schema::v5::PUSH_VAPID_KEYS_TABLE);
-    let has_managed_sections = table_names.contains(schema::v8::MANAGED_SECTIONS_TABLE);
-    let has_notes_tree = table_names.contains(schema::v11::NOTE_DIRECTORIES_TABLE)
-        || table_names.contains(schema::v11::NOTES_TABLE);
+    let has_threads = table_names.contains(schema::v5::MANAGED_THREADS_TABLE);
+    let has_tasks = table_names.contains(schema::v18::MANAGED_TASKS_TABLE);
     let has_legacy_archived = table_names.contains(LEGACY_ARCHIVED_THREADS_TABLE);
-    let has_migrations = table_names.contains(schema_migration::TABLE_NAME);
-
-    if !has_migrations {
-        return match (
-            has_managed,
-            has_worktrees,
-            has_push_installations,
-            has_push_vapid_keys,
-            has_managed_sections,
-            has_notes_tree,
-            has_legacy_archived,
-        ) {
-            (false, false, false, false, false, false, false) => Ok(DetectedSchemaVersion::Fresh),
-            (true, false, false, false, false, false, _) => {
-                Ok(DetectedSchemaVersion::UnsupportedOlder(0))
-            }
-            _ => Err(TaskStoreError::IncompleteSchema),
-        };
+    if !table_names.contains(schema_migration::TABLE_NAME) {
+        if table_names.is_empty() {
+            return Ok(DetectedSchemaVersion::Fresh);
+        }
+        if has_threads && (table_names.len() == 1 || has_legacy_archived && table_names.len() == 2)
+        {
+            return Ok(DetectedSchemaVersion::UnsupportedOlder(0));
+        }
+        return Err(TaskStoreError::IncompleteSchema);
     }
 
-    if !has_managed || has_legacy_archived {
+    if has_threads == has_tasks || has_legacy_archived {
         return Err(TaskStoreError::IncompleteSchema);
     }
     schema_migration::validate_table(glue)?;
@@ -585,9 +469,13 @@ where
             schema::v16::validate(glue)?;
             Ok(DetectedSchemaVersion::V16)
         }
-        LATEST_SCHEMA_VERSION => {
+        17 => {
             schema::v17::validate(glue)?;
             Ok(DetectedSchemaVersion::V17)
+        }
+        LATEST_SCHEMA_VERSION => {
+            schema::v18::validate(glue)?;
+            Ok(DetectedSchemaVersion::V18)
         }
         version => Ok(DetectedSchemaVersion::UnsupportedNewer(version)),
     }
@@ -670,13 +558,18 @@ mod tests {
         v15_to_v16::migrate(path).unwrap();
     }
 
+    pub(super) fn write_v17(path: &Path) {
+        write_v16(path);
+        v16_to_v17::migrate(path).unwrap();
+    }
+
     #[test]
-    fn fresh_stores_initialize_directly_as_v17() {
+    fn fresh_stores_initialize_directly_as_v18() {
         let mut memory = Glue::new(MemoryStorage::default());
         initialize_memory(&mut memory).unwrap();
         assert_eq!(
             detect_schema(&mut memory).unwrap(),
-            DetectedSchemaVersion::V17
+            DetectedSchemaVersion::V18
         );
 
         let temp = tempfile::tempdir().unwrap();
@@ -686,16 +579,16 @@ mod tests {
         drop(TaskStore::redb(&path).unwrap());
         assert_eq!(
             detect_redb_schema(&path).unwrap(),
-            DetectedSchemaVersion::V17
+            DetectedSchemaVersion::V18
         );
     }
 
     #[test]
-    fn every_supported_schema_path_converges_on_v17() {
+    fn every_supported_schema_path_converges_on_v18() {
         type SchemaWriter = (&'static str, fn(&Path));
 
         let temp = tempfile::tempdir().unwrap();
-        let writers: [SchemaWriter; 12] = [
+        let writers: [SchemaWriter; 13] = [
             ("v5", write_v5),
             ("v6", write_v6),
             ("v7", write_v7),
@@ -708,6 +601,7 @@ mod tests {
             ("v14", write_v14),
             ("v15", write_v15),
             ("v16", write_v16),
+            ("v17", write_v17),
         ];
         for (name, write) in writers {
             let path = temp.path().join(format!("{name}.redb"));
@@ -715,7 +609,7 @@ mod tests {
             migrate_to_latest(&path).unwrap();
             assert_eq!(
                 detect_redb_schema(&path).unwrap(),
-                DetectedSchemaVersion::V17
+                DetectedSchemaVersion::V18
             );
             migrate_to_latest(&path).unwrap();
         }
@@ -726,7 +620,7 @@ mod tests {
         type SchemaWriter = (i64, fn(&Path));
 
         let temp = tempfile::tempdir().unwrap();
-        let writers: [SchemaWriter; 12] = [
+        let writers: [SchemaWriter; 13] = [
             (5, write_v5),
             (6, write_v6),
             (7, write_v7),
@@ -739,6 +633,7 @@ mod tests {
             (14, write_v14),
             (15, write_v15),
             (16, write_v16),
+            (17, write_v17),
         ];
         for (version, write) in writers {
             let path = temp.path().join(format!("v{version}.redb"));
@@ -813,7 +708,7 @@ mod tests {
     #[test]
     fn supported_final_validation_failures_preserve_source_and_remove_staged_database() {
         type SupportedSchema = (&'static str, fn(&Path), DetectedSchemaVersion);
-        let schemas: [SupportedSchema; 12] = [
+        let schemas: [SupportedSchema; 13] = [
             ("v5", write_v5, DetectedSchemaVersion::V5),
             ("v6", write_v6, DetectedSchemaVersion::V6),
             ("v7", write_v7, DetectedSchemaVersion::V7),
@@ -826,6 +721,7 @@ mod tests {
             ("v14", write_v14, DetectedSchemaVersion::V14),
             ("v15", write_v15, DetectedSchemaVersion::V15),
             ("v16", write_v16, DetectedSchemaVersion::V16),
+            ("v17", write_v17, DetectedSchemaVersion::V17),
         ];
         for (name, write, detected) in schemas {
             let temp = tempfile::tempdir().unwrap();
@@ -837,7 +733,7 @@ mod tests {
                 prepare_supported_with_validation(&path, detected, |staged_path| {
                     assert_eq!(
                         detect_redb_schema(staged_path).unwrap(),
-                        DetectedSchemaVersion::V17
+                        DetectedSchemaVersion::V18
                     );
                     Err(TaskStoreError::IncompleteSchema)
                 }),
@@ -888,6 +784,29 @@ mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect::<Vec<_>>();
         assert_eq!(filenames, vec![path.file_name().unwrap()]);
+    }
+
+    #[test]
+    fn rejects_a_partial_task_table_rename_without_publishing_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("partial.redb");
+        write_v17(&path);
+        {
+            let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
+            table("managed_tasks")
+                .create_table()
+                .add_column("task_id TEXT PRIMARY KEY")
+                .execute(&mut glue)
+                .unwrap();
+        }
+        let before = std::fs::read(&path).unwrap();
+
+        assert!(matches!(
+            migrate_to_latest(&path),
+            Err(TaskStoreError::IncompleteSchema)
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
     }
 
     #[test]

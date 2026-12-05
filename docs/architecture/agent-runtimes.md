@@ -378,7 +378,7 @@ directory: `~/.claude`, or the directory `CLAUDE_CONFIG_DIR` names. **Settings
 `claude/settings.json`, as an absolute path with `~` expanded and no trailing
 `/`, once `claude auth status` run under it reports a sign-in. Empty, or the
 default however it is spelled, is Claude's default. A Claude Task records the
-directory it was created under in `managed_threads.claude_config_dir` and keeps
+directory it was created under in `managed_tasks.claude_config_dir` and keeps
 it, because Claude finds a conversation only in the directory it was written
 in; a fork keeps its source's. The Task's sessions are started with that
 `CLAUDE_CONFIG_DIR`, and its transcript is read and removed there. The

@@ -15,7 +15,7 @@ use gluesql::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(super) const TABLE_NAME: &str = "managed_threads";
+pub(super) const TABLE_NAME: &str = "managed_tasks";
 
 /// Which agent a Task is run by.
 ///
@@ -278,7 +278,7 @@ impl Order {
 pub(super) const POSITION_STEP: i64 = 1024;
 
 const COLUMN_DEFINITIONS: &[&str] = &[
-    "thread_id TEXT PRIMARY KEY",
+    "task_id TEXT PRIMARY KEY",
     "archived_at TIMESTAMP NULL",
     "last_observed_recency_at TIMESTAMP NULL",
     "claimed_at TIMESTAMP",
@@ -395,8 +395,8 @@ impl ManagedThread {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, FromGlueRow, ToGlueRow)]
-pub(super) struct ManagedThreadRow {
-    pub thread_id: String,
+pub(super) struct ManagedTaskRow {
+    pub task_id: String,
     pub archived_at: Option<NaiveDateTime>,
     pub last_observed_recency_at: Option<NaiveDateTime>,
     pub claimed_at: NaiveDateTime,
@@ -421,14 +421,14 @@ pub(super) struct ManagedThreadRow {
     pub claude_config_dir: Option<String>,
 }
 
-impl TryFrom<&ManagedThread> for ManagedThreadRow {
+impl TryFrom<&ManagedThread> for ManagedTaskRow {
     type Error = TaskStoreError;
 
     fn try_from(thread: &ManagedThread) -> Result<Self> {
         let (section_id, position_in_section, pin_position) =
             Placement::to_row(thread.placement.as_ref(), thread.archived_at_ms.is_some())?;
         Ok(Self {
-            thread_id: thread.thread_id.clone(),
+            task_id: thread.thread_id.clone(),
             provider: thread.run_by.provider().as_str().to_string(),
             cwd: thread.run_by.cwd().map(str::to_string),
             claude_config_dir: thread.run_by.claude_config_dir().map(str::to_string),
@@ -466,12 +466,12 @@ impl TryFrom<&ManagedThread> for ManagedThreadRow {
     }
 }
 
-impl TryFrom<ManagedThreadRow> for ManagedThread {
+impl TryFrom<ManagedTaskRow> for ManagedThread {
     type Error = TaskStoreError;
 
-    fn try_from(row: ManagedThreadRow) -> Result<Self> {
+    fn try_from(row: ManagedTaskRow) -> Result<Self> {
         Ok(Self {
-            thread_id: row.thread_id,
+            thread_id: row.task_id,
             run_by: RunBy::from_row(&row.provider, row.cwd, row.claude_config_dir)?,
             display_name: validate_display_name(&row.display_name)?.to_string(),
             placement: Placement::from_row(
@@ -616,11 +616,11 @@ where
 {
     let rows = table(TABLE_NAME)
         .select()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .project(columns())
         .limit(1)
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?;
+        .rows_as::<ManagedTaskRow>()?;
     rows.into_iter().next().map(TryInto::try_into).transpose()
 }
 
@@ -676,7 +676,7 @@ where
         .filter(col("provider").eq(text(provider.as_str())))
         .project(columns())
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?
+        .rows_as::<ManagedTaskRow>()?
         .into_iter()
         .map(ManagedThread::try_from)
         .collect()
@@ -773,7 +773,7 @@ where
     }
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(expected.thread_id.clone())))
+        .filter(col("task_id").eq(text(expected.thread_id.clone())))
         .filter(membership.filter())
         .set("cwd", text(cwd.to_string()))
         .execute(glue)?;
@@ -793,7 +793,7 @@ where
     }
     let payload = table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set(
             "archived_at",
@@ -816,7 +816,7 @@ where
     }
     let payload = table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Archived.filter())
         .set("archived_at", null())
         .execute(glue)?;
@@ -865,7 +865,7 @@ where
         .max(completed_at_ms);
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set(
             "last_completed_at",
@@ -936,7 +936,7 @@ where
     }
     let mut query = table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set("model", optional_text(settings.model.as_deref()))
         .set(
@@ -993,7 +993,7 @@ where
         .map_err(|_| TaskStoreError::InvalidRow("recent_prompts"))?;
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set("recent_prompts", text(stored))
         .execute(glue)?;
@@ -1008,7 +1008,7 @@ where
     let rows = table(TABLE_NAME)
         .select()
         .filter(
-            col("thread_id")
+            col("task_id")
                 .eq(text(thread_id.to_owned()))
                 .and(Membership::Active.filter()),
         )
@@ -1038,7 +1038,7 @@ where
     let payload = table(TABLE_NAME)
         .delete()
         .filter(
-            col("thread_id")
+            col("task_id")
                 .eq(text(thread_id.to_owned()))
                 .and(Membership::Active.filter()),
         )
@@ -1053,7 +1053,7 @@ where
     let payload = table(TABLE_NAME)
         .delete()
         .filter(
-            col("thread_id")
+            col("task_id")
                 .eq(text(thread_id.to_owned()))
                 .and(Membership::Archived.filter()),
         )
@@ -1062,7 +1062,7 @@ where
 }
 
 pub(super) fn columns() -> Vec<ExprNode<'static>> {
-    ManagedThreadRow::glue_columns()
+    ManagedTaskRow::glue_columns()
         .iter()
         .map(|column| col(*column))
         .collect()
@@ -1085,12 +1085,12 @@ where
 {
     let rows = table(TABLE_NAME)
         .select()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(membership.filter())
         .project(columns())
         .limit(1)
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?;
+        .rows_as::<ManagedTaskRow>()?;
     rows.into_iter().next().map(TryInto::try_into).transpose()
 }
 
@@ -1111,7 +1111,7 @@ where
         .filter(membership.filter())
         .project(columns())
         .execute(glue)
-        .rows_as::<ManagedThreadRow>()?;
+        .rows_as::<ManagedTaskRow>()?;
     let mut threads = rows
         .into_iter()
         .map(TryInto::try_into)
@@ -1150,7 +1150,7 @@ where
         .max(activity_ms);
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(membership.filter())
         .set(
             "last_observed_recency_at",
@@ -1167,7 +1167,7 @@ fn insert<S>(glue: &mut Glue<S>, thread: &ManagedThread) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
-    let row = ManagedThreadRow::try_from(thread)?;
+    let row = ManagedTaskRow::try_from(thread)?;
     table(TABLE_NAME)
         .insert()
         .values_from(std::slice::from_ref(&row))?
@@ -1179,10 +1179,10 @@ pub(super) fn update_all<S>(glue: &mut Glue<S>, thread: &ManagedThread) -> Resul
 where
     S: GStore + GStoreMut + Planner,
 {
-    let row = ManagedThreadRow::try_from(thread)?;
+    let row = ManagedTaskRow::try_from(thread)?;
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(row.thread_id)))
+        .filter(col("task_id").eq(text(row.task_id)))
         .filter(Membership::Active.filter())
         .set("archived_at", optional_timestamp(row.archived_at))
         .set("display_name", text(row.display_name))
@@ -1790,7 +1790,7 @@ mod tests {
         claim(&mut glue, thread("task-1", Some(1)), 1).unwrap();
         table(TABLE_NAME)
             .update()
-            .filter(col("thread_id").eq(text("task-1")))
+            .filter(col("task_id").eq(text("task-1")))
             .set("recent_prompts", text("{ not json"))
             .execute(&mut glue)
             .unwrap();
@@ -1815,7 +1815,7 @@ mod tests {
         let mut invalid = Glue::new(MemoryStorage::default());
         table(TABLE_NAME)
             .create_table()
-            .add_column("thread_id TEXT PRIMARY KEY")
+            .add_column("task_id TEXT PRIMARY KEY")
             .execute(&mut invalid)
             .unwrap();
         assert!(matches!(
@@ -1825,8 +1825,8 @@ mod tests {
     }
 
     /// A row as the table would hold it for an ordinary Codex Task.
-    fn stored_row(thread_id: &str) -> ManagedThreadRow {
-        ManagedThreadRow::try_from(&ManagedThread::new(
+    fn stored_row(thread_id: &str) -> ManagedTaskRow {
+        ManagedTaskRow::try_from(&ManagedThread::new(
             thread_id,
             RunBy::Codex,
             Some(10),
@@ -1966,13 +1966,13 @@ mod tests {
             permission_mode: Some("autoMode".to_string()),
         };
 
-        let row = ManagedThreadRow::try_from(&thread).unwrap();
+        let row = ManagedTaskRow::try_from(&thread).unwrap();
         assert_eq!(ManagedThread::try_from(row).unwrap(), thread);
 
         let mut invalid = thread;
         invalid.claimed_at_ms = u64::MAX;
         assert!(matches!(
-            ManagedThreadRow::try_from(&invalid),
+            ManagedTaskRow::try_from(&invalid),
             Err(TaskStoreError::InvalidRow("claimed_at_ms"))
         ));
     }
@@ -1986,7 +1986,7 @@ mod tests {
         ) {
             make_invalid(&mut thread);
             assert!(matches!(
-                ManagedThreadRow::try_from(&thread),
+                ManagedTaskRow::try_from(&thread),
                 Err(TaskStoreError::InvalidRow(found)) if found == field
             ));
         }
@@ -2009,9 +2009,9 @@ mod tests {
         });
 
         fn assert_row_error(
-            mut row: ManagedThreadRow,
+            mut row: ManagedTaskRow,
             field: &'static str,
-            make_invalid: impl FnOnce(&mut ManagedThreadRow, NaiveDateTime),
+            make_invalid: impl FnOnce(&mut ManagedTaskRow, NaiveDateTime),
         ) {
             let before_epoch = DateTime::<Utc>::from_timestamp_millis(-1)
                 .unwrap()
@@ -2023,7 +2023,7 @@ mod tests {
             ));
         }
 
-        let row = ManagedThreadRow::try_from(&thread).unwrap();
+        let row = ManagedTaskRow::try_from(&thread).unwrap();
         assert_row_error(row.clone(), "archived_at_ms", |row, value| {
             row.archived_at = Some(value);
         });

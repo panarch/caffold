@@ -12,7 +12,7 @@ use thiserror::Error;
 use crate::agent::NORMAL_SPEED;
 
 mod managed_section;
-mod managed_thread;
+mod managed_task;
 mod managed_worktree;
 mod migration;
 mod note;
@@ -22,7 +22,7 @@ mod push_vapid_key;
 mod schema_migration;
 
 pub(crate) use managed_section::{ManagedSection, SectionComposerSettings};
-pub(crate) use managed_thread::{ManagedThread, RecentPrompt, RunBy, TaskProvider};
+pub(crate) use managed_task::{ManagedThread, RecentPrompt, RunBy, TaskProvider};
 pub(crate) use managed_worktree::{CheckoutAnchor, ManagedWorktree, ManagedWorktreeState};
 pub(crate) use migration::migrate_to_latest as migrate_task_store;
 pub(crate) use note::{Note, NoteContentUpdate, NoteSummary};
@@ -138,8 +138,8 @@ impl TaskStoreTables<'_> {
 
     pub(crate) fn active_managed_threads(&mut self) -> Result<Vec<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::list_all_active(glue),
-            Self::Redb(glue) => managed_thread::list_all_active(glue),
+            Self::Memory(glue) => managed_task::list_all_active(glue),
+            Self::Redb(glue) => managed_task::list_all_active(glue),
         }
     }
 
@@ -148,8 +148,8 @@ impl TaskStoreTables<'_> {
         provider: TaskProvider,
     ) -> Result<Vec<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::list_for_provider(glue, provider),
-            Self::Redb(glue) => managed_thread::list_for_provider(glue, provider),
+            Self::Memory(glue) => managed_task::list_for_provider(glue, provider),
+            Self::Redb(glue) => managed_task::list_for_provider(glue, provider),
         }
     }
 
@@ -162,8 +162,8 @@ impl TaskStoreTables<'_> {
 
     pub(crate) fn managed_thread(&mut self, thread_id: &str) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::get(glue, thread_id),
-            Self::Redb(glue) => managed_thread::get(glue, thread_id),
+            Self::Memory(glue) => managed_task::get(glue, thread_id),
+            Self::Redb(glue) => managed_task::get(glue, thread_id),
         }
     }
 
@@ -172,8 +172,8 @@ impl TaskStoreTables<'_> {
         thread_id: &str,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::get_archived(glue, thread_id),
-            Self::Redb(glue) => managed_thread::get_archived(glue, thread_id),
+            Self::Memory(glue) => managed_task::get_archived(glue, thread_id),
+            Self::Redb(glue) => managed_task::get_archived(glue, thread_id),
         }
     }
 
@@ -231,10 +231,10 @@ impl TaskStoreTables<'_> {
     ) -> Result<ManagedThread> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::claim_at_top(glue, thread, display_name, section_id, now_ms)
+                managed_task::claim_at_top(glue, thread, display_name, section_id, now_ms)
             }
             Self::Redb(glue) => {
-                managed_thread::claim_at_top(glue, thread, display_name, section_id, now_ms)
+                managed_task::claim_at_top(glue, thread, display_name, section_id, now_ms)
             }
         }
     }
@@ -245,8 +245,8 @@ impl TaskStoreTables<'_> {
         section_id: &str,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::place_at_top(glue, thread_id, section_id),
-            Self::Redb(glue) => managed_thread::place_at_top(glue, thread_id, section_id),
+            Self::Memory(glue) => managed_task::place_at_top(glue, thread_id, section_id),
+            Self::Redb(glue) => managed_task::place_at_top(glue, thread_id, section_id),
         }
     }
 
@@ -256,8 +256,8 @@ impl TaskStoreTables<'_> {
         section_id: &str,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::restore_at_top(glue, thread_id, section_id),
-            Self::Redb(glue) => managed_thread::restore_at_top(glue, thread_id, section_id),
+            Self::Memory(glue) => managed_task::restore_at_top(glue, thread_id, section_id),
+            Self::Redb(glue) => managed_task::restore_at_top(glue, thread_id, section_id),
         }
     }
 
@@ -267,15 +267,15 @@ impl TaskStoreTables<'_> {
         archived_at_ms: u64,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::archive(glue, thread_id, archived_at_ms),
-            Self::Redb(glue) => managed_thread::archive(glue, thread_id, archived_at_ms),
+            Self::Memory(glue) => managed_task::archive(glue, thread_id, archived_at_ms),
+            Self::Redb(glue) => managed_task::archive(glue, thread_id, archived_at_ms),
         }
     }
 
     pub(crate) fn delete_active_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::delete(glue, thread_id),
-            Self::Redb(glue) => managed_thread::delete(glue, thread_id),
+            Self::Memory(glue) => managed_task::delete(glue, thread_id),
+            Self::Redb(glue) => managed_task::delete(glue, thread_id),
         }
     }
 
@@ -285,22 +285,22 @@ impl TaskStoreTables<'_> {
         before_thread_id: Option<&str>,
     ) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::move_before(glue, thread_id, before_thread_id),
-            Self::Redb(glue) => managed_thread::move_before(glue, thread_id, before_thread_id),
+            Self::Memory(glue) => managed_task::move_before(glue, thread_id, before_thread_id),
+            Self::Redb(glue) => managed_task::move_before(glue, thread_id, before_thread_id),
         }
     }
 
     pub(crate) fn pin_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::pin(glue, thread_id),
-            Self::Redb(glue) => managed_thread::pin(glue, thread_id),
+            Self::Memory(glue) => managed_task::pin(glue, thread_id),
+            Self::Redb(glue) => managed_task::pin(glue, thread_id),
         }
     }
 
     pub(crate) fn unpin_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::unpin(glue, thread_id),
-            Self::Redb(glue) => managed_thread::unpin(glue, thread_id),
+            Self::Memory(glue) => managed_task::unpin(glue, thread_id),
+            Self::Redb(glue) => managed_task::unpin(glue, thread_id),
         }
     }
 
@@ -310,17 +310,15 @@ impl TaskStoreTables<'_> {
         settings: &ComposerSettings,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => {
-                managed_thread::update_composer_settings(glue, thread_id, settings)
-            }
-            Self::Redb(glue) => managed_thread::update_composer_settings(glue, thread_id, settings),
+            Self::Memory(glue) => managed_task::update_composer_settings(glue, thread_id, settings),
+            Self::Redb(glue) => managed_task::update_composer_settings(glue, thread_id, settings),
         }
     }
 
     pub(crate) fn delete_archived_managed_thread(&mut self, thread_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::delete_archived(glue, thread_id),
-            Self::Redb(glue) => managed_thread::delete_archived(glue, thread_id),
+            Self::Memory(glue) => managed_task::delete_archived(glue, thread_id),
+            Self::Redb(glue) => managed_task::delete_archived(glue, thread_id),
         }
     }
 
@@ -388,8 +386,8 @@ impl TaskStoreTables<'_> {
         cwd: &str,
     ) -> Result<()> {
         match self {
-            Self::Memory(glue) => managed_thread::reconnect_cwd(glue, expected, cwd),
-            Self::Redb(glue) => managed_thread::reconnect_cwd(glue, expected, cwd),
+            Self::Memory(glue) => managed_task::reconnect_cwd(glue, expected, cwd),
+            Self::Redb(glue) => managed_task::reconnect_cwd(glue, expected, cwd),
         }
     }
 
@@ -570,8 +568,8 @@ impl TaskStore {
     #[cfg(test)]
     pub(crate) fn claim(&self, thread: ManagedThread, now_ms: u64) -> Result<ManagedThread> {
         match self {
-            Self::Memory(glue) => managed_thread::claim(&mut *lock_glue(glue)?, thread, now_ms),
-            Self::Redb(glue) => managed_thread::claim(&mut *lock_glue(glue)?, thread, now_ms),
+            Self::Memory(glue) => managed_task::claim(&mut *lock_glue(glue)?, thread, now_ms),
+            Self::Redb(glue) => managed_task::claim(&mut *lock_glue(glue)?, thread, now_ms),
         }
     }
 
@@ -582,10 +580,10 @@ impl TaskStore {
     ) -> Result<Option<ManagedThread>> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::update_display_name(&mut *lock_glue(glue)?, thread_id, display_name)
+                managed_task::update_display_name(&mut *lock_glue(glue)?, thread_id, display_name)
             }
             Self::Redb(glue) => {
-                managed_thread::update_display_name(&mut *lock_glue(glue)?, thread_id, display_name)
+                managed_task::update_display_name(&mut *lock_glue(glue)?, thread_id, display_name)
             }
         }
     }
@@ -645,23 +643,23 @@ impl TaskStore {
 
     pub(crate) fn get(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::get(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::get(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::get(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::get(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn get_archived(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::get_archived(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::get_archived(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::get_archived(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::get_archived(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
     pub(crate) fn find(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::find(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::find(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::find(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::find(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
@@ -672,8 +670,8 @@ impl TaskStore {
         limit: usize,
     ) -> Result<(Vec<ManagedThread>, Option<String>)> {
         match self {
-            Self::Memory(glue) => managed_thread::list(&mut *lock_glue(glue)?, cursor, limit),
-            Self::Redb(glue) => managed_thread::list(&mut *lock_glue(glue)?, cursor, limit),
+            Self::Memory(glue) => managed_task::list(&mut *lock_glue(glue)?, cursor, limit),
+            Self::Redb(glue) => managed_task::list(&mut *lock_glue(glue)?, cursor, limit),
         }
     }
 
@@ -684,11 +682,9 @@ impl TaskStore {
     ) -> Result<(Vec<ManagedThread>, Option<String>)> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::list_archived(&mut *lock_glue(glue)?, cursor, limit)
+                managed_task::list_archived(&mut *lock_glue(glue)?, cursor, limit)
             }
-            Self::Redb(glue) => {
-                managed_thread::list_archived(&mut *lock_glue(glue)?, cursor, limit)
-            }
+            Self::Redb(glue) => managed_task::list_archived(&mut *lock_glue(glue)?, cursor, limit),
         }
     }
 
@@ -703,8 +699,8 @@ impl TaskStore {
     #[cfg(test)]
     pub(crate) fn restore(&self, thread_id: &str) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::restore(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::restore(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::restore(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::restore(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
@@ -714,12 +710,12 @@ impl TaskStore {
         activity_ms: u64,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_observed_recency(
+            Self::Memory(glue) => managed_task::update_observed_recency(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 activity_ms,
             ),
-            Self::Redb(glue) => managed_thread::update_observed_recency(
+            Self::Redb(glue) => managed_task::update_observed_recency(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 activity_ms,
@@ -734,12 +730,12 @@ impl TaskStore {
         activity_ms: u64,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_archived_observed_recency(
+            Self::Memory(glue) => managed_task::update_archived_observed_recency(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 activity_ms,
             ),
-            Self::Redb(glue) => managed_thread::update_archived_observed_recency(
+            Self::Redb(glue) => managed_task::update_archived_observed_recency(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 activity_ms,
@@ -754,12 +750,12 @@ impl TaskStore {
         completed_at_ms: u64,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_completed_at(
+            Self::Memory(glue) => managed_task::update_completed_at(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 completed_at_ms,
             ),
-            Self::Redb(glue) => managed_thread::update_completed_at(
+            Self::Redb(glue) => managed_task::update_completed_at(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 completed_at_ms,
@@ -773,12 +769,12 @@ impl TaskStore {
         completed_at_ms: u64,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::record_completed_turn(
+            Self::Memory(glue) => managed_task::record_completed_turn(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 completed_at_ms,
             ),
-            Self::Redb(glue) => managed_thread::record_completed_turn(
+            Self::Redb(glue) => managed_task::record_completed_turn(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 completed_at_ms,
@@ -794,14 +790,14 @@ impl TaskStore {
         opened_at_ms: u64,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::mark_seen(
+            Self::Memory(glue) => managed_task::mark_seen(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 canonical_activity_ms,
                 completed_at_ms,
                 opened_at_ms,
             ),
-            Self::Redb(glue) => managed_thread::mark_seen(
+            Self::Redb(glue) => managed_task::mark_seen(
                 &mut *lock_glue(glue)?,
                 thread_id,
                 canonical_activity_ms,
@@ -814,8 +810,8 @@ impl TaskStore {
     /// The person's latest prompts to this Task, oldest first.
     pub(crate) fn recent_prompts(&self, thread_id: &str) -> Result<Vec<RecentPrompt>> {
         match self {
-            Self::Memory(glue) => managed_thread::recent_prompts(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::recent_prompts(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::recent_prompts(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::recent_prompts(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
@@ -824,10 +820,10 @@ impl TaskStore {
     pub(crate) fn record_prompt(&self, thread_id: &str, prompt: RecentPrompt) -> Result<bool> {
         match self {
             Self::Memory(glue) => {
-                managed_thread::record_prompt(&mut *lock_glue(glue)?, thread_id, prompt)
+                managed_task::record_prompt(&mut *lock_glue(glue)?, thread_id, prompt)
             }
             Self::Redb(glue) => {
-                managed_thread::record_prompt(&mut *lock_glue(glue)?, thread_id, prompt)
+                managed_task::record_prompt(&mut *lock_glue(glue)?, thread_id, prompt)
             }
         }
     }
@@ -839,34 +835,28 @@ impl TaskStore {
         settings: &ComposerSettings,
     ) -> Result<Option<ManagedThread>> {
         match self {
-            Self::Memory(glue) => managed_thread::update_composer_settings(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                settings,
-            ),
-            Self::Redb(glue) => managed_thread::update_composer_settings(
-                &mut *lock_glue(glue)?,
-                thread_id,
-                settings,
-            ),
+            Self::Memory(glue) => {
+                managed_task::update_composer_settings(&mut *lock_glue(glue)?, thread_id, settings)
+            }
+            Self::Redb(glue) => {
+                managed_task::update_composer_settings(&mut *lock_glue(glue)?, thread_id, settings)
+            }
         }
     }
 
     #[cfg(test)]
     pub(crate) fn delete(&self, thread_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => managed_thread::delete(&mut *lock_glue(glue)?, thread_id),
-            Self::Redb(glue) => managed_thread::delete(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::delete(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::delete(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn delete_archived(&self, thread_id: &str) -> Result<bool> {
         match self {
-            Self::Memory(glue) => {
-                managed_thread::delete_archived(&mut *lock_glue(glue)?, thread_id)
-            }
-            Self::Redb(glue) => managed_thread::delete_archived(&mut *lock_glue(glue)?, thread_id),
+            Self::Memory(glue) => managed_task::delete_archived(&mut *lock_glue(glue)?, thread_id),
+            Self::Redb(glue) => managed_task::delete_archived(&mut *lock_glue(glue)?, thread_id),
         }
     }
 
@@ -1460,8 +1450,8 @@ mod tests {
                         name: "Storage".to_string(),
                         content: "first".to_string(),
                         content_version: 1,
-                        created_by_thread_id: "writer".to_string(),
-                        updated_by_thread_id: "writer".to_string(),
+                        created_by_task_id: "writer".to_string(),
+                        updated_by_task_id: "writer".to_string(),
                         created_at_ms: 1_000,
                         updated_at_ms: 1_000,
                     })?;
@@ -1487,7 +1477,7 @@ mod tests {
             assert_eq!(summaries.len(), 1);
             let note = note.unwrap();
             assert_eq!(note.content, "second");
-            assert_eq!(note.updated_by_thread_id, "editor");
+            assert_eq!(note.updated_by_task_id, "editor");
         }
 
         redb.claim(thread("persisted"), 200).unwrap();

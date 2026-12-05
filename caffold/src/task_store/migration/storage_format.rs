@@ -40,7 +40,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
 
     // Another startup may have completed the upgrade before we acquired the lock.
     let (schema, upgraded_format) = match detect_redb_schema(staged.path()) {
-        Ok(DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V17) => return Ok(()),
+        Ok(DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V18) => return Ok(()),
         Ok(schema) => (schema, false),
         Err(error) if migration_required(&error) => {
             gluesql_redb_storage::migrate_to_latest(staged.path())?;
@@ -50,7 +50,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
     };
 
     match schema {
-        DetectedSchemaVersion::V17 => {}
+        DetectedSchemaVersion::V18 => {}
         DetectedSchemaVersion::Fresh
         | DetectedSchemaVersion::UnsupportedOlder(_)
         | DetectedSchemaVersion::UnsupportedNewer(_) => {
@@ -60,7 +60,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
         }
         version => migrate_staged_schema(&staged, version)?,
     }
-    if detect_redb_schema(staged.path())? != DetectedSchemaVersion::V17 {
+    if detect_redb_schema(staged.path())? != DetectedSchemaVersion::V18 {
         return Err(TaskStoreError::IncompleteSchema);
     }
     if upgraded_format {
@@ -141,7 +141,7 @@ mod tests {
             assert_eq!(
                 select(
                     &mut glue,
-                    "SELECT thread_id, display_name, section_id, recent_prompts FROM managed_threads"
+                    "SELECT task_id, display_name, section_id, recent_prompts FROM managed_tasks"
                 ),
                 vec![vec![
                     string("task-1"),
@@ -160,7 +160,7 @@ mod tests {
             assert_eq!(
                 select(
                     &mut glue,
-                    "SELECT worktree_id, thread_id, worktree_path FROM managed_worktrees"
+                    "SELECT worktree_id, task_id, worktree_path FROM managed_worktrees"
                 ),
                 vec![vec![
                     string("00000000-0000-4000-8000-000000000001"),
@@ -169,14 +169,22 @@ mod tests {
                 ]]
             );
             assert_eq!(
-                select(&mut glue, "SELECT content, content_version FROM notes"),
-                vec![vec![string("Kept note"), Value::I64(3)]]
+                select(
+                    &mut glue,
+                    "SELECT content, content_version, created_by_task_id, updated_by_task_id FROM notes"
+                ),
+                vec![vec![
+                    string("Kept note"),
+                    Value::I64(3),
+                    string("task-1"),
+                    string("task-1")
+                ]]
             );
             let history = select(
                 &mut glue,
                 "SELECT version, applied_at FROM schema_migrations ORDER BY version",
             );
-            assert_eq!(history.len(), 17);
+            assert_eq!(history.len(), 18);
             for (index, row) in history.iter().enumerate().take(version) {
                 assert_eq!(
                     *row,
@@ -184,7 +192,7 @@ mod tests {
                 );
             }
             glue.execute(
-                "INSERT INTO managed_threads (thread_id, claimed_at, display_name)
+                "INSERT INTO managed_tasks (task_id, claimed_at, display_name)
                 VALUES ('new-task', TIMESTAMP '2026-07-01 00:00:00', 'New task')",
             )
             .unwrap();
@@ -198,7 +206,7 @@ mod tests {
             assert_eq!(
                 select(
                     &mut glue,
-                    "SELECT provider, speed FROM managed_threads WHERE thread_id = 'new-task'"
+                    "SELECT provider, speed FROM managed_tasks WHERE task_id = 'new-task'"
                 ),
                 vec![vec![string("codex"), string("default")]]
             );
@@ -240,7 +248,7 @@ mod tests {
         migrate_task_store(&path).unwrap();
         assert_eq!(
             detect_redb_schema(&path).unwrap(),
-            DetectedSchemaVersion::V17
+            DetectedSchemaVersion::V18
         );
         assert_eq!(fs::read(&backup).unwrap(), backup_bytes);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
@@ -276,7 +284,7 @@ mod tests {
         migrate(&path).unwrap();
         assert_eq!(
             detect_redb_schema(&path).unwrap(),
-            DetectedSchemaVersion::V17
+            DetectedSchemaVersion::V18
         );
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
 
