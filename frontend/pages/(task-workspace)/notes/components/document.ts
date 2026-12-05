@@ -232,7 +232,6 @@ export class CaffoldNoteDocument extends CaffoldElement {
             ></caffold-notes-info>
           </div>
         </header>
-        <p class="notes-workspace-location" ?hidden=${!location}>${location}</p>
         <div
           class="notes-workspace-status"
           data-state=${statusState}
@@ -251,7 +250,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
         <caffold-markdown-preview
           ${drawn(this.preview)}
           ?hidden=${!noteId || !note || note.content === ""}
-        ></caffold-markdown-preview>
+        ><p class="notes-workspace-location" ?hidden=${!location}>${location}</p></caffold-markdown-preview>
       </div>
     `;
   }

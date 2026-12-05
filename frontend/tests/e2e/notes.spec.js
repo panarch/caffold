@@ -878,14 +878,12 @@ test("stands a phone's Notes on the edge line, with this host's meerkat over the
   await page.goto("/notes/storage");
   await expect(notesTitle(page)).toHaveText("Storage decision");
   const note = primaryDocument(page);
-  // Note details ends its icon on the edge line, as Task details does; Back
-  // starts its icon there, and the breadcrumb under them starts there too.
+  // Note details ends its icon on the edge line, as Task details does, and
+  // Back starts its icon there.
   const end = width - (await box(note.getByRole("button", { name: "Note details" }).locator("svg"))).right;
   const back = note.getByRole("button", { name: "Back to notes" });
   const line = (await box(back.locator("svg"))).left;
   expect(line).toBeCloseTo(end, 1);
-  await expect(note.locator(".notes-workspace-location")).toHaveText("Projects / Decisions");
-  expect(await textLeft(note.locator(".notes-workspace-location"))).toBeCloseTo(line, 1);
   const titleLine = await textLeft(notesTitle(page));
   const noteHeader = await box(note.locator(".notes-workspace-detail-header"));
 
@@ -1178,6 +1176,41 @@ test("a Note URL survives reload and browser history", { tag: "@server-changes" 
   await page.goForward();
   await expect(page).toHaveURL(/\/notes\/storage$/);
   await expect(title).toHaveText("Storage decision");
+});
+
+test("the directories that hold a Note stand above its Markdown and scroll with it under the header", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await stubNotes(page, {
+    notes: {
+      ...NOTES,
+      storage: note("storage", {
+        content: `# Storage\n\n${"Keep one current copy of every Note. ".repeat(400)}\n`,
+      }),
+    },
+  });
+  const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+  await page.goto("/notes/storage");
+  const workspace = primaryDocument(page);
+  const preview = workspace.locator("caffold-markdown-preview");
+  const location = preview.locator(".notes-workspace-location");
+  const heading = preview.locator("h1");
+  await expect(location).toHaveText("Projects / Decisions");
+  await expect(heading).toHaveText("Storage");
+
+  // Nothing stands between the header and what scrolls under it.
+  expect((await box(preview)).top).toBeCloseTo((await box(workspace.locator(".notes-workspace-detail-header"))).bottom, 1);
+  const line = await box(location);
+  const headingBox = await box(heading);
+  expect(line.left).toBeCloseTo(headingBox.left, 1);
+  expect(line.right).toBeCloseTo(headingBox.right, 1);
+  expect(line.bottom).toBeLessThanOrEqual(headingBox.top);
+
+  expect(await preview.evaluate((element) => {
+    element.scrollTop = 120;
+    return element.scrollTop;
+  })).toBe(120);
+  expect((await box(location)).top).toBeCloseTo(line.top - 120, 1);
 });
 
 test("a Note's images stay their descriptions", { tag: "@server-steady" }, async ({

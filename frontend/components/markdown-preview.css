@@ -20,11 +20,18 @@
   display: none;
 }
 
+/* What the owner places in the preview reads above the Markdown, in its
+   column, and scrolls with it. */
+slot,
 .markdown-preview-body {
+  display: block;
   width: 100%;
   max-width: 52rem;
   min-width: 0;
   margin-inline: auto;
+}
+
+.markdown-preview-body {
   overflow-wrap: anywhere;
 }
 

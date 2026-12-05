@@ -818,13 +818,14 @@ The Notes surface only reads them.
   usable columns do not fit, Notes shows the primary Note. Widening the
   surface restores the pair and any open selector.
 - The Note header shows its name on one line and an Info button at its end.
-  Below the header are the directories that hold the Note, when it is not at
-  the top of the tree. The Info button opens the Note's details, which read as
-  Task details does: the Note's name, the directories that hold it, when it
-  last changed and was created, the Task that created it, and, when a different
-  Task changed it last, that Task. An active Task links to its Conversation. A
-  Task archived since then shows its name marked archived, and a Task deleted
-  since then is named as deleted; neither has a link.
+  Above the Note's Markdown, and scrolling with it, are the directories that
+  hold the Note, when it is not at the top of the tree. The Info button opens
+  the Note's details, which read as Task details does: the Note's name, the
+  directories that hold it, when it last changed and was created, the Task that
+  created it, and, when a different Task changed it last, that Task. An active
+  Task links to its Conversation. A Task archived since then shows its name
+  marked archived, and a Task deleted since then is named as deleted; neither
+  has a link.
 - Below those details are Copy path, Copy Markdown, and Download, each a row
   with an icon, its label, and a line saying what it does. Copy path puts the
   names of the directories that hold the Note and the Note's name, joined by

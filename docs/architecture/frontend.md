@@ -581,9 +581,8 @@ lays out `caffold-server-mark` and its title in grid columns, the mark on the
 title line or half a rem past a wider mark. A Note's and a Settings page's
 header stand their own Back's icon on the edge line, start the title on the
 title line, and take the navigator header's height. The navigators' rows,
-Section headers, the Archived list, the Note's breadcrumb, and a File Tree
-without a change-letter column, whose icons stand there, start and end on the
-edge line too.
+Section headers, the Archived list, and a File Tree without a change-letter
+column, whose icons stand there, start and end on the edge line too.
 
 The App Shell keyboard-navigation coordinator is the only document-level key
 owner. It derives normal versus editing state from focus and composition,
@@ -2603,7 +2602,10 @@ owns reloadable ids as described in [Notes routes](navigation.md#notes-routes).
 
 `notes/components/document.ts` defines `caffold-note-document`. Each retained
 instance owns its header, Markdown Preview, Info, focus, and public keyboard,
-Action Hint, and Scroll providers. The primary instance moves between its
+Action Hint, and Scroll providers. It places the line naming the directories
+that hold the Note inside its Markdown Preview, which draws what its owner
+places there above the Markdown in the Markdown's column, so the line scrolls
+with the Note under the header. The primary instance moves between its
 ordinary detail location and the slot above the workspace tabs. The navigator
 moves into the companion pane for selection. Both moves cross
 owners: the primary leaves the Notes workspace's shadow root for the slot Task
