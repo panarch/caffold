@@ -307,8 +307,9 @@ test("shares navigation pane resizing across Tasks and Settings", { tag: "@all-v
     element.dataset.identityMarker = "shared-navigation-resizer";
   });
   const maximumWidth = Number(await separator.getAttribute("aria-valuemax"));
+  const viewportWidth = page.viewportSize().width;
   expect(maximumWidth).toBe(
-    Math.min(520, page.viewportSize().width - 520),
+    Math.min(Math.round(viewportWidth / 2), viewportWidth - 520),
   );
 
   await activateActionHint(page, "Resize navigation pane");
@@ -474,7 +475,7 @@ test("clamps the shared navigation pane across the desktop boundary and restores
 
   await separator.focus();
   await separator.press("End");
-  await expect(separator).toHaveAttribute("aria-valuenow", "520");
+  await expect(separator).toHaveAttribute("aria-valuenow", "640");
 
   await page.setViewportSize({ width: 1000, height: 704 });
   await expect(separator).toHaveAttribute("aria-valuemax", "480");
@@ -524,15 +525,15 @@ test("clamps the shared navigation pane across the desktop boundary and restores
   });
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(separator).toHaveAttribute("aria-valuemax", "520");
-  await expect(separator).toHaveAttribute("aria-valuenow", "520");
+  await expect(separator).toHaveAttribute("aria-valuemax", "640");
+  await expect(separator).toHaveAttribute("aria-valuenow", "640");
   await expect
     .poll(() =>
       navigationPane.evaluate((element) =>
         Math.round(element.getBoundingClientRect().width),
       ),
     )
-    .toBe(520);
+    .toBe(640);
 });
 
 test("remembers the shared navigation pane width across reloads", { tag: "@desktop" }, async ({

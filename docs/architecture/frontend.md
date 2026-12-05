@@ -3341,9 +3341,10 @@ the top of a shadow root, as in the split view. With the keyboard, the arrow
 keys change the width by 24px, or 72px with Shift, Home and End take it to its
 limits, and `Escape` leaves the separator without moving the focus anywhere
 else.
-Its host sets `start-default`, `start-min`, `start-max`,
-and `end-min` where it needs them, `end-min="0"` for a start pane that covers
-the end pane, names a `storage-key` and a
+Its host sets `start-default`, `start-min`, `start-max-ratio` (the share of
+the container the start pane may take, 0.7 unless set), and `end-min` where it
+needs them, `end-min="0"` for a start pane that covers the end pane, names a
+`storage-key` and a
 `collapsed-storage-key`, applies the published width to its own grid variable,
 and keeps no copy of either value. The resizer restores both from
 `localStorage` whenever it connects, stores the width when a drag or key

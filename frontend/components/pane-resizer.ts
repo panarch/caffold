@@ -16,7 +16,7 @@ const START_DEFAULT_WIDTH = 320;
 const START_MIN_WIDTH = 180;
 const END_MIN_WIDTH = 320;
 const START_MAX_RATIO = 0.7;
-const LIMIT_ATTRIBUTES = ["start-min", "start-max", "end-min"];
+const LIMIT_ATTRIBUTES = ["start-min", "start-max-ratio", "end-min"];
 
 export type PaneResizePhase = "start" | "update" | "end";
 
@@ -327,19 +327,19 @@ export class CaffoldPaneResizer extends CaffoldElement {
       return START_DEFAULT_WIDTH;
     }
 
-    const ratioMax = Math.round(width * START_MAX_RATIO);
+    const ratioMax = Math.round(width * this.startMaxRatio());
     const minimum = this.minimumValue();
-    const startMax = numericAttribute(
-      this,
-      "start-max",
-      Number.POSITIVE_INFINITY,
-    );
     const endMinimumLimit = Math.max(minimum, width - this.endMinimumValue());
-    return Math.max(minimum, Math.min(startMax, ratioMax, endMinimumLimit));
+    return Math.max(minimum, Math.min(ratioMax, endMinimumLimit));
   }
 
   private minimumValue() {
     return numericAttribute(this, "start-min", START_MIN_WIDTH);
+  }
+
+  private startMaxRatio() {
+    const ratio = Number(this.getAttribute("start-max-ratio"));
+    return ratio > 0 && ratio <= 1 ? ratio : START_MAX_RATIO;
   }
 
   // Zero lets the start pane cover the end pane up to its ratio limit.
