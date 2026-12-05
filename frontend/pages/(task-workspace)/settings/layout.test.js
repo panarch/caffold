@@ -73,7 +73,10 @@ test("hands a navigator that connects later the update states it missed", () => 
   const owner = {
     section: "about",
     wide: false,
-    caffoldUpdate: { checking: false, status: { updateAvailable: true } },
+    caffoldUpdate: {
+      checking: false,
+      status: { updateAvailable: true, latestRelease: { version: "0.18.3" } },
+    },
     updateStatus: null,
     connectedSettingsNavigator: null,
     navigatorIntent: () => {},
@@ -81,6 +84,7 @@ test("hands a navigator that connects later the update states it missed", () => 
     presentedSection: workspace.presentedSection,
     updateAvailable: workspace.updateAvailable,
     reloadReady: workspace.reloadReady,
+    latestVersion: workspace.latestVersion,
   };
   const status = { state: "ready", preparedUpdate: { ready: true, buildId: "next" } };
 
@@ -94,8 +98,14 @@ test("hands a navigator that connects later the update states it missed", () => 
       selectedSection: navigator.selectedSection,
       updateAvailable: navigator.updateAvailable,
       reloadReady: navigator.reloadReady,
+      latestVersion: navigator.latestVersion,
     },
-    { selectedSection: "about", updateAvailable: true, reloadReady: true },
+    {
+      selectedSection: "about",
+      updateAvailable: true,
+      reloadReady: true,
+      latestVersion: "0.18.3",
+    },
   );
 
   const settled = { state: "settled", preparedUpdate: { ready: false, buildId: null } };

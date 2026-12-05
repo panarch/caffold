@@ -384,8 +384,11 @@ single owner of service-worker registration and build handoff, and publishes
 `checking`, `ready`, or `settled` state. The shell uses the same snapshot for
 the update dialog and About Caffold, and the task workspace passes it to the
 navigation and the Settings navigator, which show the green dot while a
-prepared update waits for a reload; presentation components emit user intent
-without inspecting service-worker state.
+prepared update waits for a reload. While a reload or a newer release waits,
+the Settings navigator also draws an update entry above its groups that opens
+About, whose Updates button offers the reload before any release.
+Presentation components emit user intent without inspecting service-worker
+state.
 
 The app shell owns `GET /api/caffold/update` and the health request used by
 About. It reads update status at bootstrap and after successful foreground

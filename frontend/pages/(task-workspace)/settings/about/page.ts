@@ -14,7 +14,12 @@ import {
   type Health,
 } from "#app/api.js";
 import { BUILD_INFO } from "#app/build-info.js";
-import { directionalValue, displayLocale, message } from "#app/localization.js";
+import {
+  directionalValue,
+  displayLocale,
+  type LocalizedText,
+  message,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -68,6 +73,23 @@ const CHECKING_UPDATE: CaffoldUpdateSnapshot = {
   error: null,
 };
 
+/** What the Updates section shows, and what its one button does. */
+export interface CaffoldUpdatesView {
+  summary: string;
+  checking: boolean;
+  version: string;
+  latest: { text: string; url: string | null };
+  lastUpdate: { text: string; state: string } | null;
+  action: "reload-update" | "update-caffold" | "check-for-updates";
+  actionEnabled: boolean;
+}
+
+const ACTION_LABELS: Record<CaffoldUpdatesView["action"], LocalizedText> = {
+  "reload-update": copy.reloadUpdate,
+  "update-caffold": copy.updateCaffold,
+  "check-for-updates": copy.checkForUpdates,
+};
+
 export const ABOUT_STATUS_REFRESH_REQUEST_EVENT =
   "caffold:refresh-about-status";
 
@@ -119,10 +141,10 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   override render() {
     const updates = this.caffoldUpdate ?? CHECKING_UPDATE;
     const updateStatus = normalizeUpdateStatus(this.updateStatus);
-    const view = caffoldUpdatesView(updates, this.health);
+    const preparedUpdate = updateStatus.preparedUpdate;
+    const view = caffoldUpdatesView(updates, this.health, preparedUpdate.ready);
     const built = buildDate();
     const status = buildStatus(this.health, updateStatus);
-    const preparedUpdate = updateStatus.preparedUpdate;
     const rows: SettingsDetailRow[] = [
       {
         key: "ui-build",
@@ -181,10 +203,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           rel="noreferrer"
         >${view.latest.text}</a>`
       : view.latest.text;
-    const action = view.offersUpdate ? "update-caffold" : "check-for-updates";
-    const actionLabel = view.offersUpdate
-      ? message(copy.updateCaffold)
-      : message(copy.checkForUpdates);
+    const actionLabel = message(ACTION_LABELS[view.action]);
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -226,12 +245,12 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
             </div>
             <button
               ${this.hints.button({
-                id: action,
+                id: view.action,
                 label: actionLabel,
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
-              data-action=${action}
+              data-action=${view.action}
               ?disabled=${!view.actionEnabled}
               @click=${this.updateAction}
             >${actionLabel}</button>
@@ -248,17 +267,6 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
               role="status"
               aria-live="polite"
             >${this.copyStatus ? message(copy[this.copyStatus]) : ""}</span>
-            <button
-              ${this.hints.button({
-                id: "reload-update",
-                label: message(copy.reloadUpdate),
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              type="button"
-              data-action="reload-update"
-              ?hidden=${!preparedUpdate.ready}
-              @click=${this.reloadUpdate}
-            >${message(copy.reloadUpdate)}</button>
             <button
               ${this.hints.button({
                 id: "copy-diagnostics",
@@ -376,6 +384,15 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     if (control.disabled) {
       return;
     }
+    if (control.dataset.action === "reload-update") {
+      this.dispatchEvent(
+        new CustomEvent("caffold:update-reload", {
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      return;
+    }
     if (control.dataset.action === "update-caffold") {
       this.dispatchEvent(
         new CustomEvent<CaffoldUpdateTaskRequestDetail>(
@@ -396,25 +413,38 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       }),
     );
   }
-
-  private reloadUpdate() {
-    this.dispatchEvent(
-      new CustomEvent("caffold:update-reload", {
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
 }
 
 /**
- * What the Updates section says. `snapshot` is the app shell's latest answer
- * about Caffold updates; `health` supplies the version before that answer.
+ * What the Updates section says, and the one action its button offers.
+ * `snapshot` is the app shell's latest answer about Caffold updates; `health`
+ * supplies the version before that answer. A new build ready for this window
+ * comes first: the reloaded page then offers whatever is left.
  */
 export function caffoldUpdatesView(
   snapshot: CaffoldUpdateSnapshot | null | undefined,
   health: Health | null = null,
-) {
+  reloadReady = false,
+): CaffoldUpdatesView {
+  const view = releaseUpdatesView(snapshot, health);
+  if (!reloadReady) {
+    return view;
+  }
+  return {
+    ...view,
+    summary: message(copy.newBuildReady),
+    checking: false,
+    action: "reload-update",
+    actionEnabled: true,
+  };
+}
+
+// What the Updates section says about the server's Caffold and the newest
+// release.
+function releaseUpdatesView(
+  snapshot: CaffoldUpdateSnapshot | null | undefined,
+  health: Health | null,
+): CaffoldUpdatesView {
   const status = snapshot?.status ?? null;
   if (snapshot?.checking !== false && !status) {
     return {
@@ -423,7 +453,7 @@ export function caffoldUpdatesView(
       version: health?.version ?? message(copy.checking),
       latest: { text: message(copy.checking), url: null as string | null },
       lastUpdate: null as { text: string; state: string } | null,
-      offersUpdate: false,
+      action: "check-for-updates",
       actionEnabled: false,
     };
   }
@@ -439,7 +469,7 @@ export function caffoldUpdatesView(
       version,
       latest: { text: message(copy.unavailable), url: null as string | null },
       lastUpdate,
-      offersUpdate: false,
+      action: "check-for-updates",
       actionEnabled: true,
     };
   }
@@ -449,12 +479,12 @@ export function caffoldUpdatesView(
         url: status.latestRelease.url as string | null,
       }
     : { text: message(copy.unavailable), url: null as string | null };
-  const view = {
+  const view: Omit<CaffoldUpdatesView, "summary"> = {
     checking: false,
     version,
     latest,
     lastUpdate,
-    offersUpdate: false,
+    action: "check-for-updates",
     actionEnabled: true,
   };
   if (snapshot?.checking) {
@@ -475,7 +505,7 @@ export function caffoldUpdatesView(
         ? message(copy.updatingCaffoldTarget, { target })
         : message(copy.updatingCaffold),
       checking: true,
-      offersUpdate: true,
+      action: "update-caffold",
       actionEnabled: false,
     };
   }
@@ -503,7 +533,7 @@ export function caffoldUpdatesView(
     summary: message(copy.caffoldTextAvailableMenuBarAppCanAlsoUpdate, {
       text: latest.text,
     }),
-    offersUpdate: true,
+    action: "update-caffold",
   };
 }
 

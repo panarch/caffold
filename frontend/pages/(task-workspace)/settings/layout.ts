@@ -305,6 +305,7 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
     navigator.selectedSection = this.presentedSection();
     navigator.updateAvailable = this.updateAvailable();
     navigator.reloadReady = this.reloadReady();
+    navigator.latestVersion = this.latestVersion();
   }
 
   prepareRoute(route: { kind?: string; section?: string } | null | undefined) {
@@ -421,6 +422,7 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
     this.caffoldUpdate = snapshot ?? null;
     if (this.connectedSettingsNavigator) {
       this.connectedSettingsNavigator.updateAvailable = this.updateAvailable();
+      this.connectedSettingsNavigator.latestVersion = this.latestVersion();
     }
     this.performUpdate();
   }
@@ -478,6 +480,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
       preparedUpdate?: { ready?: unknown };
     } | null;
     return status?.preparedUpdate?.ready === true;
+  }
+
+  private latestVersion() {
+    return this.caffoldUpdate?.status?.latestRelease?.version ?? "";
   }
 
   private page(section: string) {

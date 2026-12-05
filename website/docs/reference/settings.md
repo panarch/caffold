@@ -175,11 +175,11 @@ model when you open **New Task**.
 **Updates** shows the version of Caffold, the newest release, and how the last
 update ended. **Check for Updates** looks for a new release right away. When
 Caffold can install one, the button becomes **Update Caffold**, which starts an
-update; see [Updates](updates.md#caffold).
+update; see [Updates](updates.md#caffold). When this window has a new version
+to load, the button becomes **Reload to update**, which loads it.
 The page reads its server and update status on entry and when you return to
 the window. These reads can use cached release information and do not repeat
 periodically while the page stays open.
 
-**This window** shows the build this window runs. **Reload to update** loads a
-new version into this window, and **Copy diagnostics** copies the details to
-include in a bug report.
+**This window** shows the build this window runs, and **Copy diagnostics**
+copies the details to include in a bug report.

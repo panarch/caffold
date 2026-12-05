@@ -94,12 +94,15 @@ const ENTRIES = GROUPS.flatMap(({ entries }) => entries);
 export class CaffoldSettingsNavigator extends CaffoldElement {
   @property({ attribute: false })
   accessor selectedSection = "";
-  // Whether a newer Caffold exists, and whether this window has a new build
-  // ready to load. Only the About entry shows either.
+  // Whether a newer Caffold exists, whether this window has a new build ready
+  // to load, and the newest release's version. The About entry carries the
+  // dot for either, and an update entry above the groups names it.
   @property({ attribute: false })
   accessor updateAvailable = false;
   @property({ attribute: false })
   accessor reloadReady = false;
+  @property({ attribute: false })
+  accessor latestVersion = "";
 
   static override styles = styles;
 
@@ -107,8 +110,19 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly list = new DrawnRef<HTMLElement>(this);
   private readonly items = new DrawnRefs<CaffoldSettingsNavigatorItem>(this);
+  private readonly updateItem = new DrawnRef<CaffoldSettingsNavigatorItem>(
+    this,
+  );
 
   override render() {
+    // A build waiting for a reload comes first, as About's Updates offers it
+    // first.
+    let update = "";
+    if (this.reloadReady) {
+      update = message(copy.updateReady);
+    } else if (this.updateAvailable) {
+      update = message(copy.releaseAvailable, { version: this.latestVersion });
+    }
     const groups = GROUPS.map(({ label, entries }) => {
       const heading = label
         ? html`<h3 class="settings-navigator-group-label">${label}</h3>`
@@ -139,21 +153,35 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
         })}
         class="settings-navigator-list"
         aria-label=${message(copy.sections)}
-      >${groups}</nav>
+      >${
+        update
+          ? html`<div class="settings-navigator-group"><caffold-settings-navigator-item
+              ${drawn(this.updateItem)}
+              .entry=${{
+                section: "about",
+                label: update,
+                icon: "CircleArrowUp",
+                update: true,
+              }}
+            ></caffold-settings-navigator-item></div>`
+          : nothing
+      }${groups}</nav>
     `;
   }
 
   actionHintScope({ scopeId = "settings", ...pull }: ActionHintPull = {}) {
     const own = this.hints.scope({ ...pull, scopeId });
     const list = this.list.value;
+    const entryPull = {
+      ...pull,
+      scopeId,
+      clipRoots: [...(pull.clipRoots ?? []), ...(list ? [list] : [])],
+    };
     return mergeActionHintScopes(
       own,
+      this.updateItem.value?.actionHintScope(entryPull),
       ...ENTRIES.map(({ section }) =>
-        this.items.get(section)?.actionHintScope({
-          ...pull,
-          scopeId,
-          clipRoots: [...(pull.clipRoots ?? []), ...(list ? [list] : [])],
-        }),
+        this.items.get(section)?.actionHintScope(entryPull),
       ),
     );
   }

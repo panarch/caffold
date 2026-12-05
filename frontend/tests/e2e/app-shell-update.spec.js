@@ -353,7 +353,17 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
       .toContainEqual(["settings", "Settings — reload to update"]);
   }
 
-  await openAboutWithoutReload(page);
+  // The Settings list names the waiting reload first and opens About from it.
+  await page.locator("caffold-app-shell").evaluate((shell) => {
+    shell.navigateToRoute({ kind: "settings", section: "" });
+  });
+  const updateEntry = page.locator(
+    "caffold-settings-navigator-item button[data-settings-update]",
+  );
+  await expect(updateEntry).toHaveText("Caffold update ready");
+  await expect(updateEntry).toHaveAttribute("data-update-available", "");
+  await updateEntry.click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/settings/about");
   await expect(aboutEntry).toHaveAttribute("data-update-available", "");
   await expect(aboutEntry).toHaveAttribute(
     "aria-label",
@@ -363,9 +373,17 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   await expect(about).toBeVisible();
   await expect(about).toContainText("Prepared update");
   await expect(about).toContainText("Ready");
+  // Updates offers the reload; This window keeps only its facts.
+  const updates = about.locator(".settings-about-updates");
+  await expect(updates.locator("[data-updates-summary]")).toHaveText(
+    "A new build of Caffold is ready. Reload to use it.",
+  );
   await expect(
-    about.getByRole("button", { name: "Reload to update" }),
+    updates.getByRole("button", { name: "Reload to update" }),
   ).toBeVisible();
+  await expect(about.locator(".settings-about-actions button")).toHaveText([
+    "Copy diagnostics",
+  ]);
   const aboutReloadColors = await about
     .getByRole("button", { name: "Reload to update" })
     .evaluate((button) => {
@@ -384,6 +402,8 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   await expect(about).not.toContainText("Prepared update");
   await expect(settings).not.toHaveAttribute("data-update-available", "");
   await expect(aboutEntry).not.toHaveAttribute("data-update-available", "");
+  await expect(updateEntry).toHaveCount(0);
+  await expect(updates.getByRole("button")).toHaveText("Check for Updates");
   await page.locator("caffold-app-shell").evaluate((shell) => {
     shell.updateBuildStatus({
       buildId: "different-server-build",

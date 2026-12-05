@@ -244,10 +244,53 @@ test("About offers its update action and the Settings list names the entry with 
     ["antigravity", "Open Antigravity settings"],
     ["copilot", "Open GitHub Copilot settings"],
   ]);
+  await expect.poll(async () =>
+    (await workspaceTargets(page, "settings:")).find(([id]) => id === "update"),
+  ).toEqual(["update", "Caffold 0.18.3 available"]);
   await page.goto("/settings/keyboard");
   await expect.poll(async () =>
     (await workspaceTargets(page, "settings:section:")).find(([id]) => id === "about"),
   ).toEqual(["about", "About Caffold — update available"]);
+});
+
+test("names a newer release first in the Settings list and opens About from it", { tag: "@server-changes" }, async ({ page }) => {
+  const answer = await answerUpdates(page, AVAILABLE);
+  await page.goto("/settings/keyboard");
+
+  const update = page.locator(
+    "caffold-settings-navigator-item button[data-settings-update]",
+  );
+  const about = page.locator(
+    'caffold-settings-navigator-item button[data-settings-section="about"]',
+  );
+  await expect(update).toHaveText("Caffold 0.18.3 available");
+  await expect(update).toHaveAttribute("data-update-available", "");
+  // It stands above the first group, a group of its own.
+  const firstHeading = page
+    .locator("caffold-settings-navigator .settings-navigator-group-label")
+    .first();
+  await expect(firstHeading).toHaveText("Interface");
+  const updateBox = await update.boundingBox();
+  const headingBox = await firstHeading.boundingBox();
+  expect(updateBox.y + updateBox.height).toBeLessThanOrEqual(headingBox.y);
+  const appearanceBox = await page
+    .locator('caffold-settings-navigator-item button[data-settings-section="appearance"]')
+    .boundingBox();
+  expect(updateBox.height).toBe(appearanceBox.height);
+  expect(updateBox.x).toBe(appearanceBox.x);
+
+  await update.click();
+  await expect(page).toHaveURL(/\/settings\/about$/);
+  await expect(updatesSection(page).getByRole("button")).toHaveText("Update Caffold");
+  // About's own entry is the current one.
+  await expect(about).toHaveAttribute("aria-current", "");
+  await expect(update).not.toHaveAttribute("aria-current");
+
+  answer.status = mockCaffoldUpdate();
+  await page.reload();
+  await expect(updatesSection(page).locator("[data-updates-summary]"))
+    .toHaveText("Caffold is up to date.");
+  await expect(update).toHaveCount(0);
 });
 
 test("Check for Updates asks GitHub now and offers the update it finds", { tag: "@server-changes" }, async ({ page }) => {
@@ -308,7 +351,7 @@ test("Check for Updates asks GitHub now and offers the update it finds", { tag: 
   expect(checks).toBe(1);
 });
 
-test("marks Settings and About with the green dot while a newer Caffold exists", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+test("marks Settings, About, and the update entry with the green dot while a newer Caffold exists", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const answer = await answerUpdates(page, AVAILABLE);
   await page.goto("/settings");
 
@@ -328,9 +371,16 @@ test("marks Settings and About with the green dot while a newer Caffold exists",
     "aria-label",
     "About Caffold — update available",
   );
+  // Of the sections only About carries it; the update entry names it.
   await expect(
-    page.locator("caffold-settings-navigator-item button[data-update-available]"),
+    page.locator(
+      "caffold-settings-navigator-item button[data-settings-section][data-update-available]",
+    ),
   ).toHaveCount(1);
+  const update = page.locator(
+    "caffold-settings-navigator-item button[data-settings-update]",
+  );
+  await expect(update).toHaveAttribute("data-update-available", "");
 
   const expected = await page.evaluate(() => {
     const probe = document.createElement("span");
@@ -345,6 +395,7 @@ test("marks Settings and About with the green dot while a newer Caffold exists",
   for (const icon of [
     settings.locator("[data-workspace-navigation-icon]"),
     about.locator(".settings-navigator-item-icon-slot"),
+    update.locator(".settings-navigator-item-icon-slot"),
   ]) {
     const dot = await icon.evaluate((element) => {
       const style = getComputedStyle(element, "::after");
@@ -382,6 +433,10 @@ test("marks Settings and About with the green dot while a newer Caffold exists",
     [
       about.locator(".settings-navigator-item-icon-slot"),
       about.locator(".settings-navigator-item-label"),
+    ],
+    [
+      update.locator(".settings-navigator-item-icon-slot"),
+      update.locator(".settings-navigator-item-label"),
     ],
   ];
   const dotEdges = (icon) =>
