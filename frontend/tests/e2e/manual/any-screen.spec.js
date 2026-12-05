@@ -35,6 +35,9 @@ for (const theme of ["light", "dark"]) {
       const hints = await enterActionHints(page);
       await expect(hints.getByLabel(/ — Open Working Tree$/)).toBeVisible();
       await expect(hints.locator('[data-action-hint-code="P"]')).toBeVisible();
+      await expect(hints.getByLabel(/ — Open Tasks$/)).toBeVisible();
+      await expect(hints.getByLabel(/ — Open Notes$/)).toBeVisible();
+      await expect(hints.getByLabel(/ — Open Settings$/)).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `action-hints-${theme}`);
     });

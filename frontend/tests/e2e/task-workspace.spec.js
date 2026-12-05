@@ -1273,6 +1273,19 @@ test("choosing the Tasks tab again brings the Task list back to the top", { tag:
   expect(await page.evaluate(() => window.history.length)).toBe(entries);
 });
 
+test("reselects Settings through its Action Hint on a phone", { tag: "@phone" }, async ({ page }) => {
+  await page.goto("/settings/appearance");
+  const settingsTab = page.locator(
+    'caffold-task-workspace-navigation button[data-workspace-mode="settings"]',
+  );
+  await expect(settingsTab).toHaveAttribute("aria-current", "");
+
+  await activateActionHint(page, "Open Settings");
+
+  await expect(page).toHaveURL("/settings");
+  await expect(page.locator("caffold-settings-navigator")).toBeVisible();
+});
+
 async function installTaskRoutes(page, task, listed = [task]) {
   await page.route("**/api/tasks**", (route) => {
     const request = route.request();

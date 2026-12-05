@@ -1145,6 +1145,7 @@ test("a phone Note keeps the workspace tabs in Action Hint mode", { tag: "@phone
   await expect(notesTitle(page)).toHaveText("Inbox");
 
   const dialog = await enterActionHints(page);
+  await expect(dialog.getByLabel(/ — Open Notes$/)).toBeVisible();
   await dialog.getByLabel(/Open Settings$/).click();
   await expect(page).toHaveURL("/settings");
 });

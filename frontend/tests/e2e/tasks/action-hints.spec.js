@@ -2187,9 +2187,6 @@ async function captureActionHintVisualState(page) {
     for (const control of workspaceNavigation?.shadowRoot.querySelectorAll(
       "button[data-workspace-mode]",
     ) ?? []) {
-      if (control.hasAttribute("aria-current")) {
-        continue;
-      }
       const mode = control.dataset.workspaceMode;
       const label = control.getAttribute("aria-label") ||
         `Open ${workspaceModeNames[mode]}`;
