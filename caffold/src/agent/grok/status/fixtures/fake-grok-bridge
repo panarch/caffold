@@ -1,0 +1,23 @@
+#!/bin/sh
+case "$1" in
+    --version) echo 'grok 1.0.98 (11c359439e88) [alpha]' ;;
+    leader)
+        [ "$2" = info ] && [ "$3" = --leader-socket ] && [ -S "$4" ] || exit 1
+        IFS= read -r version < "$4.version" || exit 1
+        printf 'LeaderInfo {\n    leader_binary_version: "%s",\n}\n' "$version"
+        ;;
+    agent)
+        [ "$2" = --leader ] && [ "$3" = --leader-socket ] && [ "$5" = stdio ] || exit 1
+        while IFS= read -r message; do
+            case "$message" in
+                *'"method":"initialize"'*)
+                    echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"_meta":{"agentVersion":"1.0.98"}}}'
+                    ;;
+                *'"method":"fixture/reconnect"'*)
+                    echo '{"jsonrpc":"2.0","method":"_x.ai/leader_reconnected","params":{}}'
+                    ;;
+            esac
+        done
+        ;;
+    *) exit 1 ;;
+esac

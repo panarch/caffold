@@ -425,6 +425,11 @@ already listening, and keeps one bridge child per backend. The leader is Grok's
 process: Caffold neither stops it nor drives the CLI's own leader, and it is
 started in its own process group so that a signal to Caffold does not end it.
 
+Caffold checks `grok --version` before launching a bridge. After ACP
+initialization, `grok leader info` identifies the build serving Caffold's
+socket. Both must be at least `1.0.98`. A bridge that reports a replacement
+leader checks the socket again before accepting frames from that leader.
+
 The leader owns sessions, turns, approvals, and the session record. A bridge
 that dies mid-turn is an observation gap, not a failure: the turn finishes
 under the leader, and the next load reads its end from the record. A replaced
@@ -452,18 +457,17 @@ summaries. History is read from the record in turn windows, and a turn Caffold
 watched from its start keeps its live items.
 
 Grok's model catalog and reasoning efforts are read from the leader and
-applied with `session/set_config_option`. Grok lists no permission catalog;
-the driver names the exclusive `session/new` flags it accepts — neither,
-`autoMode`, or `yoloMode` — and the permission mode is fixed when the session
-is created. The permission catalog carries that fact so the follow-up composer
-can show the current mode as uneditable; a later turn that asks for another
-mode is still refused. Choosing **Caffold decides** on a session already created
-with neither flag asks Grok for nothing new, because that is the flagless
-session it is already running. The Task's composer settings keep the mode a
-person chose, because the leader does not report autoMode again after load. The
-Settings report reads the installation without touching any of this: the
-executable by running it, the leader through `grok leader info`, the connection
-as the bridge stands, and the account through a leader that is already
+applied with `session/set_config_option`. The Task keeps the permission mode
+chosen at creation. Its follow-up composer locks that choice, and the driver
+refuses a later turn requesting a different Grok mode. The driver sends
+`autoMode` for **Grok decides** and `yoloMode` for **Allow all** on `session/new`.
+When loading an existing Task or its worktree copy, it restores both flags
+from the Task's choice. **Ask first** and Caffold-side review ask Grok to use
+Ask. The Task's saved choice carries across a Caffold restart because the
+leader does not report that choice on load.
+
+Settings runs `grok --version` to inspect the executable. It shows the leader
+and bridge separately and queries the account through a leader that is already
 listening.
 
 ## Antigravity lifecycle

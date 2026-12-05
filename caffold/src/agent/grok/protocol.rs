@@ -264,14 +264,8 @@ pub(super) fn session_new_params(session: NewSession<'_>) -> Value {
     if let Some(rules) = session.rules {
         meta.insert("rules".to_string(), json!(rules));
     }
-    match session.mode {
-        PermissionMode::Ask => {}
-        PermissionMode::Auto => {
-            meta.insert("autoMode".to_string(), json!(true));
-        }
-        PermissionMode::Bypass => {
-            meta.insert("yoloMode".to_string(), json!(true));
-        }
+    if session.mode != PermissionMode::Ask {
+        meta.insert(session.mode.name().to_string(), json!(true));
     }
     json!({
         "cwd": session.cwd,
@@ -293,8 +287,20 @@ pub(super) fn http_mcp_server(name: &str, url: &str, headers: &[(&str, &str)]) -
     })
 }
 
-pub(super) fn session_load_params(session_id: &str, cwd: &str, mcp_servers: Vec<Value>) -> Value {
-    json!({ "sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers })
+pub(super) fn session_load_params(
+    session_id: &str,
+    cwd: &str,
+    mcp_servers: Vec<Value>,
+    mode: Option<PermissionMode>,
+) -> Value {
+    let mut params = json!({ "sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers });
+    if let Some(mode) = mode {
+        params["_meta"] = json!({
+            "autoMode": mode == PermissionMode::Auto,
+            "yoloMode": mode == PermissionMode::Bypass,
+        });
+    }
+    params
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -934,6 +940,48 @@ mod tests {
             ["xhigh", "high", "medium", "low"]
         );
         assert_eq!(first.meta.total_context_tokens, Some(500_000));
+    }
+
+    #[test]
+    fn load_sends_both_permission_flags_only_when_the_choice_is_known() {
+        let unknown = session_load_params("session", "/tmp/project", Vec::new(), None);
+        assert_eq!(
+            unknown,
+            json!({ "sessionId": "session", "cwd": "/tmp/project", "mcpServers": [] })
+        );
+
+        let ask = session_load_params(
+            "session",
+            "/tmp/project",
+            Vec::new(),
+            Some(PermissionMode::Ask),
+        );
+        assert_eq!(
+            ask["_meta"],
+            json!({ "autoMode": false, "yoloMode": false })
+        );
+
+        let auto = session_load_params(
+            "session",
+            "/tmp/project",
+            Vec::new(),
+            Some(PermissionMode::Auto),
+        );
+        assert_eq!(
+            auto["_meta"],
+            json!({ "autoMode": true, "yoloMode": false })
+        );
+
+        let bypass = session_load_params(
+            "session",
+            "/tmp/project",
+            Vec::new(),
+            Some(PermissionMode::Bypass),
+        );
+        assert_eq!(
+            bypass["_meta"],
+            json!({ "autoMode": false, "yoloMode": true })
+        );
     }
 
     #[test]

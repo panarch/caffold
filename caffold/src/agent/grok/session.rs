@@ -43,6 +43,9 @@ pub(super) struct SessionState {
     pub(super) declined: HashSet<String>,
     pub(super) working: bool,
     pub(super) mode: Option<PermissionMode>,
+    /// The choice used at creation or saved on the Task, which may be sent
+    /// again on load. A mode first seen on a follow-up prompt is display state.
+    pub(super) load_permission_mode: Option<PermissionMode>,
     pub(super) model: Option<String>,
     pub(super) effort: Option<String>,
     pub(super) title: Option<String>,
@@ -87,6 +90,7 @@ impl SessionState {
         let now = now_ms();
         Self {
             mode,
+            load_permission_mode: mode,
             model,
             effort,
             opened_at_ms: now,

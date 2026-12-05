@@ -3,8 +3,8 @@
 //! Five sources, each answering for itself: the executable that would run,
 //! the leader that owns sessions, Caffold's own bridge to it, the account
 //! the leader is signed in as, and the plan usage that leader reports. The
-//! report is for showing, never for gating — a source that cannot answer
-//! costs its own block and nothing more.
+//! report shows each source independently. Installation and transport use
+//! the same probes to check the supported CLI and leader versions.
 //!
 //! Nothing here starts a leader. A leader that is not running is an answer,
 //! and only a leader already listening is attached to — with Caffold's own
@@ -22,12 +22,13 @@ use std::{
     process::{Output, Stdio},
 };
 
+use semver::Version;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use super::{
-    GrokClient,
+    GrokClient, GrokError,
     transport::{ANSWER_TIMEOUT, SocketState, socket_state},
 };
 use crate::agent::driver::AgentInstallation;
@@ -155,8 +156,8 @@ struct Prepaid {
 }
 
 impl GrokClient {
-    /// Whether `grok` is installed and runs, from its `--version` alone: no
-    /// leader, bridge, or account is asked.
+    /// Whether the installed `grok` meets the minimum CLI version. No leader,
+    /// bridge, or account is asked.
     pub(crate) async fn installation(&self) -> AgentInstallation {
         #[cfg(test)]
         let Some((executable, _)) = self.inner.transport.launcher_paths() else {
@@ -190,7 +191,14 @@ impl GrokClient {
             probe(leader_report(executable, socket)),
         );
         let leader_running = leader_report.as_ref().is_ok_and(|leader| leader.running);
-        let connection = self.connection_report(leader_running, &mut problems).await;
+        let executable = keep("executable", executable_report, &mut problems);
+        if let Some(executable) = &executable
+            && let Err(problem) = check_version("CLI", Some(&executable.version))
+        {
+            problems.insert("executable", problem);
+        }
+        let attach = leader_running && !problems.contains_key("executable");
+        let connection = self.connection_report(attach, &mut problems).await;
         let cached_sign_in = has_cached_sign_in(socket);
         let (verified, usage) = if connection.state == "ready" {
             let (verified, usage) = tokio::join!(self.ask_verified(), self.ask_usage());
@@ -202,7 +210,7 @@ impl GrokClient {
             (None, None)
         };
         GrokStatus {
-            executable: keep("executable", executable_report, &mut problems),
+            executable,
             leader: keep("leader", leader_report, &mut problems),
             connection,
             auth: Auth {
@@ -219,11 +227,11 @@ impl GrokClient {
     /// alone.
     async fn connection_report(
         &self,
-        leader_running: bool,
+        attach: bool,
         problems: &mut BTreeMap<&'static str, String>,
     ) -> Connection {
         let transport = &self.inner.transport;
-        if leader_running && transport.node_name().await != "ready" {
+        if attach && transport.node_name().await != "ready" {
             match timeout(ANSWER_TIMEOUT, transport.bridge()).await {
                 Ok(Ok(_)) => {}
                 Ok(Err(error)) => {
@@ -317,11 +325,50 @@ async fn installation_at(executable: &Path) -> AgentInstallation {
         return AgentInstallation::NotInstalled;
     }
     match probe(executable_report(executable)).await {
-        Ok(executable) => AgentInstallation::Ready {
-            version: executable.version,
+        Ok(executable) if check_version("CLI", Some(&executable.version)).is_ok() => {
+            AgentInstallation::Ready {
+                version: executable.version,
+            }
+        }
+        Ok(executable) => AgentInstallation::Unavailable {
+            version: Some(executable.version),
         },
         Err(_) => AgentInstallation::Unavailable { version: None },
     }
+}
+
+pub(super) async fn require_supported_cli(executable: &Path) -> Result<(), GrokError> {
+    let report = probe(executable_report(executable))
+        .await
+        .map_err(GrokError::Unreachable)?;
+    check_version("CLI", Some(&report.version)).map_err(GrokError::Unreachable)
+}
+
+pub(super) async fn require_supported_leader(
+    executable: &Path,
+    socket: &Path,
+) -> Result<(), GrokError> {
+    let report = probe(leader_report(executable, socket))
+        .await
+        .map_err(GrokError::Unreachable)?;
+    check_version("leader", report.version.as_deref()).map_err(GrokError::Unreachable)
+}
+
+fn check_version(component: &str, reported: Option<&str>) -> Result<(), String> {
+    const MINIMUM_VERSION: Version = Version::new(1, 0, 98);
+    if let Some(reported) = reported
+        && let Some(version) = reported
+            .trim_start_matches("grok ")
+            .split_whitespace()
+            .next()
+        && Version::parse(version).is_ok_and(|version| version >= MINIMUM_VERSION)
+    {
+        return Ok(());
+    }
+    let found = reported.unwrap_or("no version reported");
+    Err(format!(
+        "Grok {component} {MINIMUM_VERSION} or newer is required (found {found})"
+    ))
 }
 
 /// One probe, allowed [`ANSWER_TIMEOUT`] and reported as unable past it.
@@ -584,6 +631,18 @@ mod tests {
     }
 
     #[test]
+    fn minimum_version_is_shared_by_the_cli_and_leader() {
+        assert!(check_version("CLI", Some("grok 1.0.97 (example) [alpha]")).is_err());
+        assert!(check_version("CLI", Some("grok 1.0.98 (11c359439e88) [alpha]")).is_ok());
+        assert!(check_version("CLI", Some("grok 1.0.100 (a43f92cc35ed) [alpha]")).is_ok());
+        assert!(check_version("leader", Some("1.0.97")).is_err());
+        assert!(check_version("leader", Some("1.0.98")).is_ok());
+        assert!(check_version("leader", Some("1.0.98-rc.1")).is_err());
+        assert!(check_version("leader", Some("unknown")).is_err());
+        assert!(check_version("leader", None).is_err());
+    }
+
+    #[test]
     fn the_account_answer_needs_only_to_say_whether_anyone_is_signed_in() {
         let verified = verified_of(&json!({
             "authenticated": true,
@@ -732,7 +791,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_installation_is_ready_only_when_grok_answers_its_version() {
+    async fn an_installation_is_ready_only_at_the_minimum_version_or_newer() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
             installation_at(&dir.path().join("grok")).await,
@@ -750,14 +809,45 @@ mod tests {
         };
         assert_eq!(
             answering("fake-grok-version").await,
+            AgentInstallation::Unavailable {
+                version: Some("grok 1.0.30 (04b7ffed98c6) [stable]".to_string())
+            }
+        );
+        assert_eq!(
+            answering("fake-grok-bridge").await,
             AgentInstallation::Ready {
-                version: "grok 1.0.30 (04b7ffed98c6) [stable]".to_string()
+                version: "grok 1.0.98 (11c359439e88) [alpha]".to_string()
             }
         );
         assert_eq!(
             answering("fake-grok-failure").await,
             AgentInstallation::Unavailable { version: None }
         );
+    }
+
+    #[tokio::test]
+    async fn settings_reports_the_required_version_with_the_old_executable_path() {
+        use super::super::transport::Transport;
+
+        let dir = tempfile::tempdir().unwrap();
+        let executable = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/agent/grok/status/fixtures/fake-grok-version");
+        let socket = dir.path().join("leader-caffold.sock");
+        let client = GrokClient::with_transport(
+            Transport::grok(executable.clone(), socket),
+            dir.path().join("bindings"),
+            dir.path().join("sessions"),
+        );
+
+        let status = client.introspect().await;
+
+        assert_eq!(
+            status.executable.unwrap().path,
+            executable.display().to_string()
+        );
+        assert!(status.problems["executable"].contains("Grok CLI 1.0.98 or newer is required"));
+        assert!(!status.leader.unwrap().running);
+        assert_eq!(status.connection.state, "down");
     }
 
     #[tokio::test]

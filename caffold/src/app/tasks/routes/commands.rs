@@ -3666,14 +3666,14 @@ mod grok_tests {
 
     use crate::agent::ThreadStatus;
     use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
-    use crate::agent::grok::MockLeader;
-    use crate::agent::grok::test_support::update_frame;
+    use crate::agent::grok::test_support::{scripted_leader, update_frame};
+    use crate::agent::grok::{GrokClient, GrokTurnOptions, MockLeader};
     use crate::app::tasks::events::TaskEventRecord;
     use crate::app::tasks::routes::{router, test_support::current_model_list_response};
     use crate::app::tasks::runtime::{TaskRuntime, TaskRuntimeSignal};
     use crate::app::tasks::test_support::{task_state_with_agents, task_state_with_grok};
     use crate::fs::RootedFs;
-    use crate::task_store::{RecentPrompt, RunBy};
+    use crate::task_store::{ManagedThread, RecentPrompt, RunBy};
 
     use super::http_calls::{call, post};
 
@@ -3904,6 +3904,61 @@ mod grok_tests {
         assert_eq!(status, StatusCode::OK, "{created}");
         leader.wait_for("session/new").await;
         created["detail"]["threadId"].as_str().unwrap().to_string()
+    }
+
+    #[tokio::test]
+    async fn a_cold_grok_prompt_reapplies_the_tasks_saved_auto_mode() {
+        let root = tempfile::tempdir().unwrap();
+        let root_fs = RootedFs::new(root.path()).unwrap();
+        let cwd = root_fs.root().display().to_string();
+        let (original, bridges) = GrokClient::mock(&root_fs.root().join(".caffold-test"));
+        let (original_leader, _) = scripted_leader(bridges);
+        let conversation = original
+            .start_conversation(
+                &cwd,
+                &GrokTurnOptions {
+                    permission_mode: Some("autoMode".into()),
+                    ..GrokTurnOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        let thread_id = conversation.id;
+        drop(original);
+        drop(original_leader);
+
+        let (state, leader, memory, _host) =
+            task_state_with_grok(root_fs, CodexThreadClient::mock(Vec::new())).await;
+        memory
+            .lock()
+            .unwrap()
+            .cwds
+            .insert(thread_id.clone(), cwd.clone());
+        let mut task = ManagedThread::new(&thread_id, RunBy::Grok { cwd }, Some(2_000), None, None);
+        task.permission_mode = Some("autoMode".into());
+        state.task_store.claim(task, 2_000).unwrap();
+
+        let (status, response) = call(
+            &router(state.clone()),
+            post(
+                &format!("/api/tasks/{thread_id}/prompts"),
+                json!({ "prompt": "Continue the Task" }),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+        let load = leader.wait_for("session/load").await;
+        assert_eq!(load["sessionId"], thread_id);
+        assert_eq!(
+            load["_meta"],
+            json!({ "autoMode": true, "yoloMode": false })
+        );
+        assert_eq!(
+            leader.wait_for("session/prompt").await["sessionId"],
+            thread_id
+        );
+        let snapshot = state.task_sessions.snapshot(&thread_id).await.unwrap();
+        assert_eq!(snapshot.permission_mode.as_deref(), Some("autoMode"));
     }
 
     #[tokio::test]
