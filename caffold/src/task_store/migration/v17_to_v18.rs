@@ -114,7 +114,8 @@ mod tests {
         );
 
         let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
-        assert_eq!(detect_schema(&mut glue).unwrap(), DetectedSchemaVersion::V18);
+        let version = detect_schema(&mut glue).unwrap();
+        assert_eq!(version, DetectedSchemaVersion::V18);
         assert_eq!(
             rows(&mut glue, "SELECT * FROM managed_tasks ORDER BY task_id"),
             tasks
