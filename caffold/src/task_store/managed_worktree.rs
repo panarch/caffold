@@ -19,7 +19,7 @@ pub(super) const TABLE_NAME: &str = "managed_worktrees";
 
 const COLUMN_DEFINITIONS: &[&str] = &[
     "worktree_id TEXT PRIMARY KEY",
-    "thread_id TEXT NULL",
+    "task_id TEXT NULL",
     "repository_git_dir TEXT",
     "worktree_path TEXT",
     "state TEXT",
@@ -125,7 +125,7 @@ pub(crate) struct ManagedWorktree {
 #[derive(Debug, Clone, PartialEq, Eq, FromGlueRow, ToGlueRow)]
 pub(super) struct ManagedWorktreeRow {
     pub worktree_id: String,
-    pub thread_id: Option<String>,
+    pub task_id: Option<String>,
     pub repository_git_dir: String,
     pub worktree_path: String,
     pub state: String,
@@ -142,7 +142,7 @@ impl TryFrom<&ManagedWorktree> for ManagedWorktreeRow {
         validate_checkout_anchor(worktree.state, worktree.checkout_anchor.as_ref())?;
         Ok(Self {
             worktree_id: worktree.worktree_id.clone(),
-            thread_id: worktree.thread_id.clone(),
+            task_id: worktree.thread_id.clone(),
             repository_git_dir: worktree.repository_git_dir.clone(),
             worktree_path: worktree.worktree_path.clone(),
             state: worktree.state.as_str().to_string(),
@@ -176,7 +176,7 @@ impl TryFrom<ManagedWorktreeRow> for ManagedWorktree {
         validate_checkout_anchor(state, checkout_anchor.as_ref())?;
         Ok(Self {
             worktree_id: row.worktree_id,
-            thread_id: row.thread_id,
+            thread_id: row.task_id,
             repository_git_dir: row.repository_git_dir,
             worktree_path: row.worktree_path,
             state,
@@ -253,7 +253,7 @@ pub(super) fn get_for_thread<S>(
 where
     S: GStore + GStoreMut + Planner,
 {
-    select_one(glue, col("thread_id").eq(text(thread_id.to_owned())))
+    select_one(glue, col("task_id").eq(text(thread_id.to_owned())))
 }
 
 fn get_for_path<S>(glue: &mut Glue<S>, worktree_path: &str) -> Result<Option<ManagedWorktree>>
@@ -408,7 +408,7 @@ where
     let payload = table(TABLE_NAME)
         .update()
         .filter(col("worktree_id").eq(text(row.worktree_id)))
-        .set("thread_id", optional_text(row.thread_id.as_deref()))
+        .set("task_id", optional_text(row.task_id.as_deref()))
         .set("repository_git_dir", text(row.repository_git_dir))
         .set("worktree_path", text(row.worktree_path))
         .set("state", text(row.state))
@@ -642,7 +642,7 @@ mod tests {
         let mut glue = glue();
         let row = ManagedWorktreeRow {
             worktree_id: "partial".to_string(),
-            thread_id: Some("thread".to_string()),
+            task_id: Some("thread".to_string()),
             repository_git_dir: "/repo/.git".to_string(),
             worktree_path: "/managed/partial".to_string(),
             state: ManagedWorktreeState::Removing.as_str().to_string(),

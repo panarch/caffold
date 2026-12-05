@@ -21,8 +21,8 @@ const COLUMN_DEFINITIONS: &[&str] = &[
     "name TEXT",
     "content TEXT",
     "content_version INTEGER",
-    "created_by_thread_id TEXT",
-    "updated_by_thread_id TEXT",
+    "created_by_task_id TEXT",
+    "updated_by_task_id TEXT",
     "created_at TIMESTAMP",
     "updated_at TIMESTAMP",
 ];
@@ -68,8 +68,8 @@ struct NoteRow {
     name: String,
     content: String,
     content_version: i64,
-    created_by_thread_id: String,
-    updated_by_thread_id: String,
+    created_by_task_id: String,
+    updated_by_task_id: String,
     created_at: NaiveDateTime,
     updated_at: NaiveDateTime,
 }
@@ -97,8 +97,8 @@ impl TryFrom<&Note> for NoteRow {
             name: note.name.clone(),
             content: note.content.clone(),
             content_version: note.content_version,
-            created_by_thread_id: note.created_by_thread_id.clone(),
-            updated_by_thread_id: note.updated_by_thread_id.clone(),
+            created_by_task_id: note.created_by_thread_id.clone(),
+            updated_by_task_id: note.updated_by_thread_id.clone(),
             created_at: to_timestamp(note.created_at_ms, "created_at")?,
             updated_at: to_timestamp(note.updated_at_ms, "updated_at")?,
         })
@@ -115,8 +115,8 @@ impl TryFrom<NoteRow> for Note {
             name: row.name,
             content: row.content,
             content_version: row.content_version,
-            created_by_thread_id: row.created_by_thread_id,
-            updated_by_thread_id: row.updated_by_thread_id,
+            created_by_thread_id: row.created_by_task_id,
+            updated_by_thread_id: row.updated_by_task_id,
             created_at_ms: from_timestamp(row.created_at, "created_at")?,
             updated_at_ms: from_timestamp(row.updated_at, "updated_at")?,
         })
@@ -245,7 +245,7 @@ where
         .filter(col("note_id").eq(text(note_id.to_owned())))
         .set("content", text(content.to_owned()))
         .set("content_version", glue_value(Value::I64(content_version)))
-        .set("updated_by_thread_id", text(thread_id.to_owned()))
+        .set("updated_by_task_id", text(thread_id.to_owned()))
         .set("updated_at", timestamp_value(now_ms, "updated_at")?)
         .execute(glue)?;
     match payload {
@@ -268,7 +268,7 @@ where
         .update()
         .filter(col("note_id").eq(text(note_id.to_owned())))
         .set("name", text(name.to_owned()))
-        .set("updated_by_thread_id", text(thread_id.to_owned()))
+        .set("updated_by_task_id", text(thread_id.to_owned()))
         .set("updated_at", timestamp_value(now_ms, "updated_at")?)
         .execute(glue)?;
     updated_one(payload)
@@ -291,7 +291,7 @@ where
         .update()
         .filter(col("note_id").eq(text(note_id.to_owned())))
         .set("directory_id", directory)
-        .set("updated_by_thread_id", text(thread_id.to_owned()))
+        .set("updated_by_task_id", text(thread_id.to_owned()))
         .set("updated_at", timestamp_value(now_ms, "updated_at")?)
         .execute(glue)?;
     updated_one(payload)

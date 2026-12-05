@@ -15,7 +15,7 @@ use gluesql::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(super) const TABLE_NAME: &str = "managed_threads";
+pub(super) const TABLE_NAME: &str = "managed_tasks";
 
 /// Which agent a Task is run by.
 ///
@@ -278,7 +278,7 @@ impl Order {
 pub(super) const POSITION_STEP: i64 = 1024;
 
 const COLUMN_DEFINITIONS: &[&str] = &[
-    "thread_id TEXT PRIMARY KEY",
+    "task_id TEXT PRIMARY KEY",
     "archived_at TIMESTAMP NULL",
     "last_observed_recency_at TIMESTAMP NULL",
     "claimed_at TIMESTAMP",
@@ -396,7 +396,7 @@ impl ManagedThread {
 
 #[derive(Debug, Clone, PartialEq, Eq, FromGlueRow, ToGlueRow)]
 pub(super) struct ManagedThreadRow {
-    pub thread_id: String,
+    pub task_id: String,
     pub archived_at: Option<NaiveDateTime>,
     pub last_observed_recency_at: Option<NaiveDateTime>,
     pub claimed_at: NaiveDateTime,
@@ -428,7 +428,7 @@ impl TryFrom<&ManagedThread> for ManagedThreadRow {
         let (section_id, position_in_section, pin_position) =
             Placement::to_row(thread.placement.as_ref(), thread.archived_at_ms.is_some())?;
         Ok(Self {
-            thread_id: thread.thread_id.clone(),
+            task_id: thread.thread_id.clone(),
             provider: thread.run_by.provider().as_str().to_string(),
             cwd: thread.run_by.cwd().map(str::to_string),
             claude_config_dir: thread.run_by.claude_config_dir().map(str::to_string),
@@ -471,7 +471,7 @@ impl TryFrom<ManagedThreadRow> for ManagedThread {
 
     fn try_from(row: ManagedThreadRow) -> Result<Self> {
         Ok(Self {
-            thread_id: row.thread_id,
+            thread_id: row.task_id,
             run_by: RunBy::from_row(&row.provider, row.cwd, row.claude_config_dir)?,
             display_name: validate_display_name(&row.display_name)?.to_string(),
             placement: Placement::from_row(
@@ -616,7 +616,7 @@ where
 {
     let rows = table(TABLE_NAME)
         .select()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .project(columns())
         .limit(1)
         .execute(glue)
@@ -773,7 +773,7 @@ where
     }
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(expected.thread_id.clone())))
+        .filter(col("task_id").eq(text(expected.thread_id.clone())))
         .filter(membership.filter())
         .set("cwd", text(cwd.to_string()))
         .execute(glue)?;
@@ -793,7 +793,7 @@ where
     }
     let payload = table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set(
             "archived_at",
@@ -816,7 +816,7 @@ where
     }
     let payload = table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Archived.filter())
         .set("archived_at", null())
         .execute(glue)?;
@@ -865,7 +865,7 @@ where
         .max(completed_at_ms);
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set(
             "last_completed_at",
@@ -936,7 +936,7 @@ where
     }
     let mut query = table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set("model", optional_text(settings.model.as_deref()))
         .set(
@@ -993,7 +993,7 @@ where
         .map_err(|_| TaskStoreError::InvalidRow("recent_prompts"))?;
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(Membership::Active.filter())
         .set("recent_prompts", text(stored))
         .execute(glue)?;
@@ -1008,7 +1008,7 @@ where
     let rows = table(TABLE_NAME)
         .select()
         .filter(
-            col("thread_id")
+            col("task_id")
                 .eq(text(thread_id.to_owned()))
                 .and(Membership::Active.filter()),
         )
@@ -1038,7 +1038,7 @@ where
     let payload = table(TABLE_NAME)
         .delete()
         .filter(
-            col("thread_id")
+            col("task_id")
                 .eq(text(thread_id.to_owned()))
                 .and(Membership::Active.filter()),
         )
@@ -1053,7 +1053,7 @@ where
     let payload = table(TABLE_NAME)
         .delete()
         .filter(
-            col("thread_id")
+            col("task_id")
                 .eq(text(thread_id.to_owned()))
                 .and(Membership::Archived.filter()),
         )
@@ -1085,7 +1085,7 @@ where
 {
     let rows = table(TABLE_NAME)
         .select()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(membership.filter())
         .project(columns())
         .limit(1)
@@ -1150,7 +1150,7 @@ where
         .max(activity_ms);
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(thread_id.to_owned())))
+        .filter(col("task_id").eq(text(thread_id.to_owned())))
         .filter(membership.filter())
         .set(
             "last_observed_recency_at",
@@ -1182,7 +1182,7 @@ where
     let row = ManagedThreadRow::try_from(thread)?;
     table(TABLE_NAME)
         .update()
-        .filter(col("thread_id").eq(text(row.thread_id)))
+        .filter(col("task_id").eq(text(row.task_id)))
         .filter(Membership::Active.filter())
         .set("archived_at", optional_timestamp(row.archived_at))
         .set("display_name", text(row.display_name))
@@ -1790,7 +1790,7 @@ mod tests {
         claim(&mut glue, thread("task-1", Some(1)), 1).unwrap();
         table(TABLE_NAME)
             .update()
-            .filter(col("thread_id").eq(text("task-1")))
+            .filter(col("task_id").eq(text("task-1")))
             .set("recent_prompts", text("{ not json"))
             .execute(&mut glue)
             .unwrap();
@@ -1815,7 +1815,7 @@ mod tests {
         let mut invalid = Glue::new(MemoryStorage::default());
         table(TABLE_NAME)
             .create_table()
-            .add_column("thread_id TEXT PRIMARY KEY")
+            .add_column("task_id TEXT PRIMARY KEY")
             .execute(&mut invalid)
             .unwrap();
         assert!(matches!(

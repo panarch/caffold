@@ -622,7 +622,7 @@ Run them when changing the supported CLI baseline or daemon/proxy lifecycle.
 ## Active Navigator Projection and Archived Pagination
 
 The Active Tasks API is local-first. `GET /api/tasks` reads Caffold's
-`managed_sections`, `managed_threads`, and `managed_worktrees` tables in one
+`managed_sections`, `managed_tasks`, and `managed_worktrees` tables in one
 store read and returns the last committed Section order, Section membership,
 dense within-Section order, the pinned Tasks in their own order with the
 Section each belongs to, and each Task's list row without an agent RPC or
@@ -717,8 +717,12 @@ records one. The v15-to-v16 migration changes no table; it renames the
 permission mode `caffold:ask-jev-first` to `caffold:decides` in Tasks and in
 Sections' recorded selections. The v16-to-v17 migration replaces each Task's
 kept permission instructions with an empty list of recent prompts, which fills
-from the Task's next prompt; the instructions are dropped, not converted. While
-the store is being prepared, the HTTP server answers `GET /api/task-store/status`
+from the Task's next prompt; the instructions are dropped, not converted.
+The v17-to-v18 migration renames the Task table to `managed_tasks` and its identifier
+to `task_id`. Worktree ownership and Note authorship keep their stored Task IDs under the new
+column names.
+
+While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or
 `task_store_migration_failed` after a failed upgrade. Once Tasks run, the same
