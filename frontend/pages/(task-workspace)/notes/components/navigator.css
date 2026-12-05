@@ -47,6 +47,11 @@
   white-space: nowrap;
 }
 
+.notes-picker-back,
+.notes-picker-close {
+  color: var(--control-fg);
+}
+
 .notes-picker-icon {
   position: relative;
   display: block;
