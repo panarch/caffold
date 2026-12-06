@@ -1187,7 +1187,8 @@ the view switch's choices, and presents the repository menu and terminal
 button. On a phone it takes two rows, the title alone and then the view switch
 at the start with the repository menu, terminal button, and Task details at
 the end; CSS grid placement moves them, not the DOM. It combines their
-keyboard actions. Detail handles the controls'
+keyboard actions. The header keeps its own compositing layer, so the layers of
+the screen under it change without redrawing it. Detail handles the controls'
 intents against the active subject and its saved Review or terminal route.
 Detail marks an open Integrated Review or Git file with `data-file-open`; at
 560px and narrower its CSS hides the header so the file's heading leads the

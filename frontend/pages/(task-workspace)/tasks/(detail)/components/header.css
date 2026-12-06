@@ -29,6 +29,10 @@
   );
   border-bottom: 1px solid var(--border);
   box-shadow: var(--structural-shadow-block-end);
+  /* Its own layer: painted over the body's top edge, the header would join
+     whichever layer the screen under it raises, and Chrome on Android flashes
+     it while moving it to a new one, as when Review's drawer opens. */
+  will-change: transform;
 }
 
 .detail-layout-actions {
