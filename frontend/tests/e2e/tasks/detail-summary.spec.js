@@ -347,6 +347,20 @@ test("the view switch of a Task outside Git offers Review with its icon", { tag:
   await expect(viewSwitch.locator('button[data-segmented-value="review"]').locator(VIEW_ICONS.review)).toHaveCount(1);
 });
 
+test("keeps the Detail header on its own layer, apart from the layers of the screen under it", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const threadId = "thread_summary_own_layer";
+  const task = summaryTask(threadId, "Add a dark theme to Settings", "repo-own-layer", 100);
+  await installSummaryFixture(page, [task]);
+
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  const header = page.locator(".detail-layout-summary");
+  await expect(header).toBeVisible();
+  expect(await header.evaluate((element) => getComputedStyle(element).willChange)).toBe("transform");
+});
+
 test("shows the config directory a Claude Task runs under in Task details", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
