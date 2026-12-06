@@ -3378,7 +3378,8 @@ two boundaries, `SPLIT_VIEW_SINGLE_MAX_WIDTH_PX` (560) and
   and the drawer's list keep their own stacking layers inside them, so the
   file's line numbers and header controls stay under the strip's
   shadow, the dim, and the drawer, and the list's header stays under the
-  strip. The
+  strip. The drawer keeps its own compositing layer folded and open, so the
+  layers stay as they are when a slide ends. The
   resizer limits the drawer to 320 px and 70% of the view without changing the
   chosen width. Opening it moves focus into it; closing it returns focus where
   it was, and Escape the keyboard mode left alone closes it. Choosing a file

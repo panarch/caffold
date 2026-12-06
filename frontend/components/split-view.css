@@ -115,7 +115,9 @@ caffold-pane-resizer {
 
   /* Folded, the drawer rests over the strip's column with only its edge in
      view, shading the file it lies on. Opening slides the whole drawer out
-     from that edge. */
+     from that edge. It keeps its own layer folded and open: Chrome on Android,
+     merging the layer back as a slide ends, draws a corner of the file over
+     the drawer for a few frames. */
   :host([detail-open]) .split-view-list {
     position: absolute;
     z-index: 4;
@@ -127,6 +129,7 @@ caffold-pane-resizer {
     box-shadow: 3px 0 10px rgb(var(--shadow-rgb) / 10%);
     --drawer-fold-offset: calc(var(--split-view-strip-width) - 100%);
     transform: translateX(var(--drawer-fold-offset));
+    will-change: transform;
   }
 
   :host([detail-open]:dir(rtl)) .split-view-list {
