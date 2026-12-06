@@ -1206,8 +1206,15 @@ test("slides the drawer out from the strip unless the person asked for less moti
         }),
       };
     }, point);
+  // The drawer keeps its own layer folded and open, so no slide ends by
+  // changing layers.
+  const drawerLayer = () =>
+    taskReview.locator("caffold-split-view").evaluate((split) =>
+      getComputedStyle(split.shadowRoot.querySelector(".split-view-list")).willChange);
 
   await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+  await expect(strip).toBeVisible();
+  expect(await drawerLayer()).toBe("transform");
   const stripBox = await strip.boundingBox();
   // The drawer moves for 0.15s; the strip fades in its first half, still
   // covering the list's header controls as the drawer starts out.
@@ -1219,6 +1226,7 @@ test("slides the drawer out from the strip unless the person asked for less moti
       stripOnTop: true,
     });
   await expect(navigator).toBeVisible();
+  expect(await drawerLayer()).toBe("transform");
   await toggle.click();
   await expect(navigator).toBeHidden();
 
