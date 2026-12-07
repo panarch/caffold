@@ -73,3 +73,14 @@ export async function removeVoiceKey(provider: string) {
     },
   );
 }
+
+export async function saveVoiceKeywords(keywords: string[]) {
+  return requestJson(
+    "/api/voice/keywords",
+    {},
+    {
+      method: "PUT",
+      body: { keywords },
+    },
+  );
+}

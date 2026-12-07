@@ -19,8 +19,8 @@ boundaries.
   Geist built in, preset fonts the host downloads from their upstream projects, and
   uploaded TrueType and OpenType fonts;
 - **Settings → Voice Input** choice of host-local Whisper, OpenAI, Gemini, or
-  Grok for voice transcription, with Whisper model download and deletion and
-  write-only API keys;
+  Grok for voice transcription, with Whisper model download and deletion,
+  write-only API keys, and keywords the cloud providers listen for;
 - **Settings → Approval Model** choice of Jev or OpenAI as the approval model,
   a write-only API key for each, and optional extra rules, and a
   **Caffold decides** approval mode in every agent's composer that has the

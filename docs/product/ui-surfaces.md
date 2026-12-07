@@ -913,18 +913,22 @@ Settings includes:
   private Tailnet URL, copy/open actions, QR handoff, and same-tailnet guidance;
 - Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, with
   the model each provider uses, Whisper's pinned revision, model download,
-  cancellation, and deletion, and API keys that can be saved, replaced, or
-  removed but never shown again;
+  cancellation, and deletion, API keys that can be saved, replaced, or removed
+  but never shown again, and Keywords, one per line, that OpenAI, Gemini, and
+  Grok receive with each recording. While Whisper is chosen, Keywords says that
+  Whisper does not use them and stays editable. A list the server refuses shows
+  the reason between the field and **Save keywords**;
 - Approval Model, where Jev or OpenAI is chosen as the approval model, each
   model's API key is saved, replaced, or removed but never shown again, and
   optional extra rules are written below both. The chosen model judges to the
   standard of a coding agent's automatic permission mode on its own, holding
   back only what such a mode would stop for; the extra rules only add to that
-  standard or take away from it. Each model's part shows whether its key is
-  saved and what checking that key found when it was saved, such as "Answered by
-  OpenAI". Without a key for the chosen model, **Caffold decides** stays in every
-  composer's approval-mode list and says what is missing rather than
-  disappearing;
+  standard or take away from it. Rules the server refuses show the reason
+  between the field and **Save extra rules**. Each model's part shows whether
+  its key is saved and what checking that key found when it was saved, such as
+  "Answered by OpenAI". Without a key for the chosen model, **Caffold decides**
+  stays in every composer's approval-mode list and says what is missing rather
+  than disappearing;
 - Codex plan usage and rate-limit reset credits as Codex reports them,
   installation readiness and repair
   guidance, runtime status with an explicit confirmed runtime restart

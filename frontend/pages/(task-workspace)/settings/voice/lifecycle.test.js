@@ -3,7 +3,14 @@ import test from "node:test";
 
 import { VoiceSettingsLifecycle, voiceReadinessKey } from "./lifecycle.js";
 
-function settings({ selected = "whisper", whisper = {}, openai = {}, gemini = {}, grok = {} } = {}) {
+function settings({
+  selected = "whisper",
+  whisper = {},
+  openai = {},
+  gemini = {},
+  grok = {},
+  keywords = [],
+} = {}) {
   return {
     selected,
     whisper: {
@@ -19,6 +26,7 @@ function settings({ selected = "whisper", whisper = {}, openai = {}, gemini = {}
     openai: { model: "gpt-transcribe", keyConfigured: false, ...openai },
     gemini: { model: "gemini-3.5-transcribe", keyConfigured: false, ...gemini },
     grok: { model: "grok-voice-transcribe-2.0", keyConfigured: false, ...grok },
+    keywords,
   };
 }
 
@@ -49,6 +57,7 @@ function lifecycleWith(requests) {
     removeModel: async () => settings(),
     storeKey: async () => settings(),
     removeKey: async () => settings(),
+    saveKeywords: async () => settings(),
     ...requests,
     onChange: (snapshot) => snapshots.push(snapshot),
     schedule: (callback) => {
@@ -70,6 +79,8 @@ test("accepts only the settings shape the server publishes", async () => {
     { ...settings(), openai: undefined },
     { ...settings(), gemini: { keyConfigured: false } },
     { ...settings(), grok: undefined },
+    { ...settings(), keywords: undefined },
+    { ...settings(), keywords: ["Caffold", 5] },
   ]) {
     const { lifecycle, snapshots } = lifecycleWith({ load: async () => invalid });
     lifecycle.activate();
@@ -95,6 +106,7 @@ test("changes the readiness key only with what decides Composer readiness", () =
     voiceReadinessKey(settings({ whisper: { loaded: true, downloading: true, downloadError: "failed" } })),
     base,
   );
+  assert.equal(voiceReadinessKey(settings({ keywords: ["Caffold"] })), base);
   for (const changed of [
     settings({ selected: "openai" }),
     settings({ whisper: { installed: true } }),
@@ -119,6 +131,7 @@ test("loads once active and ignores a load that finishes after deactivation", as
     busy: true,
     retry: false,
     message: "",
+    keywordsMessage: "",
   });
   lifecycle.deactivate();
   firstLoad.resolve(settings());
@@ -148,6 +161,7 @@ test("a failed load is retryable and invents no settings", async () => {
     busy: false,
     retry: true,
     message: "Caffold is unreachable.",
+    keywordsMessage: "",
   });
   assert.equal(await lifecycle.storeKey("openai", "sk-test"), false);
 
@@ -257,6 +271,69 @@ test("a server rejection keeps the page current while a transport failure asks t
   assert.equal(snapshots.at(-1).fresh, false);
   assert.equal(snapshots.at(-1).retry, true);
   assert.equal(snapshots.at(-1).settings.selected, "whisper");
+  lifecycle.deactivate();
+});
+
+test("sends keyword lines as written and shows the list the server kept or why it refused", async () => {
+  const sent = [];
+  const answers = [
+    async () => settings({ keywords: ["Caffold", "GlueSQL"] }),
+    async () => {
+      throw Object.assign(new Error('Keywords cannot contain <, >, or a line break: "<b>".'), {
+        status: 400,
+      });
+    },
+  ];
+  const { lifecycle, snapshots } = lifecycleWith({
+    saveKeywords: (lines) => {
+      sent.push(lines);
+      return answers.shift()();
+    },
+  });
+
+  lifecycle.activate();
+  await settle();
+  assert.equal(await lifecycle.saveKeywords(["  Caffold ", "", "GlueSQL", "Caffold"]), true);
+  assert.deepEqual(sent, [["  Caffold ", "", "GlueSQL", "Caffold"]]);
+  assert.deepEqual(snapshots.at(-1).settings.keywords, ["Caffold", "GlueSQL"]);
+
+  assert.equal(await lifecycle.saveKeywords(["<b>"]), false);
+  assert.equal(snapshots.at(-1).fresh, true);
+  assert.equal(
+    snapshots.at(-1).keywordsMessage,
+    'Keywords cannot contain <, >, or a line break: "<b>".',
+  );
+  assert.equal(snapshots.at(-1).message, "");
+  assert.deepEqual(snapshots.at(-1).settings.keywords, ["Caffold", "GlueSQL"]);
+  lifecycle.deactivate();
+});
+
+test("a keyword list that never reached the server is the page's failure, and the next change clears a refusal", async () => {
+  const answers = [
+    async () => {
+      throw Object.assign(new Error('Keywords cannot contain <, >, or a line break: "<b>".'), {
+        status: 400,
+      });
+    },
+    async () => {
+      throw new Error("Failed to fetch");
+    },
+  ];
+  const { lifecycle, snapshots } = lifecycleWith({
+    saveKeywords: () => answers.shift()(),
+  });
+
+  lifecycle.activate();
+  await settle();
+  assert.equal(await lifecycle.saveKeywords(["<b>"]), false);
+  assert.notEqual(snapshots.at(-1).keywordsMessage, "");
+
+  const saving = lifecycle.saveKeywords(["Caffold"]);
+  assert.equal(snapshots.at(-1).keywordsMessage, "");
+  assert.equal(await saving, false);
+  assert.equal(snapshots.at(-1).keywordsMessage, "");
+  assert.equal(snapshots.at(-1).message, "Failed to fetch");
+  assert.equal(snapshots.at(-1).retry, true);
   lifecycle.deactivate();
 });
 

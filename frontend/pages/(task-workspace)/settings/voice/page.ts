@@ -6,7 +6,11 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
-import { directionalValue, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  syncTextFieldDirection,
+  message as translate,
+} from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -67,11 +71,15 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     busy: false,
     retry: false,
     message: "",
+    keywordsMessage: "",
   };
 
   static override styles = styles;
 
   private active = false;
+  // A half-written list is the person's, not the server's. While one is being
+  // typed the saved list stops being written back over it.
+  private editing = false;
   private announcedReadiness = "";
   private readonly lifecycle = new VoiceSettingsLifecycle({
     onChange: (snapshot) => {
@@ -86,6 +94,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly choiceLabels = new DrawnRefs<HTMLLabelElement>(this);
   private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
+  private readonly keywords = new DrawnRef<HTMLTextAreaElement>(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
@@ -104,7 +113,8 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
   }
 
   override render() {
-    const { settings, fresh, busy, retry, message } = this.snapshot;
+    const { settings, fresh, busy, retry, message, keywordsMessage } =
+      this.snapshot;
     const locked = busy || !fresh || !settings;
     const whisper = settings?.whisper ?? null;
     const whisperRows = [
@@ -130,6 +140,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
       whisper && !whisper.installed && !whisper.downloading,
     );
     const removeShown = Boolean(whisper?.installed && !whisper.downloading);
+    const whisperSelected = settings?.selected === "whisper";
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -259,9 +270,71 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
           ${VOICE_KEY_PROVIDERS.map((provider) =>
             this.keyProvider(provider, settings, locked),
           )}
+          <form
+            class="settings-voice-keywords"
+            data-voice-form="keywords"
+            @submit=${this.saveKeywords}
+          >
+            <label for="settings-voice-keywords">${translate(copy.keywords)}</label>
+            <p id="settings-voice-keywords-note">
+              ${translate(copy.namesAndTermsOpenAIGeminiAndGrokShouldListenFor)}
+            </p>
+            <p
+              id="settings-voice-keywords-whisper"
+              ?hidden=${!whisperSelected}
+            >${translate(copy.whisperDoesNotUseKeywords)}</p>
+            <textarea
+              ${drawn(this.keywords)}
+              ${this.hints.textbox({
+                id: "keywords",
+                label: translate(copy.focusKeywords),
+                action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS,
+              })}
+              id="settings-voice-keywords"
+              name="keywords"
+              rows="8"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-describedby=${
+                whisperSelected
+                  ? "settings-voice-keywords-note settings-voice-keywords-whisper"
+                  : "settings-voice-keywords-note"
+              }
+              ?disabled=${locked}
+              @input=${this.startEditing}
+            ></textarea>
+            <p
+              class="settings-voice-keywords-message"
+              role="alert"
+              ?hidden=${!keywordsMessage}
+            >${keywordsMessage}</p>
+            <div class="settings-voice-actions">
+              <button
+                ${this.hints.button({
+                  id: "save-keywords",
+                  label: translate(copy.saveTheKeywords),
+                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                })}
+                type="submit"
+                ?disabled=${locked}
+              >${translate(copy.saveKeywords)}</button>
+            </div>
+          </form>
         </div>
       </div>
     `;
+  }
+
+  override updated() {
+    const settings = this.snapshot.settings;
+    const textarea = this.keywords.value;
+    if (!this.editing && settings && textarea) {
+      const keywords = settings.keywords.join("\n");
+      if (textarea.value !== keywords) {
+        textarea.value = keywords;
+      }
+      syncTextFieldDirection(textarea);
+    }
   }
 
   actionHintScope({
@@ -421,6 +494,21 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     if (!input) return;
     if (await this.lifecycle.storeKey(provider, input.value)) {
       input.value = "";
+    }
+  }
+
+  private startEditing(event: Event) {
+    this.editing = true;
+    syncTextFieldDirection(event.currentTarget as HTMLTextAreaElement);
+  }
+
+  private async saveKeywords(event: Event) {
+    event.preventDefault();
+    const textarea = this.keywords.value;
+    if (!textarea) return;
+    if (await this.lifecycle.saveKeywords(textarea.value.split("\n"))) {
+      this.editing = false;
+      this.requestUpdate();
     }
   }
 }

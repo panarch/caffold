@@ -18,6 +18,9 @@ Open **Settings → Voice Input** and choose a provider:
 
 Whisper is the provider until you choose another.
 
+Under **Keywords**, list names and terms OpenAI, Gemini, and Grok should listen
+for, one per line, and choose **Save keywords**. Whisper does not use them.
+
 ![Settings → Voice Input with Whisper chosen and its model downloaded](assets/screenshots/settings-voice-input-light-desktop.png#only-light)
 ![Settings → Voice Input with Whisper chosen and its model downloaded](assets/screenshots/settings-voice-input-dark-desktop.png#only-dark)
 
@@ -44,6 +47,6 @@ microphone for every website in Safari, including Caffold on the Home Screen.
 ## Where recordings go
 
 The browser sends each recording to the host. With Whisper it stays there; with
-OpenAI, Gemini, or Grok, the host forwards it to that provider. Caffold never
-stores recordings. Remote devices use the same private address as the rest of
-Caffold, so dictating from a phone needs nothing extra.
+OpenAI, Gemini, or Grok, the host forwards it, with your keywords, to that
+provider. Caffold never stores recordings. Remote devices use the same private
+address as the rest of Caffold, so dictating from a phone needs nothing extra.

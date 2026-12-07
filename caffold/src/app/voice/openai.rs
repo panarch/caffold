@@ -10,7 +10,8 @@ use super::{PROVIDER_REQUEST_TIMEOUT, ProviderFailure, keys::ApiKey};
 pub(super) const API_BASE: &str = "https://api.openai.com";
 pub(super) const MODEL: &str = "gpt-transcribe";
 
-/// Transcribes a recording with OpenAI's `POST /v1/audio/transcriptions`.
+/// Transcribes a recording with OpenAI's `POST /v1/audio/transcriptions`,
+/// guided by the keywords.
 ///
 /// The provider's error bodies are never read: the one for a rejected key
 /// repeats part of that key.
@@ -18,6 +19,7 @@ pub(super) async fn transcribe(
     client: &Client,
     api_base: &str,
     key: &ApiKey,
+    keywords: &[String],
     wav: Bytes,
 ) -> Result<String, ProviderFailure> {
     let length = wav.len() as u64;
@@ -25,7 +27,12 @@ pub(super) async fn transcribe(
         .file_name("recording.wav")
         .mime_str("audio/wav")
         .expect("audio/wav is a valid MIME type");
-    let form = Form::new().text("model", MODEL).part("file", recording);
+    let form = keywords
+        .iter()
+        .fold(Form::new().text("model", MODEL), |form, keyword| {
+            form.text("keywords[]", keyword.clone())
+        })
+        .part("file", recording);
     let response = client
         .post(format!("{api_base}/v1/audio/transcriptions"))
         .bearer_auth(key.expose())
@@ -135,6 +142,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "sk-test"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await;
@@ -153,6 +161,7 @@ mod tests {
                 .is_some_and(|value| value.starts_with("multipart/form-data; boundary="))
         );
         let body = String::from_utf8_lossy(&request.body);
+        assert_eq!(body.matches("Content-Disposition: form-data;").count(), 2);
         assert!(body.contains("name=\"model\"\r\n\r\ngpt-transcribe\r\n"));
         assert!(body.contains(
             "name=\"file\"; filename=\"recording.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
@@ -163,6 +172,32 @@ mod tests {
                 .windows(RECORDING.len())
                 .any(|window| window == RECORDING)
         );
+    }
+
+    #[tokio::test]
+    async fn sends_each_keyword_as_a_keywords_entry() {
+        let temp = TempDir::new().unwrap();
+        let captured = Arc::new(Mutex::new(CapturedRequest::default()));
+        let base = provider_server(StatusCode::OK, r#"{"text":"Caffold"}"#, captured.clone()).await;
+
+        transcribe(
+            &Client::new(),
+            &base,
+            &api_key(&temp, "sk-test"),
+            &["Caffold".to_string(), "커밋".to_string()],
+            Bytes::from_static(RECORDING),
+        )
+        .await
+        .unwrap();
+
+        let request = captured.lock().unwrap();
+        let body = String::from_utf8_lossy(&request.body);
+        for keyword in ["Caffold", "커밋"] {
+            assert!(
+                body.contains(&format!("name=\"keywords[]\"\r\n\r\n{keyword}\r\n")),
+                "the form must carry {keyword}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -209,8 +244,14 @@ mod tests {
 
         for (status, body, expected) in cases {
             let base = provider_server(status, body, Arc::default()).await;
-            let transcript =
-                transcribe(&Client::new(), &base, &key, Bytes::from_static(RECORDING)).await;
+            let transcript = transcribe(
+                &Client::new(),
+                &base,
+                &key,
+                &[],
+                Bytes::from_static(RECORDING),
+            )
+            .await;
             assert_eq!(transcript, Err(expected), "{status} {body}");
         }
     }
@@ -226,6 +267,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "sk-test"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await;
@@ -247,7 +289,9 @@ mod tests {
         )
         .unwrap();
 
-        let transcript = transcribe(&Client::new(), API_BASE, &key, Bytes::from(wav))
+        let keywords = ["Caffold", ".caffold", "GlueSQL", "커밋"].map(String::from);
+
+        let transcript = transcribe(&Client::new(), API_BASE, &key, &keywords, Bytes::from(wav))
             .await
             .expect("OpenAI must transcribe the recording");
 

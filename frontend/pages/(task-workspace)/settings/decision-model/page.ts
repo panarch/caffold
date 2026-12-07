@@ -54,6 +54,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     busy: false,
     retry: false,
     message: "",
+    criteriaMessage: "",
   };
 
   static override styles = styles;
@@ -95,7 +96,8 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
   }
 
   override render() {
-    const { settings, fresh, busy, retry, message } = this.snapshot;
+    const { settings, fresh, busy, retry, message, criteriaMessage } =
+      this.snapshot;
     const locked = busy || !fresh || !settings;
     return html`
       <div
@@ -269,6 +271,11 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
               ?disabled=${locked}
               @input=${this.startEditing}
             ></textarea>
+            <p
+              class="settings-decision-model-criteria-message"
+              role="alert"
+              ?hidden=${!criteriaMessage}
+            >${criteriaMessage}</p>
             <div class="settings-decision-model-actions">
               <button
                 ${this.hints.button({

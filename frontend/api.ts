@@ -267,6 +267,7 @@ export {
   getVoiceStatus,
   removeVoiceKey,
   removeVoiceModel,
+  saveVoiceKeywords,
   selectVoiceProvider,
   startVoiceModelDownload,
   storeVoiceKey,

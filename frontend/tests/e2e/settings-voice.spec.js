@@ -18,6 +18,7 @@ async function installVoiceSettings(page, overrides = {}) {
     openai: false,
     gemini: false,
     grok: false,
+    keywords: [],
     ...overrides,
   };
   const requests = [];
@@ -35,10 +36,20 @@ async function installVoiceSettings(page, overrides = {}) {
     openai: { model: "gpt-transcribe", keyConfigured: state.openai },
     gemini: { model: "gemini-3.5-transcribe", keyConfigured: state.gemini },
     grok: { model: "grok-voice-transcribe-2.0", keyConfigured: state.grok },
+    keywords: state.keywords,
   });
   await page.route("**/api/voice/settings", (route) =>
     route.fulfill({ json: settings() }),
   );
+  // Tidies the lines as the server does: trimmed, without blank or repeated lines.
+  await page.route("**/api/voice/keywords", (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(["keywords", body]);
+    state.keywords = [
+      ...new Set(body.keywords.map((line) => line.trim()).filter(Boolean)),
+    ];
+    return route.fulfill({ json: settings() });
+  });
   await page.route("**/api/voice/provider", (route) => {
     const body = route.request().postDataJSON();
     requests.push(["provider", body]);
@@ -342,6 +353,118 @@ test("keeps settings current after a rejected key but asks to retry after a fail
   await expect(voicePage.getByRole("button", { name: "Retry" })).toBeVisible();
 });
 
+test("saves the keyword lines as written and shows the list the server kept", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const { requests } = await installVoiceSettings(page, {
+    selected: "openai",
+    openai: true,
+    keywords: ["Caffold"],
+  });
+
+  await page.goto("/settings/voice");
+  const voicePage = page.locator("caffold-settings-voice-page");
+  const keywords = voicePage.getByLabel("Keywords", { exact: true });
+  await expect(keywords).toHaveValue("Caffold");
+  await expect(keywords).toHaveAccessibleDescription(
+    "Names and terms OpenAI, Gemini, and Grok should listen for, one per line. Up to 100, each up to 50 characters.",
+  );
+  await expect(voicePage.getByText("Whisper does not use keywords.")).toBeHidden();
+
+  await keywords.scrollIntoViewIfNeeded();
+  await activateActionHint(page, /Focus Keywords$/);
+  await expect(keywords).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type("\n  .caffold \n\nGlueSQL\nCaffold");
+  await voicePage.getByRole("button", { name: "Save keywords" }).click();
+
+  await expect(keywords).toHaveValue("Caffold\n.caffold\nGlueSQL");
+  expect(requests).toEqual([
+    ["keywords", { keywords: ["Caffold", "  .caffold ", "", "GlueSQL", "Caffold"] }],
+  ]);
+});
+
+test("keeps the typed keywords and names the reason between them and Save when the server refuses them", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}) => {
+  await installVoiceSettings(page, { keywords: ["Caffold"] });
+  await page.route("**/api/voice/keywords", (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        error: {
+          code: "invalid_voice_keywords",
+          message: 'Keywords cannot contain <, >, or a line break: "<b>".',
+        },
+      },
+    }),
+  );
+
+  await page.goto("/settings/voice");
+  const voicePage = page.locator("caffold-settings-voice-page");
+  const keywords = voicePage.getByLabel("Keywords", { exact: true });
+  await expect(keywords).toHaveValue("Caffold");
+  // Long enough that the field stops growing and scrolls inside.
+  const typed = [
+    ...Array.from({ length: 60 }, (_, index) => `term ${index + 1}`),
+    "<b>",
+  ].join("\n");
+  await keywords.fill(typed);
+  expect(
+    await keywords.evaluate((field) => field.scrollHeight > field.clientHeight),
+  ).toBe(true);
+  const save = voicePage.getByRole("button", { name: "Save keywords" });
+  await save.scrollIntoViewIfNeeded();
+  await save.click();
+
+  const reason = voicePage.locator(".settings-voice-keywords").getByRole("alert");
+  await expect(reason).toHaveText(
+    'Keywords cannot contain <, >, or a line break: "<b>".',
+  );
+  await expect(reason).toBeInViewport();
+  const [fieldBox, reasonBox, saveBox] = await Promise.all([
+    keywords.boundingBox(),
+    reason.boundingBox(),
+    save.boundingBox(),
+  ]);
+  expect(reasonBox.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height);
+  expect(reasonBox.y + reasonBox.height).toBeLessThanOrEqual(saveBox.y);
+  await expect(voicePage.locator(".settings-voice-message")).toBeHidden();
+  await expect(keywords).toBeEnabled();
+  await expect(keywords).toHaveValue(typed);
+  await expect(voicePage.getByRole("button", { name: "Retry" })).toBeHidden();
+});
+
+test("says Whisper does not use keywords while it is chosen and keeps the list editable", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const { requests } = await installVoiceSettings(page);
+
+  await page.goto("/settings/voice");
+  const voicePage = page.locator("caffold-settings-voice-page");
+  await expect(voicePage.getByRole("radio", { name: /^Whisper/ })).toBeChecked();
+  const keywords = voicePage.getByLabel("Keywords", { exact: true });
+  const whisperNote = voicePage.getByText("Whisper does not use keywords.");
+  await expect(whisperNote).toBeVisible();
+  await expect(keywords).toHaveAccessibleDescription(
+    /one per line\. .* Whisper does not use keywords\.$/,
+  );
+
+  await keywords.fill("Caffold");
+  await voicePage.getByRole("button", { name: "Save keywords" }).click();
+  await expect(keywords).toHaveValue("Caffold");
+
+  await keywords.fill("Caffold\nGlueSQL");
+  await voicePage.getByRole("radio", { name: /^Grok/ }).click();
+  await expect(voicePage.getByRole("radio", { name: /^Grok/ })).toBeChecked();
+  await expect(whisperNote).toBeHidden();
+  await expect(keywords).toHaveValue("Caffold\nGlueSQL");
+  expect(requests).toEqual([
+    ["keywords", { keywords: ["Caffold"] }],
+    ["provider", { provider: "grok" }],
+  ]);
+});
+
 test("wraps a long download failure inside the page on narrow screens", { tag: ["@foldable", "@phone"] }, async ({
   page,
 }) => {
@@ -367,6 +490,39 @@ test("wraps a long download failure inside the page on narrow screens", { tag: [
   expect(layout.failureRight).toBeLessThanOrEqual(layout.scrollportRight);
 });
 
+test("keeps the keyword field, its note, and its button inside the page on narrow screens", { tag: ["@foldable", "@phone"] }, async ({
+  page,
+}) => {
+  await installVoiceSettings(page, {
+    keywords: ["Caffold", "a keyword that is exactly fifty characters long xx"],
+  });
+
+  await page.goto("/settings/voice");
+  const voicePage = page.locator("caffold-settings-voice-page");
+  const keywords = voicePage.getByLabel("Keywords", { exact: true });
+  await expect(keywords).toHaveValue(/^Caffold\n/);
+  const save = voicePage.getByRole("button", { name: "Save keywords" });
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeVisible();
+  const layout = await voicePage
+    .locator(".settings-content-scroll")
+    .evaluate((scrollport) => {
+      const right = (selector) =>
+        scrollport.querySelector(selector).getBoundingClientRect().right;
+      return {
+        overflow: scrollport.scrollWidth - scrollport.clientWidth,
+        scrollportRight: scrollport.getBoundingClientRect().right,
+        fieldRight: right("#settings-voice-keywords"),
+        noteRight: right("#settings-voice-keywords-note"),
+        saveRight: right('.settings-voice-keywords button[type="submit"]'),
+      };
+    });
+  expect(layout.overflow).toBeLessThanOrEqual(0);
+  for (const edge of [layout.fieldRight, layout.noteRight, layout.saveRight]) {
+    expect(edge).toBeLessThanOrEqual(layout.scrollportRight);
+  }
+});
+
 test("offers each voice control it shows as an Action Hint", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -388,5 +544,7 @@ test("offers each voice control it shows as an Action Hint", { tag: "@server-ste
     ["save-key:gemini", "Save the Gemini API key"],
     ["key:grok", "Focus Grok API key"],
     ["save-key:grok", "Save the Grok API key"],
+    ["keywords", "Focus Keywords"],
+    ["save-keywords", "Save the keywords"],
   ]);
 });

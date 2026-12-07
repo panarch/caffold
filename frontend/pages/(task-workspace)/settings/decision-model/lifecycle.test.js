@@ -150,7 +150,30 @@ test("rules the server refuses leave the page usable and say why", async () => {
   assert.equal(accepted, false);
   assert.equal(latest.fresh, true, "a refused change is not a lost connection");
   assert.equal(latest.retry, false);
-  assert.equal(latest.message, "The rules are too long.");
+  assert.equal(latest.criteriaMessage, "The rules are too long.");
+  assert.equal(latest.message, "", "the reason stays beside the rules");
+});
+
+test("rules that never reached the server, and a refused key, are the page's failures", async () => {
+  const { lifecycle, snapshots } = lifecycleWith({
+    saveCriteria: async () => {
+      throw new Error("Failed to fetch");
+    },
+    storeKey: async () => {
+      throw Object.assign(new Error("Enter an API key."), { status: 400 });
+    },
+  });
+  lifecycle.activate();
+  await settle();
+
+  assert.equal(await lifecycle.storeKey("openai", " "), false);
+  assert.equal(snapshots.at(-1).message, "Enter an API key.");
+  assert.equal(snapshots.at(-1).criteriaMessage, "");
+
+  assert.equal(await lifecycle.saveCriteria("Allow reads."), false);
+  assert.equal(snapshots.at(-1).message, "Failed to fetch");
+  assert.equal(snapshots.at(-1).criteriaMessage, "");
+  assert.equal(snapshots.at(-1).retry, true);
 });
 
 test("storing a key goes to its provider and reports what checking it found", async () => {

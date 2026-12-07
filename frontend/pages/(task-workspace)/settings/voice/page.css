@@ -87,13 +87,22 @@ button:disabled {
   cursor: default;
 }
 
-.settings-voice-message {
-  margin-top: var(--interface-space-5);
+.settings-voice-message,
+.settings-voice-keywords-message {
   padding: var(--interface-space-5) var(--interface-space-6);
   border-inline-start: 3px solid var(--danger);
   background: var(--surface-subtle);
   color: var(--muted);
   font-size: var(--settings-text-size);
+}
+
+.settings-voice-message {
+  margin-top: var(--interface-space-5);
+}
+
+/* A refused keyword can be one long unbroken word. */
+.settings-voice-keywords-message {
+  overflow-wrap: anywhere;
 }
 
 .settings-voice-options {
@@ -175,17 +184,22 @@ button:disabled {
   line-height: var(--interface-line-height);
 }
 
-.settings-voice-provider h2 {
+.settings-voice-provider h2,
+.settings-voice-keywords label {
   font-size: var(--settings-field-label-size);
   font-weight: 600;
 }
 
-.settings-voice-provider {
+.settings-voice-provider,
+.settings-voice-keywords {
   display: grid;
-  gap: var(--interface-space-5);
   margin-top: var(--settings-section-gap);
   padding-top: var(--interface-space-7);
   border-top: 1px solid var(--border);
+}
+
+.settings-voice-provider {
+  gap: var(--interface-space-5);
 }
 
 .settings-voice-download-error {
@@ -204,6 +218,10 @@ button:disabled {
 
 .settings-voice-key {
   display: grid;
+}
+
+.settings-voice-key,
+.settings-voice-keywords {
   gap: var(--interface-space-3);
 }
 
@@ -227,6 +245,39 @@ button:disabled {
 .settings-voice-key input:focus-visible {
   border-color: var(--border-strong);
   outline: none;
+}
+
+#settings-voice-keywords-note,
+#settings-voice-keywords-whisper {
+  color: var(--muted);
+  font-size: var(--settings-field-description-size);
+}
+
+/* Holds several keywords at once and grows with the list rather than
+   scrolling inside a fixed height, like Approval Model's extra rules. */
+.settings-voice-keywords textarea {
+  width: 100%;
+  min-width: 0;
+  field-sizing: content;
+  min-height: calc(var(--interface-line-height) * 8em);
+  max-height: 60vh;
+  padding: var(--interface-space-5) var(--interface-control-padding-inline);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--settings-text-size);
+  resize: vertical;
+}
+
+.settings-voice-keywords textarea:focus-visible {
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.settings-voice-keywords textarea:disabled {
+  color: var(--disabled-text);
 }
 
 @container settings-voice (max-width: 520px) {
