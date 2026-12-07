@@ -62,7 +62,7 @@ Caffold found, and the signed-in account.
 ## Antigravity
 
 Caffold supports the [Antigravity CLI](https://antigravity.google/docs/cli/)
-`1.5.22` or newer. Install it with its official setup. Caffold looks for `agy`
+`1.5.23` or newer. Install it with its official setup. Caffold looks for `agy`
 on its `PATH` and at `~/.local/bin/agy`.
 
 1. Run `agy` in a terminal on the host and finish the CLI's sign-in.

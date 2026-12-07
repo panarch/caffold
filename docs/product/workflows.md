@@ -72,7 +72,7 @@ implemented outer lifecycle.
 
 Both entry points use the same native conversation-fork lifecycle:
 
-1. From an idle managed Codex, Claude, Grok, or GitHub Copilot Task, choose **Fork task** and choose
+1. From an idle managed Task, choose **Fork task** and choose
    the folder the child starts in, by default the Task's Section folder. Its provider and
    conversation ID are already known.
 2. From a managed Section, choose **Fork conversation**, choose the source agent, enter an ID,

@@ -1001,7 +1001,7 @@ async function openForkDialog(page) {
   return dialog;
 }
 
-for (const provider of ["codex", "claude", "grok", "copilot"]) {
+for (const provider of ["codex", "claude", "grok", "antigravity", "copilot"]) {
 test(`forks an idle ${provider} Task into a chosen folder and opens the distinct child`, { tag: "@server-changes" }, async ({
   page,
 }) => {
@@ -1441,24 +1441,6 @@ test("a reopened Task confirms the current worktree even when its previous archi
   await expect(actions).toContainText("Finish or stop the running Task before archiving it.");
   await expect(discard).toHaveCount(0);
   expect(confirmed).toEqual([{ expectedWorktreeId: "current" }]);
-});
-
-test("leaves Fork out of an Antigravity Task's details", { tag: "@server-steady" }, async ({ page }) => {
-  const threadId = "thread_summary_antigravity_fork";
-  const task = {
-    ...summaryTask(threadId, "Antigravity source", "repo-antigravity", 100),
-    worktree: null,
-  };
-  await installSummaryFixture(page, [task]);
-
-  await page.goto(`/tasks/${threadId}`);
-  await emitTaskDetailBootstrap(page, summaryDetail(task, 1, "antigravity"));
-  const summary = page.locator("caffold-task-detail-summary");
-  await summary.getByRole("button", { name: /Task details/ }).click();
-  const popover = summary.locator(".task-detail-popover");
-
-  await expect(popover.locator('[data-task-info-action="archive"]')).toBeEnabled();
-  await expect(popover.locator('[data-task-info-action="fork"]')).toHaveCount(0);
 });
 
 test("offers Open forked task in the fork dialog when the creation response reports unavailable details, and opens the claimed fork", { tag: "@server-steady" }, async ({ page }) => {

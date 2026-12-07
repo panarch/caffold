@@ -343,7 +343,7 @@ test("offers Discard changes and archive under Archive when Task Detail offers i
   );
 });
 
-test("leaves Fork out for an agent that cannot fork, and says why another cannot fork now", () => {
+test("offers Fork for each agent and explains when its Task cannot fork", () => {
   const task = { threadId: "thread-a", threadStatus: IDLE };
   const fork = (snapshot) =>
     drawnActions({
@@ -354,14 +354,14 @@ test("leaves Fork out for an agent that cannot fork, and says why another cannot
       ...snapshot,
     }).row("fork");
 
-  assert.equal(fork({ provider: "antigravity" }), null);
+  assert.equal(fork({ provider: "unrecognized-provider" }), null);
   assert.equal(fork({ provider: "" }), null);
   assert.deepEqual(fork({ provider: "", canonicalTaskAvailable: false }), {
     label: "Fork task",
     description: "Available once Task details load.",
     disabled: true,
   });
-  for (const provider of ["codex", "claude", "grok", "copilot"]) {
+  for (const provider of ["codex", "claude", "grok", "antigravity", "copilot"]) {
     assert.deepEqual(fork({ provider }), {
       label: "Fork task",
       description: "Copies the conversation, not the files, into a new Task.",

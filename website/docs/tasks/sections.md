@@ -21,8 +21,8 @@ Section offers, for its directory:
   shows the directory's files.
 - A [terminal](terminal.md) in the Section's directory, from the last button
   in the header.
-- **Existing conversations**, which forks a Codex, Claude Code, Grok, or GitHub Copilot
-  conversation into the Section. See [Fork a conversation](fork.md).
+- **Existing conversations**, which forks a conversation into the Section. See
+  [Fork a conversation](fork.md).
 
 ![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-light-desktop.png#only-light)
 ![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-dark-desktop.png#only-dark)

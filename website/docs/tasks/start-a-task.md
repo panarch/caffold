@@ -83,5 +83,5 @@ can change depends on the agent; see [Approval modes](approvals.md#approval-mode
   [Sections](sections.md).
 - **From GitHub.** An Issue or a Pull Request can start a Task that prepares its
   own worktree. See [GitHub](../review/github.md).
-- **From an existing conversation.** Fork a Codex, Claude Code, Grok, or GitHub Copilot
-  conversation into a new Task. See [Fork a conversation](fork.md).
+- **From an existing conversation.** Fork a conversation into a new Task. See
+  [Fork a conversation](fork.md).

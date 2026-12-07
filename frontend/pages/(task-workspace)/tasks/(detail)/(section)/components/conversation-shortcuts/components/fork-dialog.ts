@@ -32,6 +32,7 @@ const PROVIDERS = {
   codex: "Codex",
   claude: "Claude",
   grok: "Grok",
+  antigravity: "Antigravity",
   copilot: "GitHub Copilot",
 } as const;
 type ForkProvider = keyof typeof PROVIDERS;

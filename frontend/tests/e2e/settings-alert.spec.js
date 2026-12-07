@@ -357,8 +357,8 @@ function antigravityStatus() {
     runtime: { restarting: false, running: true, pid: 4301, version: "0.7.2", sessions: 2, idleTimeoutSecs: 600, error: null },
     installation: {
       ready: true,
-      version: "1.5.22",
-      minimumVersion: "1.5.22",
+      version: "1.5.23",
+      minimumVersion: "1.5.23",
       installed: true,
       executable: "/Users/server/.local/bin/agy",
       error: null,

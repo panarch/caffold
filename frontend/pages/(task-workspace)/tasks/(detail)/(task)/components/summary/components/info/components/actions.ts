@@ -37,7 +37,7 @@ import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./actions.css.js";
 
 /** The agents whose conversations Caffold can fork. */
-const FORKING_PROVIDERS = ["codex", "claude", "grok", "copilot"];
+const FORKING_PROVIDERS = ["codex", "claude", "grok", "antigravity", "copilot"];
 const IDLE_ONLY = copy.availableWhenTaskIdle;
 const ARCHIVING = copy.unavailableWhileTaskArchiving;
 

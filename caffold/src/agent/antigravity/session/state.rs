@@ -55,9 +55,23 @@ struct InputRequest {
 #[serde(tag = "method", rename_all = "camelCase")]
 pub(super) enum Purpose {
     Initialize,
-    New { cwd: String, first: bool },
-    Load { native_id: String, cwd: String },
-    Configure { id: String, value: String },
+    New {
+        cwd: String,
+        first: bool,
+    },
+    Load {
+        native_id: String,
+        cwd: String,
+    },
+    Fork {
+        cwd: String,
+        source: String,
+        existing: Vec<String>,
+    },
+    Configure {
+        id: String,
+        value: String,
+    },
     Prompt,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -358,12 +372,25 @@ impl Checkpoint {
         }
         for purpose in self.pending.values() {
             match purpose {
-                Purpose::New { cwd, .. } | Purpose::Load { cwd, .. }
+                Purpose::New { cwd, .. }
+                | Purpose::Load { cwd, .. }
+                | Purpose::Fork { cwd, .. }
                     if !Path::new(cwd).is_absolute() =>
                 {
                     return Err(invalid());
                 }
                 Purpose::Load { native_id, .. } => validate_session(native_id)?,
+                Purpose::Fork {
+                    source, existing, ..
+                } => {
+                    validate_session(source)?;
+                    if existing.windows(2).any(|ids| ids[0] >= ids[1]) {
+                        return Err(invalid());
+                    }
+                    for id in existing {
+                        validate_session(id)?;
+                    }
+                }
                 _ => {}
             }
         }

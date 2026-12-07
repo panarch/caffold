@@ -80,7 +80,7 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold-runner --test live -- --ignored` | repository root | authenticated Claude CLI | that Claude still returns an unanswered permission request to a client that reattaches, with model usage |
 | `cargo test -p caffold --test claude_live -- --ignored --test-threads=1` | repository root | authenticated Claude CLI | what a person sees when the backend is replaced or the runner is killed under a working Claude Task, that each permission decision does what it says, that the agent reaches the tool Caffold serves it, and that the installation reports its status, with model usage |
 | `cargo test -p caffold --lib -- agent::grok` | repository root | Rust test toolchain | the Grok driver against a scripted leader that answers as `grok 1.0.30` did: creation, turns, approvals, history, worktree moves, reconnection, and the Settings report, without an installed Grok |
-| `cargo test -p caffold --test antigravity_live cli_ -- --ignored --test-threads=1` | repository root | installed Antigravity CLI 1.5.22 or newer with saved sign-in | CLI discovery, shared authentication, native history, steering, permissions and backend replacement; prompt scenarios consume model usage |
+| `cargo test -p caffold --test antigravity_live cli_ -- --ignored --test-threads=1` | repository root | installed Antigravity CLI 1.5.23 or newer with saved sign-in | CLI discovery, shared authentication, native history, steering, permissions and backend replacement; prompt scenarios consume model usage |
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
 | `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the approval models' thresholds against the calibration cases, with provider usage; see [Approval model checks](#approval-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
@@ -487,8 +487,10 @@ It replaces the AGY runner over HTTP, checks process isolation and preserved
 authentication, and reopens the same native conversation. Prompt scenarios use
 explicit Gemini Flash with low effort. They cover native permissions, multiple
 steering inputs, cancellation, bypass entry/exit and backend replacement against
-one exact native ID. Context is checked when the native session reports it;
-an absent observation remains unknown. A separate empty-HOME scenario checks
+one exact native ID. The Fork scenarios exercise Task-based and native-ID
+creation, inherited history, and the child's Task-bound MCP. The checks use
+context reported by the native session and preserve an unknown value when
+there is no report. A separate empty-HOME scenario checks
 the native authentication-required error without starting OAuth. The test
 launcher isolates native conversation files while the authenticated scenarios
 use the CLI's real HOME for saved sign-in. None signs out or copies credentials.

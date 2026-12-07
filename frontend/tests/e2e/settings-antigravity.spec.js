@@ -9,7 +9,7 @@ import {
 const base = () => ({
   runtime: { restarting: false, running: true, pid: 4301, version: "0.7.2", sessions: 2, idleTimeoutSecs: 600, error: null },
   installation: {
-    ready: true, version: "1.5.22", minimumVersion: "1.5.22", installed: true,
+    ready: true, version: "1.5.23", minimumVersion: "1.5.23", installed: true,
     executable: "/Users/server/.local/bin/agy", error: null,
   },
   auth: { verified: null },
@@ -72,7 +72,7 @@ test(
         .evaluate((e) => e.scrollWidth <= e.clientWidth),
     ).toBe(true);
     await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
-    const instructions = owner.locator("p").filter({ hasText: "Antigravity CLI 1.5.22 以降をインストールし" });
+    const instructions = owner.locator("p").filter({ hasText: "Antigravity CLI 1.5.23 以降をインストールし" });
     await expect(instructions.locator("code")).toHaveText("agy");
     await expect(instructions).toContainText("agy に PATH を通してください。");
   },

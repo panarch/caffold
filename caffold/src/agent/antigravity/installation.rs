@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::{env, io::ErrorKind, path::PathBuf, process::Stdio, time::Duration};
 use tokio::process::Command;
 
-pub(super) const MINIMUM_VERSION: Version = Version::new(1, 5, 22);
+pub(super) const MINIMUM_VERSION: Version = Version::new(1, 5, 23);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -168,7 +168,7 @@ mod tests {
             old.executable().await,
             Err(AntigravityError::Installation(_))
         ));
-        let current = fake_agy("fake-agy-1.5.22");
+        let current = fake_agy("fake-agy-1.5.23");
         assert!(cli_at(current.clone()).status().await.ready);
         assert_eq!(cli_at(current.clone()).executable().await.unwrap(), current);
         let status = cli_at(fake_agy("fake-agy-failure")).status().await;
@@ -191,9 +191,9 @@ mod tests {
             }
         );
         assert_eq!(
-            cli_at(fake_agy("fake-agy-1.5.22")).installation().await,
+            cli_at(fake_agy("fake-agy-1.5.23")).installation().await,
             AgentInstallation::Ready {
-                version: "1.5.22".to_string()
+                version: "1.5.23".to_string()
             }
         );
         assert_eq!(
@@ -204,9 +204,9 @@ mod tests {
 
     #[test]
     fn minimum_version_is_not_an_exact_release_pin() {
-        assert!(check_version("1.5.22").is_ok());
+        assert!(check_version("1.5.23").is_ok());
         assert!(check_version("1.6.0").is_ok());
-        for version in ["1.5.21", "1.5.22-rc.1", "unknown"] {
+        for version in ["1.5.22", "1.5.23-rc.1", "unknown"] {
             assert!(matches!(
                 check_version(version),
                 Err(AntigravityError::Installation(_))

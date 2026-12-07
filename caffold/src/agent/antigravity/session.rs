@@ -51,6 +51,12 @@ pub(super) struct InputObservation {
 type RpcResult = Result<Value, AntigravityError>;
 type Reply = watch::Receiver<Option<RpcResult>>;
 
+#[derive(Clone, Copy)]
+pub(super) enum SessionStart<'a> {
+    New { first: bool },
+    Fork { source: &'a str },
+}
+
 pub(super) struct Environment {
     pub(super) runner: RunnerClient,
     pub(super) authentication: Authentication,
@@ -170,7 +176,11 @@ impl Session {
         }
     }
 
-    pub(super) async fn prepare(&self, cwd: &str, first: bool) -> Result<(), AntigravityError> {
+    pub(super) async fn prepare(
+        &self,
+        cwd: &str,
+        start: SessionStart<'_>,
+    ) -> Result<(), AntigravityError> {
         if !self.state.lock().await.checkpoint.initialized {
             self.rpc(Purpose::Initialize, "initialize", protocol::initialize())
                 .await?;
@@ -186,6 +196,7 @@ impl Session {
                     "headers":[{"name":CAFFOLD_MCP_BINDING_HEADER,"value":mcp_binding}]
                 }])
             };
+            let first = matches!(start, SessionStart::New { first: true });
             let mut params =
                 json!({"cwd":cwd,"mcpServers":mcp_servers,"_meta":protocol::session_meta(first)});
             if let Some(binding) = binding {
@@ -200,15 +211,23 @@ impl Session {
                 )
                 .await?;
             } else {
-                self.rpc(
-                    Purpose::New {
-                        cwd: cwd.into(),
-                        first,
-                    },
-                    "session/new",
-                    params,
-                )
-                .await?;
+                match start {
+                    SessionStart::New { first } => {
+                        self.rpc(
+                            Purpose::New {
+                                cwd: cwd.into(),
+                                first,
+                            },
+                            "session/new",
+                            params,
+                        )
+                        .await?;
+                    }
+                    SessionStart::Fork { source } => {
+                        params["sessionId"] = json!(source);
+                        self.prepare_fork(cwd, source, params).await?;
+                    }
+                }
             }
         }
         loop {
@@ -239,6 +258,45 @@ impl Session {
             self.environment.authentication.observe(account).await;
         }
         self.publish_input(&mut state);
+        Ok(())
+    }
+
+    async fn prepare_fork(
+        &self,
+        cwd: &str,
+        source: &str,
+        params: Value,
+    ) -> Result<(), AntigravityError> {
+        let pending = {
+            let state = self.state.lock().await;
+            if state.checkpoint.loaded {
+                return Ok(());
+            }
+            state
+                .checkpoint
+                .pending
+                .iter()
+                .find(|(_, purpose)| matches!(purpose, Purpose::Fork { .. }))
+                .and_then(|(id, _)| state.replies.get(id).map(watch::Sender::subscribe))
+        };
+        if let Some(reply) = pending {
+            self.bootstrap_answer(reply).await?;
+        } else {
+            let records = self.environment.records.clone();
+            let existing = tokio::task::spawn_blocking(move || records.existing_sessions())
+                .await
+                .map_err(|error| AntigravityError::Record(error.to_string()))??;
+            self.rpc(
+                Purpose::Fork {
+                    cwd: cwd.into(),
+                    source: source.into(),
+                    existing,
+                },
+                "session/fork",
+                params,
+            )
+            .await?;
+        }
         Ok(())
     }
 
@@ -289,6 +347,10 @@ impl Session {
         };
         // Model generation has no arbitrary RPC timeout. Bootstrap/config calls
         // have a bounded wait; a timeout never retries the accepted request.
+        self.bootstrap_answer(reply).await
+    }
+
+    async fn bootstrap_answer(&self, reply: Reply) -> RpcResult {
         match tokio::time::timeout(Duration::from_secs(120), Self::answer(reply)).await {
             Ok(result) => result,
             Err(_) => {
@@ -922,6 +984,7 @@ mod tests {
 
     /// The native session ID `fixtures/fake_acp.py` answers with.
     const FIXTURE_NATIVE: &str = "63910fa2-b1ed-4e64-87b8-b9928c1d7015";
+    const FIXTURE_FORK: &str = "a57c33ee-7c75-427e-bb5a-14a9e245fa5e";
 
     impl Session {
         async fn test_prompt(&self, id: u64, content: Value) -> Result<(), AntigravityError> {
@@ -1006,9 +1069,9 @@ mod tests {
                 spawn,
             }
         }
-        async fn open(&self) -> Arc<Session> {
+        async fn attach(&self) -> Arc<Session> {
             let binding = self.environment.bindings.read(&self.task).unwrap();
-            let session = Session::attach(
+            Session::attach(
                 self.task.clone(),
                 binding,
                 new_binding_value(),
@@ -1017,8 +1080,14 @@ mod tests {
                 false,
             )
             .await
-            .unwrap();
-            session.prepare(&self.spawn.cwd, true).await.unwrap();
+            .unwrap()
+        }
+        async fn open(&self) -> Arc<Session> {
+            let session = self.attach().await;
+            session
+                .prepare(&self.spawn.cwd, SessionStart::New { first: true })
+                .await
+                .unwrap();
             session.continue_prompt().await.unwrap();
             session.publish_opened(None).await;
             session
@@ -1090,6 +1159,168 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn initialize_refuses_1_5_22_before_sending_a_session_request() {
+        LocalSet::new()
+            .run_until(async {
+                let harness = Harness::start("old-version").await;
+                let session = harness.attach().await;
+                let error = session
+                    .prepare(&harness.spawn.cwd, SessionStart::New { first: true })
+                    .await
+                    .unwrap_err();
+                assert!(matches!(error, AntigravityError::Installation(_)));
+                assert!(error.to_string().contains("1.5.23"));
+                assert!(
+                    !harness
+                        .calls()
+                        .iter()
+                        .any(|frame| frame["method"] == "session/new")
+                );
+                harness.stop().await;
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_pending_fork_is_recovered_without_resending_and_keeps_its_child_binding() {
+        LocalSet::new()
+            .run_until(async {
+                let harness = Harness::start("fork-gated").await;
+                let (_source_writer, mut data) = harness.running_record();
+                let first = harness.attach().await;
+                let token = first.mcp_binding().await;
+                let cwd = harness.spawn.cwd.clone();
+                let dispatched = tokio::spawn({
+                    let first = first.clone();
+                    async move {
+                        first
+                            .prepare(
+                                &cwd,
+                                SessionStart::Fork {
+                                    source: FIXTURE_NATIVE,
+                                },
+                            )
+                            .await
+                    }
+                });
+                let frame = tokio::time::timeout(Duration::from_secs(10), async {
+                    let call_log = harness.directory.path().join("calls.jsonl");
+                    loop {
+                        if call_log.is_file()
+                            && let Some(frame) = harness
+                                .calls()
+                                .into_iter()
+                                .find(|frame| frame["method"] == "session/fork")
+                        {
+                            break frame;
+                        }
+                        tokio::task::yield_now().await;
+                    }
+                })
+                .await
+                .unwrap();
+                assert_eq!(frame["params"]["sessionId"], FIXTURE_NATIVE);
+                assert_eq!(frame["params"]["cwd"], harness.spawn.cwd);
+                assert_eq!(
+                    frame["params"]["mcpServers"][0]["headers"][0]["value"],
+                    token
+                );
+                assert_eq!(
+                    frame["params"]["_meta"]["antigravity"]["disabledTools"],
+                    json!(["ask_question"])
+                );
+                dispatched.abort();
+                first.retire().await;
+                harness.environment.runner.disconnect().await;
+                let recovered = harness.attach().await;
+                data.identity.cascade = FIXTURE_FORK.into();
+                data.identity.trajectory = Uuid::new_v4().to_string();
+                let child_path = harness
+                    .directory
+                    .path()
+                    .join(format!("records/{FIXTURE_FORK}.db"));
+                drop(fixture::write(&child_path, &data));
+                fs::write(harness.directory.path().join("finish"), "").unwrap();
+                recovered
+                    .prepare(
+                        &harness.spawn.cwd,
+                        SessionStart::Fork {
+                            source: FIXTURE_NATIVE,
+                        },
+                    )
+                    .await
+                    .unwrap();
+                let binding = harness
+                    .environment
+                    .bindings
+                    .read(&harness.task)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(binding.native_id, FIXTURE_FORK);
+                assert_eq!(binding.mcp_binding, token);
+                assert_eq!(
+                    harness
+                        .calls()
+                        .iter()
+                        .filter(|frame| frame["method"] == "session/fork")
+                        .count(),
+                    1
+                );
+                assert!(
+                    !harness
+                        .calls()
+                        .iter()
+                        .any(|frame| frame["method"] == "session/new"
+                            || frame["method"] == "session/load")
+                );
+                harness.stop().await;
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_fork_cannot_bind_the_source_as_its_child() {
+        LocalSet::new()
+            .run_until(async {
+                let harness = Harness::start("fork-returns-source").await;
+                let (_source_writer, _) = harness.running_record();
+                let session = harness.attach().await;
+                let error = session
+                    .prepare(
+                        &harness.spawn.cwd,
+                        SessionStart::Fork {
+                            source: FIXTURE_NATIVE,
+                        },
+                    )
+                    .await
+                    .unwrap_err();
+                assert!(
+                    error
+                        .to_string()
+                        .contains("fork returned an existing native session")
+                );
+                assert!(
+                    harness
+                        .environment
+                        .bindings
+                        .read(&harness.task)
+                        .unwrap()
+                        .is_none()
+                );
+                assert!(
+                    harness
+                        .environment
+                        .records
+                        .path(FIXTURE_NATIVE)
+                        .unwrap()
+                        .is_file()
+                );
+                harness.stop().await;
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -1299,7 +1530,10 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                    let error = session.prepare(&harness.spawn.cwd, true).await.unwrap_err();
+                    let error = session
+                        .prepare(&harness.spawn.cwd, SessionStart::New { first: true })
+                        .await
+                        .unwrap_err();
                     assert_eq!(
                         matches!(error, AntigravityError::SignInRequired),
                         behavior == "auth-required"
@@ -1346,7 +1580,10 @@ mod tests {
                 )
                 .await
                 .unwrap();
-                session.prepare(&harness.spawn.cwd, true).await.unwrap();
+                session
+                    .prepare(&harness.spawn.cwd, SessionStart::New { first: true })
+                    .await
+                    .unwrap();
                 let id = session.reserve().await.unwrap();
                 session
                     .test_prompt(id, json!([{"type":"text","text":"first"}]))

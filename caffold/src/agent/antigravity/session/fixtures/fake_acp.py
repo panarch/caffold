@@ -54,7 +54,8 @@ for line in sys.stdin:
     log(frame)
     method = frame.get('method')
     if method == 'initialize':
-        result = {'protocolVersion': 1, 'agentInfo': {'version': '1.5.22'}, 'authMethods': [{'id': 'oauth-personal'}]}
+        version = '1.5.22' if behavior == 'old-version' else '1.5.23'
+        result = {'protocolVersion': 1, 'agentInfo': {'version': version}, 'authMethods': [{'id': 'oauth-personal'}]}
     elif method == 'authenticate':
         raise RuntimeError('Caffold must use cached CLI authentication')
     elif method == 'session/new':
@@ -72,6 +73,13 @@ for line in sys.stdin:
     elif method == 'session/load':
         context(900)
         result = {'configOptions': options}
+    elif method == 'session/fork':
+        if behavior == 'fork-gated':
+            while not os.path.exists(os.environ['ACP_FIXTURE_FINISH']):
+                time.sleep(.01)
+        native = (frame['params']['sessionId'] if behavior == 'fork-returns-source'
+                  else 'a57c33ee-7c75-427e-bb5a-14a9e245fa5e')
+        result = {'sessionId': native, 'configOptions': options}
     elif method == 'session/set_config_option':
         for option in options:
             if option['id'] == frame['params']['configId']:

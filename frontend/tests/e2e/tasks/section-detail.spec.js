@@ -488,7 +488,7 @@ test("offers GitHub work shortcuts from repository Task creation", { tag: "@all-
   await expect(detail.locator("caffold-github-issues-list-page")).toBeVisible();
 });
 
-for (const provider of ["codex", "claude", "grok", "copilot"]) {
+for (const provider of ["codex", "claude", "grok", "antigravity", "copilot"]) {
 test(`previews a ${provider} conversation ID and forks it into the selected Section`, { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -991,6 +991,7 @@ test("the fork chooser remains available when Codex is missing", { tag: "@server
     "Codex",
     "Claude",
     "Grok",
+    "Antigravity",
     "GitHub Copilot",
   ]);
   await chooser.getByLabel("Agent").selectOption("claude");

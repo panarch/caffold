@@ -1,8 +1,8 @@
 //! Native model/configuration choices. Passive menus only read the last explicit
 //! catalog refresh; they never start OAuth or create a native session.
 use super::{
-    AntigravityClient, AntigravityError, ModelOption, PermissionModes, Session, TurnOptions,
-    protocol, usage::UsageStatus,
+    AntigravityClient, AntigravityError, ModelOption, PermissionModes, Session, SessionStart,
+    TurnOptions, protocol, usage::UsageStatus,
 };
 use crate::agent::driver::{
     NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, TurnRejected, bounded,
@@ -222,7 +222,16 @@ impl AntigravityClient {
 
     async fn refresh_catalog(&self, cwd: &str) -> Result<Catalog, AntigravityError> {
         let task = Uuid::new_v4().to_string();
-        let catalog = match self.open_for(&task, Some(cwd), false, false, false).await {
+        let catalog = match self
+            .open_for(
+                &task,
+                Some(cwd),
+                SessionStart::New { first: false },
+                false,
+                false,
+            )
+            .await
+        {
             Ok(session) => Catalog::inspect(&session).await,
             Err(error) => Err(error),
         };
@@ -238,7 +247,7 @@ impl AntigravityClient {
     }
 }
 
-fn settings(
+pub(super) fn settings(
     options: &[protocol::ConfigOption],
     reviewed: bool,
     bypass: bool,
@@ -414,7 +423,7 @@ mod tests {
         fs::create_dir(&bin).unwrap();
         symlink(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/agent/antigravity/installation/fixtures/fake-agy-1.5.22"),
+                .join("src/agent/antigravity/installation/fixtures/fake-agy-1.5.23"),
             bin.join("agy"),
         )
         .unwrap();

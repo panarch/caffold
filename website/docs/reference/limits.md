@@ -13,9 +13,8 @@ lists what is planned.
   Antigravity, and GitHub Copilot, and cannot load other agents. A Task keeps its agent for its
   whole life;
   [continuing with another agent](../tasks/worktrees.md#continue-with-another-agent)
-  starts a new Task on the same files. Not every feature exists for every
-  agent: Antigravity cannot be [forked](../tasks/fork.md), and it takes no new
-  prompt while a permission request waits; see
+  starts a new Task on the same files. Antigravity takes no new prompt while a
+  permission request waits. See
   [Steer and stop](../tasks/steer-and-stop.md#steer-a-running-turn).
 - **No code editor, and one terminal per Task.** Ask the agent to change
   files, or edit them in the [terminal](../tasks/terminal.md). A terminal
