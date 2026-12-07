@@ -74,6 +74,7 @@ import {
 } from "./navigation-history.js";
 import { PwaUpdateLifecycle } from "./pwa-update-lifecycle.js";
 
+import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./layout.css.js";
 
@@ -132,6 +133,7 @@ export class CaffoldAppShell extends CaffoldElement {
       busySpin,
       ".app-foreground-recovery > .app-foreground-recovery-spinner",
     ),
+    scopedStyle(secondaryButton, ".app-bootstrap-retry"),
     styles,
   ];
 
@@ -460,6 +462,7 @@ export class CaffoldAppShell extends CaffoldElement {
               clipRoots: () => [this.bootstrapErrorPanel.value],
             })}
             type="button"
+            class="app-bootstrap-retry"
             data-action="retry-bootstrap"
             @click=${this.retryBootstrap}
           >${translate(copy.retry)}</button>

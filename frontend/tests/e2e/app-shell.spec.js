@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, waitForActionHintTarget } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { buttonLook, secondaryButtonLook } from "./support/button-look.js";
 import { seedNoteLinkTask } from "./support/task-note-link-fixture.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
 
@@ -119,6 +120,19 @@ test("keeps bootstrap Retry keyboard-accessible outside the hidden workspace", {
 
   await expect(hint).toBeHidden();
   await expect(workspace).toBeVisible();
+});
+
+test("draws bootstrap Retry as the shared bordered button", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/");
+  await waitForAppShellBootstrap(page);
+  const shell = page.locator("caffold-app-shell");
+  await shell.evaluate((element) => {
+    element.setBootstrapError(new Error("Temporary bootstrap failure"));
+  });
+  const retry = shell.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+
+  expect(await buttonLook(retry)).toEqual(await secondaryButtonLook(page));
 });
 
 test("merges foreground Retry with normal workspace targets", { tag: "@server-changes" }, async ({
