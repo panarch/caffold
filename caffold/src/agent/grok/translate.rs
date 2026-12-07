@@ -373,6 +373,19 @@ pub(super) fn plan_item(
     }
 }
 
+/// The leader compacting the conversation, drawn the way Claude's and Codex's
+/// compactions are. The leader reports only its end.
+pub(super) fn compaction_item(id: &str, observed_at_ms: Option<u64>) -> ConversationItem {
+    ConversationItem {
+        id: id.to_string(),
+        observed_at_ms,
+        status: ActivityStatus::Completed,
+        kind: ItemKind::OtherWork {
+            name: "Compacting context".to_string(),
+        },
+    }
+}
+
 pub(super) fn failure_item(id: &str, text: &str, observed_at_ms: Option<u64>) -> ConversationItem {
     ConversationItem {
         id: id.to_string(),

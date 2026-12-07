@@ -1081,6 +1081,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/composer/components/attachments.locale.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/components/composer/components/command-menu.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/command-menu.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/components/composer/components/context-usage.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2458,6 +2464,30 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/tasks/components/composer/components/attachments.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/components/command-hint.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/command-hint.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/components/command-hint.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/command-hint.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/components/command-menu.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/command-menu.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/composer/components/command-menu.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/composer/components/command-menu.js"
             ))))
         }
         "pages/(task-workspace)/tasks/components/composer/components/context-usage.css.js" => {
@@ -4428,6 +4458,8 @@ mod tests {
             "pages/(task-workspace)/tasks/components/archived-task-list.css",
             "pages/(task-workspace)/tasks/components/composer.css",
             "pages/(task-workspace)/tasks/components/composer/components/attachments.css",
+            "pages/(task-workspace)/tasks/components/composer/components/command-hint.css",
+            "pages/(task-workspace)/tasks/components/composer/components/command-menu.css",
             "pages/(task-workspace)/tasks/components/composer/components/context-usage.css",
             "pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css",
             "pages/(task-workspace)/tasks/components/image-preview-dialog.css",
@@ -5376,6 +5408,14 @@ mod tests {
                 b"caffold-task-composer-attachments".as_slice(),
             ),
             (
+                "pages/(task-workspace)/tasks/components/composer/components/command-hint.js",
+                b"caffold-task-command-hint".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/components/composer/components/command-menu.js",
+                b"caffold-task-command-menu".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/components/composer/components/context-usage.js",
                 b"caffold-task-context-usage".as_slice(),
             ),
@@ -5454,6 +5494,10 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-popover.css.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/attachments.js",
+            "/assets/pages/(task-workspace)/tasks/components/composer/components/command-hint.css",
+            "/assets/pages/(task-workspace)/tasks/components/composer/components/command-hint.js",
+            "/assets/pages/(task-workspace)/tasks/components/composer/components/command-menu.css",
+            "/assets/pages/(task-workspace)/tasks/components/composer/components/command-menu.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.js",
             "/assets/pages/(task-workspace)/codex-status/lifecycle.js",

@@ -82,10 +82,10 @@ pub(crate) use approval::{
     ApprovalToolDetail, PermissionRow,
 };
 pub(crate) use conversation::{
-    ActivityStatus, BackgroundTask, CommandExecution, ContextUsage, Conversation, ConversationItem,
-    GeneratedImage, ItemKind, MessageContent, MessagePhase, SessionEvent, SessionEventKind,
-    SuggestedPrompt, ThreadActiveFlag, ThreadStatus, TokenCount, TokenUsage, ToolCall,
-    ToolResultPart, Turn, TurnOrigin, TurnPage, TurnState, TurnStatus,
+    ActivityStatus, AgentCommand, BackgroundTask, CommandExecution, ContextUsage, Conversation,
+    ConversationItem, GeneratedImage, ItemKind, MessageContent, MessagePhase, SessionEvent,
+    SessionEventKind, SuggestedPrompt, ThreadActiveFlag, ThreadStatus, TokenCount, TokenUsage,
+    ToolCall, ToolResultPart, Turn, TurnOrigin, TurnPage, TurnState, TurnStatus,
 };
 pub(crate) use driver::{
     AgentError, Driver, NORMAL_SPEED, OpenedConversation, PermissionModes, PromptImage,

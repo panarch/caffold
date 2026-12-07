@@ -13,6 +13,7 @@
 //! the Task.
 
 mod binding;
+mod commands;
 mod fork;
 mod history;
 mod protocol;
@@ -59,9 +60,9 @@ use self::{
     transport::{ANSWER_TIMEOUT, Bridge, LEADER_SOCKET_FILE_NAME, Transport},
 };
 use super::{
-    ActivityStatus, ApprovalDecision, ApprovalRequest, CAFFOLD_SESSION_INSTRUCTIONS, ContextUsage,
-    Conversation, ConversationItem, ItemKind, SessionEvent, SessionEventKind, ThreadStatus, Turn,
-    TurnPage, TurnState, TurnStatus,
+    ActivityStatus, AgentCommand, ApprovalDecision, ApprovalRequest, CAFFOLD_SESSION_INSTRUCTIONS,
+    ContextUsage, Conversation, ConversationItem, ItemKind, SessionEvent, SessionEventKind,
+    ThreadStatus, Turn, TurnPage, TurnState, TurnStatus,
     driver::{
         AgentError, Driver, ModelOption, PermissionModeOption, PermissionModes,
         REVIEWED_PERMISSION_MODE, TurnOptions, TurnRejected, bounded,
@@ -486,6 +487,7 @@ impl GrokClient {
         {
             let mut state = session.state.lock().await;
             state.loaded_on = bridge.generation;
+            state.commands = commands::offered(&bridge.hello().meta.available_commands);
             apply_catalog_facts(
                 &mut state,
                 created.models.as_ref(),
@@ -550,6 +552,14 @@ impl GrokClient {
             settings.insert("permissionMode".to_string(), json!(mode.name()));
         }
         settings
+    }
+
+    /// The commands the session offers now, for the Composer's menu.
+    pub(crate) async fn commands_of(&self, thread_id: &str) -> Vec<AgentCommand> {
+        let Some(session) = self.session(thread_id).await else {
+            return Vec::new();
+        };
+        session.state.lock().await.commands.clone()
     }
 
     /// Put a conversation away: the leader closes the session and keeps its
@@ -1180,6 +1190,9 @@ impl GrokClient {
         let mode = {
             let mut state = session.state.lock().await;
             state.loaded_on = bridge.generation;
+            // A session lists its own commands only when they change, so a
+            // load starts it on the connection's list again.
+            state.commands = commands::offered(&bridge.hello().meta.available_commands);
             state.load_permission_mode
         };
         let loaded = self.load_and_check(&bridge, thread_id, &native, mode).await;
@@ -2441,6 +2454,86 @@ mod tests {
                 .items
                 .len()
                 >= 4
+        );
+    }
+
+    #[tokio::test]
+    async fn a_session_offers_the_connections_commands_until_it_lists_its_own() {
+        let (client, leader, _dir) = client().await;
+        let mut events = client.subscribe();
+        let conversation = client
+            .start_conversation(CWD, &GrokTurnOptions::default())
+            .await
+            .unwrap();
+        let id = conversation.id.clone();
+        let names = |commands: &[AgentCommand]| {
+            commands
+                .iter()
+                .map(|command| command.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&client.commands_of(&id).await),
+            [
+                "compact",
+                "context",
+                "session-info",
+                "deep-research",
+                "workflow",
+                "goal"
+            ],
+            "the connection's list, without what Caffold keeps"
+        );
+
+        leader.notify("session/update", update_frame(&id, "e-10", "", json!({ "sessionUpdate": "available_commands_update", "availableCommands": [
+            { "name": "compact", "description": "Compress conversation history", "input": { "hint": "optional context" } },
+            { "name": "always-approve", "description": "Toggle always-approve mode", "input": { "hint": "on|off" } },
+            { "name": "feedback", "description": "Send feedback about the current session", "input": { "hint": "feedback text" } },
+        ] }))).await;
+        let reported = loop {
+            if let SessionEventKind::CommandsReported { commands } =
+                next_session_event(&mut events).await.kind
+            {
+                break commands;
+            }
+        };
+
+        assert_eq!(names(&reported), ["compact", "feedback"]);
+        assert_eq!(client.commands_of(&id).await, reported);
+    }
+
+    #[tokio::test]
+    async fn a_compaction_the_leader_finishes_is_drawn_in_its_turn() {
+        let (client, leader, _dir) = client().await;
+        let mut events = client.subscribe();
+        let conversation = client
+            .start_conversation(CWD, &GrokTurnOptions::default())
+            .await
+            .unwrap();
+        let id = conversation.id.clone();
+        let turn = client
+            .start_turn(&id, CWD, "/compact", &[], &GrokTurnOptions::default())
+            .await
+            .expect("the turn begins");
+        leader.wait_for("session/prompt").await;
+
+        leader.notify("session/update", update_frame(&id, "e-60", &turn.id, json!({ "sessionUpdate": "auto_compact_completed", "tokens_before": 161_500, "tokens_after": 14_492, "summary_preview": null }))).await;
+        let (turn_id, item) = loop {
+            if let SessionEventKind::ItemChanged { turn_id, item, .. } =
+                next_session_event(&mut events).await.kind
+                && item.id == "e-60"
+            {
+                break (turn_id, item);
+            }
+        };
+
+        assert_eq!(turn_id, turn.id);
+        assert_eq!(item.status, ActivityStatus::Completed);
+        assert_eq!(
+            item.kind,
+            ItemKind::OtherWork {
+                name: "Compacting context".to_string()
+            }
         );
     }
 

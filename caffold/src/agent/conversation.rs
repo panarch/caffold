@@ -105,6 +105,12 @@ pub(crate) enum SessionEventKind {
     ContextReported {
         context: ContextUsage,
     },
+    /// Every command the agent runs from a prompt that starts with `/`, in the
+    /// agent's order, without those Caffold keeps out of its menu. Each report
+    /// replaces the last.
+    CommandsReported {
+        commands: Vec<AgentCommand>,
+    },
     /// An approval was answered somewhere other than Caffold, so the request is
     /// no longer waiting on anyone here.
     ApprovalAnsweredElsewhere {
@@ -145,6 +151,18 @@ pub(crate) struct TokenCount {
 pub(crate) struct ContextUsage {
     pub(crate) used_tokens: u64,
     pub(crate) window_tokens: u64,
+}
+
+/// A command the agent runs itself when a prompt starts with `/` and its
+/// name, in the agent's words. Caffold offers it and sends the prompt as
+/// written; what it does belongs to the agent.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AgentCommand {
+    pub(crate) name: String,
+    pub(crate) description: String,
+    /// What the agent says goes after the name, when it says.
+    pub(crate) argument_hint: Option<String>,
 }
 
 /// A conversation as its agent currently reports it.

@@ -142,7 +142,8 @@ fn changes_task_state_only(kind: &SessionEventKind) -> bool {
         | SessionEventKind::BackgroundWorkChanged { .. }
         | SessionEventKind::TitleChanged { .. }
         | SessionEventKind::SettingsChanged { .. }
-        | SessionEventKind::ContextReported { .. } => true,
+        | SessionEventKind::ContextReported { .. }
+        | SessionEventKind::CommandsReported { .. } => true,
         SessionEventKind::ConversationStarted { .. }
         | SessionEventKind::ConversationReplaced { .. }
         | SessionEventKind::TurnStarted { .. }
@@ -563,6 +564,13 @@ mod tests {
                     used_tokens: 10,
                     window_tokens: 100,
                 },
+            },
+            SessionEventKind::CommandsReported {
+                commands: vec![agent::AgentCommand {
+                    name: "compact".to_string(),
+                    description: "Free up context".to_string(),
+                    argument_hint: None,
+                }],
             },
         ] {
             assert!(changes_task_state_only(&kind), "{kind:?}");

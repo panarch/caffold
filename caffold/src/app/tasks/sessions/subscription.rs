@@ -173,6 +173,7 @@ impl TaskSessions {
             let opened = driver
                 .open_conversation(&thread_id, kind != OpenKind::Prompt, &speed)
                 .await;
+            let commands = driver.commands_of(&thread_id).await;
             let mut state = entry.state.lock().await;
             if !state.same_observation(generation, observation_epoch) {
                 return Err(AgentError::Failed(format!(
@@ -195,6 +196,7 @@ impl TaskSessions {
                     } else {
                         apply_stale_refresh(&mut state, &driver, generation, opened, base_revision);
                     }
+                    state.commands = commands;
                     Ok(snapshot(&state))
                 }
                 Err(error) => {
@@ -218,6 +220,7 @@ impl TaskSessions {
         turns_page: Option<TurnPage>,
         settings: ConversationSettings,
     ) {
+        let commands = driver.commands_of(&thread.id).await;
         let entry = self.entry(&thread.id).await;
         let _operation = entry.operation.lock().await;
         let mut state = entry.state.lock().await;
@@ -246,6 +249,7 @@ impl TaskSessions {
         state.model = settings.model;
         state.reasoning_effort = settings.reasoning_effort;
         state.speed = settings.speed;
+        state.commands = commands;
         state.turns_page = turns_page;
         state.history_base_revision = history_base_revision;
         state.runtime_lease = false;
@@ -370,6 +374,7 @@ impl TaskSessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::{AgentCommand, claude::ClaudeClient};
     use crate::app::tasks::events::TaskEvents;
     use crate::app::tasks::generated_images::GeneratedImageError;
     use crate::app::tasks::sessions::test_support::*;
@@ -493,6 +498,36 @@ mod tests {
             assert_eq!(state.lifecycle, SessionLifecycle::Error);
             assert_eq!(state.last_error.as_deref(), Some("observation ended"));
         }
+    }
+
+    #[tokio::test]
+    async fn opening_a_conversation_takes_the_commands_its_session_offers() {
+        let (claude, runner) = ClaudeClient::mock();
+        runner
+            .greet_next_session_as(json!({ "response": {
+                "session_state": "idle",
+                "commands": [{ "name": "compact", "description": "Free up context", "argumentHint": "" }],
+            } }))
+            .await;
+        let sessions = TaskSessions::default();
+
+        let snapshot = sessions
+            .ensure_subscribed(
+                &claude.driver("/Users/example/project", None),
+                1,
+                "claude-1",
+            )
+            .await
+            .expect("the Claude session subscribes");
+
+        assert_eq!(
+            snapshot.commands,
+            [AgentCommand {
+                name: "compact".to_string(),
+                description: "Free up context".to_string(),
+                argument_hint: None,
+            }]
+        );
     }
 
     #[tokio::test]

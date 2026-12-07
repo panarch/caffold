@@ -466,6 +466,45 @@ test("key combinations are left alone for variants, composition, open overlays, 
   }
 });
 
+test("a field being typed in keeps the key combinations past an open popover, not past a modal dialog", () => {
+  const restoreDom = installEventGlobals();
+  try {
+    let acted = 0;
+    const controller = createController({
+      toggleTerminal: () => {
+        acted += 1;
+        return true;
+      },
+    });
+    const field = element({
+      isConnected: true,
+      matches: (selector) => selector.includes("textarea"),
+    });
+    document.activeElement = field;
+    document.popover = element();
+
+    const typing = keyEvent("j", { code: "KeyJ", metaKey: true });
+    typing.target = field;
+    controller.handleKeydown(typing);
+    assert.equal(acted, 1);
+    assert.equal(typing.prevented, true);
+
+    document.activeElement = null;
+    const away = keyEvent("j", { code: "KeyJ", metaKey: true });
+    controller.handleKeydown(away);
+    assert.equal(acted, 1, "away from a field the popover keeps the keyboard");
+
+    document.activeElement = field;
+    document.modal = element();
+    const underDialog = keyEvent("j", { code: "KeyJ", metaKey: true });
+    underDialog.target = field;
+    controller.handleKeydown(underDialog);
+    assert.equal(acted, 1, "a modal dialog keeps the keyboard from its fields too");
+  } finally {
+    restoreDom();
+  }
+});
+
 test("the Action Hint combination shows actions wherever F would, even while typing", () => {
   const restoreDom = installEventGlobals();
   try {

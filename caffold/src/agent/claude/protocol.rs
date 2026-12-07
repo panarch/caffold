@@ -593,6 +593,10 @@ pub(crate) fn initialize_request() -> Value {
     })
 }
 
+/// The request id a new Task's hello goes out under. Nothing waits on it, so
+/// its answer is recognized by this id when it arrives.
+pub(crate) const NEW_TASK_HELLO_ID: &str = "caffold-hello";
+
 /// The hello for a session that is a newly created Task, which also carries
 /// the one-time session setup: name the Task on the first turn.
 ///

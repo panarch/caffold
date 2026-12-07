@@ -302,6 +302,13 @@ fn apply_session_event_state(
             state.context = Some(*context);
             SessionEventEffect::CanonicalStateChanged
         }
+        SessionEventKind::CommandsReported { commands } => {
+            if state.commands == *commands {
+                return SessionEventEffect::Ignored;
+            }
+            state.commands = commands.clone();
+            SessionEventEffect::CanonicalStateChanged
+        }
         // Neither belongs to the session: usage is a diagnostic, and an approval
         // answered elsewhere is the runtime's to withdraw.
         SessionEventKind::UsageReported { .. }
@@ -312,7 +319,7 @@ fn apply_session_event_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::{ContextUsage, Turn, TurnPage};
+    use crate::agent::{AgentCommand, ContextUsage, Turn, TurnPage};
     use crate::app::tasks::sessions::test_support::*;
 
     #[tokio::test]
@@ -941,6 +948,61 @@ mod tests {
         assert_eq!(
             sessions.snapshot("thread-1").await.unwrap().context,
             snapshot.context
+        );
+    }
+
+    #[tokio::test]
+    async fn a_command_report_replaces_the_last_one() {
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resume_response(ThreadStatus::Idle, Vec::new(), Vec::new()),
+        )]);
+        let sessions = TaskSessions::default();
+        sessions
+            .ensure_subscribed(&client.driver(), 1, "thread-1")
+            .await
+            .expect("subscribe");
+        let command = |name: &str| AgentCommand {
+            name: name.to_string(),
+            description: format!("Run {name}"),
+            argument_hint: None,
+        };
+        let reported = |commands: Vec<AgentCommand>| {
+            session_event("thread-1", SessionEventKind::CommandsReported { commands })
+        };
+        assert!(
+            sessions
+                .snapshot("thread-1")
+                .await
+                .unwrap()
+                .commands
+                .is_empty()
+        );
+
+        let first = sessions
+            .apply_session_event_with_outcome(1, &reported(vec![command("compact")]))
+            .await;
+        assert!(first.accepted && first.canonical_state_changed);
+        assert_eq!(
+            sessions.snapshot("thread-1").await.unwrap().commands,
+            [command("compact")]
+        );
+
+        let repeated = sessions
+            .apply_session_event_with_outcome(1, &reported(vec![command("compact")]))
+            .await;
+        assert!(!repeated.canonical_state_changed && repeated.revision.is_none());
+
+        let replaced = sessions
+            .apply_session_event_with_outcome(
+                1,
+                &reported(vec![command("compact"), command("context")]),
+            )
+            .await;
+        assert!(replaced.canonical_state_changed);
+        assert_eq!(
+            sessions.snapshot("thread-1").await.unwrap().commands,
+            [command("compact"), command("context")]
         );
     }
 

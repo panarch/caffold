@@ -61,6 +61,7 @@ export class TaskMetadataState {
       reasoningEffort: message.reasoningEffort,
       speed: message.speed,
       context: message.context,
+      commands: message.commands,
     };
     return true;
   }

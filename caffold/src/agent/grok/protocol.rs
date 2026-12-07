@@ -139,10 +139,31 @@ pub(super) struct InitializeResult {
 pub(super) struct InitializeMeta {
     #[serde(default)]
     pub(super) model_state: Option<ModelState>,
+    /// The commands every session on this connection offers until a session
+    /// lists its own.
+    #[serde(default)]
+    pub(super) available_commands: Vec<AvailableCommand>,
     #[serde(default)]
     pub(super) agent_version: Option<String>,
     #[serde(default)]
     pub(super) default_auth_method_id: Option<String>,
+}
+
+/// A command the agent runs from a prompt that starts with `/`, as
+/// `initialize` and `available_commands_update` list them.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(super) struct AvailableCommand {
+    pub(super) name: String,
+    #[serde(default)]
+    pub(super) description: String,
+    #[serde(default)]
+    pub(super) input: Option<CommandInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(super) struct CommandInput {
+    #[serde(default)]
+    pub(super) hint: Option<String>,
 }
 
 /// One way the agent can be signed in, as `initialize` lists them.
@@ -554,8 +575,17 @@ pub(super) enum Update {
     ToolCallUpdate(ToolCallUpdate),
     Plan(Vec<PlanEntry>),
     TurnCompleted(TurnCompleted),
-    PendingInteraction { tool_call_id: String },
-    InteractionResolved { tool_call_id: String },
+    PendingInteraction {
+        tool_call_id: String,
+    },
+    InteractionResolved {
+        tool_call_id: String,
+    },
+    /// The commands this session offers now, replacing what it offered.
+    AvailableCommands(Vec<AvailableCommand>),
+    /// The leader finished compacting the conversation, whether a person
+    /// asked with `/compact` or the context filled up.
+    CompactionCompleted,
     Other(String),
 }
 
@@ -765,6 +795,15 @@ impl Update {
                 },
                 None => Update::Other(kind.to_string()),
             },
+            "available_commands_update" => match value
+                .get("availableCommands")
+                .cloned()
+                .map(serde_json::from_value::<Vec<AvailableCommand>>)
+            {
+                Some(Ok(commands)) => Update::AvailableCommands(commands),
+                _ => Update::Other(kind.to_string()),
+            },
+            "auto_compact_completed" => Update::CompactionCompleted,
             other => Update::Other(other.to_string()),
         }
     }
@@ -1183,6 +1222,44 @@ mod tests {
                     usage: None
                 }
             )))
+        );
+    }
+
+    #[test]
+    fn a_sessions_command_list_and_a_finished_compaction_are_read() {
+        let frames: Vec<Value> =
+            serde_json::from_value(fixture("live-turn-with-command.json")).expect("decodes");
+        let listed = frames
+            .iter()
+            .find_map(|frame| match Update::read(&frame["params"]["update"]) {
+                Update::AvailableCommands(listed) => Some(listed),
+                _ => None,
+            })
+            .expect("the recorded turn lists the session's commands");
+        let feedback = listed
+            .iter()
+            .find(|command| command.name == "feedback")
+            .expect("a command only the session lists");
+        assert_eq!(
+            feedback
+                .input
+                .as_ref()
+                .and_then(|input| input.hint.as_deref()),
+            Some("feedback text")
+        );
+
+        assert_eq!(
+            Update::read(
+                &json!({ "sessionUpdate": "available_commands_update", "availableCommands": "compact" })
+            ),
+            Update::Other("available_commands_update".to_string()),
+            "a list that is not a list is not taken as one"
+        );
+        assert_eq!(
+            Update::read(
+                &json!({ "sessionUpdate": "auto_compact_completed", "tokens_before": 161_500, "tokens_after": 14_492, "summary_preview": null })
+            ),
+            Update::CompactionCompleted
         );
     }
 

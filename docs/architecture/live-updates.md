@@ -108,27 +108,27 @@ Task Detail retains the existing viewer lease, agent subscription, bootstrap,
 sync, and event projection owners. A Task Detail channel opens with a
 `task-sync` whose reason is `stream-bootstrap`, sent before anything published
 after the subscription. For a conversation the session already holds, that
-bootstrap carries the Task record, composer settings, and context usage without
-the conversation: no events, no extent, `eventRevision` 0, and `historyLoading`
-set. The page itself follows at once as a `task-sync` with reason
-`stream-page`. The bootstrap stays small whatever the conversation's size, so
-the browser's wait for it measures whether the channel answers, not how long a
-page takes to arrive. A conversation the session does not hold, because it has
-not read it yet or has let it go with an idle subscription, bootstraps with its
-loading answer alone, and its page comes once the session has read it; an
-unreadable one bootstraps with its error. A Task
-switch replaces the logical Task Detail generation while the physical SSE
-connection remains open. Browser reconnection does not by itself invalidate
-the provider conversation cache; its retention and membership rules belong to
-[Agent Runtimes](agent-runtimes.md#backend-reconciliation).
+bootstrap carries the Task record, composer settings, context usage, and the
+agent's commands without the conversation: no events, no extent, `eventRevision`
+0, and `historyLoading` set. The page itself follows at once as a `task-sync`
+with reason `stream-page`. The bootstrap stays small whatever the conversation's
+size, so the browser's wait for it measures whether the channel answers, not how
+long a page takes to arrive. A conversation the session does not hold, because
+it has not read it yet or has let it go with an idle subscription, bootstraps
+with its loading answer alone, and its page comes once the session has read it;
+an unreadable one bootstraps with its error. A Task switch replaces the logical
+Task Detail generation while the physical SSE connection remains open. Browser
+reconnection does not by itself invalidate the provider conversation cache; its
+retention and membership rules belong to [Agent
+Runtimes](agent-runtimes.md#backend-reconciliation).
 
 A change beside the conversation, to the Task's status, activity, background
-work, title, composer settings, context usage or whether it is seen, reaches
-viewers as `task-state`: the session revision, the Task record, its composer
-settings, and its context usage, without events. The conversation's start, a
-turn's start or end, and every reread of canonical history reach them as a full
-`task-sync`, and conversation items as `task-event` deltas. Task List takes its
-row from either publication.
+work, title, composer settings, context usage, the agent's commands, or whether
+it is seen, reaches viewers as `task-state`: the session revision, the Task
+record, its composer settings, its context usage, and the agent's commands,
+without events. The conversation's start, a turn's start or end, and every
+reread of canonical history reach them as a full `task-sync`, and conversation
+items as `task-event` deltas. Task List takes its row from either publication.
 
 Marking a Task seen moves its session's revision on before that `task-state`
 goes out, so no state published earlier brings the Task back unseen. A session

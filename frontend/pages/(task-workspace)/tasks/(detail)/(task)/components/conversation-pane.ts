@@ -169,6 +169,7 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
         permissionMode: `${detail.permissionMode ?? ""}`.trim(),
       },
       detail.context,
+      detail.commands ?? [],
       turnChoices === "release",
     );
   }

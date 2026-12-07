@@ -13,7 +13,7 @@ use serde_json::Value;
 use tokio::sync::broadcast;
 
 use super::{
-    GrokClient, GrokRuntimeEvent,
+    GrokClient, GrokRuntimeEvent, commands,
     protocol::{
         self, ContentBlock, INTERJECTION, LEADER_RECONNECTED, LeaderReconnectedParams,
         MODELS_UPDATE, PermissionRequestParams, QUEUE_CHANGED, QueueChangedParams,
@@ -245,6 +245,27 @@ impl GrokClient {
             Update::PendingInteraction { .. } | Update::InteractionResolved { .. } => {
                 // The question itself arrives as a request; these only say
                 // that the agent is, or is no longer, held up by one.
+            }
+            Update::AvailableCommands(listed) => {
+                let commands = commands::offered(&listed);
+                {
+                    let mut state = session.state.lock().await;
+                    if state.commands == commands {
+                        return;
+                    }
+                    state.commands = commands.clone();
+                }
+                self.report(thread_id, SessionEventKind::CommandsReported { commands });
+            }
+            Update::CompactionCompleted => {
+                let Some(id) = params.meta.event_id.clone() else {
+                    return;
+                };
+                let item = translate::compaction_item(&id, observed_at_ms);
+                let placed = session.state.lock().await.place(item.clone());
+                if let Some(turn_id) = placed {
+                    self.report_item(thread_id, turn_id, item, observed_at_ms);
+                }
             }
             Update::UserMessage(..) | Update::Other(_) => {}
         }

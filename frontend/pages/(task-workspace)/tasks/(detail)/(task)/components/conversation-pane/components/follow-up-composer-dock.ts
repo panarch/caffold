@@ -6,7 +6,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import type { TaskDetail } from "#app/api.js";
+import type { AgentCommand, TaskDetail } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { closestAcrossShadowRoots } from "#app/shadow-roots.js";
@@ -50,6 +50,7 @@ export class CaffoldTaskFollowUpComposerDock extends CaffoldElement {
   show(
     context: Partial<ComposerContext> & Pick<ComposerContext, "threadId">,
     usage: TaskDetail["context"],
+    commands: readonly AgentCommand[],
     releaseOverrides: boolean,
   ) {
     // The caller can immediately hand a newly created Task its first prompt.
@@ -71,6 +72,7 @@ export class CaffoldTaskFollowUpComposerDock extends CaffoldElement {
     });
     if (releaseOverrides) composer.resetOverrides();
     composer.setContextUsage(usage ?? null);
+    composer.setCommands(commands);
 
     const previous = this.activeComposer;
     if (previous !== composer) {

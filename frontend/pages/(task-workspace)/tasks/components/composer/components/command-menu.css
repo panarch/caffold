@@ -1,0 +1,83 @@
+/* The menu takes the picker popovers' surface, and each option the picker
+   option's padding and highlight. Where it stands is its owner's to say. */
+:host {
+  box-sizing: border-box;
+  padding: 0.5rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  box-shadow: 0 18px 56px rgb(var(--shadow-rgb) / 18%);
+  color: var(--text);
+}
+
+.task-command-frame {
+  container: task-command-menu / inline-size;
+}
+
+/* The name column is as wide as the longest name the agent offers, whatever
+   is matched now, and gives up at 40% to wrap a longer name. */
+.task-command-list {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: 1rem;
+  row-gap: 0.125rem;
+  font-size: 0.875rem;
+  line-height: var(--interface-line-height);
+}
+
+/* It holds every name, at an option's start padding, so the column fits the
+   longest whether or not it is matched. */
+.task-command-sizer {
+  display: grid;
+  grid-column: 1;
+  height: 0;
+  margin-bottom: -0.125rem;
+  padding-inline-start: 0.375rem;
+  overflow: hidden;
+  visibility: hidden;
+  font-family: var(--font-code);
+}
+
+.task-command-option {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  padding: 0.375rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.task-command-option[aria-selected="true"] {
+  background: var(--control-active-bg);
+}
+
+@media (hover: hover) {
+  .task-command-option:hover {
+    background: var(--control-active-bg);
+  }
+}
+
+.task-command-name {
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+}
+
+.task-command-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@container task-command-menu (max-width: 559px) {
+  .task-command-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-command-sizer {
+    display: none;
+  }
+}

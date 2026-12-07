@@ -3,7 +3,7 @@
 //! ownership of the parent, and never loads or closes the source.
 
 use super::{
-    GrokClient, GrokError, NativeSession, PermissionMode, Session, SessionState, history,
+    GrokClient, GrokError, NativeSession, PermissionMode, Session, SessionState, commands, history,
     protocol::{self, SessionInfoResult, UpdatesWindow},
 };
 use crate::agent::{
@@ -279,7 +279,11 @@ impl GrokClient {
                     None,
                 )),
             });
-            session.state.lock().await.loaded_on = bridge.generation;
+            {
+                let mut state = session.state.lock().await;
+                state.loaded_on = bridge.generation;
+                state.commands = commands::offered(&bridge.hello().meta.available_commands);
+            }
             self.remember(session.clone()).await;
             let (loaded, info) = self.load_and_check(&bridge, &id, &native, None).await?;
             if info.result.cwd.as_deref() != Some(cwd)

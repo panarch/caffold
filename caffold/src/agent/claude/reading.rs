@@ -10,8 +10,9 @@ use std::sync::atomic::Ordering;
 
 use serde_json::{Value, json};
 
-use crate::agent::{CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage};
+use crate::agent::{AgentCommand, CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage};
 
+use super::commands;
 use super::protocol::{BlockDelta, ContentBlock, StartedBlock, StreamEvent, StreamEventFrame};
 use super::translate::{answers_tool_calls, block_so_far, message_items};
 use super::{
@@ -124,6 +125,14 @@ impl ClaudeClient {
                 let request_id = body.request_id.clone();
                 if let Some(waiting) = session.pending.lock().await.remove(&request_id) {
                     let _ = waiting.send(body.into_result());
+                } else if request_id == protocol::NEW_TASK_HELLO_ID {
+                    // Nothing waits on a new Task's hello. Its answer can come
+                    // before the Task is registered, which then reads the
+                    // commands from the session, or after, when this report
+                    // carries them.
+                    if let Some(commands) = self.remember_commands(session, &body.response).await {
+                        self.report(&session.id, SessionEventKind::CommandsReported { commands });
+                    }
                 }
             }
             StreamFrame::StreamEvent(piece) => self.handle_piece(session, piece).await,
@@ -260,6 +269,22 @@ impl ClaudeClient {
         }
         let settings = self.settings_of_session(session).await;
         self.report(&session.id, SessionEventKind::SettingsChanged { settings });
+    }
+
+    /// Keep the commands a hello answer lists, for the Composer's menu, and
+    /// return them when they differ from the ones kept before.
+    pub(super) async fn remember_commands(
+        &self,
+        session: &Session,
+        hello: &Value,
+    ) -> Option<Vec<AgentCommand>> {
+        let commands = commands::offered(hello)?;
+        let mut state = session.state.lock().await;
+        if state.commands == commands {
+            return None;
+        }
+        state.commands = commands.clone();
+        Some(commands)
     }
 
     /// Record Claude's session-scoped account of whether it is working.

@@ -1,4 +1,5 @@
 import {
+  type AgentCommand,
   getTask,
   type Task,
   type TaskAbsence,
@@ -147,6 +148,7 @@ export interface TaskStateMessage {
   speed?: string;
   permissionMode?: string;
   context?: TaskContextUsage | null;
+  commands?: AgentCommand[];
 }
 
 // One conversation item that changed.

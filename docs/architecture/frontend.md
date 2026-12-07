@@ -641,12 +641,13 @@ receives ⌘ and cannot tell `Ctrl+Shift+B` or `Ctrl+Shift+F` from the same key
 without Shift, so the only key a terminal gives up is `` Ctrl+` ``. The
 coordinator reads the physical key, because a Korean input source types `₩` on
 Backquote, and matches the exact modifiers. A repeated key, composition, or a
-stored mode leaves a combination unhandled. An open popover or modal dialog
-does too, except for the Action Hint combination, which shows that overlay's
-actions. An action that did nothing leaves the key to the page. They matter
-most in a terminal, which owns every other key. Keyboard shortcut help and
-**Settings → Keyboard** list them last, under "Key combinations", from the same
-table.
+stored mode leaves a combination unhandled. An open modal dialog does too, and
+so does an open popover unless a field is being typed in, as the Composer's
+command menu stands open beside its prompt; the Action Hint combination works
+over both, showing that overlay's actions. An action that did nothing leaves the
+key to the page. They matter most in a terminal, which owns every other key.
+Keyboard shortcut help and **Settings → Keyboard** list them last, under "Key
+combinations", from the same table.
 
 Each participating component provides its retained native control, stable
 semantic identity, action meaning, accessible name, anchor, and clip
@@ -1346,16 +1347,17 @@ a readable bootstrap pass through the same check, so a snapshot cannot be
 followed by a stale intermediate render. A new stream bootstrap resets this
 process-local baseline for its connection generation.
 
-Detail's private `layout/task-metadata.ts` holds the current Task detail and
-the last accepted session `revision` for each Task. Full reads and streamed
+Detail's private `layout/task-metadata.ts` holds the current Task detail and the
+last accepted session `revision` for each Task. Full reads and streamed
 `task-state` updates use that revision to update the Task record, workspace
-access, Composer settings, and context usage. A read with the same or a newer
-revision can replace the detail. An unversioned update keeps the last session
-revision. Older reads and history pages may fill an empty detail and leave
-the revision in place. A partial update needs a detail for the same Task and
-keeps its workspace access when the update omits it. A valid loading
-bootstrap on reconnect retains the readable detail while its session revision
-starts again. The session buffers the newest `task-state` until the readable sync.
+access, Composer settings, context usage, and the agent's commands. A read with
+the same or a newer revision can replace the detail. An unversioned update keeps
+the last session revision. Older reads and history pages may fill an empty
+detail and leave the revision in place. A partial update needs a detail for the
+same Task and keeps its workspace access when the update omits it. A valid
+loading bootstrap on reconnect retains the readable detail while its session
+revision starts again. The session buffers the newest `task-state` until the
+readable sync.
 
 When the exact message confirms a prompt that started a turn, the submission
 owner finishes the request and gives Detail the settings revision from the
@@ -1526,6 +1528,29 @@ attachment, or error to restore, or its Task has a pending prompt request or
 a message with an unknown delivery outcome. The dock also keeps the six most
 recently used clean inactive Composers. Moving from Tasks to Settings ends
 editing and transport work with the mounted Composer and its draft in place.
+
+The dock hands a follow-up Composer the commands its Task's agent lists (see
+[Agent Runtimes](agent-runtimes.md#runtime-comparison)); New Task has none. The
+Composer passes them, with its prompt and whether the prompt has focus, to two
+children. `caffold-task-command-menu` is a manual popover the Composer places
+with an anchor on its panel, since a popover in the menu's own root could not
+reach that anchor. It stands above the panel at its width and opens itself
+while the prompt is `/` and the start of a name it matches. It owns the
+highlight and Escape's closing, which lasts until the prompt changes, and the
+Composer hands it the prompt's keys first: Arrow keys move the highlight, and
+Enter and Tab choose, which the Composer answers by writing `/name ` into the
+prompt without sending. The prompt keeps focus, and it cannot name an option in
+the menu's root with `aria-activedescendant`, so the menu reports what is
+highlighted, with its place among the matches, for the Composer's status line to
+announce. The name column is a grid column shared through subgrid with a hidden
+row of every name, so it fits the longest name the agent lists whatever is
+matched, up to 40% of the menu, and a longer name wraps.
+`caffold-task-command-hint` is a line of its own right above the panel that
+shows a command's argument hint once the prompt names it in full followed by a
+space, starting at the prompt's text in the prompt's own typeface and size. The
+line is part of the Composer's height, so the Current Plan strip stands above
+it as it does above a taller prompt. A prompt that starts with `/` uses the
+code typeface while the agent lists commands.
 
 New Task and follow-up Composers each own a `composer/voice-input.ts` instance.
 It manages one recording from the microphone request through transcription and

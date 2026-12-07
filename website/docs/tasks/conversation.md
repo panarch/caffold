@@ -41,6 +41,12 @@ If the diagram cannot be drawn, the dialog shows why, with the source. Choose
 Every message from the agent has a **Copy message** button, which copies the
 message as Markdown.
 
+## Use the agent's commands
+
+In a Claude Code or Grok Task, type `/` at the start of the Composer to pick
+one of the agent's commands. Caffold puts the command in the Composer; send it
+like any message.
+
 ## Earlier history
 
 Scroll to the top of the conversation, or choose **Load older messages**, to

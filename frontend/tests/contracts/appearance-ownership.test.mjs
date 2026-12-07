@@ -10,6 +10,8 @@ const e2eSupportRoot = fileURLToPath(new URL("../e2e/support/", import.meta.url)
 const conversationOwners = new Set([
   "components/markdown-preview.css",
   "pages/(task-workspace)/tasks/components/composer.css",
+  // A command's arguments sit over the prompt in its size.
+  "pages/(task-workspace)/tasks/components/composer/components/command-hint.css",
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css",
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css",
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.css",
@@ -69,6 +71,10 @@ const typefaceOwners = new Set([
   // Mermaid draws its labels with the interface font this browser applied.
   "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.ts",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css",
+  // An agent command: the prompt that runs it, its name, and its arguments.
+  "pages/(task-workspace)/tasks/components/composer.css",
+  "pages/(task-workspace)/tasks/components/composer/components/command-hint.css",
+  "pages/(task-workspace)/tasks/components/composer/components/command-menu.css",
   "pages/(task-workspace)/settings/appearance/page.css",
   "pages/(task-workspace)/settings/fonts/page.css",
   "styles.css",

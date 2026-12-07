@@ -29,6 +29,7 @@
 
 .task-composer-panel {
   --task-composer-panel-shadow: var(--structural-shadow-panel);
+  anchor-name: --task-composer-panel;
   display: grid;
   grid-template-rows: auto auto;
   position: relative;
@@ -98,6 +99,41 @@
 
 .task-follow-up-form textarea {
   max-height: min(calc(8lh + 1rem), 32dvh);
+}
+
+/* Only the typeface changes, so the field keeps its line height and size. */
+.task-composer textarea[data-command-prompt] {
+  font-family: var(--font-code);
+}
+
+/* The agent's commands, above the panel at its full width. */
+caffold-task-command-menu {
+  position: fixed;
+  position-anchor: --task-composer-panel;
+  position-area: block-start center;
+  align-self: end;
+  justify-self: stretch;
+  inset: auto;
+  width: auto;
+  max-height: min(19rem, calc(100% - 0.75rem));
+  margin: 0 0 0.375rem;
+}
+
+/* A named command's arguments, on a line of their own right above the panel
+   and starting where the prompt's text does. The Current Plan strip stands
+   above the line as it does above a taller prompt. */
+.task-follow-up-form caffold-task-command-hint {
+  --task-command-hint-inset: calc(
+    var(--task-follow-up-composer-panel-border-inline) +
+    var(--task-follow-up-composer-panel-padding-inline) +
+    var(--task-composer-prompt-padding-inline)
+  );
+  width: calc(
+    min(100%, var(--task-follow-up-composer-max-width)) -
+    2 *
+    var(--task-command-hint-inset)
+  );
+  margin: 0 auto 0.375rem;
 }
 
 .task-composer textarea::placeholder {

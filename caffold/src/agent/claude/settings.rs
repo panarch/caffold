@@ -13,9 +13,9 @@ use tokio::sync::oneshot;
 
 use super::protocol::{BASE_ARGUMENTS, StreamFrame};
 use super::{
-    ANSWER_TIMEOUT, ClaudeClient, ClaudeError, ClaudeTurnOptions, Introduction, ModelOption,
-    PermissionModeOption, PermissionModes, Session, SessionEventKind, SessionState, claude_speeds,
-    config_dir, protocol,
+    ANSWER_TIMEOUT, AgentCommand, ClaudeClient, ClaudeError, ClaudeTurnOptions, Introduction,
+    ModelOption, PermissionModeOption, PermissionModes, Session, SessionEventKind, SessionState,
+    claude_speeds, config_dir, protocol,
 };
 
 /// The mode that stops for every call the agent is not sure about.
@@ -245,6 +245,15 @@ impl ClaudeClient {
             return BTreeMap::new();
         };
         self.settings_of_session(&session).await
+    }
+
+    /// The commands the session's latest hello answer listed, for the
+    /// Composer's menu. None before that answer has come.
+    pub(crate) async fn commands_of(&self, conversation_id: &str) -> Vec<AgentCommand> {
+        let Some(session) = self.session(conversation_id).await else {
+            return Vec::new();
+        };
+        session.state.lock().await.commands.clone()
     }
 
     /// Ask a question that needs no conversation.
