@@ -71,7 +71,9 @@ header form {
   margin-inline-start: auto;
 }
 
+/* Beside a long path, Retry keeps its label's width rather than wrapping it. */
 [data-current-plan-dialog-action="retry"] {
+  flex: none;
   min-height: var(--interface-control-hit-size);
   padding: var(--interface-space-2) var(--interface-control-padding-inline);
   border: 1px solid var(--border);

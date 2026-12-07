@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { selectPlaywrightServerPort } from "../playwright-server-port.mjs";
 import { repositoryPath } from "../repository-paths.mjs";
 import { installBrowserDefaults, installExternalModuleDefaults } from "./support/browser-defaults.js";
+import { buttonLook } from "./support/button-look.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
 
 test("language options follow the Files settings insets with centered radios", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
@@ -316,6 +317,27 @@ test("a rejected language selection stays on the saved radio and can be retried"
   await page.getByRole("radio", { name: "English" }).check();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(settings.getByRole("alert")).toHaveCount(0);
+});
+
+test("draws Retry for an unreadable host language like the other Settings pages' Retry", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await installBrowserDefaults(page);
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({ status: 500, json: { error: { code: "server_settings_unavailable", message: "unavailable" } } }),
+  );
+  await page.route("**/api/voice/settings", (route) =>
+    route.fulfill({ status: 500, json: { error: { code: "voice_settings_unavailable", message: "unavailable" } } }),
+  );
+  await page.goto("/settings/display-language");
+  const retry = page.locator("caffold-settings-display-language-page").getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  const look = await buttonLook(retry);
+
+  await page.locator("caffold-settings-navigator").getByText("Voice Input", { exact: true }).click();
+  const voiceRetry = page.locator("caffold-settings-voice-page").getByRole("button", { name: "Retry" });
+  await expect(voiceRetry).toBeVisible();
+  expect(look).toEqual(await buttonLook(voiceRetry));
 });
 
 // Each test can change or stop its host without affecting another browser's

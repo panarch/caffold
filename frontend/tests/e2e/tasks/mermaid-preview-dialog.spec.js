@@ -289,6 +289,7 @@ test("shows the reason, the source, and Retry for a diagram Mermaid cannot read"
   await expect(diagram.locator(".error > p")).toContainText(/\S/);
   await expect(diagram.getByLabel("Mermaid source")).toHaveText(broken);
   await expect(diagram.getByRole("button", { name: "Retry" })).toBeVisible();
+  expect(await diagram.getByRole("button", { name: "Retry" }).evaluate((button) => getComputedStyle(button).borderTopLeftRadius)).toBe("5px");
   await expect(diagram.locator("svg")).toHaveCount(0);
   // Mermaid draws no error diagram of its own into the page.
   expect(await page.evaluate(() =>

@@ -391,6 +391,12 @@ test("floats ignored current documents above the stable composer and updates the
   expect((await (await unreadableProjection).json()).status).toBe("problem");
   expect((await unreadableChecklist).status()).toBe(404);
   await expect(dialog.locator("[data-current-plan-dialog-error]")).toBeVisible();
+  // Beside the long missing path, Retry keeps its label on one line.
+  const documentRetry = dialog.locator('[data-current-plan-dialog-action="retry"]');
+  expect((await documentRetry.boundingBox()).height).toBeCloseTo(
+    await documentRetry.evaluate((button) => Number.parseFloat(getComputedStyle(button).minHeight)),
+    0,
+  );
   await page.keyboard.press("f");
   const errorHint = actionHintDialog(page);
   await expect(
