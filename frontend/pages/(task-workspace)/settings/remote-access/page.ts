@@ -10,6 +10,7 @@ import { message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy as localeCopy } from "./page.locale.js";
+import "../components/alert.js";
 import {
   TailscaleLifecycle,
   type TailscaleSnapshot,
@@ -276,11 +277,10 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
           >
             ${translate(localeCopy.serveSettingsAreReadOnlyFromDeviceChangeThem)}
           </p>
-          <p
+          <caffold-settings-alert
             class="settings-remote-message"
-            role="alert"
             ?hidden=${!message}
-          >${message}</p>
+          >${message}</caffold-settings-alert>
           <section
             class="settings-remote-ready"
             aria-labelledby="settings-remote-address-title"

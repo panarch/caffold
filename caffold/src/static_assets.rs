@@ -1912,6 +1912,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/components/navigator/components/item.js"
             ))))
         }
+        "pages/(task-workspace)/settings/components/alert.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/components/alert.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/components/alert.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/components/alert.js"
+        )))),
         "pages/(task-workspace)/settings/components/detail-list.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4434,6 +4444,7 @@ mod tests {
             "pages/(task-workspace)/settings/components/runtime.css",
             "pages/(task-workspace)/settings/claude/page.css",
             "pages/(task-workspace)/settings/codex/page.css",
+            "pages/(task-workspace)/settings/components/alert.css",
             "pages/(task-workspace)/settings/components/detail-list.css",
             "pages/(task-workspace)/settings/components/navigator.css",
             "pages/(task-workspace)/settings/components/navigator/components/item.css",

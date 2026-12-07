@@ -1,0 +1,17 @@
+/* Built like the page's fields, a 1px edge around their inline padding, so
+   the message starts where text in a field starts. */
+:host {
+  display: block;
+  padding: var(--interface-space-5) var(--interface-control-padding-inline);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--danger-subtle);
+  color: var(--danger-strong);
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+:host([hidden]) {
+  display: none;
+}

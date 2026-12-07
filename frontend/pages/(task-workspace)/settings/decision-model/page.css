@@ -87,17 +87,8 @@ button:disabled {
   cursor: default;
 }
 
-.settings-decision-model-message,
-.settings-decision-model-criteria-message {
-  padding: var(--interface-space-5) var(--interface-space-6);
-  border-inline-start: 3px solid var(--danger);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: var(--settings-text-size);
-}
-
 .settings-decision-model-message {
-  margin-top: var(--interface-space-5);
+  margin-top: var(--settings-section-gap);
 }
 
 .settings-decision-model-options {

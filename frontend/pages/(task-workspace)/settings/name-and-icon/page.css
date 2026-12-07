@@ -88,12 +88,9 @@ button:disabled {
   cursor: default;
 }
 
+/* An alert stands a section gap from the header and from the fields. */
 .settings-name-and-icon-message {
-  padding: var(--interface-space-5) var(--interface-space-6);
-  border-inline-start: 3px solid var(--danger);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: var(--settings-text-size);
+  margin-bottom: calc(var(--settings-section-gap) - var(--interface-space-10));
 }
 
 /* Two short fields read best with each label above its control. */

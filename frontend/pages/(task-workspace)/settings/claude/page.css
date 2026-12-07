@@ -83,19 +83,11 @@
   gap: var(--interface-space-4);
 }
 
-.settings-claude-config-dir-description,
-.settings-claude-config-dir-message {
+.settings-claude-config-dir-description {
   margin: 0;
   color: var(--muted);
   font-size: var(--settings-text-size);
   line-height: var(--interface-line-height);
-}
-
-.settings-claude-config-dir-message {
-  padding: var(--interface-space-5) var(--interface-space-6);
-  border-inline-start: 3px solid var(--danger);
-  background: var(--surface-subtle);
-  overflow-wrap: anywhere;
 }
 
 /* The folder grows with the column; the buttons keep their labels' width and
@@ -184,7 +176,6 @@
 }
 
 :host([hidden]),
-.settings-claude-config-dir-control button[hidden],
-.settings-claude-config-dir-message[hidden] {
+.settings-claude-config-dir-control button[hidden] {
   display: none;
 }

@@ -14,6 +14,7 @@ import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
+import "../components/alert.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
   DECISION_MODEL_PROVIDERS,
@@ -130,11 +131,10 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
               @click=${this.refresh}
             >${translate(copy.retry)}</button>
           </header>
-          <p
+          <caffold-settings-alert
             class="settings-decision-model-message"
-            role="alert"
             ?hidden=${!message}
-          >${message}</p>
+          >${message}</caffold-settings-alert>
           <fieldset
             class="settings-decision-model-options"
             aria-describedby=${PROVIDER_DESCRIPTION}
@@ -271,11 +271,10 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
               ?disabled=${locked}
               @input=${this.startEditing}
             ></textarea>
-            <p
+            <caffold-settings-alert
               class="settings-decision-model-criteria-message"
-              role="alert"
               ?hidden=${!criteriaMessage}
-            >${criteriaMessage}</p>
+            >${criteriaMessage}</caffold-settings-alert>
             <div class="settings-decision-model-actions">
               <button
                 ${this.hints.button({

@@ -16,6 +16,7 @@ import {
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
+import "../components/alert.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
@@ -225,11 +226,10 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                 variable: html`<code>CLAUDE_CONFIG_DIR</code>`,
               })}
             </p>
-            <p
+            <caffold-settings-alert
               class="settings-claude-config-dir-message"
-              role="alert"
               ?hidden=${!configDir.message}
-            >${configDir.message}</p>
+            >${configDir.message}</caffold-settings-alert>
             <form
               class="settings-claude-config-dir-control"
               @submit=${this.saveConfigDir}

@@ -15,6 +15,7 @@ import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
+import "../components/alert.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
   VOICE_KEY_PROVIDERS,
@@ -175,11 +176,10 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
               @click=${this.refresh}
             >${translate(copy.retry)}</button>
           </header>
-          <p
+          <caffold-settings-alert
             class="settings-voice-message"
-            role="alert"
             ?hidden=${!message}
-          >${message}</p>
+          >${message}</caffold-settings-alert>
           <fieldset
             class="settings-voice-options"
             aria-describedby=${PROVIDER_DESCRIPTION}
@@ -303,11 +303,10 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
               ?disabled=${locked}
               @input=${this.startEditing}
             ></textarea>
-            <p
+            <caffold-settings-alert
               class="settings-voice-keywords-message"
-              role="alert"
               ?hidden=${!keywordsMessage}
-            >${keywordsMessage}</p>
+            >${keywordsMessage}</caffold-settings-alert>
             <div class="settings-voice-actions">
               <button
                 ${this.hints.button({

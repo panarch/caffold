@@ -92,7 +92,6 @@ ul {
   font-weight: 600;
 }
 
-.settings-fonts-message,
 .settings-fonts-rejected,
 .settings-fonts-notice {
   padding: var(--interface-space-5) var(--interface-space-6);
@@ -104,14 +103,13 @@ ul {
   overflow-wrap: anywhere;
 }
 
-.settings-fonts-message,
 .settings-fonts-rejected {
   justify-self: stretch;
   border-inline-start-color: var(--danger);
 }
 
 .settings-fonts-message {
-  margin-top: var(--interface-space-6);
+  margin-top: var(--settings-section-gap);
 }
 
 .settings-fonts-rejected {
