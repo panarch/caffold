@@ -42,6 +42,8 @@ export interface DecisionModelSettingsSnapshot {
   busy: boolean;
   retry: boolean;
   message: string;
+  /** Why the server refused the last extra rules, shown beside the rules. */
+  criteriaMessage: string;
 }
 
 const PHASES = Object.freeze({
@@ -78,6 +80,7 @@ export class DecisionModelSettingsLifecycle {
   private settings: DecisionModelSettings | null = null;
   private fresh = false;
   private failure: Pick<Error, "message"> | null = null;
+  private failureBesideCriteria = false;
   snapshot: DecisionModelSettingsSnapshot;
 
   constructor({
@@ -134,11 +137,7 @@ export class DecisionModelSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.LOADING)) return;
       this.fresh = false;
-      this.failure = displayFailure(
-        error,
-        copy.decisionModelSettingsCouldNotBeLoaded,
-        { allowEmpty: true },
-      );
+      this.fail(error, copy.decisionModelSettingsCouldNotBeLoaded);
       this.transition(PHASES.IDLE);
       this.publish();
     }
@@ -156,6 +155,7 @@ export class DecisionModelSettingsLifecycle {
     return this.mutate(
       () => this.requests.saveCriteria(criteria),
       copy.rulesCouldNotBeSaved,
+      { refusalBesideCriteria: true },
     );
   }
 
@@ -177,6 +177,7 @@ export class DecisionModelSettingsLifecycle {
   private async mutate(
     request: () => Promise<unknown>,
     failureMessage: LocalizedText,
+    { refusalBesideCriteria = false } = {},
   ) {
     if (!this.active || !this.fresh || this.phase !== PHASES.IDLE) return false;
     const operation = ++this.operation;
@@ -197,9 +198,11 @@ export class DecisionModelSettingsLifecycle {
       if (!rejectedByServer) {
         this.fresh = false;
       }
-      this.failure = displayFailure(error, failureMessage, {
-        allowEmpty: true,
-      });
+      this.fail(
+        error,
+        failureMessage,
+        rejectedByServer && refusalBesideCriteria,
+      );
       this.transition(PHASES.IDLE);
       this.publish();
       return false;
@@ -210,6 +213,15 @@ export class DecisionModelSettingsLifecycle {
     this.settings = settings;
     this.fresh = true;
     this.failure = null;
+  }
+
+  private fail(
+    error: unknown,
+    fallback: LocalizedText,
+    besideCriteria = false,
+  ) {
+    this.failure = displayFailure(error, fallback, { allowEmpty: true });
+    this.failureBesideCriteria = besideCriteria;
   }
 
   private transition(next: Phase) {
@@ -224,13 +236,17 @@ export class DecisionModelSettingsLifecycle {
 
   private currentSnapshot(): DecisionModelSettingsSnapshot {
     const failure = this.failure;
+    const besideCriteria = this.failureBesideCriteria;
     return {
       settings: this.settings,
       fresh: this.fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
       retry: this.phase === PHASES.IDLE && !this.fresh,
       get message() {
-        return failure?.message ?? "";
+        return besideCriteria ? "" : (failure?.message ?? "");
+      },
+      get criteriaMessage() {
+        return besideCriteria ? (failure?.message ?? "") : "";
       },
     };
   }

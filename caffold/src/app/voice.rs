@@ -14,12 +14,14 @@ use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 
 use keys::{ApiKeyStore, KeyStoreError};
+use keywords::{KeywordError, KeywordStore};
 use settings::VoiceSettingsStore;
 use whisper::Whisper;
 
 mod gemini;
 mod grok;
 mod keys;
+mod keywords;
 mod openai;
 mod settings;
 mod whisper;
@@ -39,6 +41,7 @@ fn router_with_service(service: VoiceService) -> Router {
             "/api/voice/keys/{provider}",
             put(store_voice_key).delete(remove_voice_key),
         )
+        .route("/api/voice/keywords", put(save_voice_keywords))
         .route(
             "/api/voice/transcribe",
             post(transcribe_voice).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES)),
@@ -100,6 +103,15 @@ async fn remove_voice_key(
 ) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
     require_same_origin(&headers)?;
     service.remove_key(provider).await.map(Json)
+}
+
+async fn save_voice_keywords(
+    State(service): State<VoiceService>,
+    headers: HeaderMap,
+    Json(request): Json<SaveKeywordsRequest>,
+) -> Result<Json<VoiceSettingsResponse>, VoiceApiError> {
+    require_same_origin(&headers)?;
+    service.save_keywords(&request.keywords).await.map(Json)
 }
 
 async fn transcribe_voice(
@@ -192,6 +204,7 @@ struct VoiceServiceInner {
     client: reqwest::Client,
     endpoints: ProviderEndpoints,
     keys: ApiKeyStore,
+    keywords: KeywordStore,
     settings: VoiceSettingsStore,
     whisper: Arc<Whisper>,
 }
@@ -215,6 +228,7 @@ impl VoiceService {
                 client,
                 endpoints,
                 keys: ApiKeyStore::open(voice_dir.clone()),
+                keywords: KeywordStore::open(voice_dir.clone()),
                 settings: VoiceSettingsStore::open(voice_dir),
                 whisper: Arc::new(whisper),
             }),
@@ -256,6 +270,7 @@ impl VoiceService {
             openai,
             gemini,
             grok,
+            keywords: self.keywords()?,
         })
     }
 
@@ -306,6 +321,17 @@ impl VoiceService {
         self.settings().await
     }
 
+    async fn save_keywords(
+        &self,
+        lines: &[String],
+    ) -> Result<VoiceSettingsResponse, VoiceApiError> {
+        self.inner
+            .keywords
+            .save(lines)
+            .map_err(VoiceApiError::keywords)?;
+        self.settings().await
+    }
+
     async fn transcribe(&self, wav: Bytes) -> Result<VoiceTranscriptResponse, VoiceApiError> {
         let samples = decode_wav(&wav)?;
         let provider = self.provider()?;
@@ -341,17 +367,17 @@ impl VoiceService {
                     provider.name()
                 ))
             })?;
+        let keywords = self.keywords()?;
+        let (client, endpoints) = (&self.inner.client, &self.inner.endpoints);
         let transcript = match provider {
             CloudProvider::Openai => {
-                openai::transcribe(&self.inner.client, &self.inner.endpoints.openai, &key, wav)
-                    .await
+                openai::transcribe(client, &endpoints.openai, &key, &keywords, wav).await
             }
             CloudProvider::Gemini => {
-                gemini::transcribe(&self.inner.client, &self.inner.endpoints.gemini, &key, wav)
-                    .await
+                gemini::transcribe(client, &endpoints.gemini, &key, &keywords, wav).await
             }
             CloudProvider::Grok => {
-                grok::transcribe(&self.inner.client, &self.inner.endpoints.grok, &key, wav).await
+                grok::transcribe(client, &endpoints.grok, &key, &keywords, wav).await
             }
         };
         transcript.map_err(|failure| VoiceApiError::provider(provider, failure))
@@ -369,6 +395,13 @@ impl VoiceService {
             .keys
             .is_configured(provider)
             .map_err(VoiceApiError::keys)
+    }
+
+    fn keywords(&self) -> Result<Vec<String>, VoiceApiError> {
+        self.inner
+            .keywords
+            .keywords()
+            .map_err(VoiceApiError::keywords)
     }
 }
 
@@ -423,6 +456,7 @@ struct VoiceSettingsResponse {
     openai: CloudProviderSettings,
     gemini: CloudProviderSettings,
     grok: CloudProviderSettings,
+    keywords: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -458,6 +492,11 @@ struct SelectProviderRequest {
 #[derive(Deserialize)]
 struct StoreKeyRequest {
     key: String,
+}
+
+#[derive(Deserialize)]
+struct SaveKeywordsRequest {
+    keywords: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -528,6 +567,20 @@ impl VoiceApiError {
                 Self::new(StatusCode::BAD_REQUEST, "invalid_voice_key", message)
             }
             KeyStoreError::Write(error) => Self::internal("voice_settings_write_failed", error),
+        }
+    }
+
+    fn keywords(error: KeywordError) -> Self {
+        match error {
+            KeywordError::Unreadable(detail) => Self::settings_unavailable(detail),
+            refused @ (KeywordError::TooMany
+            | KeywordError::TooLong(_)
+            | KeywordError::ForbiddenCharacter(_)) => Self::new(
+                StatusCode::BAD_REQUEST,
+                "invalid_voice_keywords",
+                refused.to_string(),
+            ),
+            KeywordError::Write(error) => Self::internal("voice_settings_write_failed", error),
         }
     }
 
@@ -775,6 +828,42 @@ mod tests {
         assert!(!body.to_string().contains("sk-unreadable-secret"));
     }
 
+    #[tokio::test]
+    async fn an_unreadable_keyword_file_stops_cloud_transcription_but_not_whisper() {
+        let temp = TempDir::new().unwrap();
+        let voice_dir = temp.path().join("voice");
+        std::fs::create_dir_all(&voice_dir).unwrap();
+        std::fs::write(voice_dir.join("keywords.json"), "{ not json").unwrap();
+        let service = service_with(
+            &temp,
+            Whisper::installed_test_model(temp.path()),
+            unreachable_endpoints(),
+        );
+
+        assert_eq!(
+            service.settings().await.unwrap_err().code,
+            "voice_settings_unavailable"
+        );
+        assert_eq!(
+            service.transcribe(short_recording()).await.unwrap().text,
+            "테스트 transcript"
+        );
+
+        service
+            .inner
+            .settings
+            .select(VoiceProvider::Openai)
+            .unwrap();
+        service
+            .inner
+            .keys
+            .store(CloudProvider::Openai, "sk-test")
+            .unwrap();
+        let error = service.transcribe(short_recording()).await.unwrap_err();
+
+        assert_eq!(error.code, "voice_settings_unavailable");
+    }
+
     async fn send(app: &Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
         let response = app.clone().oneshot(request).await.unwrap();
         let status = response.status();
@@ -807,6 +896,7 @@ mod tests {
             ("PUT", "/api/voice/provider", r#"{"provider":"openai"}"#),
             ("PUT", "/api/voice/keys/openai", r#"{"key":"sk-test"}"#),
             ("DELETE", "/api/voice/keys/openai", ""),
+            ("PUT", "/api/voice/keywords", r#"{"keywords":["Caffold"]}"#),
             ("POST", "/api/voice/model/install", ""),
             ("DELETE", "/api/voice/model", ""),
         ];
@@ -831,6 +921,7 @@ mod tests {
         )
         .await;
         assert_eq!(settings["selected"], "openai");
+        assert_eq!(settings["keywords"], serde_json::json!(["Caffold"]));
         assert_eq!(settings["whisper"]["downloading"], false);
     }
 
@@ -902,6 +993,73 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(rejected["error"]["code"], "invalid_voice_key");
+    }
+
+    #[tokio::test]
+    async fn saved_keywords_come_back_tidied_and_a_refusal_names_its_reason() {
+        let temp = TempDir::new().unwrap();
+        let app = router_with_service(uninstalled_service(&temp));
+        let settings = || {
+            Request::get("/api/voice/settings")
+                .body(Body::empty())
+                .unwrap()
+        };
+
+        let (_, fresh) = send(&app, settings()).await;
+        assert_eq!(fresh["keywords"], serde_json::json!([]));
+
+        let (status, saved) = send(
+            &app,
+            settings_change(
+                "PUT",
+                "/api/voice/keywords",
+                r#"{"keywords":["  Caffold ","","GlueSQL","Caffold"]}"#,
+                true,
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved["keywords"], serde_json::json!(["Caffold", "GlueSQL"]));
+
+        let (status, refused) = send(
+            &app,
+            settings_change(
+                "PUT",
+                "/api/voice/keywords",
+                r#"{"keywords":["<Caffold>"]}"#,
+                true,
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(refused["error"]["code"], "invalid_voice_keywords");
+        assert_eq!(
+            refused["error"]["message"],
+            r#"Keywords cannot contain <, >, or a line break: "<Caffold>"."#
+        );
+        let (_, kept) = send(&app, settings()).await;
+        assert_eq!(kept["keywords"], serde_json::json!(["Caffold", "GlueSQL"]));
+    }
+
+    #[tokio::test]
+    async fn keywords_that_cannot_be_written_are_an_internal_error() {
+        let temp = TempDir::new().unwrap();
+        std::fs::write(temp.path().join("voice"), "not a directory").unwrap();
+        let app = router_with_service(uninstalled_service(&temp));
+
+        let (status, body) = send(
+            &app,
+            settings_change(
+                "PUT",
+                "/api/voice/keywords",
+                r#"{"keywords":["Caffold"]}"#,
+                true,
+            ),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["error"]["code"], "voice_settings_write_failed");
     }
 
     #[tokio::test]
@@ -1188,6 +1346,45 @@ mod tests {
             transcript,
             serde_json::json!({ "text": "그록 transcript", "provider": "grok" })
         );
+    }
+
+    #[tokio::test]
+    async fn sends_the_saved_keywords_with_a_cloud_recording() {
+        let temp = TempDir::new().unwrap();
+        let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let grok = serve(Router::new().route(
+            "/v1/stt",
+            post({
+                let received = received.clone();
+                move |body: Bytes| async move {
+                    *received.lock().unwrap() = body.to_vec();
+                    r#"{"text":"Caffold"}"#
+                }
+            }),
+        ))
+        .await;
+        let service = service_with(
+            &temp,
+            Whisper::test_model(temp.path()),
+            ProviderEndpoints {
+                grok,
+                ..unreachable_endpoints()
+            },
+        );
+        service.select_provider(VoiceProvider::Grok).await.unwrap();
+        service
+            .store_key(CloudProvider::Grok, "xai-test")
+            .await
+            .unwrap();
+        service
+            .save_keywords(&["Caffold".to_string()])
+            .await
+            .unwrap();
+
+        service.transcribe(short_recording()).await.unwrap();
+
+        let body = String::from_utf8_lossy(&received.lock().unwrap()).into_owned();
+        assert!(body.contains("name=\"keyterm\"\r\n\r\nCaffold\r\n"));
     }
 
     #[tokio::test]

@@ -30,8 +30,9 @@ shows a saved key again.
 Apart from your agents talking to their own services, something leaves the host
 only in these cases:
 
-- **Voice input** with OpenAI, Gemini, or Grok sends each recording from the
-  host to that provider. See [Voice input](../voice-input.md#where-recordings-go).
+- **Voice input** with OpenAI, Gemini, or Grok sends each recording and your
+  keywords from the host to that provider. See
+  [Voice input](../voice-input.md#where-recordings-go).
 - **Caffold decides** sends each approval request an agent makes to the chosen
   approval model's provider, TypeSafe or OpenAI, with your extra rules and the
   last ten prompts you sent that Task. See

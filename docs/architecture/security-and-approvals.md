@@ -591,16 +591,20 @@ are not exposed.
   explicit Settings action and uses a pinned URL, byte length, and SHA-256
   checksum.
 - When OpenAI, Gemini, or Grok is selected, the backend sends each recording to
-  that provider's API with the saved key. Gemini interactions are created with
-  `store: false`. Tailscale protects remote transport to the host but is not a
-  speech service.
+  that provider's API with the saved key and the saved keyword list. Gemini
+  interactions are created with `store: false`. Tailscale protects remote
+  transport to the host but is not a speech service.
+- The keyword list lives in the data directory's `voice/keywords.json`. Settings
+  responses return it; Whisper does not use it. If the file cannot be read,
+  settings reads and cloud transcription fail as unavailable rather than send a
+  recording without it.
 - Saved API keys live in the data directory's `voice/keys.json`, with an
   owner-only directory (`0700`) and file (`0600`); a symbolic link at that path
   is refused. API responses report only whether a key is configured. Keys are
   not written to logs or error messages, and provider error bodies are not
   relayed.
-- Downloading or deleting the model, selecting a provider, and saving or
-  removing a key require a same-origin request.
+- Downloading or deleting the model, selecting a provider, saving or removing a
+  key, and saving the keyword list require a same-origin request.
 
 ## Fonts
 

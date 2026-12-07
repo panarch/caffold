@@ -11,7 +11,7 @@ pub(super) const API_BASE: &str = "https://api.x.ai";
 pub(super) const MODEL: &str = "grok-voice-transcribe-2.0";
 
 /// Transcribes a recording with Grok Voice Transcribe through xAI's
-/// `POST /v1/stt`.
+/// `POST /v1/stt`, biased toward the keywords as key terms.
 ///
 /// xAI answers an incorrect key with HTTP 400 rather than the 401 its
 /// documentation lists, so a 400 body is read to tell that key apart from a
@@ -20,6 +20,7 @@ pub(super) async fn transcribe(
     client: &Client,
     api_base: &str,
     key: &ApiKey,
+    keywords: &[String],
     wav: Bytes,
 ) -> Result<String, ProviderFailure> {
     let length = wav.len() as u64;
@@ -28,7 +29,12 @@ pub(super) async fn transcribe(
         .mime_str("audio/wav")
         .expect("audio/wav is a valid MIME type");
     // xAI may ignore fields that follow the file.
-    let form = Form::new().text("model", MODEL).part("file", recording);
+    let form = keywords
+        .iter()
+        .fold(Form::new().text("model", MODEL), |form, keyword| {
+            form.text("keyterm", keyword.clone())
+        })
+        .part("file", recording);
     let response = client
         .post(format!("{api_base}/v1/stt"))
         .bearer_auth(key.expose())
@@ -150,6 +156,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "xai-test"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await
@@ -172,6 +179,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "xai-test"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await;
@@ -201,6 +209,33 @@ mod tests {
                 .windows(RECORDING.len())
                 .any(|window| window == RECORDING)
         );
+    }
+
+    #[tokio::test]
+    async fn sends_each_keyword_as_a_key_term_before_the_recording() {
+        let temp = TempDir::new().unwrap();
+        let captured = Arc::new(Mutex::new(CapturedRequest::default()));
+        let base = provider_server(StatusCode::OK, r#"{"text":"Caffold"}"#, captured.clone()).await;
+
+        transcribe(
+            &Client::new(),
+            &base,
+            &api_key(&temp, "xai-test"),
+            &["Caffold".to_string(), "커밋".to_string()],
+            Bytes::from_static(RECORDING),
+        )
+        .await
+        .unwrap();
+
+        let request = captured.lock().unwrap();
+        let body = String::from_utf8_lossy(&request.body);
+        let file = body.find("name=\"file\"").unwrap();
+        for keyword in ["Caffold", "커밋"] {
+            let field = body
+                .find(&format!("name=\"keyterm\"\r\n\r\n{keyword}\r\n"))
+                .unwrap_or_else(|| panic!("the form must carry {keyword}"));
+            assert!(field < file, "{keyword} must precede the recording");
+        }
     }
 
     #[tokio::test]
@@ -279,6 +314,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "xai-test"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await;
@@ -300,7 +336,9 @@ mod tests {
         )
         .unwrap();
 
-        let transcript = transcribe(&Client::new(), API_BASE, &key, Bytes::from(wav))
+        let keywords = ["Caffold", ".caffold", "GlueSQL", "커밋"].map(String::from);
+
+        let transcript = transcribe(&Client::new(), API_BASE, &key, &keywords, Bytes::from(wav))
             .await
             .expect("Grok must transcribe the recording");
 
@@ -332,6 +370,7 @@ mod tests {
             &Client::new(),
             API_BASE,
             &api_key(&temp, "xai-caffold-incorrect-key"),
+            &[],
             Bytes::from(silence.into_inner()),
         )
         .await;

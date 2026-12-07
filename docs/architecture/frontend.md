@@ -699,10 +699,10 @@ Product-owned native controls use distinct closed action kinds rather than
 pretending to be buttons. Appearance declares non-current Theme radios and the
 three size ranges; Fonts declares its Interface and Code font selects; Files
 declares its non-current ordering radio; Voice Input declares its non-current
-provider radios and each provider's API key textbox; Approval Model declares its
-non-current model radios, each model's API key textbox, and its Extra rules
-textbox; Name & Icon declares its Name textbox and its
-non-current icon radios; Claude declares its Config directory textbox;
+provider radios, each provider's API key textbox, and its Keywords textbox;
+Approval Model declares its non-current model radios, each model's API key
+textbox, and its Extra rules textbox; Name & Icon declares its Name textbox and
+its non-current icon radios; Claude declares its Config directory textbox;
 Keyboard declares its enabled On/Off switch;
 and the Compare Tree declares its comparison-base select, and in Git Compare
 its head select too, while Review and Git Compare inject the action meaning. A
@@ -2762,9 +2762,10 @@ ranges; Fonts registers both font choices, the Reset of a changed one, each
 preset's Download, Cancel, or Delete, Upload fonts, and each uploaded font's
 Add file and Delete; Files registers the non-current order and direction
 choices and composes the preview tree's actions and scroll surface;
-Voice Input registers its non-current provider choices and its enabled API key
-fields; Approval Model registers its non-current model choices, its enabled API
-key fields, and its Extra rules field;
+Voice Input registers its non-current provider choices, its enabled API key
+fields, and its Keywords field and Save keywords; Approval Model registers its
+non-current model choices, its enabled API key fields, and its Extra rules
+field;
 Name & Icon registers its enabled Name field and Save and its non-current
 icons; Language Servers registers its language switches, its running servers'
 path fields, and Turn off buttons; Claude registers its enabled Config directory field, Save, and Use
@@ -2847,14 +2848,18 @@ browser owns when and where that derived image is presented.
 
 Settings Voice Input owns a route-scoped request lifecycle over the server's
 voice settings: the selected provider, the model each provider uses, whether
-each API key is configured, and the Whisper model's download and memory state.
-Server responses are the only writers of those settings, and the page never
-receives a saved key. The provider radios show only the server's selection: a
-change locks the controls while its request is in flight, and the new choice
-appears once the server accepts it. A key form clears its field only after the
-server accepts the key. A server rejection keeps the settings current and shows
-its message. A transport or server failure keeps the last settings visible but
-locks the controls until a later read succeeds.
+each API key is configured, the keyword list, and the Whisper model's download
+and memory state. Server responses are the only writers of those settings, and
+the page never receives a saved key. The provider radios show only the server's
+selection: a change locks the controls while its request is in flight, and the
+new choice appears once the server accepts it. A key form clears its field only
+after the server accepts the key. The Keywords field sends its lines as typed
+and then shows the list the server kept; while a person is typing in it, a
+later settings response does not overwrite the draft. A server rejection keeps
+the settings current and shows its message. The lifecycle publishes a refused
+keyword list's message for the Keywords part and every other message for the
+page. A transport or server failure keeps the last settings visible but locks
+the controls until a later read succeeds.
 
 The lifecycle nodes and complete allowed edges are:
 

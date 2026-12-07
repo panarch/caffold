@@ -220,7 +220,7 @@ test("a key that did not work says so instead of looking configured", { tag: "@s
   );
 });
 
-test("rules the server refuses are reported without losing what was typed", { tag: "@server-steady" }, async ({
+test("rules the server refuses are reported between them and Save without losing what was typed", { tag: ["@desktop", "@phone"] }, async ({
   page,
 }) => {
   await installDecisionModelSettings(page);
@@ -239,13 +239,33 @@ test("rules the server refuses are reported without losing what was typed", { ta
   await page.goto("/settings/decision-model");
   const decisionModel = settingsPage(page);
   const rules = decisionModel.getByLabel("Extra rules");
-  await rules.fill("Far too much judgement.");
-  await decisionModel.getByRole("button", { name: "Save extra rules" }).click();
+  // Long enough that the field stops growing and scrolls inside.
+  const typed = Array.from(
+    { length: 60 },
+    (_, index) => `Rule ${index + 1}: far too much judgement.`,
+  ).join("\n");
+  await rules.fill(typed);
+  expect(
+    await rules.evaluate((field) => field.scrollHeight > field.clientHeight),
+  ).toBe(true);
+  const save = decisionModel.getByRole("button", { name: "Save extra rules" });
+  await save.scrollIntoViewIfNeeded();
+  await save.click();
 
-  await expect(decisionModel.locator(".settings-decision-model-message")).toHaveText(
-    "The rules are too long.",
-  );
-  await expect(rules).toHaveValue("Far too much judgement.");
+  const reason = decisionModel
+    .locator(".settings-decision-model-criteria")
+    .getByRole("alert");
+  await expect(reason).toHaveText("The rules are too long.");
+  await expect(reason).toBeInViewport();
+  const [rulesBox, reasonBox, saveBox] = await Promise.all([
+    rules.boundingBox(),
+    reason.boundingBox(),
+    save.boundingBox(),
+  ]);
+  expect(reasonBox.y).toBeGreaterThanOrEqual(rulesBox.y + rulesBox.height);
+  expect(reasonBox.y + reasonBox.height).toBeLessThanOrEqual(saveBox.y);
+  await expect(decisionModel.locator(".settings-decision-model-message")).toBeHidden();
+  await expect(rules).toHaveValue(typed);
   await expect(decisionModel.getByRole("button", { name: "Retry" })).toBeHidden();
 });
 

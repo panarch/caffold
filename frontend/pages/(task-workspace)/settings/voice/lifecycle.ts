@@ -2,6 +2,7 @@ import {
   getVoiceSettings,
   removeVoiceKey,
   removeVoiceModel,
+  saveVoiceKeywords,
   selectVoiceProvider,
   startVoiceModelDownload,
   storeVoiceKey,
@@ -36,6 +37,7 @@ export interface VoiceSettings {
   openai: CloudProvider;
   gemini: CloudProvider;
   grok: CloudProvider;
+  keywords: string[];
 }
 
 interface CloudProvider {
@@ -49,6 +51,8 @@ export interface VoiceSettingsSnapshot {
   busy: boolean;
   retry: boolean;
   message: string;
+  /** Why the server refused the last keyword list, shown beside the list. */
+  keywordsMessage: string;
 }
 
 type Request = () => Promise<unknown>;
@@ -72,8 +76,8 @@ const PHASE_EDGES = new Map<Phase, Set<Phase>>([
 
 /**
  * Sequences Settings → Voice Input reads and changes. The server owns the
- * selected provider, the keys, and the Whisper download; while a download runs
- * this owner polls, and the page stays usable for other changes.
+ * selected provider, the keys, the keywords, and the Whisper download; while a
+ * download runs this owner polls, and the page stays usable for other changes.
  */
 export class VoiceSettingsLifecycle {
   private readonly requests: {
@@ -83,6 +87,7 @@ export class VoiceSettingsLifecycle {
     removeModel: Request;
     storeKey: (provider: string, key: string) => Promise<unknown>;
     removeKey: (provider: string) => Promise<unknown>;
+    saveKeywords: (keywords: string[]) => Promise<unknown>;
   };
   private readonly onChange: (snapshot: VoiceSettingsSnapshot) => void;
   private readonly schedule: (callback: () => void, delay: number) => number;
@@ -94,6 +99,7 @@ export class VoiceSettingsLifecycle {
   private settings: VoiceSettings | null = null;
   private fresh = false;
   private failure: Pick<Error, "message"> | null = null;
+  private failureBesideKeywords = false;
   snapshot: VoiceSettingsSnapshot;
 
   constructor({
@@ -103,6 +109,7 @@ export class VoiceSettingsLifecycle {
     removeModel = removeVoiceModel,
     storeKey = storeVoiceKey,
     removeKey = removeVoiceKey,
+    saveKeywords = saveVoiceKeywords,
     onChange = () => {},
     schedule = window.setTimeout.bind(window),
     cancel = window.clearTimeout.bind(window),
@@ -113,6 +120,7 @@ export class VoiceSettingsLifecycle {
     removeModel?: Request;
     storeKey?: (provider: string, key: string) => Promise<unknown>;
     removeKey?: (provider: string) => Promise<unknown>;
+    saveKeywords?: (keywords: string[]) => Promise<unknown>;
     onChange?: (snapshot: VoiceSettingsSnapshot) => void;
     schedule?: (callback: () => void, delay: number) => number;
     cancel?: (timer: number) => void;
@@ -124,6 +132,7 @@ export class VoiceSettingsLifecycle {
       removeModel,
       storeKey,
       removeKey,
+      saveKeywords,
     };
     this.onChange = onChange;
     this.schedule = schedule;
@@ -163,9 +172,7 @@ export class VoiceSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.LOADING)) return;
       this.fresh = false;
-      this.failure = displayFailure(error, copy.voiceSettingsCouldNotBeLoaded, {
-        allowEmpty: true,
-      });
+      this.fail(error, copy.voiceSettingsCouldNotBeLoaded);
       this.transition(PHASES.IDLE);
       this.publish();
     }
@@ -206,8 +213,21 @@ export class VoiceSettingsLifecycle {
     );
   }
 
+  /** Sends the lines as written; the server trims and checks them. */
+  saveKeywords(lines: string[]) {
+    return this.mutate(
+      () => this.requests.saveKeywords(lines),
+      copy.keywordsCouldNotBeSaved,
+      { refusalBesideKeywords: true },
+    );
+  }
+
   /** Resolves `true` only when the server accepted the change. */
-  private async mutate(request: Request, failureMessage: LocalizedText) {
+  private async mutate(
+    request: Request,
+    failureMessage: LocalizedText,
+    { refusalBesideKeywords = false } = {},
+  ) {
     if (
       !this.active ||
       !this.fresh ||
@@ -232,9 +252,11 @@ export class VoiceSettingsLifecycle {
       if (!rejectedByServer) {
         this.fresh = false;
       }
-      this.failure = displayFailure(error, failureMessage, {
-        allowEmpty: true,
-      });
+      this.fail(
+        error,
+        failureMessage,
+        rejectedByServer && refusalBesideKeywords,
+      );
       this.settle();
       return false;
     }
@@ -244,6 +266,15 @@ export class VoiceSettingsLifecycle {
     this.settings = settings;
     this.fresh = true;
     this.failure = null;
+  }
+
+  private fail(
+    error: unknown,
+    fallback: LocalizedText,
+    besideKeywords = false,
+  ) {
+    this.failure = displayFailure(error, fallback, { allowEmpty: true });
+    this.failureBesideKeywords = besideKeywords;
   }
 
   /** Leaves a request for the phase the last known settings call for. */
@@ -281,11 +312,7 @@ export class VoiceSettingsLifecycle {
     } catch (error) {
       if (!this.isCurrent(operation, PHASES.POLLING)) return;
       this.fresh = false;
-      this.failure = displayFailure(
-        error,
-        copy.voiceSettingsCouldNotBeRefreshed,
-        { allowEmpty: true },
-      );
+      this.fail(error, copy.voiceSettingsCouldNotBeRefreshed);
       this.publish();
     }
     this.schedulePoll(operation);
@@ -310,13 +337,17 @@ export class VoiceSettingsLifecycle {
 
   private currentSnapshot(): VoiceSettingsSnapshot {
     const failure = this.failure;
+    const besideKeywords = this.failureBesideKeywords;
     return {
       settings: this.settings,
       fresh: this.fresh,
       busy: this.phase === PHASES.LOADING || this.phase === PHASES.MUTATING,
       retry: this.phase === PHASES.IDLE && !this.fresh,
       get message() {
-        return failure?.message ?? "";
+        return besideKeywords ? "" : (failure?.message ?? "");
+      },
+      get keywordsMessage() {
+        return besideKeywords ? (failure?.message ?? "") : "";
       },
     };
   }
@@ -351,7 +382,9 @@ function normalizeVoiceSettings(payload: unknown): VoiceSettings {
       (provider) =>
         typeof value[provider]?.model === "string" &&
         typeof value[provider]?.keyConfigured === "boolean",
-    );
+    ) &&
+    Array.isArray(value.keywords) &&
+    value.keywords.every((keyword) => typeof keyword === "string");
   if (!valid) {
     throw localizedError(copy.caffoldReturnedInvalidVoiceSettings);
   }
@@ -379,6 +412,7 @@ function normalizeVoiceSettings(payload: unknown): VoiceSettings {
       model: settings.grok.model,
       keyConfigured: settings.grok.keyConfigured,
     },
+    keywords: [...settings.keywords],
   };
 }
 

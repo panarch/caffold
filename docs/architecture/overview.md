@@ -177,11 +177,16 @@ recording in memory and transcribes it with the provider selected in
   provider is selected or the model is deleted.
 - OpenAI (`gpt-transcribe`), Gemini (`gemini-3.5-transcribe`), and Grok
   (`grok-voice-transcribe-2.0`) receive the recording from the backend with the
-  API key saved on the host.
+  API key saved on the host and the keyword list, as their `keywords[]`,
+  `custom_vocabulary`, and `keyterm` hints respectively. An empty list adds no
+  field. The backend keeps the list trimmed, without blank or repeated lines,
+  and refuses more than 100 keywords, a keyword longer than 50 characters, or
+  one holding `<`, `>`, or a line break: xAI's limits, and characters OpenAI
+  refuses.
 
 The resulting text is inserted at the saved selection. Caffold never stores
 recordings. [Security and Approvals](security-and-approvals.md#voice-input)
-defines the key storage and request rules.
+defines the key and keyword storage and request rules.
 
 ### Language servers
 

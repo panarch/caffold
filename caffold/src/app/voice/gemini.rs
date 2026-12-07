@@ -13,7 +13,7 @@ pub(super) const API_BASE: &str = "https://generativelanguage.googleapis.com";
 pub(super) const MODEL: &str = "gemini-3.5-transcribe";
 
 /// Transcribes a recording with one `POST /v1beta/interactions` call to
-/// Gemini 3.5 Transcribe.
+/// Gemini 3.5 Transcribe, biased toward the keywords as custom vocabulary.
 ///
 /// Interactions are stored by default; Caffold never reads one back, so it
 /// asks Gemini not to keep it.
@@ -21,6 +21,7 @@ pub(super) async fn transcribe(
     client: &Client,
     api_base: &str,
     key: &ApiKey,
+    keywords: &[String],
     wav: Bytes,
 ) -> Result<String, ProviderFailure> {
     let request = InteractionRequest {
@@ -31,6 +32,11 @@ pub(super) async fn transcribe(
             mime_type: "audio/wav",
         }],
         store: false,
+        generation_config: (!keywords.is_empty()).then_some(GenerationConfig {
+            transcription_config: TranscriptionConfig {
+                custom_vocabulary: keywords,
+            },
+        }),
     };
     let body = serde_json::to_vec(&request).expect("an interaction request serializes");
     let mut key_header =
@@ -65,10 +71,12 @@ pub(super) async fn transcribe(
 }
 
 #[derive(Serialize)]
-struct InteractionRequest {
+struct InteractionRequest<'a> {
     model: &'static str,
     input: [AudioInput; 1],
     store: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generation_config: Option<GenerationConfig<'a>>,
 }
 
 #[derive(Serialize)]
@@ -77,6 +85,16 @@ struct AudioInput {
     kind: &'static str,
     data: String,
     mime_type: &'static str,
+}
+
+#[derive(Serialize)]
+struct GenerationConfig<'a> {
+    transcription_config: TranscriptionConfig<'a>,
+}
+
+#[derive(Serialize)]
+struct TranscriptionConfig<'a> {
+    custom_vocabulary: &'a [String],
 }
 
 #[derive(Deserialize)]
@@ -221,6 +239,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "gemini-key"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await
@@ -243,6 +262,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "gemini-key"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await;
@@ -262,6 +282,35 @@ mod tests {
                 }],
                 "store": false,
             })
+        );
+    }
+
+    #[tokio::test]
+    async fn asks_for_the_keywords_as_custom_vocabulary() {
+        let temp = TempDir::new().unwrap();
+        let captured = Arc::new(Mutex::new(CapturedRequest::default()));
+        let base = provider_server(
+            StatusCode::OK,
+            r#"{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"Caffold"}]}]}"#,
+            captured.clone(),
+        )
+        .await;
+
+        transcribe(
+            &Client::new(),
+            &base,
+            &api_key(&temp, "gemini-key"),
+            &["Caffold".to_string(), "커밋".to_string()],
+            Bytes::from_static(RECORDING),
+        )
+        .await
+        .unwrap();
+
+        let request = captured.lock().unwrap();
+        // The field path from https://aistudio.google.com/docs/transcribe.
+        assert_eq!(
+            serde_json::from_slice::<Value>(&request.body).unwrap()["generation_config"],
+            json!({ "transcription_config": { "custom_vocabulary": ["Caffold", "커밋"] } })
         );
     }
 
@@ -389,6 +438,7 @@ mod tests {
             &Client::new(),
             &base,
             &api_key(&temp, "gemini-key"),
+            &[],
             Bytes::from_static(RECORDING),
         )
         .await;
@@ -410,7 +460,9 @@ mod tests {
         )
         .unwrap();
 
-        let transcript = transcribe(&Client::new(), API_BASE, &key, Bytes::from(wav))
+        let keywords = ["Caffold", ".caffold", "GlueSQL", "커밋"].map(String::from);
+
+        let transcript = transcribe(&Client::new(), API_BASE, &key, &keywords, Bytes::from(wav))
             .await
             .expect("Gemini must transcribe the recording");
 
