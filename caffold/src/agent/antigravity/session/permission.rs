@@ -319,7 +319,7 @@ fn normalize(
                 .collect()
         })
         .unwrap_or_default();
-    let warning = tool
+    let reason = tool
         .pointer("/_meta/agy.security.warning/message")
         .and_then(Value::as_str)
         .or_else(|| {
@@ -329,6 +329,12 @@ fn normalize(
                     .and_then(Value::as_str)
             })
         })
+        .or_else(|| {
+            params
+                .pointer("/_meta/antigravity/autoReview/trigger/detail")
+                .and_then(Value::as_str)
+                .filter(|detail| !detail.trim().is_empty())
+        })
         .map(str::to_string);
     Ok(ApprovalRequest {
         requires_human: false,
@@ -336,7 +342,7 @@ fn normalize(
         turn_id: None,
         item_id: None,
         title,
-        reason: warning,
+        reason,
         detail: ApprovalDetail {
             tool: Some(ApprovalToolDetail {
                 server_name: "Antigravity".into(),
@@ -369,6 +375,7 @@ mod tests {
     fn permission_ids_keep_the_child_and_rpc_type_and_offer_only_native_grants() {
         let frame = json!({"id":7,"params":{"toolCall":{"toolCallId":"live-control-id","title":"A question-looking title?","rawInput":{"CommandLine":"pwd"}},"options":[{"optionId":"a","kind":"allow_once"},{"optionId":"d","kind":"reject_once"}]}});
         let request = normalize("child-1", &RpcId::Number(7).key(), &frame).unwrap();
+        assert_eq!(request.reason, None);
         assert!(request.turn_id.is_none() && request.item_id.is_none());
         assert_eq!(
             request.decisions,
@@ -384,5 +391,68 @@ mod tests {
             approval_id("child-1", &RpcId::String("7".into()).key())
         );
         assert_ne!(request.id, approval_id("child-2", &RpcId::Number(7).key()));
+    }
+
+    #[test]
+    fn tool_warning_takes_precedence_over_choice_warning_and_auto_review_detail() {
+        let frame = json!({"id":7,"params":{
+            "toolCall":{"toolCallId":"command","title":"Run command","_meta":{
+                "agy.security.warning":{"message":"Tool warning"}
+            }},
+            "options":[{"optionId":"a","kind":"allow_once","_meta":{
+                "agy.security.warning":{"message":"Choice warning"}
+            }}],
+            "_meta":{"antigravity":{"autoReview":{"trigger":{"detail":"Review detail"}}}}
+        }});
+        let request = normalize("child-1", &RpcId::Number(7).key(), &frame).unwrap();
+        assert_eq!(request.reason.as_deref(), Some("Tool warning"));
+    }
+
+    #[test]
+    fn choice_warning_takes_precedence_over_auto_review_detail() {
+        let frame = json!({"id":7,"params":{
+            "toolCall":{"toolCallId":"command","title":"Run command"},
+            "options":[{"optionId":"a","kind":"allow_once","_meta":{
+                "agy.security.warning":{"message":"Choice warning"}
+            }}],
+            "_meta":{"antigravity":{"autoReview":{"trigger":{"detail":"Review detail"}}}}
+        }});
+        let request = normalize("child-1", &RpcId::Number(7).key(), &frame).unwrap();
+        assert_eq!(request.reason.as_deref(), Some("Choice warning"));
+    }
+
+    #[test]
+    fn auto_review_trigger_without_detail_leaves_the_reason_absent() {
+        let frame = json!({"id":7,"params":{
+            "toolCall":{"toolCallId":"command","title":"Run command"},
+            "options":[{"optionId":"a","kind":"allow_once"}],
+            "_meta":{"antigravity":{"autoReview":{
+                "decision":"escalated","mode":"accept-edits","trigger":{"type":"default_fallback"}
+            }}}
+        }});
+        let request = normalize("child-1", &RpcId::Number(7).key(), &frame).unwrap();
+        assert_eq!(request.reason, None);
+    }
+
+    #[test]
+    fn auto_review_detail_must_be_a_string() {
+        let frame = json!({"id":7,"params":{
+            "toolCall":{"toolCallId":"command","title":"Run command"},
+            "options":[{"optionId":"a","kind":"allow_once"}],
+            "_meta":{"antigravity":{"autoReview":{"trigger":{"detail":{"message":"Unknown shape"}}}}}
+        }});
+        let request = normalize("child-1", &RpcId::Number(7).key(), &frame).unwrap();
+        assert_eq!(request.reason, None);
+    }
+
+    #[test]
+    fn blank_auto_review_detail_leaves_the_reason_absent() {
+        let frame = json!({"id":7,"params":{
+            "toolCall":{"toolCallId":"command","title":"Run command"},
+            "options":[{"optionId":"a","kind":"allow_once"}],
+            "_meta":{"antigravity":{"autoReview":{"trigger":{"detail":" \t\n"}}}}
+        }});
+        let request = normalize("child-1", &RpcId::Number(7).key(), &frame).unwrap();
+        assert_eq!(request.reason, None);
     }
 }

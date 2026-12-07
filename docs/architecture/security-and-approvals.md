@@ -470,8 +470,9 @@ turn/item IDs. Allow once,
 allow always, and deny use only the option IDs/kinds actually offered; cancel
 returns the native cancelled outcome. Deny and stop sends the native rejection
 then asks to interrupt. A terminal update for the exact wire tool-call ID
-withdraws its pending request. The agent's option warning is shown without
-broadening the native grant.
+withdraws its pending request. The approval reason uses the native security
+warning when present, with the CLI's auto-review escalation detail as a
+fallback.
 
 The approval model marks the prompts of an approval's turn only when the approval names
 its exact display turn. A reconstructed approval without a native association marks

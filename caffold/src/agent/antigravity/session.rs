@@ -1905,6 +1905,10 @@ mod tests {
                 })
                 .await
                 .unwrap();
+                assert_eq!(
+                    approval.reason.as_deref(),
+                    Some("Review this command before it runs.")
+                );
                 assert!(approval.turn_id.as_deref().unwrap().starts_with("acp:"));
                 let mut replayed = harness.environment.events.subscribe();
                 let second = restored(&harness, &first).await;
@@ -1932,6 +1936,7 @@ mod tests {
                     panic!("the waiting question is published once: {asked:?}")
                 };
                 assert_eq!(again.id, approval.id);
+                assert_eq!(again.reason, approval.reason);
                 assert_eq!(again.turn_id.as_ref(), Some(&continued));
                 assert_eq!(
                     shown,
