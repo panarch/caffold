@@ -15,7 +15,9 @@ use super::{
     protocol::{PermissionMode, PermissionOption},
     translate,
 };
-use crate::agent::{ActivityStatus, ConversationItem, ItemKind, Turn, TurnOrigin, TurnStatus};
+use crate::agent::{
+    ActivityStatus, AgentCommand, ConversationItem, ItemKind, Turn, TurnOrigin, TurnStatus,
+};
 
 pub(super) struct Session {
     pub(super) thread_id: String,
@@ -51,6 +53,9 @@ pub(super) struct SessionState {
     pub(super) title: Option<String>,
     pub(super) context_window: Option<u64>,
     pub(super) session_tokens: Option<u64>,
+    /// The commands the session offers, as the Composer's menu shows them:
+    /// the connection's list until the session sends its own.
+    pub(super) commands: Vec<AgentCommand>,
     /// How many times the leader has been asked how full the context is, and
     /// which ask was last reported. A slower answer to an older ask must not
     /// stand over a newer one.

@@ -9,6 +9,8 @@
 //! What is here is what a Task needs of an agent: begin a conversation, open
 //! one and watch it, page back through its turns, stop watching, begin a turn,
 //! add to a running one, stop it, and say how the agent can be allowed to work.
+//! The commands an agent runs from a prompt that starts with `/` are here too:
+//! Claude and Grok both list theirs, and Caffold offers them as written.
 //! Whether an agent is installed is here too, because every driver already
 //! checks its own executable before a Task runs it. Answering an approval, the
 //! rest of readiness, and settings are still each agent's own, because Caffold
@@ -42,8 +44,8 @@ use super::codex::{
 };
 use super::grok::{GrokClient, GrokTurnOptions, grok_turn_options};
 use super::{
-    ActivityStatus, Conversation, ConversationItem, ItemKind, MessageContent, ThreadStatus,
-    TurnPage, TurnState,
+    ActivityStatus, AgentCommand, Conversation, ConversationItem, ItemKind, MessageContent,
+    ThreadStatus, TurnPage, TurnState,
 };
 
 /// How many turns come back with a conversation that has just been opened.
@@ -590,6 +592,18 @@ impl Driver {
                     agreed: AgreedTurnOptions::Grok(accepted),
                 })
             }
+        }
+    }
+
+    /// The commands the agent last said this conversation offers, for the
+    /// Composer's menu. Later changes arrive as
+    /// [`SessionEventKind::CommandsReported`](super::SessionEventKind::CommandsReported).
+    pub(crate) async fn commands_of(&self, conversation_id: &str) -> Vec<AgentCommand> {
+        match self {
+            // Their harnesses list no commands to a client.
+            Self::Codex(_) | Self::Copilot(_) | Self::Antigravity(_) => Vec::new(),
+            Self::Claude(claude) => claude.client.commands_of(conversation_id).await,
+            Self::Grok(client) => client.commands_of(conversation_id).await,
         }
     }
 

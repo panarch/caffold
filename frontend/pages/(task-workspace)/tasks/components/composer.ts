@@ -6,6 +6,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
+import type { AgentCommand } from "#app/api.js";
 import {
   directionalValue,
   type LocalizedText,
@@ -18,11 +19,20 @@ import { inlineIcon, warmIcons } from "#components/icons.js";
 import { cleanLogicalPath } from "../task-format.js";
 import { copy } from "./composer.locale.js";
 import "./composer/components/attachments.js";
+import "./composer/components/command-hint.js";
+import type { CaffoldTaskCommandHint } from "./composer/components/command-hint.js";
+import "./composer/components/command-menu.js";
 import type {
   AttachmentRemoveDetail,
   CaffoldTaskComposerAttachments,
   ComposerAttachment,
 } from "./composer/components/attachments.js";
+import type {
+  CaffoldTaskCommandMenu,
+  CommandAnnouncement,
+  CommandChoice,
+  CommandPrompt,
+} from "./composer/components/command-menu.js";
 import "./composer/components/context-usage.js";
 import type { CaffoldTaskContextUsage } from "./composer/components/context-usage.js";
 import "./composer/components/voice-level-meter.js";
@@ -234,6 +244,14 @@ export class CaffoldTaskComposer extends CaffoldElement {
   private readonly usagePie = new DrawnRef<CaffoldTaskContextUsage>(this);
   private readonly levelMeter = new DrawnRef<CaffoldVoiceLevelMeter>(this);
   private readonly primaryButton = new DrawnRef<HTMLButtonElement>(this);
+  // The commands the Task's agent runs itself from a prompt that starts with
+  // `/`, as it last said.
+  private commands: readonly AgentCommand[] = [];
+  private promptFocused = false;
+  // What the command menu says is highlighted, for the status line.
+  private commandAnnouncement = "";
+  private readonly commandMenu = new DrawnRef<CaffoldTaskCommandMenu>(this);
+  private readonly commandHint = new DrawnRef<CaffoldTaskCommandHint>(this);
   private readonly dragOver = (event: DragEvent) => this.handleDragover(event);
   private readonly dragLeave = (event: DragEvent) =>
     this.handleDragleave(event);
@@ -475,6 +493,16 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.contextUsage?.setSnapshot(context);
   }
 
+  // The commands the Task's agent offers. An agent that offers none leaves `/`
+  // an ordinary character.
+  setCommands(commands: readonly AgentCommand[]) {
+    if (JSON.stringify(commands) === JSON.stringify(this.commands)) {
+      return;
+    }
+    this.commands = commands;
+    this.requestUpdate();
+  }
+
   turnOptions() {
     return this.optionsControl.value ?? null;
   }
@@ -621,6 +649,10 @@ export class CaffoldTaskComposer extends CaffoldElement {
     const options = this.turnOptions()?.snapshot();
     const action = this.primaryActionView();
     const busy = submitting || voiceBusy || context.interrupting;
+    // The field reads in the code typeface whenever it holds something the
+    // agent may take as a command.
+    const commandPrompt =
+      this.commands.length > 0 && state.prompt.startsWith("/");
     return html`
       <form
         class=${`task-composer ${context.className ?? ""}`.trim()}
@@ -630,6 +662,11 @@ export class CaffoldTaskComposer extends CaffoldElement {
         aria-busy=${busy ? "true" : "false"}
         @submit=${this.handleSubmit}
       >
+        <caffold-task-command-hint
+          ${drawn(this.commandHint)}
+          dir="ltr"
+          aria-hidden="true"
+        ></caffold-task-command-hint>
         <div class="task-composer-panel" ?data-drop-target=${this.dropTarget}>
           <caffold-task-composer-attachments
             ${drawn(this.attachmentStrip)}
@@ -654,6 +691,10 @@ export class CaffoldTaskComposer extends CaffoldElement {
             placeholder=${composerLabel(context.placeholder)}
             aria-label=${composerLabel(context.ariaLabel)}
             ?disabled=${fieldDisabled}
+            ?data-command-prompt=${commandPrompt}
+            aria-autocomplete=${this.commands.length ? "list" : nothing}
+            @focus=${this.promptFocusChanged}
+            @blur=${this.promptFocusChanged}
             @input=${this.handleInput}
             @keydown=${this.handleKeydown}
             @compositionstart=${this.compositionStarted}
@@ -874,6 +915,13 @@ export class CaffoldTaskComposer extends CaffoldElement {
             </div>
           </div>
         </div>
+        <caffold-task-command-menu
+          ${drawn(this.commandMenu)}
+          popover="manual"
+          @caffold:task-command-choose=${this.commandChosen}
+          @caffold:task-command-announce=${this.commandAnnounced}
+        ></caffold-task-command-menu>
+        <p class="task-composer-command-status sr-only" role="status">${this.commandAnnouncement}</p>
       </form>
     `;
   }
@@ -892,6 +940,13 @@ export class CaffoldTaskComposer extends CaffoldElement {
       !held,
     );
     this.syncPromptField(held?.prompt ?? this.state.prompt);
+    const commandPrompt: CommandPrompt = {
+      commands: this.commands,
+      prompt: this.state.prompt,
+      active: this.promptFocused && !this.promptFieldLocked(),
+    };
+    this.commandMenu.value?.setPrompt(commandPrompt);
+    this.commandHint.value?.setPrompt(commandPrompt);
   }
 
   // An owner that sizes around the Composer hears that it may have changed.
@@ -1039,6 +1094,9 @@ export class CaffoldTaskComposer extends CaffoldElement {
   }
 
   private handleKeydown(event: KeyboardEvent) {
+    if (this.commandMenu.value?.handleKey(event)) {
+      return;
+    }
     if (
       event.key !== "Enter" ||
       event.shiftKey ||
@@ -1060,6 +1118,26 @@ export class CaffoldTaskComposer extends CaffoldElement {
     }
     event.preventDefault();
     form.requestSubmit();
+  }
+
+  private promptFocusChanged(event: FocusEvent) {
+    this.promptFocused = event.type === "focus";
+    this.requestUpdate();
+  }
+
+  // Choosing a command writes its name for the person to finish and send; the
+  // agent runs it when the prompt reaches it.
+  private commandChosen(event: CustomEvent<CommandChoice>) {
+    this.state.prompt = `/${event.detail.name} `;
+    this.state.selectionStart = this.state.prompt.length;
+    this.state.selectionEnd = this.state.prompt.length;
+    this.draw();
+    this.focus();
+  }
+
+  private commandAnnounced(event: CustomEvent<CommandAnnouncement>) {
+    this.commandAnnouncement = event.detail.text;
+    this.requestUpdate();
   }
 
   private compositionStarted() {

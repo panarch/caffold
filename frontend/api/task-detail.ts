@@ -66,6 +66,7 @@ export interface TaskDetail {
   speed?: string;
   permissionMode?: string;
   context?: TaskContextUsage | null;
+  commands?: AgentCommand[];
 }
 
 // A Task as the Task API reports it, as far as TypeScript callers read it.
@@ -113,6 +114,14 @@ export interface TaskWorktree {
 export interface TaskContextUsage {
   usedTokens: number;
   windowTokens: number;
+}
+
+// A command the agent runs itself from a prompt that starts with `/`, in the
+// agent's words.
+export interface AgentCommand {
+  name: string;
+  description: string;
+  argumentHint: string | null;
 }
 
 // The extent of a conversation a Task detail answers for. An open end reaches

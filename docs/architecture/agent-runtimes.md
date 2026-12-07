@@ -201,6 +201,7 @@ retains the binding for retry. None of these paths deletes a Git branch.
 | Session instruction carrier | Caffold MCP `initialize` result `instructions` | Initialize `appendSystemPrompt` on fresh and resumed sessions | `_meta.rules` on a new session and the MCP `initialize` instructions on every load | Native system prompt append on new/load | Native system message append |
 | Prompt pictures | A `localImage` input naming the uploaded file, which Codex opens | A base64 image block the driver reads from the uploaded file | An ACP image block the driver reads from the uploaded file | ACP image bytes from validated upload | File attachments using validated local paths |
 | Context usage | `thread/tokenUsage/updated`: the last model request's `totalTokens` against `modelContextWindow`, on every request and again when a thread is resumed | `get_context_usage` after every assistant message the agent streams outside a subagent, after every result, and when an existing conversation's session is opened: the last response's input, cached or not, against `maxTokens`, as Claude's own status line counts it | `_x.ai/session/info`: `context.used` against `context.total`, or the model list's window, on every load and after every turn | Native `usage_update`: `used` against `size`, including load and replay; last report restored for the same ACP child | `session.usage_info` occupancy and window, separately from model-call spending |
+| Agent commands | None listed to a client; Codex's slash commands belong to its terminal | `commands` in the answer to each `initialize`, kept for the session | `_meta.availableCommands` in the bridge's `initialize` answer for every session, replaced by a session's `available_commands_update` | None listed | None listed |
 | Readiness | Typed, blocking installation and app-server readiness | Diagnostic status; an attempted operation reports its own failure | Diagnostic status; an attempted operation reports its own failure | Installed CLI readiness, account and catalog observations in Settings | Executable version, GitHub account, SDK protocol and models |
 | Idle release | A thread subscription may be dropped when no viewer, request, or runtime lease remains | The session stays attached; detaching and immediately reattaching is not a free operation | The session stays loaded on the bridge; the leader is not asked to unload | Keeps the native child; observer can detach | Runner keeps the Task adapter when observers disconnect |
 
@@ -291,6 +292,20 @@ and finishes it as completed or failed when the status clears. A turn that ends
 first closes it with the tool calls it left open. The transcript keeps the
 summary a compaction leaves but no record of the compaction itself, so the item
 exists only in a live journal and a history read does not bring it back.
+
+Claude runs a prompt that starts with `/` as one of its own commands when it
+names one: a built-in command or a skill. Each `initialize` answer lists them
+with their descriptions and argument hints, and the driver keeps the latest
+list for the session. The Composer's menu leaves out the commands that change
+what Caffold keeps for the Task — `model`, `effort`, `fast`, `config`,
+`auto-mode-setup`, `clear`, and `rename` — those Claude marks as for its
+terminal only (`terminal_slash_commands`: `doctor`, `color`, `focus`, and
+`reload-plugins`), and `__remote-workflow` and `workflow-launch-exec`, which run
+only in sessions a server launched. A prompt that names one still reaches
+Claude as written. Opening a session and registering a new Task read the list
+the session holds; a new Task's hello is not waited on, so when its answer
+arrives later the list is reported then. A command Claude runs without the
+model answers as an ordinary assistant message.
 
 A Claude child's exit ends its open turn: interrupted when Caffold asked the
 session to end, failed otherwise. A runner lost under a session Caffold did not
@@ -456,6 +471,20 @@ and whether the session is still working comes from the leader's session
 summaries. History is read from the record in turn windows, and a turn Caffold
 watched from its start keeps its live items.
 
+The bridge's `initialize` answer lists, as `_meta.availableCommands`, the
+commands a prompt that starts with `/` runs; every session starts with that
+list each time it is loaded. Grok sends a session's own list, its skills and
+workflows included, as `available_commands_update` once the session has run a
+turn and again right after each load, and that list replaces it. The Composer's menu leaves out
+`always-approve`, which switches the permission mode the Task keeps. Commands
+the CLI runs only in its terminal, such as `/usage`, are not listed, and a
+prompt naming one reaches the model as text. The leader reports a compaction
+only when it ends, as `auto_compact_completed`. The driver draws it as
+completed "Compacting context" other work in the turn, live and from the
+record. The record writes the end of a compaction a person asked for before
+the `/compact` prompt that asked, so a history read, which opens a turn at its
+prompt, does not show that item.
+
 Grok's model catalog and reasoning efforts are read from the leader and
 applied with `session/set_config_option`. The Task keeps the permission mode
 chosen at creation. Its follow-up composer locks that choice, and the driver
@@ -611,7 +640,9 @@ It contains only what the interface and Task lifecycle consume:
 - turn and conversation status;
 - token usage where the agent reports it;
 - how full the model's context is, in the agent's own count, when it names both
-  the count and the window; and
+  the count and the window;
+- the commands the agent runs from a prompt that starts with `/`, as it lists
+  them; and
 - approvals under a Caffold identity paired privately with the provider
   request that must be answered.
 

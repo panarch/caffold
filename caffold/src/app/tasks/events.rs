@@ -213,6 +213,7 @@ impl TaskEvents {
             | SessionEventKind::SettingsChanged { .. }
             | SessionEventKind::UsageReported { .. }
             | SessionEventKind::ContextReported { .. }
+            | SessionEventKind::CommandsReported { .. }
             | SessionEventKind::ApprovalAnsweredElsewhere { .. } => None,
         };
         if let Some(record) = record {

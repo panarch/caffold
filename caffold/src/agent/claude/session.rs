@@ -153,14 +153,13 @@ impl ClaudeClient {
             SessionStart::Fresh => {
                 // Declaring what Caffold serves — and the once-only session
                 // setup asking the agent to name the new Task — must land
-                // before the first prompt, and needs nothing back: an answer
-                // nobody registered for is dropped by the reader. Waiting for
-                // it would put the agent's cold start in front of every Task
-                // somebody creates, for a reply that says nothing a fresh
-                // session needs.
+                // before the first prompt, and the prompt does not wait on the
+                // answer: that would put the agent's cold start in front of
+                // every Task somebody creates. The reader takes the answer
+                // when it comes, for the commands the session offers.
                 if let Err(error) = session
                     .send(protocol::control_request(
-                        "caffold-hello",
+                        protocol::NEW_TASK_HELLO_ID,
                         protocol::initialize_request_for_a_new_task(),
                     ))
                     .await
@@ -182,7 +181,8 @@ impl ClaudeClient {
                 // A fork has inherited history but no turn to take over.
                 // Wait for initialization before asking the local rename that
                 // commits Claude's pending fork to its own transcript.
-                session.control(protocol::initialize_request()).await?;
+                let hello = session.control(protocol::initialize_request()).await?;
+                self.remember_commands(&session, &hello.payload).await;
             }
         }
         Ok((session, info.spawned))
@@ -350,6 +350,7 @@ impl ClaudeClient {
                 return;
             }
         };
+        self.remember_commands(session, &hello.payload).await;
         let activity = hello
             .payload
             .get("session_state")
@@ -450,7 +451,9 @@ mod tests {
     use super::super::{ClaudeClient, ClaudeRuntimeEvent, ClaudeTurnOptions, protocol, status_of};
     use super::WorkingDirectoryMove;
     use crate::agent::CAFFOLD_SESSION_INSTRUCTIONS;
-    use crate::agent::{SessionEventKind, ThreadActiveFlag, ThreadStatus, TurnStatus};
+    use crate::agent::{
+        AgentCommand, SessionEventKind, ThreadActiveFlag, ThreadStatus, TurnStatus,
+    };
     use serde_json::Value;
 
     use serde_json::json;
@@ -834,6 +837,65 @@ mod tests {
             .expect("reattachment refreshes the session instructions");
         assert_eq!(setup, CAFFOLD_SESSION_INSTRUCTIONS);
         assert!(!setup.contains("newly created Caffold task"));
+    }
+
+    fn hello_listing_commands() -> Value {
+        json!({ "response": { "session_state": "idle", "commands": [
+            { "name": "compact", "description": "Free up context", "argumentHint": "<optional instructions>" },
+            { "name": "model", "description": "Set the model", "argumentHint": "<model>" },
+            { "name": "context", "description": "Show current context usage", "argumentHint": "" },
+        ] } })
+    }
+
+    fn offered_by_that_hello() -> Vec<AgentCommand> {
+        vec![
+            AgentCommand {
+                name: "compact".into(),
+                description: "Free up context".into(),
+                argument_hint: Some("<optional instructions>".into()),
+            },
+            AgentCommand {
+                name: "context".into(),
+                description: "Show current context usage".into(),
+                argument_hint: None,
+            },
+        ]
+    }
+
+    #[tokio::test]
+    async fn a_session_taken_back_up_offers_what_its_hello_lists() {
+        let (client, runner) = ClaudeClient::mock();
+        runner.greet_next_session_as(hello_listing_commands()).await;
+
+        client
+            .open_conversation(SESSION, CWD, None, &options("opus"))
+            .await
+            .expect("the conversation opens");
+
+        assert_eq!(client.commands_of(SESSION).await, offered_by_that_hello());
+    }
+
+    #[tokio::test]
+    async fn a_new_tasks_hello_answer_is_reported_when_it_arrives() {
+        let (client, runner) = ClaudeClient::mock();
+        let mut events = client.subscribe();
+        runner.greet_next_session_as(hello_listing_commands()).await;
+
+        let conversation = client
+            .start_conversation(CWD, None, &options("opus"))
+            .await
+            .expect("the conversation opens");
+
+        let SessionEventKind::CommandsReported { commands } =
+            next_session_event(&mut events, "commands").await
+        else {
+            unreachable!("asked for the commands");
+        };
+        assert_eq!(commands, offered_by_that_hello());
+        assert_eq!(
+            client.commands_of(&conversation.id).await,
+            offered_by_that_hello()
+        );
     }
 
     #[tokio::test]

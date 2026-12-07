@@ -1,0 +1,18 @@
+/* The prompt's own typeface and size, so each argument sits over where it is
+   typed. Where it stands is its owner's to say. */
+:host {
+  display: block;
+  color: var(--text);
+  font-family: var(--font-code);
+  font-size: var(--conversation-font-size);
+  line-height: var(--conversation-line-height);
+  overflow-wrap: anywhere;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.task-command-hint-arguments {
+  color: var(--muted);
+}

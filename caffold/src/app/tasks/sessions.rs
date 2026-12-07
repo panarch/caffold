@@ -53,7 +53,8 @@ use control::SubscriptionTransition;
 
 use super::events::TaskEvents;
 use crate::agent::{
-    ContextUsage, Conversation, Driver, NORMAL_SPEED, ThreadStatus, TurnPage, TurnState,
+    AgentCommand, ContextUsage, Conversation, Driver, NORMAL_SPEED, ThreadStatus, TurnPage,
+    TurnState,
 };
 
 pub(super) const INITIAL_TURNS_PAGE_SIZE: usize = 8;
@@ -94,6 +95,7 @@ pub(in crate::app::tasks) struct SessionSnapshot {
     pub(in crate::app::tasks) reasoning_effort: Option<String>,
     pub(in crate::app::tasks) speed: String,
     pub(in crate::app::tasks) context: Option<ContextUsage>,
+    pub(in crate::app::tasks) commands: Vec<AgentCommand>,
 }
 
 /// Canonical lifecycle metadata from the latest turn read. Conversation items
@@ -307,6 +309,8 @@ struct SessionState {
     speed: String,
     /// What the agent last said its context holds, until it says again.
     context: Option<ContextUsage>,
+    /// The commands the agent last said it offers, until it says again.
+    commands: Vec<AgentCommand>,
 }
 
 impl Default for SessionState {
@@ -340,6 +344,7 @@ impl Default for SessionState {
             reasoning_effort: None,
             speed: NORMAL_SPEED.to_string(),
             context: None,
+            commands: Vec::new(),
         }
     }
 }
@@ -531,6 +536,7 @@ fn snapshot(state: &SessionState) -> SessionSnapshot {
         reasoning_effort: state.reasoning_effort.clone(),
         speed: state.speed.clone(),
         context: state.context,
+        commands: state.commands.clone(),
     }
 }
 

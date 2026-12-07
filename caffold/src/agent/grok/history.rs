@@ -127,6 +127,9 @@ fn cut_turns(updates: &[StoredUpdate], live_turn_id: Option<&str>) -> Vec<Turn> 
                     Update::Plan(entries) => {
                         open.push(translate::plan_item(&event_id, &entries, observed_at_ms))
                     }
+                    Update::CompactionCompleted => {
+                        open.push(translate::compaction_item(&event_id, observed_at_ms))
+                    }
                     Update::TurnCompleted(completed) => {
                         let finished = builder.take().expect("checked open").finish(
                             Some(&completed.prompt_id),
@@ -138,8 +141,11 @@ fn cut_turns(updates: &[StoredUpdate], live_turn_id: Option<&str>) -> Vec<Turn> 
                         );
                         turns.push(finished);
                     }
+                    // The commands a session offers are not part of its
+                    // conversation.
                     Update::PendingInteraction { .. }
                     | Update::InteractionResolved { .. }
+                    | Update::AvailableCommands(_)
                     | Update::Other(_) => {}
                 }
             }
@@ -308,6 +314,8 @@ impl TurnBuilder {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
     use crate::agent::ItemKind;
 
@@ -381,6 +389,38 @@ mod tests {
         assert_eq!(Cursor::read("offset:17"), Some(Cursor { oldest_start: 17 }));
         assert_eq!(Cursor::read("17"), None);
         assert_eq!(Cursor { oldest_start: 9 }.write(), "offset:9");
+    }
+
+    #[test]
+    fn a_compaction_inside_a_turn_is_drawn_finished() {
+        let stored = |event_id: &str, update: Value| {
+            json!({ "timestamp": 1_796_612_441u64, "method": "session/update", "params": {
+                "sessionId": "s", "update": update, "_meta": { "eventId": event_id }
+            } })
+        };
+        let result: UpdatesResult = serde_json::from_value(json!({
+            "updates": [
+                stored("s-1", json!({ "sessionUpdate": "user_message_chunk", "content": { "type": "text", "text": "keep going" } })),
+                stored("s-2", json!({ "sessionUpdate": "auto_compact_completed", "tokens_before": 161_500, "tokens_after": 14_492 })),
+                stored("s-3", json!({ "sessionUpdate": "turn_completed", "prompt_id": "p-1", "stop_reason": "end_turn" })),
+            ],
+            "totalCount": 3,
+            "hasMore": false,
+            "promptStarts": [0],
+        }))
+        .unwrap();
+
+        let page = turns_page(&result, 0, None);
+
+        let compaction = &page.turns[0].items[1];
+        assert_eq!(compaction.id, "s-2");
+        assert_eq!(compaction.status, ActivityStatus::Completed);
+        assert_eq!(
+            compaction.kind,
+            ItemKind::OtherWork {
+                name: "Compacting context".to_string()
+            }
+        );
     }
 
     #[test]

@@ -27,12 +27,14 @@ test("current detail and streamed settings follow the same Task revision", () =>
   const state = {
     threadId: "a", revision: 5, task: active, provider: "codex", permissionMode: "alwaysAsk",
     model: "second", reasoningEffort: "high", speed: "fast", context: { usedTokens: 25, windowTokens: 100 },
+    commands: [{ name: "compact", description: "Free up context", argumentHint: null }],
   };
   assert.equal(metadata.applyState(state), true);
   assert.deepEqual(metadata.current, {
     task: active, revision: 5, workspaceAccess: access, historyLoading: true, provider: "codex",
     permissionMode: "alwaysAsk", model: "second", reasoningEffort: "high", speed: "fast",
     context: { usedTokens: 25, windowTokens: 100 },
+    commands: [{ name: "compact", description: "Free up context", argumentHint: null }],
   });
   assert.equal(metadata.revisionFor("a"), 5);
 

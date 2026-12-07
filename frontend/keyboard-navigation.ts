@@ -401,11 +401,17 @@ export class KeyboardNavigationController {
     const combination = keyCombinationAction(event, {
       compositionActive: this.compositionActive,
     });
+    const editable =
+      editableOwner(originalTarget(event)) ?? editableOwner(focusedElement());
     if (combination) {
       // An open dialog or popover owns the keyboard until it closes; only the
       // Action Hint combination, which shows that overlay's own actions, works
-      // there. An action that did nothing leaves the key to the page.
-      const overlayOpen = openPopovers().length || openModalDialogs().length;
+      // there. A field being typed in keeps the combinations past a popover,
+      // since one can stand open beside it, as the Composer's command menu
+      // does. An action that did nothing leaves the key to the page.
+      const overlayOpen =
+        (!editable && openPopovers().length > 0) ||
+        openModalDialogs().length > 0;
       if (
         (!overlayOpen || combination === KEY_COMBINATION_ACTION.ACTION_HINTS) &&
         this.keyCombinations[combination]()
@@ -418,8 +424,6 @@ export class KeyboardNavigationController {
     if (this.readSettings().actionHintsEnabled === false) {
       return;
     }
-    const editable =
-      editableOwner(originalTarget(event)) ?? editableOwner(focusedElement());
     if (editable) {
       if (
         event.key === "Escape" &&

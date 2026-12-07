@@ -580,6 +580,19 @@ in a Composer 520px wide or narrower, as on a phone, **Attach files** hides with
 it, and so does the approval-mode control where it shows only a shield.
 New Task has no pie.
 
+In a Claude or Grok Task, typing `/` at the start of the follow-up Composer
+opens the agent's commands above it, narrowed by the name as it is typed:
+names that start with it first, then names that contain it, in the agent's
+order. Each row shows the name and up to two lines of the agent's description;
+the highlight changes only the row's background. Arrow keys move the highlight,
+Enter or Tab, or a click or tap, writes the command into the Composer to finish
+and send, and Escape closes the menu. Commands that would change what Caffold
+keeps for the Task, such as the model, are not offered, though a prompt naming
+one still goes to the agent. Once the Composer holds a command and a space, the
+command's arguments, when the agent describes them, show above the prompt
+until it is sent or the command is removed. A prompt that starts with `/`
+reads in the code typeface. New Task offers no commands.
+
 In phone portrait a Task's follow-up Composer is a full-width bar along the
 bottom edge of the screen with a line across its top, and its prompt and
 controls keep the conversation's side margin.

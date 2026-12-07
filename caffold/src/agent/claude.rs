@@ -37,6 +37,7 @@
 //! running session, and [`config_dir`] says which directory Claude keeps a
 //! Task's sign-in and conversation in.
 
+mod commands;
 mod config_dir;
 mod fork;
 pub(crate) mod protocol;
@@ -72,9 +73,10 @@ use crate::agent::driver::{
     PermissionModes, REVIEWED_PERMISSION_MODE, SpeedOption, TurnOptions, TurnRejected, bounded,
 };
 use crate::agent::{
-    ActivityStatus, AgentError, ApprovalDecision, ApprovalDetail, ApprovalRequest, Conversation,
-    ConversationItem, ItemKind, MessageContent, SessionEvent, SessionEventKind, ThreadActiveFlag,
-    ThreadStatus, TokenCount, TokenUsage, Turn, TurnOrigin, TurnPage, TurnState, TurnStatus,
+    ActivityStatus, AgentCommand, AgentError, ApprovalDecision, ApprovalDetail, ApprovalRequest,
+    Conversation, ConversationItem, ItemKind, MessageContent, SessionEvent, SessionEventKind,
+    ThreadActiveFlag, ThreadStatus, TokenCount, TokenUsage, Turn, TurnOrigin, TurnPage, TurnState,
+    TurnStatus,
 };
 
 pub(crate) use self::config_dir::{ConfigDirRefusal, ConfigDirSaveError};
@@ -361,6 +363,9 @@ struct SessionState {
     /// of its own. Opening the person's turn before that one has ended would
     /// let its answer close theirs.
     quiet_turn: Option<oneshot::Sender<Result<(), ClaudeError>>>,
+    /// The commands the agent's latest hello answer listed, as the Composer's
+    /// menu offers them.
+    commands: Vec<AgentCommand>,
     /// When Caffold opened this session, and when it last saw it move.
     ///
     /// The agent reports neither. It is asked to run a conversation, not to
@@ -2262,6 +2267,7 @@ mod test_support {
             SessionEventKind::DiffChanged => "diff",
             SessionEventKind::UsageReported { .. } => "usage",
             SessionEventKind::ContextReported { .. } => "context",
+            SessionEventKind::CommandsReported { .. } => "commands",
             SessionEventKind::ApprovalAnsweredElsewhere { .. } => "approval withdrawn",
         }
     }

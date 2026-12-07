@@ -197,6 +197,7 @@ export {
   updateServerSettings,
 } from "./api/server.js";
 export {
+  type AgentCommand,
   type ApprovalTool,
   discardTaskUploads,
   getCurrentPlan,

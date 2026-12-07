@@ -32,7 +32,7 @@ use super::{
 use crate::agent::AgentError;
 use crate::{
     agent::{
-        ContextUsage, Conversation, NORMAL_SPEED,
+        AgentCommand, ContextUsage, Conversation, NORMAL_SPEED,
         codex::{CodexConnection, CodexThreadClient, CodexThreadError},
     },
     app::error::{ApiError, ErrorBody},
@@ -99,6 +99,9 @@ pub(in crate::app::tasks) struct TaskDetailResponse {
     /// session that has heard it can say, so an answer read without one does
     /// not.
     pub(in crate::app::tasks) context: Option<ContextUsage>,
+    /// The commands the agent last said this session offers, empty until a
+    /// session has heard them.
+    pub(in crate::app::tasks) commands: Vec<AgentCommand>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -174,6 +177,7 @@ pub(in crate::app) struct TaskDetailState {
     reasoning_effort: Option<String>,
     speed: String,
     context: Option<ContextUsage>,
+    commands: Vec<AgentCommand>,
 }
 
 impl TaskDetailState {
@@ -190,6 +194,7 @@ impl TaskDetailState {
             reasoning_effort: detail.reasoning_effort,
             speed: detail.speed,
             context: detail.context,
+            commands: detail.commands,
         }
     }
 }
@@ -558,6 +563,7 @@ impl DetailContext {
         let session_reasoning_effort = snapshot.reasoning_effort.clone();
         let session_speed = snapshot.speed.clone();
         let context = snapshot.context;
+        let commands = snapshot.commands.clone();
         let thread_id = snapshot
             .conversation
             .as_ref()
@@ -636,6 +642,7 @@ impl DetailContext {
                 reasoning_effort,
                 speed: session_speed,
                 context,
+                commands,
             });
         }
         Err(moved_refusal(&self.store, &thread_id).await)
@@ -851,6 +858,7 @@ pub(in crate::app::tasks) fn loading_detail(
         reasoning_effort: managed.and_then(|thread| thread.reasoning_effort.clone()),
         speed: managed.map_or_else(|| NORMAL_SPEED.to_string(), |thread| thread.speed.clone()),
         context: None,
+        commands: Vec::new(),
     }
 }
 
@@ -908,6 +916,7 @@ fn without_conversation(detail: &TaskDetailResponse) -> TaskDetailResponse {
         reasoning_effort: detail.reasoning_effort.clone(),
         speed: detail.speed.clone(),
         context: detail.context,
+        commands: detail.commands.clone(),
     }
 }
 
@@ -1465,6 +1474,7 @@ mod request_tests {
             reasoning_effort: None,
             speed: NORMAL_SPEED.to_string(),
             context: None,
+            commands: Vec::new(),
         };
         let mut updates = state.task_sync.subscribe_updates();
         state
@@ -1733,6 +1743,75 @@ mod request_tests {
     }
 
     #[tokio::test]
+    async fn the_detail_carries_the_commands_the_session_last_heard() {
+        let root = tempfile::tempdir().unwrap();
+        let thread_id = "thread-commands";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            json!({
+                "cwd": root.path().display().to_string(),
+                "thread": {
+                    "id": thread_id,
+                    "preview": "Commands",
+                    "status": { "type": "idle" },
+                    "cwd": root.path().display().to_string(),
+                    "createdAt": 1.0,
+                    "updatedAt": 2.0,
+                    "turns": []
+                },
+                "initialTurnsPage": { "data": [], "nextCursor": null, "backwardsCursor": null }
+            }),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, thread_id, root.path()).await;
+        let snapshot = state
+            .task_sessions
+            .ensure_subscribed(&client.driver(), 1, thread_id)
+            .await
+            .unwrap();
+        let unheard = state
+            .detail
+            .assemble_snapshot(snapshot, None, TaskDetailCursor::default())
+            .await
+            .unwrap();
+        assert!(unheard.commands.is_empty());
+
+        let commands = vec![AgentCommand {
+            name: "compact".to_string(),
+            description: "Free up context".to_string(),
+            argument_hint: Some("<optional instructions>".to_string()),
+        }];
+        state
+            .task_sessions
+            .apply_session_event_with_outcome(
+                1,
+                &SessionEvent {
+                    thread_id: thread_id.to_string(),
+                    kind: SessionEventKind::CommandsReported {
+                        commands: commands.clone(),
+                    },
+                },
+            )
+            .await;
+        let snapshot = state.task_sessions.snapshot(thread_id).await.unwrap();
+        let heard = state
+            .detail
+            .assemble_snapshot(snapshot, None, TaskDetailCursor::default())
+            .await
+            .unwrap();
+        assert_eq!(heard.commands, commands);
+        assert_eq!(
+            serde_json::to_value(&heard).unwrap()["commands"],
+            json!([{
+                "name": "compact",
+                "description": "Free up context",
+                "argumentHint": "<optional instructions>",
+            }])
+        );
+    }
+
+    #[tokio::test]
     async fn canonical_resume_without_model_settings_preserves_the_cached_selection() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-canonical-speed-only";
@@ -1915,6 +1994,7 @@ mod request_tests {
             reasoning_effort: None,
             speed: NORMAL_SPEED.to_string(),
             context: None,
+            commands: Vec::new(),
         };
 
         state.task_events.accept_history_page(
@@ -2010,6 +2090,7 @@ mod request_tests {
             reasoning_effort: None,
             speed: NORMAL_SPEED.to_string(),
             context: None,
+            commands: Vec::new(),
         };
         let mut late_live_prompt = task_event_record(
             thread_id,
@@ -3658,6 +3739,7 @@ mod request_tests {
                 used_tokens: 32_147,
                 window_tokens: 200_000,
             }),
+            commands: Vec::new(),
         }
     }
 
