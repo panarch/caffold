@@ -109,9 +109,17 @@ for line in sys.stdin:
         elif behavior in ('gated', 'context-gated', 'steering', 'steering-rejected'):
             threading.Thread(target=gate, daemon=True).start()
         elif behavior in ('permission', 'question'):
-            emit({'jsonrpc': '2.0', 'id': 991, 'method': 'session/request_permission', 'params': {
+            params = {
                 'sessionId': native, 'toolCall': {'toolCallId': 'interaction_0123abcd' if behavior == 'question' else 'wire-control-only', 'title': 'Fixture permission', 'kind': 'execute', 'rawInput': {'CommandLine': 'pwd'}},
-                'options': [{'optionId': 'allow', 'kind': 'allow_once', 'name': 'Allow'}, {'optionId': 'deny', 'kind': 'reject_once', 'name': 'Deny'}]}})
+                'options': [{'optionId': 'allow', 'kind': 'allow_once', 'name': 'Allow'}, {'optionId': 'deny', 'kind': 'reject_once', 'name': 'Deny'}],
+            }
+            if behavior == 'permission':
+                params['_meta'] = {'antigravity': {'autoReview': {
+                    'decision': 'escalated',
+                    'mode': 'auto',
+                    'trigger': {'type': 'force_ask_hook', 'detail': 'Review this command before it runs.'},
+                }}}
+            emit({'jsonrpc': '2.0', 'id': 991, 'method': 'session/request_permission', 'params': params})
         continue
     elif method == 'session/cancel':
         if started:
