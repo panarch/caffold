@@ -19,6 +19,7 @@ import {
   type ServerSettingsSnapshot,
 } from "./lifecycle.js";
 import { copy } from "./page.locale.js";
+import "../components/alert.js";
 
 import styles from "./page.css.js";
 
@@ -122,11 +123,10 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
               @click=${() => this.lifecycle.retry()}
             >${translate(copy.retry)}</button>
           </header>
-          <p
+          <caffold-settings-alert
             class="settings-name-and-icon-message"
-            role="alert"
             ?hidden=${!message}
-          >${message}</p>
+          >${message}</caffold-settings-alert>
           <form class="settings-field" @submit=${this.saveName}>
             <label
               class="settings-field-label"

@@ -29,6 +29,7 @@ import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 import "#components/select.js";
+import "../components/alert.js";
 import {
   type FontRole,
   FontSettingsLifecycle,
@@ -252,9 +253,10 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
               @click=${() => void this.lifecycle.refresh()}
             >${translate(copy.retry)}</button>
           </header>
-          <p class="settings-fonts-message" role="alert" ?hidden=${!message}>${
-            message
-          }</p>
+          <caffold-settings-alert
+            class="settings-fonts-message"
+            ?hidden=${!message}
+          >${message}</caffold-settings-alert>
           <section aria-labelledby="settings-fonts-browser-title">
             <h3 id="settings-fonts-browser-title">${translate(copy.browser)}</h3>
             <p class="settings-fonts-guide">

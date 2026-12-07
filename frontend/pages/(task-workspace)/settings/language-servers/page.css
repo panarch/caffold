@@ -54,14 +54,9 @@ ul {
   line-height: var(--interface-line-height);
 }
 
+/* The section starts its other items at their own width; an alert spans it. */
 .settings-language-servers-message {
-  padding: var(--interface-space-5) var(--interface-space-6);
-  border-inline-start: 3px solid var(--danger);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: var(--settings-text-size);
-  line-height: var(--interface-line-height);
-  overflow-wrap: anywhere;
+  justify-self: stretch;
 }
 
 .settings-language-servers-none {

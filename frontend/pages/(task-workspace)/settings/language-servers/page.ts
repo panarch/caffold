@@ -18,6 +18,7 @@ import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
+import "../components/alert.js";
 import { languageServerMemory } from "../../language-servers.js";
 import {
   LanguageSettingsLifecycle,
@@ -131,11 +132,10 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                   >`
                 : nothing
             }
-            <p
+            <caffold-settings-alert
               class="settings-language-servers-message"
-              role="alert"
               ?hidden=${!languages.message}
-            >${languages.message}</p>
+            >${languages.message}</caffold-settings-alert>
             <button
               ${this.hints.button({
                 id: "retry-languages",
@@ -199,11 +199,10 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                 ? message(copy.runningTotalInTotal, { total })
                 : message(copy.running)
             }</h3>
-            <p
+            <caffold-settings-alert
               class="settings-language-servers-message"
-              role="alert"
               ?hidden=${!running.message}
-            >${running.message}</p>
+            >${running.message}</caffold-settings-alert>
             <p
               class="settings-language-servers-none"
               ?hidden=${!running.running || servers.length > 0}
