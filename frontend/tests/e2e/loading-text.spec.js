@@ -86,6 +86,14 @@ test("waits 180 ms, fades in, and runs a highlight between the theme's text colo
   }
 });
 
+test("waits as long as its owner sets", { tag: "@server-steady" }, async ({ page }) => {
+  await placePhrases(page);
+  const phrase = page.locator("#delayed-phrase");
+  await phrase.evaluate((element) => element.style.setProperty("--loading-text-delay", "0.8s"));
+  expect(await phrase.evaluate((element) => getComputedStyle(element).animationDelay))
+    .toBe("0.8s, 0.8s");
+});
+
 test("keeps the wait but drops the highlight and fade for reduced motion", { tag: "@server-steady" }, async ({
   page,
 }) => {

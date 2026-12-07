@@ -3,7 +3,8 @@
   max-width: 100%;
   color: var(--muted);
   overflow-wrap: anywhere;
-  animation: caffold-loading-text-enter 150ms ease-out 180ms backwards;
+  animation: caffold-loading-text-enter 150ms ease-out
+    var(--loading-text-delay, 180ms) backwards;
 }
 
 :host([hidden]) {
@@ -30,8 +31,10 @@
     background-clip: text;
     -webkit-text-fill-color: transparent;
     animation:
-      caffold-loading-text-enter 150ms ease-out 180ms backwards,
-      caffold-loading-text-sweep 1.8s linear 180ms infinite;
+      caffold-loading-text-enter 150ms ease-out var(--loading-text-delay, 180ms)
+      backwards,
+      caffold-loading-text-sweep 1.8s linear var(--loading-text-delay, 180ms)
+      infinite;
   }
 
   :host([immediate]) {
@@ -55,7 +58,8 @@
   :host {
     background-image: none;
     -webkit-text-fill-color: currentColor;
-    animation: caffold-loading-text-enter 1ms step-end 180ms backwards;
+    animation: caffold-loading-text-enter 1ms step-end
+      var(--loading-text-delay, 180ms) backwards;
   }
 
   :host([immediate]) {

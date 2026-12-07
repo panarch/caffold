@@ -1190,7 +1190,8 @@ test("shows Branch loading, not the last error, while a failed reread is read ag
   try {
     await selectTaskReviewScope(tasksPage, "branch");
     await expect.poll(() => reviewScenario.gitCompareRequests).toBe(comparesBefore + 1);
-    await expect(viewer.locator(".loading-panel")).toHaveCount(1);
+    // The Working Tree diff on screen waits, faded, for Branch's answer.
+    await expect(viewer.locator("section.viewer-panel")).toHaveAttribute("data-waiting", "");
     await expect(viewer.locator(".error-panel")).toHaveCount(0);
   } finally {
     releaseCompare();

@@ -2037,7 +2037,7 @@ test("returns browser Back through the Review files opened in turn", { tag: ["@d
   await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
 });
 
-test("keeps the open file shown while the next one loads and names a longer wait", { tag: "@server-changes" }, async ({
+test("keeps the open file shown while the next one loads and fades it under the next name for a longer wait", { tag: "@server-changes" }, async ({
   page,
 }) => {
   const { reviewScenario, tasksPage, taskReview } =
@@ -2045,11 +2045,18 @@ test("keeps the open file shown while the next one loads and names a longer wait
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   const changes = taskReview.locator("caffold-git-diff-changes-tree");
   const viewer = taskReview.locator("caffold-review-file-viewer");
+  const panel = viewer.locator("section.viewer-panel");
+  const content = viewer.locator("caffold-diff-viewer");
   const title = viewer.locator(".viewer-title-block h2");
+  const phrase = viewer.locator(".viewer-waiting-text");
+  const adjacentTargets = () =>
+    page.locator("caffold-app-shell").evaluate((shell) =>
+      shell
+        .actionHintScope()
+        .targets.map((target) => target.label)
+        .filter((label) => /^(Previous|Next) file /.test(label)));
   await changes.locator('button[data-file-tree-relative-path="planner.rs"]').click();
-  await expect(viewer.locator("caffold-diff-viewer")).toContainText(
-    "new planner behavior",
-  );
+  await expect(content).toContainText("new planner behavior");
 
   // Timers stay still until the test moves them, so the wait cannot end
   // before an answer that the test lets through.
@@ -2069,24 +2076,99 @@ test("keeps the open file shown while the next one loads and names a longer wait
     await page.evaluate(() => window.viewerShowedLoading),
     "a file that arrives within the wait replaces the open one directly",
   ).toBe(false);
+  expect(await adjacentTargets()).not.toEqual([]);
 
   const releaseDiff = reviewScenario.holdDiff();
   try {
     await changes.locator('button[data-file-tree-relative-path="planner.rs"]').click();
     await page.clock.runFor(179);
     await expect(title).toHaveText("lib.rs");
+    await expect(panel).not.toHaveAttribute("data-waiting");
     await expect(viewer.locator("caffold-loading-text")).toHaveCount(0);
     await page.clock.runFor(200);
+    // The header names the file asked for and keeps its buttons; the line
+    // counts leave with the file they count.
     await expect(title).toHaveText("planner.rs");
-    await expect(viewer.locator("caffold-loading-text")).toHaveText("Loading file...");
-    await expect(viewer.locator("caffold-loading-text")).toHaveAttribute("immediate", "");
+    await expect(viewer.locator(".viewer-line-stats")).toHaveCount(0);
+    await expect(viewer.locator(".viewer-wrap-button")).toHaveCount(1);
+    // The file shown stays, takes no input, and fades deep, slowly at first;
+    // the phrase appears over it as the fade ends.
+    await expect(panel).toHaveAttribute("data-waiting", "");
+    await expect(panel).toHaveAttribute("aria-busy", "true");
+    await expect(content).toContainText("a/lib.rs");
+    await expect(content).toHaveAttribute("inert", "");
+    expect(await adjacentTargets()).toEqual([]);
+    expect(await content.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const fade = element
+        .getAnimations()
+        .find((animation) => animation.transitionProperty === "opacity");
+      return {
+        transition: `${style.transitionProperty} ${style.transitionDuration} ${style.transitionTimingFunction}`,
+        to: fade?.effect.getKeyframes().at(-1).opacity,
+      };
+    })).toEqual({ transition: "opacity 0.8s ease-in", to: "0.15" });
+    await expect(phrase).toHaveText("Loading file...");
+    await expect(phrase).not.toHaveAttribute("immediate");
+    expect(await phrase.evaluate((element) => getComputedStyle(element).animationDelay))
+      .toBe("0.8s, 0.8s");
   } finally {
     releaseDiff();
   }
   await page.clock.resume();
-  await expect(viewer.locator("caffold-diff-viewer")).toContainText(
-    "new planner behavior",
-  );
+  await expect(content).toContainText("a/planner.rs");
+  await expect(panel).not.toHaveAttribute("data-waiting");
+  await expect(content).not.toHaveAttribute("inert");
+  await expect(phrase).toHaveCount(0);
+  await expect(viewer.locator(".viewer-line-stats")).toHaveCount(1);
+  expect(await adjacentTargets()).not.toEqual([]);
+});
+
+test("gives a waiting file its faded look without motion as the phrase appears for less motion", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { reviewScenario, tasksPage, taskReview } =
+    await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  const changes = taskReview.locator("caffold-git-diff-changes-tree");
+  const viewer = taskReview.locator("caffold-review-file-viewer");
+  const content = viewer.locator("caffold-diff-viewer");
+  const phrase = viewer.locator(".viewer-waiting-text");
+  await changes.locator('button[data-file-tree-relative-path="lib.rs"]').click();
+  await expect(content).toContainText("a/lib.rs");
+
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
+  const releaseDiff = reviewScenario.holdDiff();
+  try {
+    await changes.locator('button[data-file-tree-relative-path="planner.rs"]').click();
+    await page.clock.runFor(379);
+    await expect(viewer.locator("section.viewer-panel")).toHaveAttribute("data-waiting", "");
+    await expect(content).toHaveAttribute("inert", "");
+    // The file stays as it is until the phrase appears, then takes the faded
+    // look at once.
+    expect(await content.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const fade = element
+        .getAnimations()
+        .find((animation) => animation.transitionProperty === "opacity");
+      return {
+        duration: style.transitionDuration,
+        delay: style.transitionDelay,
+        to: fade?.effect.getKeyframes().at(-1).opacity,
+      };
+    })).toEqual({ duration: "0s", delay: "0.8s", to: "0.15" });
+    expect(await phrase.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return `${style.animationDuration} ${style.animationTimingFunction} ${style.animationDelay}`;
+    })).toBe("0.001s steps(1) 0.8s");
+  } finally {
+    releaseDiff();
+  }
+  await page.clock.resume();
+  await expect(content).toContainText("a/planner.rs");
+  await expect(phrase).toHaveCount(0);
 });
 
 test("the file viewer offers a notice's representation button, details only for metadata, and Wrap for a diff", { tag: "@server-steady" }, async ({
