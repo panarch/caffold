@@ -96,13 +96,13 @@
   }
 }
 
+/* A restart that failed shows as caffold-settings-alert in the same place. */
 .settings-runtime-message {
   margin: 0;
   margin-top: var(--interface-space-5);
-  color: var(--success);
-  font-size: var(--settings-text-size);
 }
 
-.settings-runtime-message[data-state="failed"] {
-  color: var(--danger);
+p.settings-runtime-message {
+  color: var(--success);
+  font-size: var(--settings-text-size);
 }

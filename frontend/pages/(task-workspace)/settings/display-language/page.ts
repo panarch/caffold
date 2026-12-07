@@ -22,6 +22,7 @@ import {
   message,
 } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
+import "../components/alert.js";
 import { settingsSectionTitle } from "../sections.js";
 import { copy } from "./page.locale.js";
 
@@ -50,6 +51,16 @@ export class CaffoldSettingsDisplayLanguagePage extends CaffoldElement {
     const status = hostLocaleStatus();
     return html`<div class="language-scroll" ${this.surfaces.surface({ id: "scroll" })}><section>
       <header><p id="language-description">${message(copy.description)}</p></header>
+      ${this.saveFailed ? html`<caffold-settings-alert>${message(copy.saveFailed)}</caffold-settings-alert>` : nothing}
+      ${
+        status === "unavailable"
+          ? html`<div class="language-unavailable">
+          <caffold-settings-alert>${message(copy.unavailable)}</caffold-settings-alert>
+          <button type="button" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+            @click=${refreshHostLocale}>${message(copy.retry)}</button>
+        </div>`
+          : nothing
+      }
       <fieldset aria-describedby="language-description" ?disabled=${this.pendingLocale !== null || status !== "ready"}>
         <legend class="sr-only">${settingsSectionTitle("display-language")}</legend>
         ${Object.entries(displayLanguages).map(
@@ -69,14 +80,6 @@ export class CaffoldSettingsDisplayLanguagePage extends CaffoldElement {
         </label>`,
         )}
       </fieldset>
-      ${this.saveFailed ? html`<p role="alert">${message(copy.saveFailed)}</p>` : nothing}
-      ${
-        status === "unavailable"
-          ? html`<p role="alert">${message(copy.unavailable)}</p>
-        <button type="button" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-          @click=${refreshHostLocale}>${message(copy.retry)}</button>`
-          : nothing
-      }
     </section></div>`;
   }
 

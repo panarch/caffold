@@ -37,6 +37,16 @@ p {
   line-height: var(--interface-line-height);
 }
 
+/* Retry stands just below the alert it answers. */
+.language-unavailable {
+  display: grid;
+  gap: var(--interface-space-5);
+}
+
+.language-unavailable button {
+  justify-self: start;
+}
+
 fieldset {
   display: grid;
   gap: var(--interface-space-5);

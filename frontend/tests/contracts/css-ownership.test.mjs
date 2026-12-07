@@ -70,6 +70,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/settings/claude/page.css", "caffold-settings-claude-page"],
   ["pages/(task-workspace)/settings/codex/page.css", "caffold-settings-codex-page"],
   ["pages/(task-workspace)/settings/components/alert.css", "caffold-settings-alert"],
+  ["pages/(task-workspace)/settings/components/note.css", "caffold-settings-note"],
   ["pages/(task-workspace)/settings/components/detail-list.css", "caffold-settings-detail-list"],
   ["pages/(task-workspace)/settings/components/navigator.css", "caffold-settings-navigator"],
   ["pages/(task-workspace)/settings/components/navigator/components/item.css", "caffold-settings-navigator-item"],

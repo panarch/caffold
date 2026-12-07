@@ -1,0 +1,17 @@
+/* The same box as caffold-settings-alert in neutral colors. The fill alone
+   barely differs from the page, so the edge draws the box. */
+:host {
+  display: block;
+  padding: var(--interface-space-5) var(--interface-control-padding-inline);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+:host([hidden]) {
+  display: none;
+}

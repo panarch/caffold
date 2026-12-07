@@ -78,12 +78,20 @@ h3 {
   line-height: var(--interface-line-height);
 }
 
-section > p,
-p[role="status"] {
+section > p {
   margin: var(--interface-space-3) 0;
   color: var(--muted);
   font-size: var(--settings-field-description-size);
   overflow-wrap: anywhere;
+}
+
+/* Why a section's values are missing, as Copilot reports it. */
+.settings-copilot-problem {
+  color: var(--danger);
+}
+
+.settings-copilot-message {
+  margin-top: var(--settings-section-gap);
 }
 
 .models {

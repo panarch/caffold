@@ -22,6 +22,7 @@ import {
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
+import "../components/alert.js";
 import "../components/detail-list.js";
 import "../components/refresh-button.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
@@ -40,7 +41,9 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
   static override styles = styles;
   @state() private accessor control: Control = "inactive";
   @state() private accessor status: AntigravityStatus | null = null;
+  // Why a read or refresh failed; a restart's own failure is runtimeError.
   @state() private accessor error: Pick<Error, "message"> | null = null;
+  @state() private accessor runtimeError: Pick<Error, "message"> | null = null;
   @state() private accessor loading = false;
   @state() private accessor didRestart = false;
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
@@ -126,6 +129,10 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     const request = this.control === "requesting";
     const locked =
       request || !status || status.refreshing || status.runtime.restarting;
+    let runtimeMessage = "";
+    if (this.runtimeError) runtimeMessage = this.runtimeError.message;
+    else if (this.didRestart)
+      runtimeMessage = translate(copy.antigravityRunnerRestarted);
     return html`<div class="settings-content-scroll" ${drawn(this.scrollport)} ${this.surfaces.surface({ id: "scroll", clipRoots: () => [this, this.scrollport.value] })}>
       <div class="settings-content-section">
         <header>
@@ -140,7 +147,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
             @caffold:settings-refresh-intent=${() => this.run(refreshAntigravity)}
           ></caffold-settings-refresh-button>
         </header>
-        <p role="status" class="problem" ?hidden=${!this.error?.message}>${this.error?.message}</p>
+        <caffold-settings-alert class="settings-antigravity-message" ?hidden=${!this.error?.message}>${this.error?.message}</caffold-settings-alert>
         <section aria-labelledby="agy-usage-title"><h3 id="agy-usage-title">${translate(copy.usage)}</h3>
           <caffold-settings-detail-list .rows=${this.usageRows()}></caffold-settings-detail-list>
           <p class="problem" role="status" ?hidden=${!status?.usage?.error}>${status?.usage?.error}</p>
@@ -219,7 +226,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
             .description=${translate(copy.restartingStopsRunnerAndEveryAntigravitySessionItHolds)}
             .rows=${runnerStatusRows(status?.runtime)} .disabled=${locked}
             .restarting=${status?.runtime.restarting === true || (request && this.requestAction === restartAntigravityRuntime)}
-            .message=${this.didRestart ? translate(copy.antigravityRunnerRestarted) : ""}
+            .message=${runtimeMessage} .failed=${this.runtimeError !== null}
             @caffold:runtime-restart-confirmed=${() => this.run(restartAntigravityRuntime)}
           ></caffold-settings-runtime>
         </section>
@@ -305,6 +312,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     this.reading?.abort();
     const generation = ++this.generation;
     this.error = null;
+    this.runtimeError = null;
     this.didRestart = false;
     try {
       const status = await action();
@@ -313,7 +321,11 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
         this.didRestart = action === restartAntigravityRuntime;
       }
     } catch (error) {
-      if (generation === this.generation) this.error = message(error);
+      if (generation === this.generation) {
+        if (action === restartAntigravityRuntime)
+          this.runtimeError = message(error);
+        else this.error = message(error);
+      }
     } finally {
       if (generation === this.generation) {
         this.requestAction = null;
