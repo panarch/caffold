@@ -337,14 +337,14 @@
   white-space: pre-line;
 }
 
+/* A request that failed shows as caffold-settings-alert in the same place. */
 .settings-runtime-message {
   margin-top: var(--interface-space-5);
-  color: var(--success);
-  font-size: var(--settings-text-size);
 }
 
-.settings-runtime-message[data-state="failed"] {
-  color: var(--danger);
+p.settings-runtime-message {
+  color: var(--success);
+  font-size: var(--settings-text-size);
 }
 
 .settings-codex-reset-credits {
@@ -381,6 +381,11 @@
   color: var(--muted);
   font-size: var(--settings-text-size);
   line-height: var(--interface-line-height);
+}
+
+/* Why the credits could not be read, beside their Unavailable count. */
+.settings-codex-reset-credits > p[data-failed] {
+  color: var(--danger);
 }
 
 .settings-codex-reset-credit {
@@ -436,11 +441,7 @@
 }
 
 .settings-status-message {
-  margin: var(--interface-space-8) 0 0;
-  color: var(--muted);
-  font-size: var(--settings-field-description-size);
-  line-height: var(--interface-line-height);
-  overflow-wrap: anywhere;
+  margin-top: var(--settings-section-gap);
 }
 
 @container settings-codex (max-width: 34rem) {

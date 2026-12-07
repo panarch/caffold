@@ -223,11 +223,10 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
             <caffold-settings-detail-list
               .rows=${whisperRows}
             ></caffold-settings-detail-list>
-            <p
+            <caffold-settings-alert
               class="settings-voice-download-error"
-              role="status"
               ?hidden=${!whisper?.downloadError}
-            >${whisper?.downloadError ?? ""}</p>
+            >${whisper?.downloadError ?? ""}</caffold-settings-alert>
             <div class="settings-voice-actions">
               <button
                 ${this.hints.button({

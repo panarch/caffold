@@ -43,6 +43,7 @@ import {
   formatUsedPercent,
   resetCreditExpiry,
 } from "../../codex-status.js";
+import "../components/alert.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
@@ -292,6 +293,10 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
               @caffold:settings-refresh-intent=${this.refresh}
             ></caffold-settings-refresh-button>
           </header>
+          <caffold-settings-alert
+            class="settings-status-message"
+            ?hidden=${!loadError}
+          >${loadError}</caffold-settings-alert>
           ${this.repairSurface(readiness, readinessLabel)}
           <section aria-labelledby="settings-codex-usage-title">
             <h3 id="settings-codex-usage-title">${translate(copy.usage)}</h3>
@@ -329,21 +334,35 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
               @click=${this.openRestart}
             >${restartLabel}</button>
           </section>
-          <p
-            class="settings-runtime-message"
-            data-restart-message
-            role="status"
-            data-state=${this.restartState}
-            ?hidden=${!this.restartReport?.message}
-          >${this.restartReport?.message}</p>
+          ${
+            this.restartState === "failed"
+              ? html`<caffold-settings-alert
+                class="settings-runtime-message"
+                data-restart-message
+                ?hidden=${!this.restartReport?.message}
+              >${this.restartReport?.message}</caffold-settings-alert>`
+              : html`<p
+                class="settings-runtime-message"
+                data-restart-message
+                role="status"
+                ?hidden=${!this.restartReport?.message}
+              >${this.restartReport?.message}</p>`
+          }
           ${this.updatesSection(status, runtimeBusy)}
-          <p
-            class="settings-runtime-message"
-            data-update-message
-            role="status"
-            data-state=${this.updateState}
-            ?hidden=${!this.updateReport?.message}
-          >${this.updateReport?.message}</p>
+          ${
+            this.updateState === "failed"
+              ? html`<caffold-settings-alert
+                class="settings-runtime-message"
+                data-update-message
+                ?hidden=${!this.updateReport?.message}
+              >${this.updateReport?.message}</caffold-settings-alert>`
+              : html`<p
+                class="settings-runtime-message"
+                data-update-message
+                role="status"
+                ?hidden=${!this.updateReport?.message}
+              >${this.updateReport?.message}</p>`
+          }
           <section aria-labelledby="settings-codex-cli-title">
             <h3 id="settings-codex-cli-title">${translate(copy.cLIAndDiagnostics)}</h3>
             <p class="settings-codex-reference-description">${translate(copy.cLIConnectsAndManagesAppServerVersionCanDiffer)}</p>
@@ -369,11 +388,6 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
               </div>
             </dl>
           </section>
-          <p
-            class="settings-status-message"
-            role="alert"
-            ?hidden=${!loadError}
-          >${loadError}</p>
         </div>
       </div>
     `;
@@ -527,7 +541,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           (credit, index) => creditKey(credit) || `index:${index}`,
           (credit) => this.resetCreditCard(credit, enabled),
         )}</div>
-        <p data-reset-credit-note ?hidden=${!note}>${note}</p>
+        <p data-reset-credit-note ?data-failed=${failed} ?hidden=${!note}>${note}</p>
         <button
           ${this.hints.button({
             id: "reset-credit:auto",
@@ -556,13 +570,20 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           ?disabled=${retryDisabled}
           @click=${this.useResetCredit}
         >${translate(copy.retryPreviousResetRequest)}</button>
-        <p
-          class="settings-runtime-message"
-          data-reset-credit-message
-          role="status"
-          data-state=${action.state}
-          ?hidden=${!action.message}
-        >${action.message || ""}</p>
+        ${
+          action.state === "failed"
+            ? html`<caffold-settings-alert
+              class="settings-runtime-message"
+              data-reset-credit-message
+              ?hidden=${!action.message}
+            >${action.message || ""}</caffold-settings-alert>`
+            : html`<p
+              class="settings-runtime-message"
+              data-reset-credit-message
+              role="status"
+              ?hidden=${!action.message}
+            >${action.message || ""}</p>`
+        }
       </section>
     `;
   }

@@ -92,34 +92,23 @@ ul {
   font-weight: 600;
 }
 
-.settings-fonts-rejected,
-.settings-fonts-notice {
-  padding: var(--interface-space-5) var(--interface-space-6);
-  border-inline-start: 3px solid var(--border-strong);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: var(--settings-field-description-size);
-  line-height: var(--interface-line-height);
-  overflow-wrap: anywhere;
-}
-
-.settings-fonts-rejected {
-  justify-self: stretch;
-  border-inline-start-color: var(--danger);
-}
-
 .settings-fonts-message {
   margin-top: var(--settings-section-gap);
 }
 
+/* The refused files, one per line, fill the alert's width. */
 .settings-fonts-rejected {
+  justify-self: stretch;
+}
+
+.settings-fonts-rejected ul {
   display: grid;
   gap: var(--interface-space-2);
+  padding: 0;
   list-style: none;
 }
 
 .settings-fonts-rejected strong {
-  color: var(--text);
   font-weight: 600;
 }
 
@@ -233,7 +222,8 @@ ul {
   height: var(--interface-icon-size);
 }
 
-.settings-fonts-notice {
+/* The notice's text fills the row and its button keeps its label's width. */
+.settings-fonts-notice-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -319,7 +309,7 @@ ul {
    as its label. */
 @container settings-fonts (max-width: 32rem) {
   .settings-fonts-choice,
-  .settings-fonts-notice {
+  .settings-fonts-notice-content {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -328,7 +318,7 @@ ul {
     align-items: end;
   }
 
-  .settings-fonts-notice .settings-fonts-button {
+  .settings-fonts-notice-content .settings-fonts-button {
     justify-self: start;
   }
 }

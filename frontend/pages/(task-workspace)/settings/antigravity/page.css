@@ -64,6 +64,9 @@ a {
 .problem {
   color: var(--danger);
 }
+.settings-antigravity-message {
+  margin-top: var(--settings-section-gap);
+}
 @container settings-antigravity (max-width: 520px) {
   header {
     align-items: start;

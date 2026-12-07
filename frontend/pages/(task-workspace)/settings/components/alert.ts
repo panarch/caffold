@@ -5,8 +5,8 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import styles from "./alert.css.js";
 
 /**
- * Why a Settings change or read failed. The page gives the message as the
- * element's text, places it, and hides it while there is nothing to say.
+ * Why a Settings change, action, or read failed. The page gives the message as
+ * the element's content, places it, and hides it while there is nothing to say.
  */
 @customElement("caffold-settings-alert")
 export class CaffoldSettingsAlert extends CaffoldElement {

@@ -18,6 +18,7 @@ import { displayFailure, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
+import "../components/alert.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
@@ -46,7 +47,9 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
 
   @state() private accessor status: CopilotStatus | null = null;
   @state() private accessor loading = false;
+  // Why the status could not be read; a restart's own failure is runtimeError.
   @state() private accessor error: Pick<Error, "message"> | null = null;
+  @state() private accessor runtimeError: Pick<Error, "message"> | null = null;
 
   @state() private accessor control: Control = "inactive";
   @state() private accessor didRestart = false;
@@ -91,6 +94,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
     this.read = read;
     this.loading = true;
     this.error = null;
+    this.runtimeError = null;
 
     try {
       const status = await getCopilotStatus(read.signal);
@@ -124,14 +128,18 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
 
     this.cancelRead();
     this.didRestart = false;
-    this.error = null;
+    this.runtimeError = null;
     try {
       this.status = await restartCopilotRuntime();
       this.didRestart = true;
     } catch (error) {
-      this.error = displayFailure(error, copy.couldNotRestartCopilotRuntime, {
-        allowEmpty: true,
-      });
+      this.runtimeError = displayFailure(
+        error,
+        copy.couldNotRestartCopilotRuntime,
+        {
+          allowEmpty: true,
+        },
+      );
     } finally {
       this.transition("settle");
       this.pollDuringRestart();
@@ -165,13 +173,17 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
       const runtime = await getCopilotRuntime(read.signal);
       if (this.read === read) {
         this.status = { ...this.status, runtime };
-        this.error = null;
+        this.runtimeError = null;
       }
     } catch (error) {
       if (this.read === read) {
-        this.error = displayFailure(error, copy.couldNotReadCopilotRunner, {
-          allowEmpty: true,
-        });
+        this.runtimeError = displayFailure(
+          error,
+          copy.couldNotReadCopilotRunner,
+          {
+            allowEmpty: true,
+          },
+        );
       }
     } finally {
       if (this.read === read) {
@@ -204,7 +216,10 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
         : translate(copy.unavailable);
     const waiting = !status && this.loading;
     const usage = status?.authenticated ? status.usage : null;
-    const error = this.error?.message || status?.error;
+    let runtimeMessage = "";
+    if (this.runtimeError) runtimeMessage = this.runtimeError.message;
+    else if (this.didRestart)
+      runtimeMessage = translate(copy.copilotRunnerRestarted);
     const runtime = status?.runtime;
     const restarting =
       this.control === "restarting" || runtime?.restarting === true;
@@ -279,6 +294,10 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
               @caffold:settings-refresh-intent=${this.reconcile}
             ></caffold-settings-refresh-button>
           </header>
+          <caffold-settings-alert
+            class="settings-copilot-message"
+            ?hidden=${!this.error?.message}
+          >${this.error?.message}</caffold-settings-alert>
 
           <section aria-labelledby="copilot-usage">
             <h3 id="copilot-usage">${translate(copy.usage)}</h3>
@@ -287,14 +306,14 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
                 ? html`<caffold-settings-detail-list .rows=${usageRows}></caffold-settings-detail-list>`
                 : html`<p>${emptyUsage}</p>`
             }
-            ${usage?.errors.map((message) => html`<p role="status">${message}</p>`)}
+            ${usage?.errors.map((message) => html`<p class="settings-copilot-problem" role="status">${message}</p>`)}
           </section>
 
           <section aria-labelledby="copilot-agent">
             <h3 id="copilot-agent">${translate(copy.agent)}</h3>
             <caffold-settings-detail-list .rows=${rows}></caffold-settings-detail-list>
+            ${status?.error ? html`<p class="settings-copilot-problem" role="status">${status.error}</p>` : nothing}
           </section>
-          ${error ? html`<p role="status">${error}</p>` : nothing}
 
           <section aria-label=${translate(copy.runtime)}>
             <caffold-settings-runtime
@@ -304,7 +323,8 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
               .rows=${runnerStatusRows(runtime)}
               .disabled=${!runtime || restarting}
               .restarting=${restarting}
-              .message=${this.didRestart ? translate(copy.copilotRunnerRestarted) : ""}
+              .message=${runtimeMessage}
+              .failed=${this.runtimeError !== null}
               @caffold:runtime-restart-confirmed=${this.restart}
             ></caffold-settings-runtime>
           </section>

@@ -2786,10 +2786,19 @@ Claude, and Grok place beside their page description, drawn like Appearance's
 when that page's report is being read, during which it is disabled and its icon
 turns, and decides what a Refresh request does.
 
-`caffold-settings-alert` renders why a change or a read failed on Voice Input,
-Approval Model, Claude, Language Servers, Name & Icon, Fonts, and Remote Access.
-It owns the alert's look and its alert role. Each page writes the message as its
-text, places it, and hides it while there is nothing to say.
+`caffold-settings-alert` renders why a Settings read, change, or request such
+as a runtime restart, an update, a download, or an upload failed. It owns the
+alert's look and its alert role. Each page writes the message as its content,
+places it, and hides it while there is nothing to say; where a request reports
+its result, a success shows in the same place as plain text. A section's own
+reason why a value is missing, such as a sign-in an agent reports, stays a line
+of text under that value.
+
+`caffold-settings-note` renders a notice that explains a state without
+reporting a failure, such as a font this host lacks or Remote Access being
+read-only from another device. It owns the notice's look and its note role; the
+page writes its content, lays out anything beside the text, places it, and hides
+it.
 
 Settings Claude owns a route-scoped diagnostic request for the installed
 binary, account, usage windows, and runner. Each block can fail independently

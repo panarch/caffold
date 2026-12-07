@@ -11,6 +11,7 @@ import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy as localeCopy } from "./page.locale.js";
 import "../components/alert.js";
+import "../components/note.js";
 import {
   TailscaleLifecycle,
   type TailscaleSnapshot,
@@ -270,13 +271,12 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
               >${translate(localeCopy.retry)}</button>
             </div>
           </section>
-          <p
+          <caffold-settings-note
             class="settings-remote-readonly"
-            role="note"
             ?hidden=${statusFresh !== true || status?.canManage !== false}
           >
             ${translate(localeCopy.serveSettingsAreReadOnlyFromDeviceChangeThem)}
-          </p>
+          </caffold-settings-note>
           <caffold-settings-alert
             class="settings-remote-message"
             ?hidden=${!message}

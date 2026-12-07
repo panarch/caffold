@@ -31,6 +31,7 @@ import {
   shortPushClientId,
   subscriptionPayload,
 } from "./lifecycle.js";
+import "../components/alert.js";
 import { copy as localeCopy } from "./page.locale.js";
 
 import styles from "./page.css.js";
@@ -115,7 +116,8 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
   @state()
   private accessor state: NotificationState = "disabled";
   @state()
-  private accessor notice: (() => string) | null = null;
+  private accessor notice: { message: () => string; failed: boolean } | null =
+    null;
 
   static override styles = styles;
 
@@ -184,10 +186,13 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
         this.installations = this.installations.filter(
           (item) => item.clientId !== this.clientId,
         );
-        this.notice = () =>
-          translate(
-            localeCopy.staleServerRegistrationWasRemovedBecauseBrowserNoLonger,
-          );
+        this.notice = {
+          message: () =>
+            translate(
+              localeCopy.staleServerRegistrationWasRemovedBecauseBrowserNoLonger,
+            ),
+          failed: false,
+        };
       }
 
       if (!this.isCurrent(operation)) return;
@@ -195,9 +200,12 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       this.syncState(support);
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.notice = () =>
-        (error as Error | null)?.message ??
-        translate(localeCopy.notificationStateCouldNotBeLoaded);
+      this.notice = {
+        message: () =>
+          (error as Error | null)?.message ??
+          translate(localeCopy.notificationStateCouldNotBeLoaded),
+        failed: true,
+      };
       this.syncState(support);
     }
   }
@@ -210,7 +218,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
     );
     const canDisable = this.state === "subscribed";
     const installationCount = this.installations.length;
-    const notice = this.notice?.() ?? "";
+    const notice = this.notice?.message() ?? "";
     const installationCountLabel = translate(
       pluralRules().select(installationCount) === "one"
         ? localeCopy.oneBrowser
@@ -297,12 +305,19 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
               }
             </div>
           </section>
-          <p
-            class="settings-notification-message"
-            role="status"
-            aria-live="polite"
-            ?hidden=${!notice}
-          >${notice}</p>
+          ${
+            this.notice?.failed
+              ? html`<caffold-settings-alert
+                class="settings-notification-message"
+                ?hidden=${!notice}
+              >${notice}</caffold-settings-alert>`
+              : html`<p
+                class="settings-notification-message"
+                role="status"
+                aria-live="polite"
+                ?hidden=${!notice}
+              >${notice}</p>`
+          }
           <section
             class="settings-installations"
             aria-labelledby="settings-installations-title"
@@ -408,13 +423,19 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       this.browserSubscription = subscription;
       this.serverState = "subscribed";
       this.installations = upsertSummary(this.installations, summary);
-      this.notice = () => translate(localeCopy.notificationsEnabledForBrowser);
+      this.notice = {
+        message: () => translate(localeCopy.notificationsEnabledForBrowser),
+        failed: false,
+      };
       this.syncState(pushSupport(window));
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.notice = () =>
-        (error as Error | null)?.message ??
-        translate(localeCopy.notificationsCouldNotBeEnabled);
+      this.notice = {
+        message: () =>
+          (error as Error | null)?.message ??
+          translate(localeCopy.notificationsCouldNotBeEnabled),
+        failed: true,
+      };
       this.syncState(pushSupport(window));
     }
   }
@@ -439,18 +460,24 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       if (!localCleanupFailed) {
         this.browserSubscription = null;
       }
-      this.notice = () =>
-        localCleanupFailed
-          ? translate(
-              localeCopy.notificationsAreDisabledOnServerBrowserWillRetryLocal,
-            )
-          : translate(localeCopy.notificationsDisabledForBrowser);
+      this.notice = {
+        message: () =>
+          localCleanupFailed
+            ? translate(
+                localeCopy.notificationsAreDisabledOnServerBrowserWillRetryLocal,
+              )
+            : translate(localeCopy.notificationsDisabledForBrowser),
+        failed: false,
+      };
       this.syncState(pushSupport(window));
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.notice = () =>
-        (error as Error | null)?.message ??
-        translate(localeCopy.notificationsCouldNotBeDisabled);
+      this.notice = {
+        message: () =>
+          (error as Error | null)?.message ??
+          translate(localeCopy.notificationsCouldNotBeDisabled),
+        failed: true,
+      };
       this.syncState(pushSupport(window));
     }
   }
@@ -470,13 +497,19 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       this.installations = this.installations.filter(
         (item) => item.clientId !== clientId,
       );
-      this.notice = () => translate(localeCopy.browserInstallationRemoved);
+      this.notice = {
+        message: () => translate(localeCopy.browserInstallationRemoved),
+        failed: false,
+      };
       this.syncState(pushSupport(window));
     } catch (error) {
       if (!this.isCurrent(operation)) return;
-      this.notice = () =>
-        (error as Error | null)?.message ??
-        translate(localeCopy.browserInstallationCouldNotBeRemoved);
+      this.notice = {
+        message: () =>
+          (error as Error | null)?.message ??
+          translate(localeCopy.browserInstallationCouldNotBeRemoved),
+        failed: true,
+      };
       this.syncState(pushSupport(window));
     }
   }

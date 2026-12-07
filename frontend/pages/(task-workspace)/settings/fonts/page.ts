@@ -30,6 +30,7 @@ import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 import "#components/select.js";
 import "../components/alert.js";
+import "../components/note.js";
 import {
   type FontRole,
   FontSettingsLifecycle,
@@ -421,18 +422,20 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                     ${
                       notice
                         ? html`
-                          <div class="settings-fonts-notice" data-notice=${noticeKind}>
-                            <span>${notice}</span>
-                            ${
-                              noticeDownload && preset
-                                ? this.presetButton(
-                                    preset,
-                                    "Download",
-                                    "notice",
-                                  )
-                                : nothing
-                            }
-                          </div>
+                          <caffold-settings-note class="settings-fonts-notice" data-notice=${noticeKind}>
+                            <div class="settings-fonts-notice-content">
+                              <span>${notice}</span>
+                              ${
+                                noticeDownload && preset
+                                  ? this.presetButton(
+                                      preset,
+                                      "Download",
+                                      "notice",
+                                    )
+                                  : nothing
+                              }
+                            </div>
+                          </caffold-settings-note>
                         `
                         : nothing
                     }
@@ -560,16 +563,17 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
               </ul>
               <p>${translate(copy.filesOneFamilyAreKeptTogetherAsOneFont)}</p>
             </div>
-            <ul
+            <caffold-settings-alert
               class="settings-fonts-rejected"
-              role="status"
               ?hidden=${rejected.length === 0}
             >
-              ${rejected.map(
-                (file) =>
-                  html`<li><strong>${file.name}</strong> — ${file.reason}</li>`,
-              )}
-            </ul>
+              <ul>
+                ${rejected.map(
+                  (file) =>
+                    html`<li><strong>${file.name}</strong> — ${file.reason}</li>`,
+                )}
+              </ul>
+            </caffold-settings-alert>
             <p class="settings-fonts-none" ?hidden=${!fresh || uploads.length > 0}>
               ${translate(copy.none)}
             </p>

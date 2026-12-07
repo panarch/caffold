@@ -473,6 +473,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/settings/components/navigator/components/item.js",
   "/assets/pages/(task-workspace)/settings/components/alert.css.js",
   "/assets/pages/(task-workspace)/settings/components/alert.js",
+  "/assets/pages/(task-workspace)/settings/components/note.css.js",
+  "/assets/pages/(task-workspace)/settings/components/note.js",
   "/assets/pages/(task-workspace)/settings/components/detail-list.css.js",
   "/assets/pages/(task-workspace)/settings/components/detail-list.js",
   "/assets/pages/(task-workspace)/settings/components/refresh-button.css.js",

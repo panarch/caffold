@@ -188,12 +188,6 @@ button:disabled {
   gap: var(--interface-space-5);
 }
 
-.settings-voice-download-error {
-  color: var(--danger);
-  font-size: var(--settings-text-size);
-  overflow-wrap: anywhere;
-}
-
 .settings-voice-actions,
 .settings-voice-key-row {
   display: flex;

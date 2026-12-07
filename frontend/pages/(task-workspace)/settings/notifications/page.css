@@ -138,8 +138,12 @@ button:disabled {
   color: var(--primary-action-fg);
 }
 
+/* A request that failed shows as caffold-settings-alert in the same place. */
 .settings-notification-message {
   margin: var(--interface-space-5) 0 0;
+}
+
+p.settings-notification-message {
   color: var(--muted);
   font-size: var(--settings-text-size);
   overflow-wrap: anywhere;

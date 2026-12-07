@@ -12,6 +12,7 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./runtime.locale.js";
 import "./runtime/components/runtime-restart-dialog.js";
 import type { CaffoldSettingsRuntimeRestartDialog } from "./runtime/components/runtime-restart-dialog.js";
+import "./alert.js";
 import "./detail-list.js";
 import type { SettingsDetailRow } from "./detail-list.js";
 
@@ -43,7 +44,11 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
         >${this.restarting ? translate(copy.restarting) : translate(copy.restartRuntime)}</button>
       </div>
       <caffold-settings-detail-list .rows=${this.rows}></caffold-settings-detail-list>
-      <p class="settings-runtime-message" role="status" data-state=${this.failed ? "failed" : "success"} ?hidden=${!this.message}>${this.message}</p>
+      ${
+        this.failed
+          ? html`<caffold-settings-alert class="settings-runtime-message" ?hidden=${!this.message}>${this.message}</caffold-settings-alert>`
+          : html`<p class="settings-runtime-message" role="status" ?hidden=${!this.message}>${this.message}</p>`
+      }
       <caffold-settings-runtime-restart-dialog ${drawn(this.dialog)} .agentName=${this.agentName}
         @caffold:runtime-restart-confirmed=${(event: Event) => {
           if (this.disabled || this.restarting) event.stopPropagation();
