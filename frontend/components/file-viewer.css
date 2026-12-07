@@ -265,12 +265,42 @@ caffold-visual-diff {
   grid-row: 2;
 }
 
-.loading-panel > caffold-loading-text {
+.loading-panel > caffold-loading-text,
+.viewer-waiting-text {
   place-self: center;
   padding: var(--interface-panel-padding);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
   text-align: center;
+}
+
+/* Past the wait for the next file, the file shown stays where it is and fades
+   deep into the panel, slowly at first, so a file arriving soon after hardly
+   changes it. The phrase appears over it, where the loading state shows it,
+   as the fade ends. With less motion the file takes its faded look at that
+   moment, without moving. */
+.viewer-panel {
+  --viewer-waiting-fade: 800ms;
+}
+
+.viewer-panel[data-waiting] > [inert] {
+  grid-row: 2;
+  grid-column: 1;
+  opacity: 0.15;
+  transition: opacity var(--viewer-waiting-fade) ease-in;
+}
+
+.viewer-waiting-text {
+  --loading-text-delay: var(--viewer-waiting-fade);
+  z-index: 1;
+  grid-row: 2;
+  grid-column: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer-panel[data-waiting] > [inert] {
+    transition: opacity 0s var(--viewer-waiting-fade);
+  }
 }
 
 .error-panel {

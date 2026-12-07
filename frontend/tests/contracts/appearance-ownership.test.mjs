@@ -441,7 +441,8 @@ test("the loading phrase waits, fades in, and falls back to still text for reduc
 
   assert.match(
     loadingText,
-    /animation: caffold-loading-text-enter 150ms ease-out 180ms backwards;/,
+    /animation: caffold-loading-text-enter 150ms ease-out\s+var\(--loading-text-delay, 180ms\) backwards;/,
+    "the phrase waits 180 ms unless its owner sets another wait",
   );
   assert.match(
     loadingText,
@@ -449,7 +450,7 @@ test("the loading phrase waits, fades in, and falls back to still text for reduc
   );
   assert.match(
     loadingText,
-    /caffold-loading-text-enter 150ms ease-out 180ms backwards,\s*caffold-loading-text-sweep 1\.8s linear 180ms infinite;/,
+    /caffold-loading-text-enter 150ms ease-out var\(--loading-text-delay, 180ms\)\s+backwards,\s*caffold-loading-text-sweep 1\.8s linear var\(--loading-text-delay, 180ms\)\s+infinite;/,
   );
   assert.match(
     loadingText,
@@ -458,7 +459,7 @@ test("the loading phrase waits, fades in, and falls back to still text for reduc
   );
   assert.match(
     loadingText,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*background-image: none;[\s\S]*animation: caffold-loading-text-enter 1ms step-end 180ms backwards;[\s\S]*:host\(\[immediate\]\) \{\s*animation: none;/,
+    /@media \(prefers-reduced-motion: reduce\)[\s\S]*background-image: none;[\s\S]*animation: caffold-loading-text-enter 1ms step-end\s+var\(--loading-text-delay, 180ms\) backwards;[\s\S]*:host\(\[immediate\]\) \{\s*animation: none;/,
   );
   assert.doesNotMatch(
     loadingText,

@@ -117,8 +117,9 @@ import compactIconButton from "#app/component-styles/compact-icon-button.css.js"
 import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./file-viewer.css.js";
 
-// How long switching to another file keeps showing the previous one before
-// the loading state replaces it.
+// How long switching to another file keeps showing the previous one as it was.
+// Past it, file content stays and fades while the next one loads; anything
+// else gives way to the loading state.
 const RETAINED_CONTENT_MS = 180;
 
 // Where a view was last read, in the terms of the leaf that drew it: the row
@@ -146,6 +147,9 @@ interface DocumentViewerBinding {
   zoom: ViewerZoom;
   zoomDragging: boolean;
   zoomShown: (event: CustomEvent<ViewerZoomShownDetail>) => void;
+  // Whether the document stays on view, out of reach, while the next file
+  // loads.
+  waiting: boolean;
 }
 
 const DOCUMENT_VIEWERS: Record<
@@ -155,6 +159,7 @@ const DOCUMENT_VIEWERS: Record<
   pdf: (binding) =>
     html`<caffold-pdf-viewer
       ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
       .file=${binding.file}
       .position=${pageAnchorIn(binding.position)}
       .zoom=${binding.zoom}
@@ -164,6 +169,7 @@ const DOCUMENT_VIEWERS: Record<
   docx: (binding) =>
     html`<caffold-docx-viewer
       ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
       .file=${binding.file}
       .position=${pageAnchorIn(binding.position)}
       .zoom=${binding.zoom}
@@ -172,6 +178,7 @@ const DOCUMENT_VIEWERS: Record<
   hwp: (binding) =>
     html`<caffold-hwp-viewer
       ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
       .file=${binding.file}
       .position=${pageAnchorIn(binding.position)}
       .zoom=${binding.zoom}
@@ -181,6 +188,7 @@ const DOCUMENT_VIEWERS: Record<
   pptx: (binding) =>
     html`<caffold-pptx-viewer
       ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
       .file=${binding.file}
       .position=${pageAnchorIn(binding.position)}
       .zoom=${binding.zoom}
@@ -189,6 +197,7 @@ const DOCUMENT_VIEWERS: Record<
   xlsx: (binding) =>
     html`<caffold-xlsx-viewer
       ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
       .file=${binding.file}
       .position=${workbookIn(binding.position)}
     ></caffold-xlsx-viewer>`,
@@ -302,6 +311,9 @@ export interface FileViewerChangeIntentDetail {
 interface RetainedContent {
   presentation: ViewerPresentation | null;
   timer: number;
+  // Past RETAINED_CONTENT_MS with file content shown: the header names the
+  // file asked for and the content fades until the next state arrives.
+  waiting: boolean;
 }
 
 let viewerInstanceId = 0;
@@ -438,15 +450,20 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     } else if (state.status !== "empty") {
       presentation = state.presentation;
     }
+    // While shown content waits for the next file, the header names that
+    // file; its buttons stay those of the content until the file arrives, and
+    // the line counts leave with the content they count.
+    const waiting = this.retainedContent?.waiting ? this.retainedContent : null;
+    const named = waiting ? waiting.presentation : presentation;
     // A header without a file, or over an untitled notice, holds only the
     // owner's choices.
     const title =
-      presentation?.title ||
+      named?.title ||
       (state.status === "empty" || state.status === "notice"
         ? ""
         : translate(copy.file));
-    const subtitle = presentation?.subtitle ?? "";
-    const lineStats = presentation?.lineStats ?? null;
+    const subtitle = named?.subtitle ?? "";
+    const lineStats = waiting ? null : (presentation?.lineStats ?? null);
     const lineCounts = formatLineStats(lineStats);
     const details = presentation?.details ?? null;
     const closeLabel = translate(this.closeLabel);
@@ -682,6 +699,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         panelClass = "viewer-panel file-panel diff-panel";
         body = html`<caffold-diff-viewer
           ${drawn(this.diffViewer)}
+          ?inert=${waiting !== null}
           .diff=${state.diff}
           .position=${state.position}
           .wrap=${this.wrap}
@@ -692,6 +710,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         panelClass = "viewer-panel file-panel visual-panel";
         body = html`<caffold-visual-diff
           ${drawn(this.visualDiff)}
+          ?inert=${waiting !== null}
           @caffold:visual-diff-mode-intent=${this.chooseVisualMode}
         >${adjacentFiles}</caffold-visual-diff>`;
         break;
@@ -718,8 +737,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 }),
               axes: ["vertical", "horizontal"],
               clipRoots: () => [this, this.imageStage.value],
+              when: waiting === null,
             })}
             class="image-stage"
+            ?inert=${waiting !== null}
             data-zoom=${"fit" in zoom ? zoom.fit : "percent"}
           >
             <img
@@ -746,18 +767,21 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           zoom: this.zoom,
           zoomDragging: this.zoomDragging,
           zoomShown: this.showZoomShown,
+          waiting: waiting !== null,
         });
         break;
       case "markdown":
         panelClass = "viewer-panel file-panel markdown-panel";
         body = html`<caffold-markdown-preview
           ${drawn(this.preview)}
+          ?inert=${waiting !== null}
         ></caffold-markdown-preview>`;
         break;
       case "file":
         panelClass = "viewer-panel file-panel";
         body = html`<caffold-code-viewer
           ${drawn(this.codeViewer)}
+          ?inert=${waiting !== null}
           .file=${state.file}
           .position=${state.position}
           .wrap=${this.wrap}
@@ -768,8 +792,15 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     return html`
       <section
         class=${panelClass}
-        aria-busy=${state.status === "loading" ? "true" : nothing}
-      >${headerShown ? header : nothing}${body}</section>
+        ?data-waiting=${waiting !== null}
+        aria-busy=${state.status === "loading" || waiting ? "true" : nothing}
+      >${headerShown ? header : nothing}${body}${
+        waiting
+          ? html`<caffold-loading-text
+              class="viewer-waiting-text"
+            >${translate(copy.loadingFile)}</caffold-loading-text>`
+          : nothing
+      }</section>
     `;
   }
 
@@ -807,12 +838,16 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.show();
   }
 
-  // Shown content stays until the next state arrives; only a wait that
-  // outlasts RETAINED_CONTENT_MS turns it into the loading state. Requests made
-  // while already waiting keep that wait and its original deadline.
+  // Shown content stays until the next state arrives. A wait that outlasts
+  // RETAINED_CONTENT_MS names the file asked for and fades file content, or
+  // turns anything else into the loading state. Requests made while already
+  // waiting keep that wait and its original deadline.
   setLoading(presentation: ViewerPresentation | null = null) {
     if (this.retainedContent) {
       this.retainedContent.presentation = presentation;
+      if (this.retainedContent.waiting) {
+        this.requestUpdate();
+      }
       return;
     }
     if (this.state.status === "loading") {
@@ -821,7 +856,11 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       return;
     }
     if (this.state.status !== "empty") {
-      const retained: RetainedContent = { presentation, timer: 0 };
+      const retained: RetainedContent = {
+        presentation,
+        timer: 0,
+        waiting: false,
+      };
       retained.timer = window.setTimeout(
         () => this.finishRetainedContent(retained),
         RETAINED_CONTENT_MS,
@@ -1080,29 +1119,34 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         actionId: pull.actions?.axis,
         clipRoots,
       }),
-      this.visualDiff.value?.actionHintScope({
-        ...pull,
-        scopeId: `${pull.scopeId}:visual`,
-        clipRoots,
-      }),
-      this.codeViewer.value?.actionHintScope({
-        scopeId: `${pull.scopeId}:source`,
-        clipRoots,
-      }),
-      this.diffViewer.value?.actionHintScope({
-        scopeId: `${pull.scopeId}:diff`,
-        clipRoots,
-      }),
-      this.documentViewer.value?.actionHintScope?.({
-        ...pull,
-        scopeId: `${pull.scopeId}:document`,
-        clipRoots,
-      }),
-      this.preview.value?.actionHintScope({
-        ...pull,
-        scopeId: `${pull.scopeId}:preview`,
-        clipRoots,
-      }),
+      // Content waiting for the next file takes no input.
+      ...(this.retainedContent?.waiting
+        ? []
+        : [
+            this.visualDiff.value?.actionHintScope({
+              ...pull,
+              scopeId: `${pull.scopeId}:visual`,
+              clipRoots,
+            }),
+            this.codeViewer.value?.actionHintScope({
+              scopeId: `${pull.scopeId}:source`,
+              clipRoots,
+            }),
+            this.diffViewer.value?.actionHintScope({
+              scopeId: `${pull.scopeId}:diff`,
+              clipRoots,
+            }),
+            this.documentViewer.value?.actionHintScope?.({
+              ...pull,
+              scopeId: `${pull.scopeId}:document`,
+              clipRoots,
+            }),
+            this.preview.value?.actionHintScope({
+              ...pull,
+              scopeId: `${pull.scopeId}:preview`,
+              clipRoots,
+            }),
+          ]),
     );
   }
 
@@ -1120,6 +1164,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       label: childLabel,
       clipRoots: [this, ...(pull.clipRoots ?? [])],
     });
+    // Content waiting for the next file takes no input.
+    if (this.retainedContent?.waiting) {
+      return own;
+    }
     return mergeScrollSurfaceScopes(
       own,
       this.codeViewer.value?.scrollSurfaceScope(
@@ -1220,6 +1268,11 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
 
   private finishRetainedContent(retained: RetainedContent) {
     if (this.retainedContent !== retained) {
+      return;
+    }
+    if (showsFileContent(this.state)) {
+      retained.waiting = true;
+      this.requestUpdate();
       return;
     }
     this.retainedContent = null;
@@ -1325,6 +1378,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 actionable
                   ? this.hints.button({
                       id: "adjacent:previous",
+                      when: !this.retainedContent?.waiting,
                       label: translate(copy.previousFileName, {
                         name: directionalValue(previous.name),
                       }),
@@ -1356,6 +1410,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 actionable
                   ? this.hints.button({
                       id: "adjacent:next",
+                      when: !this.retainedContent?.waiting,
                       label: translate(copy.nextFileName, {
                         name: directionalValue(next.name),
                       }),
@@ -1485,6 +1540,19 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.performUpdate();
     return this.visualDiff.value;
   }
+}
+
+// A notice, an error, or nothing at all gives way to the loading state, so it
+// never stands for the file being read.
+function showsFileContent(state: ViewerState) {
+  return (
+    state.status === "file" ||
+    state.status === "diff" ||
+    state.status === "visual" ||
+    state.status === "markdown" ||
+    state.status === "image" ||
+    state.status === "document"
+  );
 }
 
 // Zoom serves the preview of an image or of a document, but not of a workbook,
