@@ -160,12 +160,6 @@ async fn fork_task_owned(
     request: ForkTaskRequest,
 ) -> Result<Json<CreatedTaskResponse>, ApiError> {
     let source = fork_source_task(&state, &thread_id).await?;
-    if matches!(source.run_by, RunBy::Antigravity { .. }) {
-        return Err(ApiError::BadRequest {
-            code: "task_fork_unsupported_provider",
-            message: "Antigravity conversation fork is not supported".to_string(),
-        });
-    }
     let cwd = task_cwd(&state, Some(&request.cwd))?;
     let agent = fork_agent(
         &state,
@@ -226,24 +220,19 @@ fn fork_created_but_unreadable(thread_id: &str, error: ApiError) -> ApiError {
 }
 
 fn task_fork_source_id(provider: &str, source_id: &str) -> Result<String, ApiError> {
-    match provider.trim() {
-        "codex" | "claude" | "grok" | "copilot" => {}
-        "antigravity" | "agy" => {
-            return Err(ApiError::BadRequest {
-                code: "task_fork_unsupported_provider",
-                message: "Antigravity conversation fork is not supported".into(),
-            });
-        }
+    let provider = provider.trim();
+    match provider {
+        "codex" | "claude" | "grok" | "antigravity" | "copilot" => {}
         _ => {
             return Err(ApiError::BadRequest {
                 code: "task_fork_provider_invalid",
-                message: "provider must be codex, claude, grok or copilot".into(),
+                message: "provider must be codex, claude, grok, antigravity or copilot".into(),
             });
         }
     }
 
     let source_id = source_id.trim();
-    let source_id = if provider.trim() == "codex" {
+    let source_id = if provider == "codex" {
         source_id
             .strip_prefix(CODEX_THREAD_URI_PREFIX)
             .unwrap_or(source_id)
@@ -256,7 +245,9 @@ fn task_fork_source_id(provider: &str, source_id: &str) -> Result<String, ApiErr
         || !source_id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        || (provider.trim() != "codex" && uuid::Uuid::parse_str(source_id).is_err())
+        || (provider != "codex"
+            && !uuid::Uuid::parse_str(source_id)
+                .is_ok_and(|id| provider != "antigravity" || id.to_string() == source_id))
     {
         return Err(ApiError::BadRequest {
             code: "task_fork_source_id_invalid",
@@ -282,8 +273,9 @@ async fn external_fork_source(
         if task.run_by.provider().as_str() != provider {
             return Err(task_fork_source_provider_mismatch());
         }
-    } else if let Some(provider @ (TaskProvider::Grok | TaskProvider::Copilot)) =
-        TaskProvider::from_name(provider)
+    } else if let Some(
+        provider @ (TaskProvider::Grok | TaskProvider::Antigravity | TaskProvider::Copilot),
+    ) = TaskProvider::from_name(provider)
     {
         let store = state.task_store.clone();
         let tasks = tokio::task::spawn_blocking(move || {
@@ -293,19 +285,27 @@ async fn external_fork_source(
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)?;
         for task in tasks {
-            let owns = if provider == TaskProvider::Grok {
-                state
+            let owns = match provider {
+                TaskProvider::Grok => state
                     .task_runtime
                     .grok()
                     .owns_fork_source(&task.task_id, source_id)
                     .await
-                    .map_err(AgentError::from)?
-            } else {
-                state
+                    .map_err(AgentError::from)?,
+                TaskProvider::Antigravity => state
                     .task_runtime
-                    .copilot()
+                    .antigravity()
                     .owns_fork_source(&task.task_id, source_id)
-                    .await?
+                    .await
+                    .map_err(AgentError::from)?,
+                TaskProvider::Copilot => {
+                    state
+                        .task_runtime
+                        .copilot()
+                        .owns_fork_source(&task.task_id, source_id)
+                        .await?
+                }
+                TaskProvider::Codex | TaskProvider::Claude => unreachable!("native binding lookup"),
             };
             if owns {
                 owner = Some(task);
@@ -489,13 +489,6 @@ mod tests {
             "thread-source"
         );
         assert!(matches!(
-            task_fork_source_id("antigravity", "session-source"),
-            Err(ApiError::BadRequest {
-                code: "task_fork_unsupported_provider",
-                ..
-            })
-        ));
-        assert!(matches!(
             task_fork_source_id("other", "thread-source"),
             Err(ApiError::BadRequest {
                 code: "task_fork_provider_invalid",
@@ -526,18 +519,16 @@ mod tests {
     }
 
     #[test]
-    fn an_antigravity_source_is_refused_as_unsupported_rather_than_invalid() {
-        let error = task_fork_source_id("antigravity", "session-source").unwrap_err();
-        assert!(
-            matches!(
-                error,
-                ApiError::BadRequest {
-                    code: "task_fork_unsupported_provider",
-                    ..
-                }
-            ),
-            "{error:?}"
-        );
+    fn antigravity_requires_a_canonical_native_session_id() {
+        let id = "63910fa2-b1ed-4e64-87b8-b9928c1d7015";
+        assert_eq!(task_fork_source_id("antigravity", id).unwrap(), id);
+        assert!(matches!(
+            task_fork_source_id("antigravity", "session-source"),
+            Err(ApiError::BadRequest {
+                code: "task_fork_source_id_invalid",
+                ..
+            })
+        ));
     }
 
     #[tokio::test]
@@ -1112,9 +1103,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fork_rejects_an_antigravity_task_without_contacting_codex() {
+    async fn managed_fork_reports_a_missing_antigravity_binding_without_contacting_codex() {
         let root = tempfile::tempdir().unwrap();
-        let source_thread_id = "agy-fork-source";
+        let source_thread_id = "63910fa2-b1ed-4e64-87b8-b9928c1d7015";
         let client = CodexThreadClient::mock(Vec::new());
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
@@ -1145,15 +1136,11 @@ mod tests {
             Json(ForkTaskRequest { cwd: String::new() }),
         )
         .await
-        .expect_err("Antigravity is excluded");
+        .expect_err("the Task has no native binding");
 
-        assert!(matches!(
-            error,
-            ApiError::BadRequest {
-                code: "task_fork_unsupported_provider",
-                ..
-            }
-        ));
+        assert!(
+            matches!(error, ApiError::Agent(message) if message.contains("Task has no Antigravity binding"))
+        );
         assert!(client.mock_requests().await.is_empty());
     }
 

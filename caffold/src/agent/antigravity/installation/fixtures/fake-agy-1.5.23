@@ -1,6 +1,6 @@
 #!/bin/sh
 case "$*" in
-    "--version") echo 1.5.22 ;;
+    "--version") echo 1.5.23 ;;
     "usage --json")
         echo '{"status":"SUCCESS","num_turns":0,"command":{"name":"usage","data":{"groups":[{"name":"Gemini","buckets":[{"window":"5h","remaining_fraction":0.75,"reset_time":"2026-11-07T08:50:32Z"}]}]}}}'
         ;;

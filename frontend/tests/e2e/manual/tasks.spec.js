@@ -356,6 +356,7 @@ for (const theme of ["light", "dark"]) {
         "Codex",
         "Claude",
         "Grok",
+        "Antigravity",
         "GitHub Copilot",
       ]);
       await dialog.getByLabel("Agent").selectOption("claude");

@@ -1,6 +1,6 @@
 # Fork a conversation
 
-Forking starts a new Task with the saved history of a Codex, Claude Code, Grok, or GitHub Copilot conversation. The child uses the same agent. Antigravity is not offered.
+Forking starts a new Task with the saved history of an existing conversation. The child uses the same agent.
 
 ## Fork a Task
 
@@ -27,9 +27,10 @@ The second line of the dialog says what the new Task will not have; see
 1. Choose **New Task** (+) on a Section to open it.
 2. Under **Existing conversations**, choose **Fork conversation**.
 3. Select the source agent. Enter its Thread ID (Codex) or Session ID
-   (Claude, Grok, or GitHub Copilot). Codex also accepts a `codex://threads/…` link.
+   (Claude Code, Grok, Antigravity, or GitHub Copilot). Codex also accepts a `codex://threads/…` link.
 4. Choose **Preview conversation** and check the source name, status, working
-   directory, and recent messages. Changing the agent or ID clears the preview.
+   directory when available, and recent messages. Changing the agent or ID
+   clears the preview.
 5. Choose **Fork task**.
 
 ![Conversation fork preview](../assets/screenshots/conversation-fork-light-desktop.png#only-light)
@@ -46,6 +47,9 @@ For GitHub Copilot, enter the CLI session ID. If a Caffold Task owns that sessio
 For Grok, use the native Session ID when entering an external source. A Task
 that has moved to a worktree can run on a different native session than its
 original Task ID. **Fork task** resolves the Task's current session for you.
+
+For Antigravity, enter the native `agy` Session ID for an external conversation.
+**Fork task** in Task details resolves it for a Caffold Task.
 
 ## What a fork copies
 

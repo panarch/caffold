@@ -307,17 +307,17 @@ directory field, without the field's controls. It omits setup guidance and
 preserves its draft across same-Section surface switches.
 
 Section New presents an **Existing conversations** card with **Fork conversation**.
-The native dialog offers Codex, Claude and Grok. It accepts a native Thread ID
-or Session ID; Codex also accepts `codex://threads/<id>` links. Explicit
+The dialog offers the built-in agents and accepts a native Thread ID or Session ID.
+Codex also accepts `codex://threads/<id>` links. Explicit
 **Preview conversation** reads the provider-owned metadata and recent messages
 without resuming or adopting the source. Changing the provider or ID invalidates
-the preview and any pending lookup. Antigravity is excluded.
+the preview and any pending lookup.
 
 Idle and not-loaded previews enable **Fork task**; the latter says **Live status
 unavailable**, not idle. Known active, system-error and unrecognized states
 keep the action disabled. The backend also requires an active managed source
 to be idle. Provider failures are shown for the selected source; a Codex
-installation failure does not hide Claude or Grok.
+installation failure does not hide the other agents.
 
 Fork creates the child at the selected Section's project root. Files, branches
 and worktrees are not copied. While creating, inputs and user dismissal are
@@ -419,7 +419,7 @@ on holds the switch
 until every server is ready; [Integrated Review](#integrated-review) then lets
 names be pressed.
 
-An idle Codex, Claude, Grok, or GitHub Copilot Task exposes **Fork task** in Task actions. An active Task keeps the action disabled with an explicit reason; an Antigravity Task's actions have no Fork. The action opens
+An idle Task exposes **Fork task** in Task actions. An active Task keeps the action disabled with an explicit reason. The action opens
 a **Fork task** dialog that performs the same native fork without an ID lookup.
 Its description's second line reads **Files are not copied.**, or, for a Task
 in its own linked worktree, **The new Task won't have the changes in this

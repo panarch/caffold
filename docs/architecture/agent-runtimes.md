@@ -191,7 +191,7 @@ retains the binding for retry. None of these paths deletes a Git branch.
 
 | Boundary | Codex | Claude Code | Grok | Antigravity | GitHub Copilot |
 | --- | --- | --- | --- | --- | --- |
-| Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.22 or newer, through ACP | Official Rust SDK with the installed CLI |
+| Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.23 or newer, through ACP | Official Rust SDK with the installed CLI |
 | Long-lived process | User-global app-server daemon | One Caffold runner per data directory, with one `claude` child per live session | One `grok agent leader` Caffold starts on its own socket and leaves running | Dedicated Caffold runner, one ACP child per Task | One Caffold runner per server, one adapter and CLI per active Task |
 | Caffold transport | Disposable proxy child and JSON-RPC/WebSocket connection | Unix-socket runner connection carrying raw newline-delimited frames to child stdio | One `grok agent … stdio` bridge child per backend, multiplexing every Grok session | Opaque recoverable stdio over Unix socket | Private versioned frames over the recovery protocol |
 | Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK |
@@ -502,7 +502,7 @@ listening.
 ## Antigravity lifecycle
 
 Caffold discovers the installed `agy` CLI on PATH or at `~/.local/bin/agy`,
-requires version 1.5.22 or newer, and checks the ACP initialization version and
+requires version 1.5.23 or newer, and checks the ACP initialization version and
 protocol. It launches `agy acp --process-per-session`, which supports the
 Task-bound HTTP MCP server. It uses the CLI's saved authentication and native
 new/load/config/prompt/cancel methods. Settings status and model menu reads
@@ -1120,5 +1120,13 @@ parent, and its deletion history would give the child ownership of the parent.
 Native history remains provider-owned. External live state unavailable means
 stored-history access, not a claim that no other client is working.
 
-Antigravity is excluded from these conversation-fork entry points. Its existing
-worktree relocation follows a separate native operation and remains unchanged.
+Antigravity resolves managed Tasks through their private native binding and
+reads external session IDs directly from SQLite. Managed activity comes from
+the live ACP connection or confirmation that Caffold has no native writer.
+An external session without a known owner can supply saved history with live
+status and working directory unavailable. The driver compares the identity and
+durable conversation records around the fork. It starts a separate ACP process
+at the target cwd and binds it to a fresh Caffold Task and MCP header before
+sending `session/fork`. It checks the returned native ID against existing records and verifies
+the child record before persisting the binding. Child history is read from the
+new native SQLite record. Worktree relocation reloads the same native session.

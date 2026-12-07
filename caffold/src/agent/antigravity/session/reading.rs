@@ -236,9 +236,11 @@ impl Session {
                     )?)?;
                     state.checkpoint.initialized = true;
                 }
-                Purpose::New { cwd, .. } | Purpose::Load { cwd, .. } => {
+                Purpose::New { cwd, .. }
+                | Purpose::Load { cwd, .. }
+                | Purpose::Fork { cwd, .. } => {
                     let (native_id, options) = match &purpose {
-                        Purpose::New { .. } => {
+                        Purpose::New { .. } | Purpose::Fork { .. } => {
                             let native: protocol::SessionState =
                                 serde_json::from_value(value.clone())
                                     .map_err(|e| AntigravityError::Protocol(e.to_string()))?;
@@ -253,6 +255,21 @@ impl Session {
                         _ => unreachable!("matched session purpose"),
                     };
                     record::validate_session(&native_id)?;
+                    if let Purpose::Fork {
+                        source, existing, ..
+                    } = &purpose
+                    {
+                        if native_id == *source || existing.binary_search(&native_id).is_ok() {
+                            return Err(AntigravityError::Protocol(
+                                "fork returned an existing native session".into(),
+                            ));
+                        }
+                        let records = self.environment.records.clone();
+                        let child = native_id.clone();
+                        tokio::task::spawn_blocking(move || records.verify_fork_child(&child))
+                            .await
+                            .map_err(|error| AntigravityError::Record(error.to_string()))??;
+                    }
                     let binding = Binding {
                         version: 1,
                         task_id: self.task_id.clone(),

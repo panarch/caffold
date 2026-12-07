@@ -17,7 +17,8 @@ use std::{
 };
 
 use prost::Message;
-use rusqlite::{Connection, OpenFlags, Row, Transaction};
+use rusqlite::{Connection, OpenFlags, Row, Transaction, types::ValueRef};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::AntigravityError;
@@ -87,6 +88,51 @@ impl Records {
         before: Option<&str>,
         limit: usize,
     ) -> Result<Snapshot, AntigravityError> {
+        self.read_transaction(session, |tx, trajectory| {
+            Self::read_trajectory(tx, trajectory, before, limit)
+        })
+    }
+
+    pub(super) fn read_fork_source(
+        &self,
+        session: &str,
+        with_turns: bool,
+    ) -> Result<(Snapshot, [u8; 32]), AntigravityError> {
+        self.read_transaction(session, |tx, trajectory| {
+            let revision = fork_revision(tx, &trajectory)?;
+            let limit = if with_turns { 4 } else { 1 };
+            let snapshot = Self::read_trajectory(tx, trajectory, None, limit)?;
+            Ok((snapshot, revision))
+        })
+    }
+
+    /// Include native records Caffold does not own when checking a returned ID.
+    pub(super) fn existing_sessions(&self) -> Result<Vec<String>, AntigravityError> {
+        let directory =
+            fs::read_dir(&self.directory).map_err(|error| invalid(&error.to_string()))?;
+        let mut ids = Vec::new();
+        for entry in directory {
+            let path = entry.map_err(|error| invalid(&error.to_string()))?.path();
+            if path.extension().is_some_and(|ext| ext == "db")
+                && let Some(id) = path.file_stem().and_then(|stem| stem.to_str())
+                && validate_session(id).is_ok()
+            {
+                ids.push(id.to_owned());
+            }
+        }
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
+    pub(super) fn verify_fork_child(&self, session: &str) -> Result<(), AntigravityError> {
+        self.read_transaction(session, |_, _| Ok(()))
+    }
+
+    fn read_transaction<T>(
+        &self,
+        session: &str,
+        read: impl FnOnce(&Transaction<'_>, String) -> Result<T, AntigravityError>,
+    ) -> Result<T, AntigravityError> {
         let _access = self
             .access
             .read()
@@ -111,6 +157,15 @@ impl Records {
         if cascade != session {
             return Err(invalid("native cascade does not match the Task binding"));
         }
+        read(&tx, trajectory)
+    }
+
+    fn read_trajectory(
+        tx: &Transaction<'_>,
+        trajectory: String,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<Snapshot, AntigravityError> {
         let cursor = before.map(Cursor::parse).transpose()?;
         if cursor
             .as_ref()
@@ -119,8 +174,8 @@ impl Records {
             return Err(invalid("history cursor belongs to another trajectory"));
         }
         let mut budget = MAX_READ_BYTES;
-        let (executions, usage, created, updated) = read_metadata(&tx, &mut budget)?;
-        let terminal = read_executors(&tx, &mut budget)?;
+        let (executions, usage, created, updated) = read_metadata(tx, &mut budget)?;
+        let terminal = read_executors(tx, &mut budget)?;
         let end = match cursor.as_ref() {
             Some(cursor) => executions
                 .iter()
@@ -293,6 +348,42 @@ impl Snapshot {
             model_context_window: None,
         })
     }
+}
+
+/// Compare the durable conversation across two read transactions. A turn's
+/// timestamps or the latest page alone miss edits to older native steps.
+fn fork_revision(tx: &Transaction<'_>, trajectory: &str) -> Result<[u8; 32], AntigravityError> {
+    let mut digest = Sha256::new();
+    digest.update(trajectory.as_bytes());
+    for query in [
+        "SELECT idx,step_type,status,step_format,metadata,step_payload FROM steps ORDER BY idx",
+        "SELECT idx,data FROM executor_metadata ORDER BY idx",
+        "SELECT data FROM trajectory_metadata_blob WHERE id='main'",
+    ] {
+        digest.update([0xff]);
+        let mut stmt = tx.prepare(query).map_err(sql_error)?;
+        let columns = stmt.column_count();
+        let mut rows = stmt.query([]).map_err(sql_error)?;
+        while let Some(row) = rows.next().map_err(sql_error)? {
+            digest.update([0xfe]);
+            for column in 0..columns {
+                match row.get_ref(column).map_err(sql_error)? {
+                    ValueRef::Null => digest.update([0]),
+                    ValueRef::Integer(value) => {
+                        digest.update([1]);
+                        digest.update(value.to_le_bytes());
+                    }
+                    ValueRef::Blob(bytes) => {
+                        digest.update([2]);
+                        digest.update((bytes.len() as u64).to_le_bytes());
+                        digest.update(bytes);
+                    }
+                    _ => return Err(invalid("unexpected native fork revision column")),
+                }
+            }
+        }
+    }
+    Ok(digest.finalize().into())
 }
 
 fn read_identity(tx: &Transaction<'_>) -> Result<(String, String), AntigravityError> {
@@ -814,6 +905,30 @@ mod tests {
         assert!(
             matches!(&last.items.iter().find(|item|item.id==message_id).unwrap().kind,ItemKind::AssistantMessage{text,..} if text=="ACP_IDPROBE_OK")
         );
+    }
+
+    #[test]
+    fn fork_revision_detects_payload_edits_without_a_new_native_timestamp() {
+        let fixture = NativeFixture::new(include_str!("record/fixtures/single-turn.json"));
+        let records = fixture.records();
+        let (before, revision) = records.read_fork_source(fixture.session(), false).unwrap();
+        let mut step = Step::decode(hex(&fixture.data.rows[1].payload).as_slice()).unwrap();
+        let Some(Payload::PlannerResponse(response)) = &mut step.payload else {
+            panic!("native planner response");
+        };
+        response.response = "Changed after the fork preview".into();
+        response.modified_response.clear();
+        fixture
+            .connection()
+            .execute(
+                "UPDATE steps SET step_payload=?1 WHERE idx=1",
+                [step.encode_to_vec()],
+            )
+            .unwrap();
+
+        let (after, changed) = records.read_fork_source(fixture.session(), false).unwrap();
+        assert_eq!(after.updated_at_ms, before.updated_at_ms);
+        assert_ne!(changed, revision);
     }
 
     #[test]

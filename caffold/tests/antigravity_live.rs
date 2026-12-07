@@ -167,7 +167,7 @@ impl Backend {
     async fn check_cli(&self) {
         let status = self.get("/api/antigravity/status").await;
         assert_eq!(status["installation"]["ready"], true, "{status}");
-        assert_eq!(status["installation"]["minimumVersion"], "1.5.22");
+        assert_eq!(status["installation"]["minimumVersion"], "1.5.23");
     }
 
     async fn create(&self) -> String {
@@ -217,6 +217,33 @@ impl Backend {
         )
         .await
     }
+    async fn allow_rename(&self, task: &str, name: &str) {
+        let waiting = self
+            .wait_detail(task, |detail| {
+                detail["pendingApprovals"]
+                    .as_array()
+                    .is_some_and(|items| !items.is_empty())
+            })
+            .await;
+        let approvals = waiting["pendingApprovals"].as_array().unwrap();
+        assert_eq!(approvals.len(), 1, "{waiting}");
+        let request = &approvals[0]["payload"];
+        assert_eq!(request["title"], "Run mcp_caffold_rename_current_task");
+        assert!(
+            request["tool"]["arguments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|argument| { argument["name"] == "name" && argument["value"] == name }),
+            "{request}"
+        );
+        let approval = request["approvalId"].as_str().unwrap();
+        self.post(
+            &format!("/api/tasks/{task}/approvals/{approval}"),
+            json!({"decision":"allow"}),
+        )
+        .await;
+    }
     fn native_id(&self, task: &str) -> String {
         let binding: Value = serde_json::from_slice(
             &fs::read(
@@ -239,6 +266,175 @@ impl Backend {
             .stderr(Stdio::null())
             .status();
     }
+}
+
+#[tokio::test]
+#[ignore = "installed Antigravity CLI and saved sign-in; two short prompts in isolated Tasks"]
+async fn cli_managed_fork_keeps_history_and_gives_the_child_its_own_tools() {
+    let mut backend = Backend::start().await;
+    backend.check_cli().await;
+    backend.post("/api/antigravity/refresh", json!({})).await;
+    fs::create_dir(backend.root.join("fork-target")).unwrap();
+    let parent = backend.create().await;
+    let parent_native = backend.native_id(&parent);
+    backend
+        .prompt(
+            &parent,
+            "Use the Caffold rename_current_task tool to name this Task Fork source. Then reply exactly CAFFOLD_FORK_PARENT.",
+            "default",
+        )
+        .await;
+    backend.allow_rename(&parent, "Fork source").await;
+    let before = backend
+        .wait_detail(&parent, |detail| {
+            detail["task"]["threadStatus"]["type"] == "idle"
+                && detail["task"]["latestTurnStatus"] == "completed"
+        })
+        .await;
+    let parent_name = before["task"]["title"].clone();
+    assert_eq!(parent_name, "Fork source");
+
+    let response = backend
+        .post(
+            &format!("/api/tasks/{parent}/fork"),
+            json!({"cwd":"fork-target"}),
+        )
+        .await;
+    let child = response["detail"]["threadId"].as_str().unwrap();
+    assert_ne!(child, parent);
+    let child_native = backend.native_id(child);
+    assert_ne!(child_native, parent_native);
+    assert_eq!(response["detail"]["provider"], "antigravity");
+    assert_eq!(
+        response["detail"]["task"]["cwd"],
+        backend
+            .root
+            .join("fork-target")
+            .canonicalize()
+            .unwrap()
+            .display()
+            .to_string()
+    );
+    assert!(
+        response["detail"]["events"]
+            .to_string()
+            .contains("CAFFOLD_FORK_PARENT"),
+        "{response}"
+    );
+
+    backend
+        .prompt(
+            child,
+            "Use the Caffold rename_current_task tool to name this Task Fork child live check. Then reply exactly CAFFOLD_FORK_CHILD.",
+            "default",
+        )
+        .await;
+    backend.allow_rename(child, "Fork child live check").await;
+    backend
+        .wait_detail(child, |detail| {
+            detail["task"]["threadStatus"]["type"] == "idle"
+                && detail["task"]["title"] == "Fork child live check"
+                && detail["events"].to_string().contains("CAFFOLD_FORK_CHILD")
+        })
+        .await;
+
+    backend.replace().await;
+    let reopened = backend
+        .wait_detail(child, |detail| {
+            detail["task"]["threadStatus"]["type"] == "idle"
+                && detail["events"].to_string().contains("CAFFOLD_FORK_PARENT")
+                && detail["events"].to_string().contains("CAFFOLD_FORK_CHILD")
+        })
+        .await;
+    assert_eq!(reopened["task"]["title"], "Fork child live check");
+    assert_eq!(backend.native_id(child), child_native);
+    backend.erase(child).await;
+    let parent_detail = backend.get(&format!("/api/tasks/{parent}")).await;
+    assert_eq!(parent_detail["task"]["title"], parent_name);
+    assert_eq!(backend.native_id(&parent), parent_native);
+    assert!(
+        !parent_detail["events"]
+            .to_string()
+            .contains("CAFFOLD_FORK_CHILD")
+    );
+    backend.erase(&parent).await;
+}
+
+#[tokio::test]
+#[ignore = "installed Antigravity CLI and saved sign-in; native-ID fork with zero model prompts"]
+async fn cli_native_id_forks_into_the_selected_section_without_reopening_its_source() {
+    let backend = Backend::start().await;
+    backend.check_cli().await;
+    backend.post("/api/antigravity/refresh", json!({})).await;
+    fs::create_dir(backend.root.join("destination")).unwrap();
+    let anchor = backend.create_at("destination").await;
+    let parent = backend.create().await;
+    let parent_native = backend.native_id(&parent);
+    let tasks = backend.get("/api/tasks").await;
+    let section = tasks["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| {
+            section["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["threadId"] == anchor)
+        })
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    backend
+        .post(&format!("/api/tasks/{parent}/archive"), json!({}))
+        .await;
+    let before = backend.get("/api/antigravity/status").await["runtime"]["sessions"].clone();
+    let preview = backend
+        .post(
+            "/api/task-forks/preview",
+            json!({
+                "provider":"antigravity", "sourceId":parent_native
+            }),
+        )
+        .await;
+    assert_eq!(preview["sourceId"], parent_native);
+    assert_eq!(preview["status"]["type"], "idle");
+    assert_eq!(
+        backend.get("/api/antigravity/status").await["runtime"]["sessions"],
+        before
+    );
+
+    let response = backend
+        .post(
+            "/api/task-forks",
+            json!({
+                "provider":"antigravity", "sourceId":parent_native, "sectionId":section
+            }),
+        )
+        .await;
+    let child = response["detail"]["threadId"].as_str().unwrap();
+    assert_ne!(backend.native_id(child), parent_native);
+    assert_eq!(response["activeTopPlacement"]["section"]["id"], section);
+    assert_eq!(
+        response["detail"]["task"]["cwd"],
+        backend
+            .root
+            .join("destination")
+            .canonicalize()
+            .unwrap()
+            .display()
+            .to_string()
+    );
+    backend.erase(child).await;
+    assert_eq!(backend.native_id(&parent), parent_native);
+    backend
+        .request(
+            reqwest::Method::DELETE,
+            &format!("/api/tasks/{parent}"),
+            None,
+        )
+        .await;
+    backend.erase(&anchor).await;
 }
 
 #[tokio::test]
@@ -500,7 +696,7 @@ impl Drop for Backend {
 }
 
 #[tokio::test]
-#[ignore = "installed Antigravity CLI 1.5.22+ and cached sign-in; zero model prompts"]
+#[ignore = "installed Antigravity CLI 1.5.23+ and cached sign-in; zero model prompts"]
 async fn cli_catalog_and_empty_task_lifecycle() {
     let mut backend = Backend::start().await;
     backend.check_cli().await;

@@ -6,6 +6,7 @@
 
 mod authentication;
 mod binding;
+mod fork;
 mod installation;
 mod protocol;
 mod record;
@@ -32,7 +33,7 @@ use notify::RecommendedWatcher;
 use record::Records;
 use serde::Serialize;
 use serde_json::json;
-use session::{Environment, InputOperation, Session};
+use session::{Environment, InputOperation, Session, SessionStart};
 use settings::Catalog;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -250,14 +251,15 @@ impl AntigravityClient {
         cwd: Option<&str>,
         first: bool,
     ) -> Result<Arc<Session>, AntigravityError> {
-        self.open_for(task, cwd, first, true, false).await
+        self.open_for(task, cwd, SessionStart::New { first }, true, false)
+            .await
     }
 
     async fn open_for(
         &self,
         task: &str,
         cwd: Option<&str>,
-        first: bool,
+        start: SessionStart<'_>,
         observe: bool,
         bypass: bool,
     ) -> Result<Arc<Session>, AntigravityError> {
@@ -301,18 +303,6 @@ impl AntigravityClient {
             self.inner.mcp.get().ok_or_else(|| {
                 AntigravityError::Unreachable("Caffold MCP is not attached".into())
             })?;
-        let token = if !observe {
-            binding
-                .as_ref()
-                .map(|binding| binding.mcp_binding.clone())
-                .unwrap_or_else(new_binding_value)
-        } else if let Some(binding) = &binding {
-            mcp.restore(&binding.mcp_binding, task)
-                .map_err(AntigravityError::Binding)?;
-            binding.mcp_binding.clone()
-        } else {
-            mcp.bind(task)
-        };
         let environment = self
             .inner
             .environment
@@ -347,56 +337,87 @@ impl AntigravityClient {
             cwd: cwd.clone(),
             env: BTreeMap::new(),
         };
-        let session = match Session::attach(
-            task.into(),
-            binding,
-            token.clone(),
-            spawn.clone(),
-            environment.clone(),
-            bypass,
-        )
-        .await
-        {
-            Ok(session) => session,
-            Err(AntigravityError::NativeEnded(_)) => {
-                self.inner
-                    .runner
-                    .close_recoverable(task)
-                    .await
-                    .map_err(|error| AntigravityError::Unreachable(error.to_string()))?;
-                let binding = match self.binding(task).await {
-                    Ok(binding) => Some(binding),
-                    Err(AntigravityError::ConversationGone(_)) if first => None,
-                    Err(error) => return Err(error),
-                };
-                Session::attach(task.into(), binding, token, spawn, environment, bypass).await?
-            }
-            Err(error) => return Err(error),
-        };
-        if observe {
-            mcp.restore(&session.mcp_binding().await, task)
+        let token = if !observe {
+            binding
+                .as_ref()
+                .map(|binding| binding.mcp_binding.clone())
+                .unwrap_or_else(new_binding_value)
+        } else if let Some(binding) = &binding {
+            mcp.restore(&binding.mcp_binding, task)
                 .map_err(AntigravityError::Binding)?;
+            binding.mcp_binding.clone()
+        } else {
+            mcp.bind(task)
+        };
+        let result = async {
+            let session = match Session::attach(
+                task.into(),
+                binding,
+                token.clone(),
+                spawn.clone(),
+                environment.clone(),
+                bypass,
+            )
+            .await
+            {
+                Ok(session) => session,
+                Err(AntigravityError::NativeEnded(_)) => {
+                    self.inner
+                        .runner
+                        .close_recoverable(task)
+                        .await
+                        .map_err(|error| AntigravityError::Unreachable(error.to_string()))?;
+                    let binding = match self.binding(task).await {
+                        Ok(binding) => Some(binding),
+                        Err(AntigravityError::ConversationGone(_))
+                            if matches!(start, SessionStart::New { first: true }) =>
+                        {
+                            None
+                        }
+                        Err(error) => return Err(error),
+                    };
+                    Session::attach(
+                        task.into(),
+                        binding,
+                        token.clone(),
+                        spawn,
+                        environment,
+                        bypass,
+                    )
+                    .await?
+                }
+                Err(error) => return Err(error),
+            };
+            if observe {
+                mcp.restore(&session.mcp_binding().await, task)
+                    .map_err(AntigravityError::Binding)?;
+            }
+            slot.session = Some(session.clone());
+            session.prepare(&cwd, start).await?;
+            session.continue_prompt().await?;
+            if !observe {
+                return Ok(session);
+            }
+            let native = session.binding().await?.native_id;
+            let baseline = self.read_snapshot(task, None, 100).await?;
+            session
+                .publish_opened(reconstructed.then(|| baseline.page.clone()))
+                .await;
+            slot.native_turns = baseline
+                .page
+                .turns
+                .iter()
+                .map(|turn| (turn.id.clone(), turn.clone()))
+                .collect();
+            slot.native_usage = baseline.usage;
+            slot.watcher = Some(self.watch_record(task, &native)?);
+            Ok(session)
         }
-        slot.session = Some(session.clone());
-        session.prepare(&cwd, first).await?;
-        session.continue_prompt().await?;
-        if !observe {
-            return Ok(session);
+        .await;
+        if result.is_err() && observe && !reconstructed {
+            mcp.release(&token);
         }
-        let native = session.binding().await?.native_id;
-        let baseline = self.read_snapshot(task, None, 100).await?;
-        session
-            .publish_opened(reconstructed.then(|| baseline.page.clone()))
-            .await;
-        slot.native_turns = baseline
-            .page
-            .turns
-            .iter()
-            .map(|turn| (turn.id.clone(), turn.clone()))
-            .collect();
-        slot.native_usage = baseline.usage;
-        slot.watcher = Some(self.watch_record(task, &native)?);
-        Ok(session)
+        result
     }
 
     async fn current(&self, task: &str) -> Result<Arc<Session>, AntigravityError> {
@@ -422,7 +443,7 @@ impl AntigravityClient {
                 .open_for(
                     &task,
                     Some(cwd),
-                    true,
+                    SessionStart::New { first: true },
                     true,
                     options.permission_mode.as_deref() == Some(settings::BYPASS),
                 )
@@ -485,7 +506,9 @@ impl AntigravityClient {
                 let bypass = mode == settings::BYPASS;
                 if session.bypass().await != bypass {
                     self.close_session(task, true).await?;
-                    session = self.open_for(task, None, false, true, bypass).await?;
+                    session = self
+                        .open_for(task, None, SessionStart::New { first: false }, true, bypass)
+                        .await?;
                     if session.bypass().await != bypass {
                         return Err(AntigravityError::Protocol(
                             "native permission launch did not change".into(),

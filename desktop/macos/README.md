@@ -72,7 +72,7 @@ documents backup, shutdown, health verification, and rollback behavior.
     augmented `PATH`; or
   - the Grok CLI `1.0.98` or newer, available as `grok` on that `PATH` or at
     `~/.grok/bin/grok` or `~/.local/bin/grok`; or
-  - Antigravity CLI `1.5.22` or newer, available as `agy` on that `PATH` or at
+  - Antigravity CLI `1.5.23` or newer, available as `agy` on that `PATH` or at
     `~/.local/bin/agy`, with sign-in completed in the CLI; or
   - GitHub Copilot CLI, available as `copilot` on that `PATH` or at `~/.local/bin/copilot`, signed in with `copilot login`
 - Git

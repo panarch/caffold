@@ -32,6 +32,10 @@ pub(crate) struct ForkSource {
 #[derive(Debug, PartialEq)]
 pub(super) enum ForkRevision {
     Codex(f64),
+    Antigravity {
+        native_id: String,
+        record: [u8; 32],
+    },
     Copilot {
         native_id: String,
         last_event: Option<String>,
@@ -95,9 +99,7 @@ impl Driver {
             }
             Self::Copilot(client) => client.read_fork_source(source, with_turns).await,
             Self::Grok(client) => client.read_fork_source(source).await,
-            Self::Antigravity(_) => Err(AgentError::Failed(
-                "Antigravity conversation fork is not supported".into(),
-            )),
+            Self::Antigravity(client) => Ok(client.read_fork_source(source, with_turns).await?),
         }
     }
 
@@ -132,9 +134,9 @@ impl Driver {
             }
             Self::Copilot(client) => client.create_fork(source, cwd, title, options).await,
             Self::Grok(client) => client.create_fork(source, cwd, title).await,
-            Self::Antigravity(_) => Err(AgentError::Failed(
-                "Antigravity conversation fork is not supported".into(),
-            )),
+            Self::Antigravity(client) => {
+                Ok(client.create_fork(source, cwd, title, options).await?)
+            }
         }
     }
     /// Codex can leave history and naming until after the source recheck.
@@ -158,10 +160,7 @@ impl Driver {
                 child.conversation.title = Some(title.to_string());
                 Ok(())
             }
-            Self::Claude(_) | Self::Grok(_) | Self::Copilot(_) => Ok(()),
-            Self::Antigravity(_) => Err(AgentError::Failed(
-                "Antigravity conversation fork is not supported".into(),
-            )),
+            Self::Claude(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) => Ok(()),
         }
     }
 }

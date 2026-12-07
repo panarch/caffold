@@ -82,6 +82,7 @@ impl AntigravityClient {
 
 #[cfg(test)]
 mod tests {
+    use super::super::SessionStart;
     use super::*;
     use serde_json::Value;
     use std::fs;
@@ -130,7 +131,13 @@ mod tests {
         assert!(owner.refresh_settings("/tmp").await.is_err());
         assert!(
             owner
-                .open_for("task", Some("/tmp"), false, false, false)
+                .open_for(
+                    "task",
+                    Some("/tmp"),
+                    SessionStart::New { first: false },
+                    false,
+                    false
+                )
                 .await
                 .is_err()
         );
