@@ -48,7 +48,7 @@ test("shows preparing while the store migrates, with retry held back", () => {
     drawn,
     /instruction">This finishes automatically when the local upgrade succeeds.<\/p>/,
   );
-  assert.match(drawn, /\?disabled="true" @click="">Preparing…<\/button>/);
+  assert.match(drawn, /\?disabled="true" @click=""><span class="sr-only"><\/span>Preparing…<\/button>/);
   assert.match(
     drawn,
     /\?hidden="false">Caffold is preparing the Task store.<\/p>/,
@@ -68,10 +68,10 @@ test("offers Retry Task setup only while the store failed and no retry runs", ()
     waiting,
     /instruction">Retry the upgrade. The existing Task database remains unchanged until it succeeds.<\/p>/,
   );
-  assert.match(waiting, /\?disabled="false" @click="">Retry Task setup<\/button>/);
+  assert.match(waiting, /\?disabled="false" @click=""><span class="sr-only"><\/span>Retry Task setup<\/button>/);
 
   const retrying = draw({ readiness: failed });
-  assert.match(retrying, /\?disabled="true" @click="">Retry Task setup<\/button>/);
+  assert.match(retrying, /\?disabled="true" @click=""><span class="sr-only"><\/span>Retry Task setup<\/button>/);
 
   const quiet = draw({
     readiness: { ...failed, diagnosticMessage: "" },

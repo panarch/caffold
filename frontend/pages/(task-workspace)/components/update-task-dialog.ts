@@ -18,6 +18,8 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#tasks/components/task-turn-options.js";
 import type { CaffoldUpdateStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type {
   CaffoldTaskTurnOptions,
   TurnOptionsSelection,
@@ -25,6 +27,8 @@ import type {
 import type { TaskStartIntent } from "../task-create-intent-event.js";
 import { TASK_CREATE_INTENT_EVENT } from "../task-create-intent-event.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./update-task-dialog.css.js";
 
 const RESTART_NOTICE =
@@ -48,7 +52,11 @@ export interface UpdateTask {
  */
 @customElement("caffold-update-task-dialog")
 export class CaffoldUpdateTaskDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".update-task-dialog-button"),
+    scopedStyle(actionIcon, ".update-task-dialog-button-icon"),
+    styles,
+  ];
 
   private updateTask: UpdateTask | null = null;
   // Turn options load the agents' models as soon as they connect, so they
@@ -203,17 +211,18 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
               data-update-task-dialog-action="cancel"
               ?disabled=${this.pending}
               @click=${this.cancel}
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "update-task-dialog-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "start",
                 label: message(copy.startUpdate),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              data-emphasis="primary"
               type="submit"
-              class="update-task-dialog-button is-primary"
+              class="update-task-dialog-button"
               ?disabled=${this.pending || !this.ready}
-            >${this.pending ? message(copy.starting) : message(copy.startUpdate)}</button>
+            >${inlineIcon("CircleArrowUp", "", "update-task-dialog-button-icon")}${this.pending ? message(copy.starting) : message(copy.startUpdate)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

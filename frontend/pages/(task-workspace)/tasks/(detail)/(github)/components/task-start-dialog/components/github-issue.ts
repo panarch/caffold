@@ -16,7 +16,11 @@ import { localizedError, message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./github-issue.locale.js";
 import "#components/select.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./github-issue.css.js";
 
 interface TaskRef {
@@ -39,7 +43,11 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
   @state()
   private accessor locked = false;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".github-issue-task-source-retry"),
+    scopedStyle(actionIcon, ".github-issue-task-source-retry-icon"),
+    styles,
+  ];
 
   private repository: GitRepository | null = null;
   private refsRequestId = 0;
@@ -105,11 +113,12 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
                     label: message(copy.retry),
                     action: ACTION_HINT_ACTION.DIALOG_BUTTON,
                   })}
+                  class="github-issue-task-source-retry"
                   type="button"
                   data-github-issue-source-action="retry-refs"
                   ?disabled=${this.locked}
                   @click=${this.loadRefs}
-                >${message(copy.retry)}</button>`
+                >${inlineIcon("RefreshCw", "", "github-issue-task-source-retry-icon")}${message(copy.retry)}</button>`
             : nothing
       }</div>
     `;

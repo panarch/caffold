@@ -102,33 +102,6 @@
   color: var(--danger);
 }
 
-.notes-workspace-status > button {
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.notes-workspace-status > button:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--control-hover-bg);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .notes-workspace-status > button:hover {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
-    outline: none;
-  }
-}
-
 .notes-workspace-detail-pane > caffold-markdown-preview {
   --markdown-preview-scroll-end-clearance: var(
     --task-workspace-navigation-clearance,
@@ -316,5 +289,9 @@
 .notes-workspace-detail-pane > .notes-workspace-status[hidden],
 .note-document-split[hidden],
 .note-document-close[hidden] {
+  display: none;
+}
+
+.notes-workspace-retry[hidden] {
   display: none;
 }

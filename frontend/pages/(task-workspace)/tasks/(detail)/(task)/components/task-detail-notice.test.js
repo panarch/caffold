@@ -39,10 +39,10 @@ test("an interrupted Archive has priority and shows the owner's progress and las
   assert.doesNotMatch(ready, /Reconnect Section folder|Delete task|Retry/);
 
   const busy = draw({ ...notice, archiving: true });
-  assert.match(busy, /\?disabled="true"[^>]*>Archiving\.\.\.<\/button>/);
+  assert.match(busy, /\?disabled="true"[^>]*><span class="sr-only"><\/span>Archiving\.\.\.<\/button>/);
 
   const refused = draw({ ...notice, archiveError: "Could not save the Task" });
-  assert.match(refused, /\?disabled="false"[^>]*>Archive task<\/button>/);
+  assert.match(refused, /\?disabled="false"[^>]*><span class="sr-only"><\/span>Archive task<\/button>/);
   assert.match(refused, />Could not save the Task<\/p>/);
 });
 

@@ -15,7 +15,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type {
   CaffoldTaskDirectoryField,
   DirectoryChosenDetail,
@@ -33,6 +33,7 @@ import {
   reduceRecovery,
 } from "./folder-recovery/control.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./folder-recovery.css.js";
 
@@ -41,9 +42,11 @@ export const SECTION_DIRECTORY_OBSERVED = "caffold:section-directory-observed";
 @customElement("caffold-section-folder-recovery")
 export class CaffoldSectionFolderRecovery extends CaffoldElement {
   static override styles = [
+    scopedStyle(actionIcon, ".recovery-action-icon"),
     scopedStyle(buttonStyle, ".recovery-action"),
     styles,
   ];
+
   private state = initialRecoveryState();
   private context: { id: string; path: string } | null = null;
   private server: ServerPaths = {};
@@ -87,7 +90,6 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
 
   activate() {
     this.active = true;
-    void warmIcons().then(() => this.requestUpdate());
     if (this.state.phase === "inactive") {
       this.check("activate");
     }
@@ -200,7 +202,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
             })}
             ?disabled=${disabled}
             @click=${() => this.check("recheck")}
-          >${message(copy.checkAgain)}</button>
+          >${inlineIcon("RefreshCw", "", "recovery-action-icon")}${message(copy.checkAgain)}</button>
           ${
             missing
               ? html`
@@ -214,7 +216,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
                     })}
                     ?disabled=${reconnectDisabled}
                     @click=${this.submit}
-                  >${phase === "submitting" ? message(copy.reconnecting) : message(copy.reconnectFolder)}</button>
+                  >${inlineIcon("FolderSearch", "", "recovery-action-icon")}${phase === "submitting" ? message(copy.reconnecting) : message(copy.reconnectFolder)}</button>
                 `
               : nothing
           }

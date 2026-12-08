@@ -89,59 +89,6 @@ h3 {
   }
 }
 
-.github-pull-start-button,
-.github-pull-files-button {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 0.3125rem;
-  align-items: center;
-  height: var(--interface-compact-visual-size);
-  padding: 0 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--control-fg);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.72rem;
-}
-
-.github-pull-start-button::before,
-.github-pull-files-button::before {
-  position: absolute;
-  inset: calc(0px - var(--interface-compact-hit-outset)) 0;
-  content: "";
-}
-
-.github-pull-start-button:focus-visible,
-.github-pull-files-button:focus-visible {
-  border-color: var(--control-emphasis-border);
-  background: var(--control-subtle-hover-bg);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .github-pull-start-button:hover,
-  .github-pull-files-button:hover {
-    border-color: var(--control-emphasis-border);
-    background: var(--control-subtle-hover-bg);
-    outline: none;
-  }
-}
-
-.github-pull-start-icon,
-.github-pull-files-icon {
-  display: block;
-  width: var(--interface-icon-small-size);
-  height: var(--interface-icon-small-size);
-  stroke-width: 2;
-}
-
-.github-pull-start-icon {
-  stroke-width: 2.2;
-}
-
 .github-pull-viewer-meta {
   display: flex;
   flex-wrap: wrap;

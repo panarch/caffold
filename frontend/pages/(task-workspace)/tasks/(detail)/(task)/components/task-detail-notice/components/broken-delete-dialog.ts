@@ -7,10 +7,14 @@ import { message } from "#app/localization.js";
 import { copy } from "./broken-delete-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import type { BrokenTaskDeleteIntent } from "#tasks/(detail)/task-detail-intent-event.js";
 import { TASK_DETAIL_INTENT_EVENT } from "#tasks/(detail)/task-detail-intent-event.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./broken-delete-dialog.css.js";
 
 // The Task a broken worktree keeps from opening, as its Task screen holds it.
@@ -56,7 +60,11 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
   @state()
   private accessor failure: Error | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".broken-delete-button"),
+    scopedStyle(actionIcon, ".broken-delete-button-icon"),
+    styles,
+  ];
 
   private generation = 0;
   private context: BrokenTaskContext | null = null;
@@ -169,18 +177,19 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
             value="cancel"
             autofocus
             ?disabled=${deleting}
-          >${message(copy.cancel)}</button>
+          >${inlineIcon("X", "", "broken-delete-button-icon")}${message(copy.cancel)}</button>
           <button
             ${this.hints.button({
               id: "delete",
               label: message(copy.deleteTask),
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
+            data-emphasis="danger"
             type="submit"
-            class="broken-delete-button broken-delete-confirm"
+            class="broken-delete-button"
             value="delete"
             ?disabled=${deleting}
-          >${deleting ? message(copy.deleting) : message(copy.deleteTask)}</button>
+          >${inlineIcon("Trash2", "", "broken-delete-button-icon")}${deleting ? message(copy.deleting) : message(copy.deleteTask)}</button>
         </footer>
       </form>
       <caffold-keyboard-navigation-presentation

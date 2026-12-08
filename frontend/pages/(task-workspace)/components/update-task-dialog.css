@@ -92,56 +92,11 @@ caffold-task-turn-options {
 
 footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--interface-control-gap);
   padding: var(--interface-space-8) var(--interface-space-10);
   border-top: 1px solid var(--border);
-}
-
-.update-task-dialog-button {
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.update-task-dialog-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .update-task-dialog-button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-  }
-}
-
-.update-task-dialog-button.is-primary {
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-  color: var(--primary-action-fg);
-}
-
-.update-task-dialog-button.is-primary:focus-visible {
-  border-color: var(--border-strong);
-}
-
-@media (hover: hover) {
-  .update-task-dialog-button.is-primary:hover {
-    border-color: var(--border-strong);
-  }
-}
-
-.update-task-dialog-button:disabled {
-  cursor: wait;
-  opacity: 0.55;
 }
 
 @media (max-width: 520px) {

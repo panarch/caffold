@@ -50,51 +50,13 @@ dialog::backdrop {
   margin-top: var(--interface-space-3);
 }
 
-.update-result-dialog-card button {
-  min-height: var(--interface-control-size);
-  padding: 0 var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.update-result-dialog-card button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .update-result-dialog-card button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-  }
-}
-
-/* Its only button would be as narrow as "OK" without a floor. */
-.update-result-dialog-card button[value="ok"] {
-  min-width: calc(2 * var(--interface-control-visual-size));
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-  color: var(--primary-action-fg);
-}
-
-.update-result-dialog-card button[value="ok"]:focus-visible {
-  border-color: var(--border-strong);
-}
-
-@media (hover: hover) {
-  .update-result-dialog-card button[value="ok"]:hover {
-    border-color: var(--border-strong);
-  }
-}
-
 @media (max-width: 520px) {
   dialog {
     width: calc(100vw - 1rem);
   }
+}
+
+/* Its only button would be as narrow as "OK" without a floor. */
+.update-result-dialog-button {
+  min-width: calc(2 * var(--interface-control-visual-size));
 }

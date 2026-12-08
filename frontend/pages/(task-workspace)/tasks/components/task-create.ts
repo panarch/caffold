@@ -11,7 +11,7 @@ import {
   type ScrollSurfacePull,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
@@ -74,7 +74,6 @@ export class CaffoldTaskCreate extends CaffoldElement {
   private taskOperationsBlocked = false;
   private error: Error | null = null;
   private activeSubmissionId = "";
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly composerElement = new DrawnRef<CaffoldTaskComposer>(this);
   private readonly directoryElement = new DrawnRef<CaffoldTaskDirectoryField>(
@@ -83,14 +82,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     this.draw();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   setContext({

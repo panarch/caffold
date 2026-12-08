@@ -136,7 +136,7 @@ test("the second line says what the new Task will not have", () => {
     /<p>The new Task won't have the changes in this Task's worktree.<\/p>/,
   );
   const forking = drawn({ ...choosing(), phase: "forking" });
-  assert.match(forking, /data-task-fork-action="fork" \?disabled="true"[^>]*>Forking…</);
+  assert.match(forking, /data-task-fork-action="fork" \?disabled="true"[^>]*><span class="sr-only"><\/span>Forking…</);
   assert.match(forking, /<caffold-task-directory-field[^>]*\?inert="true"/);
 });
 

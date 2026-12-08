@@ -13,7 +13,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
@@ -44,17 +44,9 @@ export class CaffoldTaskDetailGit extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly gitPopover = new DrawnRef<HTMLDivElement>(this);
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

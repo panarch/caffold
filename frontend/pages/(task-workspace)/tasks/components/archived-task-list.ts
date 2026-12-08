@@ -19,7 +19,7 @@ import {
   localizedError,
   message,
 } from "#app/localization.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./archived-task-list.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -49,6 +49,7 @@ import type {
 } from "../task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./archived-task-list.css.js";
@@ -84,6 +85,7 @@ export interface ArchivedTaskRestoredDetail {
 @customElement("caffold-archived-task-list")
 export class CaffoldArchivedTaskList extends CaffoldElement {
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(
       busySpin,
       ".task-archived-action-button.is-loading > .task-archived-action-icon",
@@ -116,18 +118,14 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private readonly restoreErrors = new Map<string, Error>();
   private readonly deletions = new Map<string, "queued" | "deleting">();
   private readonly deleteErrors = new Map<string, Error>();
-  private readonly iconsReady = () => this.requestUpdate();
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     this.draw();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.requestId += 1;
     this.loadPromise = null;
     this.loading = false;
@@ -343,7 +341,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
           data-task-action="retry-archived-task-list"
           ?disabled=${blocked}
           @click=${this.retry}
-        >${message(copy.retry)}</button>
+        >${inlineIcon("RefreshCw", "", "task-action-icon")}${message(copy.retry)}</button>
       </div>`;
     } else if (!tasks.length) {
       content = this.nextCursor
@@ -597,7 +595,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
         data-task-action="load-more-archived-tasks"
         ?disabled=${this.loadingMore || this.taskOperations.blocked}
         @click=${this.loadMore}
-      >${label}</button>
+      >${inlineIcon(this.loadMoreError ? "RefreshCw" : "ChevronDown", "", "task-action-icon")}${label}</button>
     </div>`;
   }
 

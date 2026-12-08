@@ -167,8 +167,8 @@ test("renders the agreed text and two buttons", () => {
     /To let the agent recover Caffold even if the restore fails, choose the mode that allows everything \(Full access or Allow all\)\. Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides\./,
   );
   assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" >/);
-  assert.match(drawn, /\?disabled="false" @click="" >Cancel</);
-  assert.match(drawn, /\?disabled="false" >Start Update</);
+  assert.match(drawn, /\?disabled="false" @click="" ><span class="sr-only"><\/span>Cancel</);
+  assert.match(drawn, /\?disabled="false" ><span class="sr-only"><\/span>Start Update</);
   assert.equal(
     [...drawn.matchAll(/<caffold-keyboard-navigation-presentation/g)].length,
     1,

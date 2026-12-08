@@ -27,7 +27,7 @@ import {
   containsAcrossShadowRoots,
   focusedElement,
 } from "#app/shadow-roots.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   DIRECTORY_FIELD_NODE,
   type DirectoryFieldEffect,
@@ -94,7 +94,6 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
   private listeningOutside = false;
   private dismissOnLeave = true;
   private readonly fieldId = `task-directory-field-${++nextFieldId}`;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly toggle = new DrawnRef<HTMLButtonElement>(this);
   private readonly input = new DrawnRef<HTMLInputElement>(this);
@@ -110,15 +109,8 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
     }, 0);
   };
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     window.clearTimeout(this.loadingTimer);
     window.clearTimeout(this.leaveCheck);
     this.dispatch({ type: "deactivate" });

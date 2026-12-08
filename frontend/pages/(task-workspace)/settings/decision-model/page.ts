@@ -17,7 +17,7 @@ import "../components/detail-list.js";
 import "../components/alert.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   DECISION_MODEL_PROVIDERS,
   type DecisionModelProvider,
@@ -68,8 +68,6 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
   // A half-written rule is the person's, not the server's. While one is being
   // typed the saved value stops being written back over it.
@@ -90,15 +88,8 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
   private readonly choiceLabels = new DrawnRefs<HTMLLabelElement>(this);
   private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

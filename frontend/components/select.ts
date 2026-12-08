@@ -1,7 +1,7 @@
 import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { CaffoldElement } from "../caffold-element.js";
-import { inlineIcon, warmIcons } from "./icons.js";
+import { inlineIcon } from "./icons.js";
 
 import styles from "./select.css.js";
 
@@ -17,19 +17,6 @@ export class CaffoldSelect extends CaffoldElement {
   accessor text = false;
 
   static override styles = styles;
-
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     return html`<slot name="label"></slot><span class="select-field"

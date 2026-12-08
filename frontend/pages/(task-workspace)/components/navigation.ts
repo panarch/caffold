@@ -7,7 +7,7 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CaffoldUpdateSnapshot } from "../settings/about/page.js";
 import { copy } from "./navigation.locale.js";
 
@@ -58,19 +58,7 @@ export class CaffoldTaskWorkspaceNavigation extends CaffoldElement {
 
   static override styles = styles;
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   setMode(mode: string | null | undefined) {
     this.mode = MODES.find((entry) => entry.mode === mode)?.mode ?? "tasks";

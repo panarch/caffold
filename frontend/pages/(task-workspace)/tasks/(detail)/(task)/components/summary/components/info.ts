@@ -17,7 +17,7 @@ import "#app/keyboard-navigation/components/presentation.js";
 import "#components/copy-value.js";
 import type { CaffoldCopyValue } from "#components/copy-value.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   directoryPathDisplay,
   type ServerPaths,
@@ -124,7 +124,6 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
 
   private readonly popoverId = `task-detail-info-${++taskInfoInstanceId}`;
   private readonly pathsId = `${this.popoverId}-paths`;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly infoButton = new DrawnRef<HTMLButtonElement>(this);
@@ -135,15 +134,8 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   private readonly forceArchiveDialog =
     new DrawnRef<CaffoldTaskForceArchiveDialog>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

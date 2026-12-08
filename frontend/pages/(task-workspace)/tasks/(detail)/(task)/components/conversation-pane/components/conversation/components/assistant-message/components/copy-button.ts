@@ -7,7 +7,7 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy as localeCopy } from "./copy-button.locale.js";
 
 import styles from "./copy-button.css.js";
@@ -35,20 +35,12 @@ export class CaffoldTaskAssistantMessageCopyButton extends CaffoldElement {
 
   private generation = 0;
   private feedbackTimer: number | undefined;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.invalidatePendingCopy();
   }
 

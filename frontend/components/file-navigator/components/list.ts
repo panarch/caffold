@@ -31,7 +31,7 @@ import {
   readyFileTreeChildren,
   unloadedFileTreeChildren,
 } from "../../file-tree.js";
-import { inlineIcon, warmIcons } from "../../icons.js";
+import { inlineIcon } from "../../icons.js";
 import { copy } from "./list.locale.js";
 import "../../loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -98,20 +98,12 @@ export class CaffoldFileList extends CaffoldElement {
   // directory shown anew starts at its top.
   private modelPending = false;
   private scrollToTop = false;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.clearTreeLoadingTimers();
   }
 

@@ -113,7 +113,6 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
   private readonly card = new DrawnRef<HTMLElement>(this);
   private readonly header = new DrawnRef<HTMLButtonElement>(this);
   private readonly resizeHandle = new DrawnRef<HTMLButtonElement>(this);
-  private readonly iconsReady = () => this.requestUpdate();
   private phoneQuery: MediaQueryList | null = null;
   private readonly followPhone = () => {
     this.phone = Boolean(this.phoneQuery?.matches);
@@ -121,7 +120,6 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     this.phoneQuery = window.matchMedia(PHONE_QUERY);
     this.phoneQuery.addEventListener("change", this.followPhone);
     this.followPhone();
@@ -129,7 +127,6 @@ export class CaffoldTaskDetailFloatingConversation extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.phoneQuery?.removeEventListener("change", this.followPhone);
     this.phoneQuery = null;
     this.drag = null;

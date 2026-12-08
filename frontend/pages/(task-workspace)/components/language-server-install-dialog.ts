@@ -21,6 +21,8 @@ import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#tasks/components/task-turn-options.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type {
   CaffoldTaskTurnOptions,
   TurnOptionsSelection,
@@ -28,6 +30,8 @@ import type {
 import type { TaskStartIntent } from "../task-create-intent-event.js";
 import { TASK_CREATE_INTENT_EVENT } from "../task-create-intent-event.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./language-server-install-dialog.css.js";
 
 // A server an install Task installs on the host: its name, the rustup
@@ -51,7 +55,11 @@ export interface LanguageServerInstall {
  */
 @customElement("caffold-language-server-install-dialog")
 export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".language-server-install-button"),
+    scopedStyle(actionIcon, ".language-server-install-button-icon"),
+    styles,
+  ];
 
   private servers: LanguageServerInstall[] = [];
   // The home folder the Task starts in, or null when Caffold serves no home
@@ -214,17 +222,18 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
               data-language-server-install-action="cancel"
               ?disabled=${this.pending}
               @click=${this.cancel}
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "language-server-install-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "start",
                 label: message(copy.startInstall),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              data-emphasis="primary"
               type="submit"
-              class="language-server-install-button is-primary"
+              class="language-server-install-button"
               ?disabled=${this.pending || !this.ready || this.path === null}
-            >${this.pending ? message(copy.starting) : message(copy.startInstall)}</button>
+            >${inlineIcon("Bot", "", "language-server-install-button-icon")}${this.pending ? message(copy.starting) : message(copy.startInstall)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

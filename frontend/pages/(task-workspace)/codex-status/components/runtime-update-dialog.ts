@@ -6,8 +6,12 @@ import { message } from "#app/localization.js";
 import { copy } from "./runtime-update-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./runtime-update-dialog.css.js";
 
 export const CODEX_RUNTIME_UPDATE_CONFIRMED_EVENT =
@@ -15,7 +19,11 @@ export const CODEX_RUNTIME_UPDATE_CONFIRMED_EVENT =
 
 @customElement("caffold-codex-runtime-update-dialog")
 export class CaffoldCodexRuntimeUpdateDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".codex-update-dialog-button"),
+    scopedStyle(actionIcon, ".codex-update-dialog-button-icon"),
+    styles,
+  ];
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -43,19 +51,22 @@ export class CaffoldCodexRuntimeUpdateDialog extends CaffoldElement {
                 label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="codex-update-dialog-button"
               type="submit"
               value="cancel"
               autofocus
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "codex-update-dialog-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "update",
                 label: message(copy.updateCodex2),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="codex-update-dialog-button"
+              data-emphasis="primary"
               type="submit"
               value="update"
-            >${message(copy.updateCodex2)}</button>
+            >${inlineIcon("CircleArrowUp", "", "codex-update-dialog-button-icon")}${message(copy.updateCodex2)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

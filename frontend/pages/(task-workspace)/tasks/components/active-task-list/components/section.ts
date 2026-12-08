@@ -16,7 +16,7 @@ import {
 import { scopedStyle } from "#app/scoped-style.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./section.locale.js";
 import "#tasks/components/task-status-chip.js";
 import { type TaskStatusView, taskStatusView } from "#tasks/runtime-state.js";
@@ -136,7 +136,6 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // The fold stored for this group, shown while it has rows to fold.
   private folded = false;
   private pointerGesture: PointerGesture | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly handle = new DrawnRef<HTMLButtonElement>(this);
@@ -157,15 +156,8 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     );
   }
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.cancelPointerGesture({ announce: false });
   }
 

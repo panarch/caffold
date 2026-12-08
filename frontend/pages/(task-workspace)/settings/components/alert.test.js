@@ -10,7 +10,10 @@ await import("./alert.js");
 const Alert = registry.element("caffold-settings-alert");
 after(() => registry.restore());
 
-test("announces itself as an alert once connected", () => {
+test("announces itself as an alert once connected", (t) => {
+  // Connecting listens on the window for the icons to arrive.
+  globalThis.window = new EventTarget();
+  t.after(() => delete globalThis.window);
   const attributes = new Map();
   // Its root and its drawing need a document; the role does not.
   const element = Object.assign(new Alert(), {

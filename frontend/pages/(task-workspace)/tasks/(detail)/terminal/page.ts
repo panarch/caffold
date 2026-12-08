@@ -58,6 +58,7 @@ import {
   terminalTransition,
 } from "./page/model.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./page.css.js";
@@ -86,6 +87,7 @@ const FALLBACK_SIZE: TerminalSize = Object.freeze({ cols: 80, rows: 24 });
 @customElement("caffold-terminal-page")
 export class CaffoldTerminalPage extends CaffoldElement {
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(
       compactIconButton,
       ".terminal-page-bar > .terminal-page-button",
@@ -317,7 +319,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
             data-terminal-action="open"
             ?hidden=${!notice?.action}
             @click=${this.openHere}
-          >${notice?.action}</button>
+          >${inlineIcon("SquareTerminal", "", "task-action-icon")}${notice?.action}</button>
         </div>
       </div>
       <caffold-terminal-special-keys

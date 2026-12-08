@@ -49,7 +49,7 @@ import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -150,8 +150,6 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
   private updatesOperation = 0;
   private readonly hints: ActionHints = new ActionHints(this, {
@@ -163,15 +161,8 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     this,
   );
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -347,7 +338,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
               })}
               type="button"
               class="settings-button"
-              ?data-emphasis=${restartRequired}
+              data-emphasis=${restartRequired ? "primary" : nothing}
               data-action="open-codex-restart"
               ?disabled=${restartDisabled}
               @click=${this.openRestart}

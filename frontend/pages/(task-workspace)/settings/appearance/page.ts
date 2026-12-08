@@ -24,7 +24,7 @@ import {
   THEME_MODES,
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -69,7 +69,6 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
   ) => {
     this.settings = event.detail?.settings ?? getSettings();
   };
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -80,15 +79,12 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
   override connectedCallback() {
     super.connectedCallback();
     window.addEventListener("caffold:settings-change", this.settingsChanged);
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     this.settings = getSettings();
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("caffold:settings-change", this.settingsChanged);
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   prepareRoute() {

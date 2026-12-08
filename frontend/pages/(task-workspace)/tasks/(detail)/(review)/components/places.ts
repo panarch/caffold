@@ -10,7 +10,7 @@ import { copy } from "./places.locale.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import "#components/loading-text.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { ReviewFindKind } from "../layout/route.js";
 
 import styles from "./places.css.js";
@@ -114,18 +114,6 @@ export class CaffoldReviewPlaces extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLElement>(this);
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const snapshot = this.snapshot;

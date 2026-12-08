@@ -192,8 +192,8 @@ test("names the server, where it goes and its command, with the agent pickers an
   );
   assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" >/);
   assert.doesNotMatch(drawn, /Full access|Allow all/);
-  assert.match(drawn, /\?disabled="false" @click="" >Cancel</);
-  assert.match(drawn, /\?disabled="false" >Start Install</);
+  assert.match(drawn, /\?disabled="false" @click="" ><span class="sr-only"><\/span>Cancel</);
+  assert.match(drawn, /\?disabled="false" ><span class="sr-only"><\/span>Start Install</);
   assert.equal(
     [...drawn.matchAll(/<caffold-keyboard-navigation-presentation/g)].length,
     1,
@@ -225,5 +225,5 @@ test("cannot start without a home folder", () => {
   });
 
   assert.match(drawn, /<p role="alert">Caffold serves no home folder, so it has nowhere to start the install\.<\/p>/);
-  assert.match(drawn, /\?disabled="true" >Start Install</);
+  assert.match(drawn, /\?disabled="true" ><span class="sr-only"><\/span>Start Install</);
 });

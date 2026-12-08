@@ -8,7 +8,11 @@ import { KeyboardContexts } from "../../keyboard-navigation.js";
 import { copy } from "./update-result-dialog.locale.js";
 import "../../keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./update-result-dialog.css.js";
 
 type UpdateResultNotice = { title: string; description: string };
@@ -22,7 +26,11 @@ export class CaffoldUpdateResultDialog extends CaffoldElement {
   @state()
   private accessor notice: UpdateResultNotice | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".update-result-dialog-button"),
+    scopedStyle(actionIcon, ".update-result-dialog-button-icon"),
+    styles,
+  ];
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -49,10 +57,12 @@ export class CaffoldUpdateResultDialog extends CaffoldElement {
                 label: message(copy.oK),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="update-result-dialog-button"
+              data-emphasis="primary"
               type="submit"
               value="ok"
               autofocus
-            >${message(copy.oK)}</button>
+            >${inlineIcon("Check", "", "update-result-dialog-button-icon")}${message(copy.oK)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

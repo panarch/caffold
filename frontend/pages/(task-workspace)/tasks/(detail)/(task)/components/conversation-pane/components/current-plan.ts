@@ -16,7 +16,7 @@ import "#app/keyboard-navigation/components/presentation.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import { subscribeToWatch, watchChangeAffectsPath } from "#app/watch.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import "./current-plan/components/document-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
@@ -37,6 +37,7 @@ import {
   normalizeCurrentPlanProjection,
 } from "./current-plan/model.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./current-plan.css.js";
 
@@ -69,6 +70,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
   private accessor watchError: Error | null = null;
 
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
@@ -83,7 +85,6 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
   private watchUnsubscribe: (() => void) | null = null;
   // Whether focus sat on the status controls before a drawing hid them.
   private statusHadFocus = false;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly strip = new DrawnRef<HTMLElement>(this);
@@ -95,8 +96,6 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     if (this.context) {
       this.requestRead();
     }
@@ -104,7 +103,6 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -335,7 +333,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
             class="task-secondary-button"
             data-current-plan-action="refresh"
             @click=${this.requestRead}
-          >${refreshLabel}</button>
+          >${inlineIcon("RefreshCw", "", "task-action-icon")}${refreshLabel}</button>
         </div>
         <caffold-keyboard-navigation-presentation
           ${this.keyboard.presentation()}

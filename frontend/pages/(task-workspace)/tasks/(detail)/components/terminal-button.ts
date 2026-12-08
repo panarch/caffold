@@ -35,18 +35,7 @@ export class CaffoldTaskDetailTerminal extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   setSnapshot({
     available = false,

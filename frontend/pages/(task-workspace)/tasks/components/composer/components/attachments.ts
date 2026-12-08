@@ -52,18 +52,7 @@ export class CaffoldTaskComposerAttachments extends CaffoldElement {
   private attachments: ComposerAttachment[] = [];
   private removable = true;
   private thumbnailQueue = Promise.resolve();
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   // `attachments` is the Composer's list as it stands, and `removable` whether
   // it still takes removals. The strip draws it at once, as part of the

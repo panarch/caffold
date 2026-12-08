@@ -9,7 +9,7 @@ import type { Note } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./copy-markdown.locale.js";
 
 import styles from "./copy-markdown.css.js";
@@ -34,17 +34,9 @@ export class CaffoldNotesInfoCopyMarkdown extends CaffoldElement {
   private feedbackTimer: number | undefined;
   private readonly icon = new DrawnRef<HTMLSpanElement>(this);
   private readonly hints = new ActionHints(this);
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.invalidatePendingCopy();
   }
 

@@ -11,7 +11,7 @@ import type { GitLog } from "#app/api.js";
 import { directionalValue, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "#components/pagination.js";
@@ -21,6 +21,8 @@ import type { ChangePageDetail } from "#components/pagination/components/button.
 import type { CaffoldPagination } from "#components/pagination.js";
 import type { FetchState } from "../layout.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./page.css.js";
@@ -62,6 +64,8 @@ export class CaffoldGitLogListPage extends CaffoldElement {
   };
 
   static override styles = [
+    scopedStyle(buttonStyle, ".log-review-button"),
+    scopedStyle(actionIcon, ".log-review-icon"),
     scopedStyle(compactIconButton, ".log-fetch-button"),
     scopedStyle(busySpin, ".log-fetch-button.is-fetching > .log-fetch-icon"),
     styles,
@@ -69,24 +73,12 @@ export class CaffoldGitLogListPage extends CaffoldElement {
 
   // A new log starts at its top; a refreshed one keeps its place.
   private scrollToTop = false;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly pagination = new DrawnRef<CaffoldPagination>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this],
   });
   private readonly surfaces = new ScrollSurfaces(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const state = this.state;

@@ -10,7 +10,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./runtime.locale.js";
 import "./runtime/components/runtime-restart-dialog.js";
 import type { CaffoldSettingsRuntimeRestartDialog } from "./runtime/components/runtime-restart-dialog.js";
@@ -41,21 +41,13 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
     this,
   );
 
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override render() {
     return html`
       <div class="settings-runtime-control">
         <div><h3>${translate(copy.runtime)}</h3><p data-runtime-summary>${this.description}</p></div>
         <button
           ${this.hints.button({ id: "restart-runtime", label: translate(copy.restartRuntime), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-          type="button" class="settings-button" data-emphasis ?disabled=${this.disabled || this.restarting}
+          type="button" class="settings-button" data-emphasis="primary" ?disabled=${this.disabled || this.restarting}
           @click=${() => this.dialog.value?.open()}
         >${inlineIcon("RotateCw", "", "settings-button-icon")}${this.restarting ? translate(copy.restarting) : translate(copy.restartRuntime)}</button>
       </div>
@@ -76,7 +68,6 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
   }
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.close();
   }
   keyboardNavigationContexts() {

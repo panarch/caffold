@@ -123,7 +123,7 @@ test("draws each archived Task with its time, availability and two actions", () 
   assert.match(drawn, /<button type="button" class="task-archived-action-button" data-task-action="restore-archived-task" data-thread-id="thread-a" aria-label="Restore Alpha" title="Restore task" \?disabled="true"/);
   assert.match(drawn, /<button type="button" class="task-archived-action-button task-delete-button is-loading" data-task-action="delete-archived-task" data-thread-id="thread-a" aria-label="Deleting Alpha" title="Deleting task" \?disabled="true"/);
   assert.match(drawn, /<time class="task-row-meta task-row-time" dir="ltr" datetime="2026-01-01T00:00:00.000Z"/);
-  assert.match(drawn, /<button type="button" class="task-secondary-button" data-task-action="load-more-archived-tasks" \?disabled="false" @click="">Load more archived tasks<\/button><\/div>$/);
+  assert.match(drawn, /<button type="button" class="task-secondary-button" data-task-action="load-more-archived-tasks" \?disabled="false" @click=""><span class="sr-only"><\/span>Load more archived tasks<\/button><\/div>$/);
 });
 
 test("uses completion, recency, then update time for archived row metadata", () => {

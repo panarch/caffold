@@ -129,6 +129,9 @@ state in place rather than through reactive properties. The routed layouts
 render at once whenever they change what they show, because each hands the
 next layout or page its route right after drawing it. Other components,
 including when they connect, render on Lit's update.
+Icons come from lucide, which loads after the first render. `CaffoldElement`
+starts that load when it connects and renders again when the icons arrive, so
+a component that draws an icon does nothing of its own to wait for it.
 The Task conversation renders the components its entries mount at once in the
 same way, because Task Detail reads the whole transcript right after it
 changes.
@@ -3277,7 +3280,8 @@ A shared style is a stylesheet directly under a `component-styles/` directory
 at the nearest common owner of the components that use it.
 `frontend/component-styles/` holds `compact-icon-button.css`, `button.css`,
 the bordered button, whose label stays on one line, which turns gray while
-disabled and takes the primary action's colors under `data-emphasis`,
+disabled and takes the primary action's colors under `data-emphasis="primary"`
+and the danger colors under `data-emphasis="danger"`,
 `action-icon.css`, the icon in an action, drawn above the action's surface,
 `switch.css`, a switch drawn on its own checkbox, and `details-popover.css`, the
 panel Task, File, and Note details open below their buttons;
@@ -3291,6 +3295,13 @@ names none. A component imports the stylesheet's module and puts
 path to its element in its root; every instance shares the one sheet for that
 target, and no component requests the stylesheet itself. Shared defaults use
 the `component-styles` layer; unlayered owner rules retain local overrides.
+
+`button.css` draws every bordered text action, each with an icon before its
+label: Settings, the Task screen's notices, lists, and recovery screens, the
+buttons at the foot of every dialog, and the GitHub and Git Log actions. A
+dialog's confirming action is `primary`, and one that deletes or discards is
+`danger`. The reconnecting and build-mismatch notices color their own action,
+and the conversation's Load older messages stays a quiet text action.
 
 `compact-icon-button.css` covers Task list/header actions, workspace and
 Git/GitHub Back controls, terminal and file viewer controls, pagination, and

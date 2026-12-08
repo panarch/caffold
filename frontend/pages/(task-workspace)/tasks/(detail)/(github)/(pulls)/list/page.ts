@@ -15,7 +15,7 @@ import {
 } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "#components/pagination.js";
@@ -57,18 +57,6 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
     clipRoots: () => [this, this.list.value],
   });
   private readonly surfaces = new ScrollSurfaces(this);
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const state = this.state;

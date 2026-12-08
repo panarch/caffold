@@ -17,7 +17,7 @@ import { routeMode } from "#app/navigation-routes.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./layout.locale.js";
 import "./(issues)/layout.js";
 import type { CaffoldGithubIssuesLayout } from "./(issues)/layout.js";
@@ -106,7 +106,6 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
   private composerSettings: unknown = null;
   private githubStatus: GitHubStatus | null = null;
   private githubStatusRequestId = 0;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly issues = new DrawnRef<CaffoldGithubIssuesLayout>(this);
@@ -118,14 +117,11 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
   override connectedCallback() {
     super.connectedCallback();
     this.performUpdate();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.deactivate();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   override render() {

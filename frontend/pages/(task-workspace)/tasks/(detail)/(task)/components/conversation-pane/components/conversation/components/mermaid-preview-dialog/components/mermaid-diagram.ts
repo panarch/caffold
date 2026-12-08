@@ -23,7 +23,7 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { getSettings } from "#app/settings.js";
 import { getThemeState } from "#app/theme.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./mermaid-diagram.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -102,12 +102,8 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     window.addEventListener("caffold:theme-change", this.appearanceChanged);
     window.addEventListener("caffold:settings-change", this.appearanceChanged);
     window.addEventListener(TYPEFACE_CHANGE_EVENT, this.appearanceChanged);
@@ -116,7 +112,6 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     window.removeEventListener("caffold:theme-change", this.appearanceChanged);
     window.removeEventListener(
       "caffold:settings-change",

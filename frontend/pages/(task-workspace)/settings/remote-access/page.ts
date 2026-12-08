@@ -10,7 +10,7 @@ import { message as translate } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy as localeCopy } from "./page.locale.js";
 import "../components/alert.js";
 import "../components/note.js";
@@ -121,8 +121,6 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
   readonly lifecycle = new TailscaleLifecycle({
     onChange: (snapshot) => {
@@ -139,15 +137,8 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -259,7 +250,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                 })}
                 type="button"
                 class="settings-button"
-                data-emphasis
+                data-emphasis="primary"
                 data-action="enable"
                 ?hidden=${!(canManage && state === "serveOff")}
                 ?disabled=${busy}
@@ -340,7 +331,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                         when: Boolean(url),
                       })}
                       class="settings-button"
-                      data-emphasis
+                      data-emphasis="primary"
                       data-action="open"
                       href=${url ?? nothing}
                       target="_blank"

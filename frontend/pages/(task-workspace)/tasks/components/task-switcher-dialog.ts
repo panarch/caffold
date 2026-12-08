@@ -9,7 +9,7 @@ import "#app/keyboard-navigation/components/presentation.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { taskStatusKey, taskStatusView } from "../runtime-state.js";
 import { formatRelativeAgePresentation } from "../task-format.js";
 import { type ListedTask, taskIdOf } from "../task-list-model.js";
@@ -65,24 +65,12 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   private order: string[] = [];
   private pinnedAtOpen = new Set<string>();
   private entries = new Map<string, TaskWithSection>();
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly modal = new DrawnRef<HTMLDialogElement>(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly items = new DrawnRefs<HTMLLIElement>(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   /** Show the given Tasks, pinned first, each part in finishing order. */
   open({

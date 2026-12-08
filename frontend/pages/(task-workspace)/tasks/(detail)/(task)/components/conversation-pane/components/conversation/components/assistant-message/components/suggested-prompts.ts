@@ -8,7 +8,7 @@ import {
 } from "#app/action-hints.js";
 import type { TaskEventPayload } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 
 import styles from "./suggested-prompts.css.js";
 
@@ -42,21 +42,9 @@ export class CaffoldTaskAssistantMessageSuggestedPrompts extends CaffoldElement 
   static override styles = styles;
 
   private offered: SuggestedPrompt[] = [];
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   // Different requests get new buttons; the same ones arriving again keep the
   // buttons already drawn.

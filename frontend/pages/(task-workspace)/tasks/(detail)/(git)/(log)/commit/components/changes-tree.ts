@@ -22,7 +22,7 @@ import {
   type FileTreeNode,
   type FileTreeSelectDetail,
 } from "#components/file-tree.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./changes-tree.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -58,20 +58,8 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
 
   private readonly treeElement = new DrawnRef<CaffoldFileTree>(this);
   private readonly hints = new ActionHints(this);
-  private readonly iconsReady = () => this.requestUpdate();
   selectedPath = "";
   private fileKeyByPath = new Map<string, string>();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const state = this.state;

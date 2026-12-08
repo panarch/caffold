@@ -34,9 +34,13 @@ import "./task-start-dialog/components/github-issue.js";
 import type { CaffoldGithubIssueTaskSource } from "./task-start-dialog/components/github-issue.js";
 import "./task-start-dialog/components/github-pull.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
 import type { CaffoldGithubPullTaskSource } from "./task-start-dialog/components/github-pull.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./task-start-dialog.css.js";
 
 // The issue or pull request a Task is started for.
@@ -69,7 +73,11 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     ready: false,
   };
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".github-task-start-button"),
+    scopedStyle(actionIcon, ".github-task-start-button-icon"),
+    styles,
+  ];
 
   private repository: GitRepository | null = null;
   private opener: HTMLElement | null = null;
@@ -154,7 +162,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
               data-task-start-dialog-action="cancel"
               ?disabled=${this.pending}
               @click=${this.cancel}
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "github-task-start-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "start",
@@ -163,10 +171,11 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
                   : message(copy.startTask),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              data-emphasis="primary"
               type="submit"
-              class="github-task-start-button is-primary"
+              class="github-task-start-button"
               ?disabled=${this.pending || !setup.ready}
-            >${this.pending ? message(copy.starting) : message(copy.startTask)}</button>
+            >${inlineIcon("Plus", "", "github-task-start-button-icon")}${this.pending ? message(copy.starting) : message(copy.startTask)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

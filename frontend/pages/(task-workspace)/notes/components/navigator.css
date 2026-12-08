@@ -115,33 +115,6 @@ caffold-server-mark {
   color: var(--danger);
 }
 
-.notes-navigator-status > button {
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.notes-navigator-status > button:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--control-hover-bg);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .notes-navigator-status > button:hover {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
-    outline: none;
-  }
-}
-
 caffold-file-tree {
   --file-tree-scroll-end-clearance: var(
     --task-workspace-navigation-clearance,
@@ -155,5 +128,9 @@ caffold-file-tree {
 .notes-picker-back[hidden],
 .notes-picker-close[hidden],
 .notes-navigator-status[hidden] {
+  display: none;
+}
+
+.notes-navigator-retry[hidden] {
   display: none;
 }

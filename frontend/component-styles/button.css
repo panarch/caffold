@@ -1,5 +1,6 @@
 /* A bordered button: its label on one line, after an icon when it has one.
-   `data-emphasis` marks the action a page or dialog recommends. */
+   `data-emphasis="primary"` marks the action a page or dialog recommends, and
+   `data-emphasis="danger"` one that deletes or discards something. */
 :scope {
   position: relative;
   isolation: isolate;
@@ -28,10 +29,16 @@
   content: "";
 }
 
-:scope[data-emphasis] {
+:scope[data-emphasis="primary"] {
   border-color: var(--primary-action-border);
   background: var(--primary-action-bg);
   color: var(--primary-action-fg);
+}
+
+:scope[data-emphasis="danger"] {
+  border-color: var(--danger-border);
+  background: var(--danger-subtle);
+  color: var(--danger-strong);
 }
 
 :scope:focus-visible {

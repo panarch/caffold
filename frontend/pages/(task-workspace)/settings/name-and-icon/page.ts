@@ -15,7 +15,7 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { serverIconUrl } from "#app/server-identity.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   ServerSettingsLifecycle,
   type ServerSettingsSnapshot,
@@ -63,8 +63,6 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
   private readonly lifecycle = new ServerSettingsLifecycle({
     onChange: (snapshot) => {
@@ -79,15 +77,8 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
   private readonly nameInput = new DrawnRef<HTMLInputElement>(this);
   private readonly iconLabels = new DrawnRefs<HTMLLabelElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

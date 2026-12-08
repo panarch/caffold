@@ -107,6 +107,19 @@ test("confirms permanent deletion and removes the archived row only after succes
   );
   const cancel = dialog.getByRole("button", { name: "Cancel" });
   await expect(cancel).toBeFocused();
+  // Deleting is the shared button's danger emphasis.
+  const confirm = dialog.getByRole("button", { name: "Delete permanently" });
+  await expect(confirm).toHaveAttribute("data-emphasis", "danger");
+  const emphasis = await confirm.evaluate((button) => {
+    const colors = (style) => [style.borderTopColor, style.backgroundColor, style.color];
+    const probe = document.createElement("span");
+    probe.style.cssText = "border: 1px solid var(--danger-border); background: var(--danger-subtle); color: var(--danger-strong)";
+    button.getRootNode().append(probe);
+    const result = { drawn: colors(getComputedStyle(button)), tokens: colors(getComputedStyle(probe)) };
+    probe.remove();
+    return result;
+  });
+  expect(emphasis.drawn).toEqual(emphasis.tokens);
   await captureReviewScreenshot(page, testInfo, "tasks-delete-confirmation");
 
   await page.keyboard.press("f");
