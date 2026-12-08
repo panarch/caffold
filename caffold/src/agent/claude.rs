@@ -408,14 +408,11 @@ struct Steered {
 
 /// How far a turn the agent began on its own can be tied to what Caffold knows.
 ///
-/// Such a turn answers something the stream does not name. Two things name
-/// it, each filed as the turn's prompt: a background task's result, as its
-/// report or a subagent's hand-back, under the task's id, and messages Caffold
-/// added to a turn that ended before the agent took them in, under the uuid
-/// the last of them went out with. It moves only through
-/// [`move_unowned_turn`]; the background task ids, the added messages, the
-/// activity report, and the ledger stay beside it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A background task's report or hand-back can name the turn by task id, and
+/// late steering can name it by message uuid. For a Monitor event, the live
+/// reply's own transcript row names the prompt it answers. The turn moves only
+/// through [`move_unowned_turn`].
+#[derive(Debug, PartialEq, Eq)]
 enum UnownedTurn {
     /// A background task or an added message is pending, and the turn may yet
     /// be found filed under it.
@@ -423,11 +420,14 @@ enum UnownedTurn {
     /// Nothing ties it to anything: nothing was pending, or the agent spoke in
     /// it before its prompt was found filed.
     Unnamed,
+    /// The first live assistant reply's uuid can name a Monitor prompt once
+    /// the reply is written down.
+    Replied(String),
 }
 
 /// What happens to a turn the agent began on its own.
 #[derive(Debug)]
-enum UnownedTurnEvent {
+enum UnownedTurnEvent<'a> {
     /// The agent said `init` for a turn. It is the agent's own only while the
     /// agent reports working, with no turn on the ledger, no depth change
     /// waiting, and the session not ended.
@@ -437,6 +437,10 @@ enum UnownedTurnEvent {
     Named { turn: Box<Turn>, answers: Answers },
     /// The agent spoke in it before its prompt was found filed.
     SpokeUnfiled,
+    /// A root assistant reply gave its uuid.
+    Replied(&'a str),
+    /// The exact reply's parent is the prompt of a Monitor event.
+    MonitorNamed { reply: &'a str, turn: Box<Turn> },
     /// It was answered, or the session ended.
     Ended,
 }
@@ -1161,6 +1165,7 @@ impl ClaudeClient {
         let deadline = tokio::time::Instant::now() + ANSWER_TIMEOUT;
         loop {
             self.name_unowned_turn(session, false).await;
+            self.name_monitor_turn(session).await;
             {
                 let state = session.state.lock().await;
                 if state.active_turn.is_some() || state.unowned_turn != Some(UnownedTurn::Naming) {
@@ -1699,14 +1704,14 @@ fn take_up_turn(state: &mut SessionState, mut turn: Turn) {
 
 /// Move the turn the agent began on its own by `event`, and answer whether the
 /// event was one it accepts. These arms are every move there is.
-fn move_unowned_turn(state: &mut SessionState, event: UnownedTurnEvent) -> bool {
+fn move_unowned_turn(state: &mut SessionState, event: UnownedTurnEvent<'_>) -> bool {
     let began_its_own = matches!(
         state.activity,
         Some(SessionActivity::Running | SessionActivity::RequiresAction)
     ) && state.active_turn.is_none()
         && state.quiet_turn.is_none()
         && !state.ended;
-    state.unowned_turn = match (state.unowned_turn, event) {
+    state.unowned_turn = match (state.unowned_turn.as_ref(), event) {
         (None, UnownedTurnEvent::Began) if began_its_own => Some(
             if state.reported_tasks.is_empty()
                 && state.backgrounded_tasks.is_empty()
@@ -1750,6 +1755,17 @@ fn move_unowned_turn(state: &mut SessionState, event: UnownedTurnEvent) -> bool 
             None
         }
         (Some(UnownedTurn::Naming), UnownedTurnEvent::SpokeUnfiled) => Some(UnownedTurn::Unnamed),
+        (Some(UnownedTurn::Unnamed), UnownedTurnEvent::Replied(reply)) => {
+            Some(UnownedTurn::Replied(reply.to_string()))
+        }
+        (Some(UnownedTurn::Replied(known)), UnownedTurnEvent::MonitorNamed { reply, turn })
+            if known == reply
+                && began_its_own
+                && !state.turns.iter().any(|known| known.id == turn.id) =>
+        {
+            take_up_turn(state, *turn);
+            None
+        }
         (_, UnownedTurnEvent::Ended) => None,
         _ => return false,
     };
@@ -1763,7 +1779,7 @@ fn turn_in_the_way(state: &SessionState, conversation_id: &str) -> Option<Claude
             "turn {running} is still running on conversation {conversation_id}"
         )));
     }
-    state.unowned_turn.map(|_| {
+    state.unowned_turn.as_ref().map(|_| {
         ClaudeError::TurnRunning(format!(
             "Claude is answering something it began on its own in conversation {conversation_id}"
         ))

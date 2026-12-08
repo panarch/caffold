@@ -22,7 +22,7 @@ use super::{
     SessionActivity, SessionEventKind, StreamFrame, SystemFrame, ThreadStatus, TokenCount,
     TokenUsage, TurnStatus, UnownedTurn, UnownedTurnEvent, compaction_item, end_active_turn,
     move_unowned_turn, now_ms, parse_timestamp_ms, place_item, protocol, status_of, take_up_turn,
-    turn_status_of,
+    transcript, turn_status_of,
 };
 use crate::agent::runner::{RunnerEvent, SessionEvents};
 
@@ -187,10 +187,9 @@ impl ClaudeClient {
     /// That prompt is a background task's result, as its report or a
     /// subagent's hand-back, filed under the task's id, or messages added to a
     /// turn that ended before the agent took them in, filed under the uuid the
-    /// last of them went out with. Either is the only thing tying the turn to
-    /// anything the stream said. The agent writes a prompt down before it asks
-    /// the model anything, so one not on disk by the time the agent `spoke` in
-    /// the turn is not coming, and the turn stays unnamed.
+    /// last of them went out with. Those ids tie the prompt to the stream.
+    /// Once the agent speaks, only a Monitor prompt named by the reply itself
+    /// can still identify an unnamed turn.
     pub(super) async fn name_unowned_turn(&self, session: &Arc<Session>, spoke: bool) {
         let (reported, backgrounded, steered) = {
             let state = session.state.lock().await;
@@ -247,6 +246,56 @@ impl ClaudeClient {
                 });
             }
         }
+        session.unowned_turn_settled.notify_waiters();
+    }
+
+    /// Take up a Monitor turn once the live reply and its filed parent agree.
+    /// A prompt can try again if the reply had reached the stream before the
+    /// file. The transition checks that the same reply still owns the attempt.
+    pub(super) async fn name_monitor_turn(&self, session: &Session) {
+        let reply = {
+            let state = session.state.lock().await;
+            let Some(UnownedTurn::Replied(reply)) = &state.unowned_turn else {
+                return;
+            };
+            reply.clone()
+        };
+        let cwd = session.cwd.lock().await.clone();
+        let Some(path) = self
+            .projects(session.config_dir.as_deref())
+            .and_then(|projects| transcript::locate(&projects, &cwd, &session.id))
+        else {
+            return;
+        };
+        let id = session.id.clone();
+        let Ok((reply, Ok(Some((turn, calls))))) = tokio::task::spawn_blocking(move || {
+            let filed = transcript::monitor_turn_for_reply(&path, &id, &reply);
+            (reply, filed)
+        })
+        .await
+        else {
+            return;
+        };
+
+        let mut state = session.state.lock().await;
+        if session.closing.load(Ordering::Relaxed)
+            || !move_unowned_turn(
+                &mut state,
+                UnownedTurnEvent::MonitorNamed {
+                    reply: &reply,
+                    turn: Box::new(turn),
+                },
+            )
+        {
+            return;
+        }
+        // If the file lagged, the reader may have missed the start of a call
+        // in the unnamed turn. Its result still belongs to that call.
+        state.calls = calls;
+        let opened = state.turns.last().expect("the transition opened a turn");
+        // A result may be arriving while a prompt names the turn. Publish the
+        // start before releasing the state to that reader.
+        self.report_turn_opened(&session.id, opened.clone());
         session.unowned_turn_settled.notify_waiters();
     }
 
@@ -449,6 +498,18 @@ impl ClaudeClient {
         }
         self.take_up_the_turn_the_file_names(session).await;
         self.name_unowned_turn(session, true).await;
+        if !spoken_by_user
+            && !frame.is_api_error_message
+            && let Some(reply) = frame.uuid.as_deref().filter(|reply| !reply.is_empty())
+        {
+            let observed = move_unowned_turn(
+                &mut *session.state.lock().await,
+                UnownedTurnEvent::Replied(reply),
+            );
+            if observed {
+                self.name_monitor_turn(session).await;
+            }
+        }
         let at_ms = frame
             .timestamp
             .as_deref()
@@ -1396,7 +1457,7 @@ mod tests {
             )
             .await;
         until_state(&client, "the turn is left unnamed", |state| {
-            state.unowned_turn == Some(UnownedTurn::Unnamed)
+            matches!(state.unowned_turn, Some(UnownedTurn::Replied(_)))
         })
         .await;
 
@@ -1416,6 +1477,191 @@ mod tests {
             )),
             "no turn is made up for it"
         );
+    }
+
+    #[tokio::test]
+    async fn a_monitor_event_without_a_completion_frame_opens_a_steerable_turn() {
+        let projects = tempfile::tempdir().expect("a projects directory");
+        let (client, runner, mut events) = watching_writing_to(projects.path().to_path_buf()).await;
+        let session = client.session(SESSION).await.unwrap();
+        let reply = assistant_frame(
+            "message-1",
+            json!([{ "type": "text", "text": "Checking CI." }]),
+        );
+        client.write_test_transcript(CWD, SESSION, &filed_monitor_event(&reply, "monitor-event"));
+        client
+            .handle_line(&session, &session_state_frame("running").to_string())
+            .await;
+        client
+            .handle_line(&session, &init_frame(SESSION).to_string())
+            .await;
+        client.handle_line(&session, &reply.to_string()).await;
+
+        let SessionEventKind::TurnStarted { turn } =
+            next_session_event(&mut events, "turn start").await
+        else {
+            unreachable!("asked for the Monitor turn");
+        };
+        assert_eq!(turn.id, "monitor-event");
+        assert!(matches!(turn.origin, TurnOrigin::BackgroundTask(_)));
+        client
+            .steer_turn(SESSION, &turn.id, "Check the first failure.", &[])
+            .await
+            .expect("the Monitor turn takes the steering message");
+        assert_eq!(spoken(&runner).await, ["Check the first failure."]);
+    }
+
+    #[tokio::test]
+    async fn a_prompt_rechecks_the_live_monitor_reply_when_the_record_arrives_late() {
+        let projects = tempfile::tempdir().expect("a projects directory");
+        let (client, runner, mut events) = watching_writing_to(projects.path().to_path_buf()).await;
+        let session = client.session(SESSION).await.unwrap();
+        let reply = assistant_frame(
+            "message-1",
+            json!([{ "type": "tool_use", "id": "bash-1", "name": "Bash", "input": { "command": "true" } }]),
+        );
+        client
+            .handle_line(&session, &session_state_frame("running").to_string())
+            .await;
+        client
+            .handle_line(&session, &init_frame(SESSION).to_string())
+            .await;
+        client.handle_line(&session, &reply.to_string()).await;
+
+        let first = client
+            .start_turn(SESSION, "Before filing", &[], &options("opus"))
+            .await;
+        assert!(
+            matches!(first, Err(ClaudeError::TurnRunning(ref message)) if message.contains("on its own")),
+            "{first:?}"
+        );
+        assert!(spoken(&runner).await.is_empty());
+
+        client.write_test_transcript(CWD, SESSION, &filed_monitor_event(&reply, "monitor-event"));
+        let after_filing = client
+            .start_turn(SESSION, "Check the first failure.", &[], &options("opus"))
+            .await;
+        assert!(
+            matches!(after_filing, Err(ClaudeError::TurnRunning(ref message)) if message.contains("monitor-event")),
+            "{after_filing:?}"
+        );
+        let SessionEventKind::TurnStarted { turn } =
+            next_session_event(&mut events, "turn start").await
+        else {
+            unreachable!("asked for the Monitor turn");
+        };
+        assert_eq!(turn.id, "monitor-event");
+        let SessionEventKind::ItemChanged { item, .. } =
+            next_session_event(&mut events, "item").await
+        else {
+            unreachable!("asked for the tool call read from the file");
+        };
+        assert_eq!(item.id, "bash-1");
+
+        let result = json!({ "type": "user", "uuid": "tool-result", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "bash-1", "content": "done" }] } });
+        client.handle_line(&session, &result.to_string()).await;
+        let SessionEventKind::ItemChanged { item, .. } =
+            next_session_event(&mut events, "item").await
+        else {
+            unreachable!("asked for the tool result");
+        };
+        assert_eq!(item.id, "bash-1");
+        assert_eq!(item.status, ActivityStatus::Completed);
+        client
+            .steer_turn(SESSION, &turn.id, "Check the first failure.", &[])
+            .await
+            .expect("the retry can now steer");
+        assert_eq!(spoken(&runner).await, ["Check the first failure."]);
+    }
+
+    #[tokio::test]
+    async fn a_monitor_turn_cannot_claim_a_reply_linked_to_another_parent() {
+        let projects = tempfile::tempdir().expect("a projects directory");
+        let (client, runner, _events) = watching_writing_to(projects.path().to_path_buf()).await;
+        let session = client.session(SESSION).await.unwrap();
+        let reply = assistant_frame(
+            "message-1",
+            json!([{ "type": "text", "text": "Other work." }]),
+        );
+        client.write_test_transcript(
+            CWD,
+            SESSION,
+            &filed_monitor_event(&reply, "different-prompt"),
+        );
+        client
+            .handle_line(&session, &session_state_frame("running").to_string())
+            .await;
+        client
+            .handle_line(&session, &init_frame(SESSION).to_string())
+            .await;
+        client.handle_line(&session, &reply.to_string()).await;
+
+        let refused = client
+            .start_turn(SESSION, "Do not send", &[], &options("opus"))
+            .await;
+        assert!(
+            matches!(refused, Err(ClaudeError::TurnRunning(ref message)) if message.contains("on its own")),
+            "{refused:?}"
+        );
+        assert!(spoken(&runner).await.is_empty());
+        assert!(session.state.lock().await.active_turn.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_monitor_reply_written_after_its_result_cannot_name_a_later_turn() {
+        let projects = tempfile::tempdir().expect("a projects directory");
+        let (client, runner, mut events) = watching_writing_to(projects.path().to_path_buf()).await;
+        let session = client.session(SESSION).await.unwrap();
+        let reply = assistant_frame(
+            "message-1",
+            json!([{ "type": "text", "text": "Checking CI." }]),
+        );
+        client
+            .handle_line(&session, &session_state_frame("running").to_string())
+            .await;
+        client
+            .handle_line(&session, &init_frame(SESSION).to_string())
+            .await;
+        client.handle_line(&session, &reply.to_string()).await;
+        client
+            .handle_line(&session, &result_frame(Some("end_turn")).to_string())
+            .await;
+        client.write_test_transcript(CWD, SESSION, &filed_monitor_event(&reply, "monitor-event"));
+        client
+            .handle_line(&session, &init_frame(SESSION).to_string())
+            .await;
+        let mut other_reply = assistant_frame(
+            "message-2",
+            json!([{ "type": "text", "text": "Other work." }]),
+        );
+        other_reply["uuid"] = json!("other-reply");
+        client.handle_line(&session, &other_reply.to_string()).await;
+
+        let refused = client
+            .start_turn(SESSION, "Do not send", &[], &options("opus"))
+            .await;
+        assert!(
+            matches!(refused, Err(ClaudeError::TurnRunning(ref message)) if message.contains("on its own")),
+            "{refused:?}"
+        );
+        assert!(spoken(&runner).await.is_empty());
+        assert!(session.state.lock().await.active_turn.is_none());
+        assert!(std::iter::from_fn(|| events.try_recv().ok()).all(|event| !matches!(
+            event,
+            ClaudeRuntimeEvent::Session(event) if matches!(event.kind, SessionEventKind::TurnStarted { .. })
+        )));
+    }
+
+    fn filed_monitor_event(reply: &Value, parent: &str) -> String {
+        let prompt = json!({
+            "type": "user", "uuid": "monitor-event", "sessionId": SESSION,
+            "promptSource": "system", "origin": { "kind": "task-notification", "producer": "session-task" },
+            "message": { "role": "user", "content": "<task-notification>\n<task-id>monitor-1</task-id>\n<summary>Monitor event: \"CI checks\"</summary>\n<event>A job failed</event>\n</task-notification>" },
+        });
+        let mut reply = reply.clone();
+        reply["parentUuid"] = json!(parent);
+        reply["sessionId"] = json!(SESSION);
+        format!("{prompt}\n{reply}\n")
     }
 
     #[tokio::test]
