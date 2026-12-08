@@ -2739,25 +2739,24 @@ test("returns from Settings to the canonical Tasks home", { tag: "@all-viewports
   await expect(tasksPage.locator(".task-new-form")).toBeVisible();
 });
 
-test("gives every Settings route one page title and landmark hierarchy", { tag: "@server-steady" }, async ({
-  page,
-}) => {
-  const routes = [
-    ["/settings/appearance", "Appearance", "caffold-settings-appearance-page"],
-    ["/settings/display-language", "Display language", "caffold-settings-display-language-page"],
-    ["/settings/fonts", "Fonts", "caffold-settings-fonts-page"],
-    ["/settings/keyboard", "Keyboard", "caffold-settings-keyboard-page"],
-    ["/settings/files", "Files", "caffold-settings-files-page"],
-    ["/settings/language-servers", "Language Servers", "caffold-settings-language-servers-page"],
-    ["/settings/notifications", "Notifications", "caffold-settings-notifications-page"],
-    ["/settings/name-and-icon", "Name & Icon", "caffold-settings-name-and-icon-page"],
-    ["/settings/remote-access", "Remote Access", "caffold-settings-remote-access-page"],
-    ["/settings/voice", "Voice Input", "caffold-settings-voice-page"],
-    ["/settings/codex", "Codex", "caffold-settings-codex-page"],
-    ["/settings/about", "About Caffold", "caffold-settings-about-page"],
-  ];
-
-  for (const [path, title, pageSelector] of routes) {
+// One test per route, so each page load has a time budget of its own.
+for (const [path, title, pageSelector] of [
+  ["/settings/appearance", "Appearance", "caffold-settings-appearance-page"],
+  ["/settings/display-language", "Display language", "caffold-settings-display-language-page"],
+  ["/settings/fonts", "Fonts", "caffold-settings-fonts-page"],
+  ["/settings/keyboard", "Keyboard", "caffold-settings-keyboard-page"],
+  ["/settings/files", "Files", "caffold-settings-files-page"],
+  ["/settings/language-servers", "Language Servers", "caffold-settings-language-servers-page"],
+  ["/settings/notifications", "Notifications", "caffold-settings-notifications-page"],
+  ["/settings/name-and-icon", "Name & Icon", "caffold-settings-name-and-icon-page"],
+  ["/settings/remote-access", "Remote Access", "caffold-settings-remote-access-page"],
+  ["/settings/voice", "Voice Input", "caffold-settings-voice-page"],
+  ["/settings/codex", "Codex", "caffold-settings-codex-page"],
+  ["/settings/about", "About Caffold", "caffold-settings-about-page"],
+]) {
+  test(`gives ${path} one page title and landmark hierarchy`, { tag: "@server-steady" }, async ({
+    page,
+  }) => {
     await page.goto(path);
 
     await expect(page.locator(pageSelector)).toBeVisible();
@@ -2773,8 +2772,8 @@ test("gives every Settings route one page title and landmark hierarchy", { tag: 
     await expect(
       page.locator('nav[aria-label="Settings sections"]'),
     ).toHaveCount(1);
-  }
-});
+  });
+}
 
 test("shapes Codex, Claude, and Grok Refresh like the Appearance Reset all action", { tag: "@all-viewports" }, async ({
   page,
