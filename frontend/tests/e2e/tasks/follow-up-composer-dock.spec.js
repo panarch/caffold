@@ -127,16 +127,15 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await expect(previewImage).toHaveAttribute("data-attachment-id", imageDraft.id);
   await expect(attachment.locator("img")).toHaveAttribute("src", imageDraft.src);
   await expect(removeImage).toBeVisible();
-  const previewDialog = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog > dialog",
-  );
+  const previewHost = tasksPage.locator(":scope > caffold-task-image-preview-dialog");
+  const previewDialog = previewHost.locator(":scope > caffold-task-content-dialog > dialog");
   await previewImage.click();
   await expect(previewDialog).toBeVisible();
   await expect(
-    previewDialog.locator("[data-task-image-preview-name]"),
+    previewDialog.locator("header p"),
   ).toHaveText("thread-a-draft.png");
   await expect(
-    previewDialog.locator("[data-task-image-preview-image]"),
+    previewHost.locator("[data-task-image-preview-image]"),
   ).toHaveAttribute("src", imageDraft.src);
   await previewDialog
     .getByRole("button", { name: "Close image preview" })

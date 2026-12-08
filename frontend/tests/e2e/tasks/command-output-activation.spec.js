@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { actionHintDialog } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { waitForDialogMotion } from "../support/dialog-frame.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
@@ -152,7 +153,9 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   await workCommandGroup.locator(":scope > summary").click();
   await expect(workCommandGroup).toHaveAttribute("open", "");
 
-  const dialog = tasksPage.locator("caffold-task-command-dialog > dialog");
+  const dialog = tasksPage.locator(
+    "caffold-task-command-dialog > caffold-task-content-dialog > dialog",
+  );
   const surfaces = [
     commandSurface(
       "timeline",
@@ -241,6 +244,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     exact: true,
   });
   await expect(closeControl).toBeFocused();
+  await waitForDialogMotion(dialog);
   await page.keyboard.press("f");
   const commandHint = actionHintDialog(page);
   const closeHint = commandHint.getByRole("button", {
@@ -255,7 +259,10 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   await expect(keyboardOpener).toBeFocused();
 
   await keyboardOpener.click();
-  const commandBody = dialog.locator(".task-command-dialog-body");
+  await waitForDialogMotion(dialog);
+  const commandBody = tasksPage.locator(
+    "caffold-task-command-dialog .task-command-dialog-body",
+  );
   const commandOutput = commandBody.locator(
     ":scope > .task-command-dialog-output > caffold-task-code-block pre",
   );
@@ -508,10 +515,19 @@ async function closeDialog(dialog, close) {
 
 async function closeDialogAndMoveFocus(dialog, action) {
   const closeCount = await observeDialogClose(dialog);
-  await action.evaluate((nextAction, closeButton) => {
-    closeButton.click();
-    nextAction.focus();
-  }, await dialog.locator('[data-command-dialog-action="close"]').elementHandle());
+  // Moves the focus as soon as the dialog has closed, before its close event.
+  await action.evaluate((nextAction, nativeDialog) => {
+    new MutationObserver((_, observer) => {
+      if (!nativeDialog.open) {
+        observer.disconnect();
+        nextAction.focus();
+      }
+    }).observe(nativeDialog, { attributeFilter: ["open"] });
+  }, await dialog.elementHandle());
+  await dialog.getByRole("button", {
+    name: "Close command output",
+    exact: true,
+  }).click();
   await expectDialogClose(dialog, closeCount);
   await expect(action).toBeFocused();
 }

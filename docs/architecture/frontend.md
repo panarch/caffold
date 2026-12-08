@@ -1653,10 +1653,39 @@ return focus to. The Markdown dialog uses the shared Markdown Preview to render
 that source. The dialogs stay mounted across updates to the same Task and
 close when the Task changes or its conversation is deactivated.
 
-The Mermaid preview dialog has the Markdown preview dialog's frame. Its own
-diagram component draws the source in the browser with the official Mermaid
-library, a pinned release imported from jsDelivr at first use, at Mermaid's
-default strict security level. Mermaid keeps one page-wide configuration, so the
+Command Output, Tool Call Details, the Markdown and Mermaid previews, the
+Current Plan document, and the image preview show their content inside the
+shared `caffold-task-content-dialog`, which owns the frame. The owner gives it a
+title, an optional line under the title such as a status, a file name, or a
+path, and the close button's label, and puts what it shows in its slot. On a
+wide screen it is a window in the middle, 56rem wide, 72rem for the image
+preview, and as tall as the screen allows. At 620px and narrower it is a sheet
+along the bottom edge whose top edge alone is drawn and rounded; it has no
+handle and does not follow a swipe. The title and its line each stay on one line
+and end in an ellipsis, so the header has one height for a title alone and one
+for a title with its line. The close button is the shared compact icon button,
+and what it draws, its square or on a phone its icon alone, stands as far from
+the end as the title from the start. The window grows and fades in as it opens,
+and the sheet rises from below. Every close, by the close button, `Escape`, a
+press outside through `closedby="any"`, or the owner, plays the leaving motion
+before the native dialog closes; reduced motion skips both motions. The focus
+then goes back to what opened the dialog, unless the owner closed it, as it does
+when the Task changes. The frame publishes the dialog's modal keyboard context
+with the close button's Action Hint and merges the owner's Action Hints and
+scroll surfaces into it.
+
+The Task switcher keeps its own native dialog and borrows that frame's look: the
+same window and header, a sheet along the bottom edge at 620px and narrower, and
+the shared compact close button. It is at least half its tallest on a wide
+screen and at least half the screen tall as a sheet. Its close button stands by
+the X itself rather than the square around it, as far from the end as the title
+from the start, and its rows end there too. It opens and closes without the
+frame's motion, so the Action Hints `T` raises land on rows already in place.
+
+The Mermaid preview dialog shows its own diagram component, which draws the
+source in the browser with the official Mermaid library, a pinned release
+imported from jsDelivr at first use, at Mermaid's default strict security
+level. Mermaid keeps one page-wide configuration, so the
 component applies the resolved theme, the UI typeface, and the Conversation text
 size right before each render and runs renders one at a time. It waits for that
 typeface to load first, since Mermaid sizes each label by drawing it. The
@@ -3005,6 +3034,7 @@ frontend/
 |           |   |       `-- section/components/row.ts
 |           |   |-- task-create.ts
 |           |   |-- directory-field.ts
+|           |   |-- content-dialog.ts
 |           |   |-- task-turn-options.ts
 |           |   |-- task-turn-options/components/model-picker.ts
 |           |   |-- task-turn-options/components/permission-picker.ts
@@ -3206,13 +3236,16 @@ listed root as well, and resolve the focused element inside the roots that hold
 it. An owner asks whether an element sits inside it across those roots, as Task
 Workspace does to find which surface holds a field being edited, and finds its
 nearest matching ancestor across them, as the turn options do to find the pane
-their menu stays inside. While a Scroll session runs, the keyboard mode watches
-the owner of each surface together with the roots of the components inside it,
-as they come and go, so a Task row removed inside a Section's root still tells
-it that the Task list may have stopped scrolling. A popover in a shadow root
-takes `returnPopoverFocus` from `frontend/popover-focus.ts` as its
-`beforetoggle` listener: closing with focus inside, it hands focus back to what
-had it as it opened, as the browser does for a popover in the document.
+their menu stays inside. Both follow the slot an element is drawn in, so what a
+component shows through a `<slot>`, as the content dialog does, sits inside that
+component and its modal keyboard context. While a Scroll session runs, the
+keyboard mode watches the owner of each surface together with the roots of the
+components inside it, as they come and go, so a Task row removed inside a
+Section's root still tells it that the Task list may have stopped scrolling. A
+popover in a shadow root takes `returnPopoverFocus` from
+`frontend/popover-focus.ts` as its `beforetoggle` listener: closing with focus
+inside, it hands focus back to what had it as it opened, as the browser does for
+a popover in the document.
 
 A modal dialog that closes when the person presses outside it declares
 `closedby="any"` and leaves that press to the browser. Safari has no

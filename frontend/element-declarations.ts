@@ -73,9 +73,12 @@ function contextRootOf(element: Element) {
   return null;
 }
 
-// What an element sits in, past a shadow root to its host.
+// What an element is drawn in: the slot that shows it, else its parent, past
+// a shadow root to its host. A component's modal holds what it shows through
+// a slot.
 function parentOf(element: Element) {
   return (
+    element.assignedSlot ??
     element.parentElement ??
     (element.getRootNode?.() as ShadowRoot | undefined)?.host ??
     null

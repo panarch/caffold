@@ -1208,13 +1208,14 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     (element) => element.getBoundingClientRect().height,
   );
   await completedCommandAction.click();
-  const commandDialog = tasksPage.locator("caffold-task-command-dialog > dialog");
+  const commandOutput = tasksPage.locator("caffold-task-command-dialog > caffold-task-content-dialog");
+  const commandDialog = commandOutput.locator(":scope > dialog");
   const commandDialogClose = commandDialog.getByRole("button", {
     name: "Close command output",
   });
   await expect(commandDialog).toHaveAttribute("open", "");
   await expect(
-    commandDialogClose.locator(".task-command-dialog-close-icon"),
+    commandDialogClose.locator(".content-dialog-close-icon"),
   ).toBeVisible();
   await expect
     .poll(() =>
@@ -1224,14 +1225,14 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
       }),
     )
     .toBeLessThan(1);
-  await expect(commandDialog).toContainText("cargo test");
-  await expect(commandDialog).toContainText("Working directory");
-  await expect(commandDialog).toContainText("src");
-  await expect(commandDialog).toContainText("Completed");
-  await expect(commandDialog).toContainText("1s");
-  await expect(commandDialog).toContainText("Exit code");
-  await expect(commandDialog).toContainText("test result: ok");
-  const completedCommandOutput = commandDialog.locator(".task-command-dialog-output pre");
+  await expect(commandOutput).toContainText("cargo test");
+  await expect(commandOutput).toContainText("Working directory");
+  await expect(commandOutput).toContainText("src");
+  await expect(commandOutput).toContainText("Completed");
+  await expect(commandOutput).toContainText("1s");
+  await expect(commandOutput).toContainText("Exit code");
+  await expect(commandOutput).toContainText("test result: ok");
+  const completedCommandOutput = commandOutput.locator(".task-command-dialog-output pre");
   await expect
     .poll(() =>
       completedCommandOutput.evaluate(
@@ -1241,12 +1242,12 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     .toBe(true);
   await expect
     .poll(() =>
-      commandDialog.locator(".task-command-dialog-body").evaluate(
+      commandOutput.locator(".task-command-dialog-body").evaluate(
         (element) => element.scrollHeight > element.clientHeight,
       ),
     )
     .toBe(true);
-  const commandDialogBody = commandDialog.locator(".task-command-dialog-body");
+  const commandDialogBody = commandOutput.locator(".task-command-dialog-body");
   await expect
     .poll(() =>
       commandDialogBody.evaluate((element) => {
@@ -1292,7 +1293,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
           return descriptor.get.call(this);
         },
         set(value) {
-          if (Number(value) === 0 && !this.closest("dialog")?.open) {
+          if (Number(value) === 0 && !this.assignedSlot?.closest("dialog")?.open) {
             return;
           }
           descriptor.set.call(this, value);
@@ -1326,14 +1327,14 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(failedCommandRow).toContainText("Failed");
   await expect(failedCommandRow).toContainText("Exit 101");
   await failedCommandAction.click();
-  await expect(commandDialog).toHaveAttribute("data-command-status", "failed");
+  await expect(commandOutput).toHaveAttribute("data-command-status", "failed");
   await expect
     .poll(() => commandDialogBody.evaluate((element) => element.scrollTop))
     .toBe(0);
-  await expect(commandDialog).toContainText("cargo test --package missing");
-  await expect(commandDialog).toContainText("2s");
-  await expect(commandDialog).toContainText("101");
-  await expect(commandDialog).toContainText("package `missing` was not found");
+  await expect(commandOutput).toContainText("cargo test --package missing");
+  await expect(commandOutput).toContainText("2s");
+  await expect(commandOutput).toContainText("101");
+  await expect(commandOutput).toContainText("package `missing` was not found");
   await page.keyboard.press("Escape");
   await expect(commandDialog).not.toHaveAttribute("open", "");
   await expect(failedCommandAction).toBeFocused();

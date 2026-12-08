@@ -4,7 +4,7 @@ import {
   activateActionHint,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
-import { dialogFrame } from "../support/dialog-frame.js";
+import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { captureReviewScreenshot } from "../support/task-fixtures.js";
 
@@ -94,7 +94,7 @@ test("previews a Mermaid fence in a modal with labels inside their boxes", { tag
   const blocks = finalMarkdown(page).locator("caffold-task-code-block");
   const previewButton = blocks.nth(0).getByRole("button", { name: "Preview Mermaid" });
   const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
 
   await expect(blocks.nth(0).locator("pre")).toHaveText(ER_SOURCE);
   expect(await previewButton.getAttribute("aria-pressed")).toBeNull();
@@ -163,7 +163,7 @@ test("draws the common diagram types with labels inside their boxes", { tag: "@s
   );
   const blocks = finalMarkdown(page).locator("caffold-task-code-block");
   const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
 
   for (const [index, [name, , text]] of diagrams.entries()) {
     await blocks.nth(index).getByRole("button", { name: "Preview Mermaid" }).click();
@@ -191,15 +191,16 @@ test("keeps a wide diagram at its natural size inside the Markdown preview's fra
     mermaidFence(WIDE_SOURCE),
   ]);
   const blocks = finalMarkdown(page).locator("caffold-task-code-block");
-  const markdownDialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  const markdownDialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
   const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
 
   await blocks.nth(0).getByRole("button", { name: "Preview Markdown" }).click();
   await expect(markdownDialog).toHaveAttribute("open", "");
+  await waitForDialogMotion(markdownDialog);
   const reference = await markdownDialog.evaluate((element) => {
     const box = element.getBoundingClientRect();
-    const header = element.querySelector(".task-markdown-preview-header").getBoundingClientRect();
+    const header = element.querySelector("header").getBoundingClientRect();
     return { box: [box.left, box.top, box.width, box.height], header: header.height };
   });
   await page.keyboard.press("Escape");
@@ -208,9 +209,10 @@ test("keeps a wide diagram at its natural size inside the Markdown preview's fra
   await blocks.nth(1).getByRole("button", { name: "Preview Mermaid" }).click();
   await expect(dialog).toHaveAttribute("open", "");
   await expect(diagram).toHaveAttribute("data-render-state", "ready");
+  await waitForDialogMotion(dialog);
   const frame = await dialog.evaluate((element) => {
     const box = element.getBoundingClientRect();
-    const header = element.querySelector(".task-mermaid-preview-header").getBoundingClientRect();
+    const header = element.querySelector("header").getBoundingClientRect();
     return { box: [box.left, box.top, box.width, box.height], header: header.height };
   });
   expect(frame).toEqual(reference);
@@ -252,7 +254,7 @@ test("draws the diagram again in the dark theme while it is open", { tag: "@serv
     mermaidFence(KOREAN_SOURCE),
   ]);
   const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
   await finalMarkdown(page).getByRole("button", { name: "Preview Mermaid" }).click();
   await expect(diagram).toHaveAttribute("data-render-state", "ready");
   expect(await labelLightness(diagram)).toBeLessThan(0.5);
@@ -282,15 +284,14 @@ test("shows the reason, the source, and Retry for a diagram Mermaid cannot read"
   const scenario = await seedMermaidTask(page, "thread_mermaid_preview_error", [
     mermaidFence(broken),
   ]);
-  const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
   await finalMarkdown(page).getByRole("button", { name: "Preview Mermaid" }).click();
   await expect(diagram).toHaveAttribute("data-render-state", "error");
   await expect(diagram.locator(".error > p")).toContainText(/\S/);
   await expect(diagram.getByLabel("Mermaid source")).toHaveText(broken);
   await expect(diagram.getByRole("button", { name: "Retry" })).toBeVisible();
   expect(await diagram.getByRole("button", { name: "Retry" }).evaluate((button) => getComputedStyle(button).borderTopLeftRadius)).toBe("5px");
-  await expect(diagram.locator("svg")).toHaveCount(0);
+  await expect(diagram.locator(".diagram > svg")).toHaveCount(0);
   // Mermaid draws no error diagram of its own into the page.
   expect(await page.evaluate(() =>
     document.querySelectorAll('[id^="caffold-mermaid-"], [id^="dcaffold-mermaid-"]').length)).toBe(0);
@@ -308,8 +309,7 @@ test("asks for Mermaid again on Retry after the library failed to arrive", { tag
   const scenario = await seedMermaidTask(page, "thread_mermaid_preview_offline", [
     mermaidFence(KOREAN_SOURCE),
   ]);
-  const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
   await finalMarkdown(page).getByRole("button", { name: "Preview Mermaid" }).click();
   await expect(diagram).toHaveAttribute("data-render-state", "error");
   await expect(diagram.getByLabel("Mermaid source")).toHaveText(KOREAN_SOURCE);
@@ -329,7 +329,7 @@ test("drives the preview with Action Hints and Scroll mode", { tag: "@server-ste
   ]);
   const previewButton = finalMarkdown(page).getByRole("button", { name: "Preview Mermaid" });
   const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
   const modalHud = dialog.locator(
     ":scope > caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
   );
@@ -340,6 +340,7 @@ test("drives the preview with Action Hints and Scroll mode", { tag: "@server-ste
   ));
   await activateActionHint(page, /Preview Mermaid$/);
   await expect(dialog).toHaveAttribute("open", "");
+  await waitForDialogMotion(dialog);
   await expect(diagram).toHaveAttribute("data-render-state", "ready");
 
   await page.keyboard.press("f");
@@ -377,10 +378,10 @@ test("follows a diagram link from its Action Hint the way the link itself does",
   await seedMermaidTask(page, "thread_mermaid_preview_link", [
     mermaidFence(LINKED_SOURCE),
   ]);
-  const dialog = mermaidDialog(page);
-  const diagram = dialog.locator("caffold-task-mermaid-diagram");
+  const diagram = mermaidDiagram(page);
   await finalMarkdown(page).getByRole("button", { name: "Preview Mermaid" }).click();
   await expect(diagram).toHaveAttribute("data-render-state", "ready");
+  await waitForDialogMotion(mermaidDialog(page));
 
   await page.keyboard.press("f");
   const badge = actionHintDialog(page).getByLabel(/Open Documentation/);
@@ -424,7 +425,7 @@ test("opens as a sheet along a phone's bottom edge and as tall as a desktop wind
     .getByRole("button", { name: "Preview Mermaid" })
     .click();
   await expect(dialog).toHaveAttribute("open", "");
-  await expect(dialog.locator("caffold-task-mermaid-diagram")).toHaveAttribute("data-render-state", "ready");
+  await expect(mermaidDiagram(page)).toHaveAttribute("data-render-state", "ready");
 
   const frame = await dialog.evaluate(dialogFrame, {
     end: "caffold-task-mermaid-diagram",
@@ -447,7 +448,11 @@ function mermaidFence(source) {
 }
 
 function mermaidDialog(page) {
-  return page.locator("caffold-task-mermaid-preview-dialog > dialog");
+  return page.locator("caffold-task-mermaid-preview-dialog > caffold-task-content-dialog > dialog");
+}
+
+function mermaidDiagram(page) {
+  return page.locator("caffold-task-mermaid-preview-dialog caffold-task-mermaid-diagram");
 }
 
 function finalMarkdown(page) {
@@ -467,8 +472,10 @@ async function seedMermaidTask(page, threadId, fences) {
   return scenario;
 }
 
-// Every HTML label must fit the box Mermaid measured for it.
-function labelFit(diagram) {
+// Every HTML label must fit the box Mermaid measured for it, measured once
+// the dialog has stopped growing in.
+async function labelFit(diagram) {
+  await waitForDialogMotion(mermaidDialog(diagram.page()));
   return diagram.evaluate((element) => {
     const overflowing = [];
     let checked = 0;

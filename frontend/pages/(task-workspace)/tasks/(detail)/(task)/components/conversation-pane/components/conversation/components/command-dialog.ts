@@ -1,20 +1,14 @@
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
-import {
-  ACTION_HINT_ACTION,
-  ActionHints,
-  mergeActionHintScopes,
-} from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
-import { copy } from "./command-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./command-dialog.locale.js";
+import "#tasks/components/content-dialog.js";
+import type { CaffoldTaskContentDialog } from "#tasks/components/content-dialog.js";
 import { dedupeCanonicalEvents, eventIdentityKey } from "#tasks/task-events.js";
 import {
   formatDate,
@@ -54,11 +48,8 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   static override styles = styles;
 
   private command: CommandView | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
-  private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly content = new DrawnRef<CaffoldTaskContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly output = new DrawnRef<CaffoldTaskCodeBlock>(this);
   // Counts the times a command was opened, so each opening, of the same
@@ -66,26 +57,12 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   // keeps it.
   private openings = 0;
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
   openCommand(event: TaskEvent) {
     this.command = commandView(event);
     this.openings += 1;
     this.requestUpdate();
     this.performUpdate();
-    const dialog = this.dialog.value;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
+    this.content.value?.show();
     // A new command starts at its top; its output block is a new one.
     const body = this.body.value;
     if (body) {
@@ -99,7 +76,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   // place. A command no longer among them keeps what was last shown.
   follow(events: TaskEvent[]) {
     const open = this.command;
-    if (!open || !this.dialog.value?.open) {
+    if (!open || !this.content.value?.open) {
       return;
     }
     const next = dedupeCanonicalEvents(events).find(
@@ -113,39 +90,37 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
     }
   }
 
+  // Leaving the Task does not return focus to a conversation that is no
+  // longer the one in front of the user.
   dismiss() {
-    const dialog = this.dialog.value;
-    if (dialog?.open) {
-      dialog.close();
-    }
+    this.content.value?.close(undefined, { focusOpener: false });
   }
 
   keyboardNavigationContexts() {
     const output = () =>
       this.output.value?.isConnected ? this.output.value : null;
-    return this.keyboard.contexts({
-      actionHints: (pull) =>
-        mergeActionHintScopes(
-          this.hints.scope(pull),
+    return (
+      this.content.value?.keyboardNavigationContexts({
+        actionHints: (pull) =>
           output()?.actionHintScope({
             ...pull,
             scopeId: `${pull.scopeId}:output`,
           }),
-        ),
-      scroll: (pull) =>
-        mergeScrollSurfaceScopes(
-          this.surfaces.scope(pull),
-          output()?.scrollSurfaceScope({
-            ...pull,
-            scopeId: `${pull.scopeId}:output`,
-            label: message(copy.commandOutput),
-            clipRoots: [
-              ...(this.body.value ? [this.body.value] : []),
-              ...(pull.clipRoots ?? []),
-            ],
-          }),
-        ),
-    });
+        scroll: (pull) =>
+          mergeScrollSurfaceScopes(
+            this.surfaces.scope(pull),
+            output()?.scrollSurfaceScope({
+              ...pull,
+              scopeId: `${pull.scopeId}:output`,
+              label: message(copy.commandOutput),
+              clipRoots: [
+                ...(this.body.value ? [this.body.value] : []),
+                ...(pull.clipRoots ?? []),
+              ],
+            }),
+          ),
+      }) ?? []
+    );
   }
 
   override render() {
@@ -153,76 +128,41 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
     const statusLabel = command
       ? (STATUS_LABELS[command.status] ?? formatStatus(command.status))
       : "";
-    const closeLabel = message(copy.closeCommandOutput);
-    const closeIcon = inlineIcon(
-      "X",
-      closeLabel,
-      "task-command-dialog-close-icon",
-    );
     const threadId = this.threadId;
-    return html`<dialog
-      ${drawn(this.dialog)}
-      ${this.keyboard.modal({
-        id: threadId
+    return html`<caffold-task-content-dialog
+      ${drawn(this.content)}
+      .heading=${message(copy.commandOutput)}
+      .subheading=${statusLabel}
+      .closeLabel=${message(copy.closeCommandOutput)}
+      .keyboardId=${
+        threadId
           ? `task-command:${encodeURIComponent(threadId)}`
-          : "task-command",
-      })}
-      aria-labelledby="task-command-dialog-title"
+          : "task-command"
+      }
       data-command-status=${command ? command.status : nothing}
-      @click=${this.closeFromBackdrop}
     >
-      <article class="task-command-dialog-card">
-        <header class="task-command-dialog-header">
-          <div>
-            <h2 id="task-command-dialog-title">${message(copy.commandOutput)}</h2>
-            <p data-command-dialog-status>${statusLabel}</p>
-          </div>
-          <button
-            ${this.hints.button({
-              id: "close",
-              label: closeLabel,
-              action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-            })}
-            type="button"
-            class="task-command-dialog-close"
-            data-command-dialog-action="close"
-            title=${closeLabel}
-            aria-label=${closeLabel}
-            @click=${this.dismiss}
-          >${closeIcon}</button>
-        </header>
-        <div
-          ${drawn(this.body)}
-          ${this.surfaces.surface({
-            id: "body",
-            label: () => message(copy.commandDialog),
-            clipRoots: () => [this.body.value],
-          })}
-          class="task-command-dialog-body"
-          data-command-dialog-body
-        >${
-          command
-            ? keyed(
-                this.openings,
-                commandTemplate(command, statusLabel, {
-                  surfaces: this.surfaces,
-                  output: this.output,
-                  clipRoots: () => [this.body.value],
-                }),
-              )
-            : nothing
-        }</div>
-      </article>
-      <caffold-keyboard-navigation-presentation
-        ${this.keyboard.presentation()}
-      ></caffold-keyboard-navigation-presentation>
-    </dialog>`;
-  }
-
-  private closeFromBackdrop(event: Event) {
-    if (event.target === this.dialog.value) {
-      this.dismiss();
-    }
+      <div
+        ${drawn(this.body)}
+        ${this.surfaces.surface({
+          id: "body",
+          label: () => message(copy.commandDialog),
+          clipRoots: () => [this.body.value],
+        })}
+        class="task-command-dialog-body"
+        data-command-dialog-body
+      >${
+        command
+          ? keyed(
+              this.openings,
+              commandTemplate(command, statusLabel, {
+                surfaces: this.surfaces,
+                output: this.output,
+                clipRoots: () => [this.body.value],
+              }),
+            )
+          : nothing
+      }</div>
+    </caffold-task-content-dialog>`;
   }
 }
 

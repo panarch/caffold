@@ -173,6 +173,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/tasks/components/composer/components/command-menu.css", "caffold-task-command-menu"],
   ["pages/(task-workspace)/tasks/components/composer/components/context-usage.css", "caffold-task-context-usage"],
   ["pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css", "caffold-voice-level-meter"],
+  ["pages/(task-workspace)/tasks/components/content-dialog.css", "caffold-task-content-dialog"],
   ["pages/(task-workspace)/tasks/components/image-preview-dialog.css", "caffold-task-image-preview-dialog"],
   ["pages/(task-workspace)/tasks/components/navigator.css", "caffold-task-navigator"],
   ["pages/(task-workspace)/tasks/components/task-absence.css", "caffold-task-absence"],

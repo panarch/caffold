@@ -2642,6 +2642,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/task-switcher-dialog.js"
             ))))
         }
+        "pages/(task-workspace)/tasks/components/content-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/content-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/components/content-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/components/content-dialog.js"
+            ))))
+        }
         "pages/(task-workspace)/tasks/components/image-preview-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4482,6 +4494,7 @@ mod tests {
             "pages/(task-workspace)/tasks/components/composer/components/command-menu.css",
             "pages/(task-workspace)/tasks/components/composer/components/context-usage.css",
             "pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css",
+            "pages/(task-workspace)/tasks/components/content-dialog.css",
             "pages/(task-workspace)/tasks/components/image-preview-dialog.css",
             "pages/(task-workspace)/tasks/components/navigator.css",
             "pages/(task-workspace)/tasks/components/task-absence.css",
@@ -5174,6 +5187,10 @@ mod tests {
             (
                 "pages/(task-workspace)/tasks/components/task-switcher-dialog.js",
                 b"caffold-task-switcher-dialog".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/tasks/components/content-dialog.js",
+                b"caffold-task-content-dialog".as_slice(),
             ),
             (
                 "pages/(task-workspace)/tasks/components/image-preview-dialog.js",

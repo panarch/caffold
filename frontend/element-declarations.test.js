@@ -59,6 +59,29 @@ test("forgets a declaration once its element is no longer drawn", () => {
   assert.deepEqual(declarations.list(), []);
 });
 
+test("puts what a component shows through a slot with the modal around that slot", () => {
+  const tree = documentTree();
+  const owner = tree.element(null);
+  const component = tree.element(owner);
+  // The modal sits in the component's shadow root; the slot inside it shows
+  // what the owner put in the component.
+  const modal = tree.element(null);
+  modal.getRootNode = () => ({ host: component });
+  const slot = tree.element(modal);
+  const shown = tree.element(component);
+  shown.assignedSlot = slot;
+  const roots = new ElementDeclarations(component, { contextRoots: true });
+  roots.add({}, { element: modal, value: null });
+  const declarations = new ElementDeclarations(owner);
+  declarations.add({}, { element: shown, value: "shown" });
+
+  assert.deepEqual(
+    declarations.list(modal).map((entry) => entry.value),
+    ["shown"],
+  );
+  assert.deepEqual(declarations.list(null), []);
+});
+
 // Elements that know their parent and their place in document order.
 function documentTree() {
   let order = 0;

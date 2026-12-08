@@ -19,11 +19,15 @@ import {
 import { CaffoldElement } from "#app/caffold-element.js";
 import { TYPEFACE_CHANGE_EVENT } from "#app/fonts.js";
 import { message as translate } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { getSettings } from "#app/settings.js";
 import { getThemeState } from "#app/theme.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./mermaid-diagram.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./mermaid-diagram.css.js";
 
 const MERMAID_VERSION = "12.3.0";
@@ -92,10 +96,18 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly appearanceChanged = () => this.transition({ type: "input" });
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".mermaid-retry"),
+    scopedStyle(actionIcon, ".mermaid-retry-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   override connectedCallback() {
     super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
     window.addEventListener("caffold:theme-change", this.appearanceChanged);
     window.addEventListener("caffold:settings-change", this.appearanceChanged);
     window.addEventListener(TYPEFACE_CHANGE_EVENT, this.appearanceChanged);
@@ -104,6 +116,7 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     window.removeEventListener("caffold:theme-change", this.appearanceChanged);
     window.removeEventListener(
       "caffold:settings-change",
@@ -171,13 +184,14 @@ export class CaffoldTaskMermaidDiagram extends CaffoldElement {
               ><code>${this.source}</code></pre>
               <button
                 type="button"
+                class="mermaid-retry"
                 ${this.hints.button({
                   id: "retry",
                   label: translate(copy.retryDiagram),
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 @click=${this.retry}
-              >${translate(copy.retry)}</button>
+              >${inlineIcon("RefreshCw", "", "mermaid-retry-icon")}${translate(copy.retry)}</button>
             </div>
           `
           : nothing

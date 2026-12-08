@@ -6,6 +6,7 @@ import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./task-switcher-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
@@ -16,6 +17,8 @@ import type { TaskWithSection } from "./active-task-list.js";
 import "./task-status-chip.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./task-switcher-dialog.css.js";
 
 export const TASK_SWITCHER_SELECT_EVENT = "caffold:task-switcher-select";
@@ -49,7 +52,11 @@ export interface TaskSwitcherSnapshot {
  */
 @customElement("caffold-task-switcher-dialog")
 export class CaffoldTaskSwitcherDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(compactIconButton, ".task-switcher-close"),
+    scopedStyle(actionIcon, ".task-switcher-close-icon"),
+    styles,
+  ];
 
   private tasksLoaded = true;
   private selectedTaskId = "";

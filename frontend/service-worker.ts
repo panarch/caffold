@@ -560,6 +560,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/components/archived-delete-dialog.js",
   "/assets/pages/(task-workspace)/tasks/components/task-switcher-dialog.css.js",
   "/assets/pages/(task-workspace)/tasks/components/task-switcher-dialog.js",
+  "/assets/pages/(task-workspace)/tasks/components/content-dialog.css.js",
+  "/assets/pages/(task-workspace)/tasks/components/content-dialog.js",
   "/assets/pages/(task-workspace)/tasks/components/image-preview-dialog.css.js",
   "/assets/pages/(task-workspace)/tasks/components/image-preview-dialog.js",
   "/assets/pages/(task-workspace)/tasks/components/composer/components/voice-level-meter.css.js",

@@ -1307,7 +1307,7 @@ test("draws a large picture's thumbnail from a reduced copy and previews the ori
 
   await form.getByRole("button", { name: "Preview tall.png" }).click();
   const preview = page.locator(
-    "caffold-task-image-preview-dialog > dialog [data-task-image-preview-image]",
+    "caffold-task-image-preview-dialog [data-task-image-preview-image]",
   );
   await expect
     .poll(() => preview.evaluate((image) => image.naturalWidth))

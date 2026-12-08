@@ -183,13 +183,13 @@ for (const theme of ["light", "dark"]) {
 
       const currentPlan = page.locator("caffold-task-current-plan");
       await currentPlan.getByRole("button", { name: "Open checklist: 5 of 5 complete" }).click();
-      const dialog = currentPlan.locator("caffold-current-plan-document-dialog > dialog");
-      await expect(dialog).toHaveAttribute("open", "");
-      await expect(dialog.locator("caffold-markdown-preview")).toHaveAttribute(
+      const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
+      await expect(documentDialog.locator("caffold-task-content-dialog > dialog")).toHaveAttribute("open", "");
+      await expect(documentDialog.locator("caffold-markdown-preview")).toHaveAttribute(
         "data-render-state",
         "markdown",
       );
-      await expect(dialog).toContainText("Run the settings test suite");
+      await expect(documentDialog).toContainText("Run the settings test suite");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `current-plan-checklist-${theme}`);
     });

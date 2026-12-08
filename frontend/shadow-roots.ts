@@ -43,8 +43,9 @@ export function eachDocumentTree(attach: (tree: DocumentTree) => () => void) {
   };
 }
 
-// Whether `node` is inside `ancestor`, a shadow root counting as inside its
-// host. `Node.contains` stops at a shadow root.
+// Whether `node` is inside `ancestor` as the page draws it: a shadow root
+// counts as inside its host, and what a slot shows as inside that slot.
+// `Node.contains` stops at a shadow root and does not follow slots.
 export function containsAcrossShadowRoots(
   ancestor: Node,
   node: Node | null | undefined,
@@ -64,7 +65,27 @@ export function containsAcrossShadowRoots(
       return true;
     }
   }
+  for (
+    let current: Node | null = node;
+    current;
+    current = drawnParent(current)
+  ) {
+    if (current === ancestor) {
+      return true;
+    }
+  }
   return false;
+}
+
+// What `node` is drawn in: the slot that shows it, else its parent, past a
+// shadow root to its host.
+function drawnParent(node: Node): Node | null {
+  return (
+    (node as Element).assignedSlot ??
+    node.parentNode ??
+    (node as ShadowRoot).host ??
+    null
+  );
 }
 
 // Observes each of `roots` and, as they come and go, the shadow roots of the
