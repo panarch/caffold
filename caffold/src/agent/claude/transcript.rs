@@ -91,6 +91,8 @@ struct Row {
     /// The row this one names as its parent in Claude's transcript graph.
     #[serde(default, rename = "parentUuid")]
     parent_uuid: Option<TranscriptString>,
+    #[serde(default, rename = "sessionId")]
+    session_id: Option<TranscriptString>,
     /// The provider's identity for the prompt this row belongs to. Unlike a
     /// row UUID, it is repeated on attachments delivered into that prompt.
     #[serde(default, rename = "promptId")]
@@ -516,6 +518,65 @@ fn read_file(
     })
 }
 
+/// Identify a Monitor turn by the exact root assistant row the live session
+/// sent. A Monitor's intermediate event opens a marked prompt without a
+/// task-completion frame. Its reply names that prompt as a direct parent.
+pub(super) fn monitor_turn_for_reply(
+    path: &Path,
+    session_id: &str,
+    reply_id: &str,
+) -> Result<Option<(Turn, ToolCalls)>, ReadError> {
+    let mut file = std::fs::File::open(path)?;
+    let length = file.metadata()?.len();
+    let window = bytes::window(&mut file, length, None, 1)?;
+    let lines = window.contents.lines().collect::<Vec<_>>();
+    let row_for = |uuid: &str| {
+        let mut matches = lines
+            .iter()
+            .filter_map(|line| serde_json::from_str::<Row>(line).ok())
+            .filter(|row| row.uuid.as_deref() == Some(uuid));
+        let row = matches.next()?;
+        (matches.next().is_none()
+            && !row.is_sidechain
+            && row.session_id.as_ref().and_then(TranscriptString::text) == Some(session_id))
+        .then_some(row)
+    };
+    let Some(reply) = row_for(reply_id) else {
+        return Ok(None);
+    };
+    let Some(prompt_id) = reply.parent_uuid.as_ref().and_then(TranscriptString::text) else {
+        return Ok(None);
+    };
+    if reply.kind != "assistant" || reply.is_api_error_message || reply.message.is_none() {
+        return Ok(None);
+    }
+    let Some(prompt) = row_for(prompt_id) else {
+        return Ok(None);
+    };
+    if prompt.kind != "user" || prompt.prompt_source.as_deref() != Some("system") {
+        return Ok(None);
+    }
+    let parsed = turns(&lines);
+    let turn = parsed.turns.into_iter().find(|turn| {
+        turn.id == prompt_id
+            && matches!(&turn.origin, TurnOrigin::BackgroundTask(task) if is_monitor_event(task))
+    });
+    Ok(turn.map(|turn| (turn, parsed.calls)))
+}
+
+fn is_monitor_event(task: &BackgroundTask) -> bool {
+    task.task_id.is_some()
+        && task.status.is_none()
+        && task
+            .summary
+            .as_deref()
+            .is_some_and(|summary| summary.starts_with("Monitor event: "))
+        && task
+            .raw
+            .as_deref()
+            .is_some_and(|raw| one_tag(raw, "event").is_some())
+}
+
 /// The lines a page is made of, and where the turns older than it begin.
 #[cfg(test)]
 struct Window {
@@ -563,6 +624,7 @@ struct ParsedTurns {
     turns: Vec<Turn>,
     background_tasks: Vec<BackgroundTaskObservation>,
     unreadable: usize,
+    calls: ToolCalls,
 }
 
 /// Every turn and marked background report on these lines, oldest first.
@@ -771,6 +833,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
         turns,
         background_tasks,
         unreadable,
+        calls,
     }
 }
 
