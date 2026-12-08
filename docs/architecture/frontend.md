@@ -3290,7 +3290,8 @@ the dialog's modal keyboard context with the owner's Action Hints and scroll
 surfaces; what the body holds is clipped to it, and the body itself, named by
 the title, is a Scroll surface when it overflows. WebKit does not look through
 slots for the first focus, so the frame focuses the `autofocus` control it
-holds as it opens.
+holds as it opens; when it holds none, WebKit focuses the dialog itself, which
+draws no focus ring, as it is not a control.
 
 The document's own stylesheet, `styles.css`, holds the theme tokens, the fonts,
 and the rules for the page itself; it imports no component's stylesheet.

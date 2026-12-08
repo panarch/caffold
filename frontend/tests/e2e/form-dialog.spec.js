@@ -10,11 +10,12 @@ async function openFormDialog(page, {
   description = ["Wait for running Tasks and tests to finish."],
   body = "",
   holdOpen = false,
+  autofocus = true,
 } = {}) {
   await page.goto("/");
   await page.evaluate(() => customElements.whenDefined("caffold-form-dialog"));
   await page.evaluate(
-    ({ divided, heading, description, body, holdOpen }) => {
+    ({ divided, heading, description, body, holdOpen, autofocus }) => {
       document.querySelector("#form-dialog-probe")?.remove();
       const holder = document.createElement("div");
       holder.id = "form-dialog-probe";
@@ -29,7 +30,7 @@ async function openFormDialog(page, {
       dialog.innerHTML = [
         ...description.map((line) => `<p slot="description">${line}</p>`),
         body,
-        '<button slot="actions" value="cancel" autofocus>Cancel</button>',
+        `<button slot="actions" value="cancel"${autofocus ? " autofocus" : ""}>Cancel</button>`,
         '<button slot="actions" value="restart">Restart</button>',
       ].join("");
       dialog.closedWith = [];
@@ -41,7 +42,7 @@ async function openFormDialog(page, {
       holder.append(opener, dialog);
       document.body.append(holder);
     },
-    { divided, heading, description, body, holdOpen },
+    { divided, heading, description, body, holdOpen, autofocus },
   );
   await page.locator("#form-dialog-probe > button").click();
   const host = page.locator("#form-dialog-probe caffold-form-dialog");
@@ -170,6 +171,14 @@ test("ends with a button's value, gives the focus back, and lets a press outside
   await page.keyboard.press("Escape");
   await expect(nativeDialog(page)).toHaveAttribute("open", "");
   expect(await closedWith(host)).toEqual([]);
+});
+
+test("draws no focus ring around itself when no control it holds is marked autofocus", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+}) => {
+  await installBrowserDefaults(page);
+  await openFormDialog(page, { divided: true, autofocus: false });
+  await expect(nativeDialog(page)).toHaveCSS("outline-style", "none");
 });
 
 test("is described by what its description slot holds, and scrolls only its body when the window is short", { tag: "@server-steady" }, async ({
