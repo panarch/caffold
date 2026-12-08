@@ -23,11 +23,11 @@
 button {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, max-content);
+  grid-template-columns: minmax(0, 1fr);
   place-content: center;
-  align-items: center;
-  padding: 0;
-  gap: var(--interface-space-3);
+  justify-items: center;
+  padding: var(--interface-space-3) var(--interface-space-2);
+  gap: var(--interface-space-1);
   min-width: 0;
   min-height: var(--interface-compact-hit-size);
   border: 0;
@@ -39,6 +39,7 @@ button {
 }
 
 .task-workspace-navigation-label {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -109,8 +110,8 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
 
 .task-workspace-navigation-icon {
   display: block;
-  width: var(--interface-icon-size);
-  height: var(--interface-icon-size);
+  width: var(--interface-icon-slot-size);
+  height: var(--interface-icon-slot-size);
 }
 
 @container task-workspace (min-width: 641px) {
@@ -123,9 +124,15 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
     box-shadow: var(--floating-shadow-panel);
   }
 
-  button {
+  /* The tabs stand apart by the panel's own padding. A tab is a little wider
+     than it is tall even under a short name. */
+  .task-workspace-navigation {
     gap: var(--interface-space-2);
-    padding-inline: var(--interface-control-padding-inline);
+  }
+
+  button {
+    min-inline-size: 3.5rem;
+    padding: var(--interface-space-2) var(--interface-space-3);
     border-radius: var(--interface-space-4);
   }
 

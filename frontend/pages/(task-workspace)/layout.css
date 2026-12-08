@@ -3,9 +3,18 @@
   /* The follow-up Composer's bottom padding, so the floating tabs and a
      Composer beside them end on the same line. */
   --task-workspace-navigation-inset: var(--interface-space-5);
-  --task-workspace-navigation-height: max(
-    3rem,
-    calc(var(--interface-compact-hit-size) + var(--interface-space-4) + 2px)
+  /* The floating tabs' panel: a tab's icon over a line of its name, inside the
+     tab's and the panel's padding and the panel's border. The name's line is
+     counted at the interface line height, so the panel is as tall in every
+     typeface. */
+  --task-workspace-navigation-height: calc(
+    4 *
+    var(--interface-space-2) +
+    2px +
+    var(--interface-icon-slot-size) +
+    var(--interface-space-1) +
+    var(--interface-meta-font-size) *
+    var(--interface-line-height)
   );
   --task-workspace-divider-width: 1px;
   --task-workspace-header-size: max(
