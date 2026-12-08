@@ -2,7 +2,7 @@ import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy as localeCopy } from "./special-keys.locale.js";
 
 import styles from "./special-keys.css.js";
@@ -85,7 +85,6 @@ export class CaffoldTerminalSpecialKeys extends CaffoldElement {
 
   private copyTimer: number | undefined;
   private pasteTimer: number | undefined;
-  private readonly iconsReady = () => this.requestUpdate();
 
   constructor() {
     super();
@@ -106,13 +105,10 @@ export class CaffoldTerminalSpecialKeys extends CaffoldElement {
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "toolbar");
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     window.clearTimeout(this.copyTimer);
     window.clearTimeout(this.pasteTimer);
     this.copyResult = "idle";

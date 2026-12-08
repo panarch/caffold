@@ -28,7 +28,7 @@ import "../../components/server-mark.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -124,8 +124,6 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
 
   private readonly hints: ActionHints = new ActionHints(this, {
@@ -134,15 +132,8 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -274,7 +265,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
               })}
               type="button"
               class="settings-button"
-              ?data-emphasis=${view.action === "reload-update"}
+              data-emphasis=${view.action === "reload-update" ? "primary" : nothing}
               data-action=${view.action}
               ?disabled=${!view.actionEnabled}
               @click=${this.updateAction}

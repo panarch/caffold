@@ -17,7 +17,7 @@ import {
   normalizeFileSortMode,
 } from "../settings.js";
 import { copy } from "./file-tree.locale.js";
-import { entryIcon, warmIcons } from "./icons.js";
+import { entryIcon } from "./icons.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import type { SettingsChangeDetail } from "../settings.js";
@@ -134,7 +134,6 @@ export class CaffoldFileTree extends CaffoldElement {
   private readonly rowsByKey = new DrawnRefs<HTMLLIElement>(this);
   private readonly entriesByKey = new DrawnRefs<HTMLButtonElement>(this);
   private readonly iconsByKey = new DrawnRefs<HTMLSpanElement>(this);
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly settingsChanged = (
     event: CustomEvent<SettingsChangeDetail>,
   ) => {
@@ -148,17 +147,14 @@ export class CaffoldFileTree extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     window.addEventListener("caffold:settings-change", this.settingsChanged);
     const settings = getSettings();
     this.globalFileSortMode = settings.fileSortMode;
     this.fileTreeDirection = settings.fileTreeDirection;
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     window.removeEventListener("caffold:settings-change", this.settingsChanged);
   }
 

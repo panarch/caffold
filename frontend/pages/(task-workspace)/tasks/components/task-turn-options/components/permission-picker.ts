@@ -12,7 +12,7 @@ import { copy } from "./permission-picker.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
@@ -75,20 +75,12 @@ export class CaffoldTaskPermissionPicker extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly surfaces = new ScrollSurfaces(this);
-  private readonly iconsReady = () => this.requestUpdate();
   // Undefined while loading, null when a settled catalog has no selection.
   private shownPermission: PermissionOption | null | undefined;
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.closeMenu();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   closeMenu() {

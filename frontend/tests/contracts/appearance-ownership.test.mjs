@@ -774,8 +774,6 @@ test("visible inline icons have explicit block geometry from their UI owner", ()
     ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/commit/components/changes-tree.css", ".commit-tree-back-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/layout.css", ".task-domain-back-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.css", ".log-fetch-icon", "--interface-icon-size"],
-    ["pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page.css", ".log-review-icon", "--interface-icon-small-size"],
-    ["pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css", ".github-pull-files-icon", "--interface-icon-small-size"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/list/page.css", ".github-pull-icon", "--interface-icon-small-size"],
     ["pages/(task-workspace)/settings/layout.css", ".settings-workspace-back-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/layout.css", ".task-workspace-route-control-icon", "--interface-icon-size"],
@@ -1071,11 +1069,6 @@ test("contextual and inline actions stay compact while page and primary actions 
       "component-styles/compact-icon-button.css",
       ":scope {",
       "--interface-compact-hit-size",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css",
-      ".github-pull-files-button",
-      "--interface-compact-visual-size",
     ],
   ];
 

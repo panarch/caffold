@@ -19,7 +19,7 @@ import type { CaffoldCopyValue } from "#components/copy-value.js";
 import { formatBytes, formatModified } from "#components/dom.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import type { FileDetails } from "#components/file-viewer-presentation.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import detailsPopover from "#app/component-styles/details-popover.css.js";
@@ -62,21 +62,13 @@ export class CaffoldFileDetails extends CaffoldElement {
     `caffold-file-details-${++fileDetailsInstanceId}`;
   private readonly pathsId = `${this.popoverId}-paths`;
   private factsRequest: AbortController | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly infoPopover = new DrawnRef<HTMLDivElement>(this);
   private readonly copies = new DrawnRefs<CaffoldCopyValue>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

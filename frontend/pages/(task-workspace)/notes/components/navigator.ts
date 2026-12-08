@@ -17,7 +17,7 @@ import type {
   CaffoldFileTree,
   FileTreeSelectDetail,
 } from "#components/file-tree.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./navigator.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -34,6 +34,8 @@ import {
   notesTreeNodes,
 } from "../tree.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./navigator.css.js";
 
@@ -76,6 +78,8 @@ export class CaffoldNotesNavigator extends CaffoldElement {
   };
 
   static override styles = [
+    scopedStyle(buttonStyle, ".notes-navigator-retry"),
+    scopedStyle(actionIcon, ".notes-navigator-retry-icon"),
     scopedStyle(compactIconButton, ".notes-picker-back"),
     scopedStyle(compactIconButton, ".notes-picker-close"),
     styles,
@@ -83,7 +87,6 @@ export class CaffoldNotesNavigator extends CaffoldElement {
 
   private revealSignature = "";
   private pendingRevealKeys: string[] = [];
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -116,17 +119,6 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       event.stopPropagation();
       this.dispatchIntent({ type: "cancel" });
     });
-  }
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   override render() {
@@ -205,11 +197,12 @@ export class CaffoldNotesNavigator extends CaffoldElement {
             label: translate(copy.retryLoadingNotes),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
+          class="notes-navigator-retry"
           type="button"
           data-action="retry-notes"
           ?hidden=${top?.state !== "failed"}
           @click=${this.retry}
-        >${translate(copy.retry)}</button>
+        >${inlineIcon("RefreshCw", "", "notes-navigator-retry-icon")}${translate(copy.retry)}</button>
       </div>
       <caffold-file-tree
         ${drawn(this.tree)}

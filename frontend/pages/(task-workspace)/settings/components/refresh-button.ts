@@ -8,7 +8,7 @@ import {
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./refresh-button.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -42,19 +42,7 @@ export class CaffoldSettingsRefreshButton extends CaffoldElement {
   @property({ attribute: false })
   accessor disabled = false;
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     return html`

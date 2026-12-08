@@ -16,7 +16,7 @@ import { copy } from "./navigator.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces, scrollBackToTop } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import "../../components/server-mark.js";
 import type { WorkspaceLiveUpdates } from "../../live-updates.js";
 import {
@@ -93,7 +93,6 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   private lastPublishedListState = "";
   private readonly actionsPopoverId =
     `task-list-actions-${++taskNavigatorInstanceId}`;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -112,8 +111,6 @@ export class CaffoldTaskNavigator extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     this.draw();
     if (this.active) {
       void this.activate({ force: true });
@@ -122,7 +119,6 @@ export class CaffoldTaskNavigator extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.closeActionsPopover();
   }
 

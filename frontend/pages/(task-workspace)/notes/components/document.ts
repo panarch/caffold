@@ -19,7 +19,7 @@ import {
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./document.locale.js";
 import "#components/loading-text.js";
 import "#components/markdown-preview.js";
@@ -31,6 +31,8 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { moveIntoPane } from "../move-into-pane.js";
 import type { CaffoldNotesInfo } from "./info.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./document.css.js";
 
@@ -88,6 +90,8 @@ export class CaffoldNoteDocument extends CaffoldElement {
   accessor snapshot: NoteDocumentSnapshot = IDLE_DOCUMENT;
 
   static override styles = [
+    scopedStyle(buttonStyle, ".notes-workspace-retry"),
+    scopedStyle(actionIcon, ".notes-workspace-retry-icon"),
     scopedStyle(compactIconButton, ".note-document-split"),
     scopedStyle(compactIconButton, ".note-document-close"),
     styles,
@@ -96,7 +100,6 @@ export class CaffoldNoteDocument extends CaffoldElement {
   private readonly titleId = `notes-document-title-${++documentInstanceId}`;
   // The Markdown the preview was last given.
   private renderedMarkdown: { noteId: string; content: string } | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -107,15 +110,8 @@ export class CaffoldNoteDocument extends CaffoldElement {
   private readonly info = new DrawnRef<CaffoldNotesInfo>(this);
   private readonly preview = new DrawnRef<CaffoldMarkdownPreview>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -242,11 +238,12 @@ export class CaffoldNoteDocument extends CaffoldElement {
             label: translate(copy.retry),
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
+          class="notes-workspace-retry"
           type="button"
           data-action="retry"
           ?hidden=${state !== "failed"}
           @click=${this.intent}
-        >${translate(copy.retry)}</button></div>
+        >${inlineIcon("RefreshCw", "", "notes-workspace-retry-icon")}${translate(copy.retry)}</button></div>
         <caffold-markdown-preview
           ${drawn(this.preview)}
           ?hidden=${!noteId || !note || note.content === ""}

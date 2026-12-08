@@ -20,9 +20,11 @@ import { copy } from "./working-tree-changes.locale.js";
 import "./working-tree-changes/components/changes-tree.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type { ChangesRead } from "../layout.js";
 import type { CaffoldGitDiffChangesTree } from "./working-tree-changes/components/changes-tree.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./working-tree-changes.css.js";
 
@@ -33,6 +35,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
   private accessor branchActionShown = false;
 
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
@@ -73,7 +76,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
           class="task-secondary-button"
           data-review-action="review-branch"
           @click=${this.reviewBranch}
-        >${message(copy.reviewBranchChanges)}</button>
+        >${inlineIcon("GitCompare", "", "task-action-icon")}${message(copy.reviewBranchChanges)}</button>
       </div>
     `;
   }

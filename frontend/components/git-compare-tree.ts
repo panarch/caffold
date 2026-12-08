@@ -27,7 +27,7 @@ import { copy } from "./git-compare-tree.locale.js";
 import "./loading-text.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
-import { inlineIcon, warmIcons } from "./icons.js";
+import { inlineIcon } from "./icons.js";
 
 import styles from "./git-compare-tree.css.js";
 
@@ -94,18 +94,6 @@ export class CaffoldGitCompareTree extends CaffoldElement {
   private readonly compareHead = new DrawnRef<HTMLSpanElement>(this);
   private readonly headRefSelect = new DrawnRef<HTMLSelectElement>(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const state = this.state;

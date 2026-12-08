@@ -17,8 +17,10 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./task-detail-notice.locale.js";
 import "#components/loading-text.js";
 import "./task-detail-notice/components/broken-delete-dialog.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CaffoldBrokenTaskDeleteDialog } from "./task-detail-notice/components/broken-delete-dialog.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./task-detail-notice.css.js";
 
@@ -56,6 +58,14 @@ const ACTION_LABELS = {
 } as const;
 
 type RecoveryAction = keyof typeof ACTION_LABELS;
+
+const ACTION_ICONS: Record<RecoveryAction, string> = {
+  archive: "Archive",
+  "reconnect-section": "FolderSearch",
+  "delete-broken-task": "Trash2",
+  "retry-task-detail": "RefreshCw",
+};
+
 export interface TaskDetailNoticeIntent {
   type: Exclude<RecoveryAction, "delete-broken-task">;
 }
@@ -64,6 +74,7 @@ export interface TaskDetailNoticeIntent {
 @customElement("caffold-task-detail-notice")
 export class CaffoldTaskDetailNotice extends CaffoldElement {
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
@@ -156,7 +167,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
       data-task-action=${type}
       ?disabled=${busy}
       @click=${(event: MouseEvent) => this.requestAction(type, event)}
-    >${busy ? translate(copy.archiving) : label}</button>`;
+    >${inlineIcon(ACTION_ICONS[type], "", "task-action-icon")}${busy ? translate(copy.archiving) : label}</button>`;
     // Keep focus on the same action. A different action gets its own button.
     return html`${keyed(type, button)}${
       archive && notice.archiveError !== undefined

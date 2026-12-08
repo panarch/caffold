@@ -21,7 +21,7 @@ import {
   message as translate,
 } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./active-task-list.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -222,7 +222,6 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   private selectedSectionId = "";
   private readonly revisionByThread = new Map<string, number>();
   private readonly hints = new ActionHints(this);
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly groups = new DrawnRef<HTMLOListElement>(this);
   private readonly announcement = new DrawnRef<HTMLParagraphElement>(this);
   private active = false;
@@ -271,14 +270,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.classList.add("task-list-section");
     this.dataset.taskSection = "managed";
     this.setAttribute("role", "region");
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     this.draw();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.dispatchListRead(LIST_READ_EVENT.DETACHED);
     this.cancelDrag();
     this.cancelSectionDrag();
@@ -656,7 +652,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
           class="task-secondary-button"
           data-task-action="retry-task-list"
           @click=${this.retryLoad}
-        >${translate(copy.retry)}</button>
+        >${inlineIcon("RefreshCw", "", "task-action-icon")}${translate(copy.retry)}</button>
       </div>`;
     } else if (empty) {
       const blocked = this.taskOperations.blocked;

@@ -22,7 +22,7 @@ import {
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   applicationServerKey,
   getOrCreatePushClientId,
@@ -129,8 +129,6 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
   private operation = 0;
   private readonly clientId = safeClientId();
@@ -220,17 +218,6 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
     }
   }
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
   override render() {
     const copy = STATE_COPY[this.state] ?? STATE_COPY.disabled;
     const busy = this.state === "syncing";
@@ -307,7 +294,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
                       })}
                       type="button"
                       class="settings-button"
-                      data-emphasis
+                      data-emphasis="primary"
                       data-action="enable"
                       @click=${this.enable}
                     >${inlineIcon("Bell", "", "settings-button-icon")}${translate(localeCopy.enable)}</button>`

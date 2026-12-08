@@ -4,7 +4,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { message } from "#app/localization.js";
 import { type ActionHintPull, ActionHints } from "../action-hints.js";
 import { CaffoldElement } from "../caffold-element.js";
-import { inlineIcon, warmIcons } from "./icons.js";
+import { inlineIcon } from "./icons.js";
 import { copy } from "./segmented-control.locale.js";
 
 import styles from "./segmented-control.css.js";
@@ -51,17 +51,6 @@ export class CaffoldSegmentedControl extends CaffoldElement {
   };
 
   private readonly hints = new ActionHints(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const { selected, choices, actionVerb } = this.snapshot;
@@ -148,8 +137,6 @@ export class CaffoldSegmentedControl extends CaffoldElement {
       )
       ?.focus();
   }
-
-  private readonly iconsReady = () => this.requestUpdate();
 
   private choose(value: string) {
     this.dispatchEvent(

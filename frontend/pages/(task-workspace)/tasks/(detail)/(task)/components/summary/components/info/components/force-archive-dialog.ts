@@ -6,9 +6,13 @@ import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
 import { copy } from "./force-archive-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./force-archive-dialog.css.js";
 
 interface ForceArchiveTarget extends ForceArchiveConfirmation {
@@ -20,7 +24,11 @@ interface ForceArchiveTarget extends ForceArchiveConfirmation {
 // rechecks this captured identity before sending it to the server.
 @customElement("caffold-task-force-archive-dialog")
 export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".force-archive-button"),
+    scopedStyle(actionIcon, ".force-archive-button-icon"),
+    styles,
+  ];
 
   @state()
   private accessor target: ForceArchiveTarget | null = null;
@@ -85,20 +93,22 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
                 label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="force-archive-button"
               type="submit"
               value="cancel"
               autofocus
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "force-archive-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "confirm",
                 label: message(copy.discardChangesAndArchive2),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              data-emphasis="danger"
               type="submit"
-              class="confirm"
+              class="force-archive-button"
               value="confirm"
-            >${message(copy.discardChangesAndArchive2)}</button>
+            >${inlineIcon("ArchiveX", "", "force-archive-button-icon")}${message(copy.discardChangesAndArchive2)}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

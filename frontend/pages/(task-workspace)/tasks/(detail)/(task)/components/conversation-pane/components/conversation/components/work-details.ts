@@ -17,7 +17,7 @@ import {
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   eventIdentityKey,
   fileChangePathPresentations,
@@ -115,7 +115,6 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
 
   private items: WorkItem[] = [];
   private itemsLocale = displayLocale();
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -128,15 +127,8 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
   // identity.
   private readonly parts = new DrawnRefs<WorkItemPart>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.rememberDisclosureState();
   }
 

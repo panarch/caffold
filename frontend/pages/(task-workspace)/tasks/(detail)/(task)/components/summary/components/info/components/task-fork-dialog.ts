@@ -26,10 +26,14 @@ import type {
   DirectoryChosenDetail,
 } from "#tasks/components/directory-field.js";
 import "#tasks/components/directory-field.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type { ServerPaths } from "#tasks/components/directory-path.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
 import { taskDetailId } from "#tasks/task-list-model.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./task-fork-dialog.css.js";
 
 // The Task to fork: the folder its new Task starts in unless another is
@@ -78,7 +82,11 @@ const EDGES: Readonly<Record<Phase, readonly Phase[]>> = Object.freeze({
  */
 @customElement("caffold-task-fork-dialog")
 export class CaffoldTaskForkDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".task-fork-dialog-button"),
+    scopedStyle(actionIcon, ".task-fork-dialog-button-icon"),
+    styles,
+  ];
 
   private state: State = { phase: "closed" };
   private generation = 0;
@@ -222,21 +230,23 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
               label: message(copy.cancel),
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
+            class="task-fork-dialog-button"
             type="button"
             ?disabled=${forking}
             @click=${this.cancel}
-          >${message(copy.cancel)}</button>
+          >${inlineIcon("X", "", "task-fork-dialog-button-icon")}${message(copy.cancel)}</button>
           <button
             ${this.hints.button({
               id: "fork",
               label: forkLabel,
               action: ACTION_HINT_ACTION.DIALOG_BUTTON,
             })}
+            data-emphasis="primary"
             type="submit"
-            class="primary"
+            class="task-fork-dialog-button"
             data-task-fork-action="fork"
             ?disabled=${forking || Boolean(createdTaskId)}
-          >${forkLabel}</button>
+          >${inlineIcon("Split", "", "task-fork-dialog-button-icon")}${forkLabel}</button>
         </footer>
       </form>
       <caffold-keyboard-navigation-presentation

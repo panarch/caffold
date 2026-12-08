@@ -55,37 +55,6 @@ dialog {
     gap: var(--interface-control-gap);
     margin-top: var(--interface-space-3);
   }
-
-  button {
-    min-height: var(--interface-control-hit-size);
-    padding: var(--interface-space-2) var(--interface-control-padding-inline);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    background: var(--surface);
-    color: var(--control-fg);
-    font: inherit;
-    font-size: var(--interface-meta-font-size);
-    line-height: var(--interface-line-height);
-    cursor: pointer;
-
-    &:focus-visible {
-      border-color: var(--border-strong);
-      outline: none;
-    }
-
-    @media (hover: hover) {
-      &:hover {
-        border-color: var(--border-strong);
-        outline: none;
-      }
-    }
-
-    &.confirm {
-      border-color: var(--danger-border);
-      background: var(--danger-subtle);
-      color: var(--danger-strong);
-    }
-  }
 }
 
 @media (max-width: 520px) {

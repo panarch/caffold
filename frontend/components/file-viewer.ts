@@ -84,7 +84,7 @@ import {
   type ViewerPresentation,
   type ViewerSource,
 } from "./file-viewer-presentation.js";
-import { inlineIcon, warmIcons } from "./icons.js";
+import { inlineIcon } from "./icons.js";
 import "./loading-text.js";
 import "./markdown-preview.js";
 import type {
@@ -113,6 +113,7 @@ import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 import type { WorkbookPosition } from "./xlsx-viewer.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./file-viewer.css.js";
@@ -261,6 +262,12 @@ export interface FileViewerOpenAdjacentDetail {
   path: string;
 }
 
+// The icon of a notice's action, for the actions that have one.
+const NOTICE_ACTION_ICONS: Record<string, string> = {
+  "view-preview": "Eye",
+  "view-source": "CodeXml",
+};
+
 type ViewerState =
   | { status: "empty" }
   | {
@@ -369,6 +376,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   };
 
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(compactIconButton, ".viewer-wrap-button"),
     scopedStyle(compactIconButton, ".viewer-zoom-button"),
     scopedStyle(compactIconButton, ".viewer-close-button"),
@@ -388,7 +396,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   private imagePlace: ZoomPlace | null = null;
   private imageResize: ResizeObserver | null = null;
   private observedImage: HTMLImageElement | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly followWrap = (event: CustomEvent<{ wrap: boolean }>) => {
     this.wrap = event.detail.wrap;
   };
@@ -417,8 +424,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     super.connectedCallback();
     this.wrap = readWrapPreference();
     window.addEventListener(WRAP_CHANGE_EVENT, this.followWrap);
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
   }
 
   override disconnectedCallback() {
@@ -429,7 +434,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.imageResize = null;
     this.observedImage = null;
     window.removeEventListener(WRAP_CHANGE_EVENT, this.followWrap);
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   override render() {
@@ -688,7 +692,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                     class="task-secondary-button"
                     data-action=${state.action}
                     @click=${this.chooseNoticeAction}
-                  >${state.actionLabel}</button>`
+                  >${NOTICE_ACTION_ICONS[state.action] ? inlineIcon(NOTICE_ACTION_ICONS[state.action], "", "task-action-icon") : nothing}${state.actionLabel}</button>`
                 : nothing
             }
           </div>

@@ -61,42 +61,6 @@ dialog::backdrop {
   margin-top: var(--interface-space-3);
 }
 
-.broken-delete-button {
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.broken-delete-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .broken-delete-button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-  }
-}
-
-.broken-delete-confirm {
-  border-color: var(--danger-border);
-  background: var(--danger-subtle);
-  color: var(--danger-strong);
-}
-
-.broken-delete-button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-
 @media (max-width: 520px) {
   dialog {
     width: calc(100vw - 1rem);

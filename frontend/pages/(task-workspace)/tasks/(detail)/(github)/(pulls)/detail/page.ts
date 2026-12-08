@@ -15,15 +15,18 @@ import {
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { githubStateLabel } from "../../state.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../../components/markdown.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import type { CaffoldGithubMarkdown } from "../../components/markdown.js";
 import type { StartGithubTaskDetail } from "../../layout.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 export interface OpenGithubPullFilesDetail {
@@ -41,9 +44,14 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
   @state()
   private accessor state: PullState = { status: "empty" };
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".github-pull-start-button"),
+    scopedStyle(actionIcon, ".github-pull-start-icon"),
+    scopedStyle(buttonStyle, ".github-pull-files-button"),
+    scopedStyle(actionIcon, ".github-pull-files-icon"),
+    styles,
+  ];
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -51,17 +59,6 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
   private readonly details = new DrawnRef<HTMLDivElement>(this);
   // The Markdown blocks by the order they are drawn in.
   private readonly markdowns = new DrawnRefs<CaffoldGithubMarkdown>(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const state = this.state;

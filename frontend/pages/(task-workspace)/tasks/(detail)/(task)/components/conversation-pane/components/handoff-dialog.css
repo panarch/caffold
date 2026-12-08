@@ -61,43 +61,10 @@ caffold-task-turn-options {
 }
 footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--interface-control-gap);
   border-top: 1px solid var(--border);
-}
-button {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-button.primary {
-  background: var(--primary-action-bg);
-  color: var(--primary-action-fg);
-  border-color: var(--primary-action-border);
-}
-button:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-@media (hover: hover) {
-  button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-  }
 }
 @media (max-width: 520px) {
   dialog {

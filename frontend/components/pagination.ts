@@ -7,7 +7,6 @@ import {
   mergeActionHintScopes,
 } from "../action-hints.js";
 import { CaffoldElement } from "../caffold-element.js";
-import { warmIcons } from "./icons.js";
 import { copy } from "./pagination.locale.js";
 import "./pagination/components/button.js";
 import { DrawnRefs, drawn } from "./drawn-refs.js";
@@ -41,20 +40,8 @@ export class CaffoldPagination extends CaffoldElement {
 
   static override styles = styles;
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly pageButtons = new DrawnRefs<CaffoldPaginationButton>(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const page = finiteOr(this.page, 1);

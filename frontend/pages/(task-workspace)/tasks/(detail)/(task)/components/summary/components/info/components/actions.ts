@@ -17,7 +17,7 @@ import type { LanguageServerInstall } from "#app/pages/(task-workspace)/componen
 import { languageServerMemory } from "#app/pages/(task-workspace)/language-servers.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { TaskSubjectSnapshot } from "#tasks/(detail)/(task)/layout.js";
 import {
   isTaskTransportStale,
@@ -107,7 +107,6 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
 
   private readonly hints = new ActionHints(this);
   private readonly rowIcons = new DrawnRefs<HTMLElement>(this);
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly languageServersLifecycle = new LanguageServersLifecycle({
     onChange: (snapshot) => {
       this.languageServers = snapshot;
@@ -123,14 +122,11 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     this.syncLanguageServers();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.setPopoverOpen(false, null);
   }
 

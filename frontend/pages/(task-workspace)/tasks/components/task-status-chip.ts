@@ -3,7 +3,7 @@ import { customElement, property } from "lit/decorators.js";
 import type { TaskThreadStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { taskStatusView } from "../runtime-state.js";
 
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
@@ -39,20 +39,12 @@ export class CaffoldTaskStatusChip extends CaffoldElement {
   ];
 
   private spinnerDelayMs: number | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
 
   override connectedCallback() {
     super.connectedCallback();
     if (!this.classList.contains("task-status-chip")) {
       this.classList.add("task-status-chip");
     }
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
   }
 
   // A staggered spinner takes its starting point when the Task starts running

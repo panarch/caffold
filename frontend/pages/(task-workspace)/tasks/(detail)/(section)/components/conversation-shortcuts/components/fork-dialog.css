@@ -212,50 +212,11 @@ dd {
 
 footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--interface-control-gap);
   padding: var(--interface-space-8) var(--interface-space-10);
   border-top: 1px solid var(--border);
-}
-
-.conversation-fork-button {
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.conversation-fork-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .conversation-fork-button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-  }
-}
-
-.conversation-fork-button.is-primary {
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-  color: var(--primary-action-fg);
-}
-
-.conversation-fork-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-dialog[aria-busy="true"] .conversation-fork-button:disabled {
-  cursor: wait;
 }
 
 @media (max-width: 520px) {

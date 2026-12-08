@@ -23,9 +23,13 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#components/loading-text.js";
 import "#components/select.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
 import { formatDate } from "#tasks/task-format.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./fork-dialog.css.js";
 
 const PROVIDERS = {
@@ -125,7 +129,11 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   @state()
   private accessor error: TaskResponseError | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".conversation-fork-button"),
+    scopedStyle(actionIcon, ".conversation-fork-button-icon"),
+    styles,
+  ];
 
   private get previewPending() {
     return this.node === "previewing";
@@ -346,7 +354,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                   class="conversation-fork-button"
                   data-fork-dialog-action="preview"
                   ?disabled=${busy || Boolean(this.created || this.createdTaskId) || !this.sourceId}
-                >${this.previewPending ? translate(copy.loading) : translate(copy.previewConversation)}</button>
+                >${inlineIcon("Eye", "", "conversation-fork-button-icon")}${this.previewPending ? translate(copy.loading) : translate(copy.previewConversation)}</button>
               </div>
             </div>
             <caffold-loading-text
@@ -441,19 +449,20 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
               data-fork-dialog-action="cancel"
               ?disabled=${this.forkPending}
               @click=${this.cancel}
-            >${translate(copy.cancel)}</button>
+            >${inlineIcon("X", "", "conversation-fork-button-icon")}${translate(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "fork",
                 label: this.forkLabel,
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              data-emphasis="primary"
               type="button"
-              class="conversation-fork-button is-primary"
+              class="conversation-fork-button"
               data-fork-dialog-action="fork"
               ?disabled=${this.forkPending || !this.canFork()}
               @click=${this.forkTask}
-            >${this.forkLabel}</button>
+            >${inlineIcon("Split", "", "conversation-fork-button-icon")}${this.forkLabel}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

@@ -9,7 +9,7 @@ import {
 import { fetchInChunks } from "#app/chunked-fetch.js";
 import { directionalValue, message } from "#app/localization.js";
 import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./message-attachments.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -75,7 +75,6 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
   private pictureObserver: IntersectionObserver | null = null;
   // The box each watched picture is observed through.
   private readonly watchedBoxes = new Map<Element, HTMLImageElement>();
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -87,8 +86,6 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     if (this.hasUpdated) {
       this.watchPictures();
     }
@@ -96,7 +93,6 @@ export class CaffoldTaskMessageAttachments extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.releasePictures();
   }
 

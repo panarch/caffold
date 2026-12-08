@@ -22,7 +22,7 @@ import {
 import { localizedError, message as translate } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy as localeCopy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../components/task-absence.js";
@@ -96,24 +96,12 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   private pendingAction: RecoveryAction | "" = "";
   private actionError: Error | null = null;
   private confirmingRemoval = false;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly notice = new DrawnRef<CaffoldTaskAbsence>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.body.value],
   });
   private readonly surfaces = new ScrollSurfaces(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   prepare(recovery: ActiveTaskRecovery | null | undefined) {
     this.recovery = recovery ?? null;
@@ -219,7 +207,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
               data-task-recovery-action="cancel-remove"
               ?disabled=${busy}
               @click=${this.takeAction}
-            >${translate(localeCopy.cancel)}</button>
+            >${inlineIcon("X", "", "task-action-icon")}${translate(localeCopy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "confirm-remove",
@@ -227,11 +215,12 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
-              class="task-secondary-button task-recovery-remove-button"
+              class="task-secondary-button"
+              data-emphasis="danger"
               data-task-recovery-action="confirm-remove"
               ?disabled=${busy}
               @click=${this.takeAction}
-            >${translate(localeCopy.removeTask)}</button>
+            >${inlineIcon("Trash2", "", "task-action-icon")}${translate(localeCopy.removeTask)}</button>
           </div>
         </div>`
       : html`<div class="task-recovery-action-row">
@@ -287,7 +276,8 @@ export class CaffoldTaskRecovery extends CaffoldElement {
                       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                     })}
                     type="button"
-                    class="task-secondary-button task-recovery-remove-button"
+                    class="task-secondary-button"
+                    data-emphasis="danger"
                     data-task-recovery-action="remove"
                     ?disabled=${busy}
                     @click=${this.takeAction}

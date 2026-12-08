@@ -35,7 +35,7 @@ import { applyServerIdentity } from "#app/server-identity.js";
 import { getSettings } from "#app/settings.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import "./(task-workspace)/layout.js";
 import type { CaffoldTaskWorkspace } from "./(task-workspace)/layout.js";
 import { LIVE_CONNECTION_REPORT_EVENT } from "./(task-workspace)/live-updates.js";
@@ -74,6 +74,7 @@ import {
 } from "./navigation-history.js";
 import { PwaUpdateLifecycle } from "./pwa-update-lifecycle.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./layout.css.js";
@@ -129,6 +130,7 @@ const TAB_ROUTES_KEY = "caffold:workspace-tab-routes";
 @customElement("caffold-app-shell")
 export class CaffoldAppShell extends CaffoldElement {
   static override styles = [
+    scopedStyle(actionIcon, ".app-bootstrap-retry-icon"),
     scopedStyle(
       busySpin,
       ".app-foreground-recovery > .app-foreground-recovery-spinner",
@@ -163,7 +165,6 @@ export class CaffoldAppShell extends CaffoldElement {
     preparedUpdate: { ready: false, buildId: null },
     diagnostics: normalizePwaUpdateDiagnostics(null),
   };
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly workspace = new DrawnRef<CaffoldTaskWorkspace>(this);
@@ -185,7 +186,6 @@ export class CaffoldAppShell extends CaffoldElement {
   override connectedCallback() {
     super.connectedCallback();
     void refreshHostLocale();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     if (this.started) {
       window.addEventListener(
         CAFFOLD_ORIGIN_REACHABLE_EVENT,
@@ -328,13 +328,11 @@ export class CaffoldAppShell extends CaffoldElement {
       this.foregroundRecoveryLifecycle.reportLiveConnection(event.detail);
     });
     void this.pwaUpdateLifecycle.start();
-    void warmIcons();
     void this.bootstrap();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     window.removeEventListener(
       CAFFOLD_ORIGIN_REACHABLE_EVENT,
       this.originReachable,
@@ -465,7 +463,7 @@ export class CaffoldAppShell extends CaffoldElement {
             class="app-bootstrap-retry"
             data-action="retry-bootstrap"
             @click=${this.retryBootstrap}
-          >${translate(copy.retry)}</button>
+          >${inlineIcon("RefreshCw", "", "app-bootstrap-retry-icon")}${translate(copy.retry)}</button>
         </section>
       </main>
       <section

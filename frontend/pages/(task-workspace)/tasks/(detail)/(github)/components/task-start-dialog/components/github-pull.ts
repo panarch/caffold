@@ -15,10 +15,14 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { localizedError, message } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./github-pull.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./github-pull.css.js";
 
 @customElement("caffold-github-pull-task-source")
@@ -32,7 +36,11 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
   @state()
   private accessor locked = false;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".github-pull-task-source-refresh"),
+    scopedStyle(actionIcon, ".github-pull-task-source-refresh-icon"),
+    styles,
+  ];
 
   private repository: GitRepository | null = null;
   private sourceRequestId = 0;
@@ -90,11 +98,12 @@ export class CaffoldGithubPullTaskSource extends CaffoldElement {
                   action: ACTION_HINT_ACTION.DIALOG_BUTTON,
                   when: !this.pending,
                 })}
+                class="github-pull-task-source-refresh"
                 type="button"
                 data-github-pull-source-action="refresh"
                 ?disabled=${this.locked}
                 @click=${this.refreshPull}
-              >${this.pending ? message(copy.refreshing) : message(copy.refreshPR)}</button>`
+              >${inlineIcon("RefreshCw", "", "github-pull-task-source-refresh-icon")}${this.pending ? message(copy.refreshing) : message(copy.refreshPR)}</button>`
           : nothing
       }</div>
     `;

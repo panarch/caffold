@@ -15,7 +15,7 @@ import {
   syncTextFieldDirection,
 } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { cleanLogicalPath } from "../task-format.js";
 import { copy } from "./composer.locale.js";
 import "./composer/components/attachments.js";
@@ -234,7 +234,6 @@ export class CaffoldTaskComposer extends CaffoldElement {
   // leaves the prompt field to be read again once it ends.
   private drewWhileComposing = false;
   private compositionTimer: number | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly promptField = new DrawnRef<HTMLTextAreaElement>(this);
   private readonly attachmentStrip =
@@ -265,8 +264,6 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.addEventListener("dragover", this.dragOver);
     this.addEventListener("dragleave", this.dragLeave);
     this.addEventListener("drop", this.drop);
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
     this.draw();
     void this.voiceInput.connect();
   }
@@ -277,7 +274,6 @@ export class CaffoldTaskComposer extends CaffoldElement {
     this.removeEventListener("dragover", this.dragOver);
     this.removeEventListener("dragleave", this.dragLeave);
     this.removeEventListener("drop", this.drop);
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.pressedVoiceInsertion = null;
     this.voiceInput.disconnect();
     this.compositionActive = false;

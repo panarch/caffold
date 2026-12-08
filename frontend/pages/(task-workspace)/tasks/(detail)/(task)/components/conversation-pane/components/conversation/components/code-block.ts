@@ -9,7 +9,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy as localeCopy } from "./code-block.locale.js";
 
 import styles from "./code-block.css.js";
@@ -57,7 +57,6 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
   private savedScrollLeft = 0;
   private generation = 0;
   private feedbackTimer: number | undefined;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -65,15 +64,8 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
   private readonly pre = new DrawnRef<HTMLPreElement>(this);
   private readonly previewButton = new DrawnRef<HTMLButtonElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.invalidatePendingCopy();
   }
 

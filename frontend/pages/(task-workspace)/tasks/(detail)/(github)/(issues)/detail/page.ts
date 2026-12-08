@@ -14,15 +14,18 @@ import {
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { githubStateLabel } from "../../state.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../../components/markdown.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import type { CaffoldGithubMarkdown } from "../../components/markdown.js";
 import type { StartGithubTaskDetail } from "../../layout.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 type IssueState =
@@ -36,26 +39,18 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
   @state()
   private accessor state: IssueState = { status: "empty" };
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".github-issue-start-button"),
+    scopedStyle(actionIcon, ".github-issue-start-icon"),
+    styles,
+  ];
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly markdown = new DrawnRef<CaffoldGithubMarkdown>(this);
   private readonly rawBody = new DrawnRef<HTMLElement>(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override render() {
     const state = this.state;

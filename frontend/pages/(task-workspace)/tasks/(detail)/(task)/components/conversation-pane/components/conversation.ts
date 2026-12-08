@@ -72,6 +72,7 @@ import "./conversation/components/user-message.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
+import { inlineIcon } from "#components/icons.js";
 import type { UploadProgress } from "./conversation/components/user-message.js";
 import {
   CaffoldTaskWorkDetails,
@@ -86,6 +87,7 @@ import {
   type ConversationUpdateKind,
 } from "./conversation/reading-position.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./conversation.css.js";
 
@@ -160,6 +162,7 @@ interface EntryPart {
 @customElement("caffold-task-conversation")
 export class CaffoldTaskConversation extends CaffoldElement {
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
@@ -410,7 +413,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
                   data-task-action="retry-task-detail"
                   data-conversation-action="retry-detail"
                   @click=${this.retryDetail}
-                >${message(copy.retry)}</button>
+                >${inlineIcon("RefreshCw", "", "task-action-icon")}${message(copy.retry)}</button>
               </div>`
             : nothing
         }${

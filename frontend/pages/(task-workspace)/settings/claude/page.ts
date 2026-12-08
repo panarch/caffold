@@ -22,7 +22,7 @@ import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
 import {
   idleTimeoutValue,
@@ -110,8 +110,6 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
   private readonly configDirLifecycle = new ClaudeSettingsLifecycle({
     onChange: (snapshot) => {
@@ -129,15 +127,8 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     this,
   );
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

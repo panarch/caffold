@@ -23,8 +23,12 @@ import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
 import "#tasks/components/task-turn-options.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CaffoldTaskTurnOptions } from "#tasks/components/task-turn-options.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./handoff-dialog.css.js";
 
 interface Source {
@@ -45,7 +49,12 @@ type State =
  */
 @customElement("caffold-task-handoff-dialog")
 export class CaffoldTaskHandoffDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".handoff-dialog-button"),
+    scopedStyle(actionIcon, ".handoff-dialog-button-icon"),
+    styles,
+  ];
+
   private state: State = { phase: "closed" };
   private generation = 0;
   private ready = false;
@@ -145,11 +154,11 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
           ${createdTaskId ? html`<a ${this.hints.link({ id: "open-created", label: message(copy.openCreatedTask), action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/tasks/${encodeURIComponent(createdTaskId)}`}>${message(copy.openCreatedTask)}</a>` : nothing}
         </div>
         <footer>
-          <button type="button" ?disabled=${pending} @click=${() => this.dialog.value?.close()}
-            ${this.hints.button({ id: "cancel", label: message(copy.cancel), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}>${message(copy.cancel)}</button>
-          <button type="submit" class="primary" ?disabled=${pending || (!this.created && !this.ready) || Boolean(createdTaskId)}
+          <button type="button" class="handoff-dialog-button" ?disabled=${pending} @click=${() => this.dialog.value?.close()}
+            ${this.hints.button({ id: "cancel", label: message(copy.cancel), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}>${inlineIcon("X", "", "handoff-dialog-button-icon")}${message(copy.cancel)}</button>
+          <button type="submit" class="handoff-dialog-button" data-emphasis="primary" ?disabled=${pending || (!this.created && !this.ready) || Boolean(createdTaskId)}
             ${this.hints.button({ id: "continue", label: message(copy.continueWithSelectedAgent), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
-          >${pending ? message(copy.preparing) : this.created ? message(copy.openContinuedTask) : message(copy.continueWithSelectedAgent)}</button>
+          >${inlineIcon("ArrowRight", "", "handoff-dialog-button-icon")}${pending ? message(copy.preparing) : this.created ? message(copy.openContinuedTask) : message(copy.continueWithSelectedAgent)}</button>
         </footer>
       </form>
       <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>

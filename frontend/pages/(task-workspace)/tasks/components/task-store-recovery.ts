@@ -12,10 +12,14 @@ import {
   TASK_STORE_RETRY_REQUEST_EVENT,
   type TaskStoreStatusSnapshot,
 } from "#app/pages/(task-workspace)/task-store-status.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./task-store-recovery.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./task-store-recovery.css.js";
 
 const PREPARING_MESSAGE =
@@ -36,7 +40,11 @@ export class CaffoldTaskStoreRecovery extends CaffoldElement {
   private accessor snapshot: TaskStoreStatusSnapshot =
     INITIAL_TASK_STORE_STATUS_SNAPSHOT;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".task-store-recovery-retry"),
+    scopedStyle(actionIcon, ".task-store-recovery-retry-icon"),
+    styles,
+  ];
 
   private readonly surface = new DrawnRef<HTMLElement>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
@@ -109,11 +117,12 @@ export class CaffoldTaskStoreRecovery extends CaffoldElement {
                 label: retry,
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
+              class="task-store-recovery-retry"
               type="button"
               data-task-store-recovery-action="retry"
               ?disabled=${!this.snapshot.retryAvailable}
               @click=${this.requestRetry}
-            >${retry}</button>
+            >${inlineIcon("RefreshCw", "", "task-store-recovery-retry-icon")}${retry}</button>
           </div>
           <p class="task-store-recovery-diagnostic" ?hidden=${!diagnostic}>${
             diagnostic

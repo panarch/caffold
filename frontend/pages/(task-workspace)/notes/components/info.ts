@@ -13,7 +13,7 @@ import { copy } from "./info.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { formatModified } from "#components/dom.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import "./info/components/copy-markdown.js";
 import type { CaffoldNotesInfoCopyMarkdown } from "./info/components/copy-markdown.js";
 import "./info/components/copy-path.js";
@@ -50,7 +50,6 @@ export class CaffoldNotesInfo extends CaffoldElement {
   private accessor shownNote: Note | null = null;
 
   private readonly popoverId = `notes-info-${++notesInfoInstanceId}`;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly infoPopover = new DrawnRef<HTMLDivElement>(this);
@@ -60,15 +59,8 @@ export class CaffoldNotesInfo extends CaffoldElement {
   );
   private readonly download = new DrawnRef<CaffoldNotesInfoDownload>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

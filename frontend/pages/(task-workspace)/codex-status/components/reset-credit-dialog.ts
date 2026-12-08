@@ -6,8 +6,12 @@ import { message } from "#app/localization.js";
 import { copy } from "./reset-credit-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./reset-credit-dialog.css.js";
 
 export interface CodexResetCreditConfirmedDetail {
@@ -29,7 +33,11 @@ export class CaffoldCodexResetCreditDialog extends CaffoldElement {
   @state()
   private accessor request: ResetCreditRequest = {};
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".codex-reset-credit-dialog-button"),
+    scopedStyle(actionIcon, ".codex-reset-credit-dialog-button-icon"),
+    styles,
+  ];
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -69,19 +77,22 @@ export class CaffoldCodexResetCreditDialog extends CaffoldElement {
                 label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="codex-reset-credit-dialog-button"
               type="submit"
               value="cancel"
               autofocus
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "codex-reset-credit-dialog-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "use",
                 label: action,
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="codex-reset-credit-dialog-button"
+              data-emphasis="primary"
               type="submit"
               value="use"
-            >${action}</button>
+            >${inlineIcon("TimerReset", "", "codex-reset-credit-dialog-button-icon")}${action}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation

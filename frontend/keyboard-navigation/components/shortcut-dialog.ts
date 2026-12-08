@@ -3,7 +3,7 @@ import { customElement } from "lit/decorators.js";
 import { message } from "#app/localization.js";
 import { ACTION_HINT_ACTION, ActionHints } from "../../action-hints.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "../../components/icons.js";
+import { inlineIcon } from "../../components/icons.js";
 import { ScrollSurfaces } from "../../scroll-scope.js";
 import { KeyboardContexts } from "../context.js";
 import { KEYBOARD_SHORTCUT_CLOSE_EVENT } from "../shortcuts.js";
@@ -32,7 +32,6 @@ export class CaffoldKeyboardShortcutDialog extends CaffoldElement {
   // Whether the dialog is closing because the controller asked, which needs
   // no request back.
   private ownerClosed = false;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -40,15 +39,8 @@ export class CaffoldKeyboardShortcutDialog extends CaffoldElement {
   private readonly closeButton = new DrawnRef<HTMLButtonElement>(this);
   private readonly list = new DrawnRef<HTMLElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     const dialog = this.dialog.value;
     if (dialog?.open) {
       dialog.close();

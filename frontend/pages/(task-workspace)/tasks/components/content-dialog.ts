@@ -17,7 +17,7 @@ import type {
 } from "#app/scroll-scope.js";
 import { focusedElement } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
@@ -72,7 +72,6 @@ export class CaffoldTaskContentDialog extends CaffoldElement {
 
   private opener: HTMLElement | null = null;
   private leaving: { value: string | undefined; timer: number } | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
@@ -85,15 +84,8 @@ export class CaffoldTaskContentDialog extends CaffoldElement {
     return this.dialog.value?.returnValue ?? "";
   }
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.finishLeaving();
   }
 

@@ -82,14 +82,3 @@ dd {
 .github-pull-task-source-error:empty {
   display: none;
 }
-
-.github-pull-task-source-error button {
-  min-height: var(--interface-compact-hit-size);
-  padding: var(--interface-space-2) var(--interface-space-4);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  cursor: pointer;
-}

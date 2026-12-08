@@ -10,7 +10,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "../../drawn-refs.js";
-import { inlineIcon, warmIcons } from "../../icons.js";
+import { inlineIcon } from "../../icons.js";
 import { copy } from "./zoom-control.locale.js";
 import "../../segmented-control.js";
 import type {
@@ -101,17 +101,6 @@ export class CaffoldZoomControl extends CaffoldElement {
   private dragged = false;
   // Whether the person is typing a percent, which a newer snapshot leaves be.
   private editing = false;
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   override willUpdate(changed: PropertyValues<this>) {
     if (
@@ -240,8 +229,6 @@ export class CaffoldZoomControl extends CaffoldElement {
       }),
     );
   }
-
-  private readonly iconsReady = () => this.requestUpdate();
 
   private chooseFit(event: CustomEvent<SegmentedControlIntentDetail>) {
     event.stopPropagation();

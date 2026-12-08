@@ -6,9 +6,13 @@ import { message, pluralRules } from "#app/localization.js";
 import { copy } from "./archived-delete-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import type { ArchivedDeleteTarget } from "../task-navigator-intent-event.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./archived-delete-dialog.css.js";
 
 export interface TaskArchivedDeleteConfirmedDetail {
@@ -23,7 +27,11 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
   @state()
   private accessor target: ArchivedDeleteTarget | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".task-delete-dialog-button"),
+    scopedStyle(actionIcon, ".task-delete-dialog-button-icon"),
+    styles,
+  ];
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -85,8 +93,7 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
               class="task-delete-dialog-button"
               value="cancel"
               autofocus
-            >
-              ${message(copy.cancel)}
+            >${inlineIcon("X", "", "task-delete-dialog-button-icon")}${message(copy.cancel)}
             </button>
             <button
               ${this.hints.button({
@@ -94,11 +101,11 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
                 label: message(copy.deletePermanently),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              data-emphasis="danger"
               type="submit"
-              class="task-delete-dialog-button task-delete-confirm"
+              class="task-delete-dialog-button"
               value="delete"
-            >
-              ${message(copy.deletePermanently)}
+            >${inlineIcon("Trash2", "", "task-delete-dialog-button-icon")}${message(copy.deletePermanently)}
             </button>
           </footer>
         </form>

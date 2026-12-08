@@ -27,7 +27,7 @@ import {
   UI_TYPEFACE_PRESETS,
 } from "#app/settings.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 import "#components/select.js";
 import "../components/alert.js";
@@ -183,7 +183,6 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
     this.settings = event.detail?.settings ?? getSettings();
   };
   private readonly typefaceChanged = () => this.requestUpdate();
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -196,16 +195,13 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
     super.connectedCallback();
     window.addEventListener("caffold:settings-change", this.settingsChanged);
     window.addEventListener(TYPEFACE_CHANGE_EVENT, this.typefaceChanged);
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     this.settings = getSettings();
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("caffold:settings-change", this.settingsChanged);
     window.removeEventListener(TYPEFACE_CHANGE_EVENT, this.typefaceChanged);
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

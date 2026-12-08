@@ -15,9 +15,11 @@ import {
   type ScrollSurfacePull,
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
+import { inlineIcon } from "#components/icons.js";
 import { formatDecision } from "#tasks/task-format.js";
 import { copy } from "./approval.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./approval.css.js";
 
@@ -32,6 +34,16 @@ interface DefinitionRow {
   value: string;
   code?: boolean;
 }
+
+// The icon of each decision an agent offers; one it adds later goes without.
+const DECISION_ICONS: Record<string, string> = {
+  allow: "Check",
+  allowForSession: "CheckCheck",
+  allowAlways: "ShieldCheck",
+  deny: "X",
+  cancel: "X",
+  denyAndStop: "OctagonX",
+};
 
 // One pending approval: what is asked, and the decisions on offer. The
 // conversation hands over the request and receives the chosen decision as
@@ -51,6 +63,7 @@ export class CaffoldTaskApproval extends CaffoldElement {
   accessor errorMessage = "";
 
   static override styles = [
+    scopedStyle(actionIcon, ".task-action-icon"),
     scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
@@ -117,7 +130,7 @@ export class CaffoldTaskApproval extends CaffoldElement {
             data-approval-id=${approvalId}
             ?disabled=${this.disabled || !this.active}
             @click=${(event: Event) => this.decide(event, decision)}
-          >${formatDecision(decision)}</button>`,
+          >${DECISION_ICONS[decision] ? inlineIcon(DECISION_ICONS[decision], "", "task-action-icon") : nothing}${formatDecision(decision)}</button>`,
         )}</div>
       </article>
     `;

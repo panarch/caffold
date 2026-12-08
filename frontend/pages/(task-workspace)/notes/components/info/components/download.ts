@@ -8,7 +8,7 @@ import {
 import { type Note, noteDownloadUrl } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./download.locale.js";
 
 import styles from "./download.css.js";
@@ -23,18 +23,6 @@ export class CaffoldNotesInfoDownload extends CaffoldElement {
   static override styles = styles;
 
   private readonly hints = new ActionHints(this);
-  private readonly iconsReady = () => this.requestUpdate();
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   // A link without an address cannot be disabled natively, so an empty Note's
   // link drops its address and names itself a disabled link.

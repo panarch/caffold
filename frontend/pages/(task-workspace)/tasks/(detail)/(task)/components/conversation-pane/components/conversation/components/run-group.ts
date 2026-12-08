@@ -10,7 +10,7 @@ import {
 import type { TaskEvent } from "#app/api.js";
 import { message } from "#app/localization.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { eventIdentityKey } from "#tasks/task-events.js";
 import { formatDate, taskEventObservedMs } from "#tasks/task-format.js";
 import {
@@ -55,7 +55,6 @@ export class CaffoldTaskRunGroup extends CaffoldElement {
 
   static override styles = styles;
 
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -66,17 +65,6 @@ export class CaffoldTaskRunGroup extends CaffoldElement {
   private readonly rows = new DrawnRefs<
     CaffoldTaskCommand | CaffoldTaskToolCall
   >(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   // The summary toggles the native disclosure; drawing again keeps what the
   // person chose.

@@ -26,7 +26,7 @@ import {
 } from "#app/scroll-scope.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import { copy } from "./layout.locale.js";
 import "#components/pane-resizer.js";
 import type { CaffoldPaneResizer } from "#components/pane-resizer.js";
@@ -247,7 +247,6 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   private readonly sidePaneResizeObserver = new ResizeObserver(() => {
     this.syncSidePaneToggle();
   });
-  private readonly iconsReady = () => this.requestUpdate();
 
   constructor() {
     super();
@@ -326,18 +325,15 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     this.performUpdate();
     this.sidePaneResizeObserver.observe(this);
     this.liveUpdates.connect();
     this.taskStoreStatusLifecycle.connect();
     this.codexStatusLifecycle.connect();
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.sidePaneResizeObserver.disconnect();
     this.liveUpdates.disconnect();
     this.taskStoreStatusLifecycle.disconnect();

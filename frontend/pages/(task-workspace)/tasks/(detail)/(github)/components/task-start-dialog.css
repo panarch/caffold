@@ -97,56 +97,11 @@ caffold-task-turn-options {
 
 footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--interface-control-gap);
   padding: var(--interface-space-8) var(--interface-space-10);
   border-top: 1px solid var(--border);
-}
-
-.github-task-start-button {
-  min-height: var(--interface-control-hit-size);
-  padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--interface-meta-font-size);
-  line-height: var(--interface-line-height);
-  cursor: pointer;
-}
-
-.github-task-start-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .github-task-start-button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-  }
-}
-
-.github-task-start-button.is-primary {
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-  color: var(--primary-action-fg);
-}
-
-.github-task-start-button.is-primary:focus-visible {
-  border-color: var(--border-strong);
-}
-
-@media (hover: hover) {
-  .github-task-start-button.is-primary:hover {
-    border-color: var(--border-strong);
-  }
-}
-
-.github-task-start-button:disabled {
-  cursor: wait;
-  opacity: 0.55;
 }
 
 @media (max-width: 520px) {

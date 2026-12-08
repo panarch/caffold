@@ -18,7 +18,7 @@ import "../components/detail-list.js";
 import "../components/alert.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import {
   VOICE_KEY_PROVIDERS,
   type VoiceKeyProvider,
@@ -85,8 +85,6 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     styles,
   ];
 
-  private readonly iconsReady = () => this.requestUpdate();
-
   private active = false;
   // A half-written list is the person's, not the server's. While one is being
   // typed the saved list stops being written back over it.
@@ -107,15 +105,8 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
   private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
   private readonly keywords = new DrawnRef<HTMLTextAreaElement>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 

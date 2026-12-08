@@ -10,7 +10,7 @@ import {
 import { CaffoldElement } from "../caffold-element.js";
 import { focusedElement } from "../shadow-roots.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
-import { inlineIcon, warmIcons } from "./icons.js";
+import { inlineIcon } from "./icons.js";
 import { copy } from "./split-view.locale.js";
 import "./pane-resizer.js";
 import type { CaffoldPaneResizer, PaneResizeDetail } from "./pane-resizer.js";
@@ -82,7 +82,6 @@ export class CaffoldSplitView extends CaffoldElement {
   private readonly onModeChange = () => this.followMode();
   private readonly onKeyDown = (event: KeyboardEvent) =>
     this.closeOnEscape(event);
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly resizer = new DrawnRef<CaffoldPaneResizer>(this);
   private readonly listPane = new DrawnRef<HTMLElement>(this);
@@ -96,8 +95,6 @@ export class CaffoldSplitView extends CaffoldElement {
       this.queries.push(list);
     }
     this.addEventListener("keydown", this.onKeyDown);
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
   }
 
   override disconnectedCallback() {
@@ -106,7 +103,6 @@ export class CaffoldSplitView extends CaffoldElement {
       query.removeEventListener("change", this.onModeChange);
     }
     this.removeEventListener("keydown", this.onKeyDown);
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.drawerOpen = false;
     this.openedFrom = null;
     this.settle();

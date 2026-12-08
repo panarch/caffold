@@ -168,11 +168,6 @@ h3 {
   }
 }
 
-.task-recovery-remove-button {
-  border-color: var(--danger-border);
-  color: var(--danger);
-}
-
 .task-recovery-removal-confirmation {
   display: grid;
   gap: var(--interface-space-4);

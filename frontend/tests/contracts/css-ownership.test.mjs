@@ -330,7 +330,7 @@ test("shared styles target only their scope root and pseudo surface", () => {
     for (const selector of selectors) {
       assert.match(
         selector,
-        /^:scope(?::disabled:hover|:(?:disabled|hover|focus-visible|checked)|\[aria-pressed="true"\]|\[data-placement="above"\]|\[data-emphasis\](?::disabled)?)?(?:::(?:before|backdrop))?$/,
+        /^:scope(?::disabled:hover|:(?:disabled|hover|focus-visible|checked)|\[aria-pressed="true"\]|\[data-placement="above"\]|\[data-emphasis(?:="(?:primary|danger)")?\](?::disabled)?)?(?:::(?:before|backdrop))?$/,
         path,
       );
     }

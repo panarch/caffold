@@ -15,7 +15,7 @@ import {
   type ScrollSurfaceScope,
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { inlineIcon } from "#components/icons.js";
 import type { CodexStatusSnapshot } from "../codex-status.js";
 import { copy } from "./layout.locale.js";
 import "./about/page.js";
@@ -124,7 +124,6 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
     event.stopPropagation();
     this.requestSection(event.detail?.section);
   };
-  private readonly iconsReady = () => this.requestUpdate();
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly detailPane = new DrawnRef<HTMLDivElement>(this);
@@ -137,16 +136,13 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
     this.masterDetailMedia.addEventListener("change", this.responsiveChange);
     this.wide = this.masterDetailMedia.matches;
     this.syncPresentation();
-    void warmIcons();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.masterDetailMedia.removeEventListener("change", this.responsiveChange);
     for (const section of ACTIVE_PAGES) {
       this.page(section)?.deactivate?.();

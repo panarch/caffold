@@ -6,8 +6,12 @@ import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./runtime-restart-dialog.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./runtime-restart-dialog.css.js";
 
 export const RUNTIME_RESTART_CONFIRMED_EVENT =
@@ -15,7 +19,11 @@ export const RUNTIME_RESTART_CONFIRMED_EVENT =
 
 @customElement("caffold-settings-runtime-restart-dialog")
 export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".runtime-dialog-button"),
+    scopedStyle(actionIcon, ".runtime-dialog-button-icon"),
+    styles,
+  ];
 
   @property() accessor agentName = "Claude";
 
@@ -45,10 +53,11 @@ export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
                 label: message(copy.cancel),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="runtime-dialog-button"
               type="submit"
               value="cancel"
               autofocus
-            >${message(copy.cancel)}</button>
+            >${inlineIcon("X", "", "runtime-dialog-button-icon")}${message(copy.cancel)}</button>
             <button
               ${this.hints.button({
                 id: "restart",
@@ -57,9 +66,11 @@ export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
                 }),
                 action: ACTION_HINT_ACTION.DIALOG_BUTTON,
               })}
+              class="runtime-dialog-button"
+              data-emphasis="primary"
               type="submit"
               value="restart"
-            >${message(copy.restartAgentName, { agentName: directionalValue(this.agentName) })}</button>
+            >${inlineIcon("RotateCw", "", "runtime-dialog-button-icon")}${message(copy.restartAgentName, { agentName: directionalValue(this.agentName) })}</button>
           </footer>
         </form>
         <caffold-keyboard-navigation-presentation
