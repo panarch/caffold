@@ -7,6 +7,7 @@ import {
   createdTaskResponse, emitTaskDetailBootstrap, installEventSourceMock, mockAgentModels,
 } from "../support/task-fixtures.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
+import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => { await installBrowserDefaults(page); });
 
@@ -118,7 +119,7 @@ for (const managed of [true, false]) {
     if (managed) await captureReviewScreenshot(page, info, "handoff-action-hint");
     const code = await hint.getAttribute("data-action-hint-code");
     await page.keyboard.type(code.toLowerCase());
-    const dialog = page.getByRole("dialog", { name: "Continue with another agent", exact: true });
+    const dialog = formDialog(page, { name: "Continue with another agent", exact: true });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("Only the selected model runs the preparation turn");
     await expect(dialog).toContainText(managed ? "This worktree moves to the new Task" : "The previous Task remains usable");
@@ -138,10 +139,10 @@ for (const managed of [true, false]) {
       await expect(start).toHaveCSS("border-top-color", focusedBorder);
       await page.mouse.move(0, 0);
     }
-    expect(await dialog.evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
-    const geometry = await dialog.evaluate(element => {
+    expect(await formDialogWindow(dialog).evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
+    const geometry = await formDialogWindow(dialog).evaluate(element => {
       const rect = element.getBoundingClientRect();
-      const path = element.querySelector(".path");
+      const path = element.getRootNode().host.querySelector(".path");
       const footer = element.querySelector("footer").getBoundingClientRect();
       return {
         x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom,
@@ -215,7 +216,7 @@ test("leaving Conversation for Review closes Handoff and keeps the source draft"
   await composer.getByRole("button", { name: /^Choose model/ }).click();
   await composer.getByRole("button", { name: "Codex", exact: true }).click();
   await composer.getByRole("button", { name: "Continue with Codex", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Continue with another agent" });
+  const dialog = formDialog(page, { name: "Continue with another agent" });
   await expect(dialog).toBeVisible();
 
   await page.evaluate(() => {

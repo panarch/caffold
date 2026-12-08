@@ -8,9 +8,17 @@ const Dialog = registry.element("caffold-task-force-archive-dialog");
 after(() => registry.restore());
 
 function fixture() {
-  const dialog = { open: false, returnValue: "", showModal() { this.open = true; }, close() { this.open = false; } };
+  const dialog = {
+    open: false, returnValue: "", opener: null, closedWith: [],
+    show({ opener }) { this.open = true; this.returnValue = ""; this.opener = opener; },
+    close(value, { focusOpener = true } = {}) {
+      this.closedWith.push({ value, focusOpener });
+      this.open = false;
+      if (value !== undefined) this.returnValue = value;
+    },
+  };
   const owner = Object.create(Dialog.prototype, Object.getOwnPropertyDescriptors({
-    target: null, opener: null, dialog: { value: dialog }, events: [],
+    target: null, dialog: { value: dialog }, events: [],
     dispatchEvent(event) { this.events.push(event.detail); },
   }));
   return { owner, dialog };
@@ -24,37 +32,28 @@ test("Cancel and Escape never confirm; only an explicit confirmation emits the c
     const supplied = { ...target };
     owner.openTask(supplied);
     supplied.worktreeId = "different";
-    dialog.returnValue = result;
-    dialog.close();
+    dialog.close(result);
     owner.handleClose();
     owner.handleClose();
     assert.deepEqual(owner.events, result === "confirm" ? [{ threadId: "task", worktreeId: "owned" }] : []);
   }
 });
 
-test("leaving the Task invalidates a queued close and does not restore old focus", () => {
+test("leaving the Task invalidates a queued close and does not give the focus back", () => {
   const { owner, dialog } = fixture();
   owner.openTask(target);
-  let focused = false;
-  owner.opener = { isConnected: true, focus() { focused = true; } };
   dialog.returnValue = "confirm";
   owner.reset();
   owner.handleClose();
   assert.deepEqual(owner.events, []);
-  assert.equal(focused, false);
-  owner.openTask({ ...target, threadId: "next" });
-  owner.handleClose();
-  assert.equal(dialog.open, true);
-  assert.equal(dialog.returnValue, "");
-  assert.deepEqual(owner.events, []);
+  assert.deepEqual(dialog.closedWith, [{ value: undefined, focusOpener: false }]);
 });
 
-test("closing the current confirmation returns focus to its stable opener", () => {
+test("an open confirmation keeps its Task and the opener that gets the focus back", () => {
   const { owner, dialog } = fixture();
-  owner.openTask(target);
-  let focused = false;
-  owner.opener = { isConnected: true, focus() { focused = true; } };
-  dialog.close();
-  owner.handleClose();
-  assert.equal(focused, true);
+  const opener = {};
+  owner.openTask(target, opener);
+  owner.openTask({ ...target, threadId: "next" }, {});
+  assert.equal(owner.target.threadId, "task");
+  assert.equal(dialog.opener, opener);
 });

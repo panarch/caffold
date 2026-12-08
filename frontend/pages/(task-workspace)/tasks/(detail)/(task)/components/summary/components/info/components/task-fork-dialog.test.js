@@ -7,7 +7,6 @@ const registry = installCustomElementUnitRegistry();
 await import("./task-fork-dialog.js");
 const dialog = registry.element("caffold-task-fork-dialog").prototype;
 const { ActionHints } = await import("#app/action-hints.js");
-const { KeyboardContexts } = await import("#app/keyboard-navigation.js");
 const { DrawnRef } = await import("#components/drawn-refs.js");
 
 const previousWindow = globalThis.window;
@@ -34,7 +33,6 @@ function owner(state = {}) {
     Object.getOwnPropertyDescriptors({
       state: { phase: "closed" },
       generation: 0,
-      opener: null,
       created: null,
       isConnected: true,
       requestUpdate() {},
@@ -57,9 +55,9 @@ function owner(state = {}) {
       dialog: {
         value: {
           open: false,
-          showModal() {
+          show({ opener }) {
             this.open = true;
-            effects.push(["dialog", "showModal"]);
+            effects.push(["dialog", "show", opener]);
           },
           close(value) {
             this.open = false;
@@ -108,10 +106,8 @@ function ok(payload) {
 function drawn(state) {
   const host = owner({ state });
   host.hints = new ActionHints(host);
-  host.keyboard = new KeyboardContexts(host);
   host.dialog = new DrawnRef(host);
   host.field = new DrawnRef(host);
-  host.body = new DrawnRef(host);
   return templateHtml(host.render()).replace(/\s+/g, " ");
 }
 
@@ -122,18 +118,18 @@ test("opens on the Task's folder with its folder list kept open", () => {
   assert.deepEqual(host.state, choosing());
   assert.deepEqual(host.effects, [
     ["field", { path: SOURCE.folder, server: SERVER, keepListOpen: true }],
-    ["dialog", "showModal"],
+    ["dialog", "show", opener],
   ]);
 });
 
 test("the second line says what the new Task will not have", () => {
   assert.match(
     drawn(choosing()),
-    /<p>Copies this Task's conversation into a new Task in the folder you choose.<\/p> <p>Files are not copied.<\/p>/,
+    /<p slot="description">Copies this Task's conversation into a new Task in the folder you choose.<\/p> <p slot="description">Files are not copied.<\/p>/,
   );
   assert.match(
     drawn(choosing(SOURCE.folder, { ...SOURCE, worktree: true })),
-    /<p>The new Task won't have the changes in this Task's worktree.<\/p>/,
+    /<p slot="description">The new Task won't have the changes in this Task's worktree.<\/p>/,
   );
   const forking = drawn({ ...choosing(), phase: "forking" });
   assert.match(forking, /data-task-fork-action="fork" \?disabled="true"[^>]*><span class="sr-only"><\/span>Forking…</);
@@ -272,24 +268,15 @@ test("dismissal waits while the fork runs", () => {
     },
   });
   assert.equal(prevented, true);
-  dialog.cancel.call(host);
   dialog.handleClose.call(host);
   assert.equal(host.state.phase, "forking");
   assert.deepEqual(host.effects, []);
 });
 
-test("closing gives focus back to the button that opened it", () => {
-  let focused = 0;
-  const opener = {
-    isConnected: true,
-    focus() {
-      focused += 1;
-    },
-  };
-  const host = owner({ state: choosing(), opener, generation: 3 });
+test("closing ends the choice and lets go of the folder list", () => {
+  const host = owner({ state: choosing(), generation: 3 });
   dialog.handleClose.call(host);
   assert.equal(host.state.phase, "closed");
   assert.equal(host.generation, 4);
-  assert.equal(focused, 1);
   assert.deepEqual(host.effects, [["field", "deactivate"]]);
 });

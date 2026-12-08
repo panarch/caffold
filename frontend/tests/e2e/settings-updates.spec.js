@@ -13,6 +13,7 @@ import {
   mockAgentModels,
 } from "./support/task-fixtures.js";
 import { taskDetailFixture } from "./support/task-api-fixture.js";
+import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 
 const UPDATE_DIRECTORY =
   "Users/me/Library/Application Support/Caffold/data/caffold-updates";
@@ -63,8 +64,7 @@ test("About tells whether a newer Caffold exists and how the last update ended",
   await answerUpdates(page, { ...AVAILABLE, lastAttempt: ROLLED_BACK });
   await page.goto("/settings/about");
   // This browser has not seen the rollback yet, so it is told first.
-  await page
-    .getByRole("dialog", { name: "Caffold update was rolled back" })
+  await formDialog(page, { name: "Caffold update was rolled back" })
     .getByRole("button", { name: "OK" })
     .click();
 
@@ -543,7 +543,7 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
 
   const opener = updatesSection(page).getByRole("button", { name: "Update Caffold" });
   await opener.click();
-  const dialog = page.locator("caffold-update-task-dialog > dialog");
+  const dialog = page.locator("caffold-update-task-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Update Caffold to 0.18.3" }))
     .toBeVisible();
@@ -564,7 +564,7 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
   const rem = await page.evaluate(() =>
     parseFloat(getComputedStyle(document.documentElement).fontSize),
   );
-  const width = (await dialog.boundingBox()).width;
+  const width = (await formDialogWindow(dialog).boundingBox()).width;
   const expectedWidth = testInfo.project.name === "phone"
     ? viewport.width - rem
     : Math.min(34 * rem, viewport.width - 2 * rem);

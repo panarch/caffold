@@ -16,6 +16,7 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
+import { formDialog } from "../support/form-dialog.js";
 
 // What the Lucide stub in browser-defaults draws for the icons Task details
 // actions show.
@@ -978,7 +979,7 @@ async function installFolders(page, listings, { hold = new Map() } = {}) {
 }
 
 function forkDialog(page) {
-  return page.getByRole("dialog", { name: "Fork task" });
+  return formDialog(page, { name: "Fork task" });
 }
 
 function folderRow(dialog, name) {
@@ -1071,7 +1072,7 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
   // Opening the dialog forks nothing yet.
   const dialog = forkDialog(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".description p")).toHaveText([
+  await expect(dialog.locator('[slot="description"]')).toHaveText([
     "Copies this Task's conversation into a new Task in the folder you choose.",
     "Files are not copied.",
   ]);
@@ -1151,7 +1152,7 @@ test("the fork dialog keeps its size from opening while folders are browsed and 
   await expect.poll(() => listRequests.includes(rootPath)).toBe(true);
   const waiting = await size();
   releaseFirstFolders();
-  await expect(dialog.locator(".description p").nth(1)).toHaveText(
+  await expect(dialog.locator('[slot="description"]').nth(1)).toHaveText(
     "The new Task won't have the changes in this Task's worktree.",
   );
   const field = dialog.locator("caffold-task-directory-field");
@@ -1433,7 +1434,7 @@ test("a reopened Task confirms the current worktree even when its previous archi
   releaseFirst.resolve();
   await previousArchive;
   await discard.click();
-  const dialog = page.getByRole("dialog", { name: "Discard changes and archive?", exact: true });
+  const dialog = formDialog(page, { name: "Discard changes and archive?", exact: true });
   await expect(dialog).toContainText("/managed/current");
   expect(confirmed).toEqual([]);
   await dialog.getByRole("button", { name: "Discard changes and archive", exact: true }).click();

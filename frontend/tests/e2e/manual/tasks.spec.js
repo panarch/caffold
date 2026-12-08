@@ -11,6 +11,7 @@ import {
   attachManualUploadFiles,
 } from "../support/manual-fixture.js";
 import { captureReviewScreenshot } from "../support/task-fixtures.js";
+import { formDialog } from "../support/form-dialog.js";
 
 // Each test renders one state the user manual shows and checks what the
 // manual says about it before capturing the image. See docs/development/testing.md.
@@ -273,7 +274,7 @@ for (const theme of ["light", "dark"]) {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
       await page.getByRole("button", { name: /^Task details/ }).click();
       await page.locator(".task-detail-popover").getByRole("button", { name: "Fork task" }).click();
-      const dialog = page.getByRole("dialog", { name: "Fork task", exact: true });
+      const dialog = formDialog(page, { name: "Fork task", exact: true });
       await expect(dialog).toContainText(
         "Copies this Task's conversation into a new Task in the folder you choose.",
       );
@@ -317,7 +318,7 @@ for (const theme of ["light", "dark"]) {
       const picker = composer.locator(".task-model-popover");
       await picker.getByRole("button", { name: "Claude", exact: true }).click();
       await picker.getByRole("button", { name: "Continue with Claude", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "Continue with another agent", exact: true });
+      const dialog = formDialog(page, { name: "Continue with another agent", exact: true });
       await expect(dialog).toBeVisible();
       await expect(dialog).toContainText("Only the selected model runs the preparation turn");
       await expect(dialog).toContainText("The previous Task remains available for reading its history");
@@ -351,7 +352,7 @@ for (const theme of ["light", "dark"]) {
       }}));
       await page.goto(`/?section=${MANUAL_SECTION_ID}`);
       await page.getByRole("button", {name:"Fork conversation"}).click();
-      const dialog = page.getByRole("dialog", {name:"Fork a conversation"});
+      const dialog = formDialog(page, {name:"Fork a conversation"});
       await expect(dialog.getByLabel("Agent").locator("option")).toHaveText([
         "Codex",
         "Claude",

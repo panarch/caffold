@@ -12,15 +12,15 @@ import {
   type TaskResponseError,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { localizedError, message } from "#app/localization.js";
-import { copy } from "./task-fork-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import {
   emptyScrollSurfaceScope,
   type ScrollSurfacePull,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./task-fork-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import type {
   CaffoldTaskDirectoryField,
   DirectoryChosenDetail,
@@ -90,13 +90,10 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
 
   private state: State = { phase: "closed" };
   private generation = 0;
-  private opener: HTMLElement | null = null;
   private created: CreatedTask | null = null;
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly field = new DrawnRef<CaffoldTaskDirectoryField>(this);
-  private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
 
   open(source: TaskForkSource, opener?: Element | null) {
     if (this.state.phase === "forking") {
@@ -104,7 +101,6 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     }
     this.generation += 1;
     this.created = null;
-    this.opener = opener instanceof HTMLElement ? opener : null;
     this.transition({
       phase: "choosing",
       source,
@@ -113,10 +109,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     });
     this.performUpdate();
     this.syncField();
-    const dialog = this.dialog.value;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
+    this.dialog.value?.show({ opener });
   }
 
   deactivate() {
@@ -126,8 +119,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     if (this.state.phase !== "closed") {
       this.transition({ phase: "closed" });
     }
-    this.opener = null;
-    this.dialog.value?.close();
+    this.dialog.value?.close(undefined, { focusOpener: false });
   }
 
   override disconnectedCallback() {
@@ -136,13 +128,11 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
-    const body = this.body.value;
     return mergeActionHintScopes(
       this.hints.scope(pull),
       this.field.value?.actionHintScope({
         ...pull,
         scopeId: `${pull.scopeId ?? ""}:folder`,
-        clipRoots: [...(pull.clipRoots ?? []), ...(body ? [body] : [])],
       }),
     );
   }
@@ -157,10 +147,12 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) => this.actionHintScope(pull),
-      scroll: (pull) => this.scrollSurfaceScope(pull),
-    });
+    return (
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.actionHintScope(pull),
+        scroll: (pull) => this.scrollSurfaceScope(pull),
+      }) ?? []
+    );
   }
 
   override render() {
@@ -176,83 +168,70 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     } else if (this.created) {
       forkLabel = message(copy.openForkedTask);
     }
-    return html`<dialog
+    return html`<caffold-form-dialog
       ${drawn(this.dialog)}
-      ${this.keyboard.modal({
-        id: `task-fork:${source?.taskId ?? ""}`,
-        when: open,
-      })}
-      closedby=${forking ? "none" : "any"}
-      aria-labelledby="task-fork-title"
-      aria-describedby="task-fork-description"
-      aria-busy=${forking ? "true" : "false"}
+      divided
+      .heading=${message(copy.forkTask)}
+      .keyboardId=${`task-fork:${source?.taskId ?? ""}`}
+      .busy=${forking}
       @cancel=${this.handleCancel}
       @close=${this.handleClose}
     >
-      <form @submit=${this.submit}>
-        <header><h2 id="task-fork-title">${message(copy.forkTask)}</h2></header>
-        <div class="body" ${drawn(this.body)}>
-          <div id="task-fork-description" class="description">
-            <p>${message(copy.copiesTaskSConversationIntoNewTaskInFolder)}</p>
-            <p>${
-              source?.worktree
-                ? message(copy.newTaskWonTHaveChangesInTaskS)
-                : message(copy.filesAreNotCopied)
-            }</p>
-          </div>
-          <div class="folder">
-            <span id="task-fork-folder-label">${message(copy.folder)}</span>
-            <caffold-task-directory-field
-              ${drawn(this.field)}
-              aria-labelledby="task-fork-folder-label"
-              ?inert=${forking}
-              @caffold:task-directory-chosen=${this.folderChosen}
-            ></caffold-task-directory-field>
-          </div>
-          ${error ? html`<p class="error" role="alert">${error.message}</p>` : nothing}
-          ${
-            createdTaskId
-              ? html`<a
-                  ${this.hints.link({
-                    id: "open-created",
-                    label: message(copy.openForkedTask),
-                    action: ACTION_HINT_ACTION.LINK_OPEN,
-                  })}
-                  href=${`/tasks/${encodeURIComponent(createdTaskId)}`}
-                >${message(copy.openForkedTask)}</a>`
-              : nothing
-          }
-        </div>
-        <footer>
-          <button
-            ${this.hints.button({
-              id: "cancel",
-              label: message(copy.cancel),
-              action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-            })}
-            class="task-fork-dialog-button"
-            type="button"
-            ?disabled=${forking}
-            @click=${this.cancel}
-          >${inlineIcon("X", "", "task-fork-dialog-button-icon")}${message(copy.cancel)}</button>
-          <button
-            ${this.hints.button({
-              id: "fork",
-              label: forkLabel,
-              action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-            })}
-            data-emphasis="primary"
-            type="submit"
-            class="task-fork-dialog-button"
-            data-task-fork-action="fork"
-            ?disabled=${forking || Boolean(createdTaskId)}
-          >${inlineIcon("Split", "", "task-fork-dialog-button-icon")}${forkLabel}</button>
-        </footer>
-      </form>
-      <caffold-keyboard-navigation-presentation
-        ${this.keyboard.presentation()}
-      ></caffold-keyboard-navigation-presentation>
-    </dialog>`;
+      <p slot="description">${message(copy.copiesTaskSConversationIntoNewTaskInFolder)}</p>
+      <p slot="description">${
+        source?.worktree
+          ? message(copy.newTaskWonTHaveChangesInTaskS)
+          : message(copy.filesAreNotCopied)
+      }</p>
+      <div class="folder">
+        <span id="task-fork-folder-label">${message(copy.folder)}</span>
+        <caffold-task-directory-field
+          ${drawn(this.field)}
+          aria-labelledby="task-fork-folder-label"
+          ?inert=${forking}
+          @caffold:task-directory-chosen=${this.folderChosen}
+        ></caffold-task-directory-field>
+      </div>
+      ${error ? html`<p class="error" role="alert">${error.message}</p>` : nothing}
+      ${
+        createdTaskId
+          ? html`<a
+              ${this.hints.link({
+                id: "open-created",
+                label: message(copy.openForkedTask),
+                action: ACTION_HINT_ACTION.LINK_OPEN,
+              })}
+              href=${`/tasks/${encodeURIComponent(createdTaskId)}`}
+            >${message(copy.openForkedTask)}</a>`
+          : nothing
+      }
+      <button
+        ${this.hints.button({
+          id: "cancel",
+          label: message(copy.cancel),
+          action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+        })}
+        slot="actions"
+        class="task-fork-dialog-button"
+        type="button"
+        value="cancel"
+        ?disabled=${forking}
+      >${inlineIcon("X", "", "task-fork-dialog-button-icon")}${message(copy.cancel)}</button>
+      <button
+        ${this.hints.button({
+          id: "fork",
+          label: forkLabel,
+          action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+        })}
+        slot="actions"
+        data-emphasis="primary"
+        type="button"
+        class="task-fork-dialog-button"
+        data-task-fork-action="fork"
+        ?disabled=${forking || Boolean(createdTaskId)}
+        @click=${this.submit}
+      >${inlineIcon("Split", "", "task-fork-dialog-button-icon")}${forkLabel}</button>
+    </caffold-form-dialog>`;
   }
 
   private transition(next: State) {
@@ -290,8 +269,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     this.syncField();
   }
 
-  private submit(event: Event) {
-    event.preventDefault();
+  private submit() {
     void this.fork();
   }
 
@@ -358,12 +336,6 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     }
   }
 
-  private cancel() {
-    if (this.state.phase !== "forking") {
-      this.dialog.value?.close("cancel");
-    }
-  }
-
   // A fork under way cannot be dismissed.
   private handleCancel(event: Event) {
     if (this.state.phase === "forking") {
@@ -372,7 +344,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
   }
 
   private handleClose() {
-    if (this.dialog.value?.open || this.state.phase === "forking") {
+    if (this.state.phase === "forking") {
       return;
     }
     this.generation += 1;
@@ -380,11 +352,6 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     this.field.value?.deactivate();
     if (this.state.phase !== "closed") {
       this.transition({ phase: "closed" });
-    }
-    const opener = this.opener;
-    this.opener = null;
-    if (opener?.isConnected) {
-      opener.focus();
     }
   }
 }

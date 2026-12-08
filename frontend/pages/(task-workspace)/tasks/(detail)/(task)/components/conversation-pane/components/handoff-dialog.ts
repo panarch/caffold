@@ -12,15 +12,12 @@ import {
   type TaskResponseError,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import {
-  KeyboardContexts,
-  mergeKeyboardNavigationContexts,
-} from "#app/keyboard-navigation.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { localizedError, message } from "#app/localization.js";
-import { copy } from "./handoff-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
-import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./handoff-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
 import "#tasks/components/task-turn-options.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -58,17 +55,13 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
   private state: State = { phase: "closed" };
   private generation = 0;
   private ready = false;
-  private opener: HTMLElement | null = null;
   private created: (CreatedTask & { prompt: string }) | null = null;
   private createdOptions: ReturnType<
     CaffoldTaskTurnOptions["submissionOptions"]
   > | null = null;
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly options = new DrawnRef<CaffoldTaskTurnOptions>(this);
   private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly surfaces = new ScrollSurfaces(this);
-  private readonly body = new DrawnRef<HTMLDivElement>(this);
 
   async open(source: Source, opener?: HTMLElement | null) {
     if (this.state.phase === "creating") return;
@@ -76,7 +69,6 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
     this.created = null;
     this.createdOptions = null;
     this.ready = false;
-    this.opener = opener ?? null;
     this.transition({ phase: "choosing", source, error: null });
     await this.updateComplete;
     if (this.state.phase !== "choosing" || this.state.source !== source) return;
@@ -85,7 +77,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
       initialSelection: { provider: source.targetProvider },
       placement: "below",
     });
-    this.dialog.value?.showModal();
+    this.dialog.value?.show({ opener });
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
@@ -96,10 +88,10 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const own = this.keyboard.contexts({
-      actionHints: (pull) => this.actionHintScope(pull),
-      scroll: (pull) => this.scrollSurfaceScope(pull),
-    });
+    const own =
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.actionHintScope(pull),
+      }) ?? [];
     return mergeKeyboardNavigationContexts(
       own,
       ...own.map(
@@ -107,10 +99,6 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
           this.options.value?.keyboardNavigationContexts({ scopeId: id }) ?? [],
       ),
     );
-  }
-
-  scrollSurfaceScope(pull: ScrollSurfacePull = {}) {
-    return this.surfaces.scope(pull);
   }
 
   retainFor(taskId: string | undefined) {
@@ -123,8 +111,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
     this.generation += 1;
     this.options.value?.hidePopovers();
     this.transition({ phase: "closed" });
-    this.dialog.value?.close();
-    this.opener = null;
+    this.dialog.value?.close(undefined, { focusOpener: false });
   }
 
   override disconnectedCallback() {
@@ -138,31 +125,23 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
     const source = state.phase !== "closed" ? state.source : null;
     const error = state.phase !== "closed" ? state.error : null;
     const createdTaskId = (error as TaskResponseError | null)?.createdTaskId;
-    return html`<dialog ${drawn(this.dialog)} ${this.keyboard.modal({ id: "task-handoff", when: Boolean(source) })}
-      aria-labelledby="handoff-title" aria-describedby="handoff-description" aria-busy=${pending ? "true" : "false"}
+    return html`<caffold-form-dialog ${drawn(this.dialog)} divided .heading=${message(copy.continueWithAnotherAgent)}
+      .keyboardId=${"task-handoff"} .busy=${pending}
       @cancel=${(event: Event) => {
         if (pending) event.preventDefault();
       }} @close=${this.closed}>
-      <form @submit=${this.submit}>
-        <header><h2 id="handoff-title">${message(copy.continueWithAnotherAgent)}</h2></header>
-        <div class="body" ${drawn(this.body)} ${this.surfaces.surface({ id: "setup", label: () => message(copy.agentHandoffSetup), clipRoots: () => [this.body.value] })}>
-          <p id="handoff-description">${message(copy.selectedModelReadsPreviousTaskSHistoryAndCurrent)}</p>
-          <p class="path">${message(copy.workingDirectoryCwd, { cwd: source?.cwd })}</p>
-          <p>${source?.managed ? message(copy.worktreeMovesNewTaskPreviousTaskRemainsAvailableFor) : message(copy.newTaskUsesDirectoryPreviousTaskRemainsUsable)}</p>
-          <caffold-task-turn-options ${drawn(this.options)} ?hidden=${!source} @caffold:task-turn-options-change=${this.optionsChanged}></caffold-task-turn-options>
-          ${error ? html`<p class="error" role="alert">${error.message}</p>` : nothing}
-          ${createdTaskId ? html`<a ${this.hints.link({ id: "open-created", label: message(copy.openCreatedTask), action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/tasks/${encodeURIComponent(createdTaskId)}`}>${message(copy.openCreatedTask)}</a>` : nothing}
-        </div>
-        <footer>
-          <button type="button" class="handoff-dialog-button" ?disabled=${pending} @click=${() => this.dialog.value?.close()}
-            ${this.hints.button({ id: "cancel", label: message(copy.cancel), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}>${inlineIcon("X", "", "handoff-dialog-button-icon")}${message(copy.cancel)}</button>
-          <button type="submit" class="handoff-dialog-button" data-emphasis="primary" ?disabled=${pending || (!this.created && !this.ready) || Boolean(createdTaskId)}
-            ${this.hints.button({ id: "continue", label: message(copy.continueWithSelectedAgent), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
-          >${inlineIcon("ArrowRight", "", "handoff-dialog-button-icon")}${pending ? message(copy.preparing) : this.created ? message(copy.openContinuedTask) : message(copy.continueWithSelectedAgent)}</button>
-        </footer>
-      </form>
-      <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
-    </dialog>`;
+      <p slot="description">${message(copy.selectedModelReadsPreviousTaskSHistoryAndCurrent)}</p>
+      <p slot="description" class="path">${message(copy.workingDirectoryCwd, { cwd: source?.cwd })}</p>
+      <p slot="description">${source?.managed ? message(copy.worktreeMovesNewTaskPreviousTaskRemainsAvailableFor) : message(copy.newTaskUsesDirectoryPreviousTaskRemainsUsable)}</p>
+      <caffold-task-turn-options ${drawn(this.options)} ?hidden=${!source} @caffold:task-turn-options-change=${this.optionsChanged}></caffold-task-turn-options>
+      ${error ? html`<p class="error" role="alert">${error.message}</p>` : nothing}
+      ${createdTaskId ? html`<a ${this.hints.link({ id: "open-created", label: message(copy.openCreatedTask), action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/tasks/${encodeURIComponent(createdTaskId)}`}>${message(copy.openCreatedTask)}</a>` : nothing}
+      <button slot="actions" type="button" class="handoff-dialog-button" value="cancel" ?disabled=${pending}
+        ${this.hints.button({ id: "cancel", label: message(copy.cancel), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}>${inlineIcon("X", "", "handoff-dialog-button-icon")}${message(copy.cancel)}</button>
+      <button slot="actions" type="button" class="handoff-dialog-button" data-emphasis="primary" ?disabled=${pending || (!this.created && !this.ready) || Boolean(createdTaskId)} @click=${this.submit}
+        ${this.hints.button({ id: "continue", label: message(copy.continueWithSelectedAgent), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
+      >${inlineIcon("ArrowRight", "", "handoff-dialog-button-icon")}${pending ? message(copy.preparing) : this.created ? message(copy.openContinuedTask) : message(copy.continueWithSelectedAgent)}</button>
+    </caffold-form-dialog>`;
   }
 
   private transition(next: State) {
@@ -185,8 +164,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
     this.requestUpdate();
   }
 
-  private submit(event: Event) {
-    event.preventDefault();
+  private submit() {
     void this.start();
   }
 
@@ -255,11 +233,9 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
   }
 
   private closed() {
-    if (this.dialog.value?.open || this.state.phase === "creating") return;
+    if (this.state.phase === "creating") return;
     this.options.value?.hidePopovers();
     this.transition({ phase: "closed" });
-    if (this.opener?.isConnected) this.opener.focus();
-    this.opener = null;
   }
 }
 

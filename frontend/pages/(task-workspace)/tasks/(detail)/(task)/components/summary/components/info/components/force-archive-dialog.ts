@@ -2,12 +2,12 @@ import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
-import { copy } from "./force-archive-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./force-archive-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import { inlineIcon } from "#components/icons.js";
 import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
 
@@ -33,10 +33,8 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
   @state()
   private accessor target: ForceArchiveTarget | null = null;
 
-  private opener: HTMLElement | null = null;
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
 
   openTask(target: ForceArchiveTarget, opener?: Element | null) {
     const dialog = this.dialog.value;
@@ -44,15 +42,12 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
       return;
     }
     this.target = { ...target };
-    this.opener = opener instanceof HTMLElement ? opener : null;
-    dialog.returnValue = "";
-    dialog.showModal();
+    dialog.show({ opener });
   }
 
   reset() {
     this.target = null;
-    this.opener = null;
-    this.dialog.value?.close();
+    this.dialog.value?.close(undefined, { focusOpener: false });
   }
 
   override disconnectedCallback() {
@@ -61,76 +56,60 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) => this.hints.scope(pull),
-    });
+    return (
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.hints.scope(pull),
+      }) ?? []
+    );
   }
 
   override render() {
     return html`
-      <dialog
+      <caffold-form-dialog
         ${drawn(this.dialog)}
-        ${this.keyboard.modal({
-          id: `force-archive:${this.target?.threadId ?? ""}`,
-        })}
-        closedby="any"
-        aria-labelledby="force-archive-title"
-        aria-describedby="force-archive-description"
+        danger
+        .heading=${message(copy.discardChangesAndArchive)}
+        .keyboardId=${`force-archive:${this.target?.threadId ?? ""}`}
         @close=${this.handleClose}
       >
-        <form method="dialog" class="force-archive-card">
-          <h2 id="force-archive-title">${message(copy.discardChangesAndArchive)}</h2>
-          <p class="task-title">${this.target?.title ?? ""}</p>
-          <p class="worktree-path">${this.target?.path ?? ""}</p>
-          <p id="force-archive-description">
-            ${message(copy.deletesTaskSWorktreeFolderIncludingUncommittedChangesUntracked)}
-          </p>
-          <p>${message(copy.conversationAndLocalGitBranchesWillBeKept)}</p>
-          <footer>
-            <button
-              ${this.hints.button({
-                id: "cancel",
-                label: message(copy.cancel),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              class="force-archive-button"
-              type="submit"
-              value="cancel"
-              autofocus
-            >${inlineIcon("X", "", "force-archive-button-icon")}${message(copy.cancel)}</button>
-            <button
-              ${this.hints.button({
-                id: "confirm",
-                label: message(copy.discardChangesAndArchive2),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              data-emphasis="danger"
-              type="submit"
-              class="force-archive-button"
-              value="confirm"
-            >${inlineIcon("ArchiveX", "", "force-archive-button-icon")}${message(copy.discardChangesAndArchive2)}</button>
-          </footer>
-        </form>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
+        <p slot="description" class="task-title">${this.target?.title ?? ""}</p>
+        <p slot="description" class="worktree-path">${this.target?.path ?? ""}</p>
+        <p slot="description">
+          ${message(copy.deletesTaskSWorktreeFolderIncludingUncommittedChangesUntracked)}
+        </p>
+        <p slot="description">${message(copy.conversationAndLocalGitBranchesWillBeKept)}</p>
+        <button
+          ${this.hints.button({
+            id: "cancel",
+            label: message(copy.cancel),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          class="force-archive-button"
+          type="button"
+          value="cancel"
+          autofocus
+        >${inlineIcon("X", "", "force-archive-button-icon")}${message(copy.cancel)}</button>
+        <button
+          ${this.hints.button({
+            id: "confirm",
+            label: message(copy.discardChangesAndArchive2),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          data-emphasis="danger"
+          type="button"
+          class="force-archive-button"
+          value="confirm"
+        >${inlineIcon("ArchiveX", "", "force-archive-button-icon")}${message(copy.discardChangesAndArchive2)}</button>
+      </caffold-form-dialog>
     `;
   }
 
   private handleClose() {
-    const dialog = this.dialog.value;
-    if (!dialog || dialog.open) {
-      return;
-    }
     const target = this.target;
-    const opener = this.opener;
     this.target = null;
-    this.opener = null;
-    if (opener?.isConnected) {
-      opener.focus();
-    }
-    if (target && dialog.returnValue === "confirm") {
+    if (target && this.dialog.value?.returnValue === "confirm") {
       this.dispatchEvent(
         new CustomEvent<ForceArchiveConfirmation>(
           "caffold:task-force-archive-confirmed",

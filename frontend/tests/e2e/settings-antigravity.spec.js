@@ -5,6 +5,7 @@ import {
   activateActionHint,
   actionHintDialog,
 } from "./support/action-hints.js";
+import { formDialog } from "./support/form-dialog.js";
 
 const base = () => ({
   runtime: { restarting: false, running: true, pid: 4301, version: "0.7.2", sessions: 2, idleTimeoutSecs: 600, error: null },
@@ -322,7 +323,7 @@ test("AGY runtime matches Claude and confirms restart through the modal keyboard
   await expect(owner).toContainText("10 min");
   await captureReviewScreenshot(page, info, "antigravity-runtime");
   await activateActionHint(page, /Restart runtime$/);
-  const dialog = page.getByRole("dialog", { name: "Restart Antigravity runtime?" });
+  const dialog = formDialog(page, { name: "Restart Antigravity runtime?" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -353,7 +354,7 @@ test("AGY runtime failure stays actionable without claiming a replacement", { ta
   const restart = owner.getByRole("button", { name: "Restart runtime" });
   await expect(restart).toBeEnabled();
   await restart.click();
-  await page.getByRole("dialog", { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
+  await formDialog(page, { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
   await expect(owner).toContainText("wait for the Settings refresh to finish");
   await expect(owner).toContainText("Running · pid 4301");
   await expect(owner).not.toContainText("runner restarted.");
@@ -383,7 +384,7 @@ test("AGY observes an accepted restart across navigation without another quota r
   const restart = owner.getByRole("button", { name: /^Restart/ });
   await expect(restart).toBeEnabled();
   await restart.click();
-  await page.getByRole("dialog", { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
+  await formDialog(page, { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
   await expect.poll(() => actions).toEqual(["/api/antigravity/refresh", "/api/antigravity/restart"]);
   await expect(restart).toBeDisabled();
   const nav = page.locator('nav[aria-label="Settings sections"]');

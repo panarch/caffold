@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { installBrowserDefaults, mockCodexStatus } from "./support/browser-defaults.js";
 import { copilotSettings } from "./support/copilot-settings.js";
 import { mockAgentModels } from "./support/task-fixtures.js";
+import { formDialog } from "./support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -272,7 +273,7 @@ test("shows a Codex restart that failed as an alert below Runtime", { tag: "@ser
   await page.goto("/settings/codex");
   const codex = page.locator("caffold-settings-codex-page");
   await codex.getByRole("button", { name: "Restart runtime" }).click();
-  await page.getByRole("dialog", { name: "Restart Codex runtime?" }).getByRole("button", { name: "Restart Codex" }).click();
+  await formDialog(page, { name: "Restart Codex runtime?" }).getByRole("button", { name: "Restart Codex" }).click();
 
   const message = codex.locator("[data-restart-message]");
   await expect(message).toHaveText("Codex runtime could not be restarted.");
@@ -317,7 +318,7 @@ test("reports a Copilot restart below Runtime, as an alert when it fails and as 
   const runtime = copilot.locator("caffold-settings-runtime");
   const restart = async () => {
     await copilot.getByRole("button", { name: "Restart runtime" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Restart Copilot", exact: true }).click();
+    await formDialog(page).getByRole("button", { name: "Restart Copilot", exact: true }).click();
   };
 
   await restart();
@@ -404,7 +405,7 @@ test("shows an Antigravity restart that failed as an alert below Runtime", { tag
   const restart = owner.getByRole("button", { name: "Restart runtime" });
   await expect(restart).toBeEnabled();
   await restart.click();
-  await page.getByRole("dialog", { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
+  await formDialog(page, { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
 
   await expect(owner.locator("caffold-settings-runtime caffold-settings-alert")).toHaveText("wait for the Settings refresh to finish");
   await expect(owner.locator(".settings-antigravity-message")).toBeHidden();

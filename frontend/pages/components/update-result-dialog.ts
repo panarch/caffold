@@ -1,14 +1,14 @@
 import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { ACTION_HINT_ACTION, ActionHints } from "../../action-hints.js";
 import type { CaffoldUpdateAttempt } from "../../api.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
-import { KeyboardContexts } from "../../keyboard-navigation.js";
 import { copy } from "./update-result-dialog.locale.js";
-import "../../keyboard-navigation/components/presentation.js";
-import { CaffoldElement } from "#app/caffold-element.js";
-import { scopedStyle } from "#app/scoped-style.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import { inlineIcon } from "#components/icons.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -33,42 +33,32 @@ export class CaffoldUpdateResultDialog extends CaffoldElement {
   ];
 
   private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
 
   override render() {
     return html`
-      <dialog
+      <caffold-form-dialog
         ${drawn(this.dialog)}
-        ${this.keyboard.modal({ id: "app:update-result" })}
-        closedby="any"
-        aria-labelledby="caffold-update-result-title"
-        aria-describedby="caffold-update-result-description"
+        .heading=${this.notice?.title ?? ""}
+        .keyboardId=${"app:update-result"}
       >
-        <form method="dialog" class="update-result-dialog-card">
-          <h2 id="caffold-update-result-title">${this.notice?.title}</h2>
-          <p id="caffold-update-result-description">
-            ${this.notice?.description}
-          </p>
-          <footer>
-            <button
-              ${this.hints.button({
-                id: "ok",
-                label: message(copy.oK),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              class="update-result-dialog-button"
-              data-emphasis="primary"
-              type="submit"
-              value="ok"
-              autofocus
-            >${inlineIcon("Check", "", "update-result-dialog-button-icon")}${message(copy.oK)}</button>
-          </footer>
-        </form>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
+        <p slot="description">
+          ${this.notice?.description}
+        </p>
+        <button
+          ${this.hints.button({
+            id: "ok",
+            label: message(copy.oK),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          class="update-result-dialog-button"
+          data-emphasis="primary"
+          type="button"
+          value="ok"
+          autofocus
+        >${inlineIcon("Check", "", "update-result-dialog-button-icon")}${message(copy.oK)}</button>
+      </caffold-form-dialog>
     `;
   }
 
@@ -79,17 +69,15 @@ export class CaffoldUpdateResultDialog extends CaffoldElement {
       return;
     }
     this.notice = notice;
-    const dialog = this.dialog.value;
-    if (!dialog || dialog.open) {
-      return;
-    }
-    dialog.showModal();
+    this.dialog.value?.show();
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) => this.hints.scope(pull),
-    });
+    return (
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.hints.scope(pull),
+      }) ?? []
+    );
   }
 }
 

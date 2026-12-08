@@ -26,6 +26,7 @@ const shadowRootStyles = new Map([
   ["components/file-viewer/components/zoom-control.css", "caffold-zoom-control"],
   ["components/file-viewer/components/details.css", "caffold-file-details"],
   ["components/copy-value.css", "caffold-copy-value"],
+  ["components/form-dialog.css", "caffold-form-dialog"],
   ["components/git-compare-browser.css", "caffold-git-compare-browser"],
   ["components/git-compare-tree.css", "caffold-git-compare-tree"],
   ["components/loading-text.css", "caffold-loading-text"],

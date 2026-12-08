@@ -8,17 +8,16 @@ after(() => registry.restore());
 
 test("opens with the requested agent as an initial choice for a new conversation", async () => {
   const resets = [];
-  let shown = 0;
+  const shown = [];
   const opener = {};
   const owner = {
     state: { phase: "closed" }, generation: 0, updateComplete: Promise.resolve(),
     options: { value: { reset: context => resets.push(context) } },
-    dialog: { value: { showModal() { shown += 1; } } },
+    dialog: { value: { show: options => shown.push(options) } },
     transition(next) { dialog.transition.call(this, next); }, requestUpdate() {},
   };
   await dialog.open.call(owner, { taskId: "source", cwd: "src", managed: true, targetProvider: "grok" }, opener);
-  assert.equal(shown, 1);
-  assert.equal(owner.opener, opener);
+  assert.deepEqual(shown, [{ opener }]);
   assert.deepEqual(resets, [{ cwd: "src", initialSelection: { provider: "grok" }, placement: "below" }]);
 });
 
@@ -35,16 +34,15 @@ test("one transition owner accepts the declared lifecycle and rejects creation f
 test("deactivation invalidates pending completions and releases dialog focus ownership", () => {
   const effects = [];
   const owner = {
-    generation: 1, state: { phase: "creating" }, opener: {}, requestUpdate() {},
+    generation: 1, state: { phase: "creating" }, requestUpdate() {},
     options: { value: { hidePopovers: () => effects.push("hide") } },
-    dialog: { value: { close: () => effects.push("close") } },
+    dialog: { value: { close: (value, options) => effects.push(["close", value, options]) } },
     transition(next) { dialog.transition.call(this, next); },
   };
   dialog.deactivate.call(owner);
   assert.equal(owner.generation, 2);
   assert.equal(owner.state.phase, "closed");
-  assert.equal(owner.opener, null);
-  assert.deepEqual(effects, ["hide", "close"]);
+  assert.deepEqual(effects, ["hide", ["close", undefined, { focusOpener: false }]]);
 });
 
 test("retries adoption of the same created Task with its original options while the picker is locked", async () => {
@@ -92,7 +90,7 @@ test("a late handoff cannot adopt or submit the created Task after its source le
   let adopted = 0;
   const owner = {
     state: { phase: "choosing", source: { taskId: "source", cwd: "src" }, error: null },
-    ready: true, created: null, createdOptions: null, generation: 1, isConnected: true, opener: null,
+    ready: true, created: null, createdOptions: null, generation: 1, isConnected: true,
     options: { value: { submissionOptions: () => ({ provider: "codex" }), setContext() {}, hidePopovers() {} } },
     dialog: { value: { close() {} } },
     deactivate() { dialog.deactivate.call(this); },

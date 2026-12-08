@@ -95,8 +95,8 @@ function forkOwner() {
     node: "editing", provider: "codex", context: {sectionId:"section-a",sectionPath:"/repo"},
     threadIdText:"source", preview:null, created:null, createdTaskId:"", error:null,
     previewRequestId:0, forkRequestId:0, previewController:null,
-    modal:{value:{open:true,close(){this.open=false;}}},
-    threadIdInput:{value:{focus(){}}}, opener:null, restoreFocus:false,
+    dialog:{value:{open:true,close(){this.open=false;}}},
+    threadIdInput:{value:{focus(){}}},
     dispatchEvent(){},
   });
 }

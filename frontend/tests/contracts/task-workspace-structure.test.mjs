@@ -295,27 +295,13 @@ test("registered dialog contexts stay owned and compose through public providers
 });
 
 test("registered product dialogs retain one context-local keyboard presentation", () => {
-  const dialogs = [
-    "pages/components/update-dialog.ts",
-    "pages/components/update-result-dialog.ts",
-    "pages/(task-workspace)/components/update-task-dialog.ts",
-    "pages/(task-workspace)/components/language-server-install-dialog.ts",
-    "pages/(task-workspace)/codex-status/components/runtime-restart-dialog.ts",
-    "pages/(task-workspace)/codex-status/components/runtime-update-dialog.ts",
-    "pages/(task-workspace)/codex-status/components/reset-credit-dialog.ts",
-    "pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.ts",
-    "pages/(task-workspace)/tasks/components/archived-delete-dialog.ts",
+  // The frames draw the native dialog, its modal context, and its presentation.
+  const frames = [
+    "components/form-dialog.ts",
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.ts",
     "pages/(task-workspace)/tasks/components/content-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.ts",
   ];
-
-  for (const path of dialogs) {
+  for (const path of frames) {
     const source = readFrontend(path);
     assert.equal(
       [...source.matchAll(/<caffold-keyboard-navigation-presentation\b/g)].length,
@@ -325,18 +311,38 @@ test("registered product dialogs retain one context-local keyboard presentation"
     assert.match(source, /this\.keyboard\.presentation\(\)/, path);
     assert.match(source, /this\.keyboard\.modal\(/, path);
   }
+
+  // A dialog that asks for a decision takes all three from the form dialog.
+  const formDialogs = [
+    "pages/components/update-dialog.ts",
+    "pages/components/update-result-dialog.ts",
+    "pages/(task-workspace)/components/update-task-dialog.ts",
+    "pages/(task-workspace)/components/language-server-install-dialog.ts",
+    "pages/(task-workspace)/codex-status/components/runtime-restart-dialog.ts",
+    "pages/(task-workspace)/codex-status/components/runtime-update-dialog.ts",
+    "pages/(task-workspace)/codex-status/components/reset-credit-dialog.ts",
+    "pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.ts",
+    "pages/(task-workspace)/tasks/components/archived-delete-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.ts",
+  ];
+  for (const path of formDialogs) {
+    const source = readFrontend(path);
+    assert.equal([...source.matchAll(/<caffold-form-dialog\b/g)].length, 1, path);
+    assert.doesNotMatch(source, /<dialog\b|<caffold-keyboard-navigation-presentation\b/, path);
+    assert.doesNotMatch(source, /this\.keyboard\.modal\(/, path);
+  }
 });
 
 test("product dialog CSS does not style nested keyboard presentation dialogs", () => {
   const styles = [
-    "pages/components/update-dialog.css",
-    "pages/components/update-result-dialog.css",
-    "pages/(task-workspace)/components/update-task-dialog.css",
-    "pages/(task-workspace)/components/language-server-install-dialog.css",
+    "components/form-dialog.css",
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
     "pages/(task-workspace)/tasks/components/content-dialog.css",
-    "pages/(task-workspace)/tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.css",
-    "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.css",
   ];
 
   for (const path of styles) {
@@ -1010,8 +1016,8 @@ test("archived task deletion dialog owns its modal state and markup", () => {
     /<caffold-task-archived-delete-dialog\b[^>]*><\/caffold-task-archived-delete-dialog>/,
   );
   assert.doesNotMatch(workspace, /<dialog|pendingDeleteTask|showModal\(/);
-  assert.match(deleteDialog, /<dialog/);
-  assert.match(deleteDialog, /dialog\.showModal\(\)/);
+  assert.match(deleteDialog, /<caffold-form-dialog\b/);
+  assert.match(deleteDialog, /dialog\.show\(\)/);
   assert.match(deleteDialog, /TASK_ARCHIVED_DELETE_CONFIRMED_EVENT/);
 });
 
@@ -1096,9 +1102,9 @@ test("Codex status, Task-store status, and the Task-store card keep explicit lif
   assert.match(lifecycle, /new CodexRuntimeUpdateLifecycle/);
   assert.match(restartLifecycle, /class CodexRuntimeRestartLifecycle/);
   assert.match(updateLifecycle, /class CodexRuntimeUpdateLifecycle/);
-  assert.match(restartDialog, /<dialog/);
+  assert.match(restartDialog, /<caffold-form-dialog\b/);
   assert.match(restartDialog, /@customElement\(/);
-  assert.match(updateDialog, /<dialog/);
+  assert.match(updateDialog, /<caffold-form-dialog\b/);
   assert.match(updateDialog, /@customElement\(/);
   assert.doesNotMatch(tasks, /codex-readiness-card|CODEX_INSTALL_COMMAND/);
   assert.match(tasks, /import "\.\/components\/task-store-recovery\.js"/);

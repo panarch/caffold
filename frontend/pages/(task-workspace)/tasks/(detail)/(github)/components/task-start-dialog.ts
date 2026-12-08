@@ -12,19 +12,16 @@ import {
   type GitHubPull,
   type GitRepository,
 } from "#app/api.js";
-import {
-  KeyboardContexts,
-  mergeKeyboardNavigationContexts,
-} from "#app/keyboard-navigation.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { localizedError, message } from "#app/localization.js";
-import { copy } from "./task-start-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import {
-  mergeScrollSurfaceScopes,
+  emptyScrollSurfaceScope,
   type ScrollSurfacePull,
-  ScrollSurfaces,
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./task-start-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import "#tasks/components/task-turn-options.js";
 import type {
   CaffoldTaskTurnOptions,
@@ -80,15 +77,10 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   ];
 
   private repository: GitRepository | null = null;
-  private opener: HTMLElement | null = null;
   private createRequestId = 0;
-  private restoreFocus = true;
   private composerSettings: TurnOptionsSelection | null = null;
   private readonly hints = new ActionHints(this);
-  private readonly surfaces = new ScrollSurfaces(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly modal = new DrawnRef<HTMLDialogElement>(this);
-  private readonly body = new DrawnRef<HTMLDivElement>(this);
+  private readonly modal = new DrawnRef<CaffoldFormDialog>(this);
   private readonly issue = new DrawnRef<CaffoldGithubIssueTaskSource>(this);
   private readonly pull = new DrawnRef<CaffoldGithubPullTaskSource>(this);
   private readonly options = new DrawnRef<CaffoldTaskTurnOptions>(this);
@@ -97,91 +89,68 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   override render() {
     const setup = this.setup;
     return html`
-      <dialog
+      <caffold-form-dialog
         ${drawn(this.modal)}
-        ${this.keyboard.modal({
-          id: `github-task-start:${this.sourceKind}:${encodeURIComponent(
-            setup.number,
-          )}`,
-          when: Boolean(this.sourceKind && setup.number),
-        })}
-        closedby="any"
-        aria-labelledby="github-task-start-title"
-        aria-describedby="github-task-start-description"
-        aria-busy=${this.pending ? "true" : "false"}
-        @close=${this.handleClose}
+        divided
+        .heading=${setup.title}
+        .keyboardId=${`github-task-start:${this.sourceKind}:${encodeURIComponent(
+          setup.number,
+        )}`}
+        .busy=${this.pending}
         @cancel=${this.holdWhilePending}
+        @close=${this.handleClose}
       >
-        <form class="github-task-start-card" @submit=${this.submit}>
-          <header>
-            <h2 id="github-task-start-title">${setup.title}</h2>
-            <p class="github-task-start-source-title">${setup.sourceTitle}</p>
-            <p id="github-task-start-description">
-              ${message(copy.createsTaskAndPreparesCleanWorktreeWorkStopsWhen)}
-            </p>
-          </header>
-          <div
-            ${drawn(this.body)}
-            ${this.surfaces.surface({
-              id: "setup",
-              label: () => message(copy.gitHubTaskSetup),
-              clipRoots: () => [this.body.value],
-            })}
-            class="github-task-start-body"
-          >
-            <caffold-github-issue-task-source
-              ${drawn(this.issue)}
-              ?hidden=${this.sourceKind !== "issue"}
-              @caffold:github-task-source-change=${this.followSource}
-            ></caffold-github-issue-task-source>
-            <caffold-github-pull-task-source
-              ${drawn(this.pull)}
-              ?hidden=${this.sourceKind !== "pull"}
-              @caffold:github-task-source-change=${this.followSource}
-            ></caffold-github-pull-task-source>
-            <caffold-task-turn-options
-              ${drawn(this.options)}
-              @caffold:task-turn-options-change=${this.updateSetup}
-            ></caffold-task-turn-options>
-            <div class="github-task-start-error" aria-live="assertive">${
-              this.error
-                ? html`<p role="alert">${this.error.message}</p>`
-                : nothing
-            }</div>
-          </div>
-          <footer>
-            <button
-              ${drawn(this.cancelButton)}
-              ${this.hints.button({
-                id: "cancel",
-                label: message(copy.cancel),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              type="button"
-              class="github-task-start-button"
-              data-task-start-dialog-action="cancel"
-              ?disabled=${this.pending}
-              @click=${this.cancel}
-            >${inlineIcon("X", "", "github-task-start-button-icon")}${message(copy.cancel)}</button>
-            <button
-              ${this.hints.button({
-                id: "start",
-                label: this.pending
-                  ? message(copy.starting)
-                  : message(copy.startTask),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              data-emphasis="primary"
-              type="submit"
-              class="github-task-start-button"
-              ?disabled=${this.pending || !setup.ready}
-            >${inlineIcon("Plus", "", "github-task-start-button-icon")}${this.pending ? message(copy.starting) : message(copy.startTask)}</button>
-          </footer>
-        </form>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
+        <p slot="description" class="github-task-start-source-title">${setup.sourceTitle}</p>
+        <p slot="description">
+          ${message(copy.createsTaskAndPreparesCleanWorktreeWorkStopsWhen)}
+        </p>
+        <caffold-github-issue-task-source
+          ${drawn(this.issue)}
+          ?hidden=${this.sourceKind !== "issue"}
+          @caffold:github-task-source-change=${this.followSource}
+        ></caffold-github-issue-task-source>
+        <caffold-github-pull-task-source
+          ${drawn(this.pull)}
+          ?hidden=${this.sourceKind !== "pull"}
+          @caffold:github-task-source-change=${this.followSource}
+        ></caffold-github-pull-task-source>
+        <caffold-task-turn-options
+          ${drawn(this.options)}
+          @caffold:task-turn-options-change=${this.updateSetup}
+        ></caffold-task-turn-options>
+        <div class="github-task-start-error" aria-live="assertive">${
+          this.error ? html`<p role="alert">${this.error.message}</p>` : nothing
+        }</div>
+        <button
+          ${drawn(this.cancelButton)}
+          ${this.hints.button({
+            id: "cancel",
+            label: message(copy.cancel),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          type="button"
+          value="cancel"
+          class="github-task-start-button"
+          data-task-start-dialog-action="cancel"
+          ?disabled=${this.pending}
+        >${inlineIcon("X", "", "github-task-start-button-icon")}${message(copy.cancel)}</button>
+        <button
+          ${this.hints.button({
+            id: "start",
+            label: this.pending
+              ? message(copy.starting)
+              : message(copy.startTask),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          data-emphasis="primary"
+          type="button"
+          class="github-task-start-button"
+          ?disabled=${this.pending || !setup.ready}
+          @click=${this.submit}
+        >${inlineIcon("Plus", "", "github-task-start-button-icon")}${this.pending ? message(copy.starting) : message(copy.startTask)}</button>
+      </caffold-form-dialog>
     `;
   }
 
@@ -207,8 +176,6 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
       rootPath,
     };
     this.composerSettings = normalizeComposerSettings(request.composerSettings);
-    this.opener = request.opener instanceof HTMLElement ? request.opener : null;
-    this.restoreFocus = true;
     this.createRequestId += 1;
     this.pending = false;
     this.error = null;
@@ -229,11 +196,9 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
       placement: "below",
     });
     this.updateSetup();
-    const dialog = this.dialog;
-    dialog.returnValue = "";
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+    this.dialog.show({
+      opener: request.opener instanceof HTMLElement ? request.opener : null,
+    });
     return true;
   }
 
@@ -241,13 +206,10 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     this.createRequestId += 1;
     this.pending = false;
     this.error = null;
-    this.restoreFocus = false;
     this.issueSource.deactivate();
     this.pullSource.deactivate();
     this.turnOptions.hidePopovers();
-    if (this.dialog.open) {
-      this.dialog.close("cancel");
-    }
+    this.dialog.close(undefined, { focusOpener: false });
   }
 
   setComposerSettings(settings: unknown) {
@@ -261,47 +223,41 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
-    const body = this.body.value;
-    const clipRoots = [...(pull.clipRoots ?? []), ...(body ? [body] : [])];
     const own = this.hints.scope(pull);
     return mergeActionHintScopes(
       own,
       {
         ...this.turnOptions.actionHintScope({
           scopeId: pull.scopeId,
-          clipRoots,
+          clipRoots: pull.clipRoots,
         }),
         blocked: this.pending,
       },
-      this.sourceComponent?.actionHintScope({ ...pull, clipRoots }),
+      this.sourceComponent?.actionHintScope(pull),
     );
   }
 
   scrollSurfaceScope(pull: ScrollSurfacePull = {}) {
-    const body = this.body.value;
-    const own = this.surfaces.scope(pull);
-    return mergeScrollSurfaceScopes(
-      own,
-      this.sourceKind === "pull"
-        ? this.pullSource.scrollSurfaceScope({
-            scopeId: `${pull.scopeId}:source`,
-            clipRoots: [...(pull.clipRoots ?? []), ...(body ? [body] : [])],
-          })
-        : null,
-    );
+    return this.sourceKind === "pull"
+      ? this.pullSource.scrollSurfaceScope({
+          scopeId: `${pull.scopeId}:source`,
+          clipRoots: pull.clipRoots,
+        })
+      : emptyScrollSurfaceScope();
   }
 
   keyboardNavigationContexts() {
-    const contexts = this.keyboard.contexts({
+    const editing = {
+      // Escape in the branch list cancels rather than closing the list.
+      escapeTarget: (editable: Element) =>
+        this.issueSource.isBaseRefSelect(editable)
+          ? (this.cancelButton.value ?? null)
+          : null,
+    };
+    const contexts = this.dialog.keyboardNavigationContexts({
       actionHints: (pull) => this.actionHintScope(pull),
       scroll: (pull) => this.scrollSurfaceScope(pull),
-      editing: {
-        // Escape in the branch list cancels rather than closing the list.
-        escapeTarget: (editable) =>
-          this.issueSource.isBaseRefSelect(editable)
-            ? (this.cancelButton.value ?? null)
-            : null,
-      },
+      editing,
     });
     return mergeKeyboardNavigationContexts(
       contexts,
@@ -414,15 +370,8 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     this.updateSetup();
   }
 
-  private submit(event: Event) {
-    event.preventDefault();
+  private submit() {
     void this.startTask();
-  }
-
-  private cancel() {
-    if (!this.pending) {
-      this.dialog.close("cancel");
-    }
   }
 
   private holdWhilePending(event: Event) {
@@ -436,13 +385,6 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
       return;
     }
     this.turnOptions.hidePopovers();
-    const opener = this.opener;
-    const restoreFocus = this.restoreFocus;
-    this.opener = null;
-    this.restoreFocus = true;
-    if (restoreFocus && opener?.isConnected) {
-      window.requestAnimationFrame(() => opener.focus());
-    }
   }
 
   private get sourceComponent() {
@@ -456,7 +398,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   // the dialog is in the document.
   private get dialog() {
     this.performUpdate();
-    return this.modal.value as HTMLDialogElement;
+    return this.modal.value as CaffoldFormDialog;
   }
 
   private get issueSource() {

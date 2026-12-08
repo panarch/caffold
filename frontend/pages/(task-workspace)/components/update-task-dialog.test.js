@@ -12,8 +12,6 @@ const { updateTaskFrom, updateTaskPrompt } = await import("./update-task-dialog.
 const Dialog = registry.element("caffold-update-task-dialog");
 const dialog = Dialog.prototype;
 const { ActionHints } = await import("#app/action-hints.js");
-const { KeyboardContexts } = await import("#app/keyboard-navigation.js");
-const { ScrollSurfaces } = await import("#app/scroll-scope.js");
 after(() => registry.restore());
 
 const COMMAND =
@@ -149,28 +147,31 @@ test("renders the agreed text and two buttons", () => {
     }),
   );
   owner.hints = new ActionHints(owner);
-  owner.surfaces = new ScrollSurfaces(owner);
-  owner.keyboard = new KeyboardContexts(owner);
   const drawn = templateHtml(owner.render()).replace(/\s+/g, " ");
 
-  assert.match(drawn, /<h2 id="caffold-update-task-title">Update Caffold to 0\.18\.3<\/h2>/);
   assert.match(
     drawn,
-    /An agent runs the update in a new Task\. If 0\.18\.3 does not start, the previous version is restored\./,
+    /<caffold-form-dialog divided \.heading="Update Caffold to 0\.18\.3" \.keyboardId="caffold-update-task" \.busy="false"/,
   );
   assert.match(
     drawn,
-    /Running Tasks keep going while Caffold restarts\. Claude sessions stop if it takes more than 10 minutes\. Open terminals close\./,
+    /<p slot="description" data-update-task-outcome>An agent runs the update in a new Task\. If 0\.18\.3 does not start, the previous version is restored\.<\/p>/,
   );
   assert.match(
     drawn,
-    /To let the agent recover Caffold even if the restore fails, choose the mode that allows everything \(Full access or Allow all\)\. Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides\./,
+    /<p slot="description">Running Tasks keep going while Caffold restarts\. Claude sessions stop if it takes more than 10 minutes\. Open terminals close\.<\/p>/,
+  );
+  assert.match(
+    drawn,
+    /<p class="update-task-dialog-permission-hint">To let the agent recover Caffold even if the restore fails, choose the mode that allows everything \(Full access or Allow all\)\. Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides\./,
   );
   assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" >/);
-  assert.match(drawn, /\?disabled="false" @click="" ><span class="sr-only"><\/span>Cancel</);
-  assert.match(drawn, /\?disabled="false" ><span class="sr-only"><\/span>Start Update</);
-  assert.equal(
-    [...drawn.matchAll(/<caffold-keyboard-navigation-presentation/g)].length,
-    1,
+  assert.match(
+    drawn,
+    /slot="actions" type="button" value="cancel" [^>]*\?disabled="false" ><span class="sr-only"><\/span>Cancel</,
+  );
+  assert.match(
+    drawn,
+    /slot="actions" [^>]*\?disabled="false" @click="" ><span class="sr-only"><\/span>Start Update</,
   );
 });

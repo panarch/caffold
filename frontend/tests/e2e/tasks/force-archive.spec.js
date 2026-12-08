@@ -9,6 +9,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { formDialog } from "../support/form-dialog.js";
 
 test("a broken worktree can be explicitly discarded and archived from Task details", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installBrowserDefaults(page);
@@ -90,7 +91,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   const code = await hint.getAttribute("data-action-hint-code");
   expect(code).toBeTruthy();
   await page.keyboard.type(code.toLowerCase());
-  const dialog = page.getByRole("dialog", { name: "Discard changes and archive?", exact: true });
+  const dialog = formDialog(page, { name: "Discard changes and archive?", exact: true });
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
   await expect(dialog).toBeVisible();
   await expect(cancel).toBeFocused();

@@ -14,8 +14,6 @@ const { languageServerInstallPrompt } = await import(
 const Dialog = registry.element("caffold-language-server-install-dialog");
 const dialog = Dialog.prototype;
 const { ActionHints } = await import("#app/action-hints.js");
-const { KeyboardContexts } = await import("#app/keyboard-navigation.js");
-const { ScrollSurfaces } = await import("#app/scroll-scope.js");
 after(() => registry.restore());
 
 const RUST = {
@@ -170,8 +168,6 @@ function drawnDialog(servers, { path = HOME, error = null } = {}) {
     }),
   );
   owner.hints = new ActionHints(owner);
-  owner.surfaces = new ScrollSurfaces(owner);
-  owner.keyboard = new KeyboardContexts(owner);
   return templateHtml(owner.render()).replace(/\s+/g, " ");
 }
 
@@ -180,33 +176,32 @@ test("names the server, where it goes and its command, with the agent pickers an
 
   assert.match(
     drawn,
-    /<h2 id="language-server-install-title">Install rust-analyzer<\/h2>/,
+    /<caffold-form-dialog divided \.heading="Install rust-analyzer" \.keyboardId="language-server-install" \.busy="false"/,
   );
   assert.match(
     drawn,
-    /An agent installs rust-analyzer in a new Task in your home folder, then checks that it runs\./,
+    /<p slot="description">An agent installs rust-analyzer in a new Task in your home folder, then checks that it runs\.<\/p>/,
   );
   assert.match(
     drawn,
-    /<li> <span>rust-analyzer for the 1\.94-aarch64-apple-darwin toolchain<\/span> <code>rustup component add rust-analyzer rust-src --toolchain 1\.94-aarch64-apple-darwin<\/code> <\/li>/,
+    /<ul slot="description" class="language-server-install-list"> <li> <span>rust-analyzer for the 1\.94-aarch64-apple-darwin toolchain<\/span> <code>rustup component add rust-analyzer rust-src --toolchain 1\.94-aarch64-apple-darwin<\/code> <\/li>/,
   );
   assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" >/);
   assert.doesNotMatch(drawn, /Full access|Allow all/);
-  assert.match(drawn, /\?disabled="false" @click="" ><span class="sr-only"><\/span>Cancel</);
-  assert.match(drawn, /\?disabled="false" ><span class="sr-only"><\/span>Start Install</);
-  assert.equal(
-    [...drawn.matchAll(/<caffold-keyboard-navigation-presentation/g)].length,
-    1,
+  assert.match(
+    drawn,
+    /slot="actions" type="button" value="cancel" [^>]*\?disabled="false" ><span class="sr-only"><\/span>Cancel</,
+  );
+  assert.match(
+    drawn,
+    /slot="actions" [^>]*\?disabled="false" @click="" ><span class="sr-only"><\/span>Start Install</,
   );
 });
 
 test("lists every server when several are missing", () => {
   const drawn = drawnDialog([RUST, TYPESCRIPT]);
 
-  assert.match(
-    drawn,
-    /<h2 id="language-server-install-title">Install language servers<\/h2>/,
-  );
+  assert.match(drawn, /\.heading="Install language servers"/);
   assert.match(
     drawn,
     /An agent installs these in a new Task in your home folder, then checks that each runs\./,
@@ -225,5 +220,5 @@ test("cannot start without a home folder", () => {
   });
 
   assert.match(drawn, /<p role="alert">Caffold serves no home folder, so it has nowhere to start the install\.<\/p>/);
-  assert.match(drawn, /\?disabled="true" ><span class="sr-only"><\/span>Start Install</);
+  assert.match(drawn, /\?disabled="true" @click="" ><span class="sr-only"><\/span>Start Install</);
 });

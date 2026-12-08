@@ -6,15 +6,12 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import {
-  KeyboardContexts,
-  mergeKeyboardNavigationContexts,
-} from "#app/keyboard-navigation.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { localizedError, message } from "#app/localization.js";
-import { copy } from "./update-task-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
-import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./update-task-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import "#tasks/components/task-turn-options.js";
 import type { CaffoldUpdateStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -65,13 +62,9 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
   private ready = false;
   private pending = false;
   private error: Error | null = null;
-  private opener: HTMLElement | null = null;
   private createRequestId = 0;
   private readonly hints = new ActionHints(this);
-  private readonly surfaces = new ScrollSurfaces(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
-  private readonly body = new DrawnRef<HTMLDivElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly turnOptions = new DrawnRef<CaffoldTaskTurnOptions>(this);
 
   /**
@@ -93,7 +86,6 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
       return false;
     }
     this.updateTask = update;
-    this.opener = opener instanceof HTMLElement ? opener : null;
     this.createRequestId += 1;
     this.pending = false;
     this.error = null;
@@ -105,22 +97,17 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
       placement: "below",
     });
     this.updateSetup();
-    const dialog = this.dialog.value;
-    if (dialog) {
-      dialog.returnValue = "";
-      if (!dialog.open) {
-        dialog.showModal();
-      }
-    }
+    this.dialog.value?.show({
+      opener: opener instanceof HTMLElement ? opener : null,
+    });
     return true;
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
-    const body = this.body.value;
     const own = this.hints.scope(pull);
     const turnScope = this.turnOptions.value?.actionHintScope({
       scopeId: pull.scopeId,
-      clipRoots: [...(pull.clipRoots ?? []), ...(body ? [body] : [])],
+      clipRoots: pull.clipRoots,
     });
     return mergeActionHintScopes(
       own,
@@ -129,10 +116,10 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const contexts = this.keyboard.contexts({
-      actionHints: (pull) => this.actionHintScope(pull),
-      scroll: (pull) => this.surfaces.scope(pull),
-    });
+    const contexts =
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.actionHintScope(pull),
+      }) ?? [];
     return mergeKeyboardNavigationContexts(
       contexts,
       ...contexts.map(
@@ -149,86 +136,56 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
       ? message(copy.agentRunsUpdateInNewTaskIfDoesNot, { to: update.to })
       : "";
     return html`
-      <dialog
+      <caffold-form-dialog
         ${drawn(this.dialog)}
-        ${this.keyboard.modal({
-          id: "caffold-update-task",
-          when: Boolean(update),
-        })}
-        closedby="any"
-        aria-labelledby="caffold-update-task-title"
-        aria-describedby="caffold-update-task-description"
-        aria-busy=${this.pending ? "true" : "false"}
-        @close=${this.handleClose}
+        divided
+        .heading=${update ? message(copy.updateCaffold, { to: update.to }) : ""}
+        .keyboardId=${"caffold-update-task"}
+        .busy=${this.pending}
         @cancel=${this.holdWhilePending}
+        @close=${this.handleClose}
       >
-        <form class="update-task-dialog-card" @submit=${this.submit}>
-          <header>
-            <h2 id="caffold-update-task-title">${
-              update ? message(copy.updateCaffold, { to: update.to }) : ""
-            }</h2>
-            <div
-              id="caffold-update-task-description"
-              class="update-task-dialog-description"
-            >
-              <p data-update-task-outcome>${outcome}</p>
-              <p>${message(RESTART_NOTICE)}</p>
-            </div>
-          </header>
-          <div
-            ${drawn(this.body)}
-            ${this.surfaces.surface({
-              id: "body",
-              label: () => message(copy.caffoldUpdate),
-              clipRoots: () => [this.body.value],
-            })}
-            class="update-task-dialog-body"
-          >
-            ${
-              this.choosing
-                ? html`<caffold-task-turn-options
-                    ${drawn(this.turnOptions)}
-                    @caffold:task-turn-options-change=${this.updateSetup}
-                  ></caffold-task-turn-options>`
-                : nothing
-            }
-            <p class="update-task-dialog-permission-hint">${message(PERMISSION_HINT)}</p>
-            <div class="update-task-dialog-error" aria-live="assertive">${
-              this.error
-                ? html`<p role="alert">${this.error.message}</p>`
-                : nothing
-            }</div>
-          </div>
-          <footer>
-            <button
-              ${this.hints.button({
-                id: "cancel",
-                label: message(copy.cancel),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              type="button"
-              class="update-task-dialog-button"
-              data-update-task-dialog-action="cancel"
-              ?disabled=${this.pending}
-              @click=${this.cancel}
-            >${inlineIcon("X", "", "update-task-dialog-button-icon")}${message(copy.cancel)}</button>
-            <button
-              ${this.hints.button({
-                id: "start",
-                label: message(copy.startUpdate),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              data-emphasis="primary"
-              type="submit"
-              class="update-task-dialog-button"
-              ?disabled=${this.pending || !this.ready}
-            >${inlineIcon("CircleArrowUp", "", "update-task-dialog-button-icon")}${this.pending ? message(copy.starting) : message(copy.startUpdate)}</button>
-          </footer>
-        </form>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
+        <p slot="description" data-update-task-outcome>${outcome}</p>
+        <p slot="description">${message(RESTART_NOTICE)}</p>
+        ${
+          this.choosing
+            ? html`<caffold-task-turn-options
+                ${drawn(this.turnOptions)}
+                @caffold:task-turn-options-change=${this.updateSetup}
+              ></caffold-task-turn-options>`
+            : nothing
+        }
+        <p class="update-task-dialog-permission-hint">${message(PERMISSION_HINT)}</p>
+        <div class="update-task-dialog-error" aria-live="assertive">${
+          this.error ? html`<p role="alert">${this.error.message}</p>` : nothing
+        }</div>
+        <button
+          ${this.hints.button({
+            id: "cancel",
+            label: message(copy.cancel),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          type="button"
+          value="cancel"
+          class="update-task-dialog-button"
+          data-update-task-dialog-action="cancel"
+          ?disabled=${this.pending}
+        >${inlineIcon("X", "", "update-task-dialog-button-icon")}${message(copy.cancel)}</button>
+        <button
+          ${this.hints.button({
+            id: "start",
+            label: message(copy.startUpdate),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          data-emphasis="primary"
+          type="button"
+          class="update-task-dialog-button"
+          ?disabled=${this.pending || !this.ready}
+          @click=${this.submit}
+        >${inlineIcon("CircleArrowUp", "", "update-task-dialog-button-icon")}${this.pending ? message(copy.starting) : message(copy.startUpdate)}</button>
+      </caffold-form-dialog>
     `;
   }
 
@@ -303,15 +260,8 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
     });
   }
 
-  private submit(event: Event) {
-    event.preventDefault();
+  private submit() {
     void this.startUpdate();
-  }
-
-  private cancel() {
-    if (!this.pending) {
-      this.dialog.value?.close("cancel");
-    }
   }
 
   private holdWhilePending(event: Event) {
@@ -327,11 +277,6 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
     this.turnOptions.value?.hidePopovers();
     this.choosing = false;
     this.draw();
-    const opener = this.opener;
-    this.opener = null;
-    if (opener?.isConnected) {
-      window.requestAnimationFrame(() => opener.focus());
-    }
   }
 
   private draw() {

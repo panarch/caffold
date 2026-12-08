@@ -2,67 +2,7 @@
   position: absolute;
 }
 
-dialog {
-  width: min(28rem, calc(100vw - 2rem));
-  max-width: none;
-  max-height: calc(100dvh - 2rem);
-  margin: auto;
-  padding: 0;
-  overflow: auto;
-  border: 1px solid var(--danger-border);
-  border-radius: 10px;
-  background: var(--surface);
+.task-title {
   color: var(--text);
-  box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / 24%);
-
-  &::backdrop {
-    background: rgb(var(--scrim-rgb) / 32%);
-  }
-}
-
-.force-archive-card {
-  display: grid;
-  gap: var(--interface-space-5);
-  margin: 0;
-  padding: var(--interface-space-10);
-
-  h2,
-  p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  h2 {
-    font-size: var(--interface-heading-font-size);
-    line-height: 1.25;
-  }
-
-  p {
-    color: var(--muted);
-    font-size: var(--interface-meta-font-size);
-    line-height: var(--interface-line-height);
-  }
-
-  .task-title {
-    color: var(--text);
-    font-weight: 650;
-  }
-
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--interface-control-gap);
-    margin-top: var(--interface-space-3);
-  }
-}
-
-@media (max-width: 520px) {
-  dialog {
-    width: calc(100vw - 1rem);
-  }
-
-  .force-archive-card {
-    padding: var(--interface-space-8);
-  }
+  font-weight: 650;
 }

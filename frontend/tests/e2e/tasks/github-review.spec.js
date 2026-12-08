@@ -23,6 +23,7 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
+import { formDialogWindow } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -1614,7 +1615,7 @@ test("preserves Issue Start Task setup, focus return, and created Task selection
   const opener = issueDetail.getByRole("button", {
     name: "Start Task for issue #1984",
   });
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   await opener.focus();
   await page.keyboard.press("f");
@@ -1738,7 +1739,7 @@ test("holds Start Task while the chosen model's permission modes are still arriv
     return route.fulfill({ json: TASK_PERMISSION_FIXTURE });
   });
   const issueDetail = await openLinkedWorktreeIssue(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   const start = dialog.getByRole("button", { name: "Start Task" });
   const modelButton = dialog.locator(".task-model-button");
   const modelPopover = dialog.locator(".task-model-popover");
@@ -1762,8 +1763,9 @@ test("holds Start Task while the chosen model's permission modes are still arriv
   // out and goes through once it has arrived.
   const submit = () =>
     dialog.evaluate((element) => {
-      element.querySelector("form").requestSubmit();
-      return element.getRootNode().host.pending;
+      const owner = element.getRootNode().host;
+      owner.submit();
+      return owner.pending;
     });
   expect(await submit()).toBe(false);
 
@@ -1787,7 +1789,7 @@ test("owns Issue Task Start Hint, native select, Editing Escape, and Scroll cont
   const opener = issueDetail.getByRole("button", {
     name: "Start Task for issue #1984",
   });
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
   const select = dialog.locator("select[name='baseRef']");
 
@@ -1890,9 +1892,9 @@ test("owns Issue Task Start Hint, native select, Editing Escape, and Scroll cont
   await opener.click();
   await expect(dialog).toBeVisible();
   await expect(select).toHaveValue("origin/main");
-  const body = dialog.locator(".github-task-start-body");
+  const body = dialog.locator(".form-dialog-body");
   const hud = dialog.locator(
-    ":scope > caffold-keyboard-navigation-presentation > caffold-scroll-mode-hud .scroll-mode-status",
+    "dialog > caffold-keyboard-navigation-presentation > caffold-scroll-mode-hud .scroll-mode-status",
   );
   await expect.poll(() => body.evaluate(
     (element) => element.scrollHeight <= element.clientHeight + 1,
@@ -1909,7 +1911,7 @@ test("owns Issue Task Start Hint, native select, Editing Escape, and Scroll cont
   )).toBe(true);
   await cancel.focus();
   await page.keyboard.press("s");
-  await expect(hud).toContainText("Scroll: GitHub Task setup");
+  await expect(hud).toContainText("Scroll: Start Task for #1984");
   await page.keyboard.press("j");
   await expect.poll(() => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
@@ -1976,7 +1978,7 @@ test("starts a Task from a Section-scoped GitHub Issue", { tag: "@server-steady"
   });
   await opener.click();
 
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() =>
     dialog.locator("caffold-task-turn-options").evaluate((options) =>
@@ -2048,7 +2050,7 @@ test("names the tools a Claude Task actually has in its issue setup prompt", { t
     name: "Start Task for issue #1984",
   });
   await opener.click();
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() =>
     dialog.locator("caffold-task-turn-options").evaluate((options) =>
@@ -2111,7 +2113,7 @@ test("names the tools a Grok Task actually has in its issue setup prompt", { tag
 
   const issueDetail = page.locator("caffold-github-issue-detail-page");
   await issueDetail.getByRole("button", { name: "Start Task for issue #1984" }).click();
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() =>
     dialog.locator("caffold-task-turn-options").evaluate((options) =>
@@ -2136,7 +2138,7 @@ test("names the tools a Grok Task actually has in its issue setup prompt", { tag
 test("starts a same-repository PR Task from the exact prepared head", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const fixture = await installLinkedWorktreeGithubFixture(page);
   const pullDetail = await openLinkedWorktreePull(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   const opener = pullDetail.getByRole("button", {
     name: "Start Task for pull request #1983",
@@ -2211,7 +2213,7 @@ test("keeps long PR refs in one shared horizontal scroll with sticky labels", { 
     },
   });
   const pullDetail = await openLinkedWorktreePull(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   await pullDetail.getByRole("button", {
     name: "Start Task for pull request #1983",
@@ -2262,7 +2264,7 @@ test("starts a fork PR Task through the base repository pull ref", { tag: "@serv
     },
   });
   const pullDetail = await openLinkedWorktreePull(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   await pullDetail.getByRole("button", {
     name: "Start Task for pull request #1983",
@@ -2295,7 +2297,7 @@ test("keeps PR Task setup recoverable when the canonical head is unavailable", {
     message: "Pull request head is unavailable. Refresh the PR details and try again.",
   };
   const pullDetail = await openLinkedWorktreePull(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   await pullDetail.getByRole("button", {
     name: "Start Task for pull request #1983",
@@ -2319,7 +2321,7 @@ test("requires an explicit PR refresh after the head moves", { tag: "@server-cha
     message: `Pull request head moved from ${PULL_HEAD_OID} to ${movedOid}. Refresh the PR details before starting a Task.`,
   };
   const pullDetail = await openLinkedWorktreePull(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   await pullDetail.getByRole("button", {
     name: "Start Task for pull request #1983",
@@ -2362,13 +2364,13 @@ test("invalidates a pending GitHub Task start when the GitHub surface deactivate
     releasePullHead = resolve;
   });
   const pullDetail = await openLinkedWorktreePull(page);
-  const dialog = page.locator("caffold-github-task-start-dialog > dialog");
+  const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
 
   await pullDetail.getByRole("button", {
     name: "Start Task for pull request #1983",
   }).click();
   await dialog.getByRole("button", { name: "Start Task" }).click();
-  await expect(dialog).toHaveAttribute("aria-busy", "true");
+  await expect(formDialogWindow(dialog)).toHaveAttribute("aria-busy", "true");
   await page.locator("caffold-task-github-layout").evaluate((layout) => layout.deactivate());
   await expect(dialog).toBeHidden();
 

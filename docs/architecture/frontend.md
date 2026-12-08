@@ -3267,6 +3267,31 @@ a visible control that closes it, such as Close, Cancel, or OK, and Caffold
 adds no script to stand in for the browser. Component stylesheets that set
 `user-select` also set `-webkit-user-select`, which Safari still reads.
 
+A dialog that asks the person to decide, a confirmation or a few fields before
+something starts, is drawn by `caffold-form-dialog`
+(`frontend/components/form-dialog.ts`), which owns its frame: a window 30rem
+wide, 34rem with fields, and on a phone the screen's width less 1rem; a title
+that wraps rather than losing the end of its question; one inset on every
+edge, 1.25rem and on a phone 1rem; and the buttons at its foot, at the end and
+wrapping when narrow. Its owner fills three slots: `description` with what to
+read first, such as the name of what the dialog acts on and what will happen,
+which the dialog's `aria-describedby` names; the default slot with what to
+fill in or choose; and `actions` with its shared buttons, Cancel first. A
+button there with a `value` closes the dialog with it, as a dialog form's
+submit button does, and the owner reads `returnValue` when `close` arrives; a
+button that starts work leaves closing to its owner. A dialog of fields is
+`divided`: lines part its header, as tall as the content dialog's, and its
+buttons from a body that scrolls between them, and a press outside leaves it
+open, so what was chosen is not lost; without fields a press outside closes it
+as Cancel does. `Escape` asks the owner first through a cancelable `cancel`,
+which an owner at work refuses. `danger` draws the frame red for a dialog that
+deletes or discards, and `busy` marks its owner at work. The frame publishes
+the dialog's modal keyboard context with the owner's Action Hints and scroll
+surfaces; what the body holds is clipped to it, and the body itself, named by
+the title, is a Scroll surface when it overflows. WebKit does not look through
+slots for the first focus, so the frame focuses the `autofocus` control it
+holds as it opens.
+
 The document's own stylesheet, `styles.css`, holds the theme tokens, the fonts,
 and the rules for the page itself; it imports no component's stylesheet.
 
