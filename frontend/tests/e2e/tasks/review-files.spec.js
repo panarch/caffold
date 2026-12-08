@@ -1656,6 +1656,91 @@ test("reveals a conversation link's corrected file in Files after Review showed 
   }
 });
 
+test("brings a linked file into view after the repository tree loads", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  await installTaskReviewFixture(page);
+  const taskScenario = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "[Open the planner source](planner/mod.rs#L1)",
+    fileLinks: [{
+      eventId: "item-10",
+      linkId: 0,
+      target: "planner/mod.rs#L1",
+      status: "resolved",
+      path: "src/planner/mod.rs",
+      taskRelativePath: "planner/mod.rs",
+      line: 1,
+    }],
+    threadId: "thread_linked_file_scroll",
+  });
+  await taskScenario.seedCompletedTask();
+  await page.goto(`/tasks/${taskScenario.threadId}`);
+  const tasksPage = page.locator("caffold-tasks-page");
+  const taskReview = tasksPage.locator("caffold-task-review");
+  const link = tasksPage.getByRole("link", { name: "Open the planner source", exact: true });
+  await expect(link).toBeVisible();
+  const plannerListing = await page.request.get("/api/list", { params: { path: "src/planner" } });
+  await expect(plannerListing).toBeOK();
+  const directory = await plannerListing.json();
+  const entries = Array.from({ length: 72 }, (_, index) => {
+    const name = `entry-${String(index).padStart(2, "0")}.rs`;
+    return { name, path: `src/planner/${name}`, kind: "file", supported: true };
+  });
+  await page.route((url) => url.pathname === "/api/list" &&
+    url.searchParams.get("path") === "src/planner", (route) =>
+    route.fulfill({ json: { ...directory, entries: [...entries, ...directory.entries] } }));
+  const rootRequested = Promise.withResolvers();
+  const rootReply = Promise.withResolvers();
+  await page.route((url) => url.pathname === "/api/list" &&
+    url.searchParams.get("path") === "src", async (route) => {
+    rootRequested.resolve();
+    await rootReply.promise;
+    await route.continue();
+  });
+  try {
+    await link.click();
+    await rootRequested.promise;
+    const source = taskReview.locator("caffold-code-viewer");
+    await expect(source.locator('[data-line-number="1"]')).toContainText("plan_review");
+    const navigator = taskReview.locator("caffold-file-navigator");
+    const target = navigator.locator('button[data-file-tree-path="src/planner/mod.rs"]');
+    await expect(target).toHaveCount(0);
+    rootReply.resolve();
+    await expect(target).toHaveAttribute("aria-current", "true");
+    const narrow = testInfo.project.name;
+    if (narrow === "phone") {
+      await expect(navigator).toBeHidden();
+      await captureReviewScreenshot(page, testInfo, "file-link-phone");
+      await page.setViewportSize({ width: 1280, height: 844 });
+    } else if (narrow === "foldable") {
+      await expect(navigator).toBeHidden();
+      await showReviewNavigator(taskReview, narrow);
+    }
+    await expect(target).toBeInViewport();
+    await expect.poll(() => target.evaluate((row) => {
+      const rowBox = row.getBoundingClientRect();
+      const scrollBox = row.closest(".file-tree-scroll").getBoundingClientRect();
+      return rowBox.top >= scrollBox.top - 1 && rowBox.bottom <= scrollBox.bottom + 1;
+    })).toBe(true);
+    await captureReviewScreenshot(page, testInfo, "file-link-visible-row");
+
+    const scrollport = navigator.locator(".file-tree-scroll");
+    await scrollport.evaluate((element) => { element.scrollTop = 96; });
+    await expect(target).not.toBeInViewport();
+    await page.goBack();
+    await expect(link).toBeVisible();
+    await page.goForward();
+    await expect(source.locator('[data-line-number="1"]')).toContainText("plan_review");
+    if (narrow === "foldable" && !(await navigator.isVisible())) {
+      await showReviewNavigator(taskReview, narrow);
+    }
+    await expect.poll(() => scrollport.evaluate((element) => element.scrollTop)).toBe(96);
+    await expect(target).not.toBeInViewport();
+  } finally {
+    rootReply.resolve();
+  }
+});
+
 test("fetches an image again only when the file may have changed", { tag: "@server-changes" }, async ({
   page,
 }) => {

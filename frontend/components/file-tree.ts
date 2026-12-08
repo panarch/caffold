@@ -94,6 +94,11 @@ interface TreeRow {
   lastSibling: boolean;
 }
 
+interface TreeScrollPosition {
+  top: number;
+  left: number;
+}
+
 @customElement("caffold-file-tree")
 export class CaffoldFileTree extends CaffoldElement {
   @property({ type: Boolean, attribute: "use-direction-setting" })
@@ -128,6 +133,9 @@ export class CaffoldFileTree extends CaffoldElement {
   private nodeByKey = new Map<string, FileTreeNode>();
   private knownDirectoryKeys = new Set<string>();
   private pendingRevealKey: string | null = null;
+  private requestedRevealKey: string | null = null;
+  private pendingScrollRestore: TreeScrollPosition | null = null;
+  private visibleScrollObserver: ResizeObserver | null = null;
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
@@ -156,6 +164,7 @@ export class CaffoldFileTree extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("caffold:settings-change", this.settingsChanged);
+    this.clearPendingScroll();
   }
 
   // Rows declare their Action Hints: an expandable directory toggles, any
@@ -421,22 +430,16 @@ export class CaffoldFileTree extends CaffoldElement {
 
   captureScroll() {
     const scroller = this.scroller();
-    return scroller
+    return scroller?.clientHeight
       ? { top: scroller.scrollTop, left: scroller.scrollLeft }
       : null;
   }
 
-  restoreScroll(scroll: { top: number; left: number } | null | undefined) {
-    if (!scroll) {
-      return;
+  restoreScroll(scroll: TreeScrollPosition | null | undefined) {
+    if (scroll) {
+      this.pendingScrollRestore = scroll;
+      this.scrollWhenShown();
     }
-    requestAnimationFrame(() => {
-      const scroller = this.scroller();
-      if (scroller) {
-        scroller.scrollTop = scroll.top;
-        scroller.scrollLeft = scroll.left;
-      }
-    });
   }
 
   scrollToTop() {
@@ -448,19 +451,23 @@ export class CaffoldFileTree extends CaffoldElement {
 
   async revealKey(key: string) {
     await nextAnimationFrame();
-    const row = this.rowForKey(key);
-    const scroller = this.scroller();
-    if (!row || !scroller) {
+    return this.scrollRowIntoView(key);
+  }
+
+  requestRevealKey(key: string) {
+    if (!this.scroller() || !this.rowForKey(key)) {
       return false;
     }
-    const scrollerRect = scroller.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-    if (rowRect.top < scrollerRect.top) {
-      scroller.scrollTop -= scrollerRect.top - rowRect.top;
-    } else if (rowRect.bottom > scrollerRect.bottom) {
-      scroller.scrollTop += rowRect.bottom - scrollerRect.bottom;
-    }
+    this.requestedRevealKey = key;
+    this.scrollWhenShown();
     return true;
+  }
+
+  cancelRequestedReveal() {
+    this.requestedRevealKey = null;
+    if (!this.pendingScrollRestore) {
+      this.clearPendingScroll();
+    }
   }
 
   scroller() {
@@ -595,6 +602,63 @@ export class CaffoldFileTree extends CaffoldElement {
     } else if (childRect.top < scrollerRect.top) {
       scroller.scrollTop += childRect.top - scrollerRect.top;
     }
+  }
+
+  // A folded list can have rows without a scrollport size. Once visible,
+  // restore its position before applying the reveal requested by a link.
+  private scrollWhenShown() {
+    const scroller = this.scroller();
+    if (!scroller || this.visibleScrollObserver) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (!scroller.clientHeight) {
+        return;
+      }
+      requestAnimationFrame(() => {
+        if (this.visibleScrollObserver !== observer || !scroller.clientHeight) {
+          return;
+        }
+        const restore = this.pendingScrollRestore;
+        const reveal = this.requestedRevealKey;
+        this.clearPendingScroll();
+        if (restore) {
+          scroller.scrollTop = restore.top;
+          scroller.scrollLeft = restore.left;
+        }
+        if (reveal) {
+          this.scrollRowIntoView(reveal);
+        }
+      });
+    });
+    this.visibleScrollObserver = observer;
+    observer.observe(scroller);
+  }
+
+  private clearPendingScroll() {
+    this.visibleScrollObserver?.disconnect();
+    this.visibleScrollObserver = null;
+    this.pendingScrollRestore = null;
+    this.requestedRevealKey = null;
+  }
+
+  private scrollRowIntoView(key: string) {
+    const row = this.rowForKey(key);
+    const scroller = this.scroller();
+    if (!row || !scroller) {
+      return false;
+    }
+    const scrollerRect = scroller.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const scrollPadding =
+      Number.parseFloat(getComputedStyle(scroller).scrollPaddingBottom) || 0;
+    const visibleBottom = scrollerRect.bottom - scrollPadding;
+    if (rowRect.top < scrollerRect.top) {
+      scroller.scrollTop -= scrollerRect.top - rowRect.top;
+    } else if (rowRect.bottom > visibleBottom) {
+      scroller.scrollTop += rowRect.bottom - visibleBottom;
+    }
+    return true;
   }
 
   private rowForKey(key: string | null | undefined) {

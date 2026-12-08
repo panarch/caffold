@@ -1972,6 +1972,13 @@ heading's grid gives its text what the choice leaves. A choice pressed from the
 keyboard hides with its list, so once the route shows the other list, Review
 focuses the same choice in that list's heading.
 
+Detail captures the visible navigator's position before leaving Review. The
+shared File Tree restores it when the list is shown. For a file opened by a
+link, Files waits for the directory reads that put the linked row in its
+tree. After restoration, File Tree scrolls only as far as needed to show the
+row, including when a person opens the folded drawer. Changing the selected
+file discards a pending reveal.
+
 A view's place is kept in the terms of the leaf that drew it: for source or a
 diff, whose wrapped rows change height with the viewer's width, the row at the
 top and how far into it, with the sideways scroll; the scroll of Markdown; for
@@ -2245,10 +2252,10 @@ that cached review instance. Detail hands the active entry its context again
 with every subject snapshot. Review fits the route it is handed to the bound
 Task and the selected file, such as a representation the file lacks giving way
 to its pair, and applies, records, and compares only the fitted route. A
-handoff with the same identity, roots, and fitted route keeps the newer Task
-fields, such as branch and HEAD, for later requests and starts no request.
-Whenever the handed route differs from the fitted one, Review asks for the
-fitted route's address.
+subject refresh with the same identity, roots, and fitted route keeps the
+newer Task fields, such as branch and HEAD, for later requests. Whenever the
+handed route differs from the fitted one, Review asks for the fitted route's
+address.
 
 Each changes component tracks how far its read has come in one explicit graph
 (`changes-reading.ts`): no data, a first read, a failed first read, data read
@@ -2700,8 +2707,11 @@ and the shared File Tree from workspace snapshots. Directory disclosure and
 tree scroll remain with that instance.
 It emits open-Note, load-directory, Retry, cancel, and close intents. The
 other pane's committed Note is disabled in a selector. `notes/tree.ts` maps
-independently read folder levels to directories-first File Tree nodes and
-reveals the selected Note's containing directories once their rows exist.
+independently read folder levels to directories-first File Tree nodes. The
+navigator opens the selected Note's containing directories once their rows
+exist. On a link open, it also brings the Note's row into the visible part of
+the list once its rows and layout are ready, leaving space for the floating
+navigation controls at the bottom.
 
 The workspace publishes semantic `data-notes-view` and `data-notes-picker`
 state. CSS uses available workspace width: at least 641px gives each document

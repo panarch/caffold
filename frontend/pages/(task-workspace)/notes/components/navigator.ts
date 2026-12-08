@@ -56,6 +56,7 @@ export interface NotesNavigatorSnapshot {
   disabledNoteId: string;
   // The directories that hold the open Note.
   reveal: { noteId: string; keys: string[] };
+  linkNavigation?: symbol;
 }
 
 const LOADING_MESSAGE = copy.loadingNotes;
@@ -87,6 +88,8 @@ export class CaffoldNotesNavigator extends CaffoldElement {
 
   private revealSignature = "";
   private pendingRevealKeys: string[] = [];
+  private linkNavigation: symbol | undefined;
+  private pendingLinkedNote = "";
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -218,7 +221,17 @@ export class CaffoldNotesNavigator extends CaffoldElement {
     if (!changed.has("snapshot")) {
       return;
     }
-    const { levels, selectedNoteId, picker, disabledNoteId } = this.snapshot;
+    const { levels, selectedNoteId, picker, disabledNoteId, linkNavigation } =
+      this.snapshot;
+    if (this.linkNavigation !== linkNavigation) {
+      this.linkNavigation = linkNavigation;
+      this.pendingLinkedNote = linkNavigation ? selectedNoteId : "";
+      this.fileTree.cancelRequestedReveal();
+    }
+    if (picker && linkNavigation) {
+      this.pendingLinkedNote = "";
+      this.fileTree.cancelRequestedReveal();
+    }
     if (this.dataset.picker !== picker) {
       this.dataset.picker = picker;
     }
@@ -232,6 +245,12 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       expandNewDirectories: false,
     });
     this.revealOpenNote();
+    if (
+      this.pendingLinkedNote &&
+      this.fileTree.requestRevealKey(noteKey(this.pendingLinkedNote))
+    ) {
+      this.pendingLinkedNote = "";
+    }
   }
 
   actionHintScope({ scopeId = "notes", ...pull }: ActionHintPull = {}) {

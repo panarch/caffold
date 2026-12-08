@@ -99,6 +99,7 @@ interface RouteOptions {
   preserveLoadedTask?: boolean;
   recovery?: ActiveTaskRecovery | null;
   defaultCwdPath?: string;
+  linkNavigation?: symbol;
 }
 
 // A Task made elsewhere under Tasks, which this screen opens; `adopted` is
@@ -443,10 +444,15 @@ export class CaffoldTasksPage extends CaffoldElement {
           preserveLoadedTask,
           route,
           presentation: this.detailPresentation,
+          linkNavigation: options.linkNavigation,
         });
       } else {
         const section = this.taskNavigator()?.sectionFor(nextSectionId);
-        this.taskDetail()?.prepareSection(section, route);
+        this.taskDetail()?.prepareSection(
+          section,
+          route,
+          options.linkNavigation,
+        );
       }
     } else if (nextView === "recovery") {
       this.taskNew.value?.deactivate();
@@ -504,7 +510,11 @@ export class CaffoldTasksPage extends CaffoldElement {
         this.requestRoute({ kind: "tasks" }, { correction: true });
         return null;
       }
-      return await this.taskDetail()?.openSection(section, route);
+      return await this.taskDetail()?.openSection(
+        section,
+        route,
+        options.linkNavigation,
+      );
     }
     if (route?.threadId) {
       this.taskNew.value?.deactivate();
@@ -520,6 +530,7 @@ export class CaffoldTasksPage extends CaffoldElement {
         preserveLoadedTask: prepared.preserveLoadedTask,
         route,
         presentation: this.detailPresentation,
+        linkNavigation: options.linkNavigation,
       });
       if (this.adoptedThreadId === route.threadId) {
         this.adoptedThreadId = "";

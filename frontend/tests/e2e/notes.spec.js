@@ -1605,6 +1605,75 @@ test("a Note's link to another Note opens it in place and Back returns to the li
   await expect(page).toHaveURL(/\/notes\/storage$/);
 });
 
+test("brings a linked Note into view once its folder and navigator are shown", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await stubNotes(page, {
+    tree: {
+      ...TREE,
+      notes: [
+        ...TREE.notes,
+        ...Array.from({ length: 72 }, (_, index) => ({
+          id: `folder-note-${index}`,
+          directoryId: "decisions",
+          name: `Note ${String(index).padStart(2, "0")}`,
+          updatedAtMs: 1_000,
+        })),
+      ],
+    },
+    notes: {
+      ...NOTES,
+      inbox: note("inbox", { content: "[Read the storage decision](/notes/storage)" }),
+    },
+  });
+  const folderRequested = Promise.withResolvers();
+  const folderReply = Promise.withResolvers();
+  const decisions = (url) => url.pathname === "/api/notes" &&
+    url.searchParams.get("directoryId") === "decisions";
+  await page.route(decisions, async (route) => {
+    folderRequested.resolve();
+    await folderReply.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto("/notes/inbox");
+    await primaryDocument(page).getByRole("link", { name: "Read the storage decision" }).click();
+    await folderRequested.promise;
+    await expect(notesTitle(page)).toHaveText("Storage decision");
+    const target = treeEntry(page, "Storage decision");
+    await expect(target).toHaveCount(0);
+    folderReply.resolve();
+    await expect(target).toHaveAttribute("aria-current", "true");
+    if (testInfo.project.name === "phone") {
+      await expect(notesNavigator(page)).toBeHidden();
+      await captureReviewScreenshot(page, testInfo, "note-link-phone");
+      await page.setViewportSize({ width: 1280, height: 844 });
+    }
+    await expect(target).toBeInViewport();
+    await expect.poll(() => target.evaluate((row) => {
+      const scrollport = row.closest(".file-tree-scroll");
+      const clearance = Number.parseFloat(getComputedStyle(scrollport).scrollPaddingBottom) || 0;
+      const rowBox = row.getBoundingClientRect();
+      const scrollBox = scrollport.getBoundingClientRect();
+      return rowBox.top >= scrollBox.top - 1 &&
+        rowBox.bottom <= scrollBox.bottom - clearance + 1;
+    })).toBe(true);
+    await captureReviewScreenshot(page, testInfo, "note-link-visible-row");
+
+    const scrollport = notesNavigator(page).locator(".file-tree-scroll");
+    await scrollport.evaluate((element) => { element.scrollTop = 96; });
+    await expect(target).not.toBeInViewport();
+    const tabs = page.locator("caffold-task-workspace-navigation");
+    await tabs.locator('button[data-workspace-mode="settings"]').click();
+    const refreshed = page.waitForResponse((response) => decisions(new URL(response.url())));
+    await tabs.getByRole("button", { name: "Notes", exact: true }).click();
+    await refreshed;
+    await expect(target).toHaveAttribute("aria-current", "true");
+    await expect.poll(() => scrollport.evaluate((element) => element.scrollTop)).toBe(96);
+    await expect(target).not.toBeInViewport();
+  } finally {
+    folderReply.resolve();
+  }
+});
+
 test("a Note link inside a pair opens that Note alone and Back restores the pair", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
   await stubNotes(page, {
     notes: { ...NOTES, inbox: note("inbox", { content: "# Inbox\n\nRead [the storage decision](/notes/storage).\n" }) },
