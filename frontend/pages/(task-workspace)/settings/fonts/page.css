@@ -189,39 +189,6 @@ ul {
   place-items: center;
 }
 
-.settings-fonts-reset {
-  position: relative;
-  isolation: isolate;
-  box-sizing: border-box;
-  display: grid;
-  width: var(--settings-context-action-size);
-  height: var(--settings-context-action-size);
-  min-height: var(--settings-context-action-size);
-  place-items: center;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--control-fg);
-  cursor: pointer;
-}
-
-.settings-fonts-reset::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--interface-compact-hit-outset) 0;
-  border: 1px solid var(--border);
-  border-radius: 0.3125rem;
-  background: var(--surface);
-  content: "";
-}
-
-.settings-fonts-icon {
-  display: block;
-  flex: none;
-  width: var(--interface-icon-size);
-  height: var(--interface-icon-size);
-}
-
 /* The notice's text fills the row and its button keeps its label's width. */
 .settings-fonts-notice-content {
   display: grid;
@@ -264,44 +231,6 @@ ul {
   flex-wrap: wrap;
   justify-content: end;
   gap: var(--interface-space-4);
-}
-
-.settings-fonts-button {
-  display: inline-flex;
-  min-height: var(--settings-page-action-size);
-  align-items: center;
-  justify-content: center;
-  gap: var(--interface-space-3);
-  padding: 0 var(--interface-space-5);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.settings-fonts-button:focus-visible,
-.settings-fonts-reset:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-  background: var(--control-hover-bg);
-}
-
-@media (hover: hover) {
-  .settings-fonts-button:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    outline: none;
-    background: var(--control-hover-bg);
-  }
-}
-
-.settings-fonts-button:disabled {
-  color: var(--disabled-text);
-  cursor: default;
 }
 
 /* Narrow pages put a font choice and the notice's button under their text. A

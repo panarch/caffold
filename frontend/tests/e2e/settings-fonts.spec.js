@@ -177,7 +177,7 @@ test("lays out this browser's choices, the presets, and the uploads with their s
   // The browser's own list opens, under a Lucide arrow drawn over the box, at
   // Settings' text size.
   await expect(codeSelect).toHaveCSS("appearance", "none");
-  await expect(codeSelect).toHaveCSS("font-size", "14px");
+  await expect(codeSelect).toHaveCSS("font-size", "13px");
   const arrow = await codeSelect.evaluate((select) => {
     const icon = select.parentElement.shadowRoot.querySelector(".select-chevron");
     const box = select.getBoundingClientRect();

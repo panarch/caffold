@@ -93,11 +93,12 @@
 /* The folder grows with the column; the buttons keep their labels' width and
    stay together. A long path scrolls inside the field. Where the field would
    drop below 16rem, too short to read a folder's last part, the buttons move
-   to the next line as one group, at its right edge where Save sat. */
+   to the next line as one group, at its right edge where Save sat. On one
+   line the field and the buttons stand one height. */
 .settings-claude-config-dir-control {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: var(--interface-space-4);
   min-width: 0;
   margin: 0;
@@ -132,42 +133,6 @@
   margin-inline-start: auto;
 }
 
-.settings-claude-config-dir-control button {
-  display: inline-flex;
-  min-height: var(--settings-page-action-size);
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.settings-claude-config-dir-control button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-  background: var(--control-hover-bg);
-}
-
-@media (hover: hover) {
-  .settings-claude-config-dir-control button:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    outline: none;
-    background: var(--control-hover-bg);
-  }
-}
-
-.settings-claude-config-dir-control button:disabled {
-  color: var(--disabled-text);
-  cursor: default;
-}
-
 @container settings-claude (max-width: 520px) {
   .settings-content-section > header {
     align-items: start;
@@ -176,6 +141,6 @@
 }
 
 :host([hidden]),
-.settings-claude-config-dir-control button[hidden] {
+.settings-button[hidden] {
   display: none;
 }

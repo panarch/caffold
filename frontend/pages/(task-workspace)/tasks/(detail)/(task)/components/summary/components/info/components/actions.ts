@@ -31,7 +31,7 @@ import {
 } from "./actions/language-servers.js";
 import { copy } from "./actions.locale.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import switchStyle from "#app/component-styles/switch.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./actions.css.js";
@@ -100,7 +100,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
 
   static override styles = [
     scopedStyle(busySpin, ".task-detail-action-icon.is-busy"),
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     scopedStyle(switchStyle, ".task-detail-language-servers-switch"),
     styles,
   ];

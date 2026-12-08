@@ -15,8 +15,8 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
-import actionIcon from "#tasks/component-styles/action-icon.css.js";
 import styles from "./git-menu.css.js";
 
 // What the menu asks the Detail layout to open.

@@ -12,8 +12,8 @@ export function buttonLook(button) {
   });
 }
 
-// The same values for the shared bordered button in component-styles/secondary-button.css.
-export function secondaryButtonLook(page) {
+// The same values for the shared bordered button in component-styles/button.css.
+export function sharedButtonLook(page) {
   return page.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.cssText = [

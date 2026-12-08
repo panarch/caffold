@@ -47,8 +47,8 @@ import type {
   CaffoldArchivedTaskList,
 } from "./archived-task-list.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
-import actionIcon from "#tasks/component-styles/action-icon.css.js";
 import styles from "./navigator.css.js";
 
 const ICON = "task-action-icon";

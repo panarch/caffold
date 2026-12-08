@@ -34,8 +34,8 @@ import type {
 } from "../components/task-absence.js";
 import { taskIdOf } from "../task-list-model.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
-import actionIcon from "#tasks/component-styles/action-icon.css.js";
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 const REMOVAL_WARNING = localeCopy.codexThreadCouldNotBeFoundCaffoldWillRemove;
@@ -84,7 +84,7 @@ export type TaskRecoveryIntent =
 @customElement("caffold-task-recovery")
 export class CaffoldTaskRecovery extends CaffoldElement {
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     scopedStyle(actionIcon, ".task-action-icon"),
     styles,
   ];

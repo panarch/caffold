@@ -7,8 +7,10 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message as translate } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy as localeCopy } from "./page.locale.js";
 import "../components/alert.js";
 import "../components/note.js";
@@ -19,6 +21,8 @@ import {
   tailscaleQrCodeUrl,
 } from "./tailscale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 const STATE_COPY: Readonly<
@@ -111,7 +115,13 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
   @state()
   private accessor copyState: "idle" | "copied" | "failed" = "idle";
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
   readonly lifecycle = new TailscaleLifecycle({
@@ -129,8 +139,15 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -203,10 +220,11 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="refresh"
               ?disabled=${busy}
               @click=${this.refresh}
-            >${translate(localeCopy.refresh)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(localeCopy.refresh)}</button>
           </header>
           <section
             class="settings-remote-status"
@@ -240,11 +258,13 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
+                class="settings-button"
+                data-emphasis
                 data-action="enable"
                 ?hidden=${!(canManage && state === "serveOff")}
                 ?disabled=${busy}
                 @click=${this.enable}
-              >${translate(localeCopy.enable)}</button>
+              >${inlineIcon("Power", "", "settings-button-icon")}${translate(localeCopy.enable)}</button>
               <button
                 ${this.hints.button({
                   id: "disable",
@@ -252,11 +272,12 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
+                class="settings-button"
                 data-action="disable"
                 ?hidden=${!(canManage && state === "ready")}
                 ?disabled=${busy}
                 @click=${this.disable}
-              >${translate(localeCopy.disable)}</button>
+              >${inlineIcon("PowerOff", "", "settings-button-icon")}${translate(localeCopy.disable)}</button>
               <button
                 ${this.hints.button({
                   id: "retry",
@@ -264,11 +285,12 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
+                class="settings-button"
                 data-action="retry"
                 ?hidden=${!retryShown}
                 ?disabled=${busy}
                 @click=${this.retry}
-              >${translate(localeCopy.retry)}</button>
+              >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(localeCopy.retry)}</button>
             </div>
           </section>
           <caffold-settings-note
@@ -304,9 +326,10 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
+                      class="settings-button"
                       data-action="copy"
                       @click=${this.copyLink}
-                    >${copyLabel}</button>
+                    >${inlineIcon("Copy", "", "settings-button-icon")}${copyLabel}</button>
                     <a
                       ${this.hints.link({
                         id: "open-link",
@@ -316,11 +339,13 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                         action: ACTION_HINT_ACTION.LINK_OPEN,
                         when: Boolean(url),
                       })}
+                      class="settings-button"
+                      data-emphasis
                       data-action="open"
                       href=${url ?? nothing}
                       target="_blank"
                       rel="noopener noreferrer"
-                    >${translate(localeCopy.openLink)}</a>
+                    >${inlineIcon("ExternalLink", "", "settings-button-icon")}${translate(localeCopy.openLink)}</a>
                   </div>
                 </div>
                 <p

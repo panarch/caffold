@@ -21,6 +21,8 @@ import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
 import {
   idleTimeoutValue,
@@ -35,6 +37,8 @@ import {
 import "../components/runtime.js";
 import type { CaffoldSettingsRuntime } from "../components/runtime.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 export const CLAUDE_RUNTIME_RESTART_REQUEST_EVENT =
@@ -100,7 +104,13 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
   @state()
   private accessor draft: string | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
   private readonly configDirLifecycle = new ClaudeSettingsLifecycle({
@@ -119,8 +129,15 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     this,
   );
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -271,9 +288,10 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="submit"
+                  class="settings-button"
                   data-action="save-config-dir"
                   ?disabled=${!configDir.ready || !changed}
-                >${translate(copy.save)}</button>
+                >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.save)}</button>
                 <button
                   ${this.hints.button({
                     id: "use-default-config-dir",
@@ -281,11 +299,12 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
+                  class="settings-button"
                   data-action="use-default-config-dir"
                   ?hidden=${!saved}
                   ?disabled=${!configDir.ready}
                   @click=${this.useDefaultConfigDir}
-                >${translate(copy.useDefault)}</button>
+                >${inlineIcon("Undo2", "", "settings-button-icon")}${translate(copy.useDefault)}</button>
                 <button
                   ${this.hints.button({
                     id: "retry-config-dir",
@@ -293,10 +312,11 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
                     action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   })}
                   type="button"
+                  class="settings-button"
                   data-action="retry-config-dir"
                   ?hidden=${!configDir.retry}
                   @click=${() => this.configDirLifecycle.retry()}
-                >${translate(copy.retry)}</button>
+                >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(copy.retry)}</button>
               </div>
             </form>
           </section>

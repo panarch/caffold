@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import type { SettingsChangeDetail } from "#app/settings.js";
 import {
@@ -26,6 +27,9 @@ import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./page.css.js";
 
 const SETTING_DESCRIPTIONS: Readonly<Record<AppearanceRangeName, string>> =
@@ -53,7 +57,12 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
   @state()
   private accessor settings: Settings = getSettings();
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    scopedStyle(compactIconButton, ".settings-inline-reset"),
+    styles,
+  ];
 
   private readonly settingsChanged = (
     event: CustomEvent<SettingsChangeDetail>,
@@ -93,7 +102,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
       RANGES.every(
         (name) => settings[name] === DEFAULT_APPEARANCE_SETTINGS[name],
       );
-    const resetAllIcon = inlineIcon("RotateCcw", "", "settings-reset-all-icon");
+    const resetAllIcon = inlineIcon("RotateCcw", "", "settings-button-icon");
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -113,7 +122,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
-              class="settings-reset-all"
+              class="settings-button settings-reset-all"
               data-action="reset-appearance"
               ?disabled=${allDefault}
               @click=${resetAppearanceSettings}
@@ -337,7 +346,7 @@ function resetAction(
         ?hidden=${isDefault}
         @click=${reset}
       >
-        ${inlineIcon("RotateCcw", label, "settings-reset-icon")}
+        ${inlineIcon("RotateCcw", label, "settings-button-icon")}
       </button>
     </span>
   `;

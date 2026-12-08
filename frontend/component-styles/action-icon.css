@@ -1,4 +1,5 @@
-/* The icon of an action button. */
+/* The icon of an action button, positioned so it draws above a surface the
+   button paints with `::before`. */
 :scope {
   position: relative;
   display: block;

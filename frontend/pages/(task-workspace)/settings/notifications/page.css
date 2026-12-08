@@ -68,38 +68,6 @@ h4 {
   margin-top: var(--interface-space-2);
 }
 
-button {
-  min-height: var(--settings-page-action-size);
-  padding: 0 var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-  background: var(--control-hover-bg);
-}
-
-@media (hover: hover) {
-  button:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    outline: none;
-    background: var(--control-hover-bg);
-  }
-}
-
-button:disabled {
-  color: var(--disabled-text);
-  cursor: default;
-}
-
 .settings-notification-status {
   margin-top: var(--settings-section-gap);
   padding: var(--interface-space-8);
@@ -130,12 +98,6 @@ button:disabled {
 .settings-notification-actions {
   display: flex;
   gap: var(--interface-space-4);
-}
-
-.settings-notification-actions [data-action="enable"] {
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-  color: var(--primary-action-fg);
 }
 
 /* A request that failed shows as caffold-settings-alert in the same place. */
@@ -225,6 +187,7 @@ p.settings-notification-message {
   }
 }
 
-:host([hidden]) {
+:host([hidden]),
+.settings-button[hidden] {
   display: none;
 }

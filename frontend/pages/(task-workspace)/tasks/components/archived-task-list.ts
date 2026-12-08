@@ -49,7 +49,7 @@ import type {
 } from "../task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./archived-task-list.css.js";
 
@@ -88,7 +88,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       busySpin,
       ".task-archived-action-button.is-loading > .task-archived-action-icon",
     ),
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

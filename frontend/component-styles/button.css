@@ -1,4 +1,5 @@
-/* A bordered text button. */
+/* A bordered button: its label on one line, after an icon when it has one.
+   `data-emphasis` marks the action a page or dialog recommends. */
 :scope {
   position: relative;
   isolation: isolate;
@@ -15,15 +16,22 @@
   color: var(--control-fg);
   cursor: pointer;
   font-size: var(--interface-meta-font-size);
+  text-decoration: none;
   line-height: var(--interface-line-height);
+  white-space: nowrap;
 }
 
 :scope::before {
   position: absolute;
   z-index: -1;
-  inset-inline: 0;
-  inset-block: calc(0px - var(--interface-control-hit-outset));
+  inset: calc(0px - var(--interface-control-hit-outset)) 0;
   content: "";
+}
+
+:scope[data-emphasis] {
+  border-color: var(--primary-action-border);
+  background: var(--primary-action-bg);
+  color: var(--primary-action-fg);
 }
 
 :scope:focus-visible {
@@ -35,5 +43,23 @@
   :scope:hover {
     border-color: var(--border-strong);
     outline: none;
+  }
+}
+
+/* A button that cannot act shows it, emphasized or not, and keeps still under
+   the pointer. */
+:scope:disabled {
+  color: var(--disabled-text);
+  cursor: default;
+}
+
+:scope[data-emphasis]:disabled {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+@media (hover: hover) {
+  :scope:disabled:hover {
+    border-color: var(--border);
   }
 }

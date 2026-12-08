@@ -16,6 +16,7 @@ import { directionalValue, message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../components/alert.js";
@@ -27,6 +28,8 @@ import {
   type RunningServersSnapshot,
 } from "./lifecycle.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import switchStyle from "#app/component-styles/switch.css.js";
 import styles from "./page.css.js";
 
@@ -44,9 +47,13 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
   private accessor running: RunningServersSnapshot;
 
   static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
     scopedStyle(switchStyle, ".settings-language-server-switch"),
     styles,
   ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private readonly languagesLifecycle = new LanguageSettingsLifecycle({
     onChange: (snapshot) => {
@@ -70,8 +77,15 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
     this.running = this.runningLifecycle.snapshot;
   }
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -144,11 +158,11 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                 when: languages.retry,
               })}
               type="button"
-              class="settings-language-servers-button"
+              class="settings-button"
               data-action="retry-languages"
               ?hidden=${!languages.retry}
               @click=${() => this.languagesLifecycle.retry()}
-            >${message(copy.retry)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${message(copy.retry)}</button>
             <ul class="settings-language-servers-list">
               ${(languages.languages ?? []).map(
                 ({ id, name, serverName, enabled: saved }) => {
@@ -252,12 +266,12 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
                       when: running.stopping === null,
                     })}
                     type="button"
-                    class="settings-language-servers-button"
+                    class="settings-button"
                     data-action="turn-off-repository"
                     data-repository=${path}
                     ?disabled=${running.stopping !== null}
                     @click=${this.turnOffRepository}
-                  >${running.stopping === path ? message(copy.turningOff) : message(copy.turnOff)}</button>
+                  >${inlineIcon("PowerOff", "", "settings-button-icon")}${running.stopping === path ? message(copy.turningOff) : message(copy.turnOff)}</button>
                 </li>`;
               })}
             </ul>

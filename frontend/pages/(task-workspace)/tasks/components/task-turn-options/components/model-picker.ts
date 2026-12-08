@@ -27,7 +27,7 @@ import {
   selectedCheck,
 } from "../picker-popover.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import loadingRing from "../component-styles/loading-ring.css.js";
 import optionCheck from "../component-styles/option-check.css.js";
@@ -95,7 +95,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
     scopedStyle(optionCheck, ".task-option-check"),
     scopedStyle(loadingRing, ".task-picker-spinner"),
     scopedStyle(busySpin, ".task-picker-spinner"),
-    scopedStyle(secondaryButton, ".task-model-handoff-button"),
+    scopedStyle(buttonStyle, ".task-model-handoff-button"),
     styles,
   ];
 

@@ -48,9 +48,9 @@ import type {
   TaskForkFailedDetail,
 } from "./info/components/task-fork-dialog.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import detailsPopover from "#app/component-styles/details-popover.css.js";
-import actionIcon from "#tasks/component-styles/action-icon.css.js";
 import styles from "./info.css.js";
 
 let taskInfoInstanceId = 0;

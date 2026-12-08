@@ -19,8 +19,10 @@ import {
   pluralRules,
   message as translate,
 } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import {
   applicationServerKey,
   getOrCreatePushClientId,
@@ -34,6 +36,8 @@ import {
 import "../components/alert.js";
 import { copy as localeCopy } from "./page.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 const STATE_COPY: Readonly<
@@ -119,7 +123,13 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
   private accessor notice: { message: () => string; failed: boolean } | null =
     null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
   private operation = 0;
@@ -210,6 +220,17 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
     }
   }
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
+  }
+
   override render() {
     const copy = STATE_COPY[this.state] ?? STATE_COPY.disabled;
     const busy = this.state === "syncing";
@@ -260,10 +281,11 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="refresh"
               ?disabled=${busy}
               @click=${this.reconcile}
-            >${translate(localeCopy.refresh)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(localeCopy.refresh)}</button>
           </header>
           <section
             class="settings-notification-status"
@@ -284,9 +306,11 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
+                      class="settings-button"
+                      data-emphasis
                       data-action="enable"
                       @click=${this.enable}
-                    >${translate(localeCopy.enable)}</button>`
+                    >${inlineIcon("Bell", "", "settings-button-icon")}${translate(localeCopy.enable)}</button>`
                   : nothing
               }
               ${
@@ -298,9 +322,10 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
+                      class="settings-button"
                       data-action="disable"
                       @click=${this.disableCurrent}
-                    >${translate(localeCopy.disable)}</button>`
+                    >${inlineIcon("BellOff", "", "settings-button-icon")}${translate(localeCopy.disable)}</button>`
                   : nothing
               }
             </div>
@@ -375,11 +400,12 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
+          class="settings-button"
           data-action="remove-installation"
           data-client-id=${installation.clientId}
           ?disabled=${busy}
           @click=${() => this.removeInstallation(installation.clientId)}
-        >${translate(localeCopy.remove)}</button>
+        >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(localeCopy.remove)}</button>
       </article>
     `;
   }

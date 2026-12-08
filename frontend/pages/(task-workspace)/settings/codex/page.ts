@@ -48,8 +48,12 @@ import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 export interface RequestCodexResetCreditDetail {
@@ -140,7 +144,13 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
   @state()
   private accessor copyState: "idle" | "copied" | "failed" = "idle";
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
   private updatesOperation = 0;
@@ -153,8 +163,15 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     this,
   );
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -329,10 +346,12 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
+              ?data-emphasis=${restartRequired}
               data-action="open-codex-restart"
               ?disabled=${restartDisabled}
               @click=${this.openRestart}
-            >${restartLabel}</button>
+            >${inlineIcon("RotateCw", "", "settings-button-icon")}${restartLabel}</button>
           </section>
           ${
             this.restartState === "failed"
@@ -457,9 +476,10 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
               action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
             })}
             type="button"
+            class="settings-button"
             data-action="copy-codex-install"
             @click=${this.copyInstallCommand}
-          >${copyLabel}</button>
+          >${inlineIcon("Copy", "", "settings-button-icon")}${copyLabel}</button>
         </div>
         <p class="settings-codex-sign-in" ?hidden=${!signIn}>
           <code>codex</code>
@@ -549,12 +569,13 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
+          class="settings-button"
           data-action="use-reset-credit"
           data-reset-credit-generic
           ?hidden=${!credits || unlisted === 0 || action.retryPending}
           ?disabled=${!enabled}
           @click=${this.useResetCredit}
-        >${translate(copy.letCodexChooseReset)}</button>
+        >${inlineIcon("TimerReset", "", "settings-button-icon")}${translate(copy.letCodexChooseReset)}</button>
         <button
           ${this.hints.button({
             id: "reset-credit:retry",
@@ -562,6 +583,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
+          class="settings-button"
           data-action="use-reset-credit"
           data-reset-credit-retry
           data-retry="true"
@@ -569,7 +591,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           ?hidden=${!action.retryPending}
           ?disabled=${retryDisabled}
           @click=${this.useResetCredit}
-        >${translate(copy.retryPreviousResetRequest)}</button>
+        >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(copy.retryPreviousResetRequest)}</button>
         ${
           action.state === "failed"
             ? html`<caffold-settings-alert
@@ -603,11 +625,12 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
       })}
       type="button"
+      class="settings-button"
       data-action="use-reset-credit"
       data-credit-id=${creditId || nothing}
       ?disabled=${!enabled || !creditId}
       @click=${this.useResetCredit}
-    >${translate(copy.useReset)}</button></article>`;
+    >${inlineIcon("TimerReset", "", "settings-button-icon")}${translate(copy.useReset)}</button></article>`;
   }
 
   private updatesSection(
@@ -674,10 +697,11 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
           })}
           type="button"
+          class="settings-button"
           data-action="open-codex-update"
           ?disabled=${updateDisabled}
           @click=${this.openUpdate}
-        >${label}</button>
+        >${inlineIcon("CircleArrowUp", "", "settings-button-icon")}${label}</button>
       </section>
     `;
   }

@@ -16,6 +16,8 @@ import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import "../components/alert.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import {
   DECISION_MODEL_PROVIDERS,
   type DecisionModelProvider,
@@ -24,6 +26,8 @@ import {
   type DecisionModelSettingsSnapshot,
 } from "./lifecycle.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 const PROVIDER_CHOICES: Readonly<
@@ -58,7 +62,13 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
     criteriaMessage: "",
   };
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
   // A half-written rule is the person's, not the server's. While one is being
@@ -80,8 +90,15 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
   private readonly choiceLabels = new DrawnRefs<HTMLLabelElement>(this);
   private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -126,10 +143,11 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="refresh"
               ?hidden=${!retry}
               @click=${this.refresh}
-            >${translate(copy.retry)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(copy.retry)}</button>
           </header>
           <caffold-settings-alert
             class="settings-decision-model-message"
@@ -225,8 +243,9 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="submit"
+                      class="settings-button"
                       ?disabled=${locked}
-                    >${translate(copy.saveKey)}</button>
+                    >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.saveKey)}</button>
                     <button
                       ${this.hints.button({
                         id: `remove-key:${provider}`,
@@ -236,12 +255,13 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                       })}
                       type="button"
+                      class="settings-button"
                       data-action="remove-key"
                       data-provider=${provider}
                       ?hidden=${!settings?.[provider].keyConfigured}
                       ?disabled=${locked}
                       @click=${this.removeKey}
-                    >${translate(copy.removeKey)}</button>
+                    >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(copy.removeKey)}</button>
                   </div>
                 </form>
               </section>
@@ -283,8 +303,9 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="submit"
+                class="settings-button"
                 ?disabled=${locked}
-              >${translate(copy.saveExtraRules2)}</button>
+              >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.saveExtraRules2)}</button>
             </div>
           </form>
         </div>

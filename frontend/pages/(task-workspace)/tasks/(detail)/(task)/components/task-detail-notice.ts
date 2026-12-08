@@ -19,7 +19,7 @@ import "#components/loading-text.js";
 import "./task-detail-notice/components/broken-delete-dialog.js";
 import type { CaffoldBrokenTaskDeleteDialog } from "./task-detail-notice/components/broken-delete-dialog.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./task-detail-notice.css.js";
 
 type Domain = "git" | "github";
@@ -64,7 +64,7 @@ export interface TaskDetailNoticeIntent {
 @customElement("caffold-task-detail-notice")
 export class CaffoldTaskDetailNotice extends CaffoldElement {
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 
