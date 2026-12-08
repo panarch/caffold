@@ -4,7 +4,7 @@ import {
   activateActionHint,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
-import { dialogFrame } from "../support/dialog-frame.js";
+import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import { captureReviewScreenshot, emitTaskDetailBootstrap } from "../support/task-fixtures.js";
@@ -46,8 +46,8 @@ test("previews a Markdown fence in a modal and returns focus to its Preview butt
   );
   const blocks = finalMarkdown(page).locator("caffold-task-code-block");
   const previewButton = blocks.nth(0).getByRole("button", { name: "Preview Markdown" });
-  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
-  const preview = dialog.locator("caffold-markdown-preview");
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
+  const preview = page.locator("caffold-task-markdown-preview-dialog caffold-markdown-preview");
 
   await expect(blocks.nth(1).getByRole("button", { name: "Preview Markdown" })).toHaveCount(0);
   await previewButton.click();
@@ -68,11 +68,12 @@ test("previews a Markdown fence in a modal and returns focus to its Preview butt
   );
 
   const viewport = page.viewportSize();
+  await waitForDialogMotion(dialog);
   const geometry = await dialog.evaluate((element) => {
     const box = element.getBoundingClientRect();
-    const title = element.querySelector(".task-markdown-preview-title").getBoundingClientRect();
-    const close = element.querySelector(".task-markdown-preview-close").getBoundingClientRect();
-    const body = element.querySelector("caffold-markdown-preview").getBoundingClientRect();
+    const title = element.querySelector("h2").getBoundingClientRect();
+    const close = element.querySelector(".content-dialog-close").getBoundingClientRect();
+    const body = element.getRootNode().host.querySelector("caffold-markdown-preview").getBoundingClientRect();
     return {
       box: {
         bottom: box.bottom,
@@ -141,8 +142,9 @@ test("opens a preview above the floating conversation and returns focus to its c
   const opener = finalMarkdown(page).getByRole("button", { name: "Preview Markdown" });
   await opener.click();
 
-  const modal = page.locator("caffold-task-conversation caffold-task-markdown-preview-dialog > dialog:modal");
-  await expect(modal.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  const markdownDialog = page.locator("caffold-task-conversation caffold-task-markdown-preview-dialog");
+  const modal = markdownDialog.locator("caffold-task-content-dialog > dialog:modal");
+  await expect(markdownDialog.getByRole("heading", { name: "Release notes" })).toBeVisible();
   const frame = await modal.boundingBox();
   const cardFrame = await card.boundingBox();
   expect(frame.x).toBeLessThan(cardFrame.x);
@@ -164,7 +166,7 @@ test("keeps the same preview through a refresh error and closes it on leaving Ta
     [PREVIEW_SOURCE],
   );
   const previewButton = finalMarkdown(page).getByRole("button", { name: "Preview Markdown" });
-  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
 
   await previewButton.click();
   await expect(dialog).toHaveAttribute("open", "");
@@ -181,11 +183,13 @@ test("keeps the same preview through a refresh error and closes it on leaving Ta
   await expect(
     page.locator('.app-foreground-recovery[data-recovery-state="reconnecting"]'),
   ).toBeVisible();
-  await expect(page.locator("caffold-task-markdown-preview-dialog > dialog:modal")).toHaveCount(1);
+  await expect(page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog:modal")).toHaveCount(1);
   expect(
     await dialog.evaluate((element) => element === window.__markdownPreviewDialog),
   ).toBe(true);
-  await expect(dialog.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  await expect(
+    page.locator("caffold-task-markdown-preview-dialog").getByRole("heading", { name: "Release notes" }),
+  ).toBeVisible();
 
   await page.evaluate(() => {
     history.pushState({}, "", "/tasks/new");
@@ -202,7 +206,7 @@ test("dismisses the old preview before the next Task's detail arrives", { tag: [
   const scenario = await seedPreviewTask(page, "thread_markdown_preview_switch", [PREVIEW_SOURCE]);
   const threadId = "thread_markdown_preview_other";
   const nextTask = { ...scenario.task, id: threadId, threadId, title: "Second conversation" };
-  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
   await finalMarkdown(page).getByRole("button", { name: "Preview Markdown" }).click();
   await expect(dialog).toHaveAttribute("open", "");
   await page.evaluate((threadId) => {
@@ -226,10 +230,10 @@ test("closes the preview when a Note link in it opens the Note", { tag: "@server
     "thread_markdown_preview_note_link",
     ["Record it in [Storage decision](/notes/storage).\n"],
   );
-  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
   await finalMarkdown(page).getByRole("button", { name: "Preview Markdown" }).click();
   await expect(dialog).toHaveAttribute("open", "");
-  const note = dialog.getByRole("link", { name: "Storage decision" });
+  const note = page.locator("caffold-task-markdown-preview-dialog").getByRole("link", { name: "Storage decision" });
   await expect(note).toHaveAttribute("href", "/notes/storage");
   await expect(note).not.toHaveAttribute("target", /.+/);
 
@@ -252,8 +256,8 @@ test("drives the preview with Action Hints and Scroll mode", { tag: "@server-ste
     [LONG_PREVIEW_SOURCE],
   );
   const previewButton = finalMarkdown(page).getByRole("button", { name: "Preview Markdown" });
-  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
-  const preview = dialog.locator("caffold-markdown-preview");
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
+  const preview = page.locator("caffold-task-markdown-preview-dialog caffold-markdown-preview");
   const modalHud = dialog.locator(
     ":scope > caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
   );
@@ -264,6 +268,7 @@ test("drives the preview with Action Hints and Scroll mode", { tag: "@server-ste
   ));
   await activateActionHint(page, /Preview Markdown$/);
   await expect(dialog).toHaveAttribute("open", "");
+  await waitForDialogMotion(dialog);
   await expect(preview).toHaveAttribute("data-render-state", "markdown");
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight,
@@ -308,7 +313,7 @@ test("opens as a sheet along a phone's bottom edge and as tall as a desktop wind
     await page.setViewportSize({ width: 1728, height: 1000 });
   }
   await seedPreviewTask(page, "thread_markdown_preview_frame_" + testInfo.project.name, [PREVIEW_SOURCE]);
-  const dialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
   await finalMarkdown(page)
     .locator("caffold-task-code-block")
     .getByRole("button", { name: "Preview Markdown" })

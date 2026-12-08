@@ -9,8 +9,6 @@ import { templateHtml } from "../../../../../../../../../../tests/support/lit-te
 const registry = installCustomElementUnitRegistry();
 await import("./command-dialog.js");
 const CommandDialog = registry.element("caffold-task-command-dialog");
-const { ActionHints } = await import("#app/action-hints.js");
-const { KeyboardContexts } = await import("#app/keyboard-navigation.js");
 const { ScrollSurfaces } = await import("#app/scroll-scope.js");
 const { eventIdentityKey } = await import("#tasks/task-events.js");
 after(() => registry.restore());
@@ -30,8 +28,10 @@ test("draws a failed command's details and output, and only the details it has",
   });
 
   const drawn = html(commandDialog);
-  assert.match(drawn, /<dialog aria-labelledby="task-command-dialog-title" data-command-status="failed"/);
-  assert.match(drawn, /<p data-command-dialog-status>Failed<\/p>/);
+  assert.match(
+    drawn,
+    /<caffold-task-content-dialog \.heading="Command output" \.subheading="Failed" \.closeLabel="Close command output" \.keyboardId="task-command:thread-1" data-command-status="failed">/,
+  );
   assert.match(drawn, /<dt>Command<\/dt><dd dir="ltr"><code>npm test<\/code><\/dd>/);
   assert.match(drawn, /<dt>Exit code<\/dt><dd><code>1<\/code><\/dd>/);
   assert.doesNotMatch(drawn, /Working directory|Duration|Timeline time/);
@@ -66,20 +66,20 @@ test("says a command is in progress until it ends, and that a declined one was d
   const command = commandEvent("cargo", { status: "inProgress" });
   const running = html(dialogHost({ command: view(command) }));
   assert.match(running, /data-command-status="inProgress"/);
-  assert.match(running, /<p data-command-dialog-status>In progress<\/p>/);
+  assert.match(running, /\.subheading="In progress"/);
   assert.match(running, /<dt>Status<\/dt><dd>In progress<\/dd>/);
   assert.match(running, /<pre>\(No output yet\)<\/pre>/);
 
   // The agent asked to run it and the person said no.
   const open = dialogHost({
     command: view(command),
-    dialog: { value: { open: true } },
+    content: { value: { open: true } },
     requestUpdate() {},
   });
   open.follow([commandEvent("cargo", { status: "declined" })]);
   const declined = html(dialogHost({ command: open.command }));
   assert.match(declined, /data-command-status="declined"/);
-  assert.match(declined, /<p data-command-dialog-status>Declined<\/p>/);
+  assert.match(declined, /\.subheading="Declined"/);
   assert.match(declined, /<pre>\(No output\)<\/pre>/);
 });
 
@@ -101,7 +101,7 @@ test("follows the open command into what is already drawn", () => {
   const host = dialogHost({
     command: view(running),
     openings: 3,
-    dialog: { value: dialog },
+    content: { value: dialog },
     requestUpdate() {
       updates += 1;
     },
@@ -122,7 +122,7 @@ test("follows the open command into what is already drawn", () => {
   assert.equal(updates, 1);
   assert.equal(host.openings, 3, "following draws into the open output block");
   const drawn = html(dialogHost({ command: host.command, openings: 3 }));
-  assert.match(drawn, /<p data-command-dialog-status>Completed<\/p>/);
+  assert.match(drawn, /\.subheading="Completed"/);
   assert.match(drawn, /\.text="test result: ok"/);
 
   dialog.open = false;
@@ -164,9 +164,7 @@ function dialogHost(properties) {
     }),
     ...Object.getOwnPropertyDescriptors(properties),
   });
-  host.hints = new ActionHints(host);
   host.surfaces = new ScrollSurfaces(host);
-  host.keyboard = new KeyboardContexts(host);
   return host;
 }
 

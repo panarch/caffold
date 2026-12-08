@@ -4,6 +4,7 @@ import {
   waitForActionHintTarget,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
   activeListTask,
@@ -802,13 +803,13 @@ test("stands at the end of Back's row, as far from it as Back from the start", {
   await captureReviewScreenshot(page, testInfo, "task-switcher-route-control");
 });
 
-test("draws its header the way the other title-and-X dialogs draw theirs", { tag: "@all-viewports" }, async ({
+test("draws its header the way the content dialogs draw theirs", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
   const tasks = switcherTasks();
   await installSwitcherFixture(page, tasks);
   await page.goto("/tasks/switcher_oldest");
-  // The Markdown and Mermaid previews live in a loaded Task.
+  // The Markdown preview lives in a loaded Task.
   await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
   await expect(page.locator(".task-conversation-pane")).toBeVisible();
 
@@ -816,35 +817,14 @@ test("draws its header the way the other title-and-X dialogs draw theirs", { tag
   await preview.evaluate((element) =>
     element.openMarkdown({ markdown: "# Reference" }));
   const previewDialog = page.locator(
-    "caffold-task-markdown-preview-dialog > dialog",
+    "caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog",
   );
   await expect(previewDialog).toBeVisible();
-  const reference = await dialogHeaderGeometry(previewDialog, {
-    header: ".task-markdown-preview-header",
-    title: ".task-markdown-preview-title",
-    close: ".task-markdown-preview-close",
-  });
+  const reference = await dialogHeaderGeometry(previewDialog, CONTENT_DIALOG_HEADER);
   await previewDialog
     .getByRole("button", { name: "Close Markdown preview" })
     .click();
   await expect(previewDialog).toBeHidden();
-
-  await page
-    .locator("caffold-task-mermaid-preview-dialog")
-    .evaluate((element) => element.openMermaid({}));
-  const mermaidDialog = page.locator(
-    "caffold-task-mermaid-preview-dialog > dialog",
-  );
-  await expect(mermaidDialog).toBeVisible();
-  const mermaidHeader = await dialogHeaderGeometry(mermaidDialog, {
-    header: ".task-mermaid-preview-header",
-    title: ".task-mermaid-preview-title",
-    close: ".task-mermaid-preview-close",
-  });
-  await mermaidDialog
-    .getByRole("button", { name: "Close Mermaid preview" })
-    .click();
-  await expect(mermaidDialog).toBeHidden();
 
   await switcherOpeners(page).click();
   const dialog = page.locator("caffold-task-switcher-dialog > dialog");
@@ -855,14 +835,53 @@ test("draws its header the way the other title-and-X dialogs draw theirs", { tag
     close: ".task-switcher-close",
   });
 
-  expect(mermaidHeader).toEqual(reference);
-  expect(header).toEqual(reference);
-  // The X sits in the header's corner as far from the top and bottom lines as
-  // from the end.
-  const [top, end, bottom] = header.closeInset;
-  expect(end).toBe(top);
-  expect(bottom).toBe(top);
+  expect(headerApartFromX(header)).toEqual(headerApartFromX(reference));
+  // The X itself, not the square around it, stands as far from the end as
+  // the title from the start.
+  expect(header.closeGlyphEnd).toBeCloseTo(header.titleStart, 1);
   await captureReviewScreenshot(page, testInfo, "task-switcher-header");
+});
+
+test("ends its rows where its close button's X ends", { tag: "@all-viewports" }, async ({ page }) => {
+  await installSwitcherFixture(page, switcherTasks());
+  await page.goto("/tasks");
+  const dialog = await openSwitcher(page, { hints: false });
+  const { closeGlyphEnd } = await dialogHeaderGeometry(dialog, {
+    header: ".task-switcher-header",
+    title: ".task-switcher-title",
+    close: ".task-switcher-close",
+  });
+  const rowEnd = await dialog.evaluate((element) => {
+    const row = element.querySelector(".task-switcher-row");
+    const frame = element.getBoundingClientRect();
+    const content =
+      row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingInlineEnd);
+    return frame.right - parseFloat(getComputedStyle(element).borderRightWidth) - content;
+  });
+  expect(rowEnd).toBeCloseTo(closeGlyphEnd, 1);
+});
+
+test("is at least half its tallest on a wide screen and a sheet at least half a phone's height", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}, testInfo) => {
+  // Three Tasks are fewer rows than either least height holds.
+  await installSwitcherFixture(page, switcherTasks());
+  await page.goto("/tasks");
+  const dialog = await openSwitcher(page, { hints: false });
+  const frame = await dialog.evaluate(dialogFrame);
+  if (testInfo.project.name === "phone") {
+    expect(frame).toMatchObject({
+      corners: ["16px", "16px", "0px", "0px"],
+      bottomBorder: "0px",
+    });
+    expect(frame.gaps[0]).toBe(0);
+    expect(frame.gaps[1]).toBe(0);
+    expect(frame.gaps[3]).toBe(0);
+    expect(frame.height).toBeCloseTo(frame.viewportHeight / 2, 0);
+  } else {
+    expect(frame.corners).toEqual(["10px", "10px", "10px", "10px"]);
+    expect(frame.height).toBeCloseTo(16 * frame.rem, 0);
+  }
 });
 
 test("keeps the close button at the left edge of Arabic title-and-X dialogs", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
@@ -878,29 +897,14 @@ test("keeps the close button at the left edge of Arabic title-and-X dialogs", { 
 
   const markdown = page.locator("caffold-task-markdown-preview-dialog");
   await markdown.evaluate((element) => element.openMarkdown({ markdown: "# Reference" }));
-  const markdownDialog = page.locator("caffold-task-markdown-preview-dialog > dialog");
+  const markdownDialog = page.locator(
+    "caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog",
+  );
   await expect(markdownDialog).toBeVisible();
-  const markdownHeader = await dialogHeaderGeometry(markdownDialog, {
-    header: ".task-markdown-preview-header",
-    title: ".task-markdown-preview-title",
-    close: ".task-markdown-preview-close",
-  });
-  expect(markdownHeader.closeInset[1]).toBe(markdownHeader.closeInset[0]);
-  await markdownDialog.locator(".task-markdown-preview-close").click();
+  const markdownHeader = await dialogHeaderGeometry(markdownDialog, CONTENT_DIALOG_HEADER);
+  expect(markdownHeader.closeDrawnEnd).toBeCloseTo(markdownHeader.titleStart, 1);
+  await markdownDialog.locator(".content-dialog-close").click();
   await expect(markdownDialog).toBeHidden();
-
-  const mermaid = page.locator("caffold-task-mermaid-preview-dialog");
-  await mermaid.evaluate((element) => element.openMermaid({}));
-  const mermaidDialog = page.locator("caffold-task-mermaid-preview-dialog > dialog");
-  await expect(mermaidDialog).toBeVisible();
-  const mermaidHeader = await dialogHeaderGeometry(mermaidDialog, {
-    header: ".task-mermaid-preview-header",
-    title: ".task-mermaid-preview-title",
-    close: ".task-mermaid-preview-close",
-  });
-  expect(mermaidHeader).toEqual(markdownHeader);
-  await mermaidDialog.locator(".task-mermaid-preview-close").click();
-  await expect(mermaidDialog).toBeHidden();
 
   await page.getByRole("button", { name: "تغيير المهمة", exact: true }).click();
   const dialog = page.locator("caffold-task-switcher-dialog > dialog");
@@ -911,7 +915,8 @@ test("keeps the close button at the left edge of Arabic title-and-X dialogs", { 
     title: ".task-switcher-title",
     close: ".task-switcher-close",
   });
-  expect(switcherHeader).toEqual(markdownHeader);
+  expect(headerApartFromX(switcherHeader)).toEqual(headerApartFromX(markdownHeader));
+  expect(switcherHeader.closeGlyphEnd).toBeCloseTo(switcherHeader.titleStart, 1);
   await captureReviewScreenshot(page, testInfo, "rtl-task-switcher-header");
   await dialog.locator(".task-switcher-close").click();
   await expect(dialog).toBeHidden();
@@ -1035,10 +1040,33 @@ function routeSwitcherOpener(page) {
 }
 
 /** Header boxes measured from the dialog's own edges, so widths can differ. */
+const CONTENT_DIALOG_HEADER = {
+  header: "header",
+  title: "h2",
+  close: ".content-dialog-close",
+};
+
+// Where the header's parts sit inside the dialog's border, once the dialog
+// has stopped moving, with the close button at rest: focused, it draws its
+// square even where it otherwise draws its icon alone.
+// The header apart from where its X stands across it: the Task Switcher places
+// the X by the X itself, the content dialogs by the square around it.
+function headerApartFromX({ closeEnd, closeDrawnEnd, closeGlyphEnd, closeInset, ...rest }) {
+  return { ...rest, closeInset: [closeInset[0], closeInset[2]] };
+}
+
 async function dialogHeaderGeometry(dialog, selectors) {
+  await waitForDialogMotion(dialog);
+  await dialog.locator(selectors.close).evaluate((button) => button.blur());
   return dialog.evaluate((element, { header, title, close }) => {
     const round = (value) => Math.round(value * 100) / 100;
-    const box = element.getBoundingClientRect();
+    const outer = element.getBoundingClientRect();
+    const frame = getComputedStyle(element);
+    const box = {
+      left: outer.left + parseFloat(frame.borderLeftWidth),
+      right: outer.right - parseFloat(frame.borderRightWidth),
+      top: outer.top + parseFloat(frame.borderTopWidth),
+    };
     const headerElement = element.querySelector(header);
     const headerBox = headerElement.getBoundingClientRect();
     const headerBorder = parseFloat(
@@ -1047,7 +1075,17 @@ async function dialogHeaderGeometry(dialog, selectors) {
     const titleElement = element.querySelector(title);
     const titleBox = titleElement.getBoundingClientRect();
     const titleStyle = getComputedStyle(titleElement);
-    const closeBox = element.querySelector(close).getBoundingClientRect();
+    const closeButton = element.querySelector(close);
+    const closeBox = closeButton.getBoundingClientRect();
+    // The square the button draws, or its icon where it draws none.
+    const surface = getComputedStyle(closeButton, "::before");
+    const closeDrawnBox =
+      surface.borderTopColor === "rgba(0, 0, 0, 0)"
+        ? closeButton.querySelector("svg").getBoundingClientRect()
+        : {
+            left: closeBox.left + parseFloat(surface.left),
+            right: closeBox.right - parseFloat(surface.right),
+          };
     const rtl = getComputedStyle(headerElement).direction === "rtl";
     const startOffset = (outer, inner) => rtl ? outer.right - inner.right : inner.left - outer.left;
     const endOffset = (outer, inner) => rtl ? inner.left - outer.left : outer.right - inner.right;
@@ -1063,6 +1101,8 @@ async function dialogHeaderGeometry(dialog, selectors) {
       ],
       closeSize: [round(closeBox.width), round(closeBox.height)],
       closeEnd: round(endOffset(box, closeBox)),
+      closeDrawnEnd: round(endOffset(box, closeDrawnBox)),
+      closeGlyphEnd: round(endOffset(box, closeButton.querySelector("svg").getBoundingClientRect())),
       closeCenter: round(closeBox.top + closeBox.height / 2 - headerBox.top),
       closeInset: [
         round(closeBox.top - headerBox.top),

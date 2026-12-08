@@ -10,43 +10,24 @@ await import("./mermaid-preview-dialog.js");
 const PreviewDialog = registry.element("caffold-task-mermaid-preview-dialog");
 after(() => registry.restore());
 
-test("hands each requested source to its retained diagram and draws it", () => {
+test("hands each requested source to its retained diagram and shows it", () => {
   const diagram = { source: "", active: false };
-  let shown = 0;
-  const dialog = {
-    open: false,
-    showModal() {
-      shown += 1;
-      this.open = true;
-    },
-  };
+  const content = contentStandIn();
   const opener = { isConnected: true, focus() {} };
   const owner = dialogHost({
-    dialog: { value: dialog },
+    content: { value: content },
     diagram: { value: diagram },
   });
 
   owner.openMermaid({ source: "flowchart LR\n  A --> B", opener });
   assert.deepEqual(diagram, { source: "flowchart LR\n  A --> B", active: true });
-  assert.equal(owner.opener, null);
 
   owner.openMermaid({ source: "pie\n  \"A\" : 1" });
   assert.equal(diagram.source, "pie\n  \"A\" : 1");
-  assert.equal(shown, 1);
+  assert.deepEqual(content.shown, [{ opener }, { opener: undefined }]);
 });
 
-test("keeps an opener that is a control to return focus to", () => {
-  const opener = new globalThis.HTMLElement();
-  const owner = dialogHost({
-    dialog: { value: { open: true } },
-    diagram: { value: { source: "", active: false } },
-  });
-
-  owner.openMermaid({ source: "flowchart LR\n  A --> B", opener });
-  assert.equal(owner.opener, opener);
-});
-
-test("merges its own Close with its diagram's links and scrolling", () => {
+test("hands the dialog its diagram's links and scrolling", () => {
   const diagramPulls = {};
   const diagram = {
     actionHintScope(pull) {
@@ -59,11 +40,10 @@ test("merges its own Close with its diagram's links and scrolling", () => {
     },
   };
   const owner = dialogHost({
-    hints: { scope: () => ({ targets: [{ id: "close" }] }) },
-    keyboard: { contexts: (capabilities) => [capabilities] },
+    content: { value: contentStandIn() },
     diagram: { value: diagram },
   });
-  const [capabilities] = owner.keyboardNavigationContexts();
+  const [shown] = owner.keyboardNavigationContexts();
   const root = {};
   const pull = {
     scopeId: "task-mermaid-preview:thread%2F1",
@@ -72,15 +52,15 @@ test("merges its own Close with its diagram's links and scrolling", () => {
   };
 
   assert.deepEqual(
-    capabilities.actionHints(pull).targets.map(({ id }) => id),
-    ["close", "diagram-link"],
+    shown.actionHints(pull).targets.map(({ id }) => id),
+    ["diagram-link"],
   );
   assert.deepEqual(diagramPulls.actions, {
     ...pull,
     scopeId: "task-mermaid-preview:thread%2F1:diagram",
   });
   assert.deepEqual(
-    capabilities.scroll(pull).surfaces.map(({ id }) => id),
+    shown.scroll(pull).surfaces.map(({ id }) => id),
     ["diagram"],
   );
   assert.deepEqual(diagramPulls.scroll, {
@@ -90,70 +70,46 @@ test("merges its own Close with its diagram's links and scrolling", () => {
   });
 });
 
-test("stops its diagram and returns focus only once the dialog has closed", () => {
-  let focused = 0;
-  const opener = {
-    isConnected: true,
-    focus() {
-      focused += 1;
-    },
-  };
-  const diagram = { active: true };
-  const dialog = { open: true };
-  const owner = dialogHost({
-    opener,
-    dialog: { value: dialog },
-    diagram: { value: diagram },
-  });
+test("stops its diagram when the dialog closes", () => {
+  const diagram = { source: "flowchart LR\n  A --> B", active: true };
+  const owner = dialogHost({ diagram: { value: diagram } });
 
   owner.handleClose();
-  assert.equal(focused, 0);
-  assert.equal(diagram.active, true);
-  assert.equal(owner.opener, opener);
-
-  dialog.open = false;
-  owner.handleClose();
-  assert.equal(focused, 1);
   assert.equal(diagram.active, false);
-  assert.equal(owner.opener, null);
-
-  owner.opener = {
-    isConnected: false,
-    focus() {
-      focused += 1;
-    },
-  };
-  owner.handleClose();
-  assert.equal(focused, 1);
-  assert.equal(owner.opener, null);
 });
 
 test("dismisses the preview without returning focus to the old opener", () => {
-  let closed = 0;
-  const dialog = {
-    open: true,
-    close() {
-      closed += 1;
-      this.open = false;
-    },
-  };
-  const opener = { isConnected: true, focus: () => assert.fail("old opener was focused") };
-  const owner = dialogHost({ opener, dialog: { value: dialog } });
+  const content = contentStandIn();
+  const owner = dialogHost({ content: { value: content } });
 
   owner.dismiss();
-  owner.handleClose();
-  assert.equal(closed, 1);
-  assert.equal(owner.opener, null);
+  assert.deepEqual(content.closed, [[undefined, { focusOpener: false }]]);
 });
 
-// A dialog whose native dialog and diagram are the given stand-ins.
+// The content dialog, recording what it is asked to do.
+function contentStandIn() {
+  return {
+    shown: [],
+    closed: [],
+    show(options) {
+      this.shown.push(options);
+    },
+    close(...args) {
+      this.closed.push(args);
+    },
+    keyboardNavigationContexts(shown) {
+      return [shown];
+    },
+  };
+}
+
+// A dialog whose content dialog and diagram are the given stand-ins.
 function dialogHost(properties) {
   return Object.create(PreviewDialog.prototype, {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
       threadId: "thread/1",
-      opener: null,
-      dialog: { value: undefined },
+      content: { value: undefined },
       diagram: { value: undefined },
     }),
     ...Object.getOwnPropertyDescriptors(properties),

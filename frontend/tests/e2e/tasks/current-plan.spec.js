@@ -15,7 +15,7 @@ import {
   activateActionHintIntoPopover,
   popoverActionHintDialog,
 } from "../support/action-hints.js";
-import { dialogFrame } from "../support/dialog-frame.js";
+import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import {
   installTaskApiFixture,
@@ -237,11 +237,11 @@ test("floats ignored current documents above the stable composer and updates the
   );
   await planButton.click();
   await planFileResponse;
-  const dialog = currentPlan.locator(
-    "caffold-current-plan-document-dialog > dialog",
-  );
+  const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
+  const dialog = documentDialog.locator("caffold-task-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
-  const dialogPath = dialog.locator("[data-current-plan-dialog-path]");
+  await waitForDialogMotion(dialog);
+  const dialogPath = dialog.locator("header p");
   await expect(dialogPath).toHaveText(".caffold/plans/current/PLAN.md");
   await expect(dialogPath).toHaveAttribute(
     "title",
@@ -252,7 +252,7 @@ test("floats ignored current documents above the stable composer and updates the
     exact: true,
   });
   await expect(
-    closeButton.locator(".current-plan-document-close-icon"),
+    closeButton.locator(".content-dialog-close-icon"),
   ).toBeVisible();
   await expect
     .poll(() =>
@@ -262,8 +262,8 @@ test("floats ignored current documents above the stable composer and updates the
       }),
     )
     .toBeLessThan(1);
-  await expect(dialog.locator(".markdown-preview-body h1")).toHaveText(planTitle);
-  const planReference = dialog.getByRole("link", {
+  await expect(documentDialog.locator(".markdown-preview-body h1")).toHaveText(planTitle);
+  const planReference = documentDialog.getByRole("link", {
     name: "Plan reference",
     exact: true,
   });
@@ -312,7 +312,8 @@ test("floats ignored current documents above the stable composer and updates the
   const checklistFileResponse = fileResponse(page, checklistPath);
   await checklistButton.click();
   await checklistFileResponse;
-  const preview = dialog.locator("caffold-markdown-preview");
+  await waitForDialogMotion(dialog);
+  const preview = documentDialog.locator("caffold-markdown-preview");
   await expect(preview).toHaveAttribute("data-render-state", "markdown");
   await expect(preview.locator('input[type="checkbox"]')).toHaveCount(64);
   await expect
@@ -390,9 +391,9 @@ test("floats ignored current documents above the stable composer and updates the
   );
   expect((await (await unreadableProjection).json()).status).toBe("problem");
   expect((await unreadableChecklist).status()).toBe(404);
-  await expect(dialog.locator("[data-current-plan-dialog-error]")).toBeVisible();
+  await expect(documentDialog.locator("[data-current-plan-dialog-error]")).toBeVisible();
   // Beside the long missing path, Retry keeps its label on one line.
-  const documentRetry = dialog.locator('[data-current-plan-dialog-action="retry"]');
+  const documentRetry = documentDialog.locator('[data-current-plan-dialog-action="retry"]');
   expect((await documentRetry.boundingBox()).height).toBeCloseTo(
     await documentRetry.evaluate((button) => Number.parseFloat(getComputedStyle(button).minHeight)),
     0,
@@ -413,7 +414,7 @@ test("floats ignored current documents above the stable composer and updates the
   expect((await retriedChecklist).status()).toBe(404);
   await expect(errorHint).toBeHidden();
   await expect(dialog).toHaveAttribute("open", "");
-  await expect(dialog.locator("[data-current-plan-dialog-error]")).toBeVisible();
+  await expect(documentDialog.locator("[data-current-plan-dialog-error]")).toBeVisible();
 
   writeFileSync(
     join(workspace.absolutePath, ".caffold/plans/current/CHECKLIST.md"),
@@ -428,7 +429,7 @@ test("floats ignored current documents above the stable composer and updates the
   );
   expect((await (await restoredProjection).json()).status).toBe("ready");
   await restoredChecklist;
-  await expect(dialog.locator("[data-current-plan-dialog-error]")).toBeHidden();
+  await expect(documentDialog.locator("[data-current-plan-dialog-error]")).toBeHidden();
   await expect(
     preview.getByText("Recovered checkpoint", { exact: true }),
   ).toBeVisible();
@@ -976,11 +977,13 @@ test("uses the Task cwd instead of its managed worktree root", { tag: "@server-s
   const planResponse = fileResponse(page, planPath);
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
   await planResponse;
-  const dialog = currentPlan.locator("caffold-current-plan-document-dialog > dialog");
-  await expect(dialog.locator("[data-current-plan-dialog-path]")).toHaveText(
+  const dialog = currentPlan.locator(
+    "caffold-current-plan-document-dialog > caffold-task-content-dialog > dialog",
+  );
+  await expect(dialog.locator("header p")).toHaveText(
     "packages/app/.caffold/plans/current/PLAN.md",
   );
-  await expect(dialog.locator("[data-current-plan-dialog-path]")).toHaveAttribute(
+  await expect(dialog.locator("header p")).toHaveAttribute(
     "title",
     planPath,
   );
@@ -1010,9 +1013,13 @@ test("closes the plan document when a Note link in it opens the Note", { tag: "@
   );
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
   await planResponse;
-  const dialog = currentPlan.locator("caffold-current-plan-document-dialog > dialog");
+  const dialog = currentPlan.locator(
+    "caffold-current-plan-document-dialog > caffold-task-content-dialog > dialog",
+  );
   await expect(dialog).toHaveAttribute("open", "");
-  const note = dialog.getByRole("link", { name: "Storage decision" });
+  const note = currentPlan
+    .locator("caffold-current-plan-document-dialog")
+    .getByRole("link", { name: "Storage decision" });
   await expect(note).toHaveAttribute("href", "/notes/storage");
   await expect(note).not.toHaveAttribute("target", /.+/);
 
@@ -1040,10 +1047,12 @@ test("draws the images the plan names beside it and from the Task root", { tag: 
       requested.push(address.searchParams.get("path"));
     }
   });
-  const dialog = await openPlanDocument(page, workspace);
+  await openPlanDocument(page, workspace);
 
   for (const name of ["Beside", "Rooted"]) {
-    const image = dialog.locator(`caffold-markdown-preview img[alt="${name}"]`);
+    const image = page.locator(
+      `caffold-current-plan-document-dialog caffold-markdown-preview img[alt="${name}"]`,
+    );
     await expect(image).toHaveAttribute("src", /^blob:/);
     await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
   }
@@ -1083,7 +1092,9 @@ test("lets go of a plan image it is still fetching when the plan closes", { tag:
     (request) => new URL(request.url()).pathname === "/api/image",
   );
   const dialog = await openPlanDocument(page, workspace);
-  const image = dialog.locator('caffold-markdown-preview img[alt="Held"]');
+  const image = page.locator(
+    'caffold-current-plan-document-dialog caffold-markdown-preview img[alt="Held"]',
+  );
   await requested;
   await expect(image).toBeHidden();
 
@@ -1219,7 +1230,9 @@ async function openPlanDocument(page, workspace) {
   expect((await (await projection).json()).status).toBe("ready");
   const currentPlan = page.locator("caffold-task-current-plan");
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
-  const dialog = currentPlan.locator("caffold-current-plan-document-dialog > dialog");
+  const dialog = currentPlan.locator(
+    "caffold-current-plan-document-dialog > caffold-task-content-dialog > dialog",
+  );
   await expect(dialog).toHaveAttribute("open", "");
   return dialog;
 }

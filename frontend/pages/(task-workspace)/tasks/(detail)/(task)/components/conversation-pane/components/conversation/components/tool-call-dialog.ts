@@ -1,20 +1,15 @@
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
-import {
-  ACTION_HINT_ACTION,
-  ActionHints,
-  mergeActionHintScopes,
-} from "#app/action-hints.js";
+import { mergeActionHintScopes } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
-import { copy } from "./tool-call-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./tool-call-dialog.locale.js";
+import "#tasks/components/content-dialog.js";
+import type { CaffoldTaskContentDialog } from "#tasks/components/content-dialog.js";
 import { dedupeCanonicalEvents, eventIdentityKey } from "#tasks/task-events.js";
 import {
   formatDate,
@@ -46,33 +41,16 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
 
   static override styles = styles;
 
-  private readonly iconsReady = () => this.requestUpdate();
-  private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly content = new DrawnRef<CaffoldTaskContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly codeBlocks = new DrawnRefs<CaffoldTaskCodeBlock>(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
 
   openToolCall(event: TaskEvent) {
     this.toolCall = event;
     this.openings += 1;
     this.performUpdate();
-    const dialog = this.dialog.value;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
+    this.content.value?.show();
     // A new call starts at its top and its first column.
     const body = this.body.value;
     for (const scrollport of body
@@ -87,7 +65,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
   // just given. A call no longer among them keeps what was last shown.
   follow(events: TaskEvent[]) {
     const open = this.toolCall;
-    if (!open || !this.dialog.value?.open) {
+    if (!open || !this.content.value?.open) {
       return;
     }
     const key = eventIdentityKey(open);
@@ -99,41 +77,41 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
     }
   }
 
+  // Leaving the Task does not return focus to a conversation that is no
+  // longer the one in front of the user.
   dismiss() {
-    const dialog = this.dialog.value;
-    if (dialog?.open) {
-      dialog.close();
-    }
+    this.content.value?.close(undefined, { focusOpener: false });
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) =>
-        mergeActionHintScopes(
-          this.hints.scope(pull),
-          ...this.shownCodeBlocks().map(({ key, block }) =>
-            block.actionHintScope({
-              ...pull,
-              scopeId: `${pull.scopeId}:${key}`,
-            }),
+    return (
+      this.content.value?.keyboardNavigationContexts({
+        actionHints: (pull) =>
+          mergeActionHintScopes(
+            ...this.shownCodeBlocks().map(({ key, block }) =>
+              block.actionHintScope({
+                ...pull,
+                scopeId: `${pull.scopeId}:${key}`,
+              }),
+            ),
           ),
-        ),
-      scroll: (pull) =>
-        mergeScrollSurfaceScopes(
-          this.surfaces.scope(pull),
-          ...this.shownCodeBlocks().map(({ key, label, block }) =>
-            block.scrollSurfaceScope({
-              ...pull,
-              scopeId: `${pull.scopeId}:${key}`,
-              label,
-              clipRoots: [
-                ...(this.body.value ? [this.body.value] : []),
-                ...(pull.clipRoots ?? []),
-              ],
-            }),
+        scroll: (pull) =>
+          mergeScrollSurfaceScopes(
+            this.surfaces.scope(pull),
+            ...this.shownCodeBlocks().map(({ key, label, block }) =>
+              block.scrollSurfaceScope({
+                ...pull,
+                scopeId: `${pull.scopeId}:${key}`,
+                label,
+                clipRoots: [
+                  ...(this.body.value ? [this.body.value] : []),
+                  ...(pull.clipRoots ?? []),
+                ],
+              }),
+            ),
           ),
-        ),
-    });
+      }) ?? []
+    );
   }
 
   override render() {
@@ -144,39 +122,19 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
     const durationMs = payload.durationMs;
     const observedMs = taskEventObservedMs(this.toolCall);
     const result = payload.result ?? [];
-    const closeLabel = message(copy.closeToolCallDetails);
     const clipRoots = () => [this.body.value];
-    return html`<dialog
-      ${drawn(this.dialog)}
-      ${this.keyboard.modal({
-        id: this.threadId
+    return html`<caffold-task-content-dialog
+      ${drawn(this.content)}
+      .heading=${message(copy.toolCallDetails)}
+      .subheading=${this.toolCall ? statusLabel : ""}
+      .closeLabel=${message(copy.closeToolCallDetails)}
+      .keyboardId=${
+        this.threadId
           ? `task-tool-call:${encodeURIComponent(this.threadId)}`
-          : "task-tool-call",
-      })}
-      aria-labelledby="task-tool-call-dialog-title"
+          : "task-tool-call"
+      }
       data-tool-call-status=${this.toolCall ? status : nothing}
-      @click=${this.closeFromBackdrop}
     >
-      <article class="task-tool-call-dialog-card">
-        <header class="task-tool-call-dialog-header">
-          <div>
-            <h2 id="task-tool-call-dialog-title">${message(copy.toolCallDetails)}</h2>
-            <p data-tool-call-dialog-status>${this.toolCall ? statusLabel : ""}</p>
-          </div>
-          <button
-            ${this.hints.button({
-              id: "close",
-              label: closeLabel,
-              action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-            })}
-            type="button"
-            class="task-tool-call-dialog-close"
-            data-tool-call-dialog-action="close"
-            title=${closeLabel}
-            aria-label=${closeLabel}
-            @click=${this.dismiss}
-          >${inlineIcon("X", closeLabel, "task-tool-call-dialog-close-icon")}</button>
-        </header>
         <div
           ${drawn(this.body)}
           ${this.surfaces.surface({
@@ -294,11 +252,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                 )}`
             : nothing
         }</div>
-      </article>
-      <caffold-keyboard-navigation-presentation
-        ${this.keyboard.presentation()}
-      ></caffold-keyboard-navigation-presentation>
-    </dialog>`;
+    </caffold-task-content-dialog>`;
   }
 
   // The code blocks the open call shows, each with the name its scroll
@@ -315,12 +269,6 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
       const block = this.codeBlocks.get(key);
       return block?.isConnected ? [{ key, label, block }] : [];
     });
-  }
-
-  private closeFromBackdrop(event: Event) {
-    if (event.target === this.dialog.value) {
-      this.dismiss();
-    }
   }
 }
 

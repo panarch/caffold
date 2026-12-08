@@ -300,8 +300,8 @@ test("steering stays between command runs when a turn finishes and its history i
   const preview = steer.getByRole("button", { name: "Preview screen.png" });
   await preview.scrollIntoViewIfNeeded();
   await activateActionHint(page, /Preview screen\.png$/);
-  const dialog = page.locator("caffold-task-image-preview-dialog > dialog:modal");
-  await expect(dialog.locator("[data-task-image-preview-name]")).toHaveText("screen.png");
+  const dialog = page.locator("caffold-task-image-preview-dialog > caffold-task-content-dialog > dialog:modal");
+  await expect(dialog.locator("header p")).toHaveText("screen.png");
 
   await openTask(page, completedTask, history);
   await expect(rows).toHaveCount(3);
@@ -383,9 +383,9 @@ test("work details offer a folded group's rows to the keyboard only while it is 
     .nth(2)
     .getByRole("button", { name: "View output" })
     .click();
-  const dialog = page.locator("caffold-task-command-dialog > dialog");
-  await expect(dialog).toHaveAttribute("open", "");
-  await expect(dialog).toContainText("intentionally-missing");
+  const commandOutput = page.locator("caffold-task-command-dialog > caffold-task-content-dialog");
+  await expect(commandOutput.locator(":scope > dialog")).toHaveAttribute("open", "");
+  await expect(commandOutput).toContainText("intentionally-missing");
 });
 
 test("a reader anchored on a command keeps their place when it folds into a group", { tag: ["@server-changes", "@webkit"] }, async ({
@@ -654,9 +654,9 @@ test("an open group of tool calls stays open in work details and offers each cal
   const code = await viewDetails.first().getAttribute("data-action-hint-code");
   await page.keyboard.type(code.toLowerCase());
 
-  const dialog = page.locator("caffold-task-tool-call-dialog > dialog");
+  const dialog = page.locator("caffold-task-tool-call-dialog > caffold-task-content-dialog > dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-tool-call-dialog-section="input"] pre')).toHaveText(
+  await expect(page.locator('caffold-task-tool-call-dialog [data-tool-call-dialog-section="input"] pre')).toHaveText(
     JSON.stringify(TOOL_CALLS.claudeRead.input, null, 2),
   );
   await page.keyboard.press("Escape");

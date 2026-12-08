@@ -15,31 +15,24 @@ test("renders each requested Markdown from the top of the retained preview", () 
   const preview = {
     setMarkdown: (markdown, options) => rendered.push([markdown, options]),
   };
-  let shown = 0;
-  const dialog = {
-    open: false,
-    showModal() {
-      shown += 1;
-      this.open = true;
-    },
-  };
+  const content = contentStandIn();
+  const opener = { isConnected: true, focus() {} };
   const owner = dialogHost({
-    dialog: { value: dialog },
+    content: { value: content },
     preview: { value: preview },
   });
 
-  owner.openMarkdown({ markdown: "# One" });
+  owner.openMarkdown({ markdown: "# One", opener });
   owner.openMarkdown({ markdown: "# Two" });
 
   assert.deepEqual(rendered, [
     ["# One", { scroll: { top: 0, left: 0 } }],
     ["# Two", { scroll: { top: 0, left: 0 } }],
   ]);
-  assert.equal(shown, 1);
-  assert.equal(owner.opener, null);
+  assert.deepEqual(content.shown, [{ opener }, { opener: undefined }]);
 });
 
-test("merges its own Close with its preview's links and scrolling", () => {
+test("hands the dialog its preview's links and scrolling", () => {
   const previewPulls = {};
   const preview = {
     actionHintScope(pull) {
@@ -52,11 +45,10 @@ test("merges its own Close with its preview's links and scrolling", () => {
     },
   };
   const owner = dialogHost({
-    hints: { scope: () => ({ targets: [{ id: "close" }] }) },
-    keyboard: { contexts: (capabilities) => [capabilities] },
+    content: { value: contentStandIn() },
     preview: { value: preview },
   });
-  const [capabilities] = owner.keyboardNavigationContexts();
+  const [shown] = owner.keyboardNavigationContexts();
   const root = {};
   const pull = {
     scopeId: "task-markdown-preview:thread%2F1",
@@ -65,8 +57,8 @@ test("merges its own Close with its preview's links and scrolling", () => {
   };
 
   assert.deepEqual(
-    capabilities.actionHints(pull).targets.map(({ id }) => id),
-    ["close", "preview-link"],
+    shown.actionHints(pull).targets.map(({ id }) => id),
+    ["preview-link"],
   );
   assert.deepEqual(previewPulls.actions, {
     ...pull,
@@ -74,7 +66,7 @@ test("merges its own Close with its preview's links and scrolling", () => {
     actions: { link: "link.open" },
   });
   assert.deepEqual(
-    capabilities.scroll(pull).surfaces.map(({ id }) => id),
+    shown.scroll(pull).surfaces.map(({ id }) => id),
     ["preview"],
   );
   assert.deepEqual(previewPulls.scroll, {
@@ -84,63 +76,38 @@ test("merges its own Close with its preview's links and scrolling", () => {
   });
 });
 
-test("returns focus to a connected opener only once the dialog has closed", () => {
-  let focused = 0;
-  const opener = {
-    isConnected: true,
-    focus() {
-      focused += 1;
-    },
-  };
-  const dialog = { open: true };
-  const owner = dialogHost({ opener, dialog: { value: dialog } });
-
-  owner.handleClose();
-  assert.equal(focused, 0);
-  assert.equal(owner.opener, opener);
-
-  dialog.open = false;
-  owner.handleClose();
-  assert.equal(focused, 1);
-  assert.equal(owner.opener, null);
-
-  owner.opener = {
-    isConnected: false,
-    focus() {
-      focused += 1;
-    },
-  };
-  owner.handleClose();
-  assert.equal(focused, 1);
-  assert.equal(owner.opener, null);
-});
-
 test("dismisses the preview without returning focus to the old opener", () => {
-  let closed = 0;
-  const dialog = {
-    open: true,
-    close() {
-      closed += 1;
-      this.open = false;
-    },
-  };
-  const opener = { isConnected: true, focus: () => assert.fail("old opener was focused") };
-  const owner = dialogHost({ opener, dialog: { value: dialog } });
+  const content = contentStandIn();
+  const owner = dialogHost({ content: { value: content } });
 
   owner.dismiss();
-  owner.handleClose();
-  assert.equal(closed, 1);
-  assert.equal(owner.opener, null);
+  assert.deepEqual(content.closed, [[undefined, { focusOpener: false }]]);
 });
 
-// A dialog whose native dialog and preview are the given stand-ins.
+// The content dialog, recording what it is asked to do.
+function contentStandIn() {
+  return {
+    shown: [],
+    closed: [],
+    show(options) {
+      this.shown.push(options);
+    },
+    close(...args) {
+      this.closed.push(args);
+    },
+    keyboardNavigationContexts(shown) {
+      return [shown];
+    },
+  };
+}
+
+// A dialog whose content dialog and preview are the given stand-ins.
 function dialogHost(properties) {
   return Object.create(PreviewDialog.prototype, {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
       threadId: "thread/1",
-      opener: null,
-      dialog: { value: undefined },
+      content: { value: undefined },
       preview: { value: undefined },
     }),
     ...Object.getOwnPropertyDescriptors(properties),

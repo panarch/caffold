@@ -1,15 +1,13 @@
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { fetchInChunks } from "#app/chunked-fetch.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
-import { copy } from "./image-preview-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./image-preview-dialog.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import "./content-dialog.js";
+import type { CaffoldTaskContentDialog } from "./content-dialog.js";
 
 import styles from "./image-preview-dialog.css.js";
 
@@ -60,26 +58,10 @@ export class CaffoldTaskImagePreviewDialog extends CaffoldElement {
 
   private picture: { fetching: AbortController; objectUrl: string } | null =
     null;
-  private readonly iconsReady = () => this.requestUpdate();
-  private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
-
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
+  private readonly content = new DrawnRef<CaffoldTaskContentDialog>(this);
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) => this.hints.scope(pull),
-    });
+    return this.content.value?.keyboardNavigationContexts() ?? [];
   }
 
   openImage(image: Partial<TaskImagePreviewRequest> = {}) {
@@ -97,81 +79,46 @@ export class CaffoldTaskImagePreviewDialog extends CaffoldElement {
     if (!inline) {
       this.showFetchedPicture(src);
     }
-    const dialog = this.dialog.value;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
+    this.content.value?.show();
     return true;
   }
 
   dismiss() {
-    const dialog = this.dialog.value;
-    if (dialog?.open) {
-      dialog.close();
-    }
+    this.content.value?.close(undefined, { focusOpener: false });
   }
 
   override render() {
-    return html`
-      <dialog
-        ${drawn(this.dialog)}
-        ${this.keyboard.modal({ id: "task-image-preview" })}
-        closedby="any"
-        aria-labelledby="task-image-preview-title"
-        @close=${this.reset}
-      >
-        <article class="task-image-preview-card">
-          <header class="task-image-preview-header">
-            <div>
-              <h2 id="task-image-preview-title">${message(copy.imagePreview)}</h2>
-              <p data-task-image-preview-name>${this.name}</p>
-            </div>
-            <form method="dialog">
-              <button
-                ${this.hints.button({
-                  id: "close",
-                  label: message(copy.closeImagePreview),
-                  action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-                })}
-                type="submit"
-                class="task-image-preview-close"
-                aria-label=${message(copy.closeImagePreview)}
-                title=${message(copy.closeImagePreview)}
-                autofocus
-              >${inlineIcon(
-                "X",
-                message(copy.closeImagePreview),
-                "task-image-preview-close-icon",
-              )}</button>
-            </form>
-          </header>
-          <div class="task-image-preview-body">
-            <div class="task-image-preview-viewport">
-              <img
-                data-task-image-preview-image
-                alt=${this.name}
-                src=${this.src || nothing}
-                ?hidden=${this.view !== "image"}
-                @load=${this.showLoaded}
-                @error=${this.showUnavailable}
-              >
-              <caffold-loading-text
-                data-task-image-preview-loading
-                ?hidden=${this.view !== "loading"}
-              >${message(copy.loadingImage)}</caffold-loading-text>
-              <p
-                class="task-image-preview-unavailable"
-                data-task-image-preview-unavailable
-                ?hidden=${this.view !== "unavailable"}
-              >${message(copy.imagePreviewUnavailable)}</p>
-            </div>
-          </div>
-        </article>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
-    `;
+    return html`<caffold-task-content-dialog
+      ${drawn(this.content)}
+      wide
+      .heading=${message(copy.imagePreview)}
+      .subheading=${this.name}
+      .closeLabel=${message(copy.closeImagePreview)}
+      .keyboardId=${"task-image-preview"}
+      @close=${this.reset}
+    >
+      <div class="task-image-preview-body">
+        <div class="task-image-preview-viewport">
+          <img
+            data-task-image-preview-image
+            alt=${this.name}
+            src=${this.src || nothing}
+            ?hidden=${this.view !== "image"}
+            @load=${this.showLoaded}
+            @error=${this.showUnavailable}
+          >
+          <caffold-loading-text
+            data-task-image-preview-loading
+            ?hidden=${this.view !== "loading"}
+          >${message(copy.loadingImage)}</caffold-loading-text>
+          <p
+            class="task-image-preview-unavailable"
+            data-task-image-preview-unavailable
+            ?hidden=${this.view !== "unavailable"}
+          >${message(copy.imagePreviewUnavailable)}</p>
+        </div>
+      </div>
+    </caffold-task-content-dialog>`;
   }
 
   // A picture the server holds is fetched in cells; the list that opened the

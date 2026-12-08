@@ -1813,17 +1813,18 @@ test("keeps task event chronology stable through approval, completion, and reloa
   });
   await expect(completedCommandRow).toContainText("Completed");
   await completedCommandAction.click();
-  const commandDialog = tasksPage.locator("caffold-task-command-dialog > dialog");
+  const commandOutput = tasksPage.locator("caffold-task-command-dialog > caffold-task-content-dialog");
+  const commandDialog = commandOutput.locator(":scope > dialog");
   await expect(completedWorkDetails).toHaveAttribute("open", "");
   await expect(commandDialog).toHaveAttribute("open", "");
-  await expect(commandDialog).toContainText("cargo test");
-  await expect(commandDialog).toContainText("test result: ok");
+  await expect(commandOutput).toContainText("cargo test");
+  await expect(commandOutput).toContainText("test result: ok");
 
   await test.step("keeps the command dialog and work disclosure stable through a live rerender", async () => {
     await emitTaskEvent(turnCompleted, 14);
     await expect(completedWorkDetails).toHaveAttribute("open", "");
     await expect(commandDialog).toHaveAttribute("open", "");
-    await expect(commandDialog).toContainText("test result: ok");
+    await expect(commandOutput).toContainText("test result: ok");
   });
   await commandDialog.getByRole("button", { name: "Close command output" }).click();
   await expect(completedCommandAction).toBeFocused();

@@ -173,8 +173,11 @@ On a phone it keeps the header's start and the Switch task button its end.
 Wide code surfaces show neither the navigator nor that Back, and compact file
 and GitHub screens show a deeper Back instead, so there the Task Switcher
 opens with `T` or from the Conversation. The X in its header closes it, as do
-Escape and a click or tap outside it. It opens with the focus on the list
-rather than on a row, so no Task looks chosen before one is.
+Escape and a click or tap outside it. It opens with the focus on the list rather
+than on a row, so no Task looks chosen before one is. On a wide screen it is a
+window in the middle, never shorter than half its tallest; on a phone, 620px
+wide or narrower, it is a sheet along the bottom edge at least half the screen
+tall.
 
 It takes that order from the first loaded Task list and keeps it until it
 closes, so a Task that finishes while the list is open does not move the row
@@ -464,7 +467,9 @@ image previews, and the current plan's Plan and Checklist open in dialogs of one
 kind. On a phone, 620px wide or narrower, each opens as a sheet along the bottom
 edge of the screen below a narrow dimmed strip, with room after the end of what
 it shows so the last lines clear the screen's rounded corners. In wider windows
-the previews and the plan documents take the window's height.
+each is a window in the middle as tall as the screen. Each closes with its
+close button, Escape, or a press outside it, and the focus goes back to what
+opened it.
 
 A command reads as one line: how far along it is, the command on one line, its
 duration and a failure's exit code once it ends, and **View output**. A command

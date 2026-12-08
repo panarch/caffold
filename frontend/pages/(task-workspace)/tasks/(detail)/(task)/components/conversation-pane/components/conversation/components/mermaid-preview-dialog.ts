@@ -1,19 +1,13 @@
 import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import {
-  ACTION_HINT_ACTION,
-  ActionHints,
-  mergeActionHintScopes,
-} from "#app/action-hints.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
-import { copy } from "./mermaid-preview-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import { emptyScrollSurfaceScope } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
-import { inlineIcon, warmIcons } from "#components/icons.js";
+import { copy } from "./mermaid-preview-dialog.locale.js";
 import "./mermaid-preview-dialog/components/mermaid-diagram.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import "#tasks/components/content-dialog.js";
+import type { CaffoldTaskContentDialog } from "#tasks/components/content-dialog.js";
 import type { MermaidPreviewRequest } from "./code-block.js";
 import type { CaffoldTaskMermaidDiagram } from "./mermaid-preview-dialog/components/mermaid-diagram.js";
 
@@ -30,126 +24,64 @@ export class CaffoldTaskMermaidPreviewDialog extends CaffoldElement {
 
   static override styles = styles;
 
-  private opener: HTMLElement | null = null;
-  private readonly iconsReady = () => this.requestUpdate();
-  private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly content = new DrawnRef<CaffoldTaskContentDialog>(this);
   private readonly diagram = new DrawnRef<CaffoldTaskMermaidDiagram>(this);
 
-  override connectedCallback() {
-    super.connectedCallback();
-    window.addEventListener("caffold:icons-ready", this.iconsReady);
-    void warmIcons();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("caffold:icons-ready", this.iconsReady);
-  }
-
   openMermaid({ source, opener }: MermaidPreviewRequest = {}) {
-    this.opener = opener instanceof HTMLElement ? opener : null;
     const diagram = this.diagram.value;
     if (diagram) {
       diagram.source = `${source ?? ""}`;
       diagram.active = true;
     }
-    const dialog = this.dialog.value;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
+    this.content.value?.show({ opener });
   }
 
   // Leaving the Task does not return focus to a conversation that is no
   // longer the one in front of the user.
   dismiss() {
-    this.opener = null;
-    const dialog = this.dialog.value;
-    if (dialog?.open) {
-      dialog.close();
-    }
+    this.content.value?.close(undefined, { focusOpener: false });
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) =>
-        mergeActionHintScopes(
-          this.hints.scope(pull),
+    return (
+      this.content.value?.keyboardNavigationContexts({
+        actionHints: (pull) =>
           this.diagram.value?.actionHintScope({
             ...pull,
             scopeId: `${pull.scopeId}:diagram`,
           }),
-        ),
-      scroll: (pull) =>
-        this.diagram.value?.scrollSurfaceScope({
-          ...pull,
-          scopeId: `${pull.scopeId}:diagram`,
-          label: message(copy.mermaidPreview),
-        }) ?? emptyScrollSurfaceScope(),
-    });
+        scroll: (pull) =>
+          this.diagram.value?.scrollSurfaceScope({
+            ...pull,
+            scopeId: `${pull.scopeId}:diagram`,
+            label: message(copy.mermaidPreview),
+          }) ?? emptyScrollSurfaceScope(),
+      }) ?? []
+    );
   }
 
   override render() {
-    const closeLabel = message(copy.closeMermaidPreview);
-    const closeIcon = inlineIcon(
-      "X",
-      closeLabel,
-      "task-mermaid-preview-close-icon",
-    );
-    return html`<dialog
-      ${drawn(this.dialog)}
-      ${this.keyboard.modal({
-        id: this.threadId
+    return html`<caffold-task-content-dialog
+      ${drawn(this.content)}
+      .heading=${message(copy.mermaidPreview)}
+      .closeLabel=${message(copy.closeMermaidPreview)}
+      .keyboardId=${
+        this.threadId
           ? `task-mermaid-preview:${encodeURIComponent(this.threadId)}`
-          : "task-mermaid-preview",
-      })}
-      closedby="any"
-      aria-labelledby="task-mermaid-preview-title"
+          : "task-mermaid-preview"
+      }
       @close=${this.handleClose}
     >
-      <article class="task-mermaid-preview-card">
-        <header class="task-mermaid-preview-header">
-          <h2
-            id="task-mermaid-preview-title"
-            class="task-mermaid-preview-title"
-          >${message(copy.mermaidPreview)}</h2>
-          <form method="dialog" class="task-mermaid-preview-close-form">
-            <button
-              ${this.hints.button({
-                id: "close",
-                label: closeLabel,
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              type="submit"
-              class="task-mermaid-preview-close"
-              aria-label=${closeLabel}
-              title=${closeLabel}
-            >${closeIcon}</button>
-          </form>
-        </header>
-        <caffold-task-mermaid-diagram
-          ${drawn(this.diagram)}
-        ></caffold-task-mermaid-diagram>
-      </article>
-      <caffold-keyboard-navigation-presentation
-        ${this.keyboard.presentation()}
-      ></caffold-keyboard-navigation-presentation>
-    </dialog>`;
+      <caffold-task-mermaid-diagram
+        ${drawn(this.diagram)}
+      ></caffold-task-mermaid-diagram>
+    </caffold-task-content-dialog>`;
   }
 
   private handleClose() {
-    if (this.dialog.value?.open) {
-      return;
-    }
     const diagram = this.diagram.value;
     if (diagram) {
       diagram.active = false;
-    }
-    const opener = this.opener;
-    this.opener = null;
-    if (opener?.isConnected) {
-      opener.focus();
     }
   }
 }

@@ -849,36 +849,6 @@ test("icon-only controls use square slots from their semantic control tier", () 
       "--interface-control-hit-size",
     ],
     [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css",
-      ".task-command-dialog-close",
-      "--interface-control-hit-size",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css",
-      ".task-tool-call-dialog-close",
-      "--interface-control-hit-size",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.css",
-      ".task-markdown-preview-close",
-      "--interface-control-hit-size",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.css",
-      ".task-mermaid-preview-close",
-      "--interface-control-hit-size",
-    ],
-    [
-      "pages/(task-workspace)/tasks/components/image-preview-dialog.css",
-      ".task-image-preview-close",
-      "--interface-control-hit-size",
-    ],
-    [
-      "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
-      ".task-switcher-close",
-      "--interface-control-hit-size",
-    ],
-    [
       "pages/(task-workspace)/tasks/components/composer.css",
       ".task-primary-action-button",
       "--interface-control-hit-size",
@@ -1057,36 +1027,6 @@ test("visible controls separate responsive geometry from coarse-pointer hit area
     [
       "pages/(task-workspace)/settings/layout.css",
       ".settings-workspace-detail-header button::before",
-      "--interface-control-hit-outset",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css",
-      ".task-command-dialog-close::before",
-      "--interface-control-hit-outset",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css",
-      ".task-tool-call-dialog-close::before",
-      "--interface-control-hit-outset",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown-preview-dialog.css",
-      ".task-markdown-preview-close::before",
-      "--interface-control-hit-outset",
-    ],
-    [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog.css",
-      ".task-mermaid-preview-close::before",
-      "--interface-control-hit-outset",
-    ],
-    [
-      "pages/(task-workspace)/tasks/components/image-preview-dialog.css",
-      ".task-image-preview-close::before",
-      "--interface-control-hit-outset",
-    ],
-    [
-      "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
-      ".task-switcher-close::before",
       "--interface-control-hit-outset",
     ],
     ["pages/(task-workspace)/tasks/components/composer.css", ".task-primary-action-button::before", "--interface-control-hit-outset"],

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { waitForDialogMotion } from "../support/dialog-frame.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import {
@@ -806,10 +807,9 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   const initialFile = fileResponse(page, checklistPath);
   await openCurrentPlanDocumentWithHint(page, /Open checklist:/);
   await initialFile;
-  const dialog = currentPlan.locator(
-    "caffold-current-plan-document-dialog > dialog",
-  );
-  const preview = dialog.locator("caffold-markdown-preview");
+  const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
+  const dialog = documentDialog.locator("caffold-task-content-dialog > dialog");
+  const preview = documentDialog.locator("caffold-markdown-preview");
   const modalHud = dialog.locator(
     ":scope > caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
   );
@@ -818,6 +818,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
       "caffold-scroll-surface-selector > dialog:modal",
   );
   await expect(dialog).toHaveAttribute("open", "");
+  await waitForDialogMotion(dialog);
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight,
   )).toBe(true);
@@ -873,6 +874,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   const reopenedChecklist = fileResponse(page, checklistPath);
   await checklistButton.click();
   await reopenedChecklist;
+  await waitForDialogMotion(dialog);
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
@@ -890,6 +892,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   const planFile = fileResponse(page, planPath);
   await openCurrentPlanDocumentWithHint(page, /Open plan:/);
   await planFile;
+  await waitForDialogMotion(dialog);
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight,
   )).toBe(true);
@@ -956,9 +959,6 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
     testInfo,
     "scroll-mode-current-plan-horizontal-hud",
   );
-  const documentDialog = currentPlan.locator(
-    "caffold-current-plan-document-dialog",
-  );
   await documentDialog.evaluate((element) => element.deactivate());
   await expect(dialog).not.toHaveAttribute("open", "");
   await expect(modalHud).toBeHidden();
@@ -966,6 +966,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   const replacementPlanFile = fileResponse(page, planPath);
   await planButton.click();
   await replacementPlanFile;
+  await waitForDialogMotion(dialog);
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight,
   )).toBe(true);
@@ -999,6 +1000,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   const refreshedFile = fileResponse(page, checklistPath);
   await checklistButton.click();
   await refreshedFile;
+  await waitForDialogMotion(dialog);
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
@@ -1063,6 +1065,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   const shortPlanFile = fileResponse(page, planPath);
   await planButton.click();
   await shortPlanFile;
+  await waitForDialogMotion(dialog);
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight <= element.clientHeight + 1,
   )).toBe(true);

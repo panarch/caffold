@@ -1656,10 +1656,10 @@ test("retires only a changed Conversation owner while preserving codes and the r
   await page.keyboard.type(survivorCode.toLowerCase());
   await expect(dialog).toBeHidden();
   const previewDialog = page.locator(
-    "caffold-task-image-preview-dialog > dialog:modal",
+    "caffold-task-image-preview-dialog > caffold-task-content-dialog > dialog:modal",
   );
   await expect(previewDialog).toBeVisible();
-  await expect(previewDialog.locator("[data-task-image-preview-name]"))
+  await expect(previewDialog.locator("header p"))
     .toHaveText("owner-b.png");
   await previewDialog.getByRole("button", {
     name: "Close image preview",

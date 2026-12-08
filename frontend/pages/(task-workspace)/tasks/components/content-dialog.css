@@ -1,0 +1,183 @@
+:host {
+  display: contents;
+}
+
+/* A window in the middle of a wide screen, as tall as the screen allows. */
+dialog {
+  width: min(56rem, calc(100vw - 2rem));
+  max-width: none;
+  height: calc(100dvh - 2rem);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / 24%);
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 150ms ease-out,
+    scale 150ms ease-out;
+}
+
+:host([wide]) dialog {
+  width: min(72rem, calc(100vw - 2rem));
+}
+
+/* The backdrop fades through its opacity: Chrome on Android, ending a fade
+   of its color, can show the color it had before for a frame or two. */
+dialog::backdrop {
+  background: rgb(var(--scrim-rgb) / 32%);
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+}
+
+/* It grows in as it opens and fades as it leaves; the backdrop follows. */
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    scale: 0.98;
+  }
+
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+dialog[data-leaving] {
+  opacity: 0;
+  scale: 0.98;
+  transition-timing-function: ease-in;
+}
+
+dialog[data-leaving]::backdrop {
+  opacity: 0;
+}
+
+.content-dialog-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* The title, and the line under it when there is one, beside the close
+   button. The same padding either way, so the header has one height for a
+   title alone and one for a title with its line. What the close button draws
+   stands as far from the end as the title from the start, its larger hit
+   area reaching into the padding. */
+header {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-8);
+  min-width: 0;
+  padding-block: var(--interface-space-4);
+  padding-inline: var(--interface-space-10)
+    calc(var(--interface-space-10) - var(--interface-compact-hit-outset));
+  border-bottom: 1px solid var(--border);
+}
+
+.content-dialog-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+h2,
+.content-dialog-titles p {
+  overflow: hidden;
+  margin: 0;
+  line-height: var(--interface-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+h2 {
+  font-size: var(--interface-heading-font-size);
+}
+
+.content-dialog-titles p {
+  margin-top: var(--interface-space-1);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+}
+
+.content-dialog-close {
+  flex: none;
+  color: var(--control-fg);
+}
+
+.content-dialog-body {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* On a phone it is a sheet along the bottom edge: the full width, its top
+   edge drawn and rounded, rising from below as it opens and sinking as it
+   leaves. */
+@media (max-width: 620px) {
+  dialog {
+    inset: calc(env(safe-area-inset-top) + var(--interface-space-5)) 0 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+    transition: translate 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  :host([wide]) dialog {
+    width: auto;
+  }
+
+  @starting-style {
+    dialog[open] {
+      opacity: 1;
+      scale: 1;
+      translate: 0 100%;
+    }
+  }
+
+  dialog[data-leaving] {
+    opacity: 1;
+    scale: 1;
+    translate: 0 100%;
+    transition: translate 200ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  header {
+    padding-inline: var(--interface-space-6)
+      calc(var(--interface-space-6) - var(--interface-compact-hit-outset));
+  }
+}
+
+/* The close button draws its icon alone here. */
+@media (max-width: 520px) {
+  header {
+    padding-inline-end: max(
+      0rem,
+      calc(
+        var(--interface-space-6) -
+        (var(--interface-compact-hit-size) - var(--interface-icon-size)) /
+        2
+      )
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition: none;
+  }
+}
