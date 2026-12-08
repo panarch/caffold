@@ -23,6 +23,12 @@ dialog[open] {
   flex-direction: column;
 }
 
+/* With no `autofocus` control slotted in, WebKit focuses the dialog itself,
+   which is not a control. */
+dialog:focus-visible {
+  outline: none;
+}
+
 dialog::backdrop {
   background: rgb(var(--scrim-rgb) / 32%);
 }
