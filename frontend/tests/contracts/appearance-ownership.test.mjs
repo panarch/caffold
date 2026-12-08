@@ -622,7 +622,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
   }
   assert.match(
     settingsLayout,
-    /--settings-text-size: var\(--interface-meta-font-size\)/,
+    /--settings-text-size: 0\.8125rem;/,
   );
   assert.match(
     settingsLayout,

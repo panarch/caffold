@@ -2782,7 +2782,9 @@ wording.
 
 Every text action on a Settings page is the shared bordered button with an icon
 before its label, and every icon-only one the shared icon button; a page places
-its actions and never redraws them. Settings text is the Interface meta size.
+its actions and never redraws them. Settings text is 0.8125rem, a step above the
+12px Interface text, and follows the Interface size; the buttons keep the shared
+button's text size.
 
 `caffold-settings-refresh-button` renders the **Refresh** action that Codex,
 Claude, and Grok place beside their page description. It owns the action's icon

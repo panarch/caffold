@@ -3506,23 +3506,23 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   const settingsSmallText = settingsPage
     .locator(".settings-field-copy > span:not(.settings-field-label)")
     .first();
-  // Settings text is the Interface meta size, so it follows the Interface size.
-  const textAndMetaSize = () =>
+  // Settings text is 0.8125rem, so it follows the Interface size with no floor.
+  const textAndRemSize = () =>
     settingsSmallText.evaluate((element) => {
       const probe = document.createElement("span");
-      probe.style.fontSize = "var(--interface-meta-font-size)";
+      probe.style.fontSize = "0.8125rem";
       document.body.append(probe);
-      const meta = getComputedStyle(probe).fontSize;
+      const expected = getComputedStyle(probe).fontSize;
       probe.remove();
-      return [getComputedStyle(element).fontSize, meta];
+      return [getComputedStyle(element).fontSize, expected];
     });
-  const [fullSize, fullMeta] = await textAndMetaSize();
-  expect(fullSize).toBe(fullMeta);
+  const [fullSize, fullExpected] = await textAndRemSize();
+  expect(fullSize).toBe(fullExpected);
   await setRange(interfaceRange, 90);
   await expect
     .poll(async () => {
-      const [size, meta] = await textAndMetaSize();
-      return size === meta && Number.parseFloat(size) < Number.parseFloat(fullSize);
+      const [size, expected] = await textAndRemSize();
+      return size === expected && Number.parseFloat(size) < Number.parseFloat(fullSize);
     })
     .toBe(true);
   await setRange(interfaceRange, 100);
