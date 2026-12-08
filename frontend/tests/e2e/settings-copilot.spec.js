@@ -5,6 +5,7 @@ import {
   actionHintDialog,
 } from "./support/action-hints.js";
 import { copilotSettings as signedIn } from "./support/copilot-settings.js";
+import { formDialog } from "./support/form-dialog.js";
 
 const runtime = signedIn.runtime;
 
@@ -87,7 +88,7 @@ test("Copilot runtime restart requires confirmation and survives leaving Setting
     name: "Restart runtime",
     exact: true,
   });
-  const dialog = page.getByRole("dialog", { name: "Restart Copilot runtime?" });
+  const dialog = formDialog(page, { name: "Restart Copilot runtime?" });
   await expect(restart).toBeEnabled();
   await activateActionHint(page, /Restart runtime$/);
   await expect(dialog).toContainText("ends every running Copilot turn");
@@ -170,8 +171,7 @@ test("Copilot restart failure leaves the last observed runner and allows a retry
   const owner = page.locator("caffold-settings-copilot-page");
   const restart = owner.getByRole("button", { name: "Restart runtime" });
   await restart.click();
-  await page
-    .getByRole("dialog")
+  await formDialog(page)
     .getByRole("button", { name: "Restart Copilot", exact: true })
     .click();
   await expect(owner).toContainText(

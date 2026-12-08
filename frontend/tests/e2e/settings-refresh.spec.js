@@ -7,6 +7,7 @@ import {
   mockCaffoldUpdate,
 } from "./support/browser-defaults.js";
 import { activeTaskProjection, installEventSourceMock, mockAgentModels } from "./support/task-fixtures.js";
+import { formDialog } from "./support/form-dialog.js";
 
 const reports = [
   ["claude", "/api/claude/status", mockClaudeStatus],
@@ -210,7 +211,7 @@ test("a Codex restart completed while hidden requires a fresh report on immediat
   const settings = page.locator("caffold-settings-codex-page");
   await expect(page.locator("caffold-app-shell")).toHaveAttribute("data-foreground-recovery-trigger", "bootstrap");
   await settings.getByRole("button", { name: "Restart runtime", exact: true }).click();
-  await page.getByRole("dialog", { name: "Restart Codex runtime?" }).getByRole("button", { name: "Restart Codex", exact: true }).click();
+  await formDialog(page, { name: "Restart Codex runtime?" }).getByRole("button", { name: "Restart Codex", exact: true }).click();
   await expect.poll(() => settings.evaluate(element => element.runtimeAction)).toBe("restarting");
   await page.evaluate(() => {
     window.settingsVisibility = "hidden";

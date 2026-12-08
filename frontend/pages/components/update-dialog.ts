@@ -1,13 +1,13 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { ACTION_HINT_ACTION, ActionHints } from "../../action-hints.js";
 import { DrawnRef, drawn } from "../../components/drawn-refs.js";
-import { KeyboardContexts } from "../../keyboard-navigation.js";
 import { copy } from "./update-dialog.locale.js";
-import "../../keyboard-navigation/components/presentation.js";
-import { CaffoldElement } from "#app/caffold-element.js";
-import { scopedStyle } from "#app/scoped-style.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import { inlineIcon } from "#components/icons.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -27,64 +27,53 @@ export class CaffoldUpdateDialog extends CaffoldElement {
 
   private ownerClosed = false;
   private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
 
   override render() {
     return html`
-      <dialog
+      <caffold-form-dialog
         ${drawn(this.dialog)}
-        ${this.keyboard.modal({ id: "app:update" })}
-        closedby="any"
-        aria-labelledby="caffold-update-dialog-title"
-        aria-describedby="caffold-update-dialog-description"
+        .heading=${message(copy.caffoldUpdateReady)}
+        .keyboardId=${"app:update"}
         @close=${this.handleClose}
       >
-        <form method="dialog" class="update-dialog-card">
-          <h2 id="caffold-update-dialog-title">${message(copy.caffoldUpdateReady)}</h2>
-          <p id="caffold-update-dialog-description">
-            ${message(copy.newBuildReady)}<br>
-            ${message(copy.reloadNowUseItOrKeepUsingCurrentBuild)}
-          </p>
-          <footer>
-            <button
-              ${this.hints.button({
-                id: "later",
-                label: message(copy.later),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              class="update-dialog-button"
-              type="submit"
-              value="later"
-              autofocus
-            >${inlineIcon("Clock", "", "update-dialog-button-icon")}${message(copy.later)}</button>
-            <button
-              ${this.hints.button({
-                id: "reload",
-                label: message(copy.reload),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              class="update-dialog-button"
-              data-emphasis="primary"
-              type="submit"
-              value="reload"
-            >${inlineIcon("CircleArrowUp", "", "update-dialog-button-icon")}${message(copy.reload)}</button>
-          </footer>
-        </form>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
+        <p slot="description">
+          ${message(copy.newBuildReady)}<br>
+          ${message(copy.reloadNowUseItOrKeepUsingCurrentBuild)}
+        </p>
+        <button
+          ${this.hints.button({
+            id: "later",
+            label: message(copy.later),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          class="update-dialog-button"
+          type="button"
+          value="later"
+          autofocus
+        >${inlineIcon("Clock", "", "update-dialog-button-icon")}${message(copy.later)}</button>
+        <button
+          ${this.hints.button({
+            id: "reload",
+            label: message(copy.reload),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          class="update-dialog-button"
+          data-emphasis="primary"
+          type="button"
+          value="reload"
+        >${inlineIcon("CircleArrowUp", "", "update-dialog-button-icon")}${message(copy.reload)}</button>
+      </caffold-form-dialog>
     `;
   }
 
+  // The dialog never tells a close that arrives after it opened again, so an
+  // owner's close still waiting to be told is forgotten here.
   open() {
-    const dialog = this.dialog.value;
-    if (!dialog || dialog.open) {
-      return;
-    }
-    dialog.returnValue = "";
-    dialog.showModal();
+    this.ownerClosed = false;
+    this.dialog.value?.show();
   }
 
   close() {
@@ -93,13 +82,15 @@ export class CaffoldUpdateDialog extends CaffoldElement {
       return;
     }
     this.ownerClosed = true;
-    dialog.close();
+    dialog.close(undefined, { focusOpener: false });
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) => this.hints.scope(pull),
-    });
+    return (
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.hints.scope(pull),
+      }) ?? []
+    );
   }
 
   private handleClose() {

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { actionHintDialog, enterActionHints } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { activeTaskProjection, canonicalTaskState, captureReviewScreenshot, installEventSourceMock, mockAgentModels } from "../support/task-fixtures.js";
+import { formDialogWindow } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -46,7 +47,8 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
     expect(route.request().method()).toBe("GET");
     return route.fulfill({ status: 409, json: { error } });
   });
-  const appearance = (dialog) => dialog.evaluate((element) => {
+  const appearance = (dialog) => dialog.evaluate((host) => {
+    const element = host.shadowRoot.querySelector("dialog");
     const styles = (node, properties) => {
       const style = getComputedStyle(node);
       return Object.fromEntries(properties.map((property) => [property, style[property]]));
@@ -55,18 +57,18 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
     const button = [...text, "minHeight", "padding", "borderRadius", "borderColor", "backgroundColor", "color", "outlineStyle"];
     return {
       panel: styles(element, ["width", "borderRadius", "borderColor", "backgroundColor", "boxShadow"]),
-      card: styles(element.querySelector("form"), ["padding", "gap"]),
+      body: styles(element.querySelector(".form-dialog-body"), ["padding", "gap"]),
       heading: styles(element.querySelector("h2"), text),
-      task: styles(element.querySelector("p"), text),
-      actions: styles(element.querySelector("footer"), ["gap", "marginTop", "justifyContent"]),
-      cancel: styles(element.querySelector('button[value="cancel"]'), button),
-      confirm: styles(element.querySelector('button[value="delete"]'), button),
+      task: styles(host.querySelector('[slot="description"]'), text),
+      actions: styles(element.querySelector("footer"), ["gap", "padding", "justifyContent"]),
+      cancel: styles(host.querySelector('button[value="cancel"]'), button),
+      confirm: styles(host.querySelector('button[data-emphasis="danger"]'), button),
     };
   });
 
   await page.goto("/tasks");
   await page.getByRole("button", { name: "Delete Archived reference task", exact: true }).click();
-  const reference = page.locator("caffold-task-archived-delete-dialog > dialog");
+  const reference = page.locator("caffold-task-archived-delete-dialog caffold-form-dialog");
   await expect(reference).toBeVisible();
   await page.mouse.move(0, 0);
   const expected = await appearance(reference);
@@ -76,11 +78,11 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
 
   await openBroken(page);
   await page.locator('button[data-task-action="delete-broken-task"]').click();
-  const dialog = page.locator("caffold-broken-task-delete-dialog > dialog");
+  const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await page.mouse.move(0, 0);
   expect(await appearance(dialog)).toEqual(expected);
-  const box = await dialog.boundingBox();
+  const box = await formDialogWindow(dialog).boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
   expect(box.y).toBeGreaterThanOrEqual(0);
@@ -114,7 +116,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await page.keyboard.press("Escape");
   await expect(workspaceHint).toBeHidden();
   await button.press("Enter");
-  const dialog = page.locator("caffold-broken-task-delete-dialog > dialog");
+  const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(task.title);
   await expect(dialog).toContainText(error.worktreePath);
@@ -131,7 +133,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(button).toBeFocused();
   expect(requests).toBe(0);
   await button.click();
-  const box = await dialog.boundingBox();
+  const box = await formDialogWindow(dialog).boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
@@ -170,7 +172,7 @@ test("partial deletion failure is shown in the dialog, and a revoked diagnosis c
   });
   await openBroken(page);
   await page.locator('button[data-task-action="delete-broken-task"]').click();
-  const dialog = page.locator("caffold-broken-task-delete-dialog > dialog");
+  const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Provider delete failed");
   await expect(dialog.getByRole("button", { name: "Delete task", exact: true })).toBeEnabled();
@@ -196,7 +198,7 @@ test("missing worktrees name conversation deletion and stale success leaves a ne
   });
   await openBroken(page, { ...error, code: "managed_worktree_missing", worktreeMissing: true });
   await page.locator('button[data-task-action="delete-broken-task"]').click();
-  const dialog = page.locator("caffold-broken-task-delete-dialog > dialog");
+  const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
   await expect(dialog).toContainText("The worktree folder is missing");
   await expect(dialog).not.toContainText("remaining worktree files");
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();

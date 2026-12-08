@@ -813,6 +813,8 @@ const APP_SHELL_ASSETS = [
   "/assets/components/file-viewer-presentation.js",
   "/assets/components/icons.js",
   "/assets/components/drawn-refs.js",
+  "/assets/components/form-dialog.css.js",
+  "/assets/components/form-dialog.js",
   "/assets/components/loading-text.css.js",
   "/assets/components/loading-text.js",
   "/assets/components/pagination.css.js",

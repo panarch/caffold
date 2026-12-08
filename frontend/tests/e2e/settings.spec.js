@@ -21,6 +21,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "./support/task-fixtures.js";
+import { formDialog } from "./support/form-dialog.js";
 
 const SETTINGS_KEY = "caffold:settings";
 
@@ -821,7 +822,7 @@ test("manually restarts a ready Codex runtime", { tag: "@all-viewports" }, async
   expect(statusRequests).toBe(1);
 
   await activateActionHint(page, /Restart runtime$/);
-  const dialog = page.getByRole("dialog", { name: "Restart Codex runtime?" });
+  const dialog = formDialog(page, { name: "Restart Codex runtime?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Wait for running Tasks and tests to finish");
   await expect(dialog).toContainText("other connected Codex clients");
@@ -931,7 +932,7 @@ test("shows Codex versions and explicitly restarts an outdated runtime", { tag: 
   expect(statusRequests).toBe(1);
 
   await settings.getByRole("button", { name: "Restart runtime" }).click();
-  const dialog = page.getByRole("dialog", { name: "Restart Codex runtime?" });
+  const dialog = formDialog(page, { name: "Restart Codex runtime?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("other connected Codex clients");
   const dialogHost = page.locator(
@@ -1026,7 +1027,7 @@ test("keeps Codex Settings actionable when runtime restart fails", { tag: "@serv
   await expect(settings.locator(".settings-runtime-control"))
     .toHaveAttribute("data-restart-emphasis", "neutral");
   await settings.getByRole("button", { name: "Restart runtime" }).click();
-  await page.getByRole("dialog", { name: "Restart Codex runtime?" })
+  await formDialog(page, { name: "Restart Codex runtime?" })
     .getByRole("button", { name: "Restart Codex" })
     .click();
 
@@ -1125,7 +1126,7 @@ test("shows the newest Codex and updates it through its own confirmation", { tag
   await captureReviewScreenshot(page, testInfo, "settings-codex-update-available");
 
   await update.click();
-  const dialog = page.getByRole("dialog", { name: "Update Codex?" });
+  const dialog = formDialog(page, { name: "Update Codex?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Wait for running Tasks and tests to finish");
   await expect(dialog).toContainText("other connected Codex clients");
@@ -1243,7 +1244,7 @@ test("keeps Codex Settings usable when an update fails", { tag: "@server-steady"
   const settings = page.locator("caffold-settings-codex-page");
   const update = settings.getByRole("button", { name: "Update Codex", exact: true });
   await update.click();
-  await page.getByRole("dialog", { name: "Update Codex?" })
+  await formDialog(page, { name: "Update Codex?" })
     .getByRole("button", { name: "Update Codex" })
     .click();
 
@@ -1281,7 +1282,7 @@ test("a Codex restart in flight holds the update back", { tag: "@server-changes"
   const update = settings.getByRole("button", { name: "Update Codex", exact: true });
   await expect(update).toBeEnabled();
   await settings.getByRole("button", { name: "Restart runtime" }).click();
-  await page.getByRole("dialog", { name: "Restart Codex runtime?" })
+  await formDialog(page, { name: "Restart Codex runtime?" })
     .getByRole("button", { name: "Restart Codex" })
     .click();
 
@@ -1982,7 +1983,7 @@ test("shows reset expiration and requires confirmation before consuming a credit
   await expect.poll(() => statusReads).toBeGreaterThan(previousReads);
   await expect(use).toBeEnabled();
   expect(await use.evaluate((element) => element === window.__resetCreditButton)).toBe(true);
-  const dialog = page.locator("caffold-codex-reset-credit-dialog > dialog");
+  const dialog = page.locator("caffold-codex-reset-credit-dialog caffold-form-dialog");
   await use.click();
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("[data-reset-selection]")).toContainText(`expires ${expiryLabel}`);
@@ -2049,7 +2050,7 @@ test("lists every reported available reset without provider descriptions", { tag
   await captureReviewScreenshot(page, testInfo, "settings-codex-multiple-reset-credits");
 
   await credits.getByRole("button", { name: "Use this reset" }).last().click();
-  const dialog = page.locator("caffold-codex-reset-credit-dialog > dialog");
+  const dialog = page.locator("caffold-codex-reset-credit-dialog caffold-form-dialog");
   await expect(dialog.locator("[data-reset-selection]")).toContainText("Later reset");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(consumeRequests).toBe(0);
@@ -2083,7 +2084,7 @@ test("offers a generic reset when Codex omits individual credit details", { tag:
   await expect(credits.getByText("2 credits cannot be selected individually from Codex's details."))
     .toBeVisible();
   await credits.getByRole("button", { name: "Let Codex choose a reset" }).click();
-  const dialog = page.locator("caffold-codex-reset-credit-dialog > dialog");
+  const dialog = page.locator("caffold-codex-reset-credit-dialog caffold-form-dialog");
   await expect(dialog.getByText("Codex will choose an available credit.", { exact: false }))
     .toBeVisible();
   await page.keyboard.press("Escape");
@@ -2121,7 +2122,7 @@ test("retries an uncertain reset only after confirming the same request", { tag:
 
   await page.goto("/settings/codex");
   const credits = page.locator("caffold-settings-codex-page .settings-codex-reset-credits");
-  const dialog = page.locator("caffold-codex-reset-credit-dialog > dialog");
+  const dialog = page.locator("caffold-codex-reset-credit-dialog caffold-form-dialog");
   await credits.getByRole("button", { name: "Use this reset" }).click();
   await dialog.getByRole("button", { name: "Use reset credit" }).click();
   await expect.poll(() => requests.length).toBe(1);
@@ -2354,7 +2355,7 @@ test("explicitly restarts the Claude runner from its Settings item", { tag: "@se
 
   await revealActionTarget(page, restart);
   await activateActionHint(page, /Restart runtime$/);
-  const dialog = page.getByRole("dialog", { name: "Restart Claude runtime?" });
+  const dialog = formDialog(page, { name: "Restart Claude runtime?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("ends every running Claude turn");
   await dialog.getByRole("button", { name: "Cancel" }).focus();
@@ -2410,7 +2411,7 @@ test("keeps the Claude Settings item actionable when the restart fails", { tag: 
   await page.goto("/settings/claude");
   const settings = page.locator("caffold-settings-claude-page");
   await settings.getByRole("button", { name: "Restart runtime" }).click();
-  await page.getByRole("dialog", { name: "Restart Claude runtime?" })
+  await formDialog(page, { name: "Restart Claude runtime?" })
     .getByRole("button", { name: "Restart Claude" })
     .click();
 

@@ -1,0 +1,135 @@
+:host {
+  display: contents;
+}
+
+/* The header and the buttons keep their place; a body longer than the
+   window scrolls between them. */
+dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(46rem, calc(100dvh - 2rem));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / 24%);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background: rgb(var(--scrim-rgb) / 32%);
+}
+
+:host([danger]) dialog {
+  border-color: var(--danger-border);
+}
+
+/* A title that does not fit wraps rather than losing the end of its
+   question. */
+header {
+  flex: none;
+  padding: var(--interface-space-10) var(--interface-space-10) 0;
+}
+
+h2 {
+  margin: 0;
+  font-size: var(--interface-heading-font-size);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog-body {
+  display: grid;
+  gap: var(--interface-space-5);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--interface-space-5) var(--interface-space-10) 0;
+}
+
+/* What to read first: muted text, its lines apart. A line its owner marks,
+   such as the name of what the dialog acts on, takes its own look. */
+.form-dialog-description {
+  display: grid;
+  gap: var(--interface-space-5);
+}
+
+::slotted([slot="description"]) {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--interface-control-gap);
+  padding: var(--interface-space-8) var(--interface-space-10)
+    var(--interface-space-10);
+}
+
+/* Fields: lines part the header and the buttons from the body. The header
+   stands as tall as the content dialog's, whose close button sets it: one
+   compact control and its padding. */
+:host([divided]) dialog {
+  width: min(34rem, calc(100vw - 2rem));
+}
+
+:host([divided]) header {
+  padding: var(--interface-space-4) var(--interface-space-10);
+  border-bottom: 1px solid var(--border);
+}
+
+:host([divided]) h2 {
+  display: flex;
+  align-items: center;
+  min-height: var(--interface-compact-visual-size);
+}
+
+:host([divided]) .form-dialog-body {
+  gap: var(--interface-space-8);
+  padding: var(--interface-space-8) var(--interface-space-10);
+}
+
+:host([divided]) footer {
+  padding: var(--interface-space-8) var(--interface-space-10);
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 520px) {
+  dialog,
+  :host([divided]) dialog {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+
+  header,
+  .form-dialog-body,
+  footer {
+    padding-inline: var(--interface-space-8);
+  }
+
+  header {
+    padding-top: var(--interface-space-8);
+  }
+
+  footer {
+    padding-bottom: var(--interface-space-8);
+  }
+
+  :host([divided]) header,
+  :host([divided]) .form-dialog-body,
+  :host([divided]) footer {
+    padding-inline: var(--interface-space-8);
+  }
+}

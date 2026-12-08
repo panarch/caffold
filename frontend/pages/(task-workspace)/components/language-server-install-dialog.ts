@@ -6,19 +6,16 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import {
-  KeyboardContexts,
-  mergeKeyboardNavigationContexts,
-} from "#app/keyboard-navigation.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import {
   directionalValue,
   localizedError,
   message,
 } from "#app/localization.js";
-import { copy } from "./language-server-install-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
-import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./language-server-install-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import "#tasks/components/task-turn-options.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -71,13 +68,9 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
   private ready = false;
   private pending = false;
   private error: Error | null = null;
-  private opener: HTMLElement | null = null;
   private createRequestId = 0;
   private readonly hints = new ActionHints(this);
-  private readonly surfaces = new ScrollSurfaces(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
-  private readonly body = new DrawnRef<HTMLDivElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly turnOptions = new DrawnRef<CaffoldTaskTurnOptions>(this);
 
   /**
@@ -101,7 +94,6 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     }
     this.servers = servers;
     this.path = path;
-    this.opener = opener ?? null;
     this.createRequestId += 1;
     this.error =
       path === null
@@ -115,22 +107,15 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
       placement: "below",
     });
     this.updateSetup();
-    const dialog = this.dialog.value;
-    if (dialog) {
-      dialog.returnValue = "";
-      if (!dialog.open) {
-        dialog.showModal();
-      }
-    }
+    this.dialog.value?.show({ opener });
     return true;
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
-    const body = this.body.value;
     const own = this.hints.scope(pull);
     const turnScope = this.turnOptions.value?.actionHintScope({
       scopeId: pull.scopeId,
-      clipRoots: [...(pull.clipRoots ?? []), ...(body ? [body] : [])],
+      clipRoots: pull.clipRoots,
     });
     return mergeActionHintScopes(
       own,
@@ -139,10 +124,10 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const contexts = this.keyboard.contexts({
-      actionHints: (pull) => this.actionHintScope(pull),
-      scroll: (pull) => this.surfaces.scope(pull),
-    });
+    const contexts =
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.actionHintScope(pull),
+      }) ?? [];
     return mergeKeyboardNavigationContexts(
       contexts,
       ...contexts.map(
@@ -157,89 +142,62 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     const servers = this.servers;
     const open = servers.length > 0;
     return html`
-      <dialog
+      <caffold-form-dialog
         ${drawn(this.dialog)}
-        ${this.keyboard.modal({
-          id: "language-server-install",
-          when: open,
-        })}
-        closedby="any"
-        aria-labelledby="language-server-install-title"
-        aria-describedby="language-server-install-description"
-        aria-busy=${this.pending ? "true" : "false"}
-        @close=${this.handleClose}
+        divided
+        .heading=${open ? installTitle(servers) : ""}
+        .keyboardId=${"language-server-install"}
+        .busy=${this.pending}
         @cancel=${this.holdWhilePending}
+        @close=${this.handleClose}
       >
-        <form class="language-server-install-card" @submit=${this.submit}>
-          <header>
-            <h2 id="language-server-install-title">${
-              open ? installTitle(servers) : ""
-            }</h2>
-            <p id="language-server-install-description">${
-              open ? installOutcome(servers) : ""
-            }</p>
-            <ul class="language-server-install-list">
-              ${servers.map(
-                (server) => html`<li>
-                  <span>${installTarget(server)}</span>
-                  <code>${server.installCommand}</code>
-                </li>`,
-              )}
-            </ul>
-          </header>
-          <div
-            ${drawn(this.body)}
-            ${this.surfaces.surface({
-              id: "body",
-              label: () => message(copy.languageServerInstall),
-              clipRoots: () => [this.body.value],
-            })}
-            class="language-server-install-body"
-          >
-            ${
-              this.choosing
-                ? html`<caffold-task-turn-options
-                    ${drawn(this.turnOptions)}
-                    @caffold:task-turn-options-change=${this.updateSetup}
-                  ></caffold-task-turn-options>`
-                : nothing
-            }
-            <div class="language-server-install-error" aria-live="assertive">${
-              this.error
-                ? html`<p role="alert">${this.error.message}</p>`
-                : nothing
-            }</div>
-          </div>
-          <footer>
-            <button
-              ${this.hints.button({
-                id: "cancel",
-                label: message(copy.cancel),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              type="button"
-              class="language-server-install-button"
-              data-language-server-install-action="cancel"
-              ?disabled=${this.pending}
-              @click=${this.cancel}
-            >${inlineIcon("X", "", "language-server-install-button-icon")}${message(copy.cancel)}</button>
-            <button
-              ${this.hints.button({
-                id: "start",
-                label: message(copy.startInstall),
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              data-emphasis="primary"
-              type="submit"
-              class="language-server-install-button"
-              ?disabled=${this.pending || !this.ready || this.path === null}
-            >${inlineIcon("Bot", "", "language-server-install-button-icon")}${this.pending ? message(copy.starting) : message(copy.startInstall)}</button>
-          </footer>
-        </form>
-        <caffold-keyboard-navigation-presentation
-          ${this.keyboard.presentation()}
-        ></caffold-keyboard-navigation-presentation>
-      </dialog>
+        <p slot="description">${open ? installOutcome(servers) : ""}</p>
+        <ul slot="description" class="language-server-install-list">
+          ${servers.map(
+            (server) => html`<li>
+              <span>${installTarget(server)}</span>
+              <code>${server.installCommand}</code>
+            </li>`,
+          )}
+        </ul>
+        ${
+          this.choosing
+            ? html`<caffold-task-turn-options
+                ${drawn(this.turnOptions)}
+                @caffold:task-turn-options-change=${this.updateSetup}
+              ></caffold-task-turn-options>`
+            : nothing
+        }
+        <div class="language-server-install-error" aria-live="assertive">${
+          this.error ? html`<p role="alert">${this.error.message}</p>` : nothing
+        }</div>
+        <button
+          ${this.hints.button({
+            id: "cancel",
+            label: message(copy.cancel),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          type="button"
+          value="cancel"
+          class="language-server-install-button"
+          data-language-server-install-action="cancel"
+          ?disabled=${this.pending}
+        >${inlineIcon("X", "", "language-server-install-button-icon")}${message(copy.cancel)}</button>
+        <button
+          ${this.hints.button({
+            id: "start",
+            label: message(copy.startInstall),
+            action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+          })}
+          slot="actions"
+          data-emphasis="primary"
+          type="button"
+          class="language-server-install-button"
+          ?disabled=${this.pending || !this.ready || this.path === null}
+          @click=${this.submit}
+        >${inlineIcon("Bot", "", "language-server-install-button-icon")}${this.pending ? message(copy.starting) : message(copy.startInstall)}</button>
+      </caffold-form-dialog>
     `;
   }
 
@@ -316,15 +274,8 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     });
   }
 
-  private submit(event: Event) {
-    event.preventDefault();
+  private submit() {
     void this.startInstall();
-  }
-
-  private cancel() {
-    if (!this.pending) {
-      this.dialog.value?.close("cancel");
-    }
   }
 
   private holdWhilePending(event: Event) {
@@ -340,11 +291,6 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     this.turnOptions.value?.hidePopovers();
     this.choosing = false;
     this.draw();
-    const opener = this.opener;
-    this.opener = null;
-    if (opener?.isConnected) {
-      window.requestAnimationFrame(() => opener.focus());
-    }
   }
 
   private draw() {

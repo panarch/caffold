@@ -10,6 +10,7 @@ import {
   mockCaffoldUpdate,
 } from "./support/browser-defaults.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
+import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 
 const serviceWorkerSource = readFileSync(
   new URL("../../service-worker.ts", import.meta.url),
@@ -56,7 +57,7 @@ test("tells each browser once that an update of Caffold was rolled back", { tag:
   );
   await page.goto("/");
 
-  const alert = page.getByRole("dialog", { name: "Caffold update was rolled back" });
+  const alert = formDialog(page, { name: "Caffold update was rolled back" });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText(
     "0.18.3 could not start, so Caffold 0.18.2 was restored. See Settings → About Caffold for details.",
@@ -152,7 +153,7 @@ test("asks again once Caffold answers after a reconnection", { tag: "@server-cha
     "visibility",
   );
   await expect(
-    page.getByRole("dialog", { name: "Caffold update was rolled back" }),
+    formDialog(page, { name: "Caffold update was rolled back" }),
   ).toBeVisible();
   expect(reads).toBe(2);
 });
@@ -175,7 +176,7 @@ test("tells a failed restore and leaves a successful update to the reload dialog
     route.fulfill({ json: answer.status }),
   );
   await page.goto("/");
-  const failed = page.getByRole("dialog", { name: "Caffold update failed" });
+  const failed = formDialog(page, { name: "Caffold update failed" });
   await expect(failed).toContainText(
     "0.18.3 could not start, and 0.18.2 could not be restored. See Settings → About Caffold for details.",
   );
@@ -198,7 +199,7 @@ test("tells a failed restore and leaves a successful update to the reload dialog
   await expect(
     page.locator("caffold-settings-about-page [data-updates-last]"),
   ).toContainText("Updated to 0.18.3");
-  await expect(page.locator("caffold-update-result-dialog > dialog")).toBeHidden();
+  await expect(page.locator("caffold-update-result-dialog caffold-form-dialog")).toBeHidden();
 });
 
 test("suppresses the first install but presents a later replacement", { tag: "@server-changes" }, async ({
@@ -210,13 +211,13 @@ test("suppresses the first install but presents a later replacement", { tag: "@s
 
   await triggerServiceWorkerActivation(page, "first-build");
 
-  await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeHidden();
+  await expect(formDialog(page, { name: "Caffold update ready" })).toBeHidden();
   await expect(page.locator("caffold-settings-about-page")).not.toContainText(
     "Prepared update",
   );
 
   await triggerServiceWorkerActivation(page, "replacement-build");
-  await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeVisible();
+  await expect(formDialog(page, { name: "Caffold update ready" })).toBeVisible();
 });
 
 test("discovers a replacement while the current UI remains open", { tag: "@server-changes" }, async ({ page }) => {
@@ -227,14 +228,14 @@ test("discovers a replacement while the current UI remains open", { tag: "@serve
   const previousUpdateCalls = await serviceWorkerUpdateCalls(page);
 
   await publishServiceWorkerReplacement(page, "replacement-build");
-  await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeHidden();
+  await expect(formDialog(page, { name: "Caffold update ready" })).toBeHidden();
 
   await triggerVisibleServiceWorkerUpdateCheck(page);
 
   await expect.poll(() => serviceWorkerUpdateCalls(page)).toBeGreaterThan(
     previousUpdateCalls,
   );
-  await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeVisible();
+  await expect(formDialog(page, { name: "Caffold update ready" })).toBeVisible();
 });
 
 test("rechecks the worker and server diagnostics when About opens", { tag: "@server-changes" }, async ({
@@ -287,7 +288,7 @@ test("rechecks the worker and server diagnostics when About opens", { tag: "@ser
   expect(diagnostics).toContain("Service Worker controller: none");
   expect(diagnostics).toContain("Service Worker active: server-build-b");
   expect(diagnostics).toContain("Update navigation attempts: 0");
-  await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeVisible();
+  await expect(formDialog(page, { name: "Caffold update ready" })).toBeVisible();
   await expect(page.locator("caffold-build-mismatch-alert")).toBeHidden();
 });
 
@@ -306,11 +307,11 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
     });
   });
 
-  const updateDialog = page.getByRole("dialog", { name: "Caffold update ready" });
+  const updateDialog = formDialog(page, { name: "Caffold update ready" });
   await expect(updateDialog).toBeVisible();
   await expect(updateDialog).toContainText("keep using the current build");
   await expect(
-    updateDialog.locator("#caffold-update-dialog-description br"),
+    updateDialog.locator('[slot="description"] br'),
   ).toHaveCount(1);
   const dialogButtonStyles = await updateDialog.locator("button").evaluateAll((buttons) =>
     buttons.map((button) => {
@@ -325,7 +326,7 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   const primaryColors = await primaryActionColors(page);
   expect(dialogButtonStyles[0]).not.toEqual(primaryColors);
   expect(dialogButtonStyles[1]).toEqual(primaryColors);
-  const dialogBox = await updateDialog.boundingBox();
+  const dialogBox = await formDialogWindow(updateDialog).boundingBox();
   expect(dialogBox).not.toBeNull();
   expect(dialogBox.x).toBeGreaterThanOrEqual(0);
   expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(
@@ -433,7 +434,7 @@ test("keeps consecutive server builds inside the update lifecycle", { tag: "@ser
       buildLabel: "replacement-build-b",
     });
   });
-  const updateDialog = page.getByRole("dialog", {
+  const updateDialog = formDialog(page, {
     name: "Caffold update ready",
   });
   await expect(updateDialog).toBeVisible();
@@ -592,7 +593,7 @@ test("removes a prepared update when its worker becomes unavailable", { tag: "@s
   await waitForServiceWorkerRegistration(page);
 
   await triggerServiceWorkerActivation(page, "discarded-build");
-  const updateDialog = page.getByRole("dialog", {
+  const updateDialog = formDialog(page, {
     name: "Caffold update ready",
   });
   await expect(updateDialog).toBeVisible();
@@ -619,10 +620,10 @@ test("retains activation through an unowned transition and reloads on controller
   await page.goto("/");
   await waitForServiceWorkerRegistration(page);
   await prepareWaitingServiceWorker(page, "replacement-build");
-  await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeVisible();
+  await expect(formDialog(page, { name: "Caffold update ready" })).toBeVisible();
   await interceptPreparedReloads(page);
 
-  await page.getByRole("dialog", { name: "Caffold update ready" })
+  await formDialog(page, { name: "Caffold update ready" })
     .getByRole("button", { name: "Reload" })
     .click();
   await expect.poll(() => serviceWorkerMessageCount(
@@ -806,7 +807,7 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
   );
   await expect(backgroundHint).toBeVisible();
   await triggerServiceWorkerActivation(page, "replacement-build");
-  const updateDialog = page.getByRole("dialog", { name: "Caffold update ready" });
+  const updateDialog = formDialog(page, { name: "Caffold update ready" });
   await expect(backgroundHint).toBeHidden();
   await expect(page.locator("caffold-app-shell")).toHaveAttribute(
     "data-action-hint-last-exit",
@@ -854,7 +855,7 @@ test("prepares and reloads the latest consecutive replacement through the real b
   try {
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
-    await expect(page.getByRole("dialog", { name: "Caffold update ready" })).toBeHidden();
+    await expect(formDialog(page, { name: "Caffold update ready" })).toBeHidden();
     await page.reload();
     await expect.poll(() => activeControllerState(page)).toBe("activated");
     await expect(page.locator('meta[name="caffold-test-build"]')).toHaveAttribute(
@@ -873,7 +874,7 @@ test("prepares and reloads the latest consecutive replacement through the real b
     });
     await openAboutWithoutReload(page);
 
-    const updateDialog = page.getByRole("dialog", {
+    const updateDialog = formDialog(page, {
       name: "Caffold update ready",
     });
     await expect(about).toContainText("browser-build-b");
@@ -1083,7 +1084,7 @@ test("reloads through controllerchange without a custom acknowledgement or loop"
       await shell.pwaUpdateLifecycle.checkForUpdate();
     });
 
-    const updateDialog = page.getByRole("dialog", {
+    const updateDialog = formDialog(page, {
       name: "Caffold update ready",
     });
     await expect(updateDialog).toBeVisible();
@@ -1156,7 +1157,7 @@ test("recovers when the first controlled-update navigation leaves the old docume
       };
     });
 
-    const updateDialog = page.getByRole("dialog", {
+    const updateDialog = formDialog(page, {
       name: "Caffold update ready",
     });
     await expect(updateDialog).toBeVisible();

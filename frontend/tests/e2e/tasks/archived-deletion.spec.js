@@ -11,6 +11,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { formDialog } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -93,13 +94,13 @@ test("confirms permanent deletion and removes the archived row only after succes
   ).toEqual(["Restore Delete archived task", "Delete Delete archived task"]);
 
   await activateActionHint(page, /Delete Delete archived task$/);
-  const dialog = page.getByRole("dialog", {
+  const dialog = formDialog(page, {
     name: "Permanently delete archived task?",
   });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Delete archived task");
   await expect(
-    dialog.locator("#task-delete-dialog-description br"),
+    dialog.locator('[slot="description"] br'),
   ).toHaveCount(1);
   await expect(dialog).toContainText("It cannot be restored.");
   await expect(dialog.locator(".task-delete-dialog-preserved")).toHaveText(
@@ -220,7 +221,7 @@ test("confirms the loaded group once and deletes its snapshot sequentially acros
   await page.goto("/tasks");
   const groupButton = page.getByRole("button", { name: /Delete loaded archived tasks in .*project$/ });
   await groupButton.click();
-  const dialog = page.getByRole("dialog", { name: "Permanently delete 2 loaded archived tasks?" });
+  const dialog = formDialog(page, { name: "Permanently delete 2 loaded archived tasks?" });
   await expect(dialog).toContainText("project");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(deletes).toEqual([]);
@@ -243,7 +244,7 @@ test("confirms the loaded group once and deletes its snapshot sequentially acros
   await expect(page.getByRole("alert")).toContainText("Could not delete the first task.");
   expect(deletes).toEqual(["first", "second"]);
   await page.getByRole("button", { name: "Retry deleting First task" }).click();
-  await page.getByRole("dialog", { name: "Permanently delete archived task?" })
+  await formDialog(page, { name: "Permanently delete archived task?" })
     .getByRole("button", { name: "Delete permanently" }).click();
   await expect(page.locator('.task-archived-row[data-thread-id="first"]')).toHaveCount(0);
   await expect(laterRow).toBeVisible();
@@ -267,7 +268,7 @@ test("keeps a deleted group out of an archived page already in flight", { tag: "
   await page.getByRole("button", { name: "Load more archived tasks" }).click();
   await pageStarted.promise;
   await page.getByRole("button", { name: /Delete loaded archived tasks/ }).click();
-  await page.getByRole("dialog", { name: "Permanently delete 1 loaded archived task?" })
+  await formDialog(page, { name: "Permanently delete 1 loaded archived task?" })
     .getByRole("button", { name: "Delete permanently" }).click();
   const archived = page.locator("caffold-archived-task-list");
   await expect(archived.locator(".task-archived-row")).toHaveCount(0);
@@ -420,8 +421,7 @@ test("offers delete without restore when the archived conversation is unavailabl
   await captureReviewScreenshot(page, testInfo, "tasks-unavailable-delete-hover");
 
   await deleteButton.click();
-  await page
-    .getByRole("dialog", { name: "Permanently delete archived task?" })
+  await formDialog(page, { name: "Permanently delete archived task?" })
     .getByRole("button", { name: "Delete permanently" })
     .click();
 

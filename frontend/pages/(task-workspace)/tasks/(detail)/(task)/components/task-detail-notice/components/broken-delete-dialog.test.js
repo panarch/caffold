@@ -7,7 +7,6 @@ const registry = installCustomElementUnitRegistry();
 await import("./broken-delete-dialog.js");
 const Dialog = registry.element("caffold-broken-task-delete-dialog");
 const { ActionHints } = await import("#app/action-hints.js");
-const { KeyboardContexts } = await import("#app/keyboard-navigation.js");
 const original = { window: globalThis.window, fetch: globalThis.fetch };
 after(() => registry.restore());
 afterEach(() => {
@@ -16,9 +15,9 @@ afterEach(() => {
   }
 });
 
-// A dialog with a native dialog stand-in.
+// A dialog with a form dialog stand-in.
 function dialogFixture() {
-  const dialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
+  const dialog = { open: false, show() { this.open = true; }, close() { this.open = false; } };
   const owner = Object.create(Dialog.prototype, Object.getOwnPropertyDescriptors({
     phase: "idle", generation: 0, context: null, target: null, failure: null,
     isConnected: true, intents: [],
@@ -26,7 +25,6 @@ function dialogFixture() {
     intent(detail) { this.intents.push(detail); },
   }));
   owner.hints = new ActionHints(owner);
-  owner.keyboard = new KeyboardContexts(owner);
   owner.task = { threadId: "broken", title: "Broken Task", error: {
     allowedActions: ["deleteTask"], worktreeId: "uuid", worktreePath: "/managed/uuid", worktreeMissing: false,
   } };
@@ -46,7 +44,7 @@ test("all declared deletion edges and rejected events use one phase authority", 
       assert.equal(owner.phase, allowed[event] ?? phase);
       if (event in allowed) {
         const deleting = owner.phase === "deleting";
-        assert.match(drawn(owner), new RegExp(`closedby="${deleting ? "none" : "any"}"`));
+        assert.match(drawn(owner), new RegExp(`\\.busy="${deleting}"`));
         assert.equal((drawn(owner).match(/\?disabled="true"/g) ?? []).length, deleting ? 2 : 0);
       }
     }
@@ -58,9 +56,9 @@ test("cancel and revoked confirmation have no mutation and invalidate the captur
   assert.equal(owner.openTask(), true);
   assert.match(drawn(owner), /Delete task and remaining worktree files\?/);
   assert.match(drawn(owner), /data-broken-delete-path >\/managed\/uuid</);
-  owner.cancel();
+  dialog.close();
+  owner.handleClose();
   assert.equal(owner.phase, "idle");
-  assert.equal(dialog.open, false);
   assert.equal(owner.target, null);
   owner.openTask();
   const generation = owner.generation;
@@ -80,7 +78,9 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
   owner.openTask();
   const request = owner.confirm();
   await owner.confirm();
-  owner.cancel();
+  const escape = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  owner.handleCancel(escape);
+  assert.equal(escape.defaultPrevented, true);
   assert.equal(requests, 1);
   assert.equal(owner.phase, "deleting");
   assert.equal(dialog.open, true);

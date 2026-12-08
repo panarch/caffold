@@ -13,6 +13,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { formDialogWindow } from "../support/form-dialog.js";
 
 // What the Lucide stub in browser-defaults draws for the icons the section
 // shows.
@@ -547,10 +548,10 @@ test("asks an agent to install every missing server on the host from the home fo
     name: "Ask an agent to install 2 servers",
   });
   await install.click();
-  const dialog = page.locator("caffold-language-server-install-dialog > dialog");
+  const dialog = page.locator("caffold-language-server-install-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Install language servers" })).toBeVisible();
-  await expect(dialog.locator("header > p")).toHaveText(
+  await expect(dialog.locator('p[slot="description"]')).toHaveText(
     "An agent installs these in a new Task in your home folder, then checks that each runs.",
   );
   await expect(dialog.locator(".language-server-install-list > li")).toHaveText(
@@ -578,14 +579,18 @@ test("asks an agent to install every missing server on the host from the home fo
   const rem = await page.evaluate(() =>
     parseFloat(getComputedStyle(document.documentElement).fontSize),
   );
-  const width = (await dialog.boundingBox()).width;
+  const width = (await formDialogWindow(dialog).boundingBox()).width;
   const expectedWidth = testInfo.project.name === "phone"
     ? viewport.width - rem
     : Math.min(34 * rem, viewport.width - 2 * rem);
   expect(Math.abs(width - expectedWidth)).toBeLessThan(1);
   expect(
-    await dialog.evaluate((element) =>
-      [...element.querySelectorAll(".language-server-install-list code")].every(
+    await formDialogWindow(dialog).evaluate((element) =>
+      [
+        ...element
+          .getRootNode()
+          .host.querySelectorAll(".language-server-install-list code"),
+      ].every(
         (code) =>
           code.getBoundingClientRect().right <=
           element.getBoundingClientRect().right,

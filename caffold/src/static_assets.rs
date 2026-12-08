@@ -4050,6 +4050,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/drawn-refs.js"
         )))),
+        "components/form-dialog.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/form-dialog.css.js"
+        )))),
+        "components/form-dialog.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/form-dialog.js"
+        )))),
         "components/loading-text.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/components/loading-text.css.js"

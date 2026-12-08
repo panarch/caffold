@@ -2,13 +2,13 @@ import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import { deleteTask, getTask, type TaskResponseError } from "#app/api.js";
-import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
-import { copy } from "./broken-delete-dialog.locale.js";
-import "#app/keyboard-navigation/components/presentation.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { copy } from "./broken-delete-dialog.locale.js";
+import "#components/form-dialog.js";
+import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import { inlineIcon } from "#components/icons.js";
 import type { BrokenTaskDeleteIntent } from "#tasks/(detail)/task-detail-intent-event.js";
 import { TASK_DETAIL_INTENT_EVENT } from "#tasks/(detail)/task-detail-intent-event.js";
@@ -69,8 +69,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
   private generation = 0;
   private context: BrokenTaskContext | null = null;
   private readonly hints = new ActionHints(this);
-  private readonly keyboard = new KeyboardContexts(this);
-  private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
@@ -101,14 +100,16 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
     }
     this.target = { ...this.context };
     this.failure = null;
-    this.dialog.value?.showModal();
+    this.dialog.value?.show();
     return true;
   }
 
   keyboardNavigationContexts() {
-    return this.keyboard.contexts({
-      actionHints: (pull) => this.hints.scope(pull),
-    });
+    return (
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => this.hints.scope(pull),
+      }) ?? []
+    );
   }
 
   override render() {
@@ -129,73 +130,56 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
         : message(
             copy.caffoldCannotCheckForUncommittedChangesInWorktreePermanently,
           );
-    return html`<dialog
+    return html`<caffold-form-dialog
       ${drawn(this.dialog)}
-      ${this.keyboard.modal({
-        id: `broken-task-delete:${target?.threadId ?? ""}`,
-      })}
-      closedby=${deleting ? "none" : "any"}
-      aria-labelledby="broken-task-delete-title"
-      aria-describedby="broken-task-delete-description"
+      danger
+      .heading=${title}
+      .keyboardId=${`broken-task-delete:${target?.threadId ?? ""}`}
+      .busy=${deleting}
       @cancel=${this.handleCancel}
       @close=${this.handleClose}
     >
-      <form
-        method="dialog"
-        class="broken-delete-card"
-        @submit=${this.handleSubmit}
+      <p slot="description" class="broken-delete-task" data-broken-delete-task
+        >${target ? target.title || target.threadId : ""}</p
       >
-        <h2 id="broken-task-delete-title" data-broken-delete-title
-          >${title}</h2
-        >
-        <p class="broken-delete-task" data-broken-delete-task
-          >${target ? target.title || target.threadId : ""}</p
-        >
-        <p class="broken-delete-path" data-broken-delete-path
-          >${target?.error?.worktreePath ?? ""}</p
-        >
-        <p
-          id="broken-task-delete-description"
-          data-broken-delete-description
-        >${description}</p>
-        <p>${message(copy.localGitBranchesWillBeKept)}</p>
-        <p
-          class="broken-delete-error"
-          data-broken-delete-error
-          role="alert"
-          ?hidden=${!this.failure}
-        >${this.failure?.message ?? ""}</p>
-        <footer class="broken-delete-actions">
-          <button
-            ${this.hints.button({
-              id: "cancel",
-              label: message(copy.cancel),
-              action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-            })}
-            type="submit"
-            class="broken-delete-button"
-            value="cancel"
-            autofocus
-            ?disabled=${deleting}
-          >${inlineIcon("X", "", "broken-delete-button-icon")}${message(copy.cancel)}</button>
-          <button
-            ${this.hints.button({
-              id: "delete",
-              label: message(copy.deleteTask),
-              action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-            })}
-            data-emphasis="danger"
-            type="submit"
-            class="broken-delete-button"
-            value="delete"
-            ?disabled=${deleting}
-          >${inlineIcon("Trash2", "", "broken-delete-button-icon")}${deleting ? message(copy.deleting) : message(copy.deleteTask)}</button>
-        </footer>
-      </form>
-      <caffold-keyboard-navigation-presentation
-        ${this.keyboard.presentation()}
-      ></caffold-keyboard-navigation-presentation>
-    </dialog>`;
+      <p slot="description" class="broken-delete-path" data-broken-delete-path
+        >${target?.error?.worktreePath ?? ""}</p
+      >
+      <p slot="description" data-broken-delete-description>${description}</p>
+      <p slot="description">${message(copy.localGitBranchesWillBeKept)}</p>
+      <p
+        class="broken-delete-error"
+        data-broken-delete-error
+        role="alert"
+        ?hidden=${!this.failure}
+      >${this.failure?.message ?? ""}</p>
+      <button
+        ${this.hints.button({
+          id: "cancel",
+          label: message(copy.cancel),
+          action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+        })}
+        slot="actions"
+        type="button"
+        class="broken-delete-button"
+        value="cancel"
+        autofocus
+        ?disabled=${deleting}
+      >${inlineIcon("X", "", "broken-delete-button-icon")}${message(copy.cancel)}</button>
+      <button
+        ${this.hints.button({
+          id: "delete",
+          label: message(copy.deleteTask),
+          action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+        })}
+        slot="actions"
+        data-emphasis="danger"
+        type="button"
+        class="broken-delete-button"
+        ?disabled=${deleting}
+        @click=${this.handleDelete}
+      >${inlineIcon("Trash2", "", "broken-delete-button-icon")}${deleting ? message(copy.deleting) : message(copy.deleteTask)}</button>
+    </caffold-form-dialog>`;
   }
 
   private transition(event: PhaseEvent) {
@@ -207,27 +191,13 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
     return true;
   }
 
-  private cancel() {
-    if (!this.transition("cancel")) {
-      return;
-    }
-    this.target = null;
-    const dialog = this.dialog.value;
-    if (dialog?.open) {
-      dialog.close();
-    }
-  }
-
   // Ends the dialog and any delete in flight, for an owner that leaves the
   // Task.
   reset() {
     this.generation += 1;
     this.transition("reset");
     this.target = null;
-    const dialog = this.dialog.value;
-    if (dialog?.open) {
-      dialog.close();
-    }
+    this.dialog.value?.close(undefined, { focusOpener: false });
   }
 
   private async confirm() {
@@ -291,13 +261,8 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
     }
   }
 
-  private handleSubmit(event: SubmitEvent) {
-    event.preventDefault();
-    if ((event.submitter as HTMLButtonElement | null)?.value === "delete") {
-      void this.confirm();
-    } else {
-      this.cancel();
-    }
+  private handleDelete() {
+    void this.confirm();
   }
 
   private handleCancel(event: Event) {
@@ -307,8 +272,8 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
   }
 
   private handleClose() {
-    if (!this.dialog.value?.open) {
-      this.cancel();
+    if (this.transition("cancel")) {
+      this.target = null;
     }
   }
 

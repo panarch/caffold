@@ -28,6 +28,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { formDialog } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -614,7 +615,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
   await openButton.click();
 
-  const dialog = page.getByRole("dialog", { name: "Fork a conversation" });
+  const dialog = formDialog(page, { name: "Fork a conversation" });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".conversation-fork-target dd")).toHaveText(rootPath);
   let threadIdInput = dialog.locator("#conversation-fork-thread-id");
@@ -729,10 +730,17 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
 
   const forkButton = dialog.locator("[data-fork-dialog-action='fork']");
   await expect(forkButton).toBeEnabled();
-  const forkBody = dialog.locator(".conversation-fork-body");
+  const forkBody = dialog.locator(".form-dialog-body");
+  // The body reaches just past the ID field: the field shows at the top, and
+  // what lies below it, on a phone the Preview button too, scrolls.
   await forkBody.evaluate((element) => {
-    element.style.height = "220px";
-    element.style.maxHeight = "220px";
+    const field = element
+      .getRootNode()
+      .host.getRootNode()
+      .querySelector("#conversation-fork-thread-id");
+    const height = field.getBoundingClientRect().bottom - element.getBoundingClientRect().top + 4;
+    element.style.height = `${height}px`;
+    element.style.maxHeight = `${height}px`;
   });
   await expect.poll(() => forkBody.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
@@ -742,7 +750,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   const forkHud = dialog.locator(
     "caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
   );
-  await expect(forkHud).toContainText("Scroll: Fork preview");
+  await expect(forkHud).toContainText("Scroll: Fork a conversation");
   await page.keyboard.press("j");
   await expect.poll(() => forkBody.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
@@ -779,7 +787,9 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
     exact: true,
   });
   await previewButton.evaluate((button) => {
-    const scrollport = button.closest(".conversation-fork-body");
+    let slotted = button;
+    while (slotted && !slotted.assignedSlot) slotted = slotted.parentElement;
+    const scrollport = slotted?.assignedSlot?.closest(".form-dialog-body");
     if (!scrollport) {
       throw new Error("Fork preview button lost its owning scrollport");
     }
@@ -936,7 +946,7 @@ test("keeps non-idle and unknown previews read-only and cancels an in-flight pre
     name: "Fork conversation",
   });
   await openButton.click();
-  const dialog = page.getByRole("dialog", { name: "Fork a conversation" });
+  const dialog = formDialog(page, { name: "Fork a conversation" });
   const input = dialog.getByLabel("Thread ID");
   await input.fill("active-external-thread");
   expect(previewRequests).toBe(0);
@@ -986,7 +996,7 @@ test("the fork chooser remains available when Codex is missing", { tag: "@server
   const shortcuts = page.locator("caffold-section-conversation-shortcuts");
   await expect(shortcuts).toBeVisible();
   await shortcuts.getByRole("button", {name:"Fork conversation"}).click();
-  const chooser = page.getByRole("dialog", {name:"Fork a conversation"});
+  const chooser = formDialog(page, {name:"Fork a conversation"});
   await expect(chooser.getByLabel("Agent").locator("option")).toHaveText([
     "Codex",
     "Claude",
