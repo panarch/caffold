@@ -625,11 +625,11 @@ test("the Settings refresh button turns its icon inside its shadow root and noth
     // Outside the button's root, the markup its spin names inside it.
     const outside = document.createElement("div");
     outside.id = "refresh-outside";
-    outside.innerHTML = `<button class="is-refreshing"><span><span class="settings-refresh-icon"></span></span></button>`;
+    outside.innerHTML = `<button class="is-refreshing"><span><span class="settings-button-icon"></span></span></button>`;
     document.body.append(button, outside);
   });
-  const icon = page.locator("#refresh-contract .settings-refresh-icon");
-  const outside = page.locator("#refresh-outside .settings-refresh-icon");
+  const icon = page.locator("#refresh-contract .settings-button-icon");
+  const outside = page.locator("#refresh-outside .settings-button-icon");
   await expect(icon).toHaveCSS("animation-name", "none");
   await page.locator("#refresh-contract").evaluate((button) => {
     button.refreshing = true;

@@ -58,8 +58,8 @@ import {
   terminalTransition,
 } from "./page/model.js";
 
+import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./page.css.js";
 
 export interface TerminalPageStateDetail {
@@ -90,7 +90,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
       compactIconButton,
       ".terminal-page-bar > .terminal-page-button",
     ),
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

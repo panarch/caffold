@@ -424,7 +424,7 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
   // Each component names the target in its own root.
   assert.deepEqual(declarations.sort(), [
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
-    "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-refresh-icon",
+    "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-button-icon",
     "pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page .log-fetch-button.is-fetching > .log-fetch-icon",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions .task-detail-action-icon.is-busy",
     "pages/(task-workspace)/tasks/components/archived-task-list .task-archived-action-button.is-loading > .task-archived-action-icon",
@@ -622,7 +622,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
   }
   assert.match(
     settingsLayout,
-    /--settings-text-size: max\(14px, 0\.8125rem\)/,
+    /--settings-text-size: var\(--interface-meta-font-size\)/,
   );
   assert.match(
     settingsLayout,
@@ -752,7 +752,7 @@ test("common chrome shares one icon slot and control geometry", () => {
   }
 
   const owners = [
-    ["pages/(task-workspace)/tasks/component-styles/action-icon.css", ":scope"],
+    ["component-styles/action-icon.css", ":scope"],
     [
       "pages/(task-workspace)/tasks/(detail)/components/git-menu.css",
       ".task-git-icon",
@@ -778,11 +778,9 @@ test("visible inline icons have explicit block geometry from their UI owner", ()
     ["pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css", ".github-pull-files-icon", "--interface-icon-small-size"],
     ["pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/list/page.css", ".github-pull-icon", "--interface-icon-small-size"],
     ["pages/(task-workspace)/settings/layout.css", ".settings-workspace-back-icon", "--interface-icon-size"],
-    ["pages/(task-workspace)/settings/appearance/page.css", ".settings-reset-all-icon", "--interface-icon-size"],
-    ["pages/(task-workspace)/settings/appearance/page.css", ".settings-reset-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/layout.css", ".task-workspace-route-control-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/components/navigation.css", ".task-workspace-navigation-icon", "--interface-icon-size"],
-    ["pages/(task-workspace)/tasks/component-styles/action-icon.css", ":scope", "--interface-icon-size"],
+    ["component-styles/action-icon.css", ":scope", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/components/composer.css", ".task-primary-action-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/components/active-task-list/components/section.css", ".task-repository-icon", "--task-list-icon-size"],
     ["pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css", ".task-row-worktree-icon", "--task-list-icon-size"],
@@ -1095,12 +1093,8 @@ test("visible controls separate responsive geometry from coarse-pointer hit area
     ["pages/(task-workspace)/tasks/components/composer/components/attachments.css", ".task-composer-attachment-remove::before", "--interface-compact-hit-outset"],
     ["pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css", ":scope::before", "--interface-compact-hit-outset"],
     ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css", ".task-suggested-prompt::before", "--interface-compact-hit-outset"],
-    ["pages/(task-workspace)/settings/appearance/page.css", ".settings-reset-all::before", "--interface-control-hit-outset"],
-    ["pages/(task-workspace)/settings/appearance/page.css", ".settings-inline-reset::before", "--interface-compact-hit-outset"],
-    ["pages/(task-workspace)/settings/components/refresh-button.css", "button::before {", "--interface-control-hit-outset"],
-    ["pages/(task-workspace)/settings/codex/page.css", ".settings-runtime-control button::before", "--interface-control-hit-outset"],
-    ["pages/(task-workspace)/settings/codex/page.css", ".settings-codex-updates button::before", "--interface-control-hit-outset"],
-    ["pages/(task-workspace)/settings/about/page.css", ".settings-about-actions button::before", "--interface-control-hit-outset"],
+    ["component-styles/button.css", ":scope::before", "--interface-control-hit-outset"],
+    ["component-styles/compact-icon-button.css", ":scope::before", "--interface-compact-hit-outset"],
     ["pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.css", ".task-detail-follow-up::before", "--interface-compact-hit-outset"],
   ];
 
@@ -1134,9 +1128,9 @@ test("contextual and inline actions stay compact while page and primary actions 
       "--interface-compact-visual-size",
     ],
     [
-      "pages/(task-workspace)/settings/appearance/page.css",
-      ".settings-inline-reset",
-      "--settings-context-action-size",
+      "component-styles/compact-icon-button.css",
+      ":scope {",
+      "--interface-compact-hit-size",
     ],
     [
       "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css",
@@ -1154,40 +1148,14 @@ test("contextual and inline actions stay compact while page and primary actions 
     );
   }
 
-  const pageActions = [
-    [
-      "pages/(task-workspace)/settings/appearance/page.css",
-      ".settings-reset-all",
-    ],
-    [
-      "pages/(task-workspace)/settings/components/refresh-button.css",
-      "button {",
-    ],
-    [
-      "pages/(task-workspace)/settings/codex/page.css",
-      ".settings-runtime-control button",
-    ],
-    [
-      "pages/(task-workspace)/settings/codex/page.css",
-      ".settings-codex-updates button",
-    ],
-    [
-      "pages/(task-workspace)/settings/about/page.css",
-      ".settings-about-actions button",
-    ],
-  ];
-  for (const [path, selector] of pageActions) {
-    const block = cssBlockContaining(
-      readFrontend(path),
-      selector,
-      "--settings-page-action-size",
-    );
-    assert.match(
-      block,
-      /min-height: var\(--settings-page-action-size\)/,
-      `${path} ${selector}`,
-    );
-  }
+  // Page and primary actions, Settings' included, use the shared button at the
+  // regular tier.
+  const regular = cssBlockContaining(
+    readFrontend("component-styles/button.css"),
+    ":scope {",
+    "--interface-control-visual-size",
+  );
+  assert.match(regular, /min-height: var\(--interface-control-visual-size\)/);
 });
 
 test("dense contextual toolbars separate visual size from coarse-pointer hit area", () => {
@@ -1334,7 +1302,7 @@ test("task rows use full-width selection and compact repository grouping", () =>
 
 test("text actions use the shared Interface metadata scale instead of root body text", () => {
   const owners = [
-    ["component-styles/secondary-button.css", ":scope"],
+    ["component-styles/button.css", ":scope"],
     [
       "pages/(task-workspace)/tasks/components/navigator.css",
       ".task-list-actions-popover > button",

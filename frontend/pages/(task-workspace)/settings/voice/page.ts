@@ -17,6 +17,8 @@ import { copy } from "./page.locale.js";
 import "../components/detail-list.js";
 import "../components/alert.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import {
   VOICE_KEY_PROVIDERS,
   type VoiceKeyProvider,
@@ -26,6 +28,8 @@ import {
   voiceReadinessKey,
 } from "./lifecycle.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 const PROVIDER_CHOICES = Object.freeze([
@@ -75,7 +79,13 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     keywordsMessage: "",
   };
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
   // A half-written list is the person's, not the server's. While one is being
@@ -97,8 +107,15 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
   private readonly keyInputs = new DrawnRefs<HTMLInputElement>(this);
   private readonly keywords = new DrawnRef<HTMLTextAreaElement>(this);
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -171,10 +188,11 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="refresh"
               ?hidden=${!retry}
               @click=${this.refresh}
-            >${translate(copy.retry)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(copy.retry)}</button>
           </header>
           <caffold-settings-alert
             class="settings-voice-message"
@@ -235,11 +253,12 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
+                class="settings-button"
                 data-action="download-model"
                 ?hidden=${!downloadShown}
                 ?disabled=${locked}
                 @click=${this.downloadModel}
-              >${translate(copy.download)}</button>
+              >${inlineIcon("Download", "", "settings-button-icon")}${translate(copy.download)}</button>
               <button
                 ${this.hints.button({
                   id: "cancel-download",
@@ -247,11 +266,12 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
+                class="settings-button"
                 data-action="cancel-download"
                 ?hidden=${!whisper?.downloading}
                 ?disabled=${locked}
                 @click=${this.removeModel}
-              >${translate(copy.cancelDownload)}</button>
+              >${inlineIcon("X", "", "settings-button-icon")}${translate(copy.cancelDownload)}</button>
               <button
                 ${this.hints.button({
                   id: "remove-model",
@@ -259,11 +279,12 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
+                class="settings-button"
                 data-action="remove-model"
                 ?hidden=${!removeShown}
                 ?disabled=${locked}
                 @click=${this.removeModel}
-              >${translate(copy.deleteModel)}</button>
+              >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(copy.deleteModel)}</button>
             </div>
           </section>
           ${VOICE_KEY_PROVIDERS.map((provider) =>
@@ -314,8 +335,9 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="submit"
+                class="settings-button"
                 ?disabled=${locked}
-              >${translate(copy.saveKeywords)}</button>
+              >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.saveKeywords)}</button>
             </div>
           </form>
         </div>
@@ -422,8 +444,9 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="submit"
+              class="settings-button"
               ?disabled=${locked}
-            >${translate(copy.saveKey)}</button>
+            >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.saveKey)}</button>
             <button
               ${this.hints.button({
                 id: `remove-key:${provider}`,
@@ -433,12 +456,13 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="remove-key"
               data-provider=${provider}
               ?hidden=${!saved}
               ?disabled=${locked}
               @click=${this.removeKey}
-            >${translate(copy.removeKey)}</button>
+            >${inlineIcon("Trash2", "", "settings-button-icon")}${translate(copy.removeKey)}</button>
           </div>
         </form>
       </section>

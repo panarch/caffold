@@ -18,7 +18,7 @@ import {
 import { formatDecision } from "#tasks/task-format.js";
 import { copy } from "./approval.locale.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./approval.css.js";
 
 export interface ApprovalIntentDetail {
@@ -51,7 +51,7 @@ export class CaffoldTaskApproval extends CaffoldElement {
   accessor errorMessage = "";
 
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

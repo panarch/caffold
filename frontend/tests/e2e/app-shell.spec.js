@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, waitForActionHintTarget } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
-import { buttonLook, secondaryButtonLook } from "./support/button-look.js";
+import { buttonLook, sharedButtonLook } from "./support/button-look.js";
 import { seedNoteLinkTask } from "./support/task-note-link-fixture.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
 
@@ -132,7 +132,7 @@ test("draws bootstrap Retry as the shared bordered button", { tag: "@server-stea
   const retry = shell.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
 
-  expect(await buttonLook(retry)).toEqual(await secondaryButtonLook(page));
+  expect(await buttonLook(retry)).toEqual(await sharedButtonLook(page));
 });
 
 test("merges foreground Retry with normal workspace targets", { tag: "@server-changes" }, async ({

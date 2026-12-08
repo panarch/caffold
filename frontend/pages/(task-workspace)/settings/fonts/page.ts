@@ -14,6 +14,7 @@ import {
   type TypefaceRole,
 } from "#app/fonts.js";
 import { directionalValue, message as translate } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import {
   CODE_TYPEFACE_PRESETS,
@@ -40,6 +41,9 @@ import {
   type UploadedFont,
 } from "./lifecycle.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./page.css.js";
 
 type TypefaceSetting = "uiTypefacePreset" | "codeTypefacePreset";
@@ -147,7 +151,12 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
   @state()
   private accessor settings: Settings = getSettings();
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    scopedStyle(compactIconButton, ".settings-fonts-reset"),
+    styles,
+  ];
 
   private active = false;
   private readonly lifecycle = new FontSettingsLifecycle({
@@ -248,11 +257,11 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
-              class="settings-fonts-button"
+              class="settings-button settings-fonts-button"
               data-action="refresh"
               ?hidden=${!retry}
               @click=${() => void this.lifecycle.refresh()}
-            >${translate(copy.retry)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(copy.retry)}</button>
           </header>
           <caffold-settings-alert
             class="settings-fonts-message"
@@ -413,7 +422,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                             ${inlineIcon(
                               "RotateCcw",
                               translate(copy.resetLowerLabel, { lowerLabel }),
-                              "settings-fonts-icon",
+                              "settings-button-icon",
                             )}
                           </button>
                         </span>
@@ -526,12 +535,12 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
-                class="settings-fonts-button"
+                class="settings-button settings-fonts-button"
                 data-action="upload"
                 ?disabled=${busy || !fresh}
                 @click=${this.chooseFiles}
               >
-                ${inlineIcon("Upload", "", "settings-fonts-icon")}
+                ${inlineIcon("Upload", "", "settings-button-icon")}
                 <span>${uploading ? translate(copy.uploading) : translate(copy.uploadFonts)}</span>
               </button>
               <input
@@ -604,7 +613,11 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                           ? this.uploadButton(
                               font,
                               MISSING_FACES[font.missing].add,
-                              inlineIcon("FilePlus", "", "settings-fonts-icon"),
+                              inlineIcon(
+                                "FilePlus",
+                                "",
+                                "settings-button-icon",
+                              ),
                               "add-file",
                               this.chooseFiles,
                             )
@@ -613,7 +626,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                       ${this.uploadButton(
                         font,
                         translate(copy.delete),
-                        inlineIcon("Trash2", "", "settings-fonts-icon"),
+                        inlineIcon("Trash2", "", "settings-button-icon"),
                         "delete-upload",
                         () => void this.lifecycle.removeUpload(font.id),
                       )}
@@ -661,9 +674,9 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
   ) {
     const { busy, fresh } = this.snapshot;
     const icon = {
-      Download: () => inlineIcon("Download", "", "settings-fonts-icon"),
-      Cancel: () => inlineIcon("X", "", "settings-fonts-icon"),
-      Delete: () => inlineIcon("Trash2", "", "settings-fonts-icon"),
+      Download: () => inlineIcon("Download", "", "settings-button-icon"),
+      Cancel: () => inlineIcon("X", "", "settings-button-icon"),
+      Delete: () => inlineIcon("Trash2", "", "settings-button-icon"),
     }[action]();
     const label = {
       Download: translate(copy.downloadName, {
@@ -684,7 +697,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
-        class="settings-fonts-button"
+        class="settings-button settings-fonts-button"
         data-action=${`${action.toLowerCase()}-preset`}
         data-preset=${preset.id}
         aria-label=${label}
@@ -720,7 +733,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
-        class="settings-fonts-button"
+        class="settings-button settings-fonts-button"
         data-action=${action}
         data-upload=${font.id}
         aria-label=${label}

@@ -8,7 +8,9 @@ import {
 import type { RunnerStatus } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message as translate } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./runtime.locale.js";
 import "./runtime/components/runtime-restart-dialog.js";
 import type { CaffoldSettingsRuntimeRestartDialog } from "./runtime/components/runtime-restart-dialog.js";
@@ -16,11 +18,17 @@ import "./alert.js";
 import "./detail-list.js";
 import type { SettingsDetailRow } from "./detail-list.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./runtime.css.js";
 
 @customElement("caffold-settings-runtime")
 export class CaffoldSettingsRuntime extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
   @property() accessor agentName = "Claude";
   @property() accessor description = "";
   @property({ attribute: false }) accessor rows: SettingsDetailRow[] = [];
@@ -33,15 +41,23 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
     this,
   );
 
+  private readonly iconsReady = () => this.requestUpdate();
+
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override render() {
     return html`
       <div class="settings-runtime-control">
         <div><h3>${translate(copy.runtime)}</h3><p data-runtime-summary>${this.description}</p></div>
         <button
           ${this.hints.button({ id: "restart-runtime", label: translate(copy.restartRuntime), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-          type="button" ?disabled=${this.disabled || this.restarting}
+          type="button" class="settings-button" data-emphasis ?disabled=${this.disabled || this.restarting}
           @click=${() => this.dialog.value?.open()}
-        >${this.restarting ? translate(copy.restarting) : translate(copy.restartRuntime)}</button>
+        >${inlineIcon("RotateCw", "", "settings-button-icon")}${this.restarting ? translate(copy.restarting) : translate(copy.restartRuntime)}</button>
       </div>
       <caffold-settings-detail-list .rows=${this.rows}></caffold-settings-detail-list>
       ${
@@ -60,6 +76,7 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
   }
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.close();
   }
   keyboardNavigationContexts() {

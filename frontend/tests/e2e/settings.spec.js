@@ -485,7 +485,8 @@ test("draws no Settings page text larger than the page's description", { tag: ["
       const found = [];
       const visit = (root) => {
         for (const element of root.querySelectorAll("*")) {
-          if (element.shadowRoot) visit(element.shadowRoot);
+          // The Files preview draws its tree at the tree's own text size.
+          if (element.shadowRoot && element.localName !== "caffold-file-tree") visit(element.shadowRoot);
           // Appearance previews draw Conversation and Code text at their own sizes.
           if (element.closest(".settings-conversation-preview, .settings-code-preview")) {
             continue;
@@ -595,7 +596,9 @@ test("About's meerkat stands on the heading's border, facing the description cen
   const expectLayout = async () => {
     const measured = await layout();
     expect(measured.markToLine).toBeCloseTo(0, 1);
-    expect(measured.centers[0]).toBeCloseTo(measured.centers[1], 0);
+    // Chrome gives a line's spare leading in whole pixels, so the text can sit
+    // up to a pixel above its line's center.
+    expect(Math.abs(measured.centers[0] - measured.centers[1])).toBeLessThanOrEqual(1);
     expect(measured.inside).toBe(true);
     expect(measured.facing).toBe(measured.side);
     return measured;
@@ -984,7 +987,7 @@ test("shows Codex versions and explicitly restarts an outdated runtime", { tag: 
   await expect(settings.getByRole("button", { name: "Restarting" })).toBeDisabled();
   // A restart holds Refresh back without turning its icon.
   await expect(refresh).toBeDisabled();
-  await expect(refresh.locator(".settings-refresh-icon"))
+  await expect(refresh.locator(".settings-button-icon"))
     .toHaveCSS("animation-name", "none");
 
   releaseRestart();
@@ -1725,7 +1728,7 @@ test("refreshing the Grok report reads the leader that appeared and names a buil
   await expect(settings).toContainText("Reported once Caffold is connected");
 
   const refresh = settings.getByRole("button", { name: "Refresh" });
-  const refreshIcon = refresh.locator(".settings-refresh-icon");
+  const refreshIcon = refresh.locator(".settings-button-icon");
   await refresh.click();
   await expect(refresh).toBeDisabled();
   await expect(refreshIcon).toHaveCSS("animation-name", "caffold-busy-spin");
@@ -1806,7 +1809,7 @@ test("disables Codex Refresh and turns its icon while the readiness check runs",
   await page.goto("/settings/codex");
   const codex = page.locator("caffold-settings-codex-page");
   const refresh = codex.getByRole("button", { name: "Refresh" });
-  const refreshIcon = refresh.locator(".settings-refresh-icon");
+  const refreshIcon = refresh.locator(".settings-button-icon");
   await expect(codex.locator("[data-codex-detail] [data-key='readiness'] dd"))
     .toHaveText("Ready");
   await expect(refresh).toBeEnabled();
@@ -2295,7 +2298,7 @@ test("refreshing the Claude report keeps its rows and disables Refresh until the
   await expect(settings).toContainText("Running · pid 4242");
 
   const refresh = settings.getByRole("button", { name: "Refresh" });
-  const refreshIcon = refresh.locator(".settings-refresh-icon");
+  const refreshIcon = refresh.locator(".settings-button-icon");
   await activateActionHint(page, /Refresh$/);
   await expect(refresh).toBeDisabled();
   await expect(refreshIcon).toHaveCSS("animation-name", "caffold-busy-spin");
@@ -2776,9 +2779,13 @@ test("gives every Settings route one page title and landmark hierarchy", { tag: 
 test("shapes Codex, Claude, and Grok Refresh like the Appearance Reset all action", { tag: "@all-viewports" }, async ({
   page,
 }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("caffold:settings", JSON.stringify({ conversationTextPx: 15 })),
+  );
   await page.goto("/settings/appearance");
   const resetAll = page.locator("caffold-settings-appearance-page .settings-reset-all");
-  await expect(resetAll.locator(".settings-reset-all-icon")).toBeVisible();
+  await expect(resetAll.locator(".settings-button-icon")).toBeVisible();
+  await expect(resetAll).toBeEnabled();
   const reference = await pageActionShape(resetAll);
 
   for (const section of ["codex", "claude", "grok"]) {
@@ -2786,7 +2793,7 @@ test("shapes Codex, Claude, and Grok Refresh like the Appearance Reset all actio
     const refresh = page
       .locator(`caffold-settings-${section}-page`)
       .getByRole("button", { name: "Refresh" });
-    await expect(refresh.locator(".settings-refresh-icon")).toBeVisible();
+    await expect(refresh.locator(".settings-button-icon")).toBeVisible();
     await expect(refresh).toBeEnabled();
     expect(await pageActionShape(refresh), section).toEqual(reference);
   }
@@ -3488,7 +3495,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   const resetAll = settingsPage.getByRole("button", { name: "Reset all" });
   await expect(resetAll).toBeVisible();
   await expect(resetAll).toBeDisabled();
-  await expect(resetAll.locator(".settings-reset-all-icon")).toHaveCount(1);
+  await expect(resetAll.locator(".settings-button-icon")).toHaveCount(1);
   await expect(interfaceRange).toHaveAttribute("min", "90");
   await expect(interfaceRange).toHaveAttribute("max", "120");
   await expect(interfaceRange).toHaveAttribute("step", "5");
@@ -3499,9 +3506,25 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   const settingsSmallText = settingsPage
     .locator(".settings-field-copy > span:not(.settings-field-label)")
     .first();
-  await expect(settingsSmallText).toHaveCSS("font-size", "14px");
+  // Settings text is the Interface meta size, so it follows the Interface size.
+  const textAndMetaSize = () =>
+    settingsSmallText.evaluate((element) => {
+      const probe = document.createElement("span");
+      probe.style.fontSize = "var(--interface-meta-font-size)";
+      document.body.append(probe);
+      const meta = getComputedStyle(probe).fontSize;
+      probe.remove();
+      return [getComputedStyle(element).fontSize, meta];
+    });
+  const [fullSize, fullMeta] = await textAndMetaSize();
+  expect(fullSize).toBe(fullMeta);
   await setRange(interfaceRange, 90);
-  await expect(settingsSmallText).toHaveCSS("font-size", "14px");
+  await expect
+    .poll(async () => {
+      const [size, meta] = await textAndMetaSize();
+      return size === meta && Number.parseFloat(size) < Number.parseFloat(fullSize);
+    })
+    .toBe(true);
   await setRange(interfaceRange, 100);
   const inlineResets = settingsPage.locator(".settings-inline-reset");
   await expect(inlineResets).toHaveCount(4);
@@ -3546,7 +3569,8 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
       regularHit: tokenHeight("--interface-control-hit-size"),
       regularVisual: tokenHeight("--interface-control-visual-size"),
       compactVisual: tokenHeight("--interface-compact-visual-size"),
-      resetAllVisual: visualHeight(".settings-reset-all"),
+      // The shared button draws its edge on its own box.
+      resetAllVisual: height(".settings-reset-all"),
       resetOneVisual: visualHeight(
         'button[data-setting="interfaceScalePercent"]',
       ),
@@ -3589,7 +3613,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   });
   await expect(interfaceReset).toBeVisible();
   await expect(interfaceReset).toHaveAttribute("title", "Reset interface size");
-  await expect(interfaceReset.locator(".settings-reset-icon")).toHaveCount(1);
+  await expect(interfaceReset.locator(".settings-button-icon")).toHaveCount(1);
 
   await setRange(conversationRange, 20);
   await setRange(codeRange, 18);
@@ -3655,8 +3679,14 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
       settingsPage.locator(".settings-reset-all"),
       interfaceReset,
     ]) {
-      const box = await control.boundingBox();
-      expect(box.height).toBeGreaterThanOrEqual(40);
+      // Its touch area is its box, or its `::before` where that reaches past it.
+      const touchHeight = await control.evaluate((element) => {
+        const box = element.getBoundingClientRect().height;
+        const top = Number.parseFloat(getComputedStyle(element, "::before").top);
+        return top < 0 ? box - 2 * top : box;
+      });
+      // The computed outset is rounded to hundredths of a pixel.
+      expect(touchHeight).toBeGreaterThanOrEqual(39.95);
     }
   }
 

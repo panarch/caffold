@@ -27,8 +27,12 @@ import "#components/loading-text.js";
 import "../../components/server-mark.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 export interface CaffoldUpdateTaskRequestDetail {
@@ -90,6 +94,12 @@ const ACTION_LABELS: Record<CaffoldUpdatesView["action"], LocalizedText> = {
   "check-for-updates": copy.checkForUpdates,
 };
 
+const ACTION_ICONS: Record<CaffoldUpdatesView["action"], string> = {
+  "reload-update": "CircleArrowUp",
+  "update-caffold": "CircleArrowUp",
+  "check-for-updates": "RefreshCw",
+};
+
 export const ABOUT_STATUS_REFRESH_REQUEST_EVENT =
   "caffold:refresh-about-status";
 
@@ -108,7 +118,13 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   private accessor copyStatus: "collecting" | "copied" | "copyFailed" | null =
     null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
 
@@ -118,8 +134,15 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -250,10 +273,12 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
+              ?data-emphasis=${view.action === "reload-update"}
               data-action=${view.action}
               ?disabled=${!view.actionEnabled}
               @click=${this.updateAction}
-            >${actionLabel}</button>
+            >${inlineIcon(ACTION_ICONS[view.action], "", "settings-button-icon")}${actionLabel}</button>
           </section>
           <section aria-labelledby="settings-about-window-title">
             <h3 id="settings-about-window-title">${message(copy.window)}</h3>
@@ -274,10 +299,11 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="copy-diagnostics"
               ?disabled=${this.copyingDiagnostics}
               @click=${this.copyDiagnostics}
-            >${message(copy.copyDiagnostics)}</button>
+            >${inlineIcon("Copy", "", "settings-button-icon")}${message(copy.copyDiagnostics)}</button>
           </footer>
         </div>
       </div>

@@ -388,10 +388,9 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
     .getByRole("button", { name: "Reload to update" })
     .evaluate((button) => {
       const style = getComputedStyle(button);
-      const surfaceStyle = getComputedStyle(button, "::before");
       return {
-        backgroundColor: surfaceStyle.backgroundColor,
-        borderColor: surfaceStyle.borderColor,
+        backgroundColor: style.backgroundColor,
+        borderColor: style.borderColor,
         color: style.color,
       };
     });

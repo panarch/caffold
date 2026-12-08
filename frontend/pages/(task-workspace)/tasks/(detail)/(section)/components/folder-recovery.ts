@@ -33,7 +33,7 @@ import {
   reduceRecovery,
 } from "./folder-recovery/control.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./folder-recovery.css.js";
 
 export const SECTION_DIRECTORY_OBSERVED = "caffold:section-directory-observed";
@@ -41,7 +41,7 @@ export const SECTION_DIRECTORY_OBSERVED = "caffold:section-directory-observed";
 @customElement("caffold-section-folder-recovery")
 export class CaffoldSectionFolderRecovery extends CaffoldElement {
   static override styles = [
-    scopedStyle(secondaryButton, ".recovery-action"),
+    scopedStyle(buttonStyle, ".recovery-action"),
     styles,
   ];
   private state = initialRecoveryState();

@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -11,6 +11,8 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy } from "./refresh-button.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./refresh-button.css.js";
 
@@ -27,8 +29,10 @@ export class CaffoldSettingsRefreshButton extends CaffoldElement {
   static override styles = [
     scopedStyle(
       busySpin,
-      "button.is-refreshing > span > .settings-refresh-icon",
+      "button.is-refreshing > span > .settings-button-icon",
     ),
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
     styles,
   ];
 
@@ -61,14 +65,14 @@ export class CaffoldSettingsRefreshButton extends CaffoldElement {
           action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
         })}
         type="button"
-        class=${this.refreshing ? "is-refreshing" : nothing}
+        class=${this.refreshing ? "settings-button is-refreshing" : "settings-button"}
         ?disabled=${this.refreshing || this.disabled}
         @click=${this.requestRefresh}
       >
         <span data-settings-icon="refresh">${inlineIcon(
           "RefreshCw",
           "",
-          "settings-refresh-icon",
+          "settings-button-icon",
         )}</span>
         <span>${message(LABEL)}</span>
       </button>

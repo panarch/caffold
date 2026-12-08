@@ -78,91 +78,6 @@
   line-height: var(--interface-line-height);
 }
 
-.settings-runtime-control button,
-.settings-codex-updates button {
-  position: relative;
-  isolation: isolate;
-  height: var(--settings-page-action-size);
-  min-height: var(--settings-page-action-size);
-  padding: 0 var(--interface-control-padding-inline);
-  border: 0;
-  background: transparent;
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.settings-runtime-control button::before,
-.settings-codex-updates button::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--interface-control-hit-outset) 0;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  content: "";
-}
-
-.settings-runtime-control button:focus-visible,
-.settings-codex-updates button:focus-visible {
-  outline: none;
-}
-
-@media (hover: hover) {
-  .settings-runtime-control button:hover:not(:disabled),
-  .settings-codex-updates button:hover:not(:disabled) {
-    outline: none;
-  }
-}
-
-.settings-runtime-control button:focus-visible::before,
-.settings-codex-updates button:focus-visible::before {
-  border-color: var(--border-strong);
-  background: var(--control-hover-bg);
-}
-
-@media (hover: hover) {
-  .settings-runtime-control button:hover:not(:disabled)::before,
-  .settings-codex-updates button:hover:not(:disabled)::before {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
-  }
-}
-
-.settings-runtime-control button:disabled,
-.settings-codex-updates button:disabled {
-  color: var(--disabled-text);
-  cursor: default;
-}
-
-.settings-runtime-control[data-restart-emphasis="attention"]
-  button:not(:disabled) {
-  color: var(--primary-action-fg);
-}
-
-.settings-runtime-control[data-restart-emphasis="attention"]
-  button:not(:disabled)::before {
-  border-color: var(--primary-action-border);
-  background: var(--primary-action-bg);
-}
-
-.settings-runtime-control[data-restart-emphasis="attention"]
-  button:focus-visible::before {
-  border-color: var(--border-strong);
-  background: var(--primary-action-bg);
-}
-
-@media (hover: hover) {
-  .settings-runtime-control[data-restart-emphasis="attention"]
-    button:hover:not(:disabled)::before {
-    border-color: var(--border-strong);
-    background: var(--primary-action-bg);
-  }
-}
-
 .settings-codex-repair,
 .settings-codex-diagnostic {
   display: grid;
@@ -225,32 +140,6 @@
   grid-column: 1 / -1;
   font-size: var(--settings-text-size);
   line-height: var(--interface-line-height);
-}
-
-.settings-codex-command button {
-  min-height: var(--settings-page-action-size);
-  padding: 0 var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  cursor: pointer;
-}
-
-.settings-codex-command button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-  background: var(--control-hover-bg);
-}
-
-@media (hover: hover) {
-  .settings-codex-command button:hover {
-    border-color: var(--border-strong);
-    outline: none;
-    background: var(--control-hover-bg);
-  }
 }
 
 .settings-codex-sign-in code {
@@ -411,33 +300,7 @@ p.settings-runtime-message {
 
 .settings-codex-reset-credits button {
   width: fit-content;
-  min-height: var(--settings-page-action-size);
   flex: none;
-  padding: 0 var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  cursor: pointer;
-}
-
-.settings-codex-reset-credits button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .settings-codex-reset-credits button:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    outline: none;
-  }
-}
-
-.settings-codex-reset-credits button:disabled {
-  color: var(--disabled-text);
-  cursor: default;
 }
 
 .settings-status-message {
@@ -482,6 +345,7 @@ p.settings-runtime-message {
 }
 
 :host([hidden]),
+.settings-button[hidden],
 .settings-codex-repair[hidden],
 .settings-codex-diagnostic[hidden],
 .settings-codex-command[hidden] {

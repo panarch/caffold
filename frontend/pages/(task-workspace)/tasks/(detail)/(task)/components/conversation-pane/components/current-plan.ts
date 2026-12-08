@@ -37,7 +37,7 @@ import {
   normalizeCurrentPlanProjection,
 } from "./current-plan/model.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./current-plan.css.js";
 
 // The Task the plan belongs to: its thread, the folder its plan files are
@@ -69,7 +69,7 @@ export class CaffoldTaskCurrentPlan extends CaffoldElement {
   private accessor watchError: Error | null = null;
 
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

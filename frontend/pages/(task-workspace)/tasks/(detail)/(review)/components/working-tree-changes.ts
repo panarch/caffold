@@ -23,7 +23,7 @@ import { scopedStyle } from "#app/scoped-style.js";
 import type { ChangesRead } from "../layout.js";
 import type { CaffoldGitDiffChangesTree } from "./working-tree-changes/components/changes-tree.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./working-tree-changes.css.js";
 
 @customElement("caffold-review-working-tree-changes")
@@ -33,7 +33,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
   private accessor branchActionShown = false;
 
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

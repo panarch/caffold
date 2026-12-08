@@ -61,8 +61,8 @@ import {
 import { moveListItemBefore } from "./active-task-list/move-list-item.js";
 import { type ListMove, TaskListReorder } from "./active-task-list/reorder.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
-import actionIcon from "#tasks/component-styles/action-icon.css.js";
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./active-task-list.css.js";
 
 export interface TaskNavigatorTransportChangeDetail {
@@ -197,7 +197,7 @@ interface SectionDrag {
 @customElement("caffold-active-task-list")
 export class CaffoldActiveTaskList extends CaffoldElement {
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     scopedStyle(actionIcon, ".task-action-icon"),
     styles,
   ];

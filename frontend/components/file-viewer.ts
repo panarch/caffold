@@ -113,8 +113,8 @@ import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
 import type { WorkbookPosition } from "./xlsx-viewer.js";
 
+import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
 import styles from "./file-viewer.css.js";
 
 // How long switching to another file keeps showing the previous one as it was.
@@ -372,7 +372,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     scopedStyle(compactIconButton, ".viewer-wrap-button"),
     scopedStyle(compactIconButton, ".viewer-zoom-button"),
     scopedStyle(compactIconButton, ".viewer-close-button"),
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

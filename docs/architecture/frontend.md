@@ -2780,9 +2780,13 @@ placeholder a row shows before its value is known, and the width at which a
 label and its value stack. Each page publishes a row snapshot and owns its
 wording.
 
+Every text action on a Settings page is the shared bordered button with an icon
+before its label, and every icon-only one the shared icon button; a page places
+its actions and never redraws them. Settings text is the Interface meta size.
+
 `caffold-settings-refresh-button` renders the **Refresh** action that Codex,
-Claude, and Grok place beside their page description, drawn like Appearance's
-**Reset all**. It owns the action's look and its Action Hint. Each page tells it
+Claude, and Grok place beside their page description. It owns the action's icon
+and its Action Hint. Each page tells it
 when that page's report is being read, during which it is disabled and its icon
 turns, and decides what a Refresh request does.
 
@@ -3232,12 +3236,13 @@ stay mounted while hidden; the existing owner controls their lifetime.
 
 A shared style is a stylesheet directly under a `component-styles/` directory
 at the nearest common owner of the components that use it.
-`frontend/component-styles/` holds `compact-icon-button.css`,
-`secondary-button.css`, the bordered text button, `switch.css`, a switch
-drawn on its own checkbox, and `details-popover.css`, the panel Task, File, and
-Note details open below their buttons; `pages/component-styles/`
-holds `busy-spin.css`; `pages/(task-workspace)/tasks/component-styles/` holds
-`action-icon.css`, the icon in a Tasks action; and the Active list section's
+`frontend/component-styles/` holds `compact-icon-button.css`, `button.css`,
+the bordered button, whose label stays on one line, which turns gray while
+disabled and takes the primary action's colors under `data-emphasis`,
+`action-icon.css`, the icon in an action, drawn above the action's surface,
+`switch.css`, a switch drawn on its own checkbox, and `details-popover.css`, the
+panel Task, File, and Note details open below their buttons;
+`pages/component-styles/` holds `busy-spin.css`; and the Active list section's
 `component-styles/` holds `unseen-complete.css`, the unseen-completion mark its
 rows and folded header share. A shared style's rules start at
 `:scope`, name no consumer, and may define their own keyframes; its head

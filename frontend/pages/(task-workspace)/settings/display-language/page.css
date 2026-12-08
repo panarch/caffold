@@ -37,42 +37,6 @@ p {
   line-height: var(--interface-line-height);
 }
 
-button {
-  display: inline-flex;
-  min-height: var(--settings-page-action-size);
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--control-fg);
-  font: inherit;
-  font-size: var(--settings-text-size);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-  background: var(--control-hover-bg);
-}
-
-@media (hover: hover) {
-  button:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    outline: none;
-    background: var(--control-hover-bg);
-  }
-}
-
-button:disabled {
-  color: var(--disabled-text);
-  cursor: default;
-}
-
 /* Retry stands just below the alert it answers. */
 .language-unavailable {
   display: grid;

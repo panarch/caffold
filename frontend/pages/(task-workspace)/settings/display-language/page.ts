@@ -21,16 +21,26 @@ import {
   isDisplayLocale,
   message,
 } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import "../components/alert.js";
 import { settingsSectionTitle } from "../sections.js";
 import { copy } from "./page.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 @customElement("caffold-settings-display-language-page")
 export class CaffoldSettingsDisplayLanguagePage extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
   @state() private accessor pendingLocale: DisplayLocale | null = null;
   @state() private accessor saveFailed = false;
   private readonly hints = new ActionHints(this);
@@ -39,11 +49,14 @@ export class CaffoldSettingsDisplayLanguagePage extends CaffoldElement {
 
   override connectedCallback() {
     super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
     hostLocaleChanges.addEventListener("change", this.statusChanged);
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     hostLocaleChanges.removeEventListener("change", this.statusChanged);
   }
 
@@ -57,7 +70,7 @@ export class CaffoldSettingsDisplayLanguagePage extends CaffoldElement {
           ? html`<div class="language-unavailable">
           <caffold-settings-alert>${message(copy.unavailable)}</caffold-settings-alert>
           <button type="button" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-            @click=${refreshHostLocale}>${message(copy.retry)}</button>
+            @click=${refreshHostLocale} class="settings-button">${inlineIcon("RefreshCw", "", "settings-button-icon")}${message(copy.retry)}</button>
         </div>`
           : nothing
       }

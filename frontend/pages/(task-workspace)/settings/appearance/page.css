@@ -11,33 +11,6 @@
   line-height: var(--interface-line-height);
 }
 
-@media (hover: hover) {
-  .settings-reset-all:hover:not(:disabled),
-  .settings-inline-reset:hover:not(:disabled) {
-    outline: none;
-  }
-}
-
-@media (hover: hover) {
-  .settings-reset-all:hover:not(:disabled)::before,
-  .settings-inline-reset:hover:not(:disabled)::before {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
-  }
-}
-
-.settings-reset-all:focus-visible,
-.settings-inline-reset:focus-visible {
-  outline: none;
-}
-
-.settings-reset-all:focus-visible::before,
-.settings-inline-reset:focus-visible::before {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .settings-scroll {
   min-height: 0;
   overflow: auto;
@@ -72,74 +45,11 @@
   line-height: var(--interface-line-height);
 }
 
-.settings-reset-all,
-.settings-inline-reset {
-  position: relative;
-  isolation: isolate;
-  box-sizing: border-box;
-  border: 0;
-  background: transparent;
-  color: var(--control-fg);
-  cursor: pointer;
-  font-size: var(--settings-text-size);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.settings-reset-all {
-  display: inline-grid;
-  grid-template-columns: var(--interface-icon-size) auto;
-  align-items: center;
-  gap: var(--interface-space-3);
-  height: var(--settings-page-action-size);
-  min-height: var(--settings-page-action-size);
-  padding: 0 var(--interface-space-5);
-}
-
 .settings-reset-slot {
   display: grid;
   width: var(--settings-context-action-size);
   height: var(--settings-context-action-size);
   place-items: center;
-}
-
-.settings-inline-reset {
-  display: grid;
-  width: var(--settings-context-action-size);
-  height: var(--settings-context-action-size);
-  min-height: var(--settings-context-action-size);
-  place-items: center;
-  padding: 0;
-}
-
-.settings-reset-all::before,
-.settings-inline-reset::before {
-  position: absolute;
-  z-index: -1;
-  border: 1px solid var(--border);
-  border-radius: 0.3125rem;
-  background: var(--surface);
-  content: "";
-}
-
-.settings-reset-all::before {
-  inset: var(--interface-control-hit-outset) 0;
-}
-
-.settings-inline-reset::before {
-  inset: var(--interface-compact-hit-outset) 0;
-}
-
-.settings-reset-all:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.settings-reset-all-icon,
-.settings-reset-icon {
-  display: block;
-  width: var(--interface-icon-size);
-  height: var(--interface-icon-size);
 }
 
 .settings-appearance-group {

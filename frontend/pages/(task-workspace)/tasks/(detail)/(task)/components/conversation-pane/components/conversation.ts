@@ -86,7 +86,7 @@ import {
   type ConversationUpdateKind,
 } from "./conversation/reading-position.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./conversation.css.js";
 
 // What the Task screen hands the conversation: the Task, its events, how far
@@ -159,7 +159,7 @@ interface EntryPart {
 @customElement("caffold-task-conversation")
 export class CaffoldTaskConversation extends CaffoldElement {
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     styles,
   ];
 

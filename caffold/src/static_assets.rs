@@ -1448,9 +1448,9 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/scoped-style.js"
         )))),
-        "component-styles/secondary-button.css.js" => Some(js(include_str!(concat!(
+        "component-styles/button.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
-            "/frontend/component-styles/secondary-button.css.js"
+            "/frontend/component-styles/button.css.js"
         )))),
         "component-styles/compact-icon-button.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
@@ -3556,12 +3556,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/task-absence.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/component-styles/action-icon.css.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/component-styles/action-icon.css.js"
-            ))))
-        }
+        "component-styles/action-icon.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/component-styles/action-icon.css.js"
+        )))),
         "pages/(task-workspace)/tasks/components/navigator.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4216,11 +4214,11 @@ mod tests {
         for path in [
             "scoped-style.js",
             "component-styles/compact-icon-button.css.js",
-            "component-styles/secondary-button.css.js",
+            "component-styles/button.css.js",
             "component-styles/switch.css.js",
             "component-styles/details-popover.css.js",
             "pages/component-styles/busy-spin.css.js",
-            "pages/(task-workspace)/tasks/component-styles/action-icon.css.js",
+            "component-styles/action-icon.css.js",
             "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
         ] {
             let asset = get(path).expect("shared style asset");

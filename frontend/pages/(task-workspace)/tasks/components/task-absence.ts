@@ -12,8 +12,8 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon, warmIcons } from "#components/icons.js";
 import { copy as localeCopy } from "./task-absence.locale.js";
 
-import secondaryButton from "#app/component-styles/secondary-button.css.js";
-import actionIcon from "#tasks/component-styles/action-icon.css.js";
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./task-absence.css.js";
 
 export const TASK_ABSENCE_INTENT_EVENT = "caffold:task-absence-intent";
@@ -71,7 +71,7 @@ export class CaffoldTaskAbsence extends CaffoldElement {
   private accessor snapshot: TaskAbsenceSnapshot | null = null;
 
   static override styles = [
-    scopedStyle(secondaryButton, ".task-secondary-button"),
+    scopedStyle(buttonStyle, ".task-secondary-button"),
     scopedStyle(actionIcon, ".task-action-icon"),
     styles,
   ];

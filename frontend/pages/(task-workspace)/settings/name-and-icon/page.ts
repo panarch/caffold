@@ -11,9 +11,11 @@ import {
   syncTextFieldDirection,
   message as translate,
 } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { serverIconUrl } from "#app/server-identity.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { inlineIcon, warmIcons } from "#components/icons.js";
 import {
   ServerSettingsLifecycle,
   type ServerSettingsSnapshot,
@@ -21,6 +23,8 @@ import {
 import { copy } from "./page.locale.js";
 import "../components/alert.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./page.css.js";
 
 const iconNames = {
@@ -53,7 +57,13 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
   @state()
   private accessor draft: string | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(buttonStyle, ".settings-button"),
+    scopedStyle(actionIcon, ".settings-button-icon"),
+    styles,
+  ];
+
+  private readonly iconsReady = () => this.requestUpdate();
 
   private active = false;
   private readonly lifecycle = new ServerSettingsLifecycle({
@@ -69,8 +79,15 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
   private readonly nameInput = new DrawnRef<HTMLInputElement>(this);
   private readonly iconLabels = new DrawnRefs<HTMLLabelElement>(this);
 
+  override connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("caffold:icons-ready", this.iconsReady);
+    void warmIcons();
+  }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener("caffold:icons-ready", this.iconsReady);
     this.deactivate();
   }
 
@@ -118,10 +135,11 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
+              class="settings-button"
               data-action="retry"
               ?hidden=${!retry}
               @click=${() => this.lifecycle.retry()}
-            >${translate(copy.retry)}</button>
+            >${inlineIcon("RefreshCw", "", "settings-button-icon")}${translate(copy.retry)}</button>
           </header>
           <caffold-settings-alert
             class="settings-name-and-icon-message"
@@ -157,9 +175,10 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="submit"
+                class="settings-button"
                 data-action="save-name"
                 ?disabled=${!ready || !changed}
-              >${translate(copy.save)}</button>
+              >${inlineIcon("Save", "", "settings-button-icon")}${translate(copy.save)}</button>
             </div>
           </form>
           <div class="settings-field">
