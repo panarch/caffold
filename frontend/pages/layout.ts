@@ -28,6 +28,7 @@ import {
   type ParsedRoute,
   parseRoute,
   routeEquals,
+  routeTarget,
   routeUrl,
 } from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
@@ -375,16 +376,25 @@ export class CaffoldAppShell extends CaffoldElement {
   }
 
   private navigate(intent: WorkspaceIntent) {
-    return this.openPlannedRoute(this.navigationHistory.plan(intent));
+    return this.openPlannedRoute(
+      this.navigationHistory.plan(intent),
+      intent.type === "follow-link",
+    );
   }
 
-  private openPlannedRoute({ entries, destination }: WorkspacePlan) {
+  private openPlannedRoute(
+    { entries, destination }: WorkspacePlan,
+    fromLink = false,
+  ) {
     if (!this.navigationHistory.ready || !destination) {
       return false;
     }
     this.keyboardNavigation.routeWillChange();
     if (this.navigationHistory.apply(entries, this.historyBrowser())) {
-      void this.applyRoute(destination.route, { keyboardPrepared: true });
+      void this.applyRoute(destination.route, {
+        keyboardPrepared: true,
+        fromLink,
+      });
     }
     return true;
   }
@@ -705,7 +715,7 @@ export class CaffoldAppShell extends CaffoldElement {
             plan.entries[0]?.action !== NAVIGATION_HISTORY_ACTION.PUSH
           ) {
             event.preventDefault();
-            this.openPlannedRoute(plan);
+            this.openPlannedRoute(plan, true);
             return;
           }
         }
@@ -778,12 +788,15 @@ export class CaffoldAppShell extends CaffoldElement {
     );
     if (
       destination &&
-      (!this.currentRoute ||
+      ((cause === "navigation" && routeNamesListItem(destination.route)) ||
+        !this.currentRoute ||
         !routeEquals(this.currentRoute, destination.route) ||
         previousTab !== destination.tab ||
         previousNoteBackTarget !== this.navigationHistory.noteBackTarget)
     ) {
-      void this.applyRoute(destination.route);
+      void this.applyRoute(destination.route, {
+        fromLink: cause === "navigation",
+      });
     }
   }
 
@@ -876,7 +889,12 @@ export class CaffoldAppShell extends CaffoldElement {
       void this.refreshCaffoldUpdate();
       const route = parseRoute(window.location.href);
       if (route) {
-        await this.applyRoute(route);
+        const [arrival] = performance.getEntriesByType(
+          "navigation",
+        ) as PerformanceNavigationTiming[];
+        await this.applyRoute(route, {
+          fromLink: !arrival || arrival.type === "navigate",
+        });
       } else {
         this.navigateToRoute({ kind: "tasks" });
       }
@@ -977,7 +995,7 @@ export class CaffoldAppShell extends CaffoldElement {
 
   private async applyRoute(
     route: ParsedRoute,
-    { keyboardPrepared = false, activation = false } = {},
+    { keyboardPrepared = false, activation = false, fromLink = false } = {},
   ) {
     if (!this.navigationHistory.ready) {
       return false;
@@ -1000,6 +1018,8 @@ export class CaffoldAppShell extends CaffoldElement {
       defaultCwdPath: this.initialPath || ".",
       selectedTab: this.navigationHistory.selectedTab ?? undefined,
       noteBackTarget: this.navigationHistory.noteBackTarget,
+      linkNavigation:
+        fromLink && routeNamesListItem(route) ? Symbol() : undefined,
     });
     if (route.kind === "settings" && route.section === "about") {
       void this.pwaUpdateLifecycle.checkForUpdate();
@@ -1015,6 +1035,12 @@ export class CaffoldAppShell extends CaffoldElement {
   private get taskWorkspace() {
     return this.workspace.value as CaffoldTaskWorkspace;
   }
+}
+
+function routeNamesListItem(route: ParsedRoute) {
+  return route.kind === "notes"
+    ? Boolean(route.noteId)
+    : routeTarget(route) === "review-file";
 }
 
 function seenUpdateResult() {

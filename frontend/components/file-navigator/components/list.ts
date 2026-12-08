@@ -64,6 +64,11 @@ type ListState =
 
 export type RefreshButtonState = "idle" | "refreshing" | "unavailable";
 
+export interface FileRevealOptions {
+  isCurrent: () => boolean;
+  scroll: boolean;
+}
+
 // The directories of the repository the listed directory belongs to, read as
 // the tree opens them.
 interface TreeState {
@@ -72,7 +77,7 @@ interface TreeState {
   loading: Set<string>;
   errors: Map<string, Error>;
   timers: Map<string, number>;
-  requests: Map<string, symbol>;
+  requests: Map<string, Promise<void>>;
   pendingExpandedPaths: Set<string>;
 }
 
@@ -367,21 +372,33 @@ export class CaffoldFileList extends CaffoldElement {
     this.updateTreeModel();
   }
 
-  async revealPath(path: string) {
-    this.setSelectedPath(path);
+  async revealPath(path: string, { isCurrent, scroll }: FileRevealOptions) {
     await this.updateComplete;
-    if (this.treeState) {
-      const directories = ancestorDirectories(path, this.treeState.rootPath);
+    const treeState = this.treeState;
+    const stillSelected = () =>
+      this.selectedPath === path && this.treeState === treeState && isCurrent();
+    if (!stillSelected()) {
+      return;
+    }
+    if (treeState) {
+      const directories = ancestorDirectories(path, treeState.rootPath);
       for (const directory of directories) {
-        this.treeState.pendingExpandedPaths.add(directory);
+        treeState.pendingExpandedPaths.add(directory);
         await this.loadTreeDirectory(directory);
+        if (!stillSelected()) {
+          return;
+        }
       }
       this.updateTreeModel();
     }
-    const key = this.keyByPath.get(path) ?? "";
-    const tree = this.fileTree();
-    tree?.setSelectedKey(key);
-    return key && tree ? tree.revealKey(key) : false;
+    const key = this.keyByPath.get(path);
+    if (scroll && key) {
+      this.fileTree()?.requestRevealKey(key);
+    }
+  }
+
+  cancelRequestedReveal() {
+    this.fileTree()?.cancelRequestedReveal();
   }
 
   entryForPath(path: string | null | undefined) {
@@ -501,47 +518,49 @@ export class CaffoldFileList extends CaffoldElement {
     }
   }
 
-  private async loadTreeDirectory(path: string) {
+  private loadTreeDirectory(path: string) {
     const treeState = this.treeState;
-    if (
-      !treeState ||
-      treeState.requests.has(path) ||
-      treeState.cache.has(path)
-    ) {
+    if (!treeState || treeState.cache.has(path)) {
       return;
     }
-    const requestId = Symbol(path);
-    treeState.requests.set(path, requestId);
+    const pending = treeState.requests.get(path);
+    if (pending) {
+      return pending;
+    }
     treeState.timers.set(
       path,
       window.setTimeout(() => {
-        if (this.treeState?.requests.get(path) === requestId) {
-          this.treeState.loading.add(path);
+        if (this.treeState === treeState) {
+          treeState.loading.add(path);
           this.updateTreeModel();
         }
       }, TREE_LOADING_DELAY_MS),
     );
-    try {
-      const directory = await listDirectory(path);
-      if (this.treeState?.requests.get(path) !== requestId) {
-        return;
-      }
-      this.treeState.cache.set(path, directory);
-      this.treeState.errors.delete(path);
-    } catch (error) {
-      if (this.treeState?.requests.get(path) !== requestId) {
-        return;
-      }
-      this.treeState.errors.set(path, error as Error);
-    } finally {
-      if (this.treeState?.requests.get(path) === requestId) {
-        window.clearTimeout(this.treeState.timers.get(path));
-        this.treeState.timers.delete(path);
-        this.treeState.requests.delete(path);
-        this.treeState.loading.delete(path);
-        this.updateTreeModel();
-      }
-    }
+    const request = listDirectory(path)
+      .then(
+        (directory) => {
+          if (this.treeState === treeState) {
+            treeState.cache.set(path, directory);
+            treeState.errors.delete(path);
+          }
+        },
+        (error: Error) => {
+          if (this.treeState === treeState) {
+            treeState.errors.set(path, error);
+          }
+        },
+      )
+      .finally(() => {
+        window.clearTimeout(treeState.timers.get(path));
+        treeState.timers.delete(path);
+        treeState.requests.delete(path);
+        treeState.loading.delete(path);
+        if (this.treeState === treeState) {
+          this.updateTreeModel();
+        }
+      });
+    treeState.requests.set(path, request);
+    return request;
   }
 
   private resetTreeState() {

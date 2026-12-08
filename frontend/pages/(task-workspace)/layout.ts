@@ -128,6 +128,7 @@ interface RouteOptions {
   noteBackTarget?: NoteBackTarget;
   preserveLoadedTask?: boolean;
   defaultCwdPath?: string;
+  linkNavigation?: symbol;
 }
 
 // What a foreground return is still checking.
@@ -372,7 +373,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (this.mode === "tasks") {
       this.tasksPage.prepareRoute(route, options);
     } else if (this.mode === "notes") {
-      this.notesWorkspace.prepareRoute(route, options.noteBackTarget);
+      this.notesWorkspace.prepareRoute(
+        route,
+        options.noteBackTarget,
+        options.linkNavigation,
+      );
     } else {
       this.settingsWorkspace.prepareRoute(route);
     }

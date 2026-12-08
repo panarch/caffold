@@ -93,6 +93,7 @@ interface TaskOpenOptions {
   preserveLoadedTask?: boolean;
   route?: ParsedRoute | null;
   presentation?: DetailPresentation;
+  linkNavigation?: symbol;
 }
 
 // The fields a Section route request names; the Section route builder reads
@@ -117,6 +118,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   private readonly subject = new DetailSubject();
   private presentation: DetailPresentation = "reading";
+  private linkNavigation: symbol | undefined;
   private serverPaths: ServerPaths = {};
   private transportAvailable = true;
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
@@ -190,8 +192,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
   prepareSection(
     section: DetailSection | null | undefined,
     route: SectionRouteRequest | null | undefined,
+    linkNavigation?: symbol,
   ) {
     this.performUpdate();
+    this.reviews.active?.captureNavigatorScroll();
     const previous = this.subjectKind;
     const rebind =
       previous === "section" && !this.subject.matchesSection(section);
@@ -199,6 +203,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       this.deactivate();
       return false;
     }
+    this.linkNavigation = linkNavigation;
     this.leavePreviousSubject(previous);
     if (rebind) this.deactivateSectionSurfaces();
     this.terminalNavigation.followRoute(this.subject.route);
@@ -214,8 +219,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
   async openSection(
     section: DetailSection | null | undefined,
     route: SectionRouteRequest | null | undefined,
+    linkNavigation?: symbol,
   ) {
-    if (!this.prepareSection(section, route) || !this.subject.section) {
+    if (
+      !this.prepareSection(section, route, linkNavigation) ||
+      !this.subject.section
+    ) {
       return null;
     }
     // Outside Git a Section keeps New Task, its terminal, and Review on its
@@ -266,8 +275,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (!this.hasUpdated) {
       return;
     }
+    this.reviews.active?.captureNavigatorScroll();
     const previous = this.subjectKind;
     this.subject.release();
+    this.linkNavigation = undefined;
     this.terminalNavigation.followRoute(null);
     if (previous === "task") {
       this.floatingConversation.value?.fold();
@@ -545,6 +556,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   // A creation handoff may precede or follow the URL for the same Task.
   // Only route entry supplies a new route and presentation.
   private bindTask(threadId: string, options?: TaskOpenOptions) {
+    if (options) this.reviews.active?.captureNavigatorScroll();
     const previous = this.subjectKind;
     const previousRoute = this.subject.route;
     const route = options && (options.route ?? { kind: "tasks" });
@@ -552,6 +564,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       this.deactivate();
       return false;
     }
+    if (options) this.linkNavigation = options.linkNavigation;
     this.leavePreviousSubject(previous);
     this.terminalNavigation.followRoute(this.subject.route);
     this.presentation = options?.presentation ?? this.presentation;
@@ -843,6 +856,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         path: this.subject.reviewRoot,
         repository,
         route: routeForChild(this.subject),
+        linkNavigation: this.linkNavigation,
         place,
       });
       return review;

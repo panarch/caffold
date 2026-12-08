@@ -124,6 +124,7 @@ interface SyncOptions {
   routeChanged?: boolean;
   scopeChanged?: boolean;
   revealFileSelection?: boolean;
+  revealLinkedFile?: boolean;
   reactivated?: boolean;
   findClosed?: boolean;
 }
@@ -156,6 +157,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   private filePlace: FilePlace | undefined;
   private contextKey = "";
   private previousRouteKey = "";
+  private linkedFileNavigation: symbol | undefined;
   private watchUnsubscribe: (() => void) | null = null;
   private watchPath = "";
   private pendingWatchViewerRefresh = false;
@@ -210,6 +212,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.active = false;
+    this.linkedFileNavigation = undefined;
     window.removeEventListener(
       "caffold:language-servers-changed",
       this.languageServersChanged,
@@ -376,12 +379,14 @@ export class CaffoldTaskReview extends CaffoldElement {
     path = "",
     repository = null,
     route = null,
+    linkNavigation,
     place,
   }: {
     identity?: { id?: string | null; kind?: string | null } | null;
     path?: string;
     repository?: { rootPath?: string; branch?: string | null } | null;
     route?: ReviewRouteInput | null;
+    linkNavigation?: symbol;
     place?: FilePlace;
   } = {}) {
     this.filePlace = place;
@@ -405,6 +410,7 @@ export class CaffoldTaskReview extends CaffoldElement {
           }
         : null,
       route,
+      linkNavigation,
     );
     this.performUpdate();
     return changed;
@@ -591,9 +597,20 @@ export class CaffoldTaskReview extends CaffoldElement {
     return this.split.sidePane();
   }
 
+  captureNavigatorScroll() {
+    const scroll =
+      this.route.navigator === "files"
+        ? this.fileNavigator.captureScroll()
+        : this.shownChanges.captureListScroll();
+    if (scroll) {
+      this.navigatorScroll.set(this.navigatorStateKey(), scroll);
+    }
+  }
+
   private setTaskContext(
     task: ReviewTask | null,
     route: ReviewRouteInput | null,
+    linkNavigation?: symbol,
   ) {
     const contextKey = reviewContextKey(task);
     const contextChanged = contextKey !== this.contextKey;
@@ -615,14 +632,22 @@ export class CaffoldTaskReview extends CaffoldElement {
         reviewRouteKey({ ...nextRoute, find: null });
     const scopeChanged =
       routeChanged && previousRoute.scope !== nextRoute.scope;
-    const revealFileSelection = Boolean(
-      nextRoute.navigator === "files" &&
-        nextRoute.path &&
-        (contextChanged ||
-          previousRoute.navigator !== "files" ||
-          previousRoute.path !== nextRoute.path),
+    const fileSelectionChanged =
+      contextChanged ||
+      previousRoute.navigator !== nextRoute.navigator ||
+      previousRoute.path !== nextRoute.path;
+    const selectedFile =
+      nextRoute.navigator === "files" && Boolean(nextRoute.path);
+    const revealLinkedFile = Boolean(
+      selectedFile &&
+        linkNavigation &&
+        linkNavigation !== this.linkedFileNavigation,
     );
-    if (this.active && !contextChanged && !routeChanged) {
+    if (fileSelectionChanged || revealLinkedFile) {
+      if (this.linkedFileNavigation) this.fileNavigator.cancelRequestedReveal();
+      this.linkedFileNavigation = revealLinkedFile ? linkNavigation : undefined;
+    }
+    if (this.active && !contextChanged && !routeChanged && !revealLinkedFile) {
       // Detail hands the context over on every Task update; keep its newest
       // branch and HEAD for later requests without restarting any load.
       this.task = task;
@@ -636,7 +661,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       this.resetContext();
       this.contextKey = contextKey;
     } else if (routeChanged) {
-      this.captureLocalState();
+      this.captureNavigatorScroll();
     }
     this.active = true;
     this.task = task;
@@ -647,7 +672,9 @@ export class CaffoldTaskReview extends CaffoldElement {
       contextChanged,
       routeChanged: viewChanged,
       scopeChanged,
-      revealFileSelection,
+      revealFileSelection:
+        selectedFile && (fileSelectionChanged || revealLinkedFile),
+      revealLinkedFile,
       findClosed: Boolean(previousRoute.find && !nextRoute.find),
     });
     if (addressDiffers) {
@@ -686,7 +713,7 @@ export class CaffoldTaskReview extends CaffoldElement {
 
   private chooseBase(event: CustomEvent<ReviewBaseIntentDetail>) {
     event.stopPropagation();
-    this.captureLocalState();
+    this.captureNavigatorScroll();
     this.requestRoute({
       ...this.route,
       baseRef: `${event.detail?.baseRef ?? ""}`,
@@ -759,7 +786,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (!this.route.path) {
       return;
     }
-    this.captureLocalState();
+    this.captureNavigatorScroll();
     this.requestRoute({ ...this.route, path: "", line: null });
   }
 
@@ -805,6 +832,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     this.ensureFileNavigator({
       refresh: options.reactivated,
       revealSelection: options.revealFileSelection || options.reactivated,
+      revealLinkedFile: options.revealLinkedFile,
     });
     this.subscribeWatch(taskRootPath(this.task));
     if (this.task.worktree) {
@@ -854,9 +882,11 @@ export class CaffoldTaskReview extends CaffoldElement {
   private ensureFileNavigator({
     refresh = false,
     revealSelection = false,
+    revealLinkedFile = false,
   }: {
     refresh?: boolean;
     revealSelection?: boolean;
+    revealLinkedFile?: boolean;
   }) {
     const navigator = this.fileNavigator;
     const rootPath = taskRootPath(this.task);
@@ -870,15 +900,26 @@ export class CaffoldTaskReview extends CaffoldElement {
         : "";
     if (selectedPath) {
       if (revealSelection) {
+        const contextKey = this.contextKey;
+        const linkNavigation = this.linkedFileNavigation;
+        const isCurrent = () =>
+          this.active &&
+          contextKey === this.contextKey &&
+          this.route.navigator === "files" &&
+          selectedPath === this.logicalSelectedPath() &&
+          (!revealLinkedFile || this.linkedFileNavigation === linkNavigation);
         void navigator
           .resolvePath(selectedPath, { fallbackPath: rootPath })
-          .then(async () => {
-            if (selectedPath === this.logicalSelectedPath()) {
-              await navigator.revealPath(selectedPath);
+          .then(async (resolved) => {
+            if (resolved.kind !== "stale" && isCurrent()) {
+              await navigator.revealPath(selectedPath, {
+                isCurrent,
+                scroll: revealLinkedFile,
+              });
             }
           })
           .then(() => {
-            if (refresh && selectedPath === this.logicalSelectedPath()) {
+            if (refresh && isCurrent()) {
               void navigator.requestRefresh({ allDirectories: true });
             }
           });
@@ -961,16 +1002,6 @@ export class CaffoldTaskReview extends CaffoldElement {
       readDiff: () => changes.readDiff(logicalPath),
       readVersions: () => changes.readVersions(logicalPath),
     };
-  }
-
-  private captureLocalState() {
-    const scroll =
-      this.route.navigator === "files"
-        ? this.fileNavigator.captureScroll()
-        : this.shownChanges.captureListScroll();
-    if (scroll) {
-      this.navigatorScroll.set(this.navigatorStateKey(), scroll);
-    }
   }
 
   private restoreNavigatorScroll() {
@@ -1140,7 +1171,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (reviewRouteKey(route) === reviewRouteKey(this.route)) {
       return;
     }
-    this.captureLocalState();
+    this.captureNavigatorScroll();
     this.requestRoute(route);
   }
 
@@ -1470,7 +1501,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   // Shows the find's list in place of the navigator: on a phone in place of
   // the file, elsewhere beside it or in the drawer over it.
   private openFind(find: ReviewFind) {
-    this.captureLocalState();
+    this.captureNavigatorScroll();
     const onePane = this.split.showsOnePane();
     this.requestRoute({
       ...this.route,
@@ -1495,7 +1526,7 @@ export class CaffoldTaskReview extends CaffoldElement {
 
   // Opens a place in Source, as the conversation's file links do.
   private openFileAt(path: string, line: number) {
-    this.captureLocalState();
+    this.captureNavigatorScroll();
     this.requestRoute({ ...this.route, viewer: "source", path, line });
   }
 

@@ -388,6 +388,7 @@ function taskOwner(state) {
     streamState: "ready",
     terminalNavigation: new TerminalNavigation(),
     selectedTaskContextPath: () => "",
+    reviews: { active: null },
     ...state,
   }));
 }

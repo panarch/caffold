@@ -19,6 +19,7 @@ import { DrawnRef, drawn } from "./drawn-refs.js";
 import type {
   CaffoldFileList,
   FileChange,
+  FileRevealOptions,
   OpenEntryDetail,
   RefreshButtonState,
 } from "./file-navigator/components/list.js";
@@ -191,9 +192,13 @@ export class CaffoldFileNavigator extends CaffoldElement {
     this.fileList.setChanges(changes);
   }
 
-  async revealPath(path: string) {
+  async revealPath(path: string, options: FileRevealOptions) {
     this.setSelectedPath(path);
-    await this.fileList.revealPath(path);
+    await this.fileList.revealPath(path, options);
+  }
+
+  cancelRequestedReveal() {
+    this.fileList.cancelRequestedReveal();
   }
 
   captureScroll() {

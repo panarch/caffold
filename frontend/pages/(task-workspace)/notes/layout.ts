@@ -104,6 +104,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
   // Changes of the selection are followed by a requested update.
   private readonly selection = new NotesSelection();
   private active = false;
+  private linkNavigation: symbol | undefined;
   private readonly levelReads = new Map<string, LevelReadRequest>();
   private noteRead: NoteReadRequest = { generation: 0, controller: null };
   private secondaryRead: NoteReadRequest = { generation: 0, controller: null };
@@ -232,6 +233,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
   prepareRoute(
     route: NotesRoute | null | undefined,
     backTarget: NoteBackTarget = "list",
+    linkNavigation?: symbol,
   ) {
     this.backTarget = backTarget;
     const noteId = route?.kind === "notes" ? `${route.noteId ?? ""}` : "";
@@ -267,6 +269,10 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     }
     if (changed) {
       this.selection.transition("route", { paired: Boolean(secondaryNoteId) });
+      this.requestUpdate();
+    }
+    if (this.linkNavigation !== linkNavigation) {
+      this.linkNavigation = linkNavigation;
       this.requestUpdate();
     }
     this.performUpdate();
@@ -307,6 +313,10 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
 
   deactivate() {
     this.active = false;
+    if (this.linkNavigation) {
+      this.linkNavigation = undefined;
+      this.requestUpdate();
+    }
     this.cancelLevelReads();
     this.cancelNoteRead();
     this.cancelNoteRead("secondary");
@@ -654,6 +664,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
         noteId: selectedNoteId,
         keys: location.map((directory) => noteDirectoryKey(directory.id)),
       },
+      linkNavigation: this.linkNavigation,
     };
   }
 
