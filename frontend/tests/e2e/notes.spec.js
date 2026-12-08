@@ -1735,7 +1735,8 @@ test("paired Notes size three equal floating tabs from the selected font and kee
         await page.setViewportSize({ width, height: 704 });
         await expect(footer).toBeVisible();
         const geometry = await footer.evaluate((element, secondaryDocument) => {
-          const buttons = [...element.shadowRoot.querySelectorAll("button")];
+          const group = element.shadowRoot.querySelector(".task-workspace-navigation");
+          const buttons = [...group.querySelectorAll("button")];
           const box = element.getBoundingClientRect();
           const pane = element.parentElement.querySelector(":scope > .task-workspace-master-pane");
           const paneBox = pane.getBoundingClientRect();
@@ -1747,13 +1748,16 @@ test("paired Notes size three equal floating tabs from the selected font and kee
             .reduce((total, property) => total + Number.parseFloat(hostStyle[property]), 0);
           const largestContentWidth = Math.max(...buttons.map((button) => {
             const style = getComputedStyle(button);
-            return [...button.children].reduce((sum, child) => sum + child.getBoundingClientRect().width, 0)
-              + Number.parseFloat(style.columnGap) + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+            return Math.max(
+              Math.max(...[...button.children].map((child) => child.getBoundingClientRect().width))
+                + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight),
+              Number.parseFloat(style.minInlineSize),
+            );
           }));
           return {
             inset: rootFontSize * 0.625,
             width: box.width, paneWidth: paneBox.width,
-            neededWidth: largestContentWidth * 3 + frameWidth,
+            neededWidth: largestContentWidth * 3 + Number.parseFloat(getComputedStyle(group).columnGap) * 2 + frameWidth,
             buttonWidths: buttons.map((button) => button.getBoundingClientRect().width),
             leftInset: box.left - paneBox.left, bottomInset: paneBox.bottom - box.bottom,
             primaryBottom: primary.bottom, secondaryBottom: secondary.bottom, paneBottom: paneBox.bottom,

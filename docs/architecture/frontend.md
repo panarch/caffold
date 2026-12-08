@@ -503,13 +503,17 @@ Above that boundary, the layout places it as a bounded floating panel at the
 bottom inline start of the master pane's column and gives content the full pane
 height. As an absolutely positioned grid child, the panel takes that column as
 its containing block, and it is hidden whenever the master pane is.
-The panel uses intrinsic `max-content` width and three equal Grid tracks, with
-shared Interface padding on each button. The selected font and widest item
-determine all three button widths; the column only limits the panel to its
-available width after insets and the master pane's end border, whose width
+The panel uses intrinsic `max-content` width and three equal Grid tracks. Each
+button stacks its icon over its label, as in the bottom row, and is at least
+`3.5rem` wide. The selected font and widest label determine all three button
+widths; the column only limits the panel to its available width after insets
+and the master pane's end border, whose width
 `--task-workspace-master-pane-border-width` gives both. Window resizing does
 not stretch the panel. Its inset is the follow-up Composer's bottom padding, so
-the panel and a Composer beside it end on the same line.
+the panel and a Composer beside it end on the same line. Its height,
+`--task-workspace-navigation-height`, counts the label's line at
+`--interface-line-height`, so it stays the same in every font and the overlay
+clearance is derived from it.
 The layout owns the overlay clearance; each master-pane scroll owner consumes
 it as end padding and scroll padding. Notes passes it to shared File Tree and
 Markdown Preview through their optional `--file-tree-scroll-end-clearance` and

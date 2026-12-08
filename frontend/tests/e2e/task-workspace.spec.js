@@ -1117,11 +1117,20 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
     expect(geometry.paneBottom - geometry.footerBottom).toBeCloseTo(geometry.inset, 1);
     expect(geometry.contentBottom).toBeCloseTo(geometry.paneBottom, 1);
     expect(geometry.labelsFit).toBe(true);
+    expect(geometry.labelsUnderIcons).toBe(true);
+    expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25]);
     expect(Math.max(...geometry.buttonWidths) - Math.min(...geometry.buttonWidths)).toBeLessThan(0.02);
     expect(geometry.trailingDivider).toBe("none");
     expect(geometry.roundedSelection).toBe(true);
   }
   await captureReviewScreenshot(page, testInfo, "workspace-floating-tasks");
+  // Names shorter than the tab's minimum leave it a little wider than tall.
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(tabs).toHaveText(["작업", "노트", "설정"]);
+  const korean = await workspaceNavigationGeometry(footer);
+  for (const width of korean.buttonWidthsRem) expect(width).toBeCloseTo(3.5, 2);
+  expect(Math.min(...korean.buttonWidths)).toBeGreaterThan(Math.max(...korean.buttonHeights));
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   for (const mode of ["notes", "settings"]) {
     const button = footer.locator(`button[data-workspace-mode="${mode}"]`);
     await button.focus();
@@ -1144,6 +1153,8 @@ test("keeps the full-width mobile tabs and floats them beyond the available-widt
     await expect(footer).toBeVisible();
     const geometry = await workspaceNavigationGeometry(footer);
     expect(geometry.labelsFit).toBe(true);
+    expect(geometry.labelsUnderIcons).toBe(true);
+    expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25]);
     expect(Math.max(...geometry.buttonWidths) - Math.min(...geometry.buttonWidths)).toBeLessThan(0.02);
     if (width <= 640) {
       expect(geometry.position).toBe("static");
@@ -1159,6 +1170,33 @@ test("keeps the full-width mobile tabs and floats them beyond the available-widt
     }
     if (width === 430) await captureReviewScreenshot(page, testInfo, "workspace-tabs-phone-filled");
     if (width === 736) await captureReviewScreenshot(page, testInfo, "workspace-floating-compact");
+  }
+});
+
+test("phone tabs fit every language's names under their icons", { tag: "@phone" }, async ({ page }, testInfo) => {
+  await page.goto("/notes");
+  const footer = page.locator("caffold-task-workspace-navigation");
+  await expect(footer).toBeVisible();
+  const locales = await page.evaluate(async () =>
+    Object.keys((await import("/assets/localization.js")).displayLanguages));
+  expect(locales).toHaveLength(12);
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const locale of locales) {
+      await page.evaluate(async (locale) =>
+        (await import("/assets/localization.js")).applyDisplayLocale(locale), locale);
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await footer.evaluate(async (element) => {
+        await element.updateComplete;
+        await document.fonts.ready;
+      });
+      const geometry = await workspaceNavigationGeometry(footer);
+      expect({ locale, width, fit: geometry.labelsFit, under: geometry.labelsUnderIcons })
+        .toEqual({ locale, width, fit: true, under: true });
+      if (width === 360 && ["de", "ar"].includes(locale)) {
+        await captureReviewScreenshot(page, testInfo, `workspace-tabs-phone-${locale}`);
+      }
+    }
   }
 });
 
@@ -1337,6 +1375,9 @@ async function workspaceNavigationGeometry(footer) {
     const paneBox = pane.getBoundingClientRect();
     const style = getComputedStyle(element);
     const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const buttonBoxes = buttons.map((button) => button.getBoundingClientRect());
+    const labels = buttons.map((button) => button.querySelector(".task-workspace-navigation-label"));
+    const icons = buttons.map((button) => button.querySelector("svg").getBoundingClientRect());
     return {
       inset: rootFontSize * 0.625,
       position: style.position,
@@ -1346,13 +1387,22 @@ async function workspaceNavigationGeometry(footer) {
       groupWidth: groupBox.width,
       roundedSelection: Number.parseFloat(getComputedStyle(buttons[0]).borderRadius) > 0,
       trailingDivider: getComputedStyle(group, "::after").content,
-      buttonWidths: buttons.map((button) => button.getBoundingClientRect().width),
-      labelsFit: buttons.every((button) => {
-        const buttonBox = button.getBoundingClientRect();
+      buttonWidths: buttonBoxes.map((box) => box.width),
+      buttonWidthsRem: buttonBoxes.map((box) => box.width / rootFontSize),
+      buttonHeights: buttonBoxes.map((box) => box.height),
+      iconSizesRem: icons.map((icon) => icon.width / rootFontSize),
+      labelsFit: buttons.every((button, index) => {
+        const buttonBox = buttonBoxes[index];
         return [...button.children].every((child) => {
           const childBox = child.getBoundingClientRect();
           return childBox.left >= buttonBox.left && childBox.right <= buttonBox.right;
-        });
+        }) && labels[index].scrollWidth <= labels[index].clientWidth;
+      }),
+      labelsUnderIcons: labels.every((label, index) => {
+        const labelBox = label.getBoundingClientRect();
+        const icon = icons[index];
+        return labelBox.top >= icon.bottom &&
+          Math.abs((labelBox.left + labelBox.right) / 2 - (icon.left + icon.right) / 2) < 0.5;
       }),
     };
   });

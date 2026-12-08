@@ -490,7 +490,7 @@ test("creates a task with responsive composer controls and canonical approval st
         borderWidth: "0px",
         display: "grid",
         minHeight: touchInterface ? "40px" : "30px",
-        padding: `0px ${rootFontSize * 0.625}px`,
+        padding: `${rootFontSize * 0.25}px ${rootFontSize * 0.375}px`,
       }),
     );
   });

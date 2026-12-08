@@ -423,13 +423,11 @@ test("marks Settings, About, and the update entry with the green dot while a new
   await captureReviewScreenshot(page, testInfo, "update-dot-dark");
   await page.emulateMedia({ colorScheme: "light" });
 
-  // The dot sits on the icon's corner beside the label, inside the icon's
-  // width, so it never crowds the label. Arabic moves it to the other corner.
+  // The dot sits on the icon's top corner, inside the icon's width, so it
+  // never crowds a label beside the icon or the Settings tab's label under
+  // it. Arabic moves it to the other corner.
+  const tabIcon = settings.locator("[data-workspace-navigation-icon]");
   const marks = [
-    [
-      settings.locator("[data-workspace-navigation-icon]"),
-      settings.locator(":scope > span:not([data-workspace-navigation-icon])"),
-    ],
     [
       about.locator(".settings-navigator-item-icon-slot"),
       about.locator(".settings-navigator-item-label"),
@@ -448,22 +446,26 @@ test("marks Settings, About, and the update entry with the green dot while a new
         right: box.right - parseFloat(style.right),
       };
     });
-  for (const [icon, label] of marks) {
+  for (const icon of [tabIcon, ...marks.map(([icon]) => icon)]) {
     const iconBox = await icon.boundingBox();
+    expect((await dotEdges(icon)).right).toBeCloseTo(iconBox.x + iconBox.width, 0);
+  }
+  for (const [icon, label] of marks) {
     const labelBox = await label.boundingBox();
     const dot = await dotEdges(icon);
-    expect(dot.right).toBeCloseTo(iconBox.x + iconBox.width, 0);
     expect(labelBox.x - dot.right).toBeGreaterThan(0);
   }
   await page.evaluate(async () =>
     (await import("/assets/localization.js")).applyDisplayLocale("ar"));
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await captureReviewScreenshot(page, testInfo, "update-dot-ar");
-  for (const [icon, label] of marks) {
+  for (const icon of [tabIcon, ...marks.map(([icon]) => icon)]) {
     const iconBox = await icon.boundingBox();
+    expect((await dotEdges(icon)).left).toBeCloseTo(iconBox.x, 0);
+  }
+  for (const [icon, label] of marks) {
     const labelBox = await label.boundingBox();
     const dot = await dotEdges(icon);
-    expect(dot.left).toBeCloseTo(iconBox.x, 0);
     expect(dot.left - (labelBox.x + labelBox.width)).toBeGreaterThan(0);
   }
 
