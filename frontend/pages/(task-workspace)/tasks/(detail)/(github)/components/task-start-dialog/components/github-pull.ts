@@ -319,6 +319,7 @@ function pullSetupPrompt({
     `First, use ${tools.rename} to give this Task a concise PR-specific name ending in \`(#${pull.number})\`.`,
     "Then choose a concise new local branch name appropriate for the pull request.",
     `As the final file-affecting action, call ${tools.isolate} with that branchName, baseRef exactly ${JSON.stringify(headRef)}, and includeChanges set to false. Do not switch branches or move current checkout changes yourself.`,
+    "Omit continueWith. This task is only preparing a worktree.",
     "After the worktree is ready, stop immediately. Do not run commands, inspect files, review, analyze, or begin implementation afterward. Wait for the user's next prompt.",
   ].join("\n");
 }

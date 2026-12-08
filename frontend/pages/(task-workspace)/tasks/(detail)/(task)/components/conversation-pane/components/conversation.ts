@@ -9,7 +9,7 @@ import {
   emptyActionHintScope,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import type { Task, TaskEvent } from "#app/api.js";
+import type { Task, TaskDetail, TaskEvent } from "#app/api.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
 import {
@@ -102,6 +102,7 @@ export interface ConversationSnapshot {
   loadingOlder: boolean;
   detailError: Error | null;
   historyError: Error | null;
+  worktreeContinuation?: TaskDetail["worktreeContinuation"];
   transportState: TaskTransportState;
   updateKind: ConversationUpdateKind;
 }
@@ -241,6 +242,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
       loadingOlder: Boolean(snapshot.loadingOlder),
       detailError: snapshot.detailError ?? null,
       historyError: snapshot.historyError ?? null,
+      worktreeContinuation: snapshot.worktreeContinuation ?? null,
       transportState: snapshot.transportState ?? "idle",
       updateKind: snapshot.updateKind ?? null,
     };
@@ -385,7 +387,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
     entries: ConversationEntry[],
     controlsDisabled: boolean,
   ) {
-    const { threadId, historyError, detailError } = this.snapshot;
+    const { threadId, historyError, detailError, worktreeContinuation } =
+      this.snapshot;
     return html`
       <div ${drawn(this.history)} class="task-conversation-history">
         <div class="task-conversation-notices">${
@@ -410,6 +413,15 @@ export class CaffoldTaskConversation extends CaffoldElement {
                 >${message(copy.retry)}</button>
               </div>`
             : nothing
+        }${
+          worktreeContinuation?.status === "failed"
+            ? html`<div class="task-detail-load-error task-detail-load-error-inline" role="alert">
+                <p>${message(copy.worktreeFollowUpFailed)}</p>
+                <p class="task-load-error-message">${worktreeContinuation.message}</p>
+              </div>`
+            : worktreeContinuation?.status === "pending"
+              ? html`<p class="task-continuation-status" role="status">${message(copy.startingWorktreeFollowUp)}</p>`
+              : nothing
         }</div>
         <caffold-task-older-history
           ${drawn(this.olderHistoryElement)}
@@ -1173,6 +1185,11 @@ function sameConversationSnapshot(
     left.loadingOlder === right.loadingOlder &&
     left.detailError === right.detailError &&
     left.historyError === right.historyError &&
+    left.worktreeContinuation?.status === right.worktreeContinuation?.status &&
+    (left.worktreeContinuation?.status !== "failed" ||
+      (right.worktreeContinuation?.status === "failed" &&
+        left.worktreeContinuation.message ===
+          right.worktreeContinuation.message)) &&
     left.transportState === right.transportState
   );
 }

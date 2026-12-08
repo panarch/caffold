@@ -996,7 +996,8 @@ be null for a pre-history body. A known Task ID survives deletion of the Task.
 restoring it uses the current version from `read_note` as the write precondition.
 
 The application handles both requests through the same Task and Git lifecycle.
-Only delivery and cwd movement differ. Codex accepts a new cwd for the next
+The Task runtime owns the optional `continueWith` submission and the adapters
+own the working-directory transition. Codex accepts a new cwd for the next
 turn. A Claude process changes cwd only between turns, so Caffold completes the
 Git preparation, ends the setup turn, then moves the session before another
 turn can begin. A Grok session is forked into the worktree when the setup turn

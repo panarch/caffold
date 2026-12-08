@@ -306,13 +306,13 @@ decides the prepared Task's next bounded action.
 6. Run and inspect tests through the Task's agent, the subject's terminal, or
    another development tool.
 
-### Same-Task isolation preparation
+### Isolate the current Task
 
-An eligible Task can ask its agent to prepare an isolated worktree through
-`isolate_current_task`. The operation moves the same Task and conversation; it
-does not create a child Task. It ends its setup turn after preparation and
-waits for the user's next request. The Task's terminal, started in the old
-directory, closes when the worktree is created.
+An eligible Task can ask its agent to prepare a managed worktree through
+`isolate_current_task`. Work explicitly requested in the new worktree starts
+automatically in the same Task after the preparation turn. A request to
+prepare the worktree alone waits for the next prompt. The Task's terminal
+closes when the worktree is created.
 
 By default, current staged, unstaged, and untracked changes remain in the
 source checkout. They move only when the user explicitly requests

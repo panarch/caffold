@@ -74,6 +74,7 @@ impl TaskRuntime {
         // The leader keeps the question and asks it again on the next load;
         // until then nobody can answer it from here.
         self.withdraw_grok_approvals(thread_id).await;
+        self.lose_worktree_continuation(thread_id, GROK_GENERATION, message);
         self.events.invalidate_continuity(thread_id);
         self.sessions.session_needs_opening_again(thread_id).await;
         let _ = self.signals.send(TaskRuntimeSignal::SessionUnavailable {

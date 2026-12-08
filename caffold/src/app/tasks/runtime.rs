@@ -31,10 +31,14 @@ use crate::{
 };
 
 mod bridge;
+mod prompt;
 mod server_requests;
 mod task_tools;
+mod worktree_continuation;
 
+pub(in crate::app::tasks) use prompt::{NewPrompt, StartPromptError};
 use server_requests::PendingApproval;
+pub(in crate::app::tasks) use worktree_continuation::WorktreeContinuationStatus;
 
 /// Everything a Task is run through, whichever agent runs it.
 ///
@@ -60,6 +64,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     /// Claude sessions waiting to move into their worktree the moment the
     /// turn that asked for the isolation ends: thread id to worktree path.
     pending_claude_moves: Arc<Mutex<HashMap<String, String>>>,
+    continuations: Arc<StdMutex<worktree_continuation::WorktreeContinuations>>,
     usage: Arc<StdMutex<BTreeMap<String, ThreadUsageDiagnostics>>>,
     signals: broadcast::Sender<TaskRuntimeSignal>,
     shutdown: broadcast::Sender<()>,
@@ -188,6 +193,9 @@ pub(in crate::app::tasks) enum TaskRuntimeSignal {
     SessionUnavailable {
         thread_id: String,
         message: String,
+    },
+    WorktreeContinuationChanged {
+        thread_id: String,
     },
 }
 
@@ -327,6 +335,7 @@ impl TaskRuntime {
             push: None,
             approvals: Arc::new(Mutex::new(HashMap::new())),
             pending_claude_moves: Arc::new(Mutex::new(HashMap::new())),
+            continuations: Arc::default(),
             usage: Arc::new(StdMutex::new(BTreeMap::new())),
             signals,
             shutdown,

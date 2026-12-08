@@ -195,6 +195,8 @@ struct CreateTaskRequest {
 #[serde(rename_all = "camelCase")]
 struct TaskPromptRequest {
     prompt: String,
+    #[serde(default)]
+    setup_only: bool,
     /// Uploaded pictures to show the agent, as `.caffold/uploads/...` paths
     /// under its working directory.
     #[serde(default)]

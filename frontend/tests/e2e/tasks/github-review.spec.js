@@ -1699,10 +1699,12 @@ test("preserves Issue Start Task setup, focus return, and created Task selection
   expect(request.titleSource).not.toContain("rename_current_thread");
   expect(request.titleSource).toContain('baseRef exactly "main"');
   expect(request.titleSource).toContain("includeChanges set to false");
+  expect(request.titleSource).toContain("Omit continueWith.");
   await expect.poll(() => fixture.counts.taskPrompts).toBe(1);
   expect(fixture.requests.taskPrompts[0]).toMatchObject({
     prompt: request.titleSource,
     activeTurnId: null,
+    setupOnly: true,
   });
   await expect(page).toHaveURL(`/tasks/${CREATED_THREAD_ID}`);
 });

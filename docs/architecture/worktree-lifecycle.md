@@ -65,15 +65,31 @@ from Caffold's HTTP MCP server, declared with a Task-bound header whenever its
 session is started or loaded.
 Antigravity receives the same base operation through its Task-bound HTTP MCP
 server on native new/load.
-It is an explicit preparation operation, intended for requests such as
-"prepare a worktree for this PR review". It does not start a child Task and
-does not automatically continue the review or other work.
+GitHub Copilot receives the Task-bound HTTP MCP tool through its SDK adapter.
+The tool prepares an isolated workspace for the same Task.
 
-The tool must be the final file-affecting action of its turn. After it succeeds,
-that turn ends. The user's next request starts a new turn in the same agent
-conversation with the managed worktree as `cwd` and runtime workspace root.
-Creating the worktree also closes the Task's [terminal](terminal.md#lifetime),
-whose shell was started in the old directory.
+The tool is the final file-affecting action of the turn. The next turn starts
+with the managed worktree as its working directory and workspace root. Creating
+the worktree also closes the Task's [terminal](terminal.md#lifetime), whose
+shell was started in the original directory.
+
+For an explicit request to do work after the move, the agent supplies that
+work as the optional `continueWith` text. The Task runtime binds it to the
+accepted input's turn and the prepared worktree. After both preparation and
+the matching normal turn completion, the runtime checks the Task still owns
+the ready worktree and submits one new turn through the existing driver.
+The original turn can finish before or after Git preparation. A manual input
+accepted first or a Stop processed before dispatch supersedes the follow-up.
+It carries the Task's current applied options and is identified as a
+Caffold-generated input in the conversation. The agent's continuation text
+does not enter the user's recent prompts used for permission review.
+
+The pending submission lives in the backend process and runs independently of
+browser viewers. If the backend restarts, the prepared worktree and provider
+history supply the state for further user requests. Failed preparation,
+interrupted turns, and uncertain submission outcomes never trigger automatic
+replay. The follow-up is optional, so a preparation-only request waits after
+the tool succeeds.
 
 For Codex, either compatible delivery path moves the thread's workspace for the
 next turn. Supplying MCP config while resuming a managed thread does not adopt
@@ -327,11 +343,11 @@ Coordination across Git, the selected agent runtime, and the Caffold task store
 is not an atomic transaction. Caffold protects user changes, but clean orphan
 branches, worktrees, transfer refs, or a temporarily detached source checkout
 can remain after a failed best-effort cleanup. The lifecycle does not provide
-exactly-once execution, full rollback, automatic orphan collection, or
-automatic continuation of the original request.
+exactly-once execution across restarts, full rollback, or automatic orphan
+collection.
 
-Automatic Issue/PR recognition, isolation preparation, and request continuation
-are scenario orchestration outside this lifecycle.
+The Task runtime owns the optional continuation. Git recovery does not submit
+a prompt.
 
 ## Safety Invariants
 

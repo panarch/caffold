@@ -314,6 +314,7 @@ function issueSetupPrompt({
     `First, use ${tools.rename} to give this Task a concise issue-specific name ending in \`(#${issue.number})\`.`,
     "Then choose a concise new local branch name appropriate for the issue.",
     `As the final file-affecting action, call ${tools.isolate} with that branchName, baseRef exactly ${JSON.stringify(baseRef)}, and includeChanges set to false. Do not switch branches or move current checkout changes yourself.`,
+    "Omit continueWith. This task is only preparing a worktree.",
     "After the worktree is ready, stop immediately. Do not run commands, inspect files, analyze the issue, or begin implementation afterward.",
   ].join("\n");
 }

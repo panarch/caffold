@@ -147,7 +147,9 @@ export class CaffoldTaskConversationPane extends CaffoldElement {
     const { detail, turnChoices } = state;
     const access = detail.workspaceAccess;
     const readOnly = access?.mode === "readOnly";
-    const turnActive = isTaskActivelyWorking(detail.task);
+    const turnActive =
+      isTaskActivelyWorking(detail.task) ||
+      detail.worktreeContinuation?.status === "pending";
     dock.show(
       {
         threadId: state.threadId,

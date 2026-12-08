@@ -2,13 +2,15 @@ use std::{fmt::Display, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+use uuid::Uuid;
 
 use super::TaskRuntime;
 use crate::agent::codex::CodexThreadClient;
 use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
 use crate::agent::http_mcp::{
-    ISOLATE_CURRENT_TASK_TOOL_NAME, READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
-    READ_CURRENT_TASK_NAME_TOOL_NAME, RENAME_CURRENT_TASK_TOOL_NAME,
+    ISOLATE_CURRENT_TASK_TOOL_NAME, IsolateCurrentTaskArguments,
+    READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME, READ_CURRENT_TASK_NAME_TOOL_NAME,
+    RENAME_CURRENT_TASK_TOOL_NAME,
 };
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
 use crate::app::notes;
@@ -23,6 +25,11 @@ impl TaskRuntime {
         tool: &str,
         arguments: JsonValue,
     ) -> Result<String, String> {
+        let origin = if tool == ISOLATE_CURRENT_TASK_TOOL_NAME {
+            self.continuation_origin(task)
+        } else {
+            None
+        };
         if let Some(provider) = required_provider {
             let managed = self
                 .managed_task(task)
@@ -32,16 +39,45 @@ impl TaskRuntime {
                 return Err("This MCP endpoint belongs to another agent".into());
             }
         }
-        self.execute_mcp_tool(task, tool, arguments).await
+        if tool == ISOLATE_CURRENT_TASK_TOOL_NAME
+            && arguments
+                .get("continueWith")
+                .and_then(JsonValue::as_str)
+                .is_some_and(|prompt| !prompt.trim().is_empty())
+        {
+            // Finish the registered isolation if the MCP transport disconnects.
+            let runtime = self.clone();
+            let task = task.to_owned();
+            return tokio::spawn(async move {
+                runtime
+                    .execute_task_tool(&task, ISOLATE_CURRENT_TASK_TOOL_NAME, arguments, origin)
+                    .await
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        }
+        self.execute_task_tool(task, tool, arguments, origin).await
     }
 
-    /// Run a Caffold tool for the Task named by the session. Its recorded
-    /// agent handles any operation on the native session.
+    #[cfg(test)]
     pub(in crate::app::tasks) async fn execute_mcp_tool(
         &self,
         thread_id: &str,
         tool: &str,
         arguments: JsonValue,
+    ) -> Result<String, String> {
+        self.execute_http_mcp_tool(None, thread_id, tool, arguments)
+            .await
+    }
+
+    /// Run a Caffold tool for the Task named by the session. Its recorded
+    /// agent handles any operation on the native session.
+    async fn execute_task_tool(
+        &self,
+        thread_id: &str,
+        tool: &str,
+        arguments: JsonValue,
+        origin: Option<Uuid>,
     ) -> Result<String, String> {
         if tool == READ_TASK_HISTORY_TOOL_NAME {
             return self
@@ -69,13 +105,19 @@ impl TaskRuntime {
                     .connection()
                     .await
                     .map_err(|error| format!("Caffold could not reach Codex: {error}"))?;
-                self.execute_caffold_tool(&connection.client, &managed, tool, arguments)
+                self.execute_caffold_tool(&connection.client, &managed, tool, arguments, origin)
                     .await
             }
-            RunBy::Grok { .. } => self.execute_grok_tool(&managed, tool, arguments).await,
-            RunBy::Copilot { .. } => self.execute_copilot_tool(&managed, tool, arguments).await,
+            RunBy::Grok { .. } => {
+                self.execute_grok_tool(&managed, tool, arguments, origin)
+                    .await
+            }
+            RunBy::Copilot { .. } => {
+                self.execute_copilot_tool(&managed, tool, arguments, origin)
+                    .await
+            }
             RunBy::Antigravity { .. } => {
-                self.execute_antigravity_tool(&managed, tool, arguments)
+                self.execute_antigravity_tool(&managed, tool, arguments, origin)
                     .await
             }
             RunBy::Claude { .. } => Err(
@@ -91,6 +133,7 @@ impl TaskRuntime {
         managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
+        origin: Option<Uuid>,
     ) -> Result<String, String> {
         let thread_id = managed.task_id.as_str();
         if matches!(tool, CaffoldTaskTool::RenameCurrentTask) {
@@ -118,11 +161,11 @@ impl TaskRuntime {
             return Ok(format!("Renamed the current Caffold task to `{name}`."));
         }
 
-        let IsolateCurrentTaskArguments {
-            branch_name,
-            base_ref,
-            include_changes,
-        } = IsolateCurrentTaskArguments::parse(arguments)?;
+        let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
+        let include_changes = args.include_changes;
+        let isolation = self
+            .reserve_worktree_isolation(thread_id, origin, args.continue_with.take())
+            .await?;
         let thread = client
             .read_thread(thread_id)
             .await
@@ -142,18 +185,12 @@ impl TaskRuntime {
             .lifecycle
             .as_ref()
             .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-        let isolated = lifecycle
-            .isolate_current_task(
-                thread.cwd.into(),
-                thread_id.to_string(),
-                task_name,
-                branch_name,
-                base_ref,
-                include_changes,
-            )
+        let isolated = isolation
+            .prepare_worktree(lifecycle, thread.cwd.into(), task_name, args)
             .await
             .map_err(|error| format!("Caffold could not isolate the current task: {error}"))?;
-        Ok(isolated_answer(isolated, include_changes))
+        let registered = isolation.prepared(&isolated);
+        Ok(isolated_answer(isolated, include_changes, registered))
     }
 
     /// The Grok half of the same two tools.
@@ -168,6 +205,7 @@ impl TaskRuntime {
         managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
+        origin: Option<Uuid>,
     ) -> Result<String, String> {
         let thread_id = managed.task_id.as_str();
         match tool {
@@ -199,11 +237,11 @@ impl TaskRuntime {
                 Ok(format!("Renamed the current Caffold task to `{name}`."))
             }
             CaffoldTaskTool::IsolateCurrentTask => {
-                let IsolateCurrentTaskArguments {
-                    branch_name,
-                    base_ref,
-                    include_changes,
-                } = IsolateCurrentTaskArguments::parse(arguments)?;
+                let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
+                let include_changes = args.include_changes;
+                let isolation = self
+                    .reserve_worktree_isolation(thread_id, origin, args.continue_with.take())
+                    .await?;
                 let source = self
                     .grok
                     .working_directory(thread_id)
@@ -217,15 +255,8 @@ impl TaskRuntime {
                     .lifecycle
                     .as_ref()
                     .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-                let isolated = lifecycle
-                    .isolate_current_task(
-                        source.into(),
-                        thread_id.to_string(),
-                        task_name,
-                        branch_name,
-                        base_ref,
-                        include_changes,
-                    )
+                let isolated = isolation
+                    .prepare_worktree(lifecycle, source.into(), task_name, args)
                     .await
                     .map_err(|error| {
                         format!("Caffold could not isolate the current task: {error}")
@@ -244,7 +275,8 @@ impl TaskRuntime {
                              the worktree."
                         )
                     })?;
-                Ok(isolated_answer(isolated, include_changes))
+                let registered = isolation.prepared(&isolated);
+                Ok(isolated_answer(isolated, include_changes, registered))
             }
         }
     }
@@ -254,6 +286,7 @@ impl TaskRuntime {
         managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
+        origin: Option<Uuid>,
     ) -> Result<String, String> {
         let id = &managed.task_id;
         match tool {
@@ -270,16 +303,21 @@ impl TaskRuntime {
                 Ok(format!("Renamed the current Caffold task to `{name}`."))
             }
             CaffoldTaskTool::IsolateCurrentTask => {
-                let args = IsolateCurrentTaskArguments::parse(arguments)?;
+                let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
+                let include_changes = args.include_changes;
                 let lifecycle = self
                     .lifecycle
                     .clone()
                     .ok_or_else(|| "Caffold Task lifecycle is unavailable".to_string())?;
+                let runtime = self.clone();
                 let copilot = self.copilot.clone();
                 let id = id.clone();
                 let title = managed.display_name.clone();
                 // Finish the SDK queue handoff even if the MCP caller loses its HTTP connection.
                 tokio::spawn(async move {
+                    let isolation = runtime
+                        .reserve_worktree_isolation(&id, origin, args.continue_with.take())
+                        .await?;
                     let source = copilot
                         .working_directory(&id)
                         .await
@@ -288,15 +326,8 @@ impl TaskRuntime {
                         .prepare_isolation(&id)
                         .await
                         .map_err(|e| e.to_string())?;
-                    let result = lifecycle
-                        .isolate_current_task(
-                            source.into(),
-                            id.clone(),
-                            title,
-                            args.branch_name,
-                            args.base_ref,
-                            args.include_changes,
-                        )
+                    let result = isolation
+                        .prepare_worktree(&lifecycle, source.into(), title, args)
                         .await;
                     let destination = result.as_ref().ok().map(|result| match result {
                         IsolateOutcome::AlreadyReady { worktree, .. }
@@ -308,9 +339,9 @@ impl TaskRuntime {
                         .finish_isolation(&id, destination)
                         .await
                         .map_err(|e| e.to_string())?;
-                    result
-                        .map(|outcome| isolated_answer(outcome, args.include_changes))
-                        .map_err(|e| e.to_string())
+                    let isolated = result.map_err(|e| e.to_string())?;
+                    let registered = isolation.prepared(&isolated);
+                    Ok(isolated_answer(isolated, include_changes, registered))
                 })
                 .await
                 .map_err(|e| e.to_string())?
@@ -323,6 +354,7 @@ impl TaskRuntime {
         managed: &ManagedTask,
         tool: CaffoldTaskTool,
         arguments: JsonValue,
+        origin: Option<Uuid>,
     ) -> Result<String, String> {
         let task = &managed.task_id;
         match tool {
@@ -337,11 +369,11 @@ impl TaskRuntime {
                 Ok(format!("Renamed the current Caffold task to `{name}`."))
             }
             CaffoldTaskTool::IsolateCurrentTask => {
-                let IsolateCurrentTaskArguments {
-                    branch_name,
-                    base_ref,
-                    include_changes,
-                } = IsolateCurrentTaskArguments::parse(arguments)?;
+                let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
+                let include_changes = args.include_changes;
+                let isolation = self
+                    .reserve_worktree_isolation(task, origin, args.continue_with.take())
+                    .await?;
                 let source = self
                     .antigravity
                     .working_directory(task)
@@ -351,18 +383,12 @@ impl TaskRuntime {
                     .lifecycle
                     .as_ref()
                     .ok_or_else(|| "Caffold Task lifecycle is unavailable".to_string())?;
-                let isolated = lifecycle
-                    .isolate_current_task(
-                        source.into(),
-                        task.clone(),
-                        managed.display_name.clone(),
-                        branch_name,
-                        base_ref,
-                        include_changes,
-                    )
+                let isolated = isolation
+                    .prepare_worktree(lifecycle, source.into(), managed.display_name.clone(), args)
                     .await
                     .map_err(|e| e.to_string())?;
-                Ok(isolated_answer(isolated, include_changes))
+                let registered = isolation.prepared(&isolated);
+                Ok(isolated_answer(isolated, include_changes, registered))
             }
         }
     }
@@ -590,61 +616,20 @@ impl RenameCurrentTaskArguments {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct IsolateCurrentTaskArguments {
-    branch_name: Option<String>,
-    base_ref: Option<String>,
-    #[serde(default)]
-    include_changes: bool,
-}
-
-impl IsolateCurrentTaskArguments {
-    fn parse(arguments: JsonValue) -> Result<Self, String> {
-        let Self {
-            branch_name,
-            base_ref,
-            include_changes,
-        } = serde_json::from_value(arguments).map_err(|_| {
-            "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`."
-                .to_string()
-        })?;
-        let branch_name = branch_name
-            .map(|branch| {
-                let branch = branch.trim().to_string();
-                if branch.is_empty() {
-                    Err("`branchName` must be a non-empty string when provided.".to_string())
-                } else {
-                    Ok(branch)
-                }
-            })
-            .transpose()?;
-        let base_ref = base_ref
-            .map(|base_ref| {
-                let base_ref = base_ref.trim().to_string();
-                if base_ref.is_empty() {
-                    Err("`baseRef` must be a non-empty string when provided.".to_string())
-                } else {
-                    Ok(base_ref)
-                }
-            })
-            .transpose()?;
-        if base_ref.is_some() && include_changes {
-            return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
-        }
-        Ok(Self {
-            branch_name,
-            base_ref,
-            include_changes,
-        })
-    }
-}
-
 /// What the agent is told once its Task stands in a worktree.
-fn isolated_answer(isolated: IsolateOutcome, include_changes: bool) -> String {
+pub(super) fn isolated_answer(
+    isolated: IsolateOutcome,
+    include_changes: bool,
+    registered: bool,
+) -> String {
+    let next = if registered {
+        "End this turn. Caffold will automatically submit the requested follow-up in the managed worktree."
+    } else {
+        "End this turn; the user's next request will continue there."
+    };
     match isolated {
         IsolateOutcome::AlreadyReady { worktree, checkout } => format!(
-            "The current Caffold task is already isolated on branch `{}` at `{}`. End this turn; the user's next request will continue there.",
+            "The current Caffold task is already isolated on branch `{}` at `{}`. {next}",
             checkout.branch_name, worktree.worktree_path
         ),
         IsolateOutcome::Isolated {
@@ -666,7 +651,7 @@ fn isolated_answer(isolated: IsolateOutcome, include_changes: bool) -> String {
                     checkout.branch_name, worktree.worktree_path
                 )
             };
-            format!("{result} End this turn; the user's next request will continue there.{warning}")
+            format!("{result} {next}{warning}")
         }
     }
 }
@@ -762,6 +747,41 @@ mod tests {
             .unwrap_err();
         assert_eq!(error, "Caffold can only isolate a task that it manages.");
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_http_isolation_tool_keeps_claude_on_its_own_mcp_transport() {
+        let store = TaskStore::memory().unwrap();
+        store
+            .claim(
+                ManagedTask::new(
+                    "claude_task",
+                    RunBy::Claude {
+                        cwd: "/checkout".into(),
+                        config_dir: None,
+                    },
+                    None,
+                    None,
+                    None,
+                ),
+                1_750_000_000_000,
+            )
+            .unwrap();
+        let runtime = test_runtime(store);
+
+        let error = runtime
+            .execute_mcp_tool(
+                "claude_task",
+                ISOLATE_CURRENT_TASK_TOOL_NAME,
+                json!({"continueWith": "Write the plan."}),
+            )
+            .await
+            .unwrap_err();
+
+        assert_eq!(
+            error,
+            "Claude Tasks reach Caffold's tools through their own session, not this endpoint."
+        );
     }
 
     #[tokio::test]

@@ -72,6 +72,9 @@ async fn create_owned(
             },
         )
         .await?;
+    if created.active_task.worktree {
+        state.task_runtime.forget_worktree_continuation(&source);
+    }
     state
         .detail
         .publish_recorded_detail(&source, "workspace-ownership-changed")

@@ -270,6 +270,26 @@ impl ClaudeClient {
         Ok(self.conversation_of(&session).await)
     }
 
+    /// Confirm the live directory before delivering a new prompt. A worktree
+    /// move requested by the previous turn can still be settling.
+    pub(crate) async fn ensure_prompt_directory(
+        &self,
+        conversation_id: &str,
+        cwd: &str,
+    ) -> Result<(), ClaudeError> {
+        for _ in 0..10 {
+            match self.move_working_directory(conversation_id, cwd).await? {
+                WorkingDirectoryMove::Moved => return Ok(()),
+                WorkingDirectoryMove::TurnRunning => {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            }
+        }
+        Err(ClaudeError::TurnRunning(
+            "Claude is still working in the original directory.".into(),
+        ))
+    }
+
     /// Move a watched conversation's session into another directory.
     ///
     /// Where a session runs is also where the agent keeps its transcript —
@@ -290,6 +310,9 @@ impl ClaudeClient {
     ) -> Result<WorkingDirectoryMove, ClaudeError> {
         let session = self.require_session(conversation_id).await?;
         let _moving = session.relocation.write().await;
+        if *session.cwd.lock().await == path {
+            return Ok(WorkingDirectoryMove::Moved);
+        }
         let mut answer = session.control(protocol::set_cwd_request(path)).await?;
         if answer.payload.get("status").and_then(Value::as_str) == Some("needs_trust") {
             let directory = answer
@@ -305,7 +328,31 @@ impl ClaudeClient {
         match answer.payload.get("status").and_then(Value::as_str) {
             Some("ok") if answer.payload.get("cwd").and_then(Value::as_str) == Some(path) => {
                 *session.cwd.lock().await = path.to_string();
-                Ok(WorkingDirectoryMove::Moved)
+                // Claude can acknowledge set_cwd while the local turn it ran
+                // to move is still answering. Its result must arrive before
+                // a prompt can open a turn in the new directory.
+                let deadline = tokio::time::Instant::now() + ANSWER_TIMEOUT;
+                loop {
+                    let settled = session.unowned_turn_settled.notified();
+                    {
+                        let state = session.state.lock().await;
+                        if state.ended {
+                            return Err(ClaudeError::Agent(
+                                "Claude exited while moving to the new directory.".into(),
+                            ));
+                        }
+                        if state.unowned_turn.is_none() {
+                            return Ok(WorkingDirectoryMove::Moved);
+                        }
+                    }
+                    tokio::time::timeout_at(deadline, settled)
+                        .await
+                        .map_err(|_| {
+                            ClaudeError::Protocol(
+                                "Claude did not finish moving to the new directory.".into(),
+                            )
+                        })?;
+                }
             }
             // The agent moves only between turns. Not a refusal: the same ask
             // succeeds the moment the running turn ends.
@@ -966,5 +1013,63 @@ mod tests {
             .filter(|frame| frame["request"]["subtype"] == "set_cwd")
             .count();
         assert_eq!(moves, 1);
+    }
+
+    #[tokio::test]
+    async fn a_prompt_waits_for_the_local_turn_started_by_set_cwd() {
+        let (client, runner, _events) = watching().await;
+        let destination = "/somewhere/worktrees/task-1";
+        runner.hold_next_move_answer(SESSION).await;
+        let moving_client = client.clone();
+        let moving = tokio::spawn(async move {
+            moving_client
+                .move_working_directory(SESSION, destination)
+                .await
+        });
+        tokio::time::timeout(REPORT_TIMEOUT, async {
+            while !runner
+                .heard(SESSION)
+                .await
+                .iter()
+                .any(|frame| frame["request"]["subtype"] == "set_cwd")
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        runner
+            .say(
+                SESSION,
+                json!({"type": "system", "subtype": "session_state_changed", "state": "running"}),
+            )
+            .await;
+        runner
+            .say(
+                SESSION,
+                json!({"type": "system", "subtype": "init", "cwd": destination}),
+            )
+            .await;
+        runner.answer_held_move(SESSION).await;
+
+        let session = client.require_session(SESSION).await.unwrap();
+        tokio::time::timeout(REPORT_TIMEOUT, async {
+            while *session.cwd.lock().await != destination {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("Claude already confirmed the new path");
+        assert!(client.is_in_a_turn_of_its_own(SESSION).await);
+        assert!(!moving.is_finished());
+        let mut directory = std::pin::pin!(client.ensure_prompt_directory(SESSION, destination));
+        assert!(futures_util::poll!(&mut directory).is_pending());
+
+        runner
+            .say(SESSION, json!({"type": "result", "subtype": "success"}))
+            .await;
+        assert_eq!(moving.await.unwrap().unwrap(), WorkingDirectoryMove::Moved);
+        directory.await.unwrap();
+        assert!(!client.is_in_a_turn_of_its_own(SESSION).await);
     }
 }

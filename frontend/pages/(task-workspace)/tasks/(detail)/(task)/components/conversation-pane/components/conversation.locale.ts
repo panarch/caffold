@@ -1,6 +1,34 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  startingWorktreeFollowUp: {
+    en: "Starting the follow-up in the worktree…",
+    ko: "워크트리에서 후속 요청을 시작하는 중…",
+    ja: "ワークツリーで次の指示を開始しています…",
+    es: "Iniciando la solicitud siguiente en el árbol de trabajo…",
+    "zh-Hans": "正在工作树中启动后续请求…",
+    "zh-Hant": "正在工作樹中啟動後續請求…",
+    pt: "Iniciando a solicitação seguinte na árvore de trabalho…",
+    fr: "Démarrage de la demande suivante dans l’arbre de travail…",
+    de: "Die Folgeanfrage wird im Arbeitsbaum gestartet…",
+    it: "Avvio della richiesta successiva nell’albero di lavoro…",
+    ru: "Запуск следующего запроса в рабочем дереве…",
+    ar: "جارٍ بدء طلب المتابعة في شجرة العمل…",
+  },
+  worktreeFollowUpFailed: {
+    en: "Caffold could not continue in the worktree.",
+    ko: "Caffold가 워크트리에서 후속 요청을 이어가지 못했습니다.",
+    ja: "Caffold はワークツリーで次の指示を続行できませんでした。",
+    es: "Caffold no pudo continuar en el árbol de trabajo.",
+    "zh-Hans": "Caffold 无法在工作树中继续。",
+    "zh-Hant": "Caffold 無法在工作樹中繼續。",
+    pt: "O Caffold não conseguiu continuar na árvore de trabalho.",
+    fr: "Caffold n’a pas pu continuer dans l’arbre de travail.",
+    de: "Caffold konnte im Arbeitsbaum nicht fortfahren.",
+    it: "Caffold non è riuscito a continuare nell’albero di lavoro.",
+    ru: "Caffold не удалось продолжить в рабочем дереве.",
+    ar: "تعذّر على Caffold المتابعة في شجرة العمل.",
+  },
   taskDetailsCouldNotBeRefreshed: {
     en: "Task details could not be refreshed.",
     ko: "작업 상세 정보를 새로 고치지 못했습니다.",

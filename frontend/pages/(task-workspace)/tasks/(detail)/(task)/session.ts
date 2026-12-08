@@ -138,6 +138,7 @@ export interface TaskSyncMessage {
 
 // The Task's state beside its conversation.
 export interface TaskStateMessage {
+  worktreeContinuation?: TaskDetail["worktreeContinuation"];
   workspaceAccess?: TaskDetail["workspaceAccess"];
   threadId: string;
   revision?: number;

@@ -448,6 +448,8 @@ impl CopilotClient {
             connection
                 .request(Operation::Move { cwd: cwd.into() })
                 .await?;
+            // Live approvals use the conversation directory while this turn runs.
+            connection.record.lock().await.conversation.cwd = cwd.into();
             binding.cwd = cwd.into();
             binding.destination = None;
         }

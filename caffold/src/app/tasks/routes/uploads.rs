@@ -18,11 +18,12 @@ use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::broadcast;
 
-use super::commands::{managed_prompt_cwd, working_directory};
+use super::commands::working_directory;
 use super::store::task_store_worktree_for_task;
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::presence::active_record;
+use crate::app::tasks::worktrees::managed_prompt_cwd;
 
 const GIGABYTE: u64 = 1024 * 1024 * 1024;
 const MAX_UPLOAD_BYTES: u64 = 5 * GIGABYTE;

@@ -58,6 +58,7 @@ impl TaskRuntime {
                             .await;
                     }
                     Ok(CopilotRuntimeEvent::Closed { conversation_id }) => {
+                        runtime.worktree_session_closed(&conversation_id, COPILOT_GENERATION);
                         runtime
                             .restore_copilot_approvals(&conversation_id, Vec::new())
                             .await;
@@ -96,6 +97,7 @@ impl TaskRuntime {
 
     async fn copilot_observation_lost(&self, thread_id: String, message: String) {
         // The SDK may still be waiting. Reopening will reconcile its pending requests.
+        self.lose_worktree_continuation(&thread_id, COPILOT_GENERATION, &message);
         self.events.invalidate_continuity(&thread_id);
         self.sessions.session_needs_opening_again(&thread_id).await;
         let _ = self

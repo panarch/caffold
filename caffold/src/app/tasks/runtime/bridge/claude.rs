@@ -1,15 +1,17 @@
 use tokio::sync::broadcast;
+use uuid::Uuid;
 
 use futures_util::{StreamExt, stream};
 
 use crate::agent;
 use crate::agent::SessionEventKind;
 use crate::agent::claude::{AskedTool, ClaudeRuntimeEvent, ToolAsk, WorkingDirectoryMove};
+use crate::agent::http_mcp::IsolateCurrentTaskArguments;
 use crate::app::tasks::events::now_ms;
 use crate::app::tasks::runtime::{
     CLAUDE_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy,
+    task_tools::isolated_answer,
 };
-use crate::app::tasks::worktrees::IsolateOutcome;
 use crate::task_store::RunBy;
 
 impl TaskRuntime {
@@ -81,12 +83,20 @@ impl TaskRuntime {
                         // waits on the store and on the agent answering a
                         // control request, and one slow answer must not hold
                         // every other conversation's reports behind it.
+                        let origin = if matches!(&ask.asked, AskedTool::IsolateTask(_)) {
+                            runtime.continuation_origin(&conversation_id)
+                        } else {
+                            None
+                        };
                         let runtime = runtime.clone();
                         tokio::spawn(async move {
-                            runtime.answer_claude_tool_ask(&conversation_id, ask).await;
+                            runtime
+                                .answer_claude_tool_ask(&conversation_id, ask, origin)
+                                .await;
                         });
                     }
                     Ok(ClaudeRuntimeEvent::Closed { conversation_id }) => {
+                        runtime.worktree_session_closed(&conversation_id, CLAUDE_GENERATION);
                         runtime
                             .sessions
                             .session_needs_opening_again(&conversation_id)
@@ -106,6 +116,13 @@ impl TaskRuntime {
                     // conversation were whole.
                     Err(broadcast::error::RecvError::Lagged(missed)) => {
                         runtime.sessions.invalidate_claude_history().await;
+                        for id in runtime.claude.live_conversations().await {
+                            runtime.lose_worktree_continuation(
+                                &id,
+                                CLAUDE_GENERATION,
+                                "Claude observations were interrupted.",
+                            );
+                        }
                         eprintln!("Claude runtime dropped {missed} reports behind a slow reader");
                     }
                     Err(broadcast::error::RecvError::Closed) => return,
@@ -245,6 +262,7 @@ impl TaskRuntime {
     /// current, and whoever is watching is told, so opening it again asks the
     /// agent rather than repeating what was last heard.
     async fn lost_claude_session(&self, thread_id: &str, message: &str) {
+        self.lose_worktree_continuation(thread_id, CLAUDE_GENERATION, message);
         self.events.invalidate_continuity(thread_id);
         self.sessions.session_needs_opening_again(thread_id).await;
         let _ = self.signals.send(TaskRuntimeSignal::SessionUnavailable {
@@ -254,21 +272,12 @@ impl TaskRuntime {
     }
 
     /// Send the tool result or error back to the Claude session waiting for it.
-    async fn answer_claude_tool_ask(&self, thread_id: &str, ask: ToolAsk) {
+    async fn answer_claude_tool_ask(&self, thread_id: &str, ask: ToolAsk, origin: Option<Uuid>) {
         let outcome = match &ask.asked {
             AskedTool::RenameTask { name } => self.rename_claude_task(thread_id, name).await,
-            AskedTool::IsolateTask {
-                branch_name,
-                base_ref,
-                include_changes,
-            } => {
-                self.isolate_claude_task(
-                    thread_id,
-                    branch_name.as_deref(),
-                    base_ref.as_deref(),
-                    *include_changes,
-                )
-                .await
+            AskedTool::IsolateTask(arguments) => {
+                self.isolate_claude_task(thread_id, arguments.clone(), origin)
+                    .await
             }
             AskedTool::ReadTaskName => self.current_task_name(thread_id).await,
             AskedTool::ReadTaskAgentSettings => self.current_task_agent_settings(thread_id).await,
@@ -282,33 +291,26 @@ impl TaskRuntime {
         }
     }
 
-    /// Move the Task whose conversation asked into a managed worktree.
-    ///
-    /// The worktree half is the machinery every agent shares — the same
-    /// branches, hand-offs, and checks Codex's Caffold-served tools drive. The
-    /// Claude half is the move itself: one `set_cwd`, after which the session runs in
-    /// the worktree and the agent keeps its transcript there, which is also
-    /// where every later opening of this Task looks for both.
+    /// Prepare the shared Git worktree and move Claude's live session into it.
     async fn isolate_claude_task(
         &self,
         thread_id: &str,
-        branch_name: Option<&str>,
-        base_ref: Option<&str>,
-        include_changes: bool,
+        mut arguments: IsolateCurrentTaskArguments,
+        origin: Option<Uuid>,
     ) -> Result<String, String> {
-        let branch_name = match branch_name.map(str::trim) {
+        arguments.branch_name = match arguments.branch_name.as_deref().map(str::trim) {
             Some("") => {
                 return Err("`branchName` must be a non-empty string when provided.".to_string());
             }
             other => other.map(str::to_string),
         };
-        let base_ref = match base_ref.map(str::trim) {
+        arguments.base_ref = match arguments.base_ref.as_deref().map(str::trim) {
             Some("") => {
                 return Err("`baseRef` must be a non-empty string when provided.".to_string());
             }
             other => other.map(str::to_string),
         };
-        if base_ref.is_some() && include_changes {
+        if arguments.base_ref.is_some() && arguments.include_changes {
             return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
         }
         let managed = {
@@ -333,31 +335,18 @@ impl TaskRuntime {
             .lifecycle
             .as_ref()
             .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-        let isolated = lifecycle
-            .isolate_current_task(
-                cwd.into(),
-                thread_id.to_string(),
-                task_name,
-                branch_name,
-                base_ref,
-                include_changes,
-            )
+        let include_changes = arguments.include_changes;
+        let isolation = self
+            .reserve_worktree_isolation(thread_id, origin, arguments.continue_with.take())
+            .await?;
+        let isolated = isolation
+            .prepare_worktree(lifecycle, cwd.into(), task_name, arguments)
             .await
             .map_err(|error| format!("Caffold could not isolate the current task: {error}"))?;
-        let (worktree, checkout, source_warning, already_ready) = match isolated {
-            IsolateOutcome::AlreadyReady { worktree, checkout } => (worktree, checkout, None, true),
-            IsolateOutcome::Isolated {
-                worktree,
-                checkout,
-                source_warning,
-            } => (worktree, checkout, source_warning, false),
-        };
-        // The session moves as part of being isolated. The agent only moves
-        // between turns, and the turn that asked is still running — so a
-        // busy answer is the expected one, and the move lands the moment
-        // that turn ends, which is before the "next request" the answer
-        // below promises. Asked even when the worktree already stood,
-        // because the session at hand may never have moved.
+        let worktree = isolated.worktree();
+
+        // Claude only moves between turns, so an active turn defers the move.
+        // A session may still need to move into a worktree that already stood.
         match self
             .claude
             .move_working_directory(thread_id, &worktree.worktree_path)
@@ -378,37 +367,8 @@ impl TaskRuntime {
                 ));
             }
         }
-        if already_ready {
-            return Ok(format!(
-                "The current Caffold task is already isolated on branch `{}` at `{}`. End this \
-                 turn; the user's next request will continue there.",
-                checkout.branch_name, worktree.worktree_path
-            ));
-        }
-        let warning = source_warning
-            .map(|warning| {
-                format!(
-                    " The original checkout could not be switched to its default branch and \
-                     remains detached: {warning}"
-                )
-            })
-            .unwrap_or_default();
-        let result = if include_changes {
-            format!(
-                "Moved the current Caffold task to branch `{}` at `{}` and preserved its \
-                 tracked and untracked changes.",
-                checkout.branch_name, worktree.worktree_path
-            )
-        } else {
-            format!(
-                "Prepared the current Caffold task on branch `{}` at `{}`. Source checkout \
-                 changes were left in place.",
-                checkout.branch_name, worktree.worktree_path
-            )
-        };
-        Ok(format!(
-            "{result} End this turn; the user's next request will continue there.{warning}"
-        ))
+        let registered = isolation.prepared(&isolated);
+        Ok(isolated_answer(isolated, include_changes, registered))
     }
 
     /// Rename the Task whose conversation asked, everywhere a name lives.

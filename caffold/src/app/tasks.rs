@@ -365,7 +365,7 @@ impl TasksApp {
 }
 
 pub(in crate::app::tasks) use detail::TaskDetailResponse;
-pub(in crate::app::tasks) use events::{TaskEventRecord, accepted_user_message_event, now_ms};
+pub(in crate::app::tasks) use events::{TaskEventRecord, now_ms};
 pub(in crate::app) use live::TaskLiveSource;
 pub(in crate::app::tasks) use projection::task_activity_ms;
 pub(in crate::app::tasks) use runtime::{ApprovalResolveError, TaskAgent};

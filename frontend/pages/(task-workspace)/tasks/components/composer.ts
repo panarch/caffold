@@ -95,7 +95,7 @@ export interface ComposerSubmission {
   threadId: string;
   prompt: string;
   attachments: ComposerAttachment[];
-  options: Partial<TurnSubmissionOptions>;
+  options: Partial<TurnSubmissionOptions> & { setupOnly?: boolean };
   restorePromptFocusOnRejection: boolean;
 }
 
@@ -141,7 +141,7 @@ interface Submission {
   id: string;
   prompt: string;
   attachments: ComposerAttachment[];
-  options: Partial<TurnSubmissionOptions>;
+  options: ComposerSubmission["options"];
   restorePromptFocusOnRejection: boolean;
 }
 

@@ -25,6 +25,15 @@ impl TaskRuntime {
         if !outcome.accepted {
             return;
         }
+        if outcome
+            .terminal
+            .is_some_and(|terminal| terminal.first_current_transition)
+            && let SessionEventKind::TurnEnded { turn } = &event.kind
+        {
+            self.continuation_turn_ended(&event.thread_id, generation, turn);
+        } else if let SessionEventKind::TurnStarted { turn } = &event.kind {
+            self.continuation_turn_started(&event.thread_id, generation, turn);
+        }
         let snapshot = if outcome.canonical_state_changed {
             self.sessions.snapshot(&event.thread_id).await
         } else {
