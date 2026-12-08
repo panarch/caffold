@@ -1070,7 +1070,6 @@ The browser UI does not provide:
   Conversation, or a terminal size the person drags;
 - automatic Task creation from Issue/PR context without an explicit user
   action;
-- automatic continuation after the setup turn;
 - external-worktree adoption or force cleanup;
 - split diff, hunk comments, or durable review annotations;
 - a Caffold-owned duplicate of an agent's conversation;

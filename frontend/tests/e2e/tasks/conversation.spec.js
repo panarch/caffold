@@ -26,6 +26,72 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("shows a failed worktree follow-up and keeps the conversation available", { tag: "@server-changes" }, async ({ page }) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+
+  const threadId = "thread_worktree_follow_up";
+  const now = 1_767_300_000_000;
+  const task = {
+    id: threadId,
+    threadId,
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+    title: "Prepare the planning workspace",
+    cwd: "frontend/tests/e2e/fixtures/home/.caffold-worktrees/plan",
+    cwdPath: ".caffold-worktrees/plan",
+    worktree: { rootPath: ".caffold-worktrees/plan", branch: "plan", linked: true },
+    createdMs: now,
+    updatedMs: now + 1,
+    recencyMs: now + 1,
+  };
+  const prepared = extentEvent(threadId, now, 0, "The worktree is ready.");
+  const detail = {
+    task,
+    threadId,
+    syncState: "ready",
+    revision: 1,
+    eventRevision: 1,
+    events: [prepared],
+    eventsPage: { nextCursor: null },
+    eventsRange: positionSpan([prepared], { open: true }),
+    pendingApprovals: [],
+    workspaceAccess: { mode: "readWrite" },
+    worktreeContinuation: { status: "pending" },
+  };
+  await page.route("**/api/tasks**", (route) => {
+    const request = route.request();
+    const segments = new URL(request.url()).pathname.split("/").filter(Boolean);
+    if (request.method() === "GET" && segments.length === 2) {
+      return route.fulfill({ json: activeTaskProjection([task]) });
+    }
+    if (request.method() === "GET" && segments.length === 3 && segments[2] === threadId) {
+      return route.fulfill({ json: detail });
+    }
+    return route.continue();
+  });
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const conversation = page.locator("caffold-task-conversation");
+  await expect(conversation.getByText("Starting the follow-up in the worktree…")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop current turn" })).toBeEnabled();
+
+  await page.evaluate(({ threadId, task }) => {
+    const source = window.__caffoldTaskSse.source(threadId);
+    source.emit("task-state", {
+      task,
+      threadId,
+      revision: 2,
+      workspaceAccess: { mode: "readWrite" },
+      worktreeContinuation: { status: "failed", message: "The agent did not confirm the new directory." },
+    });
+  }, { threadId, task });
+  await expect(conversation.getByRole("alert")).toContainText(
+    "The agent did not confirm the new directory.",
+  );
+  await expect(conversation.getByText("The worktree is ready.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Follow-up prompt" })).toBeEnabled();
+});
+
 test("keeps a large task usable while conversation history is loading", { tag: "@server-changes" }, async ({
   page,
 }) => {

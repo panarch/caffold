@@ -343,7 +343,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
           submissionId: `github:${Date.now()}:${requestId}`,
           prompt,
           attachments: [],
-          options,
+          options: { ...options, setupOnly: true },
         },
         adopted: false,
       };

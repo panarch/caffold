@@ -104,9 +104,9 @@ boundaries.
 - Git and GitHub surfaces are read/review-oriented. Caffold does not expose
   stage, commit, checkout, merge, rebase, reset, stash, publication, or review
   mutation controls.
-- Worktree isolation is explicit and setup-only. Issue and Pull Request detail
-  can explicitly start a Task that prepares a worktree, and Caffold does not
-  automatically continue review or implementation after preparation.
+- Worktree isolation is explicit. A person can ask for work to continue in
+  the new worktree in the same request. Starting a Task from Issue or Pull
+  Request detail prepares its worktree and waits for the next prompt.
 - Caffold owns cleanup only for worktrees it created and recorded. It does not
   adopt external worktrees; dirty managed worktrees require explicit confirmed discard.
 - A Task or Section has one terminal, shown in place of the Detail body rather

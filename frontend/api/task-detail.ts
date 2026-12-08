@@ -43,6 +43,10 @@ export async function getCurrentPlan(path = "", signal?: AbortSignal) {
 // it: the Task, a page of its items and the extent they cover, the
 // publication revision they carry, and what its next turn runs under.
 export interface TaskDetail {
+  worktreeContinuation?:
+    | { status: "pending" }
+    | { status: "failed"; message: string }
+    | null;
   workspaceAccess?: {
     mode: "readWrite" | "readOnly" | "unavailable";
     reason?: string;

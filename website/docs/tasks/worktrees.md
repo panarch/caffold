@@ -7,22 +7,23 @@ continue in the worktree.
 
 ## Move a Task into a worktree
 
-Ask the agent in the Task, for example:
+To prepare a worktree and use it in one request, ask the agent in the Task.
+
+```{ .text .cf-prompt }
+Move this task into its own worktree, then write a plan there.
+```
+
+The agent prepares the worktree and Caffold starts the requested follow-up
+in the same Task. If you want to choose what to do later, ask only for
+preparation.
 
 ```{ .text .cf-prompt }
 Move this task into its own worktree.
 ```
 
-The agent prepares the worktree with a tool Caffold gives it, and the turn ends
-there. If the Task's [terminal](terminal.md) was open, it closes, and the next
-one starts in the worktree. Your next prompt runs in the worktree:
-
-```{ .text .cf-prompt }
-Now review PR #123.
-```
-
-New Task shows these two prompts as a guide. You can send the first one as the
-first prompt of a new Task, or later in an existing one.
+Your next prompt then runs in the worktree. New Task shows this preparation
+flow as a guide. If the Task's [terminal](terminal.md) was open, it closes
+when the worktree is ready. The next terminal opens in the worktree.
 
 ![New Task with the worktree guide, and branch icons on the Tasks that run in worktrees](../assets/screenshots/new-task-light-desktop.png#only-light)
 ![New Task with the worktree guide, and branch icons on the Tasks that run in worktrees](../assets/screenshots/new-task-dark-desktop.png#only-dark)

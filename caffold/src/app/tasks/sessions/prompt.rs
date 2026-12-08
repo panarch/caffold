@@ -10,6 +10,20 @@ use super::{
 };
 
 impl TaskSessions {
+    /// Read the current turn and reserve work against it before a live end
+    /// event can update the session. Early idle reports retain its candidate.
+    pub(in crate::app::tasks) async fn with_current_turn<T>(
+        &self,
+        task: &str,
+        accept: impl FnOnce(u64, &str) -> T,
+    ) -> Option<T> {
+        let entry = self.existing_entry(task).await?;
+        let state = entry.state.lock().await;
+        let turn = state.terminal_candidate_turn_id.as_deref()?;
+        (state.lifecycle == SessionLifecycle::Subscribed && !turn_is_terminal(&state, turn))
+            .then(|| accept(state.generation, turn))
+    }
+
     pub(in crate::app::tasks) async fn prepare_prompt(
         &self,
         driver: &Driver,

@@ -431,11 +431,9 @@ impl TaskSessions {
         Some(snapshot(&state))
     }
 
-    /// Move the revision past the Task being seen, which Caffold keeps beside
-    /// the conversation, so the state that tells viewers outranks every earlier
-    /// publication. A session holding no conversation has published only its
-    /// loading answer, and its first snapshot reads the Task as it is then.
-    pub(in crate::app::tasks) async fn record_seen(
+    /// Advance the revision for Caffold-owned metadata beside the conversation.
+    /// A loading session's first readable snapshot includes that metadata.
+    pub(in crate::app::tasks) async fn record_local_state_change(
         &self,
         thread_id: &str,
     ) -> Option<SessionSnapshot> {
@@ -746,7 +744,12 @@ mod tests {
     #[tokio::test]
     async fn being_seen_moves_only_a_conversation_holding_session_to_its_next_revision() {
         let sessions = TaskSessions::default();
-        assert!(sessions.record_seen("thread-1").await.is_none());
+        assert!(
+            sessions
+                .record_local_state_change("thread-1")
+                .await
+                .is_none()
+        );
         assert!(
             sessions.snapshot("thread-1").await.is_none(),
             "a Task nobody has opened gets no session for being seen"
@@ -756,7 +759,12 @@ mod tests {
         sessions.track_listed_codex_thread(1, "thread-1").await;
         let loading = sessions.snapshot("thread-1").await.unwrap();
         assert!(loading.conversation.is_none());
-        assert!(sessions.record_seen("thread-1").await.is_none());
+        assert!(
+            sessions
+                .record_local_state_change("thread-1")
+                .await
+                .is_none()
+        );
         assert_eq!(
             sessions.snapshot("thread-1").await.unwrap().revision,
             loading.revision
@@ -767,7 +775,7 @@ mod tests {
             .await;
         let before = sessions.snapshot("thread-1").await.unwrap().revision;
         let seen = sessions
-            .record_seen("thread-1")
+            .record_local_state_change("thread-1")
             .await
             .expect("a session holding the conversation tells its viewers");
 

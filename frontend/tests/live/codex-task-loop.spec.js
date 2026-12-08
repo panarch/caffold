@@ -1326,6 +1326,63 @@ test("moves one dirty Luna task into a worktree and resumes the same thread", as
   }
 });
 
+test("starts a worktree follow-up from one Codex prompt", async ({ page }) => {
+  const marker = Date.now().toString();
+  const fixture = initializeLiveRepository("continue-" + marker);
+  const proof = "worktree-proof.txt";
+  const submissions = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/prompts")) {
+      submissions.push(request.url());
+    }
+  });
+  let threadId;
+  try {
+    await page.goto("/tasks/new?cwd=" + encodeURIComponent(fixture.cwd));
+    const form = page.locator('.task-new-form[data-task-form="create"]');
+    await chooseModel(form, "task");
+    const prompt = form.getByRole("textbox", { name: "New task prompt" });
+    await prompt.fill(
+      `Move this Task into its own managed worktree, then create \`${proof}\` there with exactly \`${marker}\` as its contents, with no trailing newline.`,
+    );
+    await prompt.press("Enter");
+    await expect(page).toHaveURL(/\/tasks\/[^?]+$/);
+    threadId = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1);
+    trackLiveThread(threadId, "task", TASK_MODEL);
+    let worktree;
+    await expect.poll(async () => {
+      const response = await page.request.get("/api/tasks/" + threadId);
+      if (!response.ok()) return false;
+      const detail = await response.json();
+      if (!detail.task?.worktree?.linked) return false;
+      worktree = detail.task.cwd;
+      const inputs = detail.events.filter((event) => event.type === "user_message");
+      const followUpTurn = inputs[1]?.payload?.turnId;
+      return Boolean(followUpTurn && detail.events.some((event) =>
+        event.type === "turn_completed" && event.payload?.turnId === followUpTurn,
+      ));
+    }, { timeout: 120_000 }).toBe(true);
+    await expectLiveThreadIdle(page.request, threadId);
+    expect(readFileSync(join(worktree, proof), "utf8")).toBe(marker);
+    expect(existsSync(join(fixture.repository, proof))).toBe(false);
+    await runGitWithIndexRetry(worktree, ["add", proof]);
+    await runGitWithIndexRetry(worktree, ["commit", "-m", "Record continuation proof"]);
+
+    const followUp = page.locator('.task-message[data-message-role="user"]').filter({
+      hasText: "Caffold finished moving this Task into its managed worktree.",
+    });
+    await expect(followUp).toHaveCount(1);
+    await page.reload();
+    await expect(followUp).toHaveCount(1);
+    expect(submissions).toHaveLength(1);
+    await archiveLiveThread(page.request, threadId);
+  } finally {
+    if (!threadId || !liveThreadIds.has(threadId)) {
+      rmSync(fixture.repository, { recursive: true, force: true });
+    }
+  }
+});
+
 test("sends image attachments through Caffold with a multimodal model", async ({
   page,
 }) => {

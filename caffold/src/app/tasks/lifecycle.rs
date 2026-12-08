@@ -330,6 +330,13 @@ impl TaskLifecycle {
             .await
     }
 
+    pub(in crate::app::tasks) fn announce_section_composer_settings(
+        &self,
+        section: &crate::task_store::ManagedSection,
+    ) {
+        self.list_events.section_composer_settings(section);
+    }
+
     pub(in crate::app::tasks) async fn isolate_current_task(
         &self,
         source: PathBuf,
@@ -340,6 +347,26 @@ impl TaskLifecycle {
         include_changes: bool,
     ) -> Result<IsolateOutcome, ApiError> {
         let _mutation = self.sessions.reserve_mutation(&thread_id).await;
+        self.isolate_reserved_task(
+            source,
+            thread_id,
+            task_name,
+            branch_name,
+            base_ref,
+            include_changes,
+        )
+        .await
+    }
+
+    pub(in crate::app::tasks) async fn isolate_reserved_task(
+        &self,
+        source: PathBuf,
+        thread_id: String,
+        task_name: String,
+        branch_name: Option<String>,
+        base_ref: Option<String>,
+        include_changes: bool,
+    ) -> Result<IsolateOutcome, ApiError> {
         let source = source.canonicalize().map_err(|error| {
             ApiError::Internal(format!(
                 "failed to resolve source task directory {}: {error}",

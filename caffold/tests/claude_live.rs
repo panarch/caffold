@@ -804,6 +804,53 @@ async fn the_agent_isolates_its_task_into_a_worktree_when_asked() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires an authenticated Claude CLI and spends model usage"]
+async fn one_request_writes_a_file_after_moving_to_the_worktree() {
+    let backend = Backend::start().await;
+    backend.make_notes_a_repository();
+    let task = backend
+        .start_task(
+            "Create a managed worktree for this task and then write the current directory to \
+             automatic-worktree-proof.txt. Call Caffold's isolate_current_task with continueWith \
+             set to 'Use Bash to run pwd > automatic-worktree-proof.txt, then reply done.' \
+             End the preparation turn immediately after the isolate tool.",
+            INSTRUCTED_MODEL,
+        )
+        .await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    loop {
+        let detail = task.detail().await;
+        assert_ne!(
+            detail["worktreeContinuation"]["status"], "failed",
+            "{detail}"
+        );
+        if let Some(cwd) = detail["task"]["cwd"].as_str()
+            && detail["task"]["worktree"]["linked"] == true
+        {
+            let proof_path = std::path::Path::new(cwd).join("automatic-worktree-proof.txt");
+            if let Ok(proof) = std::fs::read_to_string(&proof_path)
+                && !proof.trim().is_empty()
+            {
+                assert_eq!(proof.trim(), cwd);
+                let inputs: Vec<_> = detail["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|event| event["type"] == "user_message")
+                    .collect();
+                assert_eq!(inputs.len(), 2, "{detail}");
+                return;
+            }
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "automatic follow-up did not write: {detail}"
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires an authenticated Claude CLI and spends model usage"]
 async fn a_command_a_person_allows_actually_runs() {
     // Allowing is only real if the tool then runs. The regression this pins:
     // the answer carried `updatedInput: null` where the agent validates

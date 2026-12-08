@@ -1,8 +1,8 @@
 use super::membership::task_store_join_error;
 use crate::app::error::ApiError;
-use crate::app::tasks::composer_settings;
 use crate::app::tasks::{TaskState, now_ms};
-use crate::task_store;
+#[cfg(test)]
+use crate::task_store::ComposerSettings;
 use crate::task_store::{ManagedTask, ManagedWorktree, RecentPrompt, TaskStoreError};
 
 pub(super) async fn task_store_list_archived(
@@ -96,6 +96,7 @@ pub(super) async fn task_store_mark_seen(
     .map_err(task_store_api_error)
 }
 
+#[cfg(test)]
 pub(super) async fn task_store_update_composer_settings(
     state: &TaskState,
     thread_id: &str,
@@ -104,24 +105,18 @@ pub(super) async fn task_store_update_composer_settings(
     speed: &str,
     permission_mode: Option<&str>,
 ) -> Result<Option<ManagedTask>, ApiError> {
-    let persisted = composer_settings::persist_started_turn_composer_settings(
-        state.task_store.clone(),
-        thread_id,
-        task_store::ComposerSettings {
-            model: model.map(str::to_string),
-            reasoning_effort: reasoning_effort.map(str::to_string),
-            speed: speed.to_string(),
-            permission_mode: permission_mode.map(str::to_string),
-        },
-    )
-    .await?;
-    if let Some(section) = persisted
-        .as_ref()
-        .and_then(|persisted| persisted.section.as_ref())
-    {
-        state.task_list_events.section_composer_settings(section);
-    }
-    Ok(persisted.map(|persisted| persisted.thread))
+    state
+        .task_runtime
+        .persist_composer_settings(
+            thread_id,
+            ComposerSettings {
+                model: model.map(str::to_string),
+                reasoning_effort: reasoning_effort.map(str::to_string),
+                speed: speed.to_string(),
+                permission_mode: permission_mode.map(str::to_string),
+            },
+        )
+        .await
 }
 
 pub(super) async fn task_store_archive(

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 mod force_archive;
 
-use crate::app::error::ErrorBody;
+use crate::app::error::{ApiError, ErrorBody};
 
 use crate::{
     fs::{FsError, RootedFs},
@@ -73,6 +73,14 @@ pub(in crate::app::tasks) enum IsolateOutcome {
         checkout: WorktreeCheckout,
         source_warning: Option<String>,
     },
+}
+
+impl IsolateOutcome {
+    pub(in crate::app::tasks) fn worktree(&self) -> &ManagedWorktree {
+        match self {
+            Self::AlreadyReady { worktree, .. } | Self::Isolated { worktree, .. } => worktree,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -828,6 +836,50 @@ fn isolation_active_state(mode: WorktreeIsolationMode) -> ManagedWorktreeState {
         WorktreeIsolationMode::CreateClean => ManagedWorktreeState::IsolatingClean,
         WorktreeIsolationMode::HandoffClean => ManagedWorktreeState::HandingOff,
         WorktreeIsolationMode::TransferChanges => ManagedWorktreeState::Transferring,
+    }
+}
+
+pub(in crate::app::tasks) fn managed_prompt_cwd(
+    worktree: Option<&ManagedWorktree>,
+) -> Result<Option<String>, ApiError> {
+    let Some(worktree) = worktree else {
+        return Ok(None);
+    };
+    match worktree.state {
+        ManagedWorktreeState::Ready => {
+            inspect_ready_worktree(worktree).map_err(|error| ApiError::BadRequest {
+                code: "managed_worktree_unavailable",
+                message: format!(
+                    "the managed worktree is unavailable at {}: {error}",
+                    worktree.worktree_path
+                ),
+            })?;
+            Ok(Some(worktree.worktree_path.clone()))
+        }
+        ManagedWorktreeState::Creating
+        | ManagedWorktreeState::IsolatingClean
+        | ManagedWorktreeState::HandingOff
+        | ManagedWorktreeState::Transferring => Err(ApiError::BadRequest {
+            code: "worktree_transfer_in_progress",
+            message: "the task worktree transfer is still in progress; retry after it finishes"
+                .to_string(),
+        }),
+        ManagedWorktreeState::CleanRecoveryRequired
+        | ManagedWorktreeState::HandoffRecoveryRequired
+        | ManagedWorktreeState::RecoveryRequired => Err(ApiError::BadRequest {
+            code: "worktree_transfer_recovery_required",
+            message: format!(
+                "the task worktree transfer requires recovery; keep the source and target checkouts intact and preserve refs/caffold/transfers/{} if it exists",
+                worktree.worktree_id
+            ),
+        }),
+        state => Err(ApiError::BadRequest {
+            code: "managed_worktree_unavailable",
+            message: format!(
+                "the managed worktree is unavailable while it is {}",
+                state.as_str()
+            ),
+        }),
     }
 }
 

@@ -540,7 +540,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return false;
     }
-    this.turnInterrupt.observe(message.task);
+    this.turnInterrupt.observe(
+      message.task,
+      message.worktreeContinuation?.status === "pending",
+    );
     this.draw();
     this.markDisplayedTaskSeen(message.threadId, this.metadata.current?.task);
     return true;
@@ -597,7 +600,10 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const currentRead = this.metadata.applyDetail(detail, revision);
     this.promptSubmissions.observe(threadId, events);
     if (currentRead) {
-      this.turnInterrupt.observe(detail.task);
+      this.turnInterrupt.observe(
+        detail.task,
+        detail.worktreeContinuation?.status === "pending",
+      );
       this.detailLoadError = detailError
         ? taskResponseError(detailError)
         : null;
@@ -922,6 +928,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const request = this.turnInterrupt.start(
       this.selectedThreadId,
       this.metadata.current?.task,
+      this.metadata.current?.worktreeContinuation?.status === "pending",
     );
     if (!request) return;
     const { threadId } = request;
@@ -1220,6 +1227,9 @@ export class CaffoldTaskDetail extends CaffoldElement {
           ? this.detailLoadError
           : null,
       historyError: task ? this.historyLoadError : null,
+      worktreeContinuation: task
+        ? this.metadata.current?.worktreeContinuation
+        : null,
       transportState,
       updateKind: task ? this.conversationUpdateKind : null,
     };

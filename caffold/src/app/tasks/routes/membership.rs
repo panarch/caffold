@@ -879,6 +879,7 @@ async fn rollback_restored_conversation(driver: &Driver, thread_id: &str, took_i
 }
 
 pub(super) fn notify_task_removed(state: &TaskState, thread_id: &str, reason: &'static str) {
+    state.task_runtime.forget_worktree_continuation(thread_id);
     state.task_list_events.remove(thread_id, reason);
 }
 

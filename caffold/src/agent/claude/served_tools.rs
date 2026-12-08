@@ -13,7 +13,9 @@ use super::{
     ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ControlRequestFrame, Session, protocol,
 };
 use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
-use crate::agent::http_mcp::READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME;
+use crate::agent::http_mcp::{
+    IsolateCurrentTaskArguments, READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
+};
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
 
 /// One call of a Caffold-served tool, carrying everything answering it needs.
@@ -33,14 +35,8 @@ pub(crate) struct ToolAsk {
 /// as a string.
 #[derive(Debug, Clone)]
 pub(crate) enum AskedTool {
-    RenameTask {
-        name: String,
-    },
-    IsolateTask {
-        branch_name: Option<String>,
-        base_ref: Option<String>,
-        include_changes: bool,
-    },
+    RenameTask { name: String },
+    IsolateTask(IsolateCurrentTaskArguments),
     ReadTaskName,
     ReadTaskAgentSettings,
     ReadTaskHistory(HistoryArguments),
@@ -172,7 +168,7 @@ fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk
             }
         }
         protocol::ISOLATE_CURRENT_TASK_TOOL_NAME => {
-            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+            let arguments = params.get("arguments").unwrap_or(&Value::Null);
             let malformed = || {
                 "Arguments must use optional non-empty `branchName` and `baseRef` values plus \
                  a boolean `includeChanges`."
@@ -188,11 +184,12 @@ fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk
                 Some(Value::Bool(include_changes)) => *include_changes,
                 Some(_) => return Err(malformed()),
             };
-            AskedTool::IsolateTask {
+            AskedTool::IsolateTask(IsolateCurrentTaskArguments {
                 branch_name: optional_text("branchName")?,
                 base_ref: optional_text("baseRef")?,
                 include_changes,
-            }
+                continue_with: IsolateCurrentTaskArguments::parse_continuation(arguments)?,
+            })
         }
         protocol::READ_CURRENT_TASK_NAME_TOOL_NAME => match params.get("arguments") {
             None | Some(Value::Null) => AskedTool::ReadTaskName,
@@ -488,11 +485,12 @@ mod tests {
         })
         .await
         .expect("the ask reaches the application");
-        let AskedTool::IsolateTask {
+        let AskedTool::IsolateTask(IsolateCurrentTaskArguments {
             branch_name,
             base_ref,
             include_changes,
-        } = &ask.asked
+            ..
+        }) = &ask.asked
         else {
             panic!("an isolate call asks for isolation: {:?}", ask.asked);
         };

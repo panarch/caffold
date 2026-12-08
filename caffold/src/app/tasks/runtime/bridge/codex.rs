@@ -25,6 +25,7 @@ impl CodexConnectionObserver for TaskRuntime {
             .codex_connection_lost(generation, message.clone())
             .await;
         for thread_id in affected {
+            self.lose_worktree_continuation(&thread_id, generation, &message);
             self.events.invalidate_continuity(&thread_id);
             let _ = self.signals.send(TaskRuntimeSignal::SessionUnavailable {
                 thread_id,
@@ -79,6 +80,7 @@ impl TaskRuntime {
                 .codex_connection_lost(generation, connection_error.clone())
                 .await;
             for thread_id in affected {
+                runtime.lose_worktree_continuation(&thread_id, generation, &connection_error);
                 let _ = runtime.signals.send(TaskRuntimeSignal::SessionUnavailable {
                     thread_id,
                     message: connection_error.clone(),

@@ -40,11 +40,15 @@ export class TurnInterrupt {
     return this.state.error;
   }
 
-  start(threadId: string, task: Task | null | undefined) {
+  start(
+    threadId: string,
+    task: Task | null | undefined,
+    continuationPending = false,
+  ) {
     if (
       !threadId ||
       taskIdOf(task) !== threadId ||
-      !isTaskActivelyWorking(task)
+      !(continuationPending || isTaskActivelyWorking(task))
     ) {
       return null;
     }
@@ -57,13 +61,13 @@ export class TurnInterrupt {
     return request;
   }
 
-  observe(task: Task | null | undefined) {
+  observe(task: Task | null | undefined, continuationPending = false) {
     const { target } = this.state;
     if (!target || !task || taskIdOf(task) !== target.threadId) return;
     // Working without a named turn is itself stoppable, e.g. a background agent.
     const status = taskThreadStatusType(task);
     if (
-      status === "idle" ||
+      (status === "idle" && !continuationPending) ||
       status === "systemError" ||
       (status === "active" &&
         target.turnId !== null &&

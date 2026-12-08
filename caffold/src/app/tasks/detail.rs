@@ -13,6 +13,7 @@ mod recorded;
 
 use file_links::{TaskFileLink, TaskFileLinkResolver};
 
+use super::runtime::WorktreeContinuationStatus;
 use super::{
     events::{
         TaskEventPosition, TaskEventPublication, TaskEventRecord, TaskEvents, TaskHistoryCursor,
@@ -65,6 +66,7 @@ pub(in crate::app::tasks) struct DetailContext {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app::tasks) struct TaskDetailResponse {
+    worktree_continuation: Option<WorktreeContinuationStatus>,
     pub(in crate::app::tasks) workspace_access: Option<WorkspaceAccess>,
     pub(in crate::app::tasks) thread_id: String,
     pub(in crate::app::tasks) sync_state: TaskSyncState,
@@ -166,6 +168,7 @@ pub(in crate::app) struct TaskDetailSync {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskDetailState {
+    worktree_continuation: Option<WorktreeContinuationStatus>,
     workspace_access: Option<WorkspaceAccess>,
     pub(in crate::app::tasks) thread_id: String,
     pub(in crate::app::tasks) revision: u64,
@@ -184,6 +187,7 @@ impl TaskDetailState {
     /// The part of a full answer that lies beside its conversation.
     fn of(detail: TaskDetailResponse) -> Self {
         Self {
+            worktree_continuation: detail.worktree_continuation,
             workspace_access: detail.workspace_access,
             thread_id: detail.thread_id,
             revision: detail.revision,
@@ -622,6 +626,7 @@ impl DetailContext {
             let model = session_model.or(current.model);
             let permission_mode = permission_mode.or(current.permission_mode);
             return Ok(TaskDetailResponse {
+                worktree_continuation: self.runtime.worktree_continuation_status(&thread_id),
                 workspace_access: Some(self.inspect_workspace(&thread_id, &conversation.cwd).await),
                 thread_id,
                 sync_state: TaskSyncState::Ready,
@@ -694,6 +699,13 @@ impl DetailContext {
                     }) => {
                         context.broadcast_state(&thread_id, *snapshot).await;
                     }
+                    Ok(TaskRuntimeSignal::WorktreeContinuationChanged { thread_id }) => {
+                        if let Some(snapshot) =
+                            context.sessions.record_local_state_change(&thread_id).await
+                        {
+                            context.broadcast_state(&thread_id, snapshot).await;
+                        }
+                    }
                     Ok(TaskRuntimeSignal::SessionUnavailable { thread_id, message }) => {
                         let error = match context.check_worktree(&thread_id).await {
                             Err(error) => error.into_error_body(),
@@ -746,7 +758,7 @@ impl DetailContext {
                 self.publish_recorded_detail(thread_id, "task-seen").await;
             }
             Ok(None) => {
-                if let Some(snapshot) = self.sessions.record_seen(thread_id).await {
+                if let Some(snapshot) = self.sessions.record_local_state_change(thread_id).await {
                     self.runtime.announce_task_state(thread_id, snapshot);
                 }
             }
@@ -835,6 +847,7 @@ pub(in crate::app::tasks) fn loading_detail(
     managed: Option<&ManagedTask>,
 ) -> TaskDetailResponse {
     TaskDetailResponse {
+        worktree_continuation: None,
         workspace_access: None,
         thread_id: thread_id.to_string(),
         sync_state: TaskSyncState::Loading,
@@ -896,6 +909,7 @@ fn opening_messages(
 /// a browser already shows.
 fn without_conversation(detail: &TaskDetailResponse) -> TaskDetailResponse {
     TaskDetailResponse {
+        worktree_continuation: detail.worktree_continuation.clone(),
         workspace_access: detail.workspace_access.clone(),
         thread_id: detail.thread_id.clone(),
         sync_state: detail.sync_state,
@@ -3685,6 +3699,7 @@ mod request_tests {
 
     fn readable_detail(thread_id: &str) -> TaskDetailResponse {
         TaskDetailResponse {
+            worktree_continuation: None,
             workspace_access: None,
             provider: Some(TaskProvider::Codex),
             thread_id: thread_id.to_string(),

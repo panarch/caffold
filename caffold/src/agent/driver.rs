@@ -785,6 +785,10 @@ impl Driver {
                 })
             }
             Self::Claude(claude) => {
+                claude
+                    .client
+                    .ensure_prompt_directory(conversation_id, cwd)
+                    .await?;
                 let urls = image_data_urls(images).await?;
                 let turn = claude
                     .client

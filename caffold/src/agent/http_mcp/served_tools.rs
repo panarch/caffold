@@ -1,6 +1,7 @@
 //! The tools Caffold serves, as its HTTP MCP addresses list them: the
 //! Task-owned tools defined here and the Notes tools every agent shares.
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agent::notes_tools::notes_tool_specs;
@@ -48,10 +49,10 @@ fn caffold_mcp_tool_specs() -> [McpToolSpec; 4] {
     ]
 }
 
-fn isolate_current_task_tool() -> McpToolSpec {
+pub(in crate::agent) fn isolate_current_task_tool() -> McpToolSpec {
     McpToolSpec {
         name: ISOLATE_CURRENT_TASK_TOOL_NAME,
-        description: "Prepare the current Caffold task in a Caffold-managed Git worktree only when the user explicitly asks to isolate the current task or prepare a worktree. By default, leave staged, unstaged, and untracked source checkout changes in place. An optional baseRef creates a new branch from that ref without handing off the current branch and cannot be combined with includeChanges. Set includeChanges to true only when the user explicitly asks to move current or uncommitted changes too. Call this as the final file-affecting action of the current turn. After it succeeds, do not call command or file tools; end the turn so the user's next request can continue in the managed worktree.",
+        description: "Prepare the current Caffold task in a Caffold-managed Git worktree only when the user explicitly asks to isolate the current task or prepare a worktree. By default, leave staged, unstaged, and untracked source checkout changes in place. An optional baseRef creates a new branch from that ref without handing off the current branch and cannot be combined with includeChanges. Set includeChanges to true only when the user explicitly asks to move current or uncommitted changes too. Call this as the final file-affecting action of the current turn. After it succeeds, do not call command or file tools; end the turn. Caffold will submit continueWith in the managed worktree after this turn completes. Omit it for setup-only requests.",
         input_schema: json!({
             "type": "object",
             "additionalProperties": false,
@@ -69,9 +70,78 @@ fn isolate_current_task_tool() -> McpToolSpec {
                 "includeChanges": {
                     "type": "boolean",
                     "description": "Whether to move staged, unstaged, and untracked changes into the worktree. Defaults to false and must be true only when the user explicitly requests that transfer."
+                },
+                "continueWith": {
+                    "type": ["string", "null"],
+                    "description": "The next prompt, only for work the user explicitly requested after isolation. Keep their scope and constraints. Give file attachments their original paths when needed. Omit this for setup only."
                 }
             }
         }),
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct IsolateCurrentTaskArguments {
+    pub(crate) branch_name: Option<String>,
+    pub(crate) base_ref: Option<String>,
+    #[serde(default)]
+    pub(crate) include_changes: bool,
+    pub(crate) continue_with: Option<String>,
+}
+
+impl IsolateCurrentTaskArguments {
+    pub(crate) fn parse(arguments: Value) -> Result<Self, String> {
+        let continue_with = Self::parse_continuation(&arguments)?;
+        let Self {
+            branch_name,
+            base_ref,
+            include_changes,
+            ..
+        } = serde_json::from_value(arguments).map_err(|_| {
+            "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`."
+                .to_string()
+        })?;
+        let branch_name = branch_name
+            .map(|branch| {
+                let branch = branch.trim().to_string();
+                if branch.is_empty() {
+                    Err("`branchName` must be a non-empty string when provided.".to_string())
+                } else {
+                    Ok(branch)
+                }
+            })
+            .transpose()?;
+        let base_ref = base_ref
+            .map(|base_ref| {
+                let base_ref = base_ref.trim().to_string();
+                if base_ref.is_empty() {
+                    Err("`baseRef` must be a non-empty string when provided.".to_string())
+                } else {
+                    Ok(base_ref)
+                }
+            })
+            .transpose()?;
+        if base_ref.is_some() && include_changes {
+            return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
+        }
+        Ok(Self {
+            branch_name,
+            base_ref,
+            include_changes,
+            continue_with,
+        })
+    }
+
+    pub(crate) fn parse_continuation(arguments: &Value) -> Result<Option<String>, String> {
+        match arguments.get("continueWith") {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(prompt)) => {
+                let prompt = prompt.trim();
+                Ok((!prompt.is_empty()).then(|| prompt.to_owned()))
+            }
+            Some(_) => Err("`continueWith` must be text when provided.".to_owned()),
+        }
     }
 }
 
@@ -116,5 +186,55 @@ pub(in crate::agent) fn read_current_task_agent_settings_tool() -> McpToolSpec {
             "additionalProperties": false,
             "properties": {}
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_non_text_worktree_follow_up_is_rejected() {
+        let error =
+            IsolateCurrentTaskArguments::parse(json!({"continueWith": ["Plan"]})).unwrap_err();
+        assert_eq!(error, "`continueWith` must be text when provided.");
+    }
+
+    #[test]
+    fn an_omitted_worktree_follow_up_keeps_preparation_only() {
+        let arguments =
+            IsolateCurrentTaskArguments::parse(json!({"includeChanges": true})).unwrap();
+        assert!(arguments.include_changes);
+        assert_eq!(arguments.continue_with, None);
+    }
+
+    #[test]
+    fn a_null_worktree_follow_up_keeps_preparation_only() {
+        let arguments = IsolateCurrentTaskArguments::parse(json!({"continueWith": null})).unwrap();
+        assert_eq!(arguments.continue_with, None);
+    }
+
+    #[test]
+    fn a_blank_worktree_follow_up_keeps_preparation_only() {
+        let arguments =
+            IsolateCurrentTaskArguments::parse(json!({"continueWith": " \n\t "})).unwrap();
+        assert_eq!(arguments.continue_with, None);
+    }
+
+    #[test]
+    fn a_worktree_follow_up_keeps_the_text_and_branch_selection() {
+        let arguments = IsolateCurrentTaskArguments::parse(json!({
+            "branchName": " plan ",
+            "baseRef": " main ",
+            "continueWith": "  플랜만 작성해 줘.\n구현은 기다려.\n"
+        }))
+        .unwrap();
+        assert_eq!(arguments.branch_name.as_deref(), Some("plan"));
+        assert_eq!(arguments.base_ref.as_deref(), Some("main"));
+        assert!(!arguments.include_changes);
+        assert_eq!(
+            arguments.continue_with.as_deref(),
+            Some("플랜만 작성해 줘.\n구현은 기다려.")
+        );
     }
 }

@@ -22,7 +22,7 @@ use serde_json::Value;
 
 use crate::agent::CAFFOLD_SESSION_INSTRUCTIONS;
 use crate::agent::history;
-use crate::agent::http_mcp::read_current_task_agent_settings_tool;
+use crate::agent::http_mcp::{isolate_current_task_tool, read_current_task_agent_settings_tool};
 use crate::agent::notes_tools::notes_tool_specs;
 
 /// The oldest CLI Caffold drives.
@@ -792,6 +792,7 @@ pub(crate) fn mcp_initialize_result(message: &Value) -> Value {
 /// tools reading the Task's name and agent settings, which nothing instructs
 /// the model to call.
 pub(crate) fn mcp_tool_listing() -> Value {
+    let isolate = isolate_current_task_tool();
     let mut listing = serde_json::json!({
         "tools": [
             {
@@ -812,28 +813,9 @@ pub(crate) fn mcp_tool_listing() -> Value {
                 "_meta": { "anthropic/alwaysLoad": true },
             },
             {
-                "name": ISOLATE_CURRENT_TASK_TOOL_NAME,
-                "description": "Prepare the current Caffold task in a Caffold-managed Git worktree only when the user explicitly asks to isolate the current task or prepare a worktree. By default, leave staged, unstaged, and untracked source checkout changes in place. An optional baseRef creates a new branch from that ref without handing off the current branch and cannot be combined with includeChanges. Set includeChanges to true only when the user explicitly asks to move current or uncommitted changes too. Call this as the final file-affecting action of the current turn. After it succeeds, do not call command or file tools; end the turn so the user's next request can continue in the managed worktree.",
-                "inputSchema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                        "branchName": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Optional local branch name. Without baseRef, a current non-default branch is always handed off unchanged. With baseRef, this names the new branch created from that ref.",
-                        },
-                        "baseRef": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Optional existing branch, tag, or commit ref to use as the new branch starting point. When provided, the current checkout remains unchanged and includeChanges must be false.",
-                        },
-                        "includeChanges": {
-                            "type": "boolean",
-                            "description": "Whether to move staged, unstaged, and untracked changes into the worktree. Defaults to false and must be true only when the user explicitly requests that transfer.",
-                        },
-                    },
-                },
+                "name": isolate.name,
+                "description": isolate.description,
+                "inputSchema": isolate.input_schema,
                 "_meta": { "anthropic/alwaysLoad": true },
             },
             {

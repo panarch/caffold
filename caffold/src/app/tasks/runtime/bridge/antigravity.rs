@@ -25,6 +25,7 @@ impl TaskRuntime {
                             .await
                     }
                     Ok(AntigravityRuntimeEvent::Closed { conversation_id }) => {
+                        runtime.worktree_session_closed(&conversation_id, ANTIGRAVITY_GENERATION);
                         runtime
                             .withdraw_antigravity_approvals(&conversation_id)
                             .await;
@@ -94,6 +95,11 @@ impl TaskRuntime {
                             .sessions
                             .session_needs_opening_again(&conversation_id)
                             .await;
+                        runtime.lose_worktree_continuation(
+                            &conversation_id,
+                            ANTIGRAVITY_GENERATION,
+                            &message,
+                        );
                         let _ = runtime.signals.send(TaskRuntimeSignal::SessionUnavailable {
                             thread_id: conversation_id,
                             message,
@@ -126,9 +132,11 @@ impl TaskRuntime {
         for id in live {
             self.withdraw_antigravity_approvals(&id).await;
             self.sessions.session_needs_opening_again(&id).await;
+            let message = "Antigravity observations were interrupted; reopen this Task";
+            self.lose_worktree_continuation(&id, ANTIGRAVITY_GENERATION, message);
             let _ = self.signals.send(TaskRuntimeSignal::SessionUnavailable {
                 thread_id: id,
-                message: "Antigravity observations were interrupted; reopen this Task".into(),
+                message: message.into(),
             });
         }
     }
