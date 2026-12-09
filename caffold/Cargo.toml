@@ -25,6 +25,10 @@ path = "tests/antigravity_live.rs"
 name = "copilot_live"
 path = "tests/copilot_live.rs"
 
+[[test]]
+name = "task_management_live"
+path = "tests/task_management_live.rs"
+
 [dependencies]
 alacritty_terminal = "0.26.0"
 anyhow = "1.0.98"

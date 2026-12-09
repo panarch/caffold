@@ -1,6 +1,6 @@
 //! A new native conversation takes over the current checkout; history stays native.
 
-use super::{CreateTask, CreatedTask, LocalPlacementMutation, TaskLifecycle};
+use super::{CreatePlacement, CreateTask, CreatedTask, LocalPlacementMutation, TaskLifecycle};
 use crate::agent::{AgentError, Driver, ThreadStatus};
 use crate::app::error::ApiError;
 use crate::app::tasks::{TaskAgent, TaskRecord};
@@ -64,11 +64,11 @@ impl TaskLifecycle {
             .create_task_inner(
                 target,
                 request,
-                Some(HandoffSource {
+                CreatePlacement::Handoff(Box::new(HandoffSource {
                     managed: source,
                     worktree,
                     driver: source_driver.clone(),
-                }),
+                })),
             )
             .await?;
         self.list_events.refresh();

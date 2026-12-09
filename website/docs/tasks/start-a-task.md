@@ -86,3 +86,6 @@ can change depends on the agent; see [Approval modes](approvals.md#approval-mode
   own worktree. See [GitHub](../review/github.md).
 - **From an existing conversation.** Fork a conversation into a new Task. See
   [Fork a conversation](fork.md).
+- **From another Task.** Describe the work you'd like to hand off. Your agent
+  can find a related Task and send it your request, or start a new Task if
+  needed. You can ask for the result in the same conversation.

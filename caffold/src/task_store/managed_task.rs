@@ -383,7 +383,6 @@ impl ManagedTask {
         })
     }
 
-    #[cfg(test)]
     pub(crate) fn composer_settings(&self) -> ComposerSettings {
         ComposerSettings {
             model: self.model.clone(),

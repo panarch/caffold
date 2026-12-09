@@ -248,9 +248,7 @@ persist a second task ledger.
 - Managed threads receive Caffold tools through the authenticated HTTP MCP
   entry supplied in request-scoped config for `thread/start` and
   `thread/resume`.
-  The MCP catalog uses the same Task-owned base names as Claude and Grok:
-  `rename_current_task`, `isolate_current_task`, `read_current_task_name`, and
-  `read_current_task_agent_settings`.
+  Codex uses the shared [Task and Notes tool catalog](agent-runtimes.md#caffold-served-tools-and-worktrees).
   The MCP `initialize` result also carries Caffold's provider-neutral session
   instructions, the
   [current-plan document convention](../product/workflows.md#current-plan-documents)

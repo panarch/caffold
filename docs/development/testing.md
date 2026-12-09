@@ -79,6 +79,7 @@ one records where it runs from and what it needs:
 | `npm run test:codex-live` | `frontend/` | authenticated Codex CLI | authenticated Codex browser coverage with model usage |
 | `cargo test -p caffold-runner --test live -- --ignored` | repository root | authenticated Claude CLI | that Claude still returns an unanswered permission request to a client that reattaches, with model usage |
 | `cargo test -p caffold --test claude_live -- --ignored --test-threads=1` | repository root | authenticated Claude CLI | what a person sees when the backend is replaced or the runner is killed under a working Claude Task, that each permission decision does what it says, that the agent reaches the tool Caffold serves it, and that the installation reports its status, with model usage |
+| `cargo test -p caffold --test task_management_live -- --ignored --test-threads=1` | repository root | built `caffold` and `caffold-runner`, signed-in agent CLIs | Task creation, delegation and replies across agents with model usage |
 | `cargo test -p caffold --lib -- agent::grok` | repository root | Rust test toolchain | the Grok driver against a scripted leader that answers as `grok 1.0.30` did: creation, turns, approvals, history, worktree moves, reconnection, and the Settings report, without an installed Grok |
 | `cargo test -p caffold --test antigravity_live cli_ -- --ignored --test-threads=1` | repository root | installed Antigravity CLI 1.5.23 or newer with saved sign-in | CLI discovery, shared authentication, native history, steering, permissions and backend replacement; prompt scenarios consume model usage |
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
@@ -461,10 +462,9 @@ served tools.
 The Grok driver keeps its deterministic suite inline, beside the code it
 verifies, and plays the leader from answers recorded from `grok 1.0.30`; the
 recordings live under `caffold/src/agent/grok/fixtures/`. The browser suite
-serves `/api/grok/status` from a fixture. There is no ignored live Grok suite:
-checking the installed CLI is a manual run of `caffold serve` against a
-throwaway directory, where **Settings → Grok** and a Grok Task show what the
-installation does. Such a run starts Caffold's Grok leader on
+serves `/api/grok/status` from a fixture. To check the installed CLI manually,
+run `caffold serve` against a throwaway directory and open **Settings → Grok**
+and a Grok Task. This starts Caffold's Grok leader on
 `~/.grok/leader-caffold.sock` and leaves it running.
 
 ## Antigravity compatibility and live tests

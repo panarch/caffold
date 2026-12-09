@@ -66,7 +66,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use tokio::sync::broadcast;
 
-use crate::agent::{ConversationItem, NORMAL_SPEED, TurnOptions, TurnState};
+use crate::agent::NORMAL_SPEED;
 
 pub(super) fn router(state: TaskState) -> Router {
     Router::new()
@@ -224,13 +224,6 @@ struct TaskPromptResponse {
     /// The session revision that recorded this prompt, none when the agent's
     /// connection changed first.
     revision: Option<u64>,
-}
-
-struct TaskPromptOutcome {
-    turn_id: String,
-    user_message: ConversationItem,
-    steered: bool,
-    started_turn: Option<(TurnState, TurnOptions)>,
 }
 
 /// The Task once its agent took the stop, and the messages the stop cancelled

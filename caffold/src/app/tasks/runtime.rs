@@ -30,13 +30,15 @@ use crate::{
     task_store::{ManagedTask, RunBy, TaskProvider, TaskStore},
 };
 
+mod agent_options;
 mod bridge;
 mod prompt;
 mod server_requests;
 mod task_tools;
 mod worktree_continuation;
 
-pub(in crate::app::tasks) use prompt::{NewPrompt, StartPromptError};
+pub(in crate::app::tasks) use agent_options::{AgentInstallationsPayload, AgentModelsPayload};
+pub(in crate::app::tasks) use prompt::{PromptInput, PromptSource, SubmissionError};
 use server_requests::PendingApproval;
 pub(in crate::app::tasks) use worktree_continuation::WorktreeContinuationStatus;
 
@@ -55,7 +57,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     sessions: TaskSessions,
     events: TaskEvents,
     task_store: TaskStore,
-    notes_fs: Option<Arc<RootedFs>>,
+    fs: Option<Arc<RootedFs>>,
     lifecycle: Option<TaskLifecycle>,
     push: Option<PushService>,
     /// Who answers a permission request before a person is asked to.
@@ -330,7 +332,7 @@ impl TaskRuntime {
             sessions,
             events,
             task_store,
-            notes_fs: None,
+            fs: None,
             lifecycle: None,
             push: None,
             approvals: Arc::new(Mutex::new(HashMap::new())),
@@ -376,8 +378,8 @@ impl TaskRuntime {
         self
     }
 
-    pub(super) fn with_notes_fs(mut self, fs: Arc<RootedFs>) -> Self {
-        self.notes_fs = Some(fs);
+    pub(super) fn with_filesystem(mut self, fs: Arc<RootedFs>) -> Self {
+        self.fs = Some(fs);
         self
     }
 

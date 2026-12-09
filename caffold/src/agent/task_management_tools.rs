@@ -1,0 +1,302 @@
+//! The Task management contract used by both Caffold MCP transports.
+
+use serde_json::{Map, Value, json};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TaskTurnSelection {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub speed: Option<String>,
+    pub permission_mode: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TaskPrompt {
+    pub task_id: String,
+    pub prompt: String,
+    pub reply_to: Option<String>,
+    pub selection: TaskTurnSelection,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AgentOptionsTarget {
+    Section(String),
+    Task(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TaskManagementCall {
+    ListSections,
+    ListTasks {
+        section_id: Option<String>,
+        query: Option<String>,
+    },
+    GetTask {
+        task_id: Option<String>,
+    },
+    ListAgentOptions {
+        provider: Option<String>,
+        model: Option<String>,
+        target: Option<AgentOptionsTarget>,
+    },
+    CreateTask {
+        section_id: String,
+        title: Option<String>,
+        provider: Option<String>,
+        selection: TaskTurnSelection,
+    },
+    SendTaskPrompt(TaskPrompt),
+}
+
+#[derive(Clone, Copy)]
+enum Tool {
+    ListSections,
+    ListTasks,
+    GetTask,
+    ListAgentOptions,
+    CreateTask,
+    SendTaskPrompt,
+}
+
+struct Spec {
+    tool: Tool,
+    name: &'static str,
+    description: &'static str,
+    required: &'static [&'static str],
+    optional: &'static [&'static str],
+}
+
+const SPECS: &[Spec] = &[
+    Spec {
+        tool: Tool::ListSections,
+        name: "list_sections",
+        description: "List registered Caffold Sections, including empty Sections, with their IDs, paths and directory status.",
+        required: &[],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::ListTasks,
+        name: "list_tasks",
+        description: "Find active Caffold Tasks on this host. Optionally filter by Section ID and a case-insensitive substring of the title.",
+        required: &[],
+        optional: &["sectionId", "query"],
+    },
+    Spec {
+        tool: Tool::GetTask,
+        name: "get_task",
+        description: "Read an active Task's settings, workspace and observed turn state. Omit taskId for the calling Task. Use read_task_history to read messages.",
+        required: &[],
+        optional: &["taskId"],
+    },
+    Spec {
+        tool: Tool::ListAgentOptions,
+        name: "list_agent_options",
+        description: "List agent installations with no arguments. Pass a provider or target to read models, efforts, speeds and permissionModes. Use sectionId before creating a Task, or taskId for an existing Task. Otherwise permissions use the caller's workspace. An optional model selects its permission modes. Each option gives the mode ID to send as permissionMode, its label and availability.",
+        required: &[],
+        optional: &["provider", "model", "sectionId", "taskId"],
+    },
+    Spec {
+        tool: Tool::CreateTask,
+        name: "create_task",
+        description: "Create an empty Task in a registered Section. Choose permissionMode from list_agent_options or omit it to use the existing defaults. Use the returned Task ID with send_task_prompt to start its first turn.",
+        required: &["sectionId"],
+        optional: &[
+            "title",
+            "provider",
+            "model",
+            "effort",
+            "speed",
+            "permissionMode",
+        ],
+    },
+    Spec {
+        tool: Tool::SendTaskPrompt,
+        name: "send_task_prompt",
+        description: "Send a prompt to a Task. An idle Task starts a turn. A running Task receives the prompt in its current turn. Model, effort, speed and permissionMode apply only when a new turn starts. Omit them to use the recipient's settings. To report back, address the original caller and optionally reference its requestId with replyTo. Acceptance gives a requestId, turnId and userMessageId. Check history after an unconfirmed submission before retrying.",
+        required: &["taskId", "prompt"],
+        optional: &["replyTo", "model", "effort", "speed", "permissionMode"],
+    },
+];
+
+pub(crate) fn tool_definitions() -> impl Iterator<Item = Value> {
+    SPECS.iter().map(|spec| {
+        let properties: Map<String, Value> = spec.required.iter().chain(spec.optional).map(|&key|
+            (key.to_owned(), json!({"type": "string", "minLength": 1}))).collect();
+        let schema = json!({"type":"object", "additionalProperties":false, "properties":properties, "required":spec.required});
+        json!({"name":spec.name, "description":spec.description, "inputSchema":schema})
+    })
+}
+
+pub(crate) fn task_management_call(
+    name: &str,
+    arguments: &Value,
+) -> Option<Result<TaskManagementCall, String>> {
+    let spec = SPECS.iter().find(|spec| spec.name == name)?;
+    Some(spec.parse(arguments))
+}
+
+impl Spec {
+    fn parse(&self, arguments: &Value) -> Result<TaskManagementCall, String> {
+        let empty = Map::new();
+        let args = match arguments {
+            Value::Null => &empty,
+            Value::Object(args) => args,
+            _ => return Err(format!("{} expects an object.", self.name)),
+        };
+        for (key, value) in args {
+            if !self.required.contains(&key.as_str()) && !self.optional.contains(&key.as_str()) {
+                return Err(format!("{} does not accept {key}.", self.name));
+            }
+            if value.as_str().is_none_or(|v| v.trim().is_empty()) {
+                return Err(format!("{key} must be a non-empty string."));
+            }
+        }
+        let field = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+        };
+        let required =
+            |key: &str| field(key).ok_or_else(|| format!("{} requires {key}.", self.name));
+        let selection = || TaskTurnSelection {
+            model: field("model"),
+            effort: field("effort"),
+            speed: field("speed"),
+            permission_mode: field("permissionMode"),
+        };
+        Ok(match self.tool {
+            Tool::ListSections => TaskManagementCall::ListSections,
+            Tool::ListTasks => TaskManagementCall::ListTasks {
+                section_id: field("sectionId"),
+                query: field("query"),
+            },
+            Tool::GetTask => TaskManagementCall::GetTask {
+                task_id: field("taskId"),
+            },
+            Tool::ListAgentOptions => TaskManagementCall::ListAgentOptions {
+                provider: field("provider"),
+                model: field("model"),
+                target: match (field("sectionId"), field("taskId")) {
+                    (Some(_), Some(_)) => return Err("Choose either sectionId or taskId.".into()),
+                    (Some(id), None) => Some(AgentOptionsTarget::Section(id)),
+                    (None, Some(id)) => Some(AgentOptionsTarget::Task(id)),
+                    (None, None) => None,
+                },
+            },
+            Tool::CreateTask => TaskManagementCall::CreateTask {
+                section_id: required("sectionId")?,
+                title: field("title"),
+                provider: field("provider"),
+                selection: selection(),
+            },
+            Tool::SendTaskPrompt => TaskManagementCall::SendTaskPrompt(TaskPrompt {
+                task_id: required("taskId")?,
+                prompt: required("prompt")?,
+                reply_to: field("replyTo"),
+                selection: selection(),
+            }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_filters_and_caller_identity_are_independent() {
+        let call = task_management_call("list_tasks", &json!({"sectionId":"one","query":"API"}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            call,
+            TaskManagementCall::ListTasks {
+                section_id: Some("one".into()),
+                query: Some("API".into())
+            }
+        );
+        let error = task_management_call("get_task", &json!({"fromTaskId":"someone-else"}))
+            .unwrap()
+            .unwrap_err();
+        assert!(error.contains("fromTaskId"));
+    }
+
+    #[test]
+    fn permission_discovery_accepts_omitted_arguments_and_rejects_a_scalar() {
+        let omitted = task_management_call("list_agent_options", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            omitted,
+            TaskManagementCall::ListAgentOptions {
+                provider: None,
+                model: None,
+                target: None
+            }
+        );
+        let scalar = task_management_call("list_agent_options", &json!("claude"))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(scalar, "list_agent_options expects an object.");
+    }
+
+    #[test]
+    fn permission_options_belong_to_one_target_directory() {
+        let error = task_management_call(
+            "list_agent_options",
+            &json!({"sectionId":"section","taskId":"task"}),
+        )
+        .unwrap()
+        .unwrap_err();
+        assert!(error.contains("either sectionId or taskId"));
+    }
+
+    #[test]
+    fn new_turns_accept_turn_settings_and_replies() {
+        let call = task_management_call(
+            "send_task_prompt",
+            &json!({"taskId":"A","prompt":"Done","model":"sonnet","permissionMode":"default","replyTo":"r1"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            call,
+            TaskManagementCall::SendTaskPrompt(TaskPrompt {
+                task_id: "A".into(),
+                prompt: "Done".into(),
+                reply_to: Some("r1".into()),
+                selection: TaskTurnSelection {
+                    model: Some("sonnet".into()),
+                    permission_mode: Some("default".into()),
+                    ..Default::default()
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn send_task_prompt_rejects_a_caller_supplied_turn_id() {
+        let error = task_management_call(
+            "send_task_prompt",
+            &json!({"taskId":"A","prompt":"Update","expectedTurnId":"t"}),
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(error, "send_task_prompt does not accept expectedTurnId.");
+    }
+
+    #[test]
+    fn malformed_send_requests_fail_before_dispatch() {
+        let error = task_management_call("send_task_prompt", &json!({"taskId":"A","prompt":" "}))
+            .unwrap()
+            .unwrap_err();
+        assert!(error.contains("prompt"));
+        let error = task_management_call(
+            "send_task_prompt",
+            &json!({"taskId":"A","prompt":"test","replyTo":null}),
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(error, "replyTo must be a non-empty string.");
+    }
+}

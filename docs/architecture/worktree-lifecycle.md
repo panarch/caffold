@@ -73,14 +73,17 @@ with the managed worktree as its working directory and workspace root. Creating
 the worktree also closes the Task's [terminal](terminal.md#lifetime), whose
 shell was started in the original directory.
 
-For an explicit request to do work after the move, the agent supplies that
-work as the optional `continueWith` text. The Task runtime binds it to the
+For work requested after the move, the agent supplies the optional
+`continueWith` text. The originating prompt can come from the Composer or
+from another Task through `send_task_prompt`. The Task runtime binds it to the
 accepted input's turn and the prepared worktree. After both preparation and
 the matching normal turn completion, the runtime checks the Task still owns
 the ready worktree and submits one new turn through the existing driver.
 The original turn can finish before or after Git preparation. A manual input
 accepted first or a Stop processed before dispatch supersedes the follow-up.
-It carries the Task's current applied options and is identified as a
+A Task-to-Task message added to that same turn preserves the pending follow-up.
+Starting a different turn supersedes it.
+The follow-up carries the Task's current applied options and is identified as a
 Caffold-generated input in the conversation. The agent's continuation text
 does not enter the user's recent prompts used for permission review.
 

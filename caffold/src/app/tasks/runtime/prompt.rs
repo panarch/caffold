@@ -1,8 +1,10 @@
+mod submission;
 use crate::agent::driver::StartedTurn;
 use crate::agent::{AgentError, ConversationItem, PromptImage, TurnOptions, TurnState};
 use crate::app::error::ApiError;
 use crate::app::tasks::{composer_settings, events::accepted_user_message_event};
 use crate::task_store::{ComposerSettings, ManagedTask};
+pub(in crate::app::tasks) use submission::{PromptInput, PromptSource};
 
 use super::{TaskAgent, TaskRuntime};
 
@@ -15,11 +17,20 @@ pub(in crate::app::tasks) struct NewPrompt<'a> {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(in crate::app::tasks) enum StartPromptError {
+pub(in crate::app::tasks) enum SubmissionError {
     #[error(transparent)]
     Rejected(#[from] ApiError),
     #[error(transparent)]
     Driver(#[from] AgentError),
+}
+
+impl From<SubmissionError> for ApiError {
+    fn from(error: SubmissionError) -> Self {
+        match error {
+            SubmissionError::Rejected(error) => error,
+            SubmissionError::Driver(error) => error.into(),
+        }
+    }
 }
 
 impl TaskRuntime {
@@ -27,7 +38,7 @@ impl TaskRuntime {
         &self,
         agent: &TaskAgent,
         prompt: NewPrompt<'_>,
-    ) -> Result<StartedTurn, StartPromptError> {
+    ) -> Result<StartedTurn, SubmissionError> {
         let lifecycle = self
             .lifecycle
             .as_ref()

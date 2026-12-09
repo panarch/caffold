@@ -5,7 +5,7 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use super::TaskRuntime;
-use super::prompt::{NewPrompt, StartPromptError};
+use super::prompt::{NewPrompt, SubmissionError};
 use crate::agent::driver::StartedTurn;
 use crate::agent::http_mcp::IsolateCurrentTaskArguments;
 use crate::agent::{AgentError, TurnOptions, TurnState, TurnStatus};
@@ -32,12 +32,12 @@ pub(super) struct WorktreeIsolation<'a> {
 
 #[derive(Default)]
 pub(super) struct WorktreeContinuations {
-    origins: HashMap<String, UserPrompt>,
+    origins: HashMap<String, ContinuationOrigin>,
     pending: HashMap<String, Continuation>,
     failures: HashMap<String, String>,
 }
 
-struct UserPrompt {
+struct ContinuationOrigin {
     id: Uuid,
     generation: u64,
     setup_only: bool,
@@ -95,7 +95,7 @@ impl TaskRuntime {
 
     /// A tool can reach Caffold before the agent has acknowledged its input.
     /// Both orders name the same submission, reserved under the Task mutation.
-    pub(in crate::app::tasks) fn observe_user_prompt(
+    pub(super) fn observe_continuation_origin(
         &self,
         task: &str,
         generation: u64,
@@ -104,7 +104,7 @@ impl TaskRuntime {
         let id = Uuid::new_v4();
         self.continuations.lock().unwrap().origins.insert(
             task.to_owned(),
-            UserPrompt {
+            ContinuationOrigin {
                 id,
                 generation,
                 setup_only,
@@ -114,12 +114,7 @@ impl TaskRuntime {
         id
     }
 
-    pub(in crate::app::tasks) fn settle_user_prompt(
-        &self,
-        task: &str,
-        id: Uuid,
-        turn: Option<&str>,
-    ) {
+    pub(super) fn settle_continuation_origin(&self, task: &str, id: Uuid, turn: Option<&str>) {
         let mut continuations = self.continuations.lock().unwrap();
         if let Some(origin) = continuations
             .origins
@@ -478,7 +473,7 @@ impl TaskRuntime {
         let StartedTurn { turn, user_message, applied } = self.start_prompt_turn(&agent, NewPrompt {
             task, cwd: &cwd, text: &prompt, images: &[], options: &options,
         }).await.map_err(|error| match error {
-            StartPromptError::Driver(AgentError::TimedOut(_) | AgentError::Unreachable(_) | AgentError::Failed(_)) => {
+            SubmissionError::Driver(AgentError::TimedOut(_) | AgentError::Unreachable(_) | AgentError::Failed(_)) => {
                 format!("Caffold could not confirm the follow-up. Check the conversation before sending it again. {error}")
             }
             _ => error.to_string(),
@@ -694,7 +689,7 @@ mod tests {
     #[test]
     fn stop_invalidates_the_origin_and_discards_a_ready_follow_up() {
         let runtime = test_runtime(TaskStore::memory().unwrap());
-        runtime.observe_user_prompt("task", 2, false);
+        runtime.observe_continuation_origin("task", 2, false);
         let id = pending(
             &runtime,
             ContinuationPhase::Ready {

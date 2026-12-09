@@ -34,7 +34,7 @@ use crate::agent::AgentError;
 use crate::{
     agent::{
         AgentCommand, ContextUsage, Conversation, NORMAL_SPEED,
-        codex::{CodexConnection, CodexThreadClient, CodexThreadError},
+        codex::{CodexConnection, CodexThreadError},
     },
     app::error::{ApiError, ErrorBody},
     app::tasks::sessions::{SessionSnapshot, TaskSessions, ViewerLease},
@@ -288,10 +288,6 @@ impl DetailContext {
             shutdown,
             refresh_task_list: Arc::new(refresh_task_list),
         }
-    }
-
-    pub(in crate::app::tasks) async fn client(&self) -> Result<CodexThreadClient, ApiError> {
-        self.runtime.client().await.map_err(ApiError::from)
     }
 
     pub(in crate::app::tasks) async fn connection(

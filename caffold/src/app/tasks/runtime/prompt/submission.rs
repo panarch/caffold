@@ -1,0 +1,302 @@
+use super::{NewPrompt, StartedTurn, SubmissionError, TaskAgent, TaskRuntime};
+use crate::agent::{
+    AgentError, ConversationItem, PromptImage, TurnOptions,
+    task_management_tools::TaskTurnSelection,
+};
+use crate::app::error::ApiError;
+use crate::app::tasks::{
+    presence::active_record,
+    sessions::{PromptTarget, RequestLease, SessionSnapshot},
+    worktrees::managed_prompt_cwd,
+};
+use crate::task_store::ManagedTask;
+use std::path::Path;
+use tokio::sync::OwnedMutexGuard;
+
+/// Keep the recipient and its workspace stable through driver acceptance and publication.
+pub(in crate::app::tasks) struct ReservedPrompt {
+    pub managed: ManagedTask,
+    pub cwd: Option<String>,
+    _request: RequestLease,
+    _mutation: OwnedMutexGuard<()>,
+}
+
+impl ReservedPrompt {
+    fn workspace_target(
+        &self,
+        target: PromptTarget,
+        snapshot: Option<&SessionSnapshot>,
+    ) -> Result<PromptTarget, ApiError> {
+        let Some(cwd) = self.cwd.as_deref() else {
+            return Ok(target);
+        };
+        match target {
+            PromptTarget::Start { .. } => Ok(PromptTarget::Start { cwd: cwd.to_owned() }),
+            PromptTarget::Steer { turn_id }
+                if snapshot
+                    .and_then(|s| s.active_turn_cwd.as_deref())
+                    .is_some_and(|active| same_directory(active, cwd)) =>
+            {
+                Ok(PromptTarget::Steer { turn_id })
+            }
+            PromptTarget::Steer { .. } => Err(ApiError::BadRequest {
+                code: "worktree_transfer_finishing",
+                message: "the isolation turn is still finishing in the original checkout; retry after it completes".into(),
+            }),
+        }
+    }
+}
+
+pub(in crate::app::tasks) enum PromptSource<'a> {
+    Composer {
+        options: TurnOptions,
+        setup_only: bool,
+    },
+    Task(&'a TaskTurnSelection),
+}
+
+pub(in crate::app::tasks) struct PromptInput<'a> {
+    pub text: &'a str,
+    pub images: &'a [PromptImage],
+    pub source: PromptSource<'a>,
+}
+
+pub(in crate::app::tasks) enum SubmittedPrompt {
+    Started(Box<StartedTurn>),
+    Steered {
+        turn_id: String,
+        user_message: Box<ConversationItem>,
+    },
+}
+
+impl SubmittedPrompt {
+    pub(in crate::app::tasks) fn turn_id(&self) -> &str {
+        match self {
+            Self::Started(started) => &started.turn.id,
+            Self::Steered { turn_id, .. } => turn_id,
+        }
+    }
+}
+
+pub(in crate::app::tasks) struct AcceptedPrompt {
+    pub turn_id: String,
+    pub user_message_id: String,
+    pub applied: Option<TurnOptions>,
+    pub revision: Option<u64>,
+}
+
+impl TaskRuntime {
+    pub(in crate::app::tasks) async fn reserve_prompt(
+        &self,
+        task: &str,
+    ) -> Result<ReservedPrompt, ApiError> {
+        active_record(&self.task_store, task).await?;
+        let mutation = self.sessions.reserve_mutation(task).await;
+        let request = self.sessions.reserve_request(task).await;
+        let managed = active_record(&self.task_store, task).await?;
+        let store = self.task_store.clone();
+        let id = task.to_owned();
+        let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        let cwd = managed_prompt_cwd(worktree.as_ref())?;
+        self.require_workspace_write(&managed).await?;
+        Ok(ReservedPrompt {
+            managed,
+            cwd,
+            _request: request,
+            _mutation: mutation,
+        })
+    }
+
+    pub(in crate::app::tasks) async fn prepare_prompt_agent(
+        &self,
+        managed: &ManagedTask,
+    ) -> Result<TaskAgent, ApiError> {
+        let agent = self.agent_for(managed).await?;
+        self.sessions
+            .restore_managed_composer_settings(
+                &managed.task_id,
+                &managed.speed,
+                managed.permission_mode.as_deref(),
+            )
+            .await;
+        Ok(agent)
+    }
+
+    pub(in crate::app::tasks) async fn prompt_target(
+        &self,
+        agent: &TaskAgent,
+        recipient: &ReservedPrompt,
+    ) -> Result<(PromptTarget, Option<SessionSnapshot>), ApiError> {
+        let task = &recipient.managed.task_id;
+        let target = match self
+            .sessions
+            .prepare_prompt(&agent.driver(), agent.generation(), task)
+            .await
+        {
+            Ok(target) => target,
+            Err(error) => {
+                self.recover_connection_error_for(agent, &error).await;
+                return Err(error.into());
+            }
+        };
+        let snapshot = self.sessions.snapshot(task).await;
+        Ok((
+            recipient.workspace_target(target, snapshot.as_ref())?,
+            snapshot,
+        ))
+    }
+
+    pub(in crate::app::tasks) async fn submit_prompt(
+        &self,
+        recipient: &ReservedPrompt,
+        agent: &TaskAgent,
+        mut target: PromptTarget,
+        input: PromptInput<'_>,
+    ) -> Result<SubmittedPrompt, SubmissionError> {
+        let task = &recipient.managed.task_id;
+        let mut refreshed = false;
+        loop {
+            let steering = matches!(target, PromptTarget::Steer { .. });
+            let result = match target {
+                PromptTarget::Steer { turn_id } => agent
+                    .driver()
+                    .steer_turn(task, &turn_id, input.text, input.images)
+                    .await
+                    .map(|message| SubmittedPrompt::Steered {
+                        turn_id,
+                        user_message: Box::new(message),
+                    }),
+                PromptTarget::Start { cwd } => {
+                    let (options, setup_only) = match &input.source {
+                        PromptSource::Composer {
+                            options,
+                            setup_only,
+                        } => (options.clone(), *setup_only),
+                        PromptSource::Task(selection) => (
+                            selection
+                                .turn_options(recipient.managed.composer_settings(), agent)
+                                .await?,
+                            false,
+                        ),
+                    };
+                    let origin =
+                        self.observe_continuation_origin(task, agent.generation(), setup_only);
+                    let started = self
+                        .start_prompt_turn(
+                            agent,
+                            NewPrompt {
+                                task,
+                                cwd: &cwd,
+                                text: input.text,
+                                images: input.images,
+                                options: &options,
+                            },
+                        )
+                        .await;
+                    self.settle_continuation_origin(
+                        task,
+                        origin,
+                        started.as_ref().ok().map(|s| s.turn.id.as_str()),
+                    );
+                    match started {
+                        Ok(turn) => Ok(SubmittedPrompt::Started(Box::new(turn))),
+                        Err(SubmissionError::Rejected(error)) => return Err(error.into()),
+                        Err(SubmissionError::Driver(error)) => Err(error),
+                    }
+                }
+            };
+            match result {
+                Ok(accepted) => return Ok(accepted),
+                Err(error)
+                    if !refreshed
+                        && matches!(
+                            (&error, steering),
+                            (AgentError::TurnGone(_), true) | (AgentError::TurnRunning(_), false)
+                        ) =>
+                {
+                    self.refresh_prompt_session(agent, task)
+                        .await
+                        .map_err(ApiError::from)?;
+                    (target, _) = self.prompt_target(agent, recipient).await?;
+                    refreshed = true;
+                }
+                Err(error) => return Err(SubmissionError::Driver(error)),
+            }
+        }
+    }
+
+    async fn refresh_prompt_session(
+        &self,
+        agent: &TaskAgent,
+        task: &str,
+    ) -> Result<SessionSnapshot, AgentError> {
+        let refreshed = self
+            .sessions
+            .refresh_subscription(&agent.driver(), agent.generation(), task)
+            .await;
+        if let Err(error) = &refreshed {
+            self.recover_connection_error_for(agent, error).await;
+        }
+        refreshed
+    }
+
+    pub(in crate::app::tasks) async fn record_submitted_prompt(
+        &self,
+        recipient: &ReservedPrompt,
+        generation: u64,
+        submitted: SubmittedPrompt,
+        observed_ms: u64,
+    ) -> AcceptedPrompt {
+        let task = &recipient.managed.task_id;
+        let (turn_id, user_message, applied, revision) = match submitted {
+            SubmittedPrompt::Started(started) => {
+                let StartedTurn {
+                    turn,
+                    user_message,
+                    applied,
+                } = *started;
+                let turn_id = turn.id.clone();
+                let revision = self
+                    .record_started_prompt(
+                        generation,
+                        task,
+                        recipient.cwd.as_deref(),
+                        turn,
+                        applied.clone(),
+                    )
+                    .await;
+                (turn_id, user_message, Some(applied), revision)
+            }
+            SubmittedPrompt::Steered {
+                turn_id,
+                user_message,
+            } => {
+                let revision = self
+                    .sessions
+                    .record_prompt_accepted(generation, task, &turn_id)
+                    .await;
+                (turn_id, *user_message, None, revision)
+            }
+        };
+        self.publish_prompt(task, &turn_id, &user_message, observed_ms, revision);
+        AcceptedPrompt {
+            turn_id,
+            user_message_id: user_message.id,
+            applied,
+            revision,
+        }
+    }
+}
+
+fn same_directory(left: &str, right: &str) -> bool {
+    match (
+        Path::new(left).canonicalize().ok(),
+        Path::new(right).canonicalize().ok(),
+    ) {
+        (Some(left), Some(right)) => left == right,
+        _ => false,
+    }
+}

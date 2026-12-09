@@ -1,0 +1,462 @@
+use super::task_path;
+use crate::agent::AgentError;
+use crate::agent::task_management_tools::TaskPrompt;
+use crate::app::error::ApiError;
+use crate::app::tasks::{
+    now_ms,
+    runtime::{PromptInput, PromptSource, SubmissionError, TaskRuntime},
+};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+impl TaskRuntime {
+    pub(super) async fn submit_task_request(
+        &self,
+        caller: String,
+        prompt: TaskPrompt,
+    ) -> Result<Value, String> {
+        let TaskPrompt {
+            task_id,
+            prompt,
+            reply_to,
+            selection,
+        } = prompt;
+        let request_id = Uuid::new_v4().to_string();
+        let source = task_path(&caller);
+        let header = match &reply_to {
+            Some(parent) => {
+                format!("Caffold Task reply from [{caller}]({source}) to request {parent}")
+            }
+            None => format!("Caffold Task request from [{caller}]({source})"),
+        };
+        let message = format!("{header}\nRequest ID: {request_id}\n\n{prompt}");
+        let result = async {
+            let observed_ms = now_ms();
+            let recipient = self.reserve_prompt(&task_id).await?;
+            let agent = self.prepare_prompt_agent(&recipient.managed).await?;
+            let (target, _) = self.prompt_target(&agent, &recipient).await?;
+            let submitted = self
+                .submit_prompt(
+                    &recipient,
+                    &agent,
+                    target,
+                    PromptInput {
+                        text: &message,
+                        images: &[],
+                        source: PromptSource::Task(&selection),
+                    },
+                )
+                .await;
+            if let Err(SubmissionError::Driver(error)) = &submitted {
+                self.recover_connection_error_for(&agent, error).await;
+            }
+            let submitted = submitted?;
+            Ok(self
+                .record_submitted_prompt(&recipient, agent.generation(), submitted, observed_ms)
+                .await)
+        }
+        .await;
+        let mut response = json!({
+            "requestId": request_id,
+            "fromTaskId": caller,
+            "taskId": task_id,
+            "taskPath": task_path(&task_id),
+        });
+        if let Some(parent) = reply_to {
+            response["replyTo"] = json!(parent);
+        }
+        match result {
+            Ok(accepted) => {
+                response["turnId"] = json!(accepted.turn_id);
+                response["userMessageId"] = json!(accepted.user_message_id);
+                response["steered"] = json!(accepted.applied.is_none());
+                if let Some(settings) = accepted.applied {
+                    response["appliedSettings"] = json!(settings);
+                }
+                return Ok(response);
+            }
+            Err(SubmissionError::Driver(
+                error @ (AgentError::Unreachable(_) | AgentError::TimedOut(_)),
+            )) => {
+                response["code"] = json!("submission_unconfirmed");
+                response["message"] = json!(error.to_string());
+            }
+            Err(error) => {
+                let error = ApiError::from(error).into_error_body();
+                response["code"] = json!(error.code);
+                response["message"] = json!(error.message);
+            }
+        }
+        Err(response.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::codex::{CodexThreadClient, CodexThreadError, MockCodexResponse};
+    use crate::agent::{SessionEvent, SessionEventKind, ThreadStatus};
+    use crate::app::tasks::test_support::{resumed_task, task_state_with_codex_client};
+    use crate::fs::RootedFs;
+    use crate::task_store::{ManagedTask, RunBy};
+
+    #[tokio::test]
+    async fn task_messages_return_native_ids_and_keep_the_authenticated_sender() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("worker", root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"work-turn","status":"inProgress","items":[]}}),
+            ),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"work-turn"})),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"work-turn"})),
+            MockCodexResponse::ok("thread/resume", resumed_task("requester", root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"report-turn","status":"inProgress","items":[]}}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("requester", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("worker", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_section_at_top("project", "")?;
+                tables.place_managed_task_at_top("worker", "project")
+            })
+            .unwrap();
+        let sent = state
+            .task_runtime
+            .execute_mcp_tool(
+                "requester",
+                "send_task_prompt",
+                json!({"taskId":"worker","prompt":"Report the version.", "permissionMode":"askForApproval"}),
+            )
+            .await
+            .unwrap();
+        let sent: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!(sent["turnId"], "work-turn");
+        assert_eq!(sent["fromTaskId"], "requester");
+        assert_eq!(sent["steered"], false);
+        assert_eq!(sent["appliedSettings"]["permissionMode"], "askForApproval");
+        let section = state
+            .task_store
+            .read(|tables| tables.managed_section("project"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            section
+                .last_composer_settings
+                .unwrap()
+                .settings
+                .permission_mode
+                .as_deref(),
+            Some("askForApproval")
+        );
+        let id = sent["requestId"].as_str().unwrap();
+        assert!(sent["userMessageId"].is_string());
+        assert!(
+            state
+                .task_store
+                .recent_prompts("worker")
+                .unwrap()
+                .is_empty()
+        );
+        let calls = client.mock_requests().await;
+        let input = &calls
+            .iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap()
+            .1["input"][0]["text"];
+        assert!(input.as_str().unwrap().contains(id));
+        assert!(
+            input
+                .as_str()
+                .unwrap()
+                .contains("[requester](/tasks/requester)")
+        );
+
+        let worker = state
+            .task_runtime
+            .execute_mcp_tool("requester", "get_task", json!({"taskId":"worker"}))
+            .await
+            .unwrap();
+        let worker: Value = serde_json::from_str(&worker).unwrap();
+        assert_eq!(worker["activeTurn"]["id"], "work-turn");
+        state
+            .task_sessions
+            .apply_session_event_with_outcome(
+                1,
+                &SessionEvent {
+                    thread_id: "worker".into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Active {
+                            active_flags: vec![],
+                        },
+                    },
+                },
+            )
+            .await;
+        let automatic = state
+            .task_runtime
+            .execute_mcp_tool(
+                "requester",
+                "send_task_prompt",
+                json!({
+                    "taskId": "worker", "prompt": "Include compatibility details.",
+                    "model": "not-a-model", "effort": "other", "speed": "other", "permissionMode":"also-ignored"
+                }),
+            )
+            .await
+            .unwrap();
+        let automatic: Value = serde_json::from_str(&automatic).unwrap();
+        assert_eq!(automatic["steered"], true);
+        assert_eq!(automatic["turnId"], "work-turn");
+        assert!(automatic.get("appliedSettings").is_none());
+        let unchanged = state
+            .task_store
+            .read(|tables| tables.managed_task("worker"))
+            .unwrap()
+            .unwrap();
+        let applied = &sent["appliedSettings"];
+        assert_eq!(json!(unchanged.model), applied["model"]);
+        assert_eq!(json!(unchanged.reasoning_effort), applied["effort"]);
+        assert_eq!(json!(unchanged.speed), applied["speed"]);
+        assert_eq!(unchanged.permission_mode.as_deref(), Some("askForApproval"));
+
+        let steered = state
+            .task_runtime
+            .execute_mcp_tool(
+                "requester",
+                "send_task_prompt",
+                json!({
+                    "taskId": "worker", "prompt": "Include the version date.",
+                    "model": "also-ignored"
+                }),
+            )
+            .await
+            .unwrap();
+        let steered: Value = serde_json::from_str(&steered).unwrap();
+        assert_eq!(steered["steered"], true);
+        assert_eq!(steered["turnId"], "work-turn");
+        assert!(steered.get("appliedSettings").is_none());
+
+        let reply = state
+            .task_runtime
+            .execute_mcp_tool(
+                "worker",
+                "send_task_prompt",
+                json!({"taskId":"requester","prompt":"Version 4.7","replyTo":id}),
+            )
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(reply["replyTo"], id);
+        assert_eq!(reply["turnId"], "report-turn");
+        assert!(
+            state
+                .task_store
+                .recent_prompts("requester")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_task_can_address_itself_with_a_reference_from_its_conversation() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("caller", root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"report","status":"inProgress"}}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        let reply = state
+            .task_runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({
+                    "taskId":"caller", "prompt":"The build passed.", "replyTo":"earlier-request"
+                }),
+            )
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(reply["fromTaskId"], "caller");
+        assert_eq!(reply["taskId"], "caller");
+        assert_eq!(reply["replyTo"], "earlier-request");
+        let calls = client.mock_requests().await;
+        let message = calls.last().unwrap().1["input"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(message.contains("reply from [caller](/tasks/caller) to request earlier-request"));
+    }
+
+    #[tokio::test]
+    async fn a_steer_rejected_after_completion_delivers_the_prompt_once_in_a_new_turn() {
+        let root = tempfile::tempdir().unwrap();
+        let mut running = resumed_task("worker", root.path());
+        running["thread"]["status"] = json!({"type":"active","activeFlags":[]});
+        running["initialTurnsPage"]["data"] =
+            json!([{"id":"ending","items":[],"status":"inProgress"}]);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", running),
+            MockCodexResponse::error(
+                "turn/steer",
+                CodexThreadError::TurnUnavailable("Turn completed.".into()),
+            ),
+            MockCodexResponse::ok("thread/resume", resumed_task("worker", root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"next","status":"inProgress"}}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("worker", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        let answer = state
+            .task_runtime
+            .execute_mcp_tool(
+                "worker",
+                "send_task_prompt",
+                json!({
+                    "taskId": "worker",
+                    "prompt": "Include the release date."
+                }),
+            )
+            .await
+            .unwrap();
+        let response: Value = serde_json::from_str(&answer).unwrap();
+        assert_eq!(response["turnId"], "next");
+        assert_eq!(response["steered"], false);
+        let calls = client.mock_requests().await;
+        assert_eq!(
+            calls
+                .iter()
+                .map(|(method, _)| method.as_str())
+                .collect::<Vec<_>>(),
+            ["thread/resume", "turn/steer", "thread/resume", "turn/start"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_lost_native_acknowledgement_returns_the_message_reference_without_resending() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("worker", root.path())),
+            MockCodexResponse::error(
+                "turn/start",
+                CodexThreadError::RequestTimeout {
+                    method: "turn/start",
+                    request_id: 1,
+                    timeout_ms: 1000,
+                },
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("worker", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        let error = state
+            .task_runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({"taskId":"worker", "prompt":"Report the version."}),
+            )
+            .await
+            .unwrap_err();
+        let response: Value = serde_json::from_str(&error).unwrap();
+        assert_eq!(response["code"], "submission_unconfirmed");
+        let id = response["requestId"].as_str().unwrap();
+        assert_eq!(response["fromTaskId"], "caller");
+        assert_eq!(response["taskId"], "worker");
+        let attempts = client.mock_requests().await;
+        let mut starts = attempts.iter().filter(|(method, _)| method == "turn/start");
+        let input = &starts.next().unwrap().1["input"][0]["text"];
+        assert!(input.as_str().unwrap().contains(id));
+        assert!(starts.next().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_disconnect_during_steer_leaves_delivery_unconfirmed() {
+        let root = tempfile::tempdir().unwrap();
+        let mut running = resumed_task("worker", root.path());
+        running["thread"]["status"] = json!({"type":"active","activeFlags":[]});
+        running["initialTurnsPage"]["data"] =
+            json!([{"id":"current","items":[],"status":"inProgress"}]);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", running),
+            MockCodexResponse::error("turn/steer", CodexThreadError::ProcessUnavailable),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("worker", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+
+        let error = state
+            .task_runtime
+            .execute_mcp_tool(
+                "worker",
+                "send_task_prompt",
+                json!({"taskId":"worker","prompt":"Include the release date."}),
+            )
+            .await
+            .unwrap_err();
+        let response: Value = serde_json::from_str(&error).unwrap();
+        assert_eq!(response["code"], "submission_unconfirmed");
+        assert_eq!(response["message"], "Codex app-server is unavailable.");
+        let requests = client.mock_requests().await;
+        let methods: Vec<_> = requests.iter().map(|(method, _)| method.as_str()).collect();
+        assert_eq!(methods, ["thread/resume", "turn/steer"]);
+    }
+}

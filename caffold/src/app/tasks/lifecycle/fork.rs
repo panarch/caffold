@@ -15,13 +15,10 @@ use crate::{
 };
 
 use super::super::{
-    TaskAgent, TaskRecord, active_list::ActiveTask, projection::conversation_display_name,
+    TaskAgent, active_list::ActiveTask, projection::conversation_display_name,
     sessions::ConversationSettings,
 };
-use super::{
-    ActiveTaskTopPlacement, CreatedTask, LocalPlacementMutation, TaskLifecycle,
-    managed_task_from_task_record, task_store_worker_error,
-};
+use super::{CreatedTask, TaskLifecycle, managed_task_from_task_record, task_store_worker_error};
 
 pub(in crate::app::tasks) struct ForkTask {
     pub(in crate::app::tasks) source: ForkTaskSource,
@@ -240,26 +237,6 @@ impl TaskLifecycle {
             placement,
             _request: request,
         })
-    }
-
-    async fn claim_in_section_at_top(
-        &self,
-        thread: ManagedTask,
-        display_name: &str,
-        task: &TaskRecord,
-        section: &ManagedSection,
-    ) -> Result<ActiveTaskTopPlacement, ApiError> {
-        self.mutate_local_placement(
-            task,
-            LocalPlacementMutation::ClaimInSection {
-                thread: Box::new(thread),
-                display_name: display_name.to_string(),
-                section_id: section.section_id.clone(),
-                handoff: None,
-            },
-        )
-        .await?
-        .ok_or_else(|| ApiError::Internal("forked Task was not persisted".to_string()))
     }
 
     async fn ensure_managed_fork_source_is_current(
