@@ -977,7 +977,10 @@ async function activeShellFirst(
   }
 
   try {
-    return await fetchWithTimeout(request);
+    // A stalled body keeps the active worker busy during an update.
+    return await fetch(request, {
+      signal: AbortSignal.timeout(SHELL_NETWORK_TIMEOUT_MS),
+    });
   } catch {
     const language = await offlineDisplayLanguage();
     return new Response(WORKER_COPY[language].shellUnavailable, {
@@ -1015,19 +1018,6 @@ async function offlineDisplayLanguage(): Promise<keyof typeof WORKER_COPY> {
     }
   }
   return "en";
-}
-
-async function fetchWithTimeout(request: Request): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    SHELL_NETWORK_TIMEOUT_MS,
-  );
-  try {
-    return await fetch(request, { signal: controller.signal });
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 async function pruneShellCachesWhenUnused(cacheNames: unknown): Promise<void> {
