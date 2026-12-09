@@ -362,6 +362,7 @@ function usageWindowValue(
   const percent = translate(copy.percentUsed, {
     percent: Math.round(window.percent),
   });
+  if (window.resetsAt === null) return percent;
   const date = new Date(window.resetsAt);
   if (Number.isNaN(date.getTime())) return percent;
   const sameDay = new Date().toDateString() === date.toDateString();

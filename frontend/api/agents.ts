@@ -441,7 +441,7 @@ export interface AntigravityStatus {
       group: string;
       period: "fiveHours" | "weekly";
       percent: number;
-      resetsAt: string;
+      resetsAt: string | null;
     }>;
     error: string | null;
   };

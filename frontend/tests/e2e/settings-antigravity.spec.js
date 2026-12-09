@@ -143,6 +143,20 @@ test("one refresh updates native quota and the official icon uses existing theme
   expect(filters[0]).not.toEqual(filters[1]);
 });
 
+test("a quota window without a reset time shows only its usage", { tag: "@server-steady" }, async ({ page }) => {
+  await installBrowserDefaults(page);
+  const status = base();
+  status.usage.windows = [
+    { group: "Gemini", period: "weekly", percent: 28, resetsAt: "2026-12-13T14:29:01Z" },
+    { group: "Claude / GPT", period: "weekly", percent: 0, resetsAt: null },
+  ];
+  await page.route("**/api/antigravity/**", route => route.fulfill({ json: status }));
+  await page.goto("/settings/antigravity");
+  const quota = page.locator("caffold-settings-antigravity-page").locator('section[aria-labelledby="agy-usage-title"]');
+  await expect(quota.locator('[data-key="Gemini:weekly"] dd')).toContainText("28% used · resets");
+  await expect(quota.locator('[data-key="Claude / GPT:weekly"] dd')).toHaveText("0% used");
+});
+
 test("refresh requiring login directs the user to the CLI and preserves a running refresh across navigation", { tag: "@server-changes" }, async ({ page }) => {
   await installBrowserDefaults(page);
   let status = base();
