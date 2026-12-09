@@ -287,8 +287,10 @@ mod tests {
             grok::GrokClient,
         },
         app::tasks::{
-            events::TaskEvents, routes::router, sessions::TaskSessions,
-            test_support::task_state_with_grok,
+            events::TaskEvents,
+            routes::router,
+            sessions::TaskSessions,
+            test_support::{task_state_with_codex_client, task_state_with_grok},
         },
         fs::RootedFs,
         task_store::{ManagedTask, RunBy, TaskStore},
@@ -1695,7 +1697,7 @@ mod tests {
             store.clone(),
             shutdown,
         )
-        .with_notes_fs(Arc::new(RootedFs::new(root.path()).unwrap()));
+        .with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
         runtime.install_test_client(1, client.clone()).await;
         host.attach_runtime(runtime);
         let managed = bind_thread(&host, "thread_1").await;
@@ -1814,6 +1816,133 @@ mod tests {
         assert_eq!(previous["content"], "second");
         let oldest = call("read_note_version", json!({"noteId":id,"contentVersion":1})).await;
         assert_eq!(oldest["content"], "first");
+    }
+
+    #[tokio::test]
+    async fn task_management_uses_the_bound_caller_and_returns_structured_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "caller").await;
+        let listing = response_json(
+            bound_request(
+                &host,
+                &session,
+                json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+            )
+            .await,
+        )
+        .await;
+        let tools = listing["result"]["tools"].as_array().unwrap();
+        let send = tools
+            .iter()
+            .find(|t| t["name"] == "send_task_prompt")
+            .unwrap();
+        let schema = &send["inputSchema"];
+        assert_eq!(schema["required"], json!(["taskId", "prompt"]));
+        assert!(schema["properties"].get("expectedTurnId").is_none());
+        assert_eq!(schema["additionalProperties"], false);
+        assert_eq!(schema["properties"]["model"]["type"], "string");
+        assert_eq!(schema["properties"]["permissionMode"]["type"], "string");
+        let create = tools
+            .iter()
+            .find(|tool| tool["name"] == "create_task")
+            .unwrap();
+        assert_eq!(
+            create["inputSchema"]["properties"]["permissionMode"]["type"],
+            "string"
+        );
+        assert!(schema.get("oneOf").is_none());
+        let call = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_sections","arguments":{}}});
+        let result = response_json(bound_request(&host, &session, call).await).await;
+        assert_eq!(result["result"]["isError"], false);
+        let body: Value =
+            serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(body, json!({"sections":[]}));
+        state.task_store.archive("caller", 2).unwrap();
+        let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}});
+        let result = response_json(bound_request(&host, &session, call).await).await;
+        assert_eq!(result["result"]["isError"], true);
+    }
+
+    #[tokio::test]
+    async fn task_management_permission_options_query_the_destination_section_profiles() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("destination")).unwrap();
+        let fs = RootedFs::new(root.path()).unwrap();
+        let cwd = fs.absolute_directory_path("destination").unwrap();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("model/list", json!({"data":[], "nextCursor":null})),
+            MockCodexResponse::ok(
+                "permissionProfile/list",
+                json!({
+                    "data":[{"id":":workspace", "description":"Workspace", "allowed":true},
+                    {"id":":danger-full-access", "description":"Full access", "allowed":false}],
+                    "nextCursor":null
+                }),
+            ),
+            MockCodexResponse::ok(
+                "config/read",
+                json!({
+                    "config":{"approval_policy":"on-request","approvals_reviewer":"user","sandbox_mode":"workspace-write"},
+                    "origins":{}, "layers":null
+                }),
+            ),
+        ]);
+        let state = task_state_with_codex_client(fs, client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        state
+            .task_store
+            .transaction(|tables| tables.insert_managed_section_at_top("project", "destination"))
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "caller").await;
+        let call = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"list_agent_options","arguments":{"sectionId":"project","provider":"codex","model":"sol"}
+        }});
+        let response = response_json(bound_request(&host, &session, call).await).await;
+        assert_eq!(response["result"]["isError"], false);
+        let answer: Value =
+            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(answer["permissionModel"], "sol");
+        let modes = &answer["permissionModes"];
+        assert_eq!(modes["defaultMode"], "askForApproval");
+        let full = modes["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|option| option["mode"] == "fullAccess")
+            .unwrap();
+        assert_eq!(full["allowed"], false);
+        assert!(full["unavailableReason"].is_string());
+        let calls = client.mock_requests().await;
+        let profiles = calls
+            .iter()
+            .find(|(method, _)| method == "permissionProfile/list")
+            .unwrap();
+        assert_eq!(profiles.1["cwd"], json!(cwd));
+        let config = calls
+            .iter()
+            .find(|(method, _)| method == "config/read")
+            .unwrap();
+        assert_eq!(config.1["cwd"], json!(cwd));
     }
 
     #[tokio::test]
@@ -2589,7 +2718,7 @@ mod tests {
             store.clone(),
             runtime_shutdown,
         )
-        .with_notes_fs(Arc::new(RootedFs::new(root.path()).unwrap()));
+        .with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
         host.attach_runtime(runtime.clone());
         let installation = inspect_codex_installation().await.unwrap();
         let client =

@@ -1,58 +1,13 @@
-use super::commands::{require_codex_thread_client, task_cwd};
-use crate::agent::codex::codex_installation;
-use crate::agent::driver::reviewed_permission_option;
-use crate::agent::{AgentError, PermissionModes};
-use crate::app::decision_model::ReviewerOffer;
+use super::commands::task_cwd;
+use crate::agent::PermissionModes;
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
+use crate::app::tasks::runtime::{AgentInstallationsPayload, AgentModelsPayload};
 use axum::Json;
 use axum::extract::{Query, State};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use crate::agent::driver::{AgentInstallation, ModelOption};
 use crate::task_store::TaskProvider;
-
-/// One model, and which agent offers it.
-///
-/// Choosing a model is how a person chooses an agent, so the answer says which
-/// agent each one belongs to and the choice is carried back on creation rather
-/// than guessed at from the model's name.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct AgentModel {
-    provider: &'static str,
-    #[serde(flatten)]
-    model: ModelOption,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct AgentModelsPayload {
-    models: Vec<AgentModel>,
-    /// Why the agent could not be asked, when it could not.
-    unavailable: Option<String>,
-    /// Whether the agent's executable is installed. An agent that answered
-    /// is; one that could not be asked is checked the way the installations
-    /// route checks it.
-    installed: bool,
-}
-
-/// One agent and whether it is installed, as the menu-bar app lists it.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct AgentInstallationEntry {
-    provider: &'static str,
-    /// The name a person reads, so that the menu-bar app keeps no list of
-    /// agents of its own.
-    name: &'static str,
-    #[serde(flatten)]
-    installation: AgentInstallation,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(super) struct AgentInstallationsPayload {
-    agents: Vec<AgentInstallationEntry>,
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,59 +41,7 @@ pub(super) async fn agent_models(
             code: "unsupported_provider",
             message: "Caffold does not drive that agent.".to_string(),
         })?;
-    let answer = match provider {
-        TaskProvider::Codex => match state.detail.connection().await {
-            Ok(connection) => connection
-                .driver()
-                .models()
-                .await
-                .map_err(|error| error.to_string()),
-            Err(error) => Err(error.to_string()),
-        },
-        TaskProvider::Claude => state
-            .task_runtime
-            .claude()
-            .models()
-            .await
-            .map_err(|error| error.to_string()),
-        TaskProvider::Grok => state
-            .task_runtime
-            .grok()
-            .models()
-            .await
-            .map_err(|error| error.to_string()),
-        TaskProvider::Antigravity => state
-            .task_runtime
-            .antigravity()
-            .models()
-            .await
-            .map_err(|error| error.to_string()),
-        TaskProvider::Copilot => state
-            .task_runtime
-            .copilot()
-            .models()
-            .await
-            .map_err(|error| error.to_string()),
-    };
-
-    Ok(Json(match answer {
-        Ok(offered) => AgentModelsPayload {
-            models: offered
-                .into_iter()
-                .map(|model| AgentModel {
-                    provider: provider.as_str(),
-                    model,
-                })
-                .collect(),
-            unavailable: None,
-            installed: true,
-        },
-        Err(message) => AgentModelsPayload {
-            models: Vec::new(),
-            unavailable: Some(message),
-            installed: installation(&state, provider).await != AgentInstallation::NotInstalled,
-        },
-    }))
+    Ok(Json(state.task_runtime.agent_models(provider).await))
 }
 
 pub(super) async fn agent_permissions(
@@ -146,53 +49,27 @@ pub(super) async fn agent_permissions(
     Query(query): Query<AgentPermissionsQuery>,
 ) -> Result<Json<PermissionModes>, ApiError> {
     let cwd = task_cwd(&state, query.cwd.as_deref())?;
-    let driver = match query.provider.as_deref().map(str::trim) {
-        Some("claude") => {
-            let claude = state.task_runtime.claude();
-            let config_dir = claude
-                .config_dir()
-                .map_err(|error| ApiError::from(AgentError::from(error)))?;
-            claude.driver(&cwd, config_dir)
-        }
-        Some("grok") => state.task_runtime.grok().driver(),
-        Some("antigravity") => state.task_runtime.antigravity().driver(),
-        Some("copilot") => state.task_runtime.copilot().driver(),
-        None | Some("") | Some("codex") => require_codex_thread_client(&state).await?.driver(),
-        Some(_) => {
-            return Err(ApiError::BadRequest {
-                code: "unsupported_provider",
-                message: "Caffold does not drive that agent.".to_string(),
-            });
-        }
-    };
+    let name = query
+        .provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("codex");
+    let provider = TaskProvider::from_name(name).ok_or_else(|| ApiError::BadRequest {
+        code: "unsupported_provider",
+        message: "Caffold does not drive that agent.".into(),
+    })?;
     let model = query
         .model
         .as_deref()
         .map(str::trim)
         .filter(|model| !model.is_empty());
-    let mut modes = driver
-        .permission_modes(&cwd, model)
-        .await
-        .map_err(ApiError::from)?;
-    offer_reviewed_mode(&mut modes, state.task_runtime.reviewer_offer());
-    Ok(Json(modes))
-}
-
-/// Add the one mode Caffold answers under to the list the agent answered.
-///
-/// It goes before the first mode that gives up a protection, because the modes
-/// that keep one read together and the dangerous ones belong at the end of any
-/// list. Where exactly it sits among the safe ones is not something the agent
-/// can be asked, since it is not the agent's mode.
-fn offer_reviewed_mode(modes: &mut PermissionModes, offer: ReviewerOffer) {
-    let at = modes
-        .options
-        .iter()
-        .position(|option| option.dangerous)
-        .unwrap_or(modes.options.len());
-    modes
-        .options
-        .insert(at, reviewed_permission_option(offer.name, offer.available));
+    Ok(Json(
+        state
+            .task_runtime
+            .agent_permissions(provider, &cwd, model)
+            .await?,
+    ))
 }
 
 /// Every agent Caffold drives, and whether each is installed.
@@ -202,55 +79,12 @@ fn offer_reviewed_mode(modes: &mut PermissionModes, offer: ReviewerOffer) {
 pub(super) async fn agent_installations(
     State(state): State<TaskState>,
 ) -> Json<AgentInstallationsPayload> {
-    let (codex, claude, grok, antigravity, copilot) = tokio::join!(
-        installation(&state, TaskProvider::Codex),
-        installation(&state, TaskProvider::Claude),
-        installation(&state, TaskProvider::Grok),
-        installation(&state, TaskProvider::Antigravity),
-        installation(&state, TaskProvider::Copilot),
-    );
-    let agents = [
-        (TaskProvider::Codex, codex),
-        (TaskProvider::Claude, claude),
-        (TaskProvider::Grok, grok),
-        (TaskProvider::Antigravity, antigravity),
-        (TaskProvider::Copilot, copilot),
-    ]
-    .into_iter()
-    .map(|(provider, installation)| AgentInstallationEntry {
-        provider: provider.as_str(),
-        name: display_name(provider),
-        installation,
-    })
-    .collect();
-    Json(AgentInstallationsPayload { agents })
-}
-
-/// Whether one agent is installed, from the executable it would start for a
-/// Task.
-async fn installation(state: &TaskState, provider: TaskProvider) -> AgentInstallation {
-    match provider {
-        TaskProvider::Codex => codex_installation().await,
-        TaskProvider::Claude => state.task_runtime.claude().installation().await,
-        TaskProvider::Grok => state.task_runtime.grok().installation().await,
-        TaskProvider::Antigravity => state.task_runtime.antigravity().installation().await,
-        TaskProvider::Copilot => state.task_runtime.copilot().installation().await,
-    }
-}
-
-fn display_name(provider: TaskProvider) -> &'static str {
-    match provider {
-        TaskProvider::Codex => "Codex",
-        TaskProvider::Claude => "Claude",
-        TaskProvider::Grok => "Grok",
-        TaskProvider::Antigravity => "Antigravity",
-        TaskProvider::Copilot => "GitHub Copilot",
-    }
+    Json(state.task_runtime.agent_installations().await)
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::agent::driver::{PermissionModeOption, REVIEWED_PERMISSION_MODE};
+    use crate::agent::driver::REVIEWED_PERMISSION_MODE;
 
     use crate::agent::antigravity::AntigravityClient;
     use crate::agent::codex::CodexThreadClient;
@@ -509,165 +343,31 @@ mod tests {
         );
     }
 
-    fn mode(name: &str, dangerous: bool) -> PermissionModeOption {
-        PermissionModeOption {
-            mode: name.to_string(),
-            label: name.to_string(),
-            description: String::new(),
-            allowed: true,
-            unavailable_reason: None,
-            dangerous,
-        }
-    }
-
-    fn offered(options: Vec<PermissionModeOption>, available: bool) -> Vec<(String, bool)> {
-        let mut modes = PermissionModes {
-            default_mode: "default".to_string(),
-            options,
-            fixed_when_conversation_starts: false,
-        };
-        offer_reviewed_mode(
-            &mut modes,
-            ReviewerOffer {
-                name: "Jev",
-                available,
-            },
-        );
-        modes
-            .options
-            .into_iter()
-            .map(|option| (option.mode, option.allowed))
-            .collect()
-    }
-
-    #[test]
-    fn the_reviewed_mode_sits_with_the_modes_that_keep_a_protection() {
-        assert_eq!(
-            offered(
-                vec![
-                    mode("default", false),
-                    mode("acceptEdits", false),
-                    mode("bypassPermissions", true)
-                ],
-                true,
-            ),
-            vec![
-                ("default".to_string(), true),
-                ("acceptEdits".to_string(), true),
-                (REVIEWED_PERMISSION_MODE.to_string(), true),
-                ("bypassPermissions".to_string(), true),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_list_without_a_dangerous_mode_still_offers_it() {
-        assert_eq!(
-            offered(vec![mode("ask", false)], true),
-            vec![
-                ("ask".to_string(), true),
-                (REVIEWED_PERMISSION_MODE.to_string(), true),
-            ]
-        );
-    }
-
-    #[test]
-    fn nothing_configured_leaves_it_visible_but_withheld_with_a_reason() {
-        let mut modes = PermissionModes {
-            default_mode: "ask".to_string(),
-            options: vec![mode("ask", false)],
-            fixed_when_conversation_starts: false,
-        };
-
-        offer_reviewed_mode(&mut modes, ReviewerOffer::unconfigured());
-
-        let reviewed = modes
-            .options
-            .iter()
-            .find(|option| option.mode == REVIEWED_PERMISSION_MODE)
-            .expect("the mode is offered even with nothing configured");
-        assert!(!reviewed.allowed);
-        assert!(
-            reviewed
-                .unavailable_reason
-                .as_deref()
-                .is_some_and(|reason| reason.contains("Settings \u{2192} Approval Model")),
-            "{:?}",
-            reviewed.unavailable_reason
-        );
-        assert!(!reviewed.dangerous);
-    }
-
-    #[test]
-    fn the_description_names_the_chosen_model() {
-        let mut modes = PermissionModes {
-            default_mode: "ask".to_string(),
-            options: vec![mode("ask", false)],
-            fixed_when_conversation_starts: false,
-        };
-
-        offer_reviewed_mode(
-            &mut modes,
-            ReviewerOffer {
-                name: "OpenAI",
-                available: true,
-            },
-        );
-
-        let reviewed = modes
-            .options
-            .iter()
-            .find(|option| option.mode == REVIEWED_PERMISSION_MODE)
-            .unwrap();
-        assert_eq!(reviewed.label, "Caffold decides");
-        assert_eq!(
-            reviewed.description,
-            "Asks about everything. OpenAI allows the routine ones."
-        );
-        assert!(reviewed.allowed);
-        assert_eq!(reviewed.unavailable_reason, None);
-    }
-
-    #[test]
-    fn an_installation_arrives_as_a_state_beside_the_agent_it_belongs_to() {
-        let entry = |installation| {
-            serde_json::to_value(AgentInstallationEntry {
-                provider: "grok",
-                name: "Grok",
-                installation,
-            })
-            .unwrap()
-        };
-        assert_eq!(
-            entry(AgentInstallation::Ready {
-                version: "grok 1.0.100 (a43f92cc35ed) [alpha]".to_string()
+    #[tokio::test]
+    async fn the_permission_route_identifies_an_unsupported_provider() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let error = agent_permissions(
+            State(state),
+            Query(AgentPermissionsQuery {
+                cwd: None,
+                provider: Some("unknown".into()),
+                model: None,
             }),
-            json!({
-                "provider": "grok",
-                "name": "Grok",
-                "state": "ready",
-                "version": "grok 1.0.100 (a43f92cc35ed) [alpha]",
-            })
-        );
-        assert_eq!(
-            entry(AgentInstallation::NotInstalled),
-            json!({ "provider": "grok", "name": "Grok", "state": "notInstalled" })
-        );
-        assert_eq!(
-            entry(AgentInstallation::Unavailable { version: None }),
-            json!({ "provider": "grok", "name": "Grok", "state": "unavailable" })
-        );
-        assert_eq!(
-            entry(AgentInstallation::Unavailable {
-                version: Some("1.4.5".to_string())
-            }),
-            json!({
-                "provider": "grok",
-                "name": "Grok",
-                "state": "unavailable",
-                "version": "1.4.5",
-            })
-        );
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            ApiError::BadRequest {
+                code: "unsupported_provider",
+                ..
+            }
+        ));
     }
 
     #[tokio::test]

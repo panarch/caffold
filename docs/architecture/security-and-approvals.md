@@ -152,12 +152,11 @@ an agent or select a Task, and an unavailable key or a request without an
 install-issued capability fails closed without preventing a Caffold service
 that lacks one of the agents from starting.
 
-All five supported agents expose the same MCP base names: the Task-owned
-`rename_current_task`, `isolate_current_task`, `read_current_task_name`, and
-`read_current_task_agent_settings`, plus the Notes tools listed in
-[Agent Runtimes](agent-runtimes.md#caffold-served-tools-and-worktrees).
-Claude's provider transport qualifies those names as `mcp__caffold__...` and
-Grok's as `caffold__...`. Codex exposes the base names directly.
+All five supported agents expose the same Task and Notes tools. Claude
+qualifies their names as `mcp__caffold__...` and Grok as `caffold__...`. Codex
+uses the base names directly. When a request addresses another Task, the
+authenticated session identifies the sender.
+[Shared MCP catalog](agent-runtimes.md#caffold-served-tools-and-worktrees)
 
 ## The Mode a Turn Runs Under
 

@@ -153,7 +153,7 @@ impl TaskState {
             shutdown.clone(),
         );
         let task_runtime = task_runtime
-            .with_notes_fs(fs.clone())
+            .with_filesystem(fs.clone())
             .with_push_service(push.clone())
             .with_lifecycle(lifecycle.clone());
         let task_runtime = match permission_reviewer {

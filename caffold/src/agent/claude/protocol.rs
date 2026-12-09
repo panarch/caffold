@@ -24,6 +24,7 @@ use crate::agent::CAFFOLD_SESSION_INSTRUCTIONS;
 use crate::agent::history;
 use crate::agent::http_mcp::{isolate_current_task_tool, read_current_task_agent_settings_tool};
 use crate::agent::notes_tools::notes_tool_specs;
+use crate::agent::task_management_tools;
 
 /// The oldest CLI Caffold drives.
 ///
@@ -94,6 +95,18 @@ pub(crate) const BASE_ARGUMENTS: &[&str] = &[
     "mcp__caffold__move_note_directory",
     "--allowedTools",
     "mcp__caffold__delete_note_directory",
+    "--allowedTools",
+    "mcp__caffold__list_sections",
+    "--allowedTools",
+    "mcp__caffold__list_tasks",
+    "--allowedTools",
+    "mcp__caffold__get_task",
+    "--allowedTools",
+    "mcp__caffold__list_agent_options",
+    "--allowedTools",
+    "mcp__caffold__create_task",
+    "--allowedTools",
+    "mcp__caffold__send_task_prompt",
     "--allowedTools",
     "mcp__caffold__read_task_history",
 ];
@@ -845,6 +858,7 @@ pub(crate) fn mcp_tool_listing() -> Value {
             "inputSchema": tool.input_schema,
         })
     }));
+    tools.extend(task_management_tools::tool_definitions());
     tools.push(history::tool_definition());
     listing
 }
@@ -1352,8 +1366,8 @@ mod tests {
     fn the_listing_serves_every_notes_tool_after_the_task_tools_without_loading_them_up_front() {
         let listing = mcp_tool_listing();
         let tools = listing["tools"].as_array().unwrap();
-        let notes = &tools[4..tools.len() - 1];
         let specs = notes_tool_specs();
+        let notes = &tools[4..4 + specs.len()];
         assert_eq!(notes.len(), specs.len());
         for (tool, spec) in notes.iter().zip(specs) {
             assert_eq!(tool["name"], spec.name);

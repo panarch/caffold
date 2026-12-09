@@ -15,7 +15,7 @@ use crate::{
     app::tasks::sessions::{ConversationSettings, RequestLease, TaskSessions},
     app::terminal::TaskTerminals,
     fs::RootedFs,
-    task_store::{ManagedTask, ManagedWorktree, RunBy, TaskStore, TaskStoreError},
+    task_store::{ManagedSection, ManagedTask, ManagedWorktree, RunBy, TaskStore, TaskStoreError},
 };
 
 use super::{
@@ -71,6 +71,15 @@ pub(in crate::app::tasks) struct ActiveTaskTopPlacement {
 struct TaskSectionIdentity {
     logical_path: String,
     repository: bool,
+}
+
+enum CreatePlacement {
+    Automatic,
+    Section {
+        section: ManagedSection,
+        title: Option<String>,
+    },
+    Handoff(Box<handoff::HandoffSource>),
 }
 
 enum LocalPlacementMutation {
@@ -164,30 +173,39 @@ impl TaskLifecycle {
         agent: &TaskAgent,
         request: CreateTask,
     ) -> Result<CreatedTask, ApiError> {
-        self.create_task_inner(agent, request, None).await
+        self.create_task_inner(agent, request, CreatePlacement::Automatic)
+            .await
+    }
+
+    pub(in crate::app::tasks) async fn create_task_in_section(
+        &self,
+        agent: &TaskAgent,
+        request: CreateTask,
+        section: ManagedSection,
+        title: Option<String>,
+    ) -> Result<CreatedTask, ApiError> {
+        self.create_task_inner(agent, request, CreatePlacement::Section { section, title })
+            .await
     }
 
     async fn create_task_inner(
         &self,
         agent: &TaskAgent,
         request: CreateTask,
-        handoff: Option<handoff::HandoffSource>,
+        placement: CreatePlacement,
     ) -> Result<CreatedTask, ApiError> {
         let CreateTask {
             cwd,
             title_source,
             turn_options,
         } = request;
-        let requested_speed = turn_options.speed.clone();
         let driver = agent.driver();
         // The agent agrees to the options first: a model it never had would
         // otherwise leave a conversation behind before anyone found out.
         let accepted = driver.accept_turn_options(&turn_options).await?;
         let mut started = driver.start_conversation(&cwd, &accepted).await?;
         let conversation_id = started.conversation.id.clone();
-        if handoff
-            .as_ref()
-            .is_some_and(|source| source.managed.task_id == conversation_id)
+        if matches!(&placement, CreatePlacement::Handoff(source) if source.managed.task_id == conversation_id)
         {
             return Err(ApiError::Conflict {
                 code: "task_handoff_target_not_new",
@@ -195,8 +213,11 @@ impl TaskLifecycle {
             });
         }
         let request = self.sessions.reserve_request(&conversation_id).await;
-        let initial_name = initial_request_name::from_prompt(&title_source)
-            .unwrap_or_else(|| format!("Thread {}", short_thread_id(&conversation_id)));
+        let initial_name = match &placement {
+            CreatePlacement::Section { title, .. } => title.clone(),
+            _ => initial_request_name::from_prompt(&title_source),
+        }
+        .unwrap_or_else(|| format!("Thread {}", short_thread_id(&conversation_id)));
         // Codex keeps a name of its own for a thread, and it should read as
         // the name Caffold shows. Claude titles its own sessions and is asked
         // to name the Task on its first turn — which renames both sides — so
@@ -205,7 +226,7 @@ impl TaskLifecycle {
         let turns_page = if let Some(connection) = agent.codex() {
             let initialized = connection
                 .client
-                .initialize_created_thread(&conversation_id, &initial_name, &requested_speed)
+                .initialize_created_thread(&conversation_id, &initial_name, &accepted.applied.speed)
                 .await?;
             started.conversation = Conversation::from(&initialized.thread);
             initialized.initial_turns_page.as_ref().map(TurnPage::from)
@@ -220,7 +241,7 @@ impl TaskLifecycle {
             return Err(error.into());
         }
         started.conversation.title = Some(initial_name);
-        let same_directory = handoff.is_none()
+        let same_directory = !matches!(placement, CreatePlacement::Handoff(_))
             || matches!(
                 (
                     self.fs.logical_path_for_absolute(Path::new(&cwd)),
@@ -236,15 +257,15 @@ impl TaskLifecycle {
                 message: "The target conversation did not open in the source directory.".into(),
             });
         }
-        // What the person asked for stands where they asked for something, and
-        // what the agent settled on fills the rest.
+        // The driver accepts the selection first. Creation can report a
+        // concrete value for a setting left at the provider default.
         let settled = TurnOptions {
-            model: turn_options.model.clone().or(started.settings.model),
-            effort: turn_options.effort.clone().or(started.settings.effort),
-            speed: requested_speed,
-            permission_mode: turn_options
+            model: accepted.applied.model.or(started.settings.model),
+            effort: accepted.applied.effort.or(started.settings.effort),
+            speed: accepted.applied.speed,
+            permission_mode: accepted
+                .applied
                 .permission_mode
-                .clone()
                 .or(started.settings.permission_mode),
         };
         let effective_model = settled.model.clone();
@@ -265,19 +286,22 @@ impl TaskLifecycle {
             settled.speed.clone(),
             settled.permission_mode.clone(),
         );
-        if let Some(source) = &handoff
+        if let CreatePlacement::Handoff(source) = &placement
             && let Err(error) = self.release_handoff_source(source).await
         {
             self.rollback_unclaimed_conversation(agent, &conversation_id)
                 .await;
             return Err(error);
         }
-        let owns_worktree = handoff
-            .as_ref()
-            .is_some_and(|source| source.worktree.is_some());
-        let placement_result = match handoff {
-            Some(source) => self.claim_handoff(managed, &task, source).await,
-            None => self.claim_at_top(managed, &task.title, &task).await,
+        let owns_worktree =
+            matches!(&placement, CreatePlacement::Handoff(source) if source.worktree.is_some());
+        let placement_result = match placement {
+            CreatePlacement::Section { section, .. } => {
+                self.claim_in_section_at_top(managed, &task.title, &task, &section)
+                    .await
+            }
+            CreatePlacement::Handoff(source) => self.claim_handoff(managed, &task, *source).await,
+            CreatePlacement::Automatic => self.claim_at_top(managed, &task.title, &task).await,
         };
         let placement = match placement_result {
             Ok(placement) => placement,
@@ -519,6 +543,26 @@ impl TaskLifecycle {
             &[],
             resolved.as_ref(),
         ))
+    }
+
+    async fn claim_in_section_at_top(
+        &self,
+        thread: ManagedTask,
+        display_name: &str,
+        task: &TaskRecord,
+        section: &ManagedSection,
+    ) -> Result<ActiveTaskTopPlacement, ApiError> {
+        self.mutate_local_placement(
+            task,
+            LocalPlacementMutation::ClaimInSection {
+                thread: Box::new(thread),
+                display_name: display_name.to_string(),
+                section_id: section.section_id.clone(),
+                handoff: None,
+            },
+        )
+        .await?
+        .ok_or_else(|| ApiError::Internal("Task was not persisted".to_string()))
     }
 
     async fn claim_at_top(

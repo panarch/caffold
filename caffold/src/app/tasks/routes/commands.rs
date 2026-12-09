@@ -1,27 +1,28 @@
 #[cfg(test)]
 use super::store::task_store_update_composer_settings;
-use super::store::{task_store_record_prompt, task_store_worktree_for_task};
+
+use super::store::task_store_record_prompt;
 use super::uploads::uploaded_file;
 use super::{
     CancelledPromptResponse, CreateTaskRequest, CreatedTaskResponse, MAX_TASK_IMAGES,
-    TaskApprovalRequest, TaskInterruptResponse, TaskPromptOutcome, TaskPromptRequest,
-    TaskPromptResponse, TasksQuery,
+    TaskApprovalRequest, TaskInterruptResponse, TaskPromptRequest, TaskPromptResponse, TasksQuery,
 };
-use crate::agent::codex::{CodexConnection, CodexThreadClient, CodexThreadError};
+use crate::agent::codex::{CodexConnection, CodexThreadError};
 use crate::agent::{AgentError, ApprovalDecision, PromptImage, TurnOptions};
 use crate::app::error::ApiError;
 use crate::app::tasks::lifecycle::CreateTask;
+use crate::app::tasks::now_ms;
 use crate::app::tasks::presence::active_record;
-use crate::app::tasks::runtime::{NewPrompt, StartPromptError};
-use crate::app::tasks::sessions::{PromptTarget, SessionSnapshot};
+use crate::app::tasks::runtime::{PromptInput, PromptSource, SubmissionError};
+use crate::app::tasks::sessions::SessionSnapshot;
 #[cfg(test)]
 use crate::app::tasks::task_activity_ms;
-use crate::app::tasks::worktrees::managed_prompt_cwd;
+
 use crate::app::tasks::{
-    ApprovalResolveError, TaskAgent, TaskDetailResponse, TaskRecord, TaskState, now_ms,
+    ApprovalResolveError, TaskAgent, TaskDetailResponse, TaskRecord, TaskState,
 };
 use crate::fs::MAX_IMAGE_BYTES;
-use crate::task_store::{ManagedTask, RecentPrompt};
+use crate::task_store::{ManagedTask, RecentPrompt, TaskProvider};
 #[cfg(test)]
 use crate::task_store::{ManagedWorktree, ManagedWorktreeState, RunBy};
 use axum::Json;
@@ -94,258 +95,77 @@ async fn task_prompt_owned(
     thread_id: String,
     request: TaskPromptRequest,
 ) -> Result<Json<TaskPromptResponse>, ApiError> {
-    let prompt_observed_ms = now_ms();
-    active_record(&state.task_store, &thread_id).await?;
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let _request = state.task_sessions.reserve_request(&thread_id).await;
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    let managed_worktree = task_store_worktree_for_task(&state, &thread_id).await?;
-    let managed_cwd = managed_prompt_cwd(managed_worktree.as_ref())?;
-    state.task_runtime.require_workspace_write(&managed).await?;
-    let (prompt, image_paths) = normalize_task_input(&request.prompt, request.image_paths)?;
-    let _requested_active_turn_id = request.active_turn_id;
-    let agent = state.task_runtime.task_agent(&thread_id).await?;
-    let requested_model = request.model;
-    let requested_effort = request.effort;
-    let requested_speed = request.speed;
-    let requested_permission_mode = request.permission_mode;
-    state
-        .task_sessions
-        .restore_managed_composer_settings(
-            &thread_id,
-            &managed.speed,
-            managed.permission_mode.as_deref(),
-        )
-        .await;
-    let mut target = match state
-        .task_sessions
-        .prepare_prompt(&agent.driver(), agent.generation(), &thread_id)
-        .await
-    {
-        Ok(target) => target,
-        Err(error) => {
-            state
-                .task_runtime
-                .recover_connection_error_for(&agent, &error)
-                .await;
-            return Err(error.into());
-        }
-    };
-    if let Some(managed_cwd) = managed_cwd.as_deref() {
-        target = managed_prompt_target(
-            target,
-            managed_cwd,
-            state.task_sessions.snapshot(&thread_id).await.as_ref(),
-        )?;
-    }
-    let images = if image_paths.is_empty() {
+    let observed_ms = now_ms();
+    let runtime = &state.task_runtime;
+    let recipient = runtime.reserve_prompt(&thread_id).await?;
+    let prompt = normalize_task_input(&request.prompt, request.image_paths.len())?;
+    let _ = request.active_turn_id;
+    let agent = runtime.prepare_prompt_agent(&recipient.managed).await?;
+    let generation = agent.generation();
+    let (target, snapshot) = runtime.prompt_target(&agent, &recipient).await?;
+    let images = if request.image_paths.is_empty() {
         Vec::new()
     } else {
-        let working_directory = working_directory(
-            managed_cwd.as_deref(),
-            state.task_sessions.snapshot(&thread_id).await.as_ref(),
-        )?;
-        prompt_images(state.fs.root(), &working_directory, &image_paths)?
+        let directory = working_directory(recipient.cwd.as_deref(), snapshot.as_ref())?;
+        prompt_images(state.fs.root(), &directory, &request.image_paths)?
     };
-    let mut refreshed_stale_turn = false;
-    let outcome = loop {
-        let attempted_steer = matches!(&target, PromptTarget::Steer { .. });
-        let result: Result<TaskPromptOutcome, _> = match target {
-            PromptTarget::Steer { turn_id } => agent
-                .driver()
-                .steer_turn(&thread_id, &turn_id, &prompt, &images)
-                .await
-                .map(|user_message| TaskPromptOutcome {
-                    turn_id,
-                    user_message,
-                    steered: true,
-                    started_turn: None,
-                }),
-            PromptTarget::Start { cwd } => {
-                let chosen = TurnOptions {
-                    model: requested_model.clone(),
-                    effort: requested_effort.clone(),
-                    speed: requested_speed.clone(),
-                    permission_mode: requested_permission_mode.clone(),
-                };
-                let runtime = &state.task_runtime;
-                let submission =
-                    runtime.observe_user_prompt(&thread_id, agent.generation(), request.setup_only);
-                let result = runtime
-                    .start_prompt_turn(
-                        &agent,
-                        NewPrompt {
-                            task: &thread_id,
-                            cwd: &cwd,
-                            text: &prompt,
-                            images: &images,
-                            options: &chosen,
-                        },
-                    )
-                    .await;
-                runtime.settle_user_prompt(
-                    &thread_id,
-                    submission,
-                    result.as_ref().ok().map(|started| started.turn.id.as_str()),
-                );
-                match result {
-                    Ok(started) => Ok(TaskPromptOutcome {
-                        turn_id: started.turn.id.clone(),
-                        user_message: started.user_message,
-                        steered: false,
-                        started_turn: Some((started.turn, started.applied)),
-                    }),
-                    Err(StartPromptError::Rejected(error)) => return Err(error),
-                    Err(StartPromptError::Driver(error)) => Err(error),
-                }
-            }
-        };
-        match result {
-            Ok(result) => {
-                state.task_runtime.cancel_worktree_continuation(&thread_id);
-                break result;
-            }
-
-            // The turn the choice was made against ended, or one began, before
-            // the agent took the prompt. Choose again from a fresh read.
-            Err(error)
-                if !refreshed_stale_turn
-                    && match error {
-                        AgentError::TurnGone(_) => attempted_steer,
-                        AgentError::TurnRunning(_) => !attempted_steer,
-                        _ => false,
-                    } =>
-            {
-                refreshed_stale_turn = true;
-                if let Err(refresh_error) = state
-                    .task_sessions
-                    .refresh_subscription(&agent.driver(), agent.generation(), &thread_id)
-                    .await
-                {
-                    recover_agent_connection(&state, &agent, &refresh_error).await;
-                    return Err(refresh_error.into());
-                }
-                target = match state
-                    .task_sessions
-                    .prepare_prompt(&agent.driver(), agent.generation(), &thread_id)
-                    .await
-                {
-                    Ok(target) => target,
-                    Err(refresh_error) => {
-                        state
-                            .task_runtime
-                            .recover_connection_error_for(&agent, &refresh_error)
-                            .await;
-                        return Err(refresh_error.into());
-                    }
-                };
-                if let Some(managed_cwd) = managed_cwd.as_deref() {
-                    target = managed_prompt_target(
-                        target,
-                        managed_cwd,
-                        state.task_sessions.snapshot(&thread_id).await.as_ref(),
-                    )?;
-                }
-            }
-            Err(error) => {
-                if !matches!(
-                    error,
-                    AgentError::TurnRunning(_) | AgentError::TurnGone(_) | AgentError::Held(_)
-                ) {
-                    state.task_runtime.cancel_worktree_continuation(&thread_id);
-                }
-                state
-                    .task_runtime
-                    .recover_connection_error_for(&agent, &error)
-                    .await;
-                return Err(error.into());
-            }
+    let options = TurnOptions {
+        model: request.model,
+        effort: request.effort,
+        speed: request.speed,
+        permission_mode: request.permission_mode,
+    };
+    let result = runtime
+        .submit_prompt(
+            &recipient,
+            &agent,
+            target,
+            PromptInput {
+                text: prompt,
+                images: &images,
+                source: PromptSource::Composer {
+                    options,
+                    setup_only: request.setup_only,
+                },
+            },
+        )
+        .await;
+    let submitted = match result {
+        Ok(submitted) => {
+            runtime.cancel_worktree_continuation(&thread_id);
+            submitted
         }
+        Err(SubmissionError::Driver(error)) => {
+            if !matches!(
+                error,
+                AgentError::TurnRunning(_) | AgentError::TurnGone(_) | AgentError::Held(_)
+            ) {
+                runtime.cancel_worktree_continuation(&thread_id);
+            }
+            runtime.recover_connection_error_for(&agent, &error).await;
+            return Err(error.into());
+        }
+        Err(SubmissionError::Rejected(error)) => return Err(error),
     };
-    let TaskPromptOutcome {
-        turn_id,
-        user_message,
-        steered,
-        started_turn,
-    } = outcome;
-    // What the person just said is kept whatever mode this turn runs under, so
-    // a request judged later under the reviewed mode reads the words they
-    // gave, including any sent before they chose it. A prompt that cannot be
-    // kept only leaves the requests it would have spoken for to the person.
     if !prompt.is_empty() {
-        let sent = RecentPrompt {
-            turn_id: turn_id.clone(),
-            prompt: prompt.clone(),
+        let human = RecentPrompt {
+            turn_id: submitted.turn_id().to_owned(),
+            prompt: prompt.to_owned(),
         };
-        if let Err(error) = task_store_record_prompt(&state, &thread_id, sent).await {
+        if let Err(error) = task_store_record_prompt(&state, &thread_id, human).await {
             eprintln!("failed to keep the prompt sent to thread {thread_id}: {error:?}");
         }
     }
-    let session_revision = if let Some((turn, applied_options)) = started_turn {
-        state
-            .task_runtime
-            .record_started_prompt(
-                agent.generation(),
-                &thread_id,
-                managed_cwd.as_deref(),
-                turn,
-                applied_options,
-            )
-            .await
-    } else {
-        state
-            .task_sessions
-            .record_prompt_accepted(agent.generation(), &thread_id, &turn_id)
-            .await
-    };
-    state.task_runtime.publish_prompt(
-        &thread_id,
-        &turn_id,
-        &user_message,
-        prompt_observed_ms,
-        session_revision,
-    );
+    let accepted = runtime
+        .record_submitted_prompt(&recipient, generation, submitted, observed_ms)
+        .await;
     Ok(Json(TaskPromptResponse {
         thread_id,
-        turn_id,
-        user_message_id: user_message.id,
-        steered,
-        revision: session_revision,
+        turn_id: accepted.turn_id,
+        user_message_id: accepted.user_message_id,
+        steered: accepted.applied.is_none(),
+        revision: accepted.revision,
     }))
-}
-
-pub(super) fn managed_prompt_target(
-    target: PromptTarget,
-    managed_cwd: &str,
-    snapshot: Option<&SessionSnapshot>,
-) -> Result<PromptTarget, ApiError> {
-    match target {
-        PromptTarget::Start { .. } => Ok(PromptTarget::Start {
-            cwd: managed_cwd.to_string(),
-        }),
-        PromptTarget::Steer { turn_id }
-            if snapshot
-                .and_then(|snapshot| snapshot.active_turn_cwd.as_deref())
-                .is_some_and(|cwd| same_directory(cwd, managed_cwd)) =>
-        {
-            Ok(PromptTarget::Steer { turn_id })
-        }
-        PromptTarget::Steer { .. } => Err(ApiError::BadRequest {
-            code: "worktree_transfer_finishing",
-            message: "the isolation turn is still finishing in the original checkout; retry after it completes"
-                .to_string(),
-        }),
-    }
-}
-
-pub(super) fn same_directory(left: &str, right: &str) -> bool {
-    match (
-        Path::new(left).canonicalize().ok(),
-        Path::new(right).canonicalize().ok(),
-    ) {
-        (Some(left), Some(right)) => left == right,
-        _ => false,
-    }
 }
 
 pub(super) async fn task_interrupt(
@@ -468,12 +288,6 @@ fn normalize_approval_decision(decision: &str) -> Result<ApprovalDecision, ApiEr
     }
 }
 
-pub(super) async fn require_codex_thread_client(
-    state: &TaskState,
-) -> Result<CodexThreadClient, ApiError> {
-    state.detail.client().await
-}
-
 pub(super) async fn require_codex_thread_connection(
     state: &TaskState,
 ) -> Result<CodexConnection, CodexThreadError> {
@@ -491,31 +305,20 @@ pub(super) async fn new_task_agent(
     provider: Option<&str>,
     cwd: &str,
 ) -> Result<TaskAgent, ApiError> {
-    match provider.map(str::trim).filter(|value| !value.is_empty()) {
-        None | Some("codex") => Ok(TaskAgent::Codex(
-            require_codex_thread_connection(state).await?,
-        )),
-        Some("claude") => {
-            let claude = state.task_runtime.claude();
-            let config_dir = claude.config_dir().map_err(AgentError::from)?;
-            Ok(TaskAgent::Claude {
-                driver: claude.driver(cwd, config_dir),
-            })
-        }
-        Some("grok") => Ok(TaskAgent::Grok {
-            driver: state.task_runtime.grok().driver(),
-        }),
-        Some("antigravity") => Ok(TaskAgent::Antigravity {
-            driver: state.task_runtime.antigravity().driver(),
-        }),
-        Some("copilot") => Ok(TaskAgent::Copilot {
-            driver: state.task_runtime.copilot().driver(),
-        }),
-        Some(_) => Err(ApiError::BadRequest {
-            code: "unsupported_provider",
-            message: "Caffold does not drive that agent.".to_string(),
-        }),
-    }
+    let provider = provider
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("codex");
+    state
+        .task_runtime
+        .new_task_agent(
+            TaskProvider::from_name(provider).ok_or_else(|| ApiError::BadRequest {
+                code: "unsupported_provider",
+                message: "Caffold does not drive that agent.".into(),
+            })?,
+            cwd,
+        )
+        .await
 }
 
 /// Tell the runtime a connection failed, when the agent has one to lose.
@@ -587,24 +390,21 @@ pub(super) fn normalize_logical_path(path: &str) -> Result<String, ApiError> {
     Ok(parts.join("/"))
 }
 
-pub(super) fn normalize_task_input(
-    prompt: &str,
-    image_paths: Vec<String>,
-) -> Result<(String, Vec<String>), ApiError> {
-    let prompt = prompt.trim().to_string();
-    if prompt.is_empty() && image_paths.is_empty() {
+fn normalize_task_input(prompt: &str, image_count: usize) -> Result<&str, ApiError> {
+    let prompt = prompt.trim();
+    if prompt.is_empty() && image_count == 0 {
         return Err(ApiError::BadRequest {
             code: "empty_task_prompt",
             message: "task prompt or image cannot be empty".to_string(),
         });
     }
-    if image_paths.len() > MAX_TASK_IMAGES {
+    if image_count > MAX_TASK_IMAGES {
         return Err(ApiError::BadRequest {
             code: "too_many_task_images",
             message: format!("a task turn can include at most {MAX_TASK_IMAGES} images"),
         });
     }
-    Ok((prompt, image_paths))
+    Ok(prompt)
 }
 
 /// The directory the Task's agent works in: its managed worktree once that is
@@ -688,13 +488,14 @@ fn raster_media_type(path: &Path, relative: &str) -> Result<&'static str, ApiErr
 
 #[cfg(test)]
 mod tests {
+    use crate::task_store::RecentPrompt;
 
     use super::super::TaskListUpdate;
     use super::super::router;
     use super::super::store::{task_store_get, task_store_get_archived};
     use crate::agent::codex::{
         CodexReadiness, CodexReadinessReason, CodexReadinessState, CodexRuntimeEvent,
-        MockCodexResponse, decode_server_request,
+        CodexThreadClient, MockCodexResponse, decode_server_request,
     };
     use crate::app::tasks::active_list::ActiveTaskComposerSettings;
     use crate::app::tasks::runtime::TaskRuntimeSignal;
@@ -1527,7 +1328,7 @@ mod tests {
         state.task_store.archive(thread_id, 2).unwrap().unwrap();
 
         let error = task_prompt(
-            State(state),
+            State(state.clone()),
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
@@ -1546,6 +1347,30 @@ mod tests {
 
         assert!(matches!(
             error,
+            ApiError::Conflict {
+                code: "task_archived",
+                ..
+            }
+        ));
+        let invalid = task_prompt(
+            State(state),
+            AxumPath(thread_id.to_string()),
+            Query(TasksQuery { cursor: None }),
+            Json(TaskPromptRequest {
+                setup_only: false,
+                prompt: String::new(),
+                image_paths: Vec::new(),
+                model: None,
+                effort: None,
+                speed: NORMAL_SPEED.to_string(),
+                permission_mode: None,
+                active_turn_id: None,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            invalid,
             ApiError::Conflict {
                 code: "task_archived",
                 ..
@@ -1663,7 +1488,7 @@ mod tests {
     #[test]
     fn task_input_needs_words_or_an_image() {
         assert!(matches!(
-            normalize_task_input("   ", Vec::new()),
+            normalize_task_input("   ", 0),
             Err(ApiError::BadRequest {
                 code: "empty_task_prompt",
                 ..
@@ -1673,9 +1498,9 @@ mod tests {
 
     #[test]
     fn task_input_limits_image_count() {
-        assert!(normalize_task_input("inspect", vec![SHOT.to_string(); MAX_TASK_IMAGES]).is_ok());
+        assert!(normalize_task_input("inspect", MAX_TASK_IMAGES).is_ok());
         assert!(matches!(
-            normalize_task_input("inspect", vec![SHOT.to_string(); MAX_TASK_IMAGES + 1]),
+            normalize_task_input("inspect", MAX_TASK_IMAGES + 1),
             Err(ApiError::BadRequest {
                 code: "too_many_task_images",
                 ..
@@ -1683,18 +1508,13 @@ mod tests {
         ));
     }
 
-    const SHOT: &str = ".caffold/uploads/20260926-153012-a1b2/shot.png";
-
     #[test]
-    fn task_input_trims_the_words_and_keeps_the_image_paths() {
+    fn task_input_trims_text_and_accepts_an_image_without_text() {
         assert_eq!(
-            normalize_task_input("  inspect this  ", vec![SHOT.to_string()]).unwrap(),
-            ("inspect this".to_string(), vec![SHOT.to_string()])
+            normalize_task_input("  inspect this  ", 1).unwrap(),
+            "inspect this"
         );
-        assert_eq!(
-            normalize_task_input("", vec![SHOT.to_string()]).unwrap(),
-            (String::new(), vec![SHOT.to_string()])
-        );
+        assert_eq!(normalize_task_input("", 1).unwrap(), "");
     }
 
     #[tokio::test]
@@ -2010,6 +1830,104 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn task_steering_preserves_a_worktree_follow_up_until_the_composer_supersedes_it() {
+        use super::http_calls::{call, post};
+        use crate::agent::{SessionEvent, SessionEventKind, ThreadStatus};
+        use crate::app::tasks::runtime::WorktreeContinuationStatus;
+
+        let root = tempfile::tempdir().unwrap();
+        initialize_git_repository(root.path());
+        let task = "worker";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task(task, root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"prepare","status":"inProgress"}}),
+            ),
+            MockCodexResponse::ok("thread/read", resumed_task(task, root.path())),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"prepare"})),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"prepare"})),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_test_thread(&state, task, root.path()).await;
+        manage_test_thread(&state, "caller", root.path()).await;
+        state
+            .lifecycle
+            .isolate_current_task(
+                root.path().into(),
+                task.into(),
+                "Worker".into(),
+                None,
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+
+        let app = router(state.clone());
+        let path = "/api/tasks/worker/prompts";
+        let (_, accepted) = call(
+            &app,
+            post(
+                path,
+                json!({"prompt":"Prepare the worktree and then write the plan."}),
+            ),
+        )
+        .await;
+        assert_eq!(accepted["turnId"], "prepare");
+        state
+            .task_sessions
+            .apply_session_event_with_outcome(
+                1,
+                &SessionEvent {
+                    thread_id: task.into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Active {
+                            active_flags: vec![],
+                        },
+                    },
+                },
+            )
+            .await;
+        let runtime = &state.task_runtime;
+        runtime
+            .execute_mcp_tool(
+                task,
+                "isolate_current_task",
+                json!({"continueWith":"Write the plan."}),
+            )
+            .await
+            .unwrap();
+
+        let update = runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({
+                    "taskId":task, "prompt":"Include the release date."
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<JsonValue>(&update).unwrap()["steered"],
+            true
+        );
+        assert!(matches!(
+            runtime.worktree_continuation_status(task),
+            Some(WorktreeContinuationStatus::Pending)
+        ));
+
+        let (_, manual) = call(
+            &app,
+            post(path, json!({"prompt":"Change the plan before continuing."})),
+        )
+        .await;
+        assert_eq!(manual["steered"], true);
+        assert!(runtime.worktree_continuation_status(task).is_none());
+    }
+
+    #[tokio::test]
     async fn task_prompt_keeps_github_setup_only_even_when_the_agent_asks_to_continue() {
         let root = tempfile::tempdir().unwrap();
         initialize_git_repository(root.path());
@@ -2056,7 +1974,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn worktree_continuation_remembers_a_normal_turn_end_during_preparation() {
+    async fn delegated_worktree_continuation_runs_once_after_the_originating_turn_ends_during_preparation()
+     {
         let root = tempfile::tempdir().unwrap();
         initialize_git_repository(root.path());
         let id = "thread-worktree-completion-race";
@@ -2078,23 +1997,20 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, id, root.path()).await;
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
-        let accepted = task_prompt_owned(
-            state.clone(),
-            id.into(),
-            TaskPromptRequest {
-                setup_only: false,
-                prompt: "Prepare a worktree and write a plan.".into(),
-                image_paths: Vec::new(),
-                model: None,
-                effort: None,
-                speed: NORMAL_SPEED.into(),
-                permission_mode: None,
-                active_turn_id: None,
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(accepted.0.turn_id, "prepare");
+        manage_test_thread(&state, "caller", root.path()).await;
+        let accepted = state
+            .task_runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({"taskId":id, "prompt":"Prepare a worktree and write a plan."}),
+            )
+            .await
+            .unwrap();
+        let accepted: JsonValue = serde_json::from_str(&accepted).unwrap();
+        assert_eq!(accepted["turnId"], "prepare");
+        assert_eq!(accepted["steered"], false);
+        assert!(state.task_store.recent_prompts(id).unwrap().is_empty());
 
         let runtime = state.task_runtime.clone();
         let mut signals = runtime.subscribe();
@@ -2132,6 +2048,19 @@ mod tests {
             .nth(1)
             .unwrap();
         assert_eq!(automatic.1["cwd"], worktree.worktree_path);
+        assert!(
+            automatic.1["input"][0]["text"]
+                .as_str()
+                .unwrap()
+                .ends_with("Write the plan.")
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|(method, _)| method == "turn/start")
+                .count(),
+            2
+        );
     }
 
     fn end_isolation_turn(client: &CodexThreadClient, task: &str, status: &str) {
@@ -5112,6 +5041,40 @@ mod claude_tests {
                 .any(|frame| frame["message"]["content"][0]["text"] == "And list the files."),
             "the message reaches Claude"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delegated_prompt_selected_while_idle_joins_the_turn_claude_has_started() {
+        let root = tempfile::tempdir().unwrap();
+        // The driver receives the first prompt, while its running event has
+        // not yet reached the Task's cached session.
+        let (state, runner) = open_claude_task(root.path(), None).await;
+        let app = router(state.clone());
+        let (status, first) = call(&app, prompt("Start the first turn.")).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        let cached = state.task_sessions.snapshot(SESSION).await.unwrap();
+        assert_eq!(cached.conversation.unwrap().status, ThreadStatus::Idle);
+
+        let response = state
+            .task_runtime
+            .execute_mcp_tool(
+                SESSION,
+                "send_task_prompt",
+                json!({"taskId": SESSION, "prompt": "Include the release date."}),
+            )
+            .await
+            .unwrap();
+        let accepted: Value = serde_json::from_str(&response).unwrap();
+        assert_eq!(accepted["steered"], true);
+        assert_eq!(accepted["turnId"], first["turnId"]);
+        assert!(accepted.get("appliedSettings").is_none());
+        let prompts = runner.prompts(SESSION).await;
+        assert_eq!(prompts.len(), 2);
+        let delivered = prompts[1]["message"]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(delivered.contains(accepted["requestId"].as_str().unwrap()));
+        assert!(delivered.ends_with("Include the release date."));
     }
 
     #[tokio::test(start_paused = true)]

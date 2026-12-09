@@ -489,14 +489,15 @@ the `/compact` prompt that asked, so a history read, which opens a turn at its
 prompt, does not show that item.
 
 Grok's model catalog and reasoning efforts are read from the leader and
-applied with `session/set_config_option`. The Task keeps the permission mode
-chosen at creation. Its follow-up composer locks that choice, and the driver
-refuses a later turn requesting a different Grok mode. The driver sends
+applied with `session/set_config_option`. Grok fixes its native permission mode
+at creation. The follow-up composer locks the permission selector. A Task
+sending a prompt through MCP can switch between **Ask first** and **Caffold
+decides** because both use Grok's Ask mode. The driver refuses a later turn
+requesting a different native mode. It sends
 `autoMode` for **Grok decides** and `yoloMode` for **Allow all** on `session/new`.
 When loading an existing Task or its worktree copy, it restores both flags
-from the Task's choice. **Ask first** and Caffold-side review ask Grok to use
-Ask. The Task's saved choice carries across a Caffold restart because the
-leader does not report that choice on load.
+from the Task's choice. The Task's saved choice carries across a Caffold
+restart because the leader does not report that choice on load.
 
 Settings runs `grok --version` to inspect the executable. It shows the leader
 and bridge separately and queries the account through a leader that is already
@@ -880,8 +881,8 @@ application.
 
 ## Caffold-served tools and worktrees
 
-Caffold exposes Task naming, the Task's recorded agent settings, managed-worktree isolation, recorded
-Task history, and Notes through the native extension point each agent already understands:
+Caffold exposes Task naming, agent settings, managed-worktree isolation,
+cross-Task operations, recorded history, and Notes through each agent's native extension point.
 
 - Codex receives Caffold's authenticated HTTP MCP server at `/api/codex/mcp`
   when a thread starts or resumes. The MCP catalog refresh boundary is a new app-server proxy
@@ -924,6 +925,52 @@ Caffold's own `caffold:decides` permission mode and `default` speed, so a
 Claude model can be an alias such as `opus`; `null` means Caffold holds no
 record of that setting. No agent is consulted, so a setting changed after the turn started is
 not reflected and an unreachable agent does not change the answer.
+
+### Working with other Tasks on the host
+
+The MCP session identifies the caller. An active managed Task can use these
+tools on the same Caffold host.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `list_sections` | None | Registered Section IDs, names, logical paths and directory status, including empty Sections. |
+| `list_tasks` | Optional `sectionId` and title substring `query` | Active Task IDs, titles, Section membership, observed status, recency and Task links. Pinned Tasks keep their Section. |
+| `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. |
+| `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
+| `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
+| `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
+
+Use a Section ID to inspect the choices before creating a Task, or a Task ID to
+use its provider and working directory. A provider-only query uses the caller's
+working directory. `permissionModel` identifies the model used for the lookup.
+`permissionModes` includes the default, each mode's ID, label and availability,
+and whether the provider fixes the mode at conversation creation. A failed
+permission lookup returns `permissionModesUnavailable` alongside the model
+catalog. Pass an available mode's `mode` value as `permissionMode`.
+
+The Composer and `send_task_prompt` submit through the same runtime function.
+Sending to a running Task adds the message to its current turn. Sending to an
+idle Task opens a turn. If the driver reports that the selected turn just ended
+or a new turn already started, the runtime refreshes its view and tries the
+current target once.
+Model, effort, speed and permission mode apply when a new turn starts.
+Omitted options use the recipient's saved settings. On a model switch, the
+model's advertised default effort and ordinary speed supply any omitted values.
+The recipient's driver accepts the settings or reports an error.
+When the driver leaves its default model implicit, `agentSettings.model` can be
+`null` while the Task runs on that default.
+Acceptance updates the Task and Section defaults through the same path as the
+Composer. Task-to-Task messages identify their source and request ID in the
+conversation. Only direct human input enters the permission reviewer's recent prompts.
+
+To report back, the recipient addresses the original sender by Task ID. It can
+include the original `requestId` as `replyTo` so the agent reading the message
+can associate it with the request. The MCP session supplies the actual sender
+of each message. The reference and message live in the conversation history.
+A successful call confirms delivery. A driver rejection returns the same error
+code and message as the Composer. If the connection fails or times out during
+submission, the tool returns `submission_unconfirmed`. Check the recipient's
+history for the request ID before sending the prompt again.
 
 ### Recorded Task history
 

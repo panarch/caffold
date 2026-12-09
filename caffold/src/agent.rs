@@ -35,6 +35,7 @@ pub(crate) mod http_mcp;
 mod mcp_content;
 pub(crate) mod notes_tools;
 pub(crate) mod runner;
+pub(crate) mod task_management_tools;
 
 /// Feedback for a received clarification request, never a user's answer.
 pub(crate) const CAFFOLD_CLARIFICATION_FEEDBACK: &str = concat!(

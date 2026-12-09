@@ -17,6 +17,7 @@ use crate::agent::http_mcp::{
     IsolateCurrentTaskArguments, READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
 };
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
+use crate::agent::task_management_tools::{TaskManagementCall, task_management_call};
 
 /// One call of a Caffold-served tool, carrying everything answering it needs.
 #[derive(Debug, Clone)]
@@ -41,6 +42,7 @@ pub(crate) enum AskedTool {
     ReadTaskAgentSettings,
     ReadTaskHistory(HistoryArguments),
     Notes(NotesToolCall),
+    ManageTask(Box<TaskManagementCall>),
 }
 
 impl ClaudeClient {
@@ -149,6 +151,14 @@ fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk
             request_id: request_id.to_string(),
             mcp_id: mcp_id.clone(),
             asked: AskedTool::Notes(call?),
+        });
+    }
+    if let Some(call) = task_management_call(tool, params.get("arguments").unwrap_or(&Value::Null))
+    {
+        return Ok(ToolAsk {
+            request_id: request_id.to_owned(),
+            mcp_id: mcp_id.clone(),
+            asked: AskedTool::ManageTask(Box::new(call?)),
         });
     }
     let asked = match tool {
@@ -305,6 +315,57 @@ mod tests {
         let result = &mcp_response_in(&answered)["result"];
         assert_eq!(result["content"][0]["text"], "Renamed.");
         assert!(result.get("isError").is_none());
+    }
+
+    #[tokio::test]
+    async fn task_management_reaches_the_application_from_the_claude_session() {
+        let (_client, runner, mut events) = watching().await;
+        runner
+            .say(
+                SESSION,
+                mcp_frame(
+                    22,
+                    "tools/call",
+                    json!({"name":"send_task_prompt","arguments":{"taskId":"target", "prompt":"Check it.", "permissionMode":"caffold:decides"}}),
+                ),
+            )
+            .await;
+        let ask = tokio::time::timeout(REPORT_TIMEOUT, async {
+            loop {
+                if let Ok(ClaudeRuntimeEvent::ToolAsked {
+                    conversation_id,
+                    ask,
+                }) = events.recv().await
+                {
+                    break (conversation_id, ask);
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(ask.0, SESSION);
+        assert!(
+            matches!(ask.1.asked, AskedTool::ManageTask(call) if matches!(*call, TaskManagementCall::SendTaskPrompt(ref prompt) if prompt.task_id == "target" && prompt.selection.permission_mode.as_deref() == Some("caffold:decides")))
+        );
+        runner
+            .say(
+                SESSION,
+                mcp_frame(
+                    23,
+                    "tools/call",
+                    json!({"name":"send_task_prompt","arguments":{
+                        "taskId":"target", "prompt":"reply", "expectedTurnId":"t"
+                    }}),
+                ),
+            )
+            .await;
+        let refused = wrote(&runner, |frame| mcp_response_in(frame)["id"] == 23).await;
+        let result = &mcp_response_in(&refused)["result"];
+        assert_eq!(result["isError"], true);
+        assert_eq!(
+            result["content"][0]["text"],
+            "send_task_prompt does not accept expectedTurnId."
+        );
     }
 
     #[tokio::test]

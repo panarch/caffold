@@ -1,3 +1,5 @@
+mod management;
+
 use std::{fmt::Display, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +15,7 @@ use crate::agent::http_mcp::{
     RENAME_CURRENT_TASK_TOOL_NAME,
 };
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
+use crate::agent::task_management_tools::task_management_call;
 use crate::app::notes;
 use crate::app::tasks::worktrees::{IsolateOutcome, inspect_ready_worktree};
 use crate::task_store::{ManagedTask, ManagedWorktreeState, RunBy, TaskProvider};
@@ -79,6 +82,9 @@ impl TaskRuntime {
         arguments: JsonValue,
         origin: Option<Uuid>,
     ) -> Result<String, String> {
+        if let Some(call) = task_management_call(tool, &arguments) {
+            return self.execute_task_management(thread_id, call?).await;
+        }
         if tool == READ_TASK_HISTORY_TOOL_NAME {
             return self
                 .read_task_history(thread_id, &HistoryArguments::parse(arguments)?)
@@ -485,7 +491,7 @@ impl TaskRuntime {
             self.task_store.clone(),
             thread_id.to_string(),
             call,
-            self.notes_fs.clone(),
+            self.fs.clone(),
             cwd,
         )
         .await
@@ -1080,7 +1086,7 @@ mod tests {
             shutdown,
         )
         .with_lifecycle(lifecycle)
-        .with_notes_fs(fs.clone());
+        .with_filesystem(fs.clone());
         let thread_read = json!({
             "thread": {
                 "id": "thread_source",
@@ -1303,7 +1309,7 @@ mod tests {
             MockCodexResponse::ok("thread/read", missing_cwd),
         ]);
         let runtime = test_runtime(store.clone())
-            .with_notes_fs(Arc::new(RootedFs::new(root.path()).unwrap()));
+            .with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
         runtime.install_test_client(1, client.clone()).await;
         for (path, expected) in [
             ("result.md", "Task cwd"),
@@ -1362,7 +1368,7 @@ mod tests {
             )
             .unwrap();
         let runtime = test_runtime(store.clone())
-            .with_notes_fs(Arc::new(RootedFs::new(root.path()).unwrap()));
+            .with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
         let error = runtime
             .execute_mcp_tool(
                 "notes-claude",

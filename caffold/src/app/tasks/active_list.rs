@@ -306,20 +306,8 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     // not doing anything, so the stored row a person sees instead of these is
     // not hiding anything live.
     for managed in managed.values() {
-        let conversation = match &managed.run_by {
-            RunBy::Codex => continue,
-            RunBy::Claude { .. } => claude.watched_conversation(&managed.task_id).await,
-            // Grok's leader holds every session, but only the ones this
-            // process has loaded are being watched; the rest are described
-            // from their rows, like Claude's.
-            RunBy::Grok { .. } => grok.watched_conversation(&managed.task_id).await,
-            RunBy::Antigravity { .. } | RunBy::Copilot { .. } => sessions
-                .snapshot(&managed.task_id)
-                .await
-                .filter(|snapshot| snapshot.lifecycle == SessionLifecycle::Subscribed)
-                .and_then(|snapshot| snapshot.conversation),
-        };
-        let Some(conversation) = conversation else {
+        let Some(conversation) = watched_task_conversation(managed, sessions, claude, grok).await
+        else {
             continue;
         };
         tasks.push(observed_task(managed, &conversation));
@@ -332,12 +320,33 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     })
 }
 
+/// Live observations for agents whose Tasks are listed from their watched conversations.
+pub(in crate::app::tasks) async fn watched_task_conversation(
+    managed: &ManagedTask,
+    sessions: &TaskSessions,
+    claude: &ClaudeClient,
+    grok: &GrokClient,
+) -> Option<Conversation> {
+    match &managed.run_by {
+        RunBy::Codex => None, // Codex lists its threads in one request.
+        RunBy::Claude { .. } => claude.watched_conversation(&managed.task_id).await,
+        RunBy::Grok { .. } => grok.watched_conversation(&managed.task_id).await,
+        RunBy::Antigravity { .. } | RunBy::Copilot { .. } => sessions
+            .snapshot(&managed.task_id)
+            .await
+            .filter(|snapshot| snapshot.lifecycle == SessionLifecycle::Subscribed)
+            .and_then(|snapshot| snapshot.conversation),
+    }
+}
+
 /// Every thread Codex lists, or none when Codex cannot be asked or its list
 /// does not come to an end.
 ///
 /// A Codex Task left out keeps its stored row, as a conversation nobody is
 /// watching does: an agent that cannot answer costs its own rows, not the list.
-async fn listed_codex_threads(codex: Option<&CodexConnection>) -> Vec<CodexThread> {
+pub(in crate::app::tasks) async fn listed_codex_threads(
+    codex: Option<&CodexConnection>,
+) -> Vec<CodexThread> {
     let Some(connection) = codex else {
         return Vec::new();
     };
@@ -372,7 +381,11 @@ impl ActiveTask {
     }
 
     /// A Task as its agent reports it now, named and marked by its row.
-    fn observed(managed: &ManagedTask, conversation: &Conversation, worktree: bool) -> Self {
+    pub(in crate::app::tasks) fn observed(
+        managed: &ManagedTask,
+        conversation: &Conversation,
+        worktree: bool,
+    ) -> Self {
         Self {
             thread_id: managed.task_id.clone(),
             title: managed.display_name.clone(),

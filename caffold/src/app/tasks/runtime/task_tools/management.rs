@@ -1,0 +1,806 @@
+//! Operations one active Caffold Task may perform on another on this host.
+
+mod lookup;
+mod requests;
+
+use crate::agent::driver::AgentInstallation;
+use crate::agent::task_management_tools::{
+    AgentOptionsTarget, TaskManagementCall, TaskTurnSelection,
+};
+use crate::app::error::ApiError;
+use crate::app::tasks::{lifecycle::CreateTask, presence::active_record, runtime::TaskRuntime};
+use crate::fs::RootedFs;
+use crate::task_store::{
+    ComposerSettings, ManagedSection, ManagedTask, SectionComposerSettings, TaskProvider,
+};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use serde_json::{Value, json};
+use std::{path::Path, sync::Arc};
+
+impl TaskRuntime {
+    pub(in crate::app::tasks::runtime) async fn execute_task_management(
+        &self,
+        caller: &str,
+        call: TaskManagementCall,
+    ) -> Result<String, String> {
+        let managed = active_record(&self.task_store, caller)
+            .await
+            .map_err(tool_error)?;
+        let answer = match call {
+            TaskManagementCall::ListSections => self.management_sections().await,
+            TaskManagementCall::ListTasks { section_id, query } => {
+                self.management_tasks(section_id, query).await
+            }
+            TaskManagementCall::GetTask { task_id } => {
+                self.management_task(task_id.as_deref().unwrap_or(caller))
+                    .await
+            }
+            TaskManagementCall::ListAgentOptions {
+                provider,
+                model,
+                target,
+            } => {
+                self.management_agent_options(&managed, provider.as_deref(), model, target)
+                    .await
+            }
+            TaskManagementCall::CreateTask {
+                section_id,
+                title,
+                provider,
+                selection,
+            } => {
+                let runtime = self.clone();
+                tokio::spawn(async move {
+                    runtime
+                        .management_create(managed, section_id, title, provider, selection)
+                        .await
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            TaskManagementCall::SendTaskPrompt(prompt) => {
+                let runtime = self.clone();
+                // Losing the MCP connection cannot retract a command already sent to a driver.
+                return tokio::spawn(async move {
+                    runtime.submit_task_request(managed.task_id, prompt).await
+                })
+                .await
+                .map_err(|e| e.to_string())?
+                .map(|v| v.to_string());
+            }
+        };
+        answer.map(|v| v.to_string()).map_err(tool_error)
+    }
+
+    fn management_fs(&self) -> Result<Arc<RootedFs>, ApiError> {
+        self.fs
+            .clone()
+            .ok_or_else(|| ApiError::Internal("Task filesystem unavailable.".into()))
+    }
+
+    async fn management_agent_options(
+        &self,
+        caller: &ManagedTask,
+        provider: Option<&str>,
+        model: Option<String>,
+        target: Option<AgentOptionsTarget>,
+    ) -> Result<Value, ApiError> {
+        if provider.is_none() && model.is_none() && target.is_none() {
+            let agents = self.agent_installations().await.agents.into_iter().map(|entry| json!({
+                "provider":entry.provider,"name":entry.name,"installed":entry.installation != AgentInstallation::NotInstalled
+            })).collect::<Vec<_>>();
+            return Ok(json!({"agents":agents}));
+        }
+        let provider = provider.map(parse_provider).transpose()?;
+        let (provider, saved_model, cwd) = match target {
+            Some(AgentOptionsTarget::Section(id)) => {
+                let section = self.management_section(id).await?;
+                let settings = section_agent_settings(&section, caller, provider);
+                (
+                    settings.provider,
+                    settings.settings.model,
+                    self.section_directory(&section),
+                )
+            }
+            Some(AgentOptionsTarget::Task(id)) => {
+                let task = active_record(&self.task_store, &id).await?;
+                let owner = task.run_by.provider();
+                if provider.is_some_and(|requested| requested != owner) {
+                    return Err(ApiError::BadRequest {
+                        code: "unsupported_agent_option",
+                        message: format!("This Task uses {}.", owner.as_str()),
+                    });
+                }
+                let cwd = self.task_permission_directory(&task).await;
+                (owner, task.model, cwd)
+            }
+            None => {
+                let owner = caller.run_by.provider();
+                let provider = provider.unwrap_or(owner);
+                let saved_model = if provider == owner {
+                    caller.model.clone()
+                } else {
+                    None
+                };
+                (
+                    provider,
+                    saved_model,
+                    self.task_permission_directory(caller).await,
+                )
+            }
+        };
+        let offered = self.agent_models(provider).await;
+        let model = model.or(saved_model).or_else(|| {
+            offered
+                .models
+                .iter()
+                .find(|entry| entry.model.is_default)
+                .map(|entry| entry.model.model.clone())
+        });
+        let permissions = match cwd {
+            Ok(cwd) => {
+                self.agent_permissions(provider, &cwd, model.as_deref())
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        let mut answer = json!({
+            "provider": provider, "installed": offered.installed,
+            "unavailable": offered.unavailable, "models": offered.models, "permissionModel": model,
+        });
+        match permissions {
+            Ok(modes) => answer["permissionModes"] = json!(modes),
+            Err(error) => {
+                answer["permissionModesUnavailable"] = json!(error.into_error_body().message);
+            }
+        }
+        Ok(answer)
+    }
+
+    async fn task_permission_directory(&self, task: &ManagedTask) -> Result<String, ApiError> {
+        let cwd = self.working_directory(task).await?;
+        let fs = self.management_fs()?;
+        let logical = fs.logical_path_for_absolute(Path::new(&cwd))?;
+        Ok(fs.absolute_directory_path(&logical)?.display().to_string())
+    }
+
+    async fn management_create(
+        &self,
+        caller: ManagedTask,
+        section_id: String,
+        title: Option<String>,
+        provider: Option<String>,
+        selection: TaskTurnSelection,
+    ) -> Result<Value, ApiError> {
+        let provider = provider.as_deref().map(parse_provider).transpose()?;
+        let section = self.management_section(section_id).await?;
+        let cwd = self.section_directory(&section)?;
+        let SectionComposerSettings { provider, settings } =
+            section_agent_settings(&section, &caller, provider);
+        let agent = self.new_task_agent(provider, &cwd).await?;
+        let options = selection.turn_options(settings, &agent).await?;
+        let lifecycle = self
+            .lifecycle
+            .as_ref()
+            .ok_or_else(|| internal("Task lifecycle unavailable."))?;
+        let created = lifecycle
+            .create_task_in_section(
+                &agent,
+                CreateTask {
+                    cwd,
+                    title_source: String::new(),
+                    turn_options: options,
+                },
+                section,
+                title,
+            )
+            .await?;
+        let task = &created.task.thread_id;
+        let row = active_record(&self.task_store, task).await?;
+        Ok(json!({
+            "taskId": task,
+            "sectionId": created.placement.section.id,
+            "title": created.task.title,
+            "taskPath": task_path(task),
+            "agentSettings": agent_settings(&row),
+        }))
+    }
+
+    async fn management_section(&self, section_id: String) -> Result<ManagedSection, ApiError> {
+        let store = self.task_store.clone();
+        tokio::task::spawn_blocking(move || {
+            store.read(|tables| tables.managed_section(&section_id))
+        })
+        .await
+        .map_err(internal)?
+        .map_err(internal)?
+        .ok_or_else(unknown_section)
+    }
+
+    fn section_directory(&self, section: &ManagedSection) -> Result<String, ApiError> {
+        Ok(self
+            .management_fs()?
+            .absolute_directory_path(&section.logical_path)?
+            .display()
+            .to_string())
+    }
+}
+
+fn section_agent_settings(
+    section: &ManagedSection,
+    caller: &ManagedTask,
+    provider: Option<TaskProvider>,
+) -> SectionComposerSettings {
+    let last = section.last_composer_settings.as_ref();
+    let provider = provider.unwrap_or_else(|| {
+        last.map(|last| last.provider)
+            .unwrap_or(caller.run_by.provider())
+    });
+    let settings = match last {
+        Some(last) if last.provider == provider => last.settings.clone(),
+        None if caller.run_by.provider() == provider => ComposerSettings {
+            model: caller.model.clone(),
+            ..Default::default()
+        },
+        _ => ComposerSettings::default(),
+    };
+    SectionComposerSettings { provider, settings }
+}
+
+fn parse_provider(name: &str) -> Result<TaskProvider, ApiError> {
+    TaskProvider::from_name(name).ok_or_else(|| ApiError::BadRequest {
+        code: "unsupported_agent_option",
+        message: format!("Unsupported provider: {name}"),
+    })
+}
+fn unknown_section() -> ApiError {
+    ApiError::NotFound {
+        code: "section_not_found",
+        message: "Caffold has no registered Section with this ID.".into(),
+    }
+}
+fn task_path(id: &str) -> String {
+    const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'.')
+        .remove(b'~');
+    format!("/tasks/{}", utf8_percent_encode(id, SEGMENT))
+}
+fn agent_settings(task: &ManagedTask) -> Value {
+    json!({
+        "provider": task.run_by.provider(),
+        "model": task.model,
+        "effort": task.reasoning_effort,
+        "speed": task.speed,
+        "permissionMode": task.permission_mode,
+    })
+}
+fn internal(error: impl std::fmt::Display) -> ApiError {
+    ApiError::Internal(error.to_string())
+}
+fn tool_error(error: ApiError) -> String {
+    json!(error.into_error_body()).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::NORMAL_SPEED;
+    use crate::agent::codex::CodexThreadClient;
+    use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE};
+    use crate::app::decision_model::test_reviewer;
+    use crate::app::tasks::test_support::task_state_with_grok;
+    use crate::app::tasks::test_support::task_state_with_reviewer;
+    use crate::task_store::RunBy;
+
+    #[tokio::test]
+    async fn claude_permissions_follow_the_selected_model_into_an_empty_section_task() {
+        let root = tempfile::tempdir().unwrap();
+        let reviewer = test_reviewer(root.path(), "http://127.0.0.1:1".into(), "test-key", "");
+        let (state, runner) = task_state_with_reviewer(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+            Some(reviewer),
+        )
+        .await;
+        let store = &state.task_store;
+        store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        std::fs::create_dir(root.path().join("project")).unwrap();
+        store
+            .transaction(|tables| tables.insert_managed_section_at_top("destination", "project"))
+            .unwrap();
+        let runtime = &state.task_runtime;
+        runtime
+            .claude()
+            .offer_models(vec![ModelOption {
+                model: "opus".into(),
+                display_name: "Opus".into(),
+                description: None,
+                is_default: true,
+                default_effort: Some("high".into()),
+                efforts: vec!["high".into(), "xhigh".into()],
+                speeds: vec![],
+                supports_auto_mode: true,
+            }])
+            .await;
+
+        let options = runtime
+            .execute_mcp_tool(
+                "caller",
+                "list_agent_options",
+                json!({"sectionId":"destination", "provider":"claude", "model":"opus"}),
+            )
+            .await
+            .unwrap();
+        let options: Value = serde_json::from_str(&options).unwrap();
+        let modes = &options["permissionModes"];
+        assert_eq!(options["permissionModel"], "opus");
+        assert_eq!(modes["defaultMode"], "auto");
+        assert_eq!(modes["fixedWhenConversationStarts"], false);
+        let reviewed = modes["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|mode| mode["label"] == "Caffold decides")
+            .unwrap();
+        assert_eq!(reviewed["mode"], REVIEWED_PERMISSION_MODE);
+        assert_eq!(reviewed["allowed"], true);
+
+        let created = runtime.execute_mcp_tool("caller", "create_task", json!({
+            "sectionId":"destination", "provider":"claude", "model":"opus", "effort":"xhigh",
+            "permissionMode": reviewed["mode"]
+        })).await.unwrap();
+        let created: Value = serde_json::from_str(&created).unwrap();
+        let id = created["taskId"].as_str().unwrap();
+        assert_eq!(
+            created["agentSettings"]["permissionMode"],
+            REVIEWED_PERMISSION_MODE
+        );
+        assert_eq!(created["agentSettings"]["effort"], "xhigh");
+        let saved = store.get(id).unwrap().unwrap();
+        assert_eq!(
+            saved.permission_mode.as_deref(),
+            Some(REVIEWED_PERMISSION_MODE)
+        );
+        assert!(runner.prompts(id).await.is_empty());
+
+        let options = runtime
+            .execute_mcp_tool("caller", "list_agent_options", json!({"taskId":id}))
+            .await
+            .unwrap();
+        let options: Value = serde_json::from_str(&options).unwrap();
+        assert_eq!(options["provider"], "claude");
+        assert_eq!(options["permissionModel"], "opus");
+        assert_eq!(options["permissionModes"], *modes);
+
+        let options = runtime
+            .execute_mcp_tool(
+                "caller",
+                "list_agent_options",
+                json!({"taskId":id, "model":"unlisted"}),
+            )
+            .await
+            .unwrap();
+        let options: Value = serde_json::from_str(&options).unwrap();
+        let auto = options["permissionModes"]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|mode| mode["mode"] == "auto")
+            .unwrap();
+        assert_eq!(auto["allowed"], false);
+        assert!(auto["unavailableReason"].is_string());
+
+        let wrong_provider = runtime
+            .execute_mcp_tool(
+                "caller",
+                "list_agent_options",
+                json!({"taskId":id, "provider":"grok"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&wrong_provider).unwrap()["code"],
+            "unsupported_agent_option"
+        );
+
+        let accepted = runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({"taskId":id, "prompt":"Check the release."}),
+            )
+            .await
+            .unwrap();
+        let accepted: Value = serde_json::from_str(&accepted).unwrap();
+        assert_eq!(
+            accepted["appliedSettings"]["permissionMode"],
+            REVIEWED_PERMISSION_MODE
+        );
+        assert_eq!(runner.prompts(id).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn permission_lookup_keeps_models_when_the_task_directory_is_outside_the_host_root() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let (state, _, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new(
+                    "caller",
+                    RunBy::Claude {
+                        cwd: outside.path().display().to_string(),
+                        config_dir: None,
+                    },
+                    None,
+                    None,
+                    None,
+                ),
+                1,
+            )
+            .unwrap();
+        let result = state
+            .task_runtime
+            .execute_mcp_tool("caller", "list_agent_options", json!({"provider":"grok"}))
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(result["models"][0]["model"], "grok-4.6");
+        assert!(result.get("permissionModes").is_none());
+        assert!(
+            result["permissionModesUnavailable"]
+                .as_str()
+                .unwrap()
+                .contains("root")
+        );
+    }
+
+    #[tokio::test]
+    async fn section_settings_create_an_empty_task_and_accepted_turns_set_future_defaults() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let store = &state.task_store;
+        store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        store
+            .transaction(|tables| {
+                tables.insert_managed_section_at_top("project", "")?;
+                tables.update_managed_section_composer_settings(
+                    "project",
+                    TaskProvider::Grok,
+                    &ComposerSettings {
+                        model: Some("grok-4.5".into()),
+                        reasoning_effort: Some("low".into()),
+                        permission_mode: Some("ask".into()),
+                        ..Default::default()
+                    },
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let runtime = &state.task_runtime;
+        let agents = runtime
+            .execute_mcp_tool("caller", "list_agent_options", json!({}))
+            .await
+            .unwrap();
+        let agents: Value = serde_json::from_str(&agents).unwrap();
+        let agents = agents["agents"].as_array().unwrap();
+        assert_eq!(agents.len(), 5);
+        assert_eq!(
+            agents
+                .iter()
+                .find(|agent| agent["provider"] == "copilot")
+                .unwrap()["installed"],
+            false
+        );
+        let offered = runtime
+            .execute_mcp_tool("caller", "list_agent_options", json!({"provider":"grok"}))
+            .await
+            .unwrap();
+        let offered: Value = serde_json::from_str(&offered).unwrap();
+        assert_eq!(offered["installed"], true);
+        assert_eq!(offered["models"][0]["model"], "grok-4.6");
+        assert_eq!(offered["models"][0]["defaultEffort"], "xhigh");
+        assert!(offered["permissionModesUnavailable"].is_string());
+
+        let offered = runtime
+            .execute_mcp_tool(
+                "caller",
+                "list_agent_options",
+                json!({"sectionId":"project"}),
+            )
+            .await
+            .unwrap();
+        let offered: Value = serde_json::from_str(&offered).unwrap();
+        assert_eq!(offered["provider"], "grok");
+        assert_eq!(offered["permissionModel"], "grok-4.5");
+        assert_eq!(
+            offered["permissionModes"]["fixedWhenConversationStarts"],
+            true
+        );
+        let reviewed = offered["permissionModes"]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|mode| mode["mode"] == REVIEWED_PERMISSION_MODE)
+            .unwrap();
+        assert_eq!(reviewed["allowed"], false);
+        assert!(reviewed["unavailableReason"].is_string());
+
+        let created = runtime
+            .execute_mcp_tool(
+                "caller",
+                "create_task",
+                json!({"sectionId":"project", "title":"CLI versions"}),
+            )
+            .await
+            .unwrap();
+        let created: Value = serde_json::from_str(&created).unwrap();
+        let worker = created["taskId"].as_str().unwrap();
+        assert_eq!(created["sectionId"], "project");
+        assert_eq!(created["title"], "CLI versions");
+        assert_eq!(created["agentSettings"]["provider"], "grok");
+        assert_eq!(created["agentSettings"]["model"], "grok-4.5");
+        assert_eq!(created["agentSettings"]["permissionMode"], "ask");
+        let own = runtime
+            .execute_mcp_tool(worker, "list_agent_options", json!({"provider":"grok"}))
+            .await
+            .unwrap();
+        let own: Value = serde_json::from_str(&own).unwrap();
+        assert_eq!(own["permissionModel"], "grok-4.5");
+        assert_eq!(own["permissionModes"]["defaultMode"], "ask");
+        let empty = runtime.grok().watched_conversation(worker).await.unwrap();
+        assert!(empty.turns.is_empty());
+        let info = runtime
+            .execute_mcp_tool("caller", "get_task", json!({"taskId": worker}))
+            .await
+            .unwrap();
+        let info: Value = serde_json::from_str(&info).unwrap();
+        assert_eq!(info["activeTurn"], Value::Null);
+        assert_eq!(info["latestTurnStatus"], Value::Null);
+
+        let rejected = runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({"taskId":worker, "prompt":"Check the version.", "permissionMode":"autoMode"}),
+            )
+            .await
+            .unwrap_err();
+        let rejected: Value = serde_json::from_str(&rejected).unwrap();
+        assert_eq!(rejected["code"], "agent_error");
+        assert_eq!(
+            rejected["message"],
+            "Grok refused: Grok fixes the permission mode when the conversation starts; start a new Task to change it."
+        );
+        assert!(leader.requests("session/prompt").is_empty());
+        assert_eq!(
+            store
+                .get(worker)
+                .unwrap()
+                .unwrap()
+                .permission_mode
+                .as_deref(),
+            Some("ask")
+        );
+
+        let bad = runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({
+                    "taskId":worker, "prompt":"Check the version.", "model":"unavailable-model"
+                }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&bad).unwrap()["code"],
+            "unsupported_model"
+        );
+        assert_eq!(
+            store.get(worker).unwrap().unwrap().model.as_deref(),
+            Some("grok-4.5")
+        );
+        let accepted = runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({
+                    "taskId":worker, "prompt":"Check the version.",
+                    "model":"grok-4.6", "permissionMode":REVIEWED_PERMISSION_MODE
+                }),
+            )
+            .await
+            .unwrap();
+        let accepted: Value = serde_json::from_str(&accepted).unwrap();
+        assert_eq!(accepted["steered"], false);
+        assert_eq!(accepted["appliedSettings"]["model"], "grok-4.6");
+        assert_eq!(
+            accepted["appliedSettings"]["permissionMode"],
+            REVIEWED_PERMISSION_MODE
+        );
+        assert_eq!(accepted["appliedSettings"]["effort"], "xhigh");
+        assert_eq!(leader.wait_for("session/prompt").await["sessionId"], worker);
+        assert_eq!(leader.requests("session/prompt").len(), 1);
+        let saved = store.get(worker).unwrap().unwrap();
+        assert_eq!(saved.model.as_deref(), Some("grok-4.6"));
+        assert_eq!(saved.reasoning_effort.as_deref(), Some("xhigh"));
+        assert_eq!(
+            saved.permission_mode.as_deref(),
+            Some(REVIEWED_PERMISSION_MODE)
+        );
+
+        let next = runtime
+            .execute_mcp_tool("caller", "create_task", json!({"sectionId":"project"}))
+            .await
+            .unwrap();
+        let next: Value = serde_json::from_str(&next).unwrap();
+        assert_ne!(next["taskId"], worker);
+        assert_eq!(next["agentSettings"]["model"], "grok-4.6");
+        assert_eq!(next["agentSettings"]["effort"], "xhigh");
+        assert_eq!(
+            next["agentSettings"]["permissionMode"],
+            REVIEWED_PERMISSION_MODE
+        );
+    }
+
+    #[tokio::test]
+    async fn choosing_another_provider_uses_its_defaults_and_applies_the_requested_effort() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, _leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new(
+                    "caller",
+                    RunBy::Codex,
+                    None,
+                    Some("codex-model".into()),
+                    None,
+                ),
+                1,
+            )
+            .unwrap();
+        state
+            .task_store
+            .transaction(|tables| tables.insert_managed_section_at_top("project", ""))
+            .unwrap();
+        let created = state
+            .task_runtime
+            .execute_mcp_tool(
+                "caller",
+                "create_task",
+                json!({"sectionId":"project", "provider":"grok", "speed":"fast"}),
+            )
+            .await
+            .unwrap();
+        let created: Value = serde_json::from_str(&created).unwrap();
+        let worker = created["taskId"].as_str().unwrap();
+        assert_eq!(created["agentSettings"]["provider"], "grok");
+        assert_eq!(created["agentSettings"]["speed"], NORMAL_SPEED);
+        let native = state.task_runtime.grok().settings_of(worker).await;
+        assert_eq!(native["model"], "grok-4.6");
+
+        let update = state
+            .task_runtime
+            .execute_mcp_tool(
+                "caller",
+                "send_task_prompt",
+                json!({
+                    "taskId":worker, "prompt":"Check the release.", "effort":"low", "speed":"fast"
+                }),
+            )
+            .await
+            .unwrap();
+        let update: Value = serde_json::from_str(&update).unwrap();
+        assert_eq!(update["appliedSettings"]["effort"], "low");
+        assert_eq!(update["appliedSettings"]["speed"], NORMAL_SPEED);
+        let native = state.task_runtime.grok().settings_of(worker).await;
+        assert_eq!(native["reasoningEffort"], "low");
+    }
+
+    #[tokio::test]
+    async fn a_new_section_uses_the_callers_provider_and_model_and_requires_a_working_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let (state, _leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new(
+                    "caller",
+                    RunBy::Grok {
+                        cwd: root.path().display().to_string(),
+                    },
+                    None,
+                    Some("grok-4.5".into()),
+                    None,
+                ),
+                1,
+            )
+            .unwrap();
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_section_at_top("fresh", "")?;
+                tables.insert_managed_section_at_top("missing", "moved")?;
+                Ok(())
+            })
+            .unwrap();
+        let runtime = &state.task_runtime;
+        let bad = runtime
+            .execute_mcp_tool("caller", "create_task", json!({"sectionId":"unregistered"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&bad).unwrap()["code"],
+            "section_not_found"
+        );
+        assert!(
+            runtime
+                .execute_mcp_tool("caller", "create_task", json!({"sectionId":"missing"}))
+                .await
+                .is_err()
+        );
+        let created = runtime
+            .execute_mcp_tool("caller", "create_task", json!({"sectionId":"fresh"}))
+            .await
+            .unwrap();
+        let created: Value = serde_json::from_str(&created).unwrap();
+        assert_eq!(created["agentSettings"]["provider"], "grok");
+        assert_eq!(created["agentSettings"]["model"], "grok-4.5");
+        let unavailable = runtime
+            .execute_mcp_tool(
+                "caller",
+                "list_agent_options",
+                json!({"provider":"copilot","sectionId":"fresh"}),
+            )
+            .await
+            .unwrap();
+        let unavailable: Value = serde_json::from_str(&unavailable).unwrap();
+        assert_eq!(unavailable["installed"], false);
+        assert!(unavailable["unavailable"].is_string());
+        assert!(unavailable["permissionModesUnavailable"].is_string());
+
+        let unknown = runtime
+            .execute_mcp_tool(
+                "caller",
+                "list_agent_options",
+                json!({"provider":"unknown", "sectionId":"fresh"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&unknown).unwrap()["code"],
+            "unsupported_agent_option"
+        );
+    }
+}

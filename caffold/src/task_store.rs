@@ -137,6 +137,13 @@ pub(crate) enum TaskStoreTables<'a> {
 }
 
 impl TaskStoreTables<'_> {
+    pub(crate) fn managed_section(&mut self, id: &str) -> Result<Option<ManagedSection>> {
+        match self {
+            Self::Memory(glue) => managed_section::get(glue, id),
+            Self::Redb(glue) => managed_section::get(glue, id),
+        }
+    }
+
     pub(crate) fn managed_sections(&mut self) -> Result<Vec<ManagedSection>> {
         match self {
             Self::Memory(glue) => managed_section::list(glue),
