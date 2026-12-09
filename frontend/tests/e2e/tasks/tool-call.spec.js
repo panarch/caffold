@@ -137,8 +137,9 @@ test("View details shows what a call was given and what came back, piece by piec
   await expect(toolCallDialog.locator('[data-tool-call-dialog-section="input"] pre')).toHaveText(
     JSON.stringify(TOOL_CALLS.codexMcp.input, null, 2),
   );
+  // JSON that came back as text reads indented as the JSON piece does.
   await expect(parts).toHaveText([
-    TOOL_CALLS.codexMcp.result[0].text,
+    '{\n  "noteId": "n-1",\n  "contentVersion": 1\n}',
     JSON.stringify(TOOL_CALLS.codexMcp.result[1].value, null, 2),
   ]);
   expect(
@@ -199,7 +200,10 @@ test("a dialog opened on a running call shows its result once the call ends", { 
     2,
   );
 
-  await expect(parts).toHaveText(['{"directoryId":"d-1"}']);
+  await expect(parts).toHaveText(['{\n  "directoryId": "d-1"\n}']);
+  await expect(
+    toolCallDialog.getByRole("button", { name: "Stop formatting JSON" }),
+  ).toHaveAttribute("aria-pressed", "true");
   expect(await detailRows(toolCallDialog)).toEqual([
     ["Tool", "caffold__create_note_directory"],
     ["Server", "caffold"],
@@ -397,10 +401,16 @@ test("a dialog's code block measures as the conversation's", { tag: ["@desktop",
   // The section's gap spaces the blocks, not the margin a block keeps in prose.
   expect(await blocks.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).marginBottom)))
     .toEqual(["0px", "0px", "0px"]);
+  const geometries = [];
   for (const block of await blocks.all()) {
-    const geometry = await blockGeometry(block);
+    geometries.push(await blockGeometry(block));
+  }
+  // The text piece holding JSON offers Format JSON before Wrap and Copy.
+  expect(geometries.map(({ buttons }) => buttons.length)).toEqual([2, 3, 2]);
+  for (const geometry of geometries) {
     expect(geometry.header).toBeCloseTo(reference.header, 1);
-    expect(geometry.buttons).toEqual(reference.buttons);
+    expect(geometry.buttons.slice(-2)).toEqual(reference.buttons);
+    expect(geometry.buttons[0]).toEqual(reference.buttons[0]);
     expect(geometry.border).toBe(reference.border);
     expect(geometry.overflow).toEqual({ host: 0, label: 0, actionsInside: true });
   }

@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -10,6 +10,7 @@ import { message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
+import { formatJson } from "./code-block/formatted-json.js";
 import { copy as localeCopy } from "./code-block.locale.js";
 
 import styles from "./code-block.css.js";
@@ -44,16 +45,23 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
   accessor text = "";
   @property({ attribute: false })
   accessor label = "";
+  // Whether all of the text has come. A fence still open, or the output of a
+  // command or call still running, has not.
+  @property({ attribute: false })
+  accessor complete = false;
   @state()
   private accessor copyState: CopyState = "idle";
   @state()
   private accessor wrapped = false;
+  @state()
+  private accessor formatsJson = true;
 
   static override styles = styles;
 
   // Wraps a change to the block's height so the conversation keeps its place.
   private preserveLayout: (mutation: () => void) => void = (mutation) =>
     mutation();
+  private formattedJson: string | null = null;
   private savedScrollLeft = 0;
   private generation = 0;
   private feedbackTimer: number | undefined;
@@ -69,9 +77,18 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
     this.invalidatePendingCopy();
   }
 
+  override willUpdate(changed: PropertyValues<this>) {
+    if (changed.has("text") || changed.has("complete")) {
+      this.formattedJson = this.complete ? formatJson(this.text) : null;
+    }
+  }
+
   override render() {
     const copy = copyPresentation(this.copyState);
     const name = copy.feedback || this.label || message(localeCopy.plainText);
+    const formatLabel = this.formatsJson
+      ? message(localeCopy.stopFormattingJson)
+      : message(localeCopy.formatJson);
     const wrapLabel = this.wrapped
       ? message(localeCopy.stopWrappingCodeLines)
       : message(localeCopy.wrapCodeLines);
@@ -121,6 +138,23 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
                   >${actionIcon("Eye")}</button>`
                 : nothing
           }
+          ${
+            this.formattedJson === null
+              ? nothing
+              : html`<button
+                  ${this.hints.button({
+                    id: "format",
+                    label: formatLabel,
+                    action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                  })}
+                  type="button"
+                  data-code-action="format"
+                  aria-label=${formatLabel}
+                  title=${formatLabel}
+                  aria-pressed=${this.formatsJson}
+                  @click=${this.toggleJsonFormat}
+                >${actionIcon("Braces")}</button>`
+          }
           <button
             ${this.hints.button({
               id: "wrap",
@@ -159,7 +193,7 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
           clipRoots: () => [this, this.pre.value],
         })}
         class="code-block-content"
-      ><pre ${drawn(this.pre)} dir="ltr"><code>${this.text}</code></pre></div>
+      ><pre ${drawn(this.pre)} dir="ltr"><code>${this.shownText}</code></pre></div>
     `;
   }
 
@@ -169,11 +203,17 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
     text: string,
     {
       label,
+      complete,
       preserveLayout,
-    }: { label: string; preserveLayout: (mutation: () => void) => void },
+    }: {
+      label: string;
+      complete: boolean;
+      preserveLayout: (mutation: () => void) => void;
+    },
   ) {
     this.text = text;
     this.label = label;
+    this.complete = complete;
     this.preserveLayout = preserveLayout;
     this.performUpdate();
   }
@@ -227,6 +267,20 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
     );
   }
 
+  // What the block shows and Copy takes.
+  private get shownText() {
+    return this.formatsJson ? (this.formattedJson ?? this.text) : this.text;
+  }
+
+  // The text changes the block's height, so it draws at once inside the
+  // conversation's keeping of its place.
+  private toggleJsonFormat() {
+    this.preserveLayout(() => {
+      this.formatsJson = !this.formatsJson;
+      this.performUpdate();
+    });
+  }
+
   // The wrapped lines change the block's height at once, inside the
   // conversation's keeping of its place; the button follows when it draws.
   private toggleWrap() {
@@ -248,7 +302,7 @@ export class CaffoldTaskCodeBlock extends CaffoldElement {
   }
 
   private async copyCode() {
-    const text = this.text;
+    const text = this.shownText;
     if (this.copyState === "copying") {
       return;
     }

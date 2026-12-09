@@ -808,8 +808,8 @@ folded group's rows are not on screen. Command declares its View output,
 Tool Call declares its View details, Assistant Message Copy declares
 its one button, Suggested Prompts declares one action per request that can be
 chosen, Message Attachments declares one Preview per picture it can
-open, and Code Block declares Wrap, Copy, and Preview. Thinking includes
-its Markdown links while its summary is open. Conversation merges the
+open, and Code Block declares Format JSON, Wrap, Copy, and Preview. Thinking
+includes its Markdown links while its summary is open. Conversation merges the
 scopes of its retained rows, including Thinking, Assistant Message, User
 Message, Message Attachments, Run Group, Tool Call, and Work Details. Reusable
 controls such as the segmented
@@ -1643,10 +1643,16 @@ its View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
 disclosure, Message Attachments owns each picture's preview, and Code Block
-owns Wrap, Copy, and Preview. Markdown and the Command Output and Tool Call
-Details dialogs share Conversation's Code Block. Markdown supplies each fence's
-code and language. The dialogs supply command output, tool input, and each text
-or JSON result, labeled Plain text or JSON.
+owns Format JSON, Wrap, Copy, and Preview. Markdown and the Command Output and
+Tool Call Details dialogs share Conversation's Code Block. Markdown supplies
+each fence's code and language. The dialogs supply command output, tool input,
+and each text or JSON result, labeled Plain text or JSON. Each owner also says
+whether the text is complete: Markdown's fence still open, and a command or
+call still in progress, are not. A complete text is checked with the browser's
+JSON parser, which only decides whether it is JSON; Code Block's private
+`code-block/formatted-json.ts` then rewrites only the whitespace outside
+strings. Code Block draws that text while Format JSON is on, its default, and
+Copy takes what it draws.
 
 Conversation mounts Command Output, Tool Call Details, Markdown preview, and
 Mermaid preview beside its transcript scroller. Each opens as a native modal

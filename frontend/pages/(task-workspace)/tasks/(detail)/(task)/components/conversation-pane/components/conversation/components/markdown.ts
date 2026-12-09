@@ -50,6 +50,7 @@ interface ScrollSurfaceRecord {
 interface CodeBlockSource {
   code: Element;
   label: string;
+  complete: boolean;
 }
 
 // The part of Words this element uses: a session handed the whole text at each
@@ -91,15 +92,24 @@ interface ProcessedBlock {
   html: string;
   open: boolean;
   nodes: ChildNode[];
-  mounted: { block: CaffoldTaskCodeBlock; text: string; label: string }[];
+  mounted: {
+    block: CaffoldTaskCodeBlock;
+    text: string;
+    label: string;
+    complete: boolean;
+  }[];
 }
 
 // What a run of nodes shows: text joined across the pieces appended to it, and
 // elements as they are.
 type Visible = { text: string; nodes: ChildNode[] } | { element: Element };
 
-// The code and name each code block of a processed block is about to draw.
-type NextCode = Map<Element, { text: string; label: string }>;
+// The code and name each code block of a processed block is about to draw,
+// and whether its fence has closed.
+type NextCode = Map<
+  Element,
+  { text: string; label: string; complete: boolean }
+>;
 
 // How long added text takes to fade in: the length of `markdown-arriving` in
 // markdown.css, and of the slide that follows it to the bottom.
@@ -426,14 +436,16 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
     if (label !== block.writing.label) {
       return null;
     }
+    const open = isOpenFence(raw);
     block.writing.setContent(code.textContent ?? "", {
       label,
+      complete: !open,
       preserveLayout: (mutation) => this.mutateLayout(mutation),
     });
     return {
       html: blockHtml(raw),
       nodes: block.nodes,
-      writing: isOpenFence(raw) ? block.writing : null,
+      writing: open ? block.writing : null,
     };
   }
 
@@ -505,7 +517,7 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
     next: ProcessedBlock,
   ): DrawnBlock | null {
     const code = new Map(
-      next.mounted.map(({ block, text, label }) => [block, { text, label }]),
+      next.mounted.map(({ block, ...blockCode }) => [block, blockCode]),
     );
     const before = visible(drawn.nodes);
     const after = visible(next.nodes);
@@ -609,11 +621,17 @@ export class CaffoldTaskMarkdown extends CaffoldElement {
   // A code block draws into a shadow root, which it can only make once it is
   // in this document.
   private fillCodeBlocks(
-    blocks: { block: CaffoldTaskCodeBlock; text: string; label: string }[],
+    blocks: {
+      block: CaffoldTaskCodeBlock;
+      text: string;
+      label: string;
+      complete: boolean;
+    }[],
   ) {
-    for (const { block, text, label } of blocks) {
+    for (const { block, text, label, complete } of blocks) {
       block.setContent(text, {
         label,
+        complete,
         preserveLayout: (mutation) => this.mutateLayout(mutation),
       });
     }
@@ -852,7 +870,9 @@ function same(before: Visible, after: Visible, code: NextCode): boolean {
   if (before.element instanceof CaffoldTaskCodeBlock) {
     const next = code.get(after.element);
     return (
-      next?.label === before.element.label && next.text === before.element.text
+      next?.label === before.element.label &&
+      next.text === before.element.text &&
+      next.complete === before.element.complete
     );
   }
   const drawn = visible(before.element.childNodes);
@@ -864,7 +884,7 @@ function same(before: Visible, after: Visible, code: NextCode): boolean {
 }
 
 // The same element with the same attributes, apart from the mark of a fade.
-// A code block's name and code are compared by its caller.
+// A code block's name, code, and completeness are compared by its caller.
 function sameShell(before: Element, after: Element) {
   if (before.localName !== after.localName) {
     return false;
@@ -1087,6 +1107,7 @@ function collectCodeBlocks(parent: DocumentFragment): CodeBlockSource[] {
   return [...parent.querySelectorAll("pre > code")].map((code) => ({
     code,
     label: fenceLabel(code),
+    complete: !code.parentElement?.hasAttribute("data-markdown-incomplete"),
   }));
 }
 
@@ -1104,7 +1125,7 @@ function mountCodeBlocks(
   parent: DocumentFragment,
   candidates: CodeBlockSource[],
 ) {
-  return candidates.flatMap(({ code, label }) => {
+  return candidates.flatMap(({ code, label, complete }) => {
     const pre = code.parentElement;
     if (
       code.getRootNode() !== parent ||
@@ -1116,7 +1137,7 @@ function mountCodeBlocks(
 
     const block = new CaffoldTaskCodeBlock();
     pre.replaceWith(block);
-    return [{ block, text: code.textContent ?? "", label }];
+    return [{ block, text: code.textContent ?? "", label, complete }];
   });
 }
 
