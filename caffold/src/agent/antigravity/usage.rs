@@ -16,7 +16,7 @@ struct UsageWindow {
     group: String,
     period: Period,
     percent: f64,
-    resets_at: String,
+    resets_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -50,7 +50,7 @@ struct Group {
 struct Bucket {
     window: String,
     remaining_fraction: f64,
-    reset_time: String,
+    reset_time: Option<String>,
 }
 
 impl UsageStatus {
@@ -106,9 +106,14 @@ impl UsageStatus {
                 {
                     return Err(invalid("native quota remaining fraction is invalid"));
                 }
-                let resets_at = DateTime::parse_from_rfc3339(&bucket.reset_time)
-                    .map_err(|_| invalid("native quota reset time is invalid"))?
-                    .to_rfc3339();
+                let resets_at = match bucket.reset_time {
+                    Some(time) => Some(
+                        DateTime::parse_from_rfc3339(&time)
+                            .map_err(|_| invalid("native quota reset time is invalid"))?
+                            .to_rfc3339(),
+                    ),
+                    None => None,
+                };
                 windows.push(UsageWindow {
                     group: match group.name.as_str() {
                         "Gemini Models" => "Gemini",
@@ -140,11 +145,20 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
 
+    // The shape `agy` 1.5.27 prints: a window with nothing used has no `reset_time`.
     fn report() -> Value {
-        json!({"status":"SUCCESS","num_turns":0,"command":{"name":"usage","data":{"groups":[
-            {"name":"Gemini Models","buckets":[
-                {"window":"weekly","remaining_fraction":0.75,"reset_time":"2026-11-07T08:50:32Z"},
-                {"window":"5h","remaining_fraction":1.0,"reset_time":"2026-11-06T09:33:37Z"}
+        json!({"conversation_id":"","status":"SUCCESS",
+            "response":"Gemini Models\tWeekly Limit Remaining\t75%\t2026-11-07T08:50:32Z\nGemini Models\tFive Hour Limit Remaining\t100%\t2026-11-06T09:33:37Z\nClaude and GPT models\tWeekly Limit Remaining\t100%\t\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t\n",
+            "duration_seconds":0,"num_turns":0,
+            "usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},
+            "command":{"name":"usage","data":{"description":"Within each group, models share a weekly limit and a 5-hour limit.","groups":[
+            {"name":"Gemini Models","description":"Models within this group: Gemini 4 Neon","buckets":[
+                {"id":"gemini-weekly","name":"Weekly Limit Remaining","description":"You have used some of your weekly limit.","window":"weekly","remaining_fraction":0.75,"reset_time":"2026-11-07T08:50:32Z"},
+                {"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1.0,"reset_time":"2026-11-06T09:33:37Z"}
+            ]},
+            {"name":"Claude and GPT models","description":"Models within this group: Claude Opus 5.5","buckets":[
+                {"id":"3p-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1},
+                {"id":"3p-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1}
             ]}
         ]}}})
     }
@@ -152,13 +166,34 @@ mod tests {
     #[test]
     fn native_structured_quota_is_used_without_parsing_display_text() {
         let usage = UsageStatus::from_report(&serde_json::to_vec(&report()).unwrap()).unwrap();
-        assert_eq!(usage.windows.len(), 2);
+        assert_eq!(usage.windows.len(), 4);
         assert_eq!(usage.windows[0].group, "Gemini");
         assert_eq!(usage.windows[0].period, Period::Weekly);
         assert_eq!(usage.windows[0].percent, 25.0);
-        assert_eq!(usage.windows[0].resets_at, "2026-11-07T08:50:32+00:00");
+        assert_eq!(
+            usage.windows[0].resets_at.as_deref(),
+            Some("2026-11-07T08:50:32+00:00")
+        );
         assert_eq!(usage.windows[1].period, Period::FiveHours);
         assert_eq!(usage.windows[1].percent, 0.0);
+        assert_eq!(
+            usage.windows[1].resets_at.as_deref(),
+            Some("2026-11-06T09:33:37+00:00")
+        );
+    }
+
+    #[test]
+    fn a_window_without_a_reset_time_keeps_its_usage_and_leaves_the_reset_unknown() {
+        let usage = UsageStatus::from_report(&serde_json::to_vec(&report()).unwrap()).unwrap();
+        assert_eq!(usage.windows.len(), 4);
+        for window in &usage.windows[2..] {
+            assert_eq!(window.group, "Claude / GPT");
+            assert_eq!(window.percent, 0.0);
+            assert_eq!(window.resets_at, None);
+        }
+        let status = serde_json::to_value(&usage).unwrap();
+        assert_eq!(status["windows"][2]["resetsAt"], Value::Null);
+        assert_eq!(status["error"], Value::Null);
     }
 
     #[test]

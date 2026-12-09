@@ -737,7 +737,9 @@ async fn cli_catalog_and_empty_task_lifecycle() {
     for window in windows {
         let percent = window["percent"].as_f64().unwrap();
         assert!((0.0..=100.0).contains(&percent));
-        chrono::DateTime::parse_from_rfc3339(window["resetsAt"].as_str().unwrap()).unwrap();
+        if !window["resetsAt"].is_null() {
+            chrono::DateTime::parse_from_rfc3339(window["resetsAt"].as_str().unwrap()).unwrap();
+        }
     }
     assert_eq!(usage["refreshing"], false);
     assert!(usage["auth"]["requestId"].is_null());
