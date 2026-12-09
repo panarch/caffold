@@ -1575,8 +1575,12 @@ in Codex, Claude, Grok, Antigravity, and GitHub Copilot order, chosen once
 every agent before it has answered or failed. An answer that arrives later
 never replaces a model already on show. Its model picker owns agent browsing,
 model settings, and the handoff button. It lists an agent still answering with
-a loading note in place of its models and an agent that could not be asked in
-red with the reason, and leaves out an agent that answered with no models. Its
+a loading note in place of its models. From each agent's answer it leaves out
+one that offered no models and, unless it is the Task's own agent, one the
+server reports as not installed. A listed agent that could not be asked is in
+red with the reason and a button that dispatches
+`caffold:open-settings` for that agent's page. The update Task and language
+server install dialogs, which stay over a route change, close on that event. Its
 permission picker owns the approval-mode menu and returns focus to the option
 when a person cancels full access. Each picker declares its own keyboard
 targets and applies shared button, option, and popover styles from

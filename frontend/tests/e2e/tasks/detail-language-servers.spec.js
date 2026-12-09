@@ -5,6 +5,7 @@ import {
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import {
+  AGENT_MODELS_FIXTURE,
   activeTaskProjection,
   canonicalTaskState,
   captureReviewScreenshot,
@@ -14,6 +15,10 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 import { formDialogWindow } from "../support/form-dialog.js";
+import {
+  AGENT_MODELS_ROUTE,
+  fulfillAgentModels,
+} from "../support/agent-catalog-fixture.js";
 
 // What the Lucide stub in browser-defaults draws for the icons the section
 // shows.
@@ -494,6 +499,41 @@ test("says which check failed for each language and offers one install under the
   });
   await captureReviewScreenshot(page, testInfo, "task-details-language-servers-missing");
   await expect(popover).toBeVisible();
+});
+
+test("opening an agent's Settings from the install dialog's model menu closes the dialog", { tag: "@server-steady" }, async ({ page }) => {
+  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), homePath: HOME },
+    });
+  });
+  const { detailsButton, under } = await openTask(page, "repo-install-settings", {
+    enabled: true,
+    servers: [rust("failed", { failure: RUST_NOT_INSTALLED })],
+  });
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        ...AGENT_MODELS_FIXTURE,
+        unavailable: [
+          { provider: "copilot", message: "GitHub Copilot CLI is signed out.", installed: true },
+        ],
+      },
+    }),
+  );
+
+  await detailsButton.click();
+  await under.getByRole("button", { name: /^Ask an agent to install/ }).click();
+  const dialog = page.locator("caffold-language-server-install-dialog caffold-form-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /^Choose model/ }).click();
+  await dialog.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
+  await dialog.getByRole("button", { name: "Open GitHub Copilot settings", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/settings\/copilot$/);
+  await expect(dialog).toBeHidden();
 });
 
 test("asks an agent to install every missing server on the host from the home folder, returning focus to Task details", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {

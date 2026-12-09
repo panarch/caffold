@@ -15,6 +15,10 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { message as translate } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import {
+  OPEN_SETTINGS_EVENT,
+  type OpenSettingsDetail,
+} from "../open-settings-event.js";
 import { cleanLogicalPath } from "../task-format.js";
 import {
   type CaffoldTaskModelPicker,
@@ -126,8 +130,12 @@ interface Choice {
 // agent is asked again, until the next answer takes its place.
 interface AgentModelList {
   provider: string;
-  // Nothing yet, the models the agent offers, or why it could not be asked.
-  answer: { models: ModelOption[] } | { reason: string } | null;
+  // Nothing yet, the models the agent offers, or why it could not be asked
+  // and whether its executable is installed.
+  answer:
+    | { models: ModelOption[] }
+    | { reason: string; installed: boolean }
+    | null;
   // The request whose answer is taken up, and 0 while none is on its way.
   requestId: number;
 }
@@ -425,15 +433,8 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     const { waitingFor } = this.automaticChoice();
     this.modelPicker.value?.setSnapshot({
       offered: this.offeredModels(),
-      agents: this.browsableAgents()
-        // An agent that answered with no models offers nothing to choose.
-        .filter(
-          (list) =>
-            !list.answer ||
-            !("models" in list.answer) ||
-            list.answer.models.length > 0,
-        )
-        .map(pickerAgent),
+      agents: this.listedAgents().map(pickerAgent),
+      noAgentInstalled: this.noAgentInstalled(),
       browse: selected?.provider ?? waitingFor,
       selected,
       effort: this.selectedEffort(),
@@ -500,6 +501,9 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
         break;
       case "handoff":
         this.requestHandoff(intent.provider, intent.opener);
+        break;
+      case "settings":
+        this.openSettings(intent.provider);
         break;
     }
   }
@@ -580,6 +584,30 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     );
   }
 
+  // Settings is where an agent that could not be asked is set up: its own
+  // page, or the first page when no agent is installed.
+  private openSettings(provider: string) {
+    const offered = provider
+      ? this.listedAgents().some(
+          (list) =>
+            list.provider === provider &&
+            list.answer !== null &&
+            "reason" in list.answer,
+        )
+      : this.noAgentInstalled();
+    if (!offered) {
+      return;
+    }
+    this.hidePopovers();
+    this.dispatchEvent(
+      new CustomEvent<OpenSettingsDetail>(OPEN_SETTINGS_EVENT, {
+        bubbles: true,
+        composed: true,
+        detail: { section: provider },
+      }),
+    );
+  }
+
   // Picking the model on show, or one of its settings, makes the reasoning and
   // speed shown with it the person's own. Identical effort names do not
   // establish equivalent settings on another model, so another model starts
@@ -643,8 +671,9 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
     try {
       answer = agentAnswer(await getAgentModels(list.provider));
     } catch (error) {
-      // An unreadable answer is not stood in for by the last list.
-      answer = { reason: errorMessage(error) };
+      // An unreadable answer is not stood in for by the last list. It says
+      // nothing about the installation, so the agent stays listed with why.
+      answer = { reason: errorMessage(error), installed: true };
     }
     if (list.requestId !== requestId) {
       return;
@@ -736,6 +765,30 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
   // Every model the agents have answered with, in the agents' order.
   private answeredModels() {
     return this.agentLists.flatMap(modelsOf);
+  }
+
+  // The agents the menu shows. One that answered with no models offers nothing
+  // to choose, and one that is not installed is left to Settings, except the
+  // Task's own, whose menu would otherwise be empty without a reason.
+  private listedAgents() {
+    return this.browsableAgents().filter(
+      (list) =>
+        !list.answer ||
+        ("models" in list.answer
+          ? list.answer.models.length > 0
+          : list.answer.installed || list.provider === this.context.provider),
+    );
+  }
+
+  // Every agent the menu could list answered that it is not installed.
+  private noAgentInstalled() {
+    return this.browsableAgents().every(
+      (list) =>
+        list.provider !== this.context.provider &&
+        list.answer !== null &&
+        "reason" in list.answer &&
+        !list.answer.installed,
+    );
   }
 
   // The agents the menu lists: every agent for a new Task or one that can hand
@@ -905,9 +958,12 @@ export class CaffoldTaskTurnOptions extends CaffoldElement {
   }
 
   // Why no model can be chosen once every agent the control waits on has
-  // answered without one: the agent's own reason when the model on show can
-  // come from only one agent.
+  // answered without one: that no agent is installed, or the agent's own
+  // reason when the model on show can come from only one agent.
   private modelUnavailableReason() {
+    if (this.noAgentInstalled()) {
+      return translate(copy.noAgentInstalled);
+    }
     const lists = this.initialAgents();
     const answer = lists.length === 1 ? lists[0].answer : null;
     return (
@@ -990,6 +1046,7 @@ function agentAnswer(response: AgentModels): AgentModelList["answer"] {
   if (response.unavailable !== null) {
     return {
       reason: response.unavailable.trim() || translate(copy.requestFailed),
+      installed: response.installed,
     };
   }
   return { models: modelOptions(response) };

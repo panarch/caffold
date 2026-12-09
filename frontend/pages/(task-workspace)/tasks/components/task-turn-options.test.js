@@ -1149,6 +1149,154 @@ test("an agent that could not be asked goes to the menu with its reason", async 
   assert.equal(element.snapshot().model, "gpt-6-astra");
 });
 
+test("an agent that is not installed is left out of the menu, and one installed but failing stays with its reason", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+
+  await answerModels(server, {
+    models: CATALOG.models.filter((model) => model.provider !== "grok"),
+    unavailable: [
+      { provider: "grok", message: "grok was not found on PATH.", installed: false },
+      { provider: "copilot", message: "GitHub Copilot CLI is signed out.", installed: true },
+    ],
+  });
+
+  const menu = element.modelPicker.value.state;
+  assert.deepEqual(
+    menu.agents.map(({ provider, state }) => `${provider}:${state}`),
+    ["codex:answered", "claude:answered", "copilot:failed"],
+  );
+  assert.equal(menu.noAgentInstalled, false);
+  assert.equal(element.snapshot().model, "gpt-6-astra");
+});
+
+test("a Task's own agent stays in its menu when it is not installed", async (t) => {
+  const { element, server } = mount({ provider: "grok", allowHandoff: true });
+  t.after(() => server.restore());
+
+  await answerModels(server, {
+    models: CATALOG.models.filter((model) => model.provider !== "grok"),
+    unavailable: [
+      { provider: "grok", message: "grok was not found on PATH.", installed: false },
+      { provider: "copilot", message: "GitHub Copilot CLI is not installed.", installed: false },
+    ],
+  });
+
+  const menu = element.modelPicker.value.state;
+  assert.deepEqual(
+    menu.agents.map(({ provider, state }) => `${provider}:${state}`),
+    ["codex:answered", "claude:answered", "grok:failed"],
+    "another agent that is not installed is no handoff target",
+  );
+  assert.equal(menu.noAgentInstalled, false);
+  assert.equal(
+    drawing(element).model.title,
+    "Models could not be loaded. grok was not found on PATH.",
+  );
+});
+
+test("with no agent installed the menu says so and offers Settings", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+
+  await answerModels(server, {
+    models: [],
+    unavailable: AGENTS.map((provider) => ({
+      provider,
+      message: `${provider} is not installed.`,
+      installed: false,
+    })),
+  });
+
+  const menu = element.modelPicker.value.state;
+  assert.deepEqual(menu.agents, []);
+  assert.equal(menu.noAgentInstalled, true);
+  assert.equal(
+    drawing(element).model.title,
+    "Models could not be loaded. No agent is installed.",
+  );
+  assert.match(menuMarkup(element, "model"), /No agent is installed\./);
+  assert.match(
+    menuMarkup(element, "model"),
+    /data-turn-options-action="settings" data-provider=""/,
+  );
+});
+
+test("an agent installed after the menu was last opened joins it when the menu opens again", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  await answerModels(server, {
+    models: CATALOG.models.filter((model) => model.provider !== "grok"),
+    unavailable: [
+      { provider: "grok", message: "grok was not found on PATH.", installed: false },
+    ],
+  });
+  assert.equal(
+    element.modelPicker.value.state.agents.some((agent) => agent.provider === "grok"),
+    false,
+  );
+
+  openModelMenu(element);
+  await answerModels(server);
+
+  assert.equal(
+    element.modelPicker.value.state.agents.find((agent) => agent.provider === "grok")
+      ?.state,
+    "answered",
+  );
+});
+
+test("Settings opens only on the page of an agent listed as unable to answer", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  await answerModels(server, {
+    models: CATALOG.models.filter((model) => model.provider !== "grok"),
+    unavailable: [
+      { provider: "grok", message: "grok is too old.", installed: true },
+      { provider: "copilot", message: "GitHub Copilot CLI is not installed.", installed: false },
+    ],
+  });
+  const opened = [];
+  element.dispatchEvent = (event) => {
+    if (event.type === "caffold:open-settings") opened.push(event);
+    return true;
+  };
+
+  for (const provider of ["codex", "copilot", "", "grok"]) {
+    element.handleModelIntent({ detail: { type: "settings", provider } });
+  }
+
+  assert.deepEqual(
+    opened.map((event) => event.detail),
+    [{ section: "grok" }],
+    "an agent that answered, one left out, and the first page while an agent is installed open nothing",
+  );
+  assert.equal(opened[0].bubbles, true);
+  assert.equal(opened[0].composed, true);
+});
+
+test("Settings opens on its first page when no agent is installed", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  await answerModels(server, {
+    models: [],
+    unavailable: AGENTS.map((provider) => ({
+      provider,
+      message: `${provider} is not installed.`,
+      installed: false,
+    })),
+  });
+  const opened = [];
+  element.dispatchEvent = (event) => {
+    if (event.type === "caffold:open-settings") opened.push(event.detail);
+    return true;
+  };
+
+  element.handleModelIntent({ detail: { type: "settings", provider: "" } });
+
+  assert.deepEqual(opened, [{ section: "" }]);
+});
+
 test("asking the other agents again leaves an agent's list that is still on its way to arrive", async (t) => {
   const { element, server } = mount();
   t.after(() => server.restore());
@@ -1583,13 +1731,16 @@ function modelRequest(server, provider) {
 }
 
 // The catalog lists every agent; an agent answers with its own models, or with
-// why it could not be asked.
+// why it could not be asked and whether it is installed, which it is unless
+// the catalog says otherwise.
 function agentShare(catalog, provider) {
+  const unavailable = catalog.unavailable.find(
+    (agent) => agent.provider === provider,
+  );
   return {
     models: catalog.models.filter((model) => model.provider === provider),
-    unavailable:
-      catalog.unavailable.find((agent) => agent.provider === provider)
-        ?.message ?? null,
+    unavailable: unavailable?.message ?? null,
+    installed: unavailable?.installed ?? true,
   };
 }
 

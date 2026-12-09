@@ -2306,6 +2306,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/tasks/layout.js"
         )))),
+        "pages/(task-workspace)/tasks/open-settings-event.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/open-settings-event.js"
+        )))),
         "pages/(task-workspace)/tasks/task-navigator-intent-event.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),

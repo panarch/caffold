@@ -7,7 +7,11 @@ import {
   ActionHints,
 } from "#app/action-hints.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
-import { displayLocale, message as translate } from "#app/localization.js";
+import {
+  directionalValue,
+  displayLocale,
+  message as translate,
+} from "#app/localization.js";
 import { copy } from "./model-picker.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
@@ -65,6 +69,8 @@ export interface ModelPickerAgent {
 export interface ModelPickerSnapshot {
   offered: ModelPickerOption[];
   agents: ModelPickerAgent[];
+  // Every agent the menu could list answered that it is not installed.
+  noAgentInstalled: boolean;
   // The agent the menu opens on.
   browse: string;
   selected: ModelPickerOption | null;
@@ -83,7 +89,8 @@ export type ModelPickerIntent =
   | { type: "model"; model: string; provider: string }
   | { type: "effort"; effort: string }
   | { type: "speed"; speed: string }
-  | { type: "handoff"; provider: string; opener: HTMLButtonElement | null };
+  | { type: "handoff"; provider: string; opener: HTMLButtonElement | null }
+  | { type: "settings"; provider: string };
 
 /** The model menu browses agents locally. A selection or handoff goes to the turn options. */
 @customElement("caffold-task-model-picker")
@@ -95,7 +102,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
     scopedStyle(optionCheck, ".task-option-check"),
     scopedStyle(loadingRing, ".task-picker-spinner"),
     scopedStyle(busySpin, ".task-picker-spinner"),
-    scopedStyle(buttonStyle, ".task-model-handoff-button"),
+    scopedStyle(buttonStyle, ".task-model-action-button"),
     styles,
   ];
 
@@ -144,6 +151,22 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
     if (!this.state) return nothing;
     const { offered, selected } = this.state;
     const model = this.control();
+    let content: TemplateResult;
+    if (this.state.agents.length) {
+      content = this.modelBrowser(offered, selected);
+    } else if (this.state.noAgentInstalled) {
+      content = unavailableModels(
+        this.state.unavailableReason,
+        "",
+        translate(copy.openSettings),
+        this.hints,
+      );
+    } else {
+      content = html`<section>
+        <p>${translate(copy.model)}</p>
+        ${modelFallback(this.state.unavailableReason)}
+      </section>`;
+    }
     return html`
       <button
         ${drawn(this.button)}
@@ -185,14 +208,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         @caffold:keyboard-session-dismiss=${this.closeMenu}
         @click=${this.handleClick}
       >
-        <div class="task-model-popover-content">${
-          this.state.agents.length
-            ? this.modelBrowser(offered, selected)
-            : html`<section>
-                <p>${translate(copy.model)}</p>
-                ${modelFallback(this.state.unavailableReason)}
-              </section>`
-        }</div>
+        <div class="task-model-popover-content">${content}</div>
         <caffold-keyboard-navigation-presentation
           ${this.keyboard.presentation()}
         ></caffold-keyboard-navigation-presentation>
@@ -263,14 +279,24 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
       agents[0];
     const provider = browsed?.provider ?? "";
     const label = PROVIDER_LABELS[provider] ?? provider;
-    // An agent whose models are still on their way, or could not be read,
-    // says so in their place; another agent of an existing Task offers the
-    // handoff; otherwise the agent's models and the chosen one's settings.
+    // An agent whose models could not be read says why in their place, with
+    // the way to its Settings; one whose models are still on their way says
+    // so; another agent of an existing Task offers the handoff; otherwise the
+    // agent's models and the chosen one's settings.
     let content: TemplateResult;
-    if (browsed?.state !== "answered") {
+    if (browsed?.state === "failed") {
+      content = unavailableModels(
+        translate(copy.modelsCouldNotBeLoadedUnavailableReason, {
+          unavailableReason: browsed.reason,
+        }),
+        provider,
+        translate(copy.openLabelSettings, { label: directionalValue(label) }),
+        this.hints,
+      );
+    } else if (browsed?.state !== "answered") {
       content = html`<section>
         <p>${translate(copy.model)}</p>
-        ${modelFallback(browsed?.reason ?? "")}
+        ${modelFallback("")}
       </section>`;
     } else if (this.state.provider && provider !== this.state.provider) {
       content = html`<section class="task-model-handoff" aria-label=${translate(copy.continueWithLabel, { label })}>
@@ -278,9 +304,9 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         <p>${translate(copy.startNewTaskInSameDirectoryLabelReadsConversation, { label })}</p>
         <button
           ${this.hints.button({ id: `handoff:${provider}`, label: translate(copy.continueWithLabel, { label }), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, badgeAt: "top-end" })}
-          type="button" class="task-model-handoff-button"
+          type="button" class="task-model-action-button"
           data-turn-options-action="handoff" data-provider=${provider}
-        >${inlineIcon("ArrowRight", "", "task-model-handoff-icon")}<span>${translate(copy.continueWithLabel, { label })}</span></button>
+        >${inlineIcon("ArrowRight", "", "task-model-action-icon")}<span>${translate(copy.continueWithLabel, { label })}</span></button>
       </section>`;
     } else {
       content = html`<section class="task-models" aria-label=${translate(copy.models)}>
@@ -363,6 +389,8 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
         provider: dataset.provider ?? "",
         opener: this.button.value ?? null,
       });
+    } else if (type === "settings") {
+      this.emitIntent({ type: "settings", provider: dataset.provider ?? "" });
     } else if (type === "select-model") {
       this.emitIntent({
         type: "model",
@@ -594,6 +622,32 @@ function speedOption(
     <span><strong>${name}</strong></span>
     ${selected ? selectedCheck() : nothing}
   </button>`;
+}
+
+// Why models cannot be offered here, and the way to the Settings page where
+// that is fixed: an agent's own page, or the first page for `provider` "".
+function unavailableModels(
+  note: string,
+  provider: string,
+  action: string,
+  hints: ActionHints,
+) {
+  return html`<section class="task-model-unavailable">
+    <p>${translate(copy.model)}</p>
+    <p class="task-model-note">${note}</p>
+    <button
+      ${hints.button({
+        id: `settings:${encodeURIComponent(provider)}`,
+        label: action,
+        action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+        badgeAt: "top-end",
+      })}
+      type="button"
+      class="task-model-action-button"
+      data-turn-options-action="settings"
+      data-provider=${provider}
+    >${inlineIcon("Settings", "", "task-model-action-icon")}<span>${action}</span></button>
+  </section>`;
 }
 
 // A list that cannot be read is a failure to report, not a gap to fill; a

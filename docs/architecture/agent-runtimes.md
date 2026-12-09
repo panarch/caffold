@@ -87,7 +87,10 @@ minimum version, Claude runs `claude` from `PATH`, Grok uses its executable
 search, and Antigravity requires `agy` at its minimum version. The request
 therefore starts no daemon, runner, leader, or ACP process and reads no
 account. The macOS menu-bar app asks it each time its menu opens; each
-agent's Settings report stays separate.
+agent's Settings report stays separate. `GET /api/agent/models` answers
+whether its agent is installed: one that answered is, and for one that could
+not be asked it runs the same check, so the model menu can leave out an agent
+that is not installed.
 
 ## A Task belongs to one agent
 

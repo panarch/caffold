@@ -14,10 +14,12 @@ export async function getAgentModels(provider: string) {
   return requestJson<AgentModels>("/api/agent/models", { provider });
 }
 
-// The models one agent offers, or why it could not be asked.
+// The models one agent offers, or why it could not be asked and whether its
+// executable is installed.
 export interface AgentModels {
   models: AgentModel[];
   unavailable: string | null;
+  installed: boolean;
 }
 
 export interface AgentModel {

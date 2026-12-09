@@ -120,6 +120,14 @@ impl AntigravityClient {
         let root = env::temp_dir().join(format!("caffold-agy-test-{}", Uuid::new_v4()));
         Self::at_paths(&root, root.join("native-home"))
     }
+    /// A client whose `agy` is installed but older than Caffold supports.
+    #[cfg(test)]
+    pub(crate) fn below_minimum_version() -> Self {
+        let root = env::temp_dir().join(format!("caffold-agy-test-{}", Uuid::new_v4()));
+        let native_home = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/agent/antigravity/installation/fixtures/native-home-1.4.5");
+        Self::at_paths(&root, native_home)
+    }
     pub(crate) fn in_data_dir(data: &Path) -> Self {
         let native_home = env::var_os("HOME")
             .map(PathBuf::from)

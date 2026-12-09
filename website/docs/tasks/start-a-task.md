@@ -14,6 +14,7 @@ a model, and a first prompt.
    select the directory and choose a folder from the list, or choose the pencil
    button, type or paste a path, and press Enter.
 3. Open the model menu, which shows the current model. Under **Provider**,
+   which lists the agents [installed on the host](../get-started/agents.md),
    choose the agent, then choose one of its models under **Model**. When the
    model offers them, the same menu also sets the **Reasoning level** and
    **Speed**.
