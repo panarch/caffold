@@ -46,7 +46,7 @@ function createHarness(options = {}) {
   const controlledClients = options.controlledClients ?? [];
   const allClients = options.allClients ?? controlledClients;
   const context = {
-    AbortController,
+    AbortSignal: options.AbortSignal ?? AbortSignal,
     Promise,
     Response,
     Set,
@@ -63,7 +63,6 @@ function createHarness(options = {}) {
         return openCache(key);
       },
     },
-    clearTimeout: options.clearTimeout ?? clearTimeout,
     fetch: options.fetch ?? (async () => new Response("network")),
     self: {
       addEventListener(type, listener) {
@@ -92,7 +91,6 @@ function createHarness(options = {}) {
         skipWaitingCalls.push(true);
       },
     },
-    setTimeout: options.setTimeout ?? setTimeout,
   };
   const workerLanguages = vm.runInNewContext(source + "\nObject.keys(WORKER_COPY)", context);
 
@@ -331,17 +329,19 @@ for (const [name, url, cachePath] of [
 
 test("fails a missing shell request explicitly after the network bound", async () => {
   let timeoutDelay;
+  const deadline = new AbortController();
   const harness = createHarness({
+    AbortSignal: {
+      timeout(delay) {
+        timeoutDelay = delay;
+        queueMicrotask(() => deadline.abort());
+        return deadline.signal;
+      },
+    },
     fetch: (_request, { signal }) =>
       new Promise((_, reject) => {
         signal.addEventListener("abort", () => reject(new Error("aborted")));
       }),
-    setTimeout(callback, delay) {
-      timeoutDelay = delay;
-      queueMicrotask(callback);
-      return 1;
-    },
-    clearTimeout() {},
   });
 
   const response = await harness.dispatchFetch({
@@ -352,6 +352,30 @@ test("fails a missing shell request explicitly after the network bound", async (
   assert.equal(response.headers.get("Content-Language"), "en");
   assert.equal(await response.text(), "Caffold app shell is unavailable.");
   assert.equal(timeoutDelay, 3000);
+});
+
+test("keeps the shell network deadline active while the response body is pending", async () => {
+  const deadline = new AbortController();
+  const chunk = new TextEncoder().encode("/* partial shell */");
+  const harness = createHarness({
+    AbortSignal: { timeout: () => deadline.signal },
+    fetch: async (_request, { signal }) => new Response(new ReadableStream({
+      start(body) {
+        body.enqueue(chunk);
+        signal.addEventListener("abort", () => body.error(signal.reason));
+      },
+    })),
+  });
+
+  const response = await harness.dispatchFetch({
+    method: "GET",
+    url: "https://caffold.test/assets/styles.css",
+  });
+  assert.equal(response.status, 200);
+  const reader = response.body.getReader();
+  assert.deepEqual(await reader.read(), { value: chunk, done: false });
+  deadline.abort(new DOMException("Shell response timed out", "TimeoutError"));
+  await assert.rejects(reader.read(), { name: "TimeoutError" });
 });
 
 test("a missing offline app page uses the last confirmed host language ahead of the browser's", async () => {
