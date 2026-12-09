@@ -230,6 +230,41 @@ test("leaving Conversation for Review closes Handoff and keeps the source draft"
   await expect(dialog).toBeHidden();
 });
 
+test("opening an agent's Settings from the handoff model menu closes Handoff", { tag: "@server-steady" }, async ({ page }) => {
+  const detail = taskDetailFixture();
+  detail.threadId = detail.task.id = detail.task.threadId = "handoff-settings";
+  detail.provider = "claude";
+  detail.workspaceAccess = { mode: "readWrite" };
+  await installEventSourceMock(page, { autoOpen: true });
+  await page.route(AGENT_MODELS_ROUTE, route => fulfillAgentModels(route, { json: {
+    models: [
+      AGENT_MODELS_FIXTURE.models[0],
+      { provider: "claude", model: "claude-model", displayName: "Claude model", isDefault: true, efforts: [], speeds: [] },
+    ],
+    unavailable: [
+      { provider: "copilot", message: "GitHub Copilot CLI is signed out.", installed: true },
+    ],
+  } }));
+  await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: activeTaskProjection([detail.task]) }));
+  await page.route("**/api/tasks/handoff-settings", route => route.fulfill({ json: detail }));
+
+  await page.goto("/tasks/handoff-settings");
+  await emitTaskDetailBootstrap(page, detail);
+  const composer = page.locator(".task-follow-up-form");
+  await composer.getByRole("button", { name: /^Choose model/ }).click();
+  await composer.getByRole("button", { name: "Codex", exact: true }).click();
+  await composer.getByRole("button", { name: "Continue with Codex", exact: true }).click();
+  const dialog = formDialog(page, { name: "Continue with another agent" });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: /^Choose model/ }).click();
+  await dialog.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
+  await dialog.getByRole("button", { name: "Open GitHub Copilot settings", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/settings\/copilot$/);
+  await expect(dialog).toBeHidden();
+});
+
 for (const unavailable of [true, false]) {
   test(`keeps the existing model-picker lock for ${unavailable ? "unavailable workspaces" : "active ordinary Tasks"}`, { tag: "@server-steady" }, async ({ page }) => {
     await installEventSourceMock(page, { autoOpen: true });

@@ -31,6 +31,10 @@ pub(super) struct AgentModelsPayload {
     models: Vec<AgentModel>,
     /// Why the agent could not be asked, when it could not.
     unavailable: Option<String>,
+    /// Whether the agent's executable is installed. An agent that answered
+    /// is; one that could not be asked is checked the way the installations
+    /// route checks it.
+    installed: bool,
 }
 
 /// One agent and whether it is installed, as the menu-bar app lists it.
@@ -127,10 +131,12 @@ pub(super) async fn agent_models(
                 })
                 .collect(),
             unavailable: None,
+            installed: true,
         },
         Err(message) => AgentModelsPayload {
             models: Vec::new(),
             unavailable: Some(message),
+            installed: installation(&state, provider).await != AgentInstallation::NotInstalled,
         },
     }))
 }
@@ -197,11 +203,11 @@ pub(super) async fn agent_installations(
     State(state): State<TaskState>,
 ) -> Json<AgentInstallationsPayload> {
     let (codex, claude, grok, antigravity, copilot) = tokio::join!(
-        codex_installation(),
-        state.task_runtime.claude().installation(),
-        state.task_runtime.grok().installation(),
-        state.task_runtime.antigravity().installation(),
-        state.task_runtime.copilot().installation(),
+        installation(&state, TaskProvider::Codex),
+        installation(&state, TaskProvider::Claude),
+        installation(&state, TaskProvider::Grok),
+        installation(&state, TaskProvider::Antigravity),
+        installation(&state, TaskProvider::Copilot),
     );
     let agents = [
         (TaskProvider::Codex, codex),
@@ -220,6 +226,18 @@ pub(super) async fn agent_installations(
     Json(AgentInstallationsPayload { agents })
 }
 
+/// Whether one agent is installed, from the executable it would start for a
+/// Task.
+async fn installation(state: &TaskState, provider: TaskProvider) -> AgentInstallation {
+    match provider {
+        TaskProvider::Codex => codex_installation().await,
+        TaskProvider::Claude => state.task_runtime.claude().installation().await,
+        TaskProvider::Grok => state.task_runtime.grok().installation().await,
+        TaskProvider::Antigravity => state.task_runtime.antigravity().installation().await,
+        TaskProvider::Copilot => state.task_runtime.copilot().installation().await,
+    }
+}
+
 fn display_name(provider: TaskProvider) -> &'static str {
     match provider {
         TaskProvider::Codex => "Codex",
@@ -234,6 +252,7 @@ fn display_name(provider: TaskProvider) -> &'static str {
 mod tests {
     use crate::agent::driver::{PermissionModeOption, REVIEWED_PERMISSION_MODE};
 
+    use crate::agent::antigravity::AntigravityClient;
     use crate::agent::codex::CodexThreadClient;
     use crate::agent::codex::CodexThreadError;
     use crate::agent::codex::MockCodexResponse;
@@ -353,6 +372,56 @@ mod tests {
                 .unavailable
                 .is_some_and(|message| !message.is_empty())
         );
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_answers_is_installed() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "model/list",
+            current_model_list_response(),
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
+        let Json(payload) = agent_models(State(state), asking("codex")).await.unwrap();
+
+        assert!(payload.installed);
+    }
+
+    #[tokio::test]
+    async fn an_agent_without_its_executable_answers_that_it_is_not_installed() {
+        // The model menu leaves such an agent out rather than listing it as
+        // failed.
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+
+        let Json(payload) = agent_models(State(state), asking("copilot")).await.unwrap();
+
+        assert!(payload.unavailable.is_some());
+        assert!(!payload.installed);
+    }
+
+    #[tokio::test]
+    async fn an_installed_agent_that_cannot_be_asked_answers_that_it_is_installed() {
+        // An installation Caffold cannot run is still there to fix in Settings.
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_antigravity(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+            AntigravityClient::below_minimum_version(),
+        )
+        .await;
+
+        let Json(payload) = agent_models(State(state), asking("antigravity"))
+            .await
+            .unwrap();
+
+        assert!(payload.unavailable.is_some());
+        assert!(payload.installed);
     }
 
     fn asking(provider: &str) -> Query<AgentModelsQuery> {

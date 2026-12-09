@@ -6,6 +6,7 @@ import {
   mockCaffoldUpdate,
 } from "./support/browser-defaults.js";
 import {
+  AGENT_MODELS_FIXTURE,
   activeTaskProjection,
   captureReviewScreenshot,
   createdTaskResponse,
@@ -14,6 +15,10 @@ import {
 } from "./support/task-fixtures.js";
 import { taskDetailFixture } from "./support/task-api-fixture.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
+import {
+  AGENT_MODELS_ROUTE,
+  fulfillAgentModels,
+} from "./support/agent-catalog-fixture.js";
 
 const UPDATE_DIRECTORY =
   "Users/me/Library/Application Support/Caffold/data/caffold-updates";
@@ -589,4 +594,29 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
   expect(prompts[0].prompt).toBe(creates[0].titleSource);
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/tasks\/thread-update$/);
+});
+
+test("opening an agent's Settings from the update Task's model menu closes the dialog", { tag: "@server-steady" }, async ({ page }) => {
+  await answerUpdates(page, AVAILABLE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        ...AGENT_MODELS_FIXTURE,
+        unavailable: [
+          { provider: "copilot", message: "GitHub Copilot CLI is signed out.", installed: true },
+        ],
+      },
+    }),
+  );
+  await page.goto("/settings/about");
+  await updatesSection(page).getByRole("button", { name: "Update Caffold" }).click();
+  const dialog = page.locator("caffold-update-task-dialog caffold-form-dialog");
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: /^Choose model/ }).click();
+  await dialog.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
+  await dialog.getByRole("button", { name: "Open GitHub Copilot settings", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/settings\/copilot$/);
+  await expect(dialog).toBeHidden();
 });

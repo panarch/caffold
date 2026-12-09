@@ -431,7 +431,26 @@ pub(in crate::app::tasks) mod test_support {
         client: CodexThreadClient,
         permission_reviewer: Option<PermissionReviewer>,
     ) -> (TaskState, agent::claude::MockRunnerHandle) {
-        task_state_with(fs, client, permission_reviewer, TaskTerminals::for_tests()).await
+        task_state_with(
+            fs,
+            client,
+            permission_reviewer,
+            TaskTerminals::for_tests(),
+            antigravity_in_a_new_data_dir(),
+        )
+        .await
+    }
+
+    /// The same state with the given Antigravity, for the paths that depend on
+    /// whether its executable is installed.
+    pub(in crate::app::tasks) async fn task_state_with_antigravity(
+        fs: RootedFs,
+        client: CodexThreadClient,
+        antigravity: AntigravityClient,
+    ) -> TaskState {
+        let (state, _runner) =
+            task_state_with(fs, client, None, TaskTerminals::for_tests(), antigravity).await;
+        state
     }
 
     /// The same state, keeping the Task terminals so a test can open one and
@@ -441,7 +460,14 @@ pub(in crate::app::tasks) mod test_support {
         client: CodexThreadClient,
     ) -> (TaskState, TaskTerminals) {
         let terminals = TaskTerminals::for_tests();
-        let (state, _runner) = task_state_with(fs, client, None, terminals.clone()).await;
+        let (state, _runner) = task_state_with(
+            fs,
+            client,
+            None,
+            terminals.clone(),
+            antigravity_in_a_new_data_dir(),
+        )
+        .await;
         (state, terminals)
     }
 
@@ -450,6 +476,7 @@ pub(in crate::app::tasks) mod test_support {
         client: CodexThreadClient,
         permission_reviewer: Option<PermissionReviewer>,
         terminals: TaskTerminals,
+        antigravity: AntigravityClient,
     ) -> (TaskState, agent::claude::MockRunnerHandle) {
         let (shutdown, _) = broadcast::channel(16);
         let worktree_root = fs.root().join(".caffold-test/worktrees");
@@ -469,9 +496,7 @@ pub(in crate::app::tasks) mod test_support {
                 claude,
                 grok: GrokClient::unreachable(),
                 copilot: CopilotClient::uninstalled(),
-                antigravity: AntigravityClient::in_data_dir(
-                    &env::temp_dir().join(Uuid::new_v4().to_string()),
-                ),
+                antigravity,
                 codex_mcp: None,
             },
             permission_reviewer,
@@ -481,6 +506,10 @@ pub(in crate::app::tasks) mod test_support {
         state.task_runtime.install_test_client(1, client).await;
         state.detail.start_runtime_signal_driver();
         (state, runner)
+    }
+
+    fn antigravity_in_a_new_data_dir() -> AntigravityClient {
+        AntigravityClient::in_data_dir(&env::temp_dir().join(Uuid::new_v4().to_string()))
     }
 
     /// The same state, with a Grok whose leader a scripted stand-in plays,

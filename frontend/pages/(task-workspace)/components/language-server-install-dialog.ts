@@ -165,6 +165,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
             ? html`<caffold-task-turn-options
                 ${drawn(this.turnOptions)}
                 @caffold:task-turn-options-change=${this.updateSetup}
+                @caffold:open-settings=${this.leaveForSettings}
               ></caffold-task-turn-options>`
             : nothing
         }
@@ -291,6 +292,12 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     this.turnOptions.value?.hidePopovers();
     this.choosing = false;
     this.draw();
+  }
+
+  // Settings opens in place of the page under the dialog, so the dialog
+  // closes rather than staying over it.
+  private leaveForSettings() {
+    this.dialog.value?.close(undefined, { focusOpener: false });
   }
 
   private draw() {

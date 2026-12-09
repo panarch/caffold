@@ -301,8 +301,12 @@ is not an implicit side effect of task creation.
 Global New and Section New provide the same Composer, turn options, and error
 behavior. The model menu offers each agent's models as that agent answers, so
 a model can be chosen while another agent is still answering. An agent still
-answering shows **Loading models...** when browsed, and one that could not be
-asked is listed in red and shows why. The model menu offers a model's speeds
+answering shows **Loading models...** when browsed. An installed agent that
+could not be asked is listed in red and, when browsed, shows why with a button
+that opens its Settings page, closing any dialog the menu sits in. An agent
+that is not installed is left out, except a Task's own agent, which is listed
+the same way; when no agent is installed, the menu says so and offers
+Settings. The model menu offers a model's speeds
 after **Normal**, under the names its agent gives them, and the closed model
 control marks a faster speed with a lightning bolt, or a rocket for
 **Ultrafast**. Section New fixes cwd to

@@ -141,7 +141,7 @@
   overflow-wrap: anywhere;
 }
 
-.task-model-handoff-button {
+.task-model-action-button {
   grid-template-columns: auto minmax(0, 1fr);
   min-height: var(--interface-compact-visual-size);
   max-width: 100%;
@@ -151,13 +151,21 @@
   overflow-wrap: anywhere;
 }
 
-.task-model-handoff-button::before {
+.task-model-action-button::before {
   inset-block: calc(0px - var(--interface-compact-hit-outset));
 }
 
-.task-model-handoff-icon {
+.task-model-action-icon {
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
+}
+
+/* The way to Settings sits under the reason, as wide as its label, starting
+   where the reason's text starts. */
+.task-model-unavailable > .task-model-action-button {
+  justify-self: start;
+  margin-block-start: var(--interface-space-2);
+  margin-inline: 0.375rem;
 }
 
 .task-provider-list,

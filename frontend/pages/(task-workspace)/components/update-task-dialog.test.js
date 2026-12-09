@@ -165,7 +165,7 @@ test("renders the agreed text and two buttons", () => {
     drawn,
     /<p class="update-task-dialog-permission-hint">To let the agent recover Caffold even if the restore fails, choose the mode that allows everything \(Full access or Allow all\)\. Other modes can stop at the update command, and no one can answer approvals while Caffold restarts, including Caffold decides\./,
   );
-  assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" >/);
+  assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" @caffold:open-settings="" >/);
   assert.match(
     drawn,
     /slot="actions" type="button" value="cancel" [^>]*\?disabled="false" ><span class="sr-only"><\/span>Cancel</,

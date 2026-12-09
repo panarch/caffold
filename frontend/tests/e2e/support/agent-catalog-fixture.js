@@ -84,16 +84,19 @@ export const AGENT_MODELS_ROUTE = /\/api\/agent\/models(?:\?|$)/;
 
 // Answers one agent's model request the way the server does: with that
 // agent's share of a catalog that lists every agent. An agent the catalog does
-// not name answers with no models.
+// not name answers with no models. An agent that could not be asked is
+// installed unless its entry says otherwise.
 export function fulfillAgentModels(route, { json: catalog, ...response }) {
   const provider = new URL(route.request().url()).searchParams.get("provider");
+  const unavailable = (catalog.unavailable ?? []).find(
+    (agent) => agent.provider === provider,
+  );
   return route.fulfill({
     ...response,
     json: {
       models: catalog.models.filter((model) => model.provider === provider),
-      unavailable:
-        (catalog.unavailable ?? []).find((agent) => agent.provider === provider)
-          ?.message ?? null,
+      unavailable: unavailable?.message ?? null,
+      installed: unavailable?.installed ?? true,
     },
   });
 }

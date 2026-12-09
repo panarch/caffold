@@ -186,7 +186,7 @@ test("retains two readable columns and model-specific controls at each viewport"
   await captureReviewScreenshot(page, testInfo, "model-picker-short");
 });
 
-test("keeps an agent that could not be read, and its reason, readable at each viewport", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+test("keeps an agent that could not be read, its reason, and the way to its Settings readable at each viewport", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const reason =
     "GitHub Copilot CLI did not answer in time. Its runtime may still be starting, or GitHub may be slow to answer its model request.";
   await installTaskApiFixture(page);
@@ -206,6 +206,9 @@ test("keeps an agent that could not be read, and its reason, readable at each vi
   await expect(copilot).toHaveClass(/is-unavailable/);
   await copilot.click();
   await expect(menu.locator(".task-provider-models")).toContainText(reason);
+  await expect(
+    menu.getByRole("button", { name: "Open GitHub Copilot settings", exact: true }),
+  ).toBeVisible();
   const layout = await menu.evaluate((element) => {
     const pane = element.querySelector(".task-provider-models").getBoundingClientRect();
     const note = element.querySelector(".task-provider-models .task-model-note");
@@ -213,18 +216,119 @@ test("keeps an agent that could not be read, and its reason, readable at each vi
     const name = element.querySelector('.task-provider-option[data-provider="copilot"] strong');
     const nameBox = name.getBoundingClientRect();
     const row = name.closest("button").getBoundingClientRect();
+    const settings = element.querySelector(".task-provider-models .task-model-action-button");
+    const settingsBox = settings.getBoundingClientRect();
+    const settingsLabel = settings.querySelector("span:last-child");
     return {
       noteInsideColumn: noteBox.left >= pane.left - 0.5 && noteBox.right <= pane.right + 0.5,
       noteUnclipped: note.scrollWidth <= note.clientWidth + 1,
       nameInsideRow: nameBox.left >= row.left - 0.5 && nameBox.right <= row.right + 0.5,
       nameUnclipped: name.scrollWidth <= name.clientWidth + 1,
+      settingsBelowNote: settingsBox.top >= noteBox.bottom - 0.5,
+      settingsInsideColumn: settingsBox.left >= pane.left - 0.5 && settingsBox.right <= pane.right + 0.5,
+      settingsUnclipped: settingsLabel.scrollWidth <= settingsLabel.clientWidth + 1,
       overflow: element.scrollWidth > element.clientWidth,
     };
   });
   expect(layout).toEqual({
-    noteInsideColumn: true, noteUnclipped: true, nameInsideRow: true, nameUnclipped: true, overflow: false,
+    noteInsideColumn: true, noteUnclipped: true, nameInsideRow: true, nameUnclipped: true,
+    settingsBelowNote: true, settingsInsideColumn: true, settingsUnclipped: true, overflow: false,
   });
   await captureReviewScreenshot(page, testInfo, "model-picker-unavailable-agent");
+});
+
+test("leaves out agents that are not installed and opens Settings for one installed that cannot answer", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        models: catalog().filter((model) => ["codex", "claude"].includes(model.provider)),
+        unavailable: [
+          { provider: "grok", message: "grok was not found on PATH.", installed: false },
+          { provider: "antigravity", message: "Refresh Antigravity Settings after signing in", installed: false },
+          { provider: "copilot", message: "GitHub Copilot CLI is signed out.", installed: true },
+        ],
+      },
+    }),
+  );
+  await page.goto("/tasks/new?cwd=src");
+  const menu = page.locator(".task-new-form .task-model-popover");
+  await page.locator(".task-new-form .task-model-button").click();
+
+  await expect(menu.locator(".task-provider-option")).toHaveText(["Codex", "Claude", "GitHub Copilot"]);
+  const copilot = menu.locator('.task-provider-option[data-provider="copilot"]');
+  await expect(copilot).toHaveClass(/is-unavailable/);
+  await copilot.click();
+  await expect(menu.locator(".task-provider-models .task-model-note")).toHaveText(
+    "Models could not be loaded. GitHub Copilot CLI is signed out.",
+  );
+  await menu.getByRole("button", { name: "Open GitHub Copilot settings", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/settings\/copilot$/);
+  await expect(menu).toBeHidden();
+});
+
+test("says no agent is installed and opens Settings when none is", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        models: [],
+        unavailable: AGENTS.map((provider) => ({
+          provider,
+          message: `${provider} was not found.`,
+          installed: false,
+        })),
+      },
+    }),
+  );
+  await page.goto("/tasks/new?cwd=src");
+  const trigger = page.locator(".task-new-form .task-model-button");
+  const menu = page.locator(".task-new-form .task-model-popover");
+  await expect(trigger).toHaveAttribute(
+    "title",
+    "Models could not be loaded. No agent is installed.",
+  );
+  await trigger.click();
+
+  await expect(menu.locator(".task-provider-option")).toHaveCount(0);
+  await expect(menu.locator(".task-model-note")).toHaveText("No agent is installed.");
+  await menu.getByRole("button", { name: "Open Settings", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("keeps a Task's own agent in its menu when that agent is not installed", { tag: "@server-steady" }, async ({ page }) => {
+  await installTaskApiFixture(page);
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        models: catalog().filter((model) => model.provider === "claude"),
+        unavailable: ["codex", "grok", "antigravity", "copilot"].map((provider) => ({
+          provider,
+          message: `${provider} was not found.`,
+          installed: false,
+        })),
+      },
+    }),
+  );
+  const detail = taskDetailFixture({ model: "shared" });
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, detail);
+  const picker = page.locator(".task-follow-up-form caffold-task-turn-options");
+  await picker.locator(".task-model-button").click();
+  const menu = picker.locator(".task-model-popover");
+
+  await expect(menu.locator(".task-provider-option")).toHaveText(["Codex"]);
+  await expect(menu.locator(".task-provider-option")).toHaveClass(/is-unavailable/);
+  await expect(menu.locator(".task-model-note")).toHaveText(
+    "Models could not be loaded. codex was not found.",
+  );
+  await expect(menu.getByRole("button", { name: "Open Codex settings", exact: true })).toBeVisible();
 });
 
 test("scrolls a long model list in place with readable names, stable selection, and its settings in view", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {

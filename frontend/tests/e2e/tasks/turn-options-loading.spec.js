@@ -129,7 +129,7 @@ test("a new Task offers the agents that answered while another is still on its w
 
   copilot.resolve((route) =>
     route.fulfill({
-      json: { models: [], unavailable: "Copilot CLI did not answer in time." },
+      json: { models: [], unavailable: "Copilot CLI did not answer in time.", installed: true },
     }),
   );
   await expect(copilotOption).toHaveClass(/is-unavailable/);
@@ -137,8 +137,8 @@ test("a new Task offers the agents that answered while another is still on its w
     "title",
     "Models could not be loaded. Copilot CLI did not answer in time.",
   );
-  await expect(models).toContainText(
-    "Models could not be loaded. Copilot CLI did not answer in time. Reload the page to try again.",
+  await expect(models.locator(".task-model-note")).toHaveText(
+    "Models could not be loaded. Copilot CLI did not answer in time.",
   );
   await expect(modelButton).toContainText("6 Astra");
 });

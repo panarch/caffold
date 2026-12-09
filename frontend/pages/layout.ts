@@ -45,6 +45,7 @@ import {
   CAFFOLD_UPDATE_CHECK_REQUEST_EVENT,
   type CaffoldUpdateSnapshot,
 } from "./(task-workspace)/settings/about/page.js";
+import { OPEN_SETTINGS_EVENT } from "./(task-workspace)/tasks/open-settings-event.js";
 import {
   CAFFOLD_BUILD_MISMATCH_RELOAD_EVENT,
   type CaffoldBuildMismatchAlert,
@@ -269,7 +270,7 @@ export class CaffoldAppShell extends CaffoldElement {
     this.addEventListener("caffold:open-tasks", () => {
       this.navigateToRoute({ kind: "tasks" });
     });
-    this.addEventListener("caffold:open-settings", (event) => {
+    this.addEventListener(OPEN_SETTINGS_EVENT, (event) => {
       this.navigateToRoute({
         kind: "settings",
         section: event.detail?.section ?? "",

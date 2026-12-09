@@ -186,7 +186,7 @@ test("names the server, where it goes and its command, with the agent pickers an
     drawn,
     /<ul slot="description" class="language-server-install-list"> <li> <span>rust-analyzer for the 1\.94-aarch64-apple-darwin toolchain<\/span> <code>rustup component add rust-analyzer rust-src --toolchain 1\.94-aarch64-apple-darwin<\/code> <\/li>/,
   );
-  assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" >/);
+  assert.match(drawn, /<caffold-task-turn-options @caffold:task-turn-options-change="" @caffold:open-settings="" >/);
   assert.doesNotMatch(drawn, /Full access|Allow all/);
   assert.match(
     drawn,

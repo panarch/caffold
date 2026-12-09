@@ -501,6 +501,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/settings/about/page.js",
   "/assets/pages/(task-workspace)/tasks/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/layout.js",
+  "/assets/pages/(task-workspace)/tasks/open-settings-event.js",
   "/assets/pages/(task-workspace)/tasks/task-navigator-intent-event.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/layout.js",

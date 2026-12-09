@@ -16,6 +16,10 @@ import {
 } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
+import {
+  OPEN_SETTINGS_EVENT,
+  type OpenSettingsDetail,
+} from "../open-settings-event.js";
 import { cleanLogicalPath } from "../task-format.js";
 import { copy } from "./composer.locale.js";
 import "./composer/components/attachments.js";
@@ -52,10 +56,6 @@ import { NORMAL_SPEED } from "./task-turn-options.js";
 
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./composer.css.js";
-
-export interface OpenSettingsDetail {
-  section: string;
-}
 
 // Where the Composer sends and how it reads. A follow-up Composer belongs to
 // one Task; `provider` through `permissionMode` are what that Task or the
@@ -1231,7 +1231,7 @@ export class CaffoldTaskComposer extends CaffoldElement {
     }
     if (phase === "notReady" || (phase === "error" && !this.voice.ready)) {
       this.dispatchEvent(
-        new CustomEvent<OpenSettingsDetail>("caffold:open-settings", {
+        new CustomEvent<OpenSettingsDetail>(OPEN_SETTINGS_EVENT, {
           bubbles: true,
           composed: true,
           detail: { section: "voice" },
@@ -1633,6 +1633,5 @@ declare global {
   interface HTMLElementEventMap {
     "caffold:task-composer-intent": CustomEvent<ComposerIntentDetail>;
     "caffold:task-composer-submit": CustomEvent<ComposerSubmitDetail>;
-    "caffold:open-settings": CustomEvent<OpenSettingsDetail>;
   }
 }
