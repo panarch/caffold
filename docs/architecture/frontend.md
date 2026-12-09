@@ -1973,11 +1973,12 @@ keyboard hides with its list, so once the route shows the other list, Review
 focuses the same choice in that list's heading.
 
 Detail captures the visible navigator's position before leaving Review. The
-shared File Tree restores it when the list is shown. For a file opened by a
-link, Files waits for the directory reads that put the linked row in its
-tree. After restoration, File Tree scrolls only as far as needed to show the
-row, including when a person opens the folded drawer. Changing the selected
-file discards a pending reveal.
+shared File Tree restores it in the frame where the list first has a size,
+before that frame is drawn. For a file opened by a link, Files waits for the
+directory reads that put the linked row in its tree. After restoration, File
+Tree scrolls only as far as needed to show the row, including when a person
+opens the folded drawer. Changing the selected file discards a pending
+reveal.
 
 A view's place is kept in the terms of the leaf that drew it: for source or a
 diff, whose wrapped rows change height with the viewer's width, the row at the

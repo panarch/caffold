@@ -598,15 +598,29 @@ export async function refuseTaskDetail(page, threadId, code) {
   }, { requestedThreadId: threadId, refusal: code });
 }
 
+// The page only starts `open()`. Chromium can lose a promise an evaluate
+// awaits ("Promise was collected", which Playwright reports as a destroyed
+// execution context), so Node polls for how the opening ended.
 export async function openTaskWithBootstrap(tasksPage, detail) {
-  await tasksPage.locator("caffold-task-detail").evaluate(async (taskDetail, bootstrapDetail) => {
+  const taskDetail = tasksPage.locator("caffold-task-detail");
+  await taskDetail.evaluate((element, bootstrapDetail) => {
     const threadId =
       bootstrapDetail.threadId ??
       bootstrapDetail.task?.threadId ??
       bootstrapDetail.task?.id;
-    const opening = taskDetail.open(threadId);
-    await new Promise((resolve) => setTimeout(resolve));
-    window.__caffoldTaskSse.bootstrap(bootstrapDetail);
-    await opening;
+    element.testOpenOutcome = "pending";
+    element.open(threadId).then(
+      () => {
+        element.testOpenOutcome = "opened";
+      },
+      (error) => {
+        element.testOpenOutcome = `failed: ${error}`;
+      },
+    );
+    setTimeout(() => window.__caffoldTaskSse.bootstrap(bootstrapDetail));
   }, detail);
+  const outcome = () =>
+    taskDetail.evaluate((element) => element.testOpenOutcome);
+  await expect.poll(outcome).not.toBe("pending");
+  expect(await outcome()).toBe("opened");
 }

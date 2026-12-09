@@ -604,8 +604,9 @@ export class CaffoldFileTree extends CaffoldElement {
     }
   }
 
-  // A folded list can have rows without a scrollport size. Once visible,
-  // restore its position before applying the reveal requested by a link.
+  // A folded list can have rows without a scrollport size. In the frame it
+  // has one, before that frame is drawn, restore its position and then apply
+  // the reveal requested by a link.
   private scrollWhenShown() {
     const scroller = this.scroller();
     if (!scroller || this.visibleScrollObserver) {
@@ -615,21 +616,16 @@ export class CaffoldFileTree extends CaffoldElement {
       if (!scroller.clientHeight) {
         return;
       }
-      requestAnimationFrame(() => {
-        if (this.visibleScrollObserver !== observer || !scroller.clientHeight) {
-          return;
-        }
-        const restore = this.pendingScrollRestore;
-        const reveal = this.requestedRevealKey;
-        this.clearPendingScroll();
-        if (restore) {
-          scroller.scrollTop = restore.top;
-          scroller.scrollLeft = restore.left;
-        }
-        if (reveal) {
-          this.scrollRowIntoView(reveal);
-        }
-      });
+      const restore = this.pendingScrollRestore;
+      const reveal = this.requestedRevealKey;
+      this.clearPendingScroll();
+      if (restore) {
+        scroller.scrollTop = restore.top;
+        scroller.scrollLeft = restore.left;
+      }
+      if (reveal) {
+        this.scrollRowIntoView(reveal);
+      }
     });
     this.visibleScrollObserver = observer;
     observer.observe(scroller);
