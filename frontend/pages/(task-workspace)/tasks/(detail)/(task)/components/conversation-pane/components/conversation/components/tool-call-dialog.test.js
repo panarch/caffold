@@ -41,18 +41,19 @@ test("draws a finished call's details, its input, and each piece of its result",
   assert.match(drawn, /<dt>Server<\/dt><dd><code>caffold<\/code><\/dd>/);
   assert.match(drawn, /<dt>Duration<\/dt><dd>1s<\/dd>/);
   // The input and each piece with text in it are code blocks, named after
-  // what they hold; a tag's whitespace, the JSON's included, reads as spaces.
+  // what they hold and complete once the call has ended; a tag's whitespace,
+  // the JSON's included, reads as spaces.
   assert.match(
     drawn,
-    /<caffold-task-code-block \.label="JSON" \.text="\{ "noteId": "n-1" \}"><\/caffold-task-code-block>/,
+    /<caffold-task-code-block \.label="JSON" \.text="\{ "noteId": "n-1" \}" \.complete="true"><\/caffold-task-code-block>/,
   );
   assert.match(
     drawn,
-    /<caffold-task-code-block data-tool-call-result-part="text" \.label="Plain text" \.text="# Note">/,
+    /<caffold-task-code-block data-tool-call-result-part="text" \.label="Plain text" \.text="# Note" \.complete="true">/,
   );
   assert.match(
     drawn,
-    /<caffold-task-code-block data-tool-call-result-part="json" \.label="JSON" \.text="\{ "name": "Note" \}">/,
+    /<caffold-task-code-block data-tool-call-result-part="json" \.label="JSON" \.text="\{ "name": "Note" \}" \.complete="true">/,
   );
   assert.match(
     drawn,
@@ -78,6 +79,27 @@ test("says what a call does not have yet, or did not have", () => {
   assert.doesNotMatch(running, /caffold-task-code-block/, "a note has no code block");
   assert.match(running, /<pre data-tool-call-result-part="none">\(No result yet\)<\/pre>/);
   assert.match(finished, /<pre data-tool-call-result-part="none">\(No result\)<\/pre>/);
+});
+
+test("draws a running call's code blocks as not yet complete", () => {
+  const running = html(
+    dialogHost({
+      toolCall: toolCall({
+        status: "inProgress",
+        input: { noteId: "n-1" },
+        result: [{ type: "text", text: '{"name":' }],
+      }),
+    }),
+  );
+
+  assert.match(
+    running,
+    /<caffold-task-code-block \.label="JSON" \.text="\{ "noteId": "n-1" \}" \.complete="false">/,
+  );
+  assert.match(
+    running,
+    /<caffold-task-code-block data-tool-call-result-part="text" \.label="Plain text" \.text="\{"name":" \.complete="false">/,
+  );
 });
 
 test("follows the open call to its newest report, and only that call", () => {

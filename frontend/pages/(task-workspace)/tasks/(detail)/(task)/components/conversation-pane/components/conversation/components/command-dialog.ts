@@ -234,6 +234,7 @@ function commandTemplate(
               ${drawn(output)}
               .label=${message(copy.plainText)}
               .text=${command.output}
+              .complete=${command.status !== "inProgress"}
             ></caffold-task-code-block>`
           : html`<pre
               ${surfaces.surface({

@@ -53,9 +53,27 @@ test("draws a failed command's details and output, and only the details it has",
   }));
   assert.match(
     printed,
-    /<caffold-task-code-block \.label="Plain text" \.text="FAIL src\/app\.test\.js"><\/caffold-task-code-block>/,
+    /<caffold-task-code-block \.label="Plain text" \.text="FAIL src\/app\.test\.js" \.complete="true"><\/caffold-task-code-block>/,
   );
   assert.doesNotMatch(printed, /\(No output\)/);
+
+  // Output still being printed is not complete.
+  const printing = html(dialogHost({
+    command: {
+      key: "item:thread-1::npm",
+      command: "npm test",
+      cwd: "",
+      status: "inProgress",
+      output: "RUNS src/app.test.js",
+      exitCode: null,
+      durationMs: null,
+      createdMs: null,
+    },
+  }));
+  assert.match(
+    printing,
+    /<caffold-task-code-block \.label="Plain text" \.text="RUNS src\/app\.test\.js" \.complete="false"><\/caffold-task-code-block>/,
+  );
 
   const empty = html(dialogHost({}));
   assert.doesNotMatch(empty, /data-command-status="\w/);

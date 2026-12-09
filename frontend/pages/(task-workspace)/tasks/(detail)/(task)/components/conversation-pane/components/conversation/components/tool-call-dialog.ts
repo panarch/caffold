@@ -200,6 +200,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                           ${drawn(this.codeBlocks.of("input"))}
                           .label=${"JSON"}
                           .text=${asJson(payload.input)}
+                          .complete=${status !== "inProgress"}
                         ></caffold-task-code-block>`
                   }
                 </section>
@@ -240,6 +241,7 @@ export class CaffoldTaskToolCallDialog extends CaffoldElement {
                                     ? asJson(part.value)
                                     : part.text
                                 }
+                                .complete=${status !== "inProgress"}
                               ></caffold-task-code-block>`,
                         )
                       : html`<pre data-tool-call-result-part="none">${

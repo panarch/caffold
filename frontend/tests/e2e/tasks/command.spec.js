@@ -268,6 +268,61 @@ test("a dialog opened on a running command follows it to its end where the reade
   await captureReviewScreenshot(page, testInfo, "command-output-finished");
 });
 
+test("JSON a running command prints is formatted once the command ends", { tag: "@server-changes" }, async ({
+  page,
+}, testInfo) => {
+  const threadId = "thread_command_component";
+  const turnId = "turn_command_json";
+  const now = 1_767_450_000_000;
+  const printed = JSON.stringify([
+    { number: 711, title: "Prevent stalled shell responses from blocking updates" },
+    { number: 710, title: "Hide agents that are not installed from the model menu" },
+  ]);
+  const task = activeTask(threadId, turnId, now);
+  const started = turnEvent("event_turn_started", "turn_started", now, turnId, {
+    status: "inProgress",
+  });
+  const running = commandEvent(now + 1_000, turnId, {
+    command: "gh pr list --json number,title",
+    status: "inProgress",
+    output: printed,
+  });
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: taskDetail(task, [started, running], 1) }),
+  );
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, taskDetail(task, [started, running], 1));
+
+  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  const status = dialog.locator("header p");
+  const block = page.locator(
+    "caffold-task-command-dialog .task-command-dialog-output > caffold-task-code-block",
+  );
+  const shown = () => block.locator("pre").evaluate((element) => element.textContent);
+  await page
+    .locator(".task-command > caffold-task-command")
+    .getByRole("button", { name: "View output" })
+    .click();
+  await expect(status).toHaveText("In progress");
+  // What a running command has printed so far may be the start of its JSON.
+  await expect.poll(shown).toBe(printed);
+  await expect(block.locator("[data-code-action]")).toHaveCount(2);
+  await expect(block.getByRole("button", { name: /JSON/ })).toHaveCount(0);
+
+  await emitTaskEvent(page, threadId, {
+    ...running,
+    payload: { ...running.payload, status: "completed", exitCode: 0, durationMs: 900 },
+  }, 2);
+  await expect(status).toHaveText("Completed");
+  await expect.poll(shown).toBe(JSON.stringify(JSON.parse(printed), null, 2));
+  await expect(block.getByRole("button", { name: "Stop formatting JSON" }))
+    .toHaveAttribute("aria-pressed", "true");
+  await captureReviewScreenshot(page, testInfo, "command-output-json");
+});
+
 test("a multi-line script reads as one line in the row and as its lines in the dialog", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {

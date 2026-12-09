@@ -34,6 +34,24 @@ const MARKDOWN_SOURCE = [
   "",
 ].join("\n");
 
+// The id is too large for a JavaScript number, so a parse and stringify would
+// change its last digits.
+const COMPACT_JSON =
+  '{"id":12345678901234567890,"title":"<Release notes>","tags":["code","json"],"draft":false,"links":{}}';
+
+const FORMATTED_JSON = [
+  "{",
+  '  "id": 12345678901234567890,',
+  '  "title": "<Release notes>",',
+  '  "tags": [',
+  '    "code",',
+  '    "json"',
+  "  ],",
+  '  "draft": false,',
+  '  "links": {}',
+  "}",
+].join("\n");
+
 const RAW_LABEL = "custom-fence-label-without-highlighting";
 
 test.beforeEach(async ({ context, page }) => {
@@ -47,7 +65,7 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   const scenario = await seedCodeBlockTask(
     page,
     "thread_code_layout_" + testInfo.project.name,
-    { markdownBlock: true },
+    { markdownBlock: true, jsonBlock: true },
   );
   const tasksPage = page.locator("caffold-tasks-page");
   const userMessage = tasksPage.locator('.task-message[data-message-role="user"]');
@@ -59,14 +77,16 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   await expect(finalMarkdown).toHaveAttribute("code-block-controls", "");
   await expect(userMessage.locator("caffold-task-code-block")).toHaveCount(0);
   await expect(userMessage.locator(".task-user-message-text")).toContainText("```sh");
-  await expect(blocks).toHaveCount(3);
+  await expect(blocks).toHaveCount(4);
   await expect(finalMarkdown.locator(".code-block-label")).toHaveText([
     "rust",
     "Plain text",
     "markdown",
+    "json",
   ]);
-  await expect(finalMarkdown.getByRole("button", { name: "Wrap code lines" })).toHaveCount(3);
-  await expect(finalMarkdown.getByRole("button", { name: "Copy code" })).toHaveCount(3);
+  await expect(finalMarkdown.getByRole("button", { name: "Wrap code lines" })).toHaveCount(4);
+  await expect(finalMarkdown.getByRole("button", { name: "Copy code" })).toHaveCount(4);
+  await expect(finalMarkdown.getByRole("button", { name: "Stop formatting JSON" })).toHaveCount(1);
   const previewButton = finalMarkdown.getByRole("button", { name: "Preview Markdown" });
   await expect(previewButton).toHaveCount(1);
   await expect.poll(async () =>
@@ -74,7 +94,7 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   ).toContain("Preview Markdown");
   await expect(blocks.nth(2).getByRole("button", { name: "Preview Markdown" })).toHaveCount(1);
   await expect(previewButton).not.toHaveAttribute("aria-pressed", /.*/);
-  await expect(finalMarkdown.locator(".code-block-action-icon-svg")).toHaveCount(7);
+  await expect(finalMarkdown.locator(".code-block-action-icon-svg")).toHaveCount(10);
   await expect(finalMarkdown.locator("code").filter({ hasText: "inline-only" })).toHaveCount(1);
   await expect(finalMarkdown.getByRole("button", { name: "Injected control" })).toHaveCount(0);
   await expect(
@@ -100,9 +120,11 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   const expectedTarget = testInfo.project.name === "desktop" ? 30 : 40;
   const plainToolbar = await toolbarGeometry(blocks.first());
   const markdownToolbar = await toolbarGeometry(blocks.nth(2));
+  const jsonToolbar = await toolbarGeometry(blocks.nth(3));
   expect(plainToolbar.actions).toEqual(["wrap", "copy"]);
   expect(markdownToolbar.actions).toEqual(["preview", "wrap", "copy"]);
-  for (const toolbar of [plainToolbar, markdownToolbar]) {
+  expect(jsonToolbar.actions).toEqual(["format", "wrap", "copy"]);
+  for (const toolbar of [plainToolbar, markdownToolbar, jsonToolbar]) {
     expect(toolbar.buttonSizes).toEqual(
       toolbar.actions.map(() => ({ height: expectedTarget, width: expectedTarget })),
     );
@@ -111,16 +133,17 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
     expect(toolbar.labelDoesNotOverlap).toBe(true);
     expect(toolbar.scrollContained).toBe(true);
   }
-  // Preview joins at the start of the group, so Wrap and Copy keep the same
-  // places on every block.
+  // Preview and Format JSON join at the start of the group, so Wrap and Copy
+  // keep the same places on every block.
   expect(markdownToolbar.endOffsets.slice(1)).toEqual(plainToolbar.endOffsets);
+  expect(jsonToolbar.endOffsets.slice(1)).toEqual(plainToolbar.endOffsets);
 
   await page.evaluate(async () => {
     const { setAppearanceRangeSetting } = await import("/assets/settings.js");
     setAppearanceRangeSetting("interfaceScalePercent", 120);
     setAppearanceRangeSetting("codeTextPx", 20);
   });
-  for (const block of [blocks.first(), blocks.nth(2)]) {
+  for (const block of [blocks.first(), blocks.nth(2), blocks.nth(3)]) {
     const expandedToolbar = await toolbarGeometry(block);
     expect(expandedToolbar.contained).toBe(true);
     expect(expandedToolbar.labelDoesNotOverlap).toBe(true);
@@ -160,7 +183,26 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   await scroller.evaluate((element) => {
     element.scrollTop = 0;
   });
+  // The conversation keeps the place it last recorded, so it must have seen
+  // the reader reach the end before a block changes height.
+  await expect(scroller).not.toHaveAttribute("data-reading-history", /.*/);
   const lastBlock = blocks.last();
+  // Showing the JSON as written shortens the block, and the conversation
+  // stays at its end as it does for Wrap. The formatted block is taller than
+  // a short viewport, so the page presses its button where it is instead of
+  // Playwright scrolling it into view first.
+  await lastBlock
+    .getByRole("button", { name: "Stop formatting JSON" })
+    .evaluate((button) => button.click());
+  await expect(lastBlock.getByRole("button", { name: "Format JSON" }))
+    .toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(() =>
+      scroller.evaluate(
+        (element) => Math.abs(element.scrollTop),
+      )
+    )
+    .toBeLessThanOrEqual(2);
   await lastBlock.getByRole("button", { name: "Wrap code lines" }).click();
   await expect
     .poll(() =>
@@ -169,6 +211,11 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
       )
     )
     .toBeLessThanOrEqual(2);
+  await lastBlock
+    .getByRole("button", { name: "Format JSON" })
+    .evaluate((button) => button.click());
+  await expect(lastBlock.getByRole("button", { name: "Stop formatting JSON" }))
+    .toHaveAttribute("aria-pressed", "true");
 
   await firstPre.evaluate((pre) => {
     pre.scrollLeft = 0;
@@ -288,6 +335,146 @@ test("copies each block exactly with bounded success and retryable failure", { t
     .toEqual([SECOND_CODE, SECOND_CODE]);
   await page.clock.fastForward(1_800);
   await expect(secondCopy).toHaveAttribute("aria-label", "Copy code");
+  expect(scenario.pageErrors).toEqual([]);
+});
+
+test("shows complete JSON formatted, and as written a press away", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const scenario = await seedCodeBlockTask(page, "thread_code_json", { jsonBlock: true });
+  const finalMarkdown = page.locator(
+    'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+  );
+  const jsonBlock = finalMarkdown.locator("caffold-task-code-block").last();
+  const format = jsonBlock.locator('button[data-code-action="format"]');
+  const copy = jsonBlock.locator('button[data-code-action="copy"]');
+  const shown = () => jsonBlock.locator("pre > code").evaluate((code) => code.textContent);
+  await page.evaluate(() => {
+    window.__copiedCode = [];
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async (text) => {
+        window.__copiedCode.push(text);
+      },
+    });
+  });
+
+  await expect(jsonBlock.locator(".code-block-label")).toHaveText("json");
+  await expect.poll(shown).toBe(FORMATTED_JSON);
+  await expect(format).toHaveAccessibleName("Stop formatting JSON");
+  await expect(format).toHaveAttribute("title", "Stop formatting JSON");
+  await expect(format).toHaveAttribute("aria-pressed", "true");
+  await expect(format.locator('svg path[d^="M8 3H7"]')).toBeVisible();
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => window.__copiedCode)).toEqual([FORMATTED_JSON]);
+
+  await scrollIntoConversationView(jsonBlock);
+  await activateActionHint(page, /Stop formatting JSON$/);
+  await expect(format).toHaveAccessibleName("Format JSON");
+  await expect(format).toHaveAttribute("aria-pressed", "false");
+  // As written is the fence's code, its last line break included.
+  await expect.poll(shown).toBe(`${COMPACT_JSON}\n`);
+  await copy.click();
+  await expect
+    .poll(() => page.evaluate(() => window.__copiedCode))
+    .toEqual([FORMATTED_JSON, `${COMPACT_JSON}\n`]);
+
+  await format.click();
+  await expect(format).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(shown).toBe(FORMATTED_JSON);
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await expect(format).toHaveAccessibleName("JSON 정리 끄기");
+  await expect(format).toHaveAttribute("title", "JSON 정리 끄기");
+  await format.click();
+  await expect(format).toHaveAccessibleName("JSON 정리");
+  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await expect(format).toHaveAccessibleName("Format JSON");
+  expect(scenario.pageErrors).toEqual([]);
+});
+
+test("judges a fence by its whole text once the fence closes", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const scenario = await seedCodeBlockTask(page, "thread_code_json_fence");
+  await page.evaluate(() => {
+    const shell = document.createElement("div");
+    shell.id = "json-fence-probe-shell";
+    shell.style.cssText = "position:fixed;left:-1000px;top:0;width:480px";
+    const markdown = document.createElement("caffold-task-markdown");
+    markdown.id = "json-fence-probe";
+    markdown.setAttribute("code-block-controls", "");
+    markdown.markdown = '```json\n{"name":"Note",';
+    shell.append(markdown);
+    document.body.append(shell);
+  });
+  const probe = page.locator("#json-fence-probe");
+  const blocks = probe.locator("caffold-task-code-block");
+  const shown = (block) => block.locator("pre > code").evaluate((code) => code.textContent);
+  await expect(probe).toHaveAttribute("data-render-state", "markdown");
+  await expect.poll(() => shown(blocks.first())).toContain('{"name":"Note",');
+
+  // Whole JSON in a fence still being written stays as it arrives.
+  await probe.evaluate((markdown) => {
+    window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-task-code-block");
+    markdown.markdown += '"id":12345678901234567890}';
+  });
+  await expect
+    .poll(async () => (await shown(blocks.first())).trim())
+    .toBe('{"name":"Note","id":12345678901234567890}');
+  await expect(blocks.first().locator('[data-code-action="format"]')).toHaveCount(0);
+
+  await probe.evaluate((markdown) => {
+    markdown.markdown += "\n```\n";
+  });
+  await expect
+    .poll(() => shown(blocks.first()))
+    .toBe('{\n  "name": "Note",\n  "id": 12345678901234567890\n}');
+  await expect(blocks.first().getByRole("button", { name: "Stop formatting JSON" }))
+    .toHaveAttribute("aria-pressed", "true");
+  expect(
+    await probe.evaluate((markdown) =>
+      markdown.shadowRoot.querySelector("caffold-task-code-block") === window.__jsonFenceBlock
+    ),
+  ).toBe(true);
+
+  // A fence inside a list item closes the same way, even when its code ends
+  // in the line break before the closing fence and so stays the same.
+  await probe.evaluate((markdown) => {
+    markdown.markdown = '1. Notes:\n\n   ```json\n   {"notes":[]}\n';
+  });
+  await expect.poll(() => shown(blocks.first())).toBe('{"notes":[]}\n');
+  await expect(blocks.first().locator('[data-code-action="format"]')).toHaveCount(0);
+  await probe.evaluate((markdown) => {
+    window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-task-code-block");
+    markdown.markdown += "   ```\n";
+  });
+  await expect.poll(() => shown(blocks.first())).toBe('{\n  "notes": []\n}');
+  expect(
+    await probe.evaluate((markdown) =>
+      markdown.shadowRoot.querySelector("caffold-task-code-block") === window.__jsonFenceBlock
+    ),
+  ).toBe(true);
+
+  // The fence's name decides nothing: unnamed JSON Lines records part by a
+  // blank line, while JSON already indented, TOML, and a `json` fence with a
+  // comment stay as written.
+  const toml = '[package]\nname = "caffold"\n';
+  const indented = '{\n  "a": 1\n}\n';
+  const commented = '{\n  // the note\n  "a":1\n}\n';
+  await probe.evaluate((markdown, fences) => {
+    markdown.markdown = fences
+      .map(([name, source]) => "```" + name + "\n" + source + "```")
+      .join("\n\n");
+  }, [["", '{"a":1}\n{"b":[]}\n'], ["json", indented], ["toml", toml], ["json", commented]]);
+  await expect(blocks).toHaveCount(4);
+  await expect(probe.locator(".code-block-label")).toHaveText(["Plain text", "json", "toml", "json"]);
+  await expect.poll(() => shown(blocks.first())).toBe('{\n  "a": 1\n}\n\n{\n  "b": []\n}');
+  await expect(blocks.first().locator('[data-code-action="format"]')).toHaveCount(1);
+  for (const [index, source] of [indented, toml, commented].entries()) {
+    const block = blocks.nth(index + 1);
+    await expect.poll(() => shown(block)).toBe(source);
+    await expect(block.locator('[data-code-action="format"]')).toHaveCount(0);
+  }
   expect(scenario.pageErrors).toEqual([]);
 });
 
@@ -516,7 +703,7 @@ async function scrollIntoConversationView(target) {
 async function seedCodeBlockTask(
   page,
   threadId,
-  { activeThinking = false, markdownBlock = false } = {},
+  { activeThinking = false, markdownBlock = false, jsonBlock = false } = {},
 ) {
   const scenario = await installTaskLoopFixture(page, {
     threadId,
@@ -536,6 +723,7 @@ async function seedCodeBlockTask(
       ...(markdownBlock
         ? ["```markdown", ...MARKDOWN_SOURCE.slice(0, -1).split("\n"), "```", ""]
         : []),
+      ...(jsonBlock ? ["```json", COMPACT_JSON, "```", ""] : []),
       '<button aria-label="Injected control">Untrusted control</button>',
       '<caffold-task-code-block data-code-wrap="on">',
       '<button aria-label="Injected component control">Untrusted component</button>',

@@ -667,6 +667,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block/formatted-json.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/entries.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/reading-position.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css.js",

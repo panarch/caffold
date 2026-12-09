@@ -466,6 +466,16 @@ source in the conversation's theme, typeface, and text size, while the block
 keeps showing the source that Copy copies. When the diagram cannot be drawn, the
 dialog shows the reason with the source and Retry.
 
+A code block in the agent's answer, Command output, or Tool call details shows
+JSON indented two spaces a level once all of it has come: a whole JSON object
+or array, or two or more lines that are each one (JSON Lines), with a blank
+line between the records. Only the whitespace changes, so numbers, repeated
+keys, key order, and escapes read as written. A fence still being written, and
+the output of a command or call still running, show their text as it arrives.
+**Stop formatting JSON** beside Wrap shows the text as written, and **Format
+JSON** indents it again; Copy takes the text as shown. JSON already indented
+this way offers neither.
+
 Command output, Tool call details, a code block's Markdown and Mermaid previews,
 image previews, and the current plan's Plan and Checklist open in dialogs of one
 kind. On a phone, 620px wide or narrower, each opens as a sheet along the bottom
@@ -499,8 +509,8 @@ details**, which shows the tool, server, status, and duration above an
 with each piece of what came back, in order: text as text, other content as
 JSON, and binary content such as a picture as a note of its kind. The input
 and each text or JSON piece are code blocks named JSON or Plain text, with the
-Wrap and Copy of the code blocks in an agent's answer; Copy takes the text as
-shown. A call still
+JSON formatting, Wrap, and Copy of the code blocks in an agent's answer; Copy
+takes the text as shown. A call still
 running offers View details too; its Result says no result has arrived yet and
 fills in when one does. Finished tool calls that ran one after another fold
 the same way finished commands do, into one **Called N tools** card that never
