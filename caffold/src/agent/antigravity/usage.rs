@@ -1,7 +1,7 @@
 //! Model-free quota query through the CLI's usage command.
 use super::AntigravityError;
 use chrono::DateTime;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{path::Path, process::Stdio, time::Duration};
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -49,7 +49,8 @@ struct Group {
 #[derive(Deserialize)]
 struct Bucket {
     window: String,
-    remaining_fraction: f64,
+    #[serde(default, deserialize_with = "present_fraction")]
+    remaining_fraction: Option<f64>,
     reset_time: Option<String>,
 }
 
@@ -101,9 +102,10 @@ impl UsageStatus {
                     "weekly" => Period::Weekly,
                     _ => continue,
                 };
-                if !bucket.remaining_fraction.is_finite()
-                    || !(0.0..=1.0).contains(&bucket.remaining_fraction)
-                {
+                let Some(remaining_fraction) = bucket.remaining_fraction else {
+                    continue;
+                };
+                if !(0.0..=1.0).contains(&remaining_fraction) {
                     return Err(invalid("native quota remaining fraction is invalid"));
                 }
                 let resets_at = match bucket.reset_time {
@@ -122,7 +124,7 @@ impl UsageStatus {
                     }
                     .into(),
                     period,
-                    percent: (1.0 - bucket.remaining_fraction) * 100.0,
+                    percent: (1.0 - remaining_fraction) * 100.0,
                     resets_at,
                 });
             }
@@ -136,6 +138,11 @@ impl UsageStatus {
         })
     }
 }
+
+fn present_fraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
+    f64::deserialize(deserializer).map(Some)
+}
+
 fn invalid(message: &str) -> AntigravityError {
     AntigravityError::Protocol(message.into())
 }
@@ -197,16 +204,105 @@ mod tests {
     }
 
     #[test]
+    fn rejects_a_remaining_fraction_of_the_wrong_type() {
+        let mut report = report();
+        report["command"]["data"]["groups"][0]["buckets"][0]["remaining_fraction"] = json!("0.75");
+
+        let error = UsageStatus::from_report(&serde_json::to_vec(&report).unwrap()).unwrap_err();
+
+        assert!(matches!(error, AntigravityError::Protocol(message)
+            if message.starts_with("invalid native usage report:") && message.contains("invalid type")));
+    }
+
+    #[test]
+    fn rejects_an_explicit_null_remaining_fraction() {
+        let mut report = report();
+        report["command"]["data"]["groups"][0]["buckets"][0]["remaining_fraction"] = Value::Null;
+
+        let error = UsageStatus::from_report(&serde_json::to_vec(&report).unwrap()).unwrap_err();
+
+        assert!(matches!(error, AntigravityError::Protocol(message)
+            if message.starts_with("invalid native usage report:") && message.contains("invalid type")));
+    }
+
+    #[test]
+    fn skips_a_bucket_without_remaining_quota_and_keeps_the_reported_windows() {
+        let report = br#"{
+            "status": "SUCCESS",
+            "num_turns": 0,
+            "command": {"name": "usage", "data": {"groups": [
+                {"name": "Gemini Models", "buckets": [
+                    {"window": "weekly", "remaining_fraction": 0.75, "reset_time": "2026-12-13T14:29:01Z"},
+                    {"window": "5h"}
+                ]},
+                {"name": "Claude and GPT models", "buckets": [
+                    {"window": "weekly", "remaining_amount": 0, "remaining_fraction": 0}
+                ]}
+            ]}}
+        }"#;
+
+        let usage = UsageStatus::from_report(report).unwrap();
+
+        assert_eq!(
+            serde_json::to_value(usage).unwrap(),
+            json!({"windows": [
+                {"group": "Gemini", "period": "weekly", "percent": 25.0, "resetsAt": "2026-12-13T14:29:01+00:00"},
+                {"group": "Claude / GPT", "period": "weekly", "percent": 100.0, "resetsAt": null}
+            ], "error": null})
+        );
+    }
+
+    #[test]
+    fn rejects_a_remaining_fraction_above_one() {
+        let mut report = report();
+        report["command"]["data"]["groups"][0]["buckets"][0]["remaining_fraction"] = json!(1.1);
+
+        let error = UsageStatus::from_report(&serde_json::to_vec(&report).unwrap()).unwrap_err();
+
+        assert!(matches!(error, AntigravityError::Protocol(message)
+            if message == "native quota remaining fraction is invalid"));
+    }
+
+    #[test]
+    fn rejects_a_remaining_fraction_below_zero() {
+        let mut report = report();
+        report["command"]["data"]["groups"][0]["buckets"][0]["remaining_fraction"] = json!(-0.1);
+
+        let error = UsageStatus::from_report(&serde_json::to_vec(&report).unwrap()).unwrap_err();
+
+        assert!(matches!(error, AntigravityError::Protocol(message)
+            if message == "native quota remaining fraction is invalid"));
+    }
+
+    #[test]
+    fn reports_no_quota_windows_when_all_buckets_omit_remaining_quota() {
+        let report = br#"{
+            "status": "SUCCESS",
+            "num_turns": 0,
+            "command": {"name": "usage", "data": {"groups": [
+                {"name": "Gemini Models", "buckets": [{"window": "weekly"}, {"window": "5h"}]},
+                {"name": "Claude and GPT models", "buckets": [{"window": "weekly"}]}
+            ]}}
+        }"#;
+
+        let status = UsageStatus::from_result(UsageStatus::from_report(report));
+
+        assert_eq!(
+            serde_json::to_value(status).unwrap(),
+            json!({
+                "windows": [],
+                "error": "Antigravity protocol error: Antigravity did not report quota windows"
+            })
+        );
+    }
+
+    #[test]
     fn model_answers_missing_quota_and_invalid_native_values_are_unavailable() {
         for (pointer, value) in [
             ("/num_turns", json!(1)),
             ("/status", json!("ERROR")),
             ("/command/name", json!("prompt")),
             ("/command/data/groups", json!([])),
-            (
-                "/command/data/groups/0/buckets/0/remaining_fraction",
-                json!(1.1),
-            ),
             (
                 "/command/data/groups/0/buckets/0/reset_time",
                 json!("unknown"),
