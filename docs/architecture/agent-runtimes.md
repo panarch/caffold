@@ -598,11 +598,16 @@ closes its writer and deletes its exact files and binding. In parallel,
 `agy usage --json` reads the structured quota report without opening a
 conversation. Each operation reports its own errors. The backend owns this job
 across browser navigation and excludes concurrent refresh and runtime restart.
-The driver reads quota groups, periods, remaining fractions and UTC reset times.
-The browser formats these values in its detail list. Entry first reads status and
-starts one refresh only when the CLI is ready and no refresh or runtime restart
-is running. Observing an existing job does not
-start another refresh. Between turns, a changed cwd closes and loads the same
+Entry first reads status and starts one refresh only when the CLI is ready and
+no refresh or runtime restart is running. Observing an existing job does not
+start another refresh.
+
+The driver converts reported remaining fractions into usage percentages for
+five-hour and weekly windows. It skips buckets whose remaining fraction is
+absent and reports a quota error if no windows remain. The browser lists the
+reported windows and includes their reset times when available.
+
+Between turns, a changed cwd closes and loads the same
 native UUID in the destination before accepting input; it does not fork.
 Session instructions use `_meta.antigravity.systemPrompt.append` on new/load,
 with the first-Task naming instruction only on creation. The native structured
