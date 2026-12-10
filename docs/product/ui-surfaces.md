@@ -519,13 +519,15 @@ the same way finished commands do, into one **Called N tools** card that never
 holds a command. Work that is not a call to a tool keeps a card with the
 agent's name for it and its status.
 
-A prompt reads as the characters typed into the Composer, so Markdown syntax in
-it stays literal. Agent responses and reasoning summaries render as Markdown.
+A prompt a person sent reads as the characters typed into the Composer, so
+Markdown syntax in it stays literal. Agent responses, reasoning summaries, and
+messages an agent sent render as Markdown.
 
-A message an agent sent through Caffold reads as a prompt does, in an outlined
-bubble instead of a filled one, with **Sent by an agent** before its time: a
-request or reply from another Task, or the follow-up Caffold sends once it has
-moved a Task into its worktree. One that arrives while a turn is running folds
+A message an agent sent through Caffold sits where a prompt does, in an
+outlined bubble instead of a filled one, with **Sent by an agent** before its
+time: a request or reply from another Task, or the follow-up Caffold sends once
+it has moved a Task into its worktree. Its code blocks offer what the code
+blocks in an agent's answer do. One that arrives while a turn is running folds
 into that turn's work details as a person's message does. Sent by an agent
 opens **Message from an agent**. For a request or reply it shows the sending
 Task, linked while that Task is open and named as archived or deleted

@@ -632,6 +632,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
             .deliveryState=${entry.deliveryState}
             .time=${entry.time}
             .sentByAgent=${entry.sentByAgent}
+            .threadId=${entry.threadId}
+            .fileLinks=${entry.fileLinks}
             .uploadLines=${entry.uploadLines}
             .uploadProgress=${
               this.uploadProgressByEvent.get(entry.eventId) ?? null

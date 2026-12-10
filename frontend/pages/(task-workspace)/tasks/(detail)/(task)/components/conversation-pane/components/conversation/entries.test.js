@@ -68,6 +68,34 @@ test("hands a prompt an agent sent who sent it, and a person's prompt nothing", 
   );
 });
 
+test("hands a prompt its Task and the file links found in it", () => {
+  const fileLinks = [
+    {
+      eventId: "user_message-1",
+      linkId: 0,
+      target: "src/lib.rs:7",
+      status: "resolved",
+      path: "src/lib.rs",
+      taskRelativePath: "src/lib.rs",
+      line: 7,
+    },
+  ];
+  const linked = conversationEventEntry(
+    { ...messageEvent("user_message"), threadId: "thread-1", fileLinks },
+    {},
+  );
+
+  assert.equal(linked.threadId, "thread-1");
+  assert.equal(linked.fileLinks, fileLinks);
+  assert.deepEqual(
+    conversationEventEntry(
+      { ...messageEvent("user_message"), threadId: "thread-1" },
+      {},
+    ).fileLinks,
+    [],
+  );
+});
+
 test("tells a prompt how far its delivery has got", () => {
   const lines = [{ path: ".caffold/uploads/a/server.log", done: false }];
   const pending = conversationEventEntry(

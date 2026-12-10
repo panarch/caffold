@@ -1031,9 +1031,10 @@ Markdown, the shared Markdown Preview, and GitHub Markdown's Shadow DOM publish
 their exact horizontal children without coordinator inspection. Pull detail
 merges each direct description, comment, and review Markdown child through that
 same public scope. Conversation merges its vertical transcript with direct
-retained Assistant Message,
+retained Assistant Message, User Message,
 Thinking, expanded Work Details, tool-output, and approval
-command scopes. Collapsed disclosures publish no inner surface.
+command scopes, and expanded Work Details merges those of the agent messages and
+prompts it folds. Collapsed disclosures publish no inner surface.
 
 Seven registered product dialogs publish their exact parent surface:
 Conversation fork body, command-output body, tool-call-details body, code-block
@@ -1750,12 +1751,18 @@ appends the request after it only while its prompt field takes text, so voice
 input filling the field is never overwritten. Thinking Markdown
 intentionally remains outside code-block controls.
 User Message draws a prompt from a snapshot of its text, pictures, delivery
-state, time, uploading file lines, and `sentByAgent`, and mounts Message
-Attachments for the pictures; a generated picture's entry mounts the same list
-directly. A prompt with `sentByAgent` is outlined instead of filled, and its
-header puts a Sent by an agent button before the time, as tall as a control
-without making the line taller. The button emits an intent Conversation accepts
-only from a message it shows, inline or in Work Details, and Conversation opens
+state, time, uploading file lines, `sentByAgent`, Task ID, and file links, and
+mounts Message Attachments for the pictures; a generated picture's entry mounts
+the same list directly. A person's prompt shows the characters typed into the
+Composer. A prompt with `sentByAgent` is outlined instead of filled, and
+Markdown draws its text with code-block controls, the Task ID, and the event's
+file links, as it draws a final answer. The server resolves file links only in
+agent messages and reasoning, so a local file link in such a prompt shows only
+its text. User Message merges that Markdown's Action Hints and scroll surfaces.
+The prompt's header puts a Sent by an agent button before the time, as tall as
+a control without making the line taller. The button emits an intent
+Conversation accepts only from a message it shows, inline or in Work Details,
+and Conversation opens
 Agent Message with the block's keys and the message's time. Agent Message asks
 `GET /api/tasks/{id}/reference` for the sending Task at each opening and keeps
 only the answer for its latest opening; until that answer arrives, or if none
@@ -1768,11 +1775,12 @@ therefore retire only the replaced
 entry, approval card, or child owner while unaffected sibling, App Shell, and
 Composer codes remain frozen, without introducing a descendant-DOM scan.
 
-Markdown draws an agent message or a reasoning summary from its text with
-Words, the `@pierre/words` Markdown renderer, a pinned release imported from
-jsDelivr at first use. It shows its loading phrase until Words first arrives
-and the text as written when Words cannot be fetched. Each Markdown element
-keeps one Words session and hands it the whole text at every change. The
+Markdown draws an agent message, a reasoning summary, or a prompt an agent sent
+from its text with Words, the `@pierre/words` Markdown renderer, a pinned
+release imported from jsDelivr at first use. It shows its loading phrase until
+Words first arrives and the text as written when Words cannot be fetched. Each
+Markdown element keeps one Words session and hands it the whole text at every
+change. The
 session answers with the top-level blocks finished since its last answer and
 the end that can still change. Markdown compares each block of the previous end
 with its next version. A block whose next version only grew keeps its nodes
