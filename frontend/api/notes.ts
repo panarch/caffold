@@ -1,4 +1,5 @@
 import { requestJson } from "./request.js";
+import type { TaskReference } from "./tasks.js";
 
 export async function getNotes(directoryId: string, signal?: AbortSignal) {
   return requestJson<NotesLevel>(
@@ -44,14 +45,9 @@ export interface Note {
   location: Array<{ id: string; name: string }>;
   createdAtMs: number;
   updatedAtMs: number;
-  createdBy: NoteTask;
-  updatedBy: NoteTask;
+  createdBy: TaskReference;
+  updatedBy: TaskReference;
 }
-
-// The Task that wrote a Note. A Task deleted since then keeps only its id.
-export type NoteTask =
-  | { threadId: string; state: "active" | "archived"; displayName: string }
-  | { threadId: string; state: "deleted" };
 
 export function noteDownloadUrl(noteId: string) {
   return `/api/notes/${encodeURIComponent(noteId)}/download`;

@@ -91,6 +91,20 @@ export interface ArchivedTask {
   repositoryPath: string | null;
 }
 
+export async function getTaskReference(taskId: string, signal?: AbortSignal) {
+  return requestJson<TaskReference>(
+    `/api/tasks/${encodeURIComponent(taskId)}/reference`,
+    {},
+    { signal },
+  );
+}
+
+// A Task another record names by ID, as it stands now. Only an active Task
+// has a page to open, and a Task deleted since then keeps only its ID.
+export type TaskReference =
+  | { threadId: string; state: "active" | "archived"; displayName: string }
+  | { threadId: string; state: "deleted" };
+
 export async function reorderTask(taskId: string, beforeTaskId: string | null) {
   return requestJson(
     `/api/tasks/${encodeURIComponent(taskId)}/reorder`,

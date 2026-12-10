@@ -23,7 +23,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{content_disposition::attachment_disposition, error::ApiError};
+use super::{
+    content_disposition::attachment_disposition,
+    error::ApiError,
+    tasks::{TaskReference, task_reference},
+};
 use crate::{
     agent::notes_tools::NotesToolCall,
     fs::RootedFs,
@@ -114,8 +118,8 @@ struct NoteResponse {
     location: Vec<LocationResponse>,
     created_at_ms: u64,
     updated_at_ms: u64,
-    created_by: NoteTaskResponse,
-    updated_by: NoteTaskResponse,
+    created_by: TaskReference,
+    updated_by: TaskReference,
 }
 
 #[derive(Debug, Serialize)]
@@ -123,30 +127,6 @@ struct NoteResponse {
 struct LocationResponse {
     id: String,
     name: String,
-}
-
-/// The Task that wrote a Note. Only an active Task has a page to open, and a
-/// Task deleted since then keeps only its id.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct NoteTaskResponse {
-    thread_id: String,
-    #[serde(flatten)]
-    state: NoteTaskState,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(tag = "state", rename_all = "camelCase")]
-enum NoteTaskState {
-    Active {
-        #[serde(rename = "displayName")]
-        display_name: String,
-    },
-    Archived {
-        #[serde(rename = "displayName")]
-        display_name: String,
-    },
-    Deleted,
 }
 
 async fn notes_level(
@@ -207,8 +187,8 @@ async fn note_detail(
                 return Ok(None);
             };
             let location = note_location(&tables.note_directories()?, note.directory_id.as_deref());
-            let created_by = note_task_state(tables, &note.created_by_task_id)?;
-            let updated_by = note_task_state(tables, &note.updated_by_task_id)?;
+            let created_by = task_reference(tables, &note.created_by_task_id)?;
+            let updated_by = task_reference(tables, &note.updated_by_task_id)?;
             Ok(Some((note, location, created_by, updated_by)))
         })
     })
@@ -225,14 +205,8 @@ async fn note_detail(
         location,
         created_at_ms: note.created_at_ms,
         updated_at_ms: note.updated_at_ms,
-        created_by: NoteTaskResponse {
-            thread_id: note.created_by_task_id,
-            state: created_by,
-        },
-        updated_by: NoteTaskResponse {
-            thread_id: note.updated_by_task_id,
-            state: updated_by,
-        },
+        created_by,
+        updated_by,
     }))
 }
 
@@ -369,23 +343,6 @@ fn note_location(
     }
     location.reverse();
     location
-}
-
-fn note_task_state(
-    tables: &mut TaskStoreTables<'_>,
-    task_id: &str,
-) -> Result<NoteTaskState, TaskStoreError> {
-    if let Some(task) = tables.managed_task(task_id)? {
-        return Ok(NoteTaskState::Active {
-            display_name: task.display_name,
-        });
-    }
-    Ok(match tables.archived_managed_task(task_id)? {
-        Some(task) => NoteTaskState::Archived {
-            display_name: task.display_name,
-        },
-        None => NoteTaskState::Deleted,
-    })
 }
 
 fn apply_tool(

@@ -202,7 +202,20 @@ export interface TaskEventPayload {
   server?: string | null;
   input?: unknown;
   result?: TaskToolResultPart[];
+  sentByAgent?: SentByAgent;
 }
+
+// A prompt Caffold delivered on an agent's behalf: what the block above the
+// message said, and the block as the receiving agent read it.
+export type SentByAgent =
+  | {
+      type: "task-prompt";
+      fromTaskId: string;
+      requestId: string;
+      replyTo?: string;
+      header: string;
+    }
+  | { type: "worktree-continuation"; instruction: string; header: string };
 
 // One piece of what a tool returned, in the order the agent reported it.
 // Binary content keeps only the kind it was.

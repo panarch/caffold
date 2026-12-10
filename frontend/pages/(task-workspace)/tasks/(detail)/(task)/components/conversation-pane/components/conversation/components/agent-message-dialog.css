@@ -1,0 +1,98 @@
+:host {
+  position: absolute;
+}
+
+.task-agent-message-dialog-body {
+  display: grid;
+  /* A short message fills a phone's full-height dialog from the top rather
+     than spreading its sections over the height. */
+  align-content: start;
+  gap: var(--interface-space-10);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--interface-space-10);
+  overscroll-behavior: contain;
+}
+
+.task-agent-message-dialog-details {
+  display: grid;
+  gap: var(--interface-space-4);
+  margin: 0;
+}
+
+.task-agent-message-dialog-details > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--interface-space-4);
+}
+
+.task-agent-message-dialog-details dt,
+.task-agent-message-dialog-details dd {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-agent-message-dialog-details dt {
+  color: var(--muted);
+}
+
+.task-agent-message-dialog-details dd {
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.task-agent-message-dialog-details code {
+  font-size: var(--code-font-size);
+  line-height: var(--code-line-height);
+}
+
+.task-agent-message-dialog-details a {
+  color: var(--link-fg);
+  text-underline-offset: 2px;
+}
+
+.task-agent-message-dialog-details a:focus-visible {
+  outline: none;
+  text-decoration-thickness: 2px;
+}
+
+@media (hover: hover) {
+  .task-agent-message-dialog-details a:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+.task-agent-message-dialog-section {
+  display: grid;
+  gap: var(--interface-space-4);
+  min-width: 0;
+}
+
+.task-agent-message-dialog-section h3 {
+  margin: 0;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-agent-message-dialog-section caffold-task-code-block {
+  margin: 0;
+}
+
+/* On a phone the end of what it shows clears the screen's rounded corners. */
+@media (max-width: 620px) {
+  .task-agent-message-dialog-body {
+    padding: var(--interface-space-8);
+    padding-bottom: calc(
+      var(--interface-space-8) +
+      max(var(--interface-space-8), env(safe-area-inset-bottom))
+    );
+  }
+
+  .task-agent-message-dialog-details > div {
+    grid-template-columns: 1fr;
+    gap: var(--interface-space-1);
+  }
+}

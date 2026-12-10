@@ -15,6 +15,7 @@ use crate::agent::{
 };
 
 use super::generated_images::{GeneratedImageObservation, GeneratedImageStore};
+use super::sent_by_agent::SentPrompt;
 use crate::app::decision_model::Judgement;
 
 /// Where one event sits in the backend-owned conversation projection.
@@ -711,7 +712,11 @@ pub(in crate::app::tasks) fn task_event_from_item(
             // A prompt Caffold sent carries the ambient browser state Caffold
             // wrapped around it. Unwrapping here keeps the conversation showing
             // what the person actually typed.
-            let text = strip_ambient_browser_context(text).to_string();
+            let text = strip_ambient_browser_context(text);
+            // A prompt delivered on an agent's behalf shows its message, and
+            // the block naming the sender travels beside it.
+            let sent = SentPrompt::read(text);
+            let text = sent.as_ref().map_or(text, |sent| sent.body);
             let images = content.iter().any(|entry| {
                 matches!(
                     entry,
@@ -721,12 +726,11 @@ pub(in crate::app::tasks) fn task_event_from_item(
             if text.trim().is_empty() && !images {
                 return None;
             }
-            (
-                "user_message",
-                "User prompt".to_string(),
-                json!({ "text": text, "content": message_content_payload(content) }),
-                None,
-            )
+            let mut extra = json!({ "text": text, "content": message_content_payload(content) });
+            if let Some(sent) = sent {
+                extra["sentByAgent"] = json!(sent);
+            }
+            ("user_message", "User prompt".to_string(), extra, None)
         }
         ItemKind::AssistantMessage {
             text,
@@ -2544,6 +2548,52 @@ mod tests {
         });
 
         assert_eq!(prompt_text(item), "실제 요청만 보여줘");
+    }
+
+    fn user_message_payload(text: &str) -> JsonValue {
+        let item = json!({
+            "type": "userMessage",
+            "id": "item_prompt",
+            "content": [{ "type": "text", "text": text }],
+        });
+        codex_item_event("turn_1", 1, ActivityStatus::Completed, item)
+            .expect("a prompt reaches the conversation")
+            .payload
+            .expect("a user message payload")
+    }
+
+    #[test]
+    fn a_prompt_sent_by_an_agent_shows_its_message_and_carries_the_sender_beside_it() {
+        let header = r#"```caffold
+type = "task-prompt"
+fromTaskId = "T2"
+requestId = "R2"
+replyTo = "R1"
+```"#;
+        let payload = user_message_payload(&format!("{header}\n\nVersion 4.7"));
+        assert_eq!(payload["text"], "Version 4.7");
+        assert_eq!(
+            payload["sentByAgent"],
+            json!({
+                "type": "task-prompt",
+                "fromTaskId": "T2",
+                "requestId": "R2",
+                "replyTo": "R1",
+                "header": header,
+            })
+        );
+    }
+
+    #[test]
+    fn a_block_caffold_cannot_read_stays_in_the_message_as_written() {
+        let text = r#"```caffold
+type = "task-handoff"
+```
+
+Version 4.7"#;
+        let payload = user_message_payload(text);
+        assert_eq!(payload["text"], text);
+        assert!(payload.get("sentByAgent").is_none());
     }
 
     #[test]

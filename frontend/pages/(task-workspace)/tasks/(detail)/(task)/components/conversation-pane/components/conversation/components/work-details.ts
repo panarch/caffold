@@ -399,6 +399,7 @@ function workItemTemplate(
         .text=${item.text}
         .attachments=${item.attachments}
         .time=${item.time}
+        .sentByAgent=${item.sentByAgent}
       ></caffold-task-user-message>
     </article>`;
   }

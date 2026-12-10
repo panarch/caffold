@@ -1,17 +1,17 @@
-use super::membership::task_provider_driver;
-use super::store::task_store_list_archived;
+use super::membership::{task_provider_driver, task_store_join_error};
+use super::store::{task_store_api_error, task_store_list_archived};
 use super::{
     ArchivedTaskRecord, TASK_CANONICAL_READ_CONCURRENCY, TASK_LIST_PAGE_SIZE, TaskListResponse,
     TasksQuery,
 };
 use crate::app::error::ApiError;
-use crate::app::tasks::TaskState;
 use crate::app::tasks::active_list;
+use crate::app::tasks::{TaskReference, TaskState, task_reference};
 use crate::task_store::{ManagedTask, ManagedWorktreeState};
 use std::path::Path;
 
 use axum::Json;
-use axum::extract::{Query, State};
+use axum::extract::{Path as AxumPath, Query, State};
 use futures_util::StreamExt;
 use futures_util::stream;
 
@@ -50,6 +50,18 @@ pub(super) async fn list_archived_tasks(
             .then_with(|| left.thread_id.cmp(&right.thread_id))
     });
     Ok(Json(TaskListResponse { tasks, next_cursor }))
+}
+
+pub(super) async fn task_reference_detail(
+    State(state): State<TaskState>,
+    AxumPath(thread_id): AxumPath<String>,
+) -> Result<Json<TaskReference>, ApiError> {
+    let store = state.task_store;
+    tokio::task::spawn_blocking(move || store.read(|tables| task_reference(tables, &thread_id)))
+        .await
+        .map_err(task_store_join_error)?
+        .map(Json)
+        .map_err(task_store_api_error)
 }
 
 /// Caffold keeps the original common Git directory after removing a checkout.
@@ -143,6 +155,41 @@ mod tests {
         app::tasks::{projection::*, test_support::*},
         fs::RootedFs,
     };
+
+    #[tokio::test]
+    async fn a_task_reference_says_whether_the_task_is_open_archived_or_gone() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        claim_cached_active(&state, "open", "Open Task", 1_000, "section-root", "");
+        claim_cached_active(&state, "kept", "Kept Task", 1_000, "section-root", "");
+        state.task_store.archive("kept", 2_000).unwrap();
+        let reference = |thread_id: &str| {
+            let state = state.clone();
+            let thread_id = thread_id.to_owned();
+            async move {
+                json!(
+                    task_reference_detail(State(state), AxumPath(thread_id))
+                        .await
+                        .unwrap()
+                        .0
+                )
+            }
+        };
+
+        assert_eq!(
+            reference("open").await,
+            json!({ "threadId": "open", "state": "active", "displayName": "Open Task" })
+        );
+        assert_eq!(
+            reference("kept").await,
+            json!({ "threadId": "kept", "state": "archived", "displayName": "Kept Task" })
+        );
+        assert_eq!(
+            reference("gone").await,
+            json!({ "threadId": "gone", "state": "deleted" })
+        );
+    }
 
     #[tokio::test]
     async fn managed_list_never_projects_pending_approval_onto_thread_status() {

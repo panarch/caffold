@@ -1369,7 +1369,7 @@ test("starts a worktree follow-up from one Codex prompt", async ({ page }) => {
     await runGitWithIndexRetry(worktree, ["commit", "-m", "Record continuation proof"]);
 
     const followUp = page.locator('.task-message[data-message-role="user"]').filter({
-      hasText: "Caffold finished moving this Task into its managed worktree.",
+      has: page.getByRole("button", { name: "Sent by an agent" }),
     });
     await expect(followUp).toHaveCount(1);
     await page.reload();

@@ -30,6 +30,8 @@ import {
 } from "#tasks/task-events.js";
 import { copy } from "./conversation.locale.js";
 import "./conversation/components/active-turn.js";
+import "./conversation/components/agent-message-dialog.js";
+import type { CaffoldTaskAgentMessageDialog } from "./conversation/components/agent-message-dialog.js";
 import "./conversation/components/approval.js";
 import type {
   ApprovalIntentDetail,
@@ -67,13 +69,16 @@ import {
   type ToolCallIntentDetail,
 } from "./conversation/components/tool-call.js";
 import "./conversation/components/tool-call-dialog.js";
-import type { CaffoldTaskToolCallDialog } from "./conversation/components/tool-call-dialog.js";
-import "./conversation/components/user-message.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { inlineIcon } from "#components/icons.js";
-import type { UploadProgress } from "./conversation/components/user-message.js";
+import type { CaffoldTaskToolCallDialog } from "./conversation/components/tool-call-dialog.js";
+import {
+  type AgentMessageIntentDetail,
+  CaffoldTaskUserMessage,
+  type UploadProgress,
+} from "./conversation/components/user-message.js";
 import {
   CaffoldTaskWorkDetails,
   type WorkDetailsDisclosureIntentDetail,
@@ -194,6 +199,8 @@ export class CaffoldTaskConversation extends CaffoldElement {
   private readonly toolCallDialog = new DrawnRef<CaffoldTaskToolCallDialog>(
     this,
   );
+  private readonly agentMessageDialog =
+    new DrawnRef<CaffoldTaskAgentMessageDialog>(this);
   private readonly markdownPreviewDialog =
     new DrawnRef<CaffoldTaskMarkdownPreviewDialog>(this);
   private readonly mermaidPreviewDialog =
@@ -323,6 +330,9 @@ export class CaffoldTaskConversation extends CaffoldElement {
       <caffold-task-tool-call-dialog
         ${drawn(this.toolCallDialog)} .threadId=${threadId}
       ></caffold-task-tool-call-dialog>
+      <caffold-task-agent-message-dialog
+        ${drawn(this.agentMessageDialog)} .threadId=${threadId}
+      ></caffold-task-agent-message-dialog>
       <caffold-task-markdown-preview-dialog
         ${drawn(this.markdownPreviewDialog)} .threadId=${threadId}
       ></caffold-task-markdown-preview-dialog>
@@ -359,6 +369,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
         @caffold:task-older-history-intent=${this.requestOlderHistory}
         @caffold:task-command-intent=${this.openCommandOutput}
         @caffold:task-tool-call-intent=${this.openToolCallDetails}
+        @caffold:task-agent-message-intent=${this.openAgentMessage}
         @caffold:task-markdown-preview-intent=${this.previewMarkdown}
         @caffold:task-mermaid-preview-intent=${this.previewMermaid}
         @caffold:task-thinking-disclosure-intent=${this.rememberThinking}
@@ -457,6 +468,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
     return mergeKeyboardNavigationContexts(
       this.commandDialog.value?.keyboardNavigationContexts() ?? [],
       this.toolCallDialog.value?.keyboardNavigationContexts() ?? [],
+      this.agentMessageDialog.value?.keyboardNavigationContexts() ?? [],
       this.markdownPreviewDialog.value?.keyboardNavigationContexts() ?? [],
       this.mermaidPreviewDialog.value?.keyboardNavigationContexts() ?? [],
     );
@@ -619,6 +631,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
             .attachments=${entry.attachments}
             .deliveryState=${entry.deliveryState}
             .time=${entry.time}
+            .sentByAgent=${entry.sentByAgent}
             .uploadLines=${entry.uploadLines}
             .uploadProgress=${
               this.uploadProgressByEvent.get(entry.eventId) ?? null
@@ -984,6 +997,22 @@ export class CaffoldTaskConversation extends CaffoldElement {
     }
   }
 
+  private openAgentMessage(event: CustomEvent<AgentMessageIntentDetail>) {
+    // The element that sent it: a message in Work details' root reaches this
+    // root with Work details as its target.
+    const owner = event.composedPath()[0];
+    if (
+      !(owner instanceof CaffoldTaskUserMessage) ||
+      !containsAcrossShadowRoots(this, owner)
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    if (event.detail.type === "agent-message-details") {
+      this.agentMessageDialog.value?.openAgentMessage(event.detail);
+    }
+  }
+
   private previewMarkdown(
     event: HTMLElementEventMap["caffold:task-markdown-preview-intent"],
   ) {
@@ -1001,6 +1030,7 @@ export class CaffoldTaskConversation extends CaffoldElement {
   private dismissDialogs() {
     this.commandDialog.value?.dismiss();
     this.toolCallDialog.value?.dismiss();
+    this.agentMessageDialog.value?.dismiss();
     this.markdownPreviewDialog.value?.dismiss();
     this.mermaidPreviewDialog.value?.dismiss();
   }

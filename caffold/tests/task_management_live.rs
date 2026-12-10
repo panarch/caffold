@@ -81,7 +81,15 @@ async fn prompt(host: &Backend, task: &str, model: &str, message: &str) {
     assert!(sent["turnId"].is_string(), "initial prompt: {sent}");
 }
 
-async fn task_message(host: &Backend, task: &str, peer: &str, prefix: &str, marker: &str) -> Value {
+/// The one message `peer` sent to `task` that carries `marker`, a reply to
+/// `reply_to` when that is given.
+async fn task_message(
+    host: &Backend,
+    task: &str,
+    peer: &str,
+    reply_to: Option<&str>,
+    marker: &str,
+) -> Value {
     let deadline = Instant::now() + Duration::from_secs(120);
     loop {
         let detail = host
@@ -93,10 +101,14 @@ async fn task_message(host: &Backend, task: &str, peer: &str, prefix: &str, mark
         allow_test_tool(host, peer, &other).await;
         let events = detail["events"].as_array().unwrap();
         let mut matching = events.iter().filter(|e| {
+            let sender = &e["payload"]["sentByAgent"];
             e["type"] == "user_message"
+                && sender["type"] == "task-prompt"
+                && sender["fromTaskId"] == peer
+                && sender["replyTo"].as_str() == reply_to
                 && e["payload"]["text"]
                     .as_str()
-                    .is_some_and(|s| s.starts_with(prefix) && s.contains(marker))
+                    .is_some_and(|s| s.contains(marker))
         });
         if let Some(event) = matching.next() {
             assert!(matching.next().is_none(), "duplicate Task message");
@@ -105,7 +117,9 @@ async fn task_message(host: &Backend, task: &str, peer: &str, prefix: &str, mark
         if Instant::now() >= deadline {
             let peer_summary = host.task(peer).what_happened().await;
             let summary = host.task(task).what_happened().await;
-            panic!("Missing {prefix} at {task}. Recipient: {summary}. Peer {peer}: {peer_summary}");
+            panic!(
+                "Missing message from {peer} at {task}. Recipient: {summary}. Peer {peer}: {peer_summary}"
+            );
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -170,20 +184,12 @@ async fn allow_test_tool(host: &Backend, task: &str, detail: &Value) {
 }
 
 fn request_id(event: &Value) -> Uuid {
-    let id = event["text"]
-        .as_str()
-        .unwrap()
-        .lines()
-        .nth(1)
-        .unwrap()
-        .strip_prefix("Request ID: ")
-        .unwrap();
-    Uuid::parse_str(id).unwrap()
+    Uuid::parse_str(event["sentByAgent"]["requestId"].as_str().unwrap()).unwrap()
 }
 
 fn reply_instruction(marker: &str) -> String {
     format!(
-        "Use the Caffold send_task_prompt tool to report {marker} once to the sending Task. Set replyTo to the Request ID in the Caffold header. Send the report using taskId, prompt and replyTo. End after the report."
+        "Use the Caffold send_task_prompt tool to report {marker} once to the sending Task. Set replyTo to the requestId in the caffold block at the top of the message. Send the report using taskId, prompt and replyTo. End after the report."
     )
 }
 
@@ -200,8 +206,8 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
     let report = reply_instruction(&marker);
     let instruction = format!(
         "Create a managed worktree from main using Caffold isolate_current_task with continueWith. \
-         In continueWith include the caller Task ID {caller}, the incoming Request ID from your \
-         own user message, and this work to do in the new worktree: {report} \
+         In continueWith include the caller Task ID {caller}, the incoming requestId from the \
+         caffold block of your own user message, and this work to do in the new worktree: {report} \
          End the preparation turn after isolation. Send the report from the follow-up."
     );
     let instruction = format!(
@@ -212,14 +218,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
          further work."
     );
     prompt(&host, &caller, &sol, &instruction).await;
-    let job = task_message(
-        &host,
-        &worker,
-        &caller,
-        &format!("Caffold Task request from [{caller}]"),
-        &marker,
-    )
-    .await;
+    let job = task_message(&host, &worker, &caller, None, &marker).await;
     let original = request_id(&job);
     eprintln!(
         "Request {original} delivered to {worker}, turn {}, item {}",
@@ -229,11 +228,10 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
         &host,
         &caller,
         &worker,
-        &format!("Caffold Task reply from [{worker}]"),
-        &original.to_string(),
+        Some(&original.to_string()),
+        &marker,
     )
     .await;
-    assert!(report["text"].as_str().unwrap().contains(&marker));
     let detail = host.task(&worker).detail().await;
     assert_eq!(
         detail["task"]["worktree"]["linked"], true,
@@ -245,9 +243,10 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
         .iter()
         .find(|event| {
             event["type"] == "user_message"
-                && event["payload"]["text"].as_str().is_some_and(|s| {
-                    s.starts_with("Caffold finished moving") && s.contains(&marker)
-                })
+                && event["payload"]["sentByAgent"]["type"] == "worktree-continuation"
+                && event["payload"]["text"]
+                    .as_str()
+                    .is_some_and(|s| s.contains(&marker))
         })
         .expect("the requested follow-up was delivered in the worker worktree");
     assert_ne!(continuation["payload"]["turnId"], job["turnId"]);
@@ -309,14 +308,7 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     };
-    let job = task_message(
-        &host,
-        &worker,
-        &caller,
-        &format!("Caffold Task request from [{caller}]"),
-        &marker,
-    )
-    .await;
+    let job = task_message(&host, &worker, &caller, None, &marker).await;
     let original = request_id(&job);
     eprintln!(
         "Request {original} delivered to {worker}, turn {}, item {}",
@@ -326,11 +318,10 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
         &host,
         &caller,
         &worker,
-        &format!("Caffold Task reply from [{worker}]"),
-        &original.to_string(),
+        Some(&original.to_string()),
+        &marker,
     )
     .await;
-    assert!(report["text"].as_str().unwrap().contains(&marker));
     let detail = host.task(&worker).detail().await;
     assert_eq!(detail["model"], hydrogen);
     eprintln!(
@@ -359,14 +350,7 @@ async fn grok_47_reports_back_in_one_worker_turn() {
          prompt. When a reply arrives, finish without any tool calls."
     );
     prompt(&host, &caller, &sol, &instruction).await;
-    let job = task_message(
-        &host,
-        &worker,
-        &caller,
-        &format!("Caffold Task request from [{caller}]"),
-        &marker,
-    )
-    .await;
+    let job = task_message(&host, &worker, &caller, None, &marker).await;
     let original = request_id(&job);
     eprintln!(
         "Request {original} delivered to {worker}, turn {}, item {}",
@@ -376,11 +360,10 @@ async fn grok_47_reports_back_in_one_worker_turn() {
         &host,
         &caller,
         &worker,
-        &format!("Caffold Task reply from [{worker}]"),
-        &original.to_string(),
+        Some(&original.to_string()),
+        &marker,
     )
     .await;
-    assert!(report["text"].as_str().unwrap().contains(&marker));
     let detail = host.task(&worker).detail().await;
     assert_eq!(
         detail["events"]

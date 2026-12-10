@@ -83,9 +83,11 @@ The original turn can finish before or after Git preparation. A manual input
 accepted first or a Stop processed before dispatch supersedes the follow-up.
 A Task-to-Task message added to that same turn preserves the pending follow-up.
 Starting a different turn supersedes it.
-The follow-up carries the Task's current applied options and is identified as a
-Caffold-generated input in the conversation. The agent's continuation text
-does not enter the user's recent prompts used for permission review.
+The follow-up carries the Task's current applied options and opens with the
+`worktree-continuation` block of
+[Agent Runtimes](agent-runtimes.md#working-with-other-tasks-on-the-host), so
+the conversation shows it as a message an agent sent. The agent's continuation
+text does not enter the user's recent prompts used for permission review.
 
 The pending submission lives in the backend process and runs independently of
 browser viewers. If the backend restarts, the prepared worktree and provider

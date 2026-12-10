@@ -57,4 +57,18 @@ export const copy = {
     ru: "Доставка неподтвержденная",
     ar: "التسليم غير مؤكد",
   },
+  sentByAgent: {
+    en: "Sent by an agent",
+    ko: "에이전트가 보냄",
+    ja: "エージェントが送信",
+    es: "Enviado por un agente",
+    "zh-Hans": "由智能体发送",
+    "zh-Hant": "由代理程式傳送",
+    pt: "Enviado por um agente",
+    fr: "Envoyé par un agent",
+    de: "Von einem Agenten gesendet",
+    it: "Inviato da un agente",
+    ru: "Отправлено агентом",
+    ar: "أرسله وكيل",
+  },
 } satisfies Messages;
