@@ -67,6 +67,10 @@ export class CaffoldTaskContentDialog extends CaffoldElement {
   @property({ type: Boolean, reflect: true })
   accessor wide = false;
 
+  // As tall as what it shows, up to the height it has otherwise.
+  @property({ type: Boolean, reflect: true, attribute: "fit-content" })
+  accessor fitContent = false;
+
   @property({ attribute: false })
   accessor keyboardId = "";
 

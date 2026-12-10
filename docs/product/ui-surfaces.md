@@ -482,7 +482,8 @@ Checklist open in dialogs of one kind. On a phone, 620px wide or narrower, each
 opens as a sheet along the bottom edge of the screen below a narrow dimmed
 strip, with room after the end of what
 it shows so the last lines clear the screen's rounded corners. In wider windows
-each is a window in the middle as tall as the screen. Each closes with its
+each is a window in the middle as tall as the screen. Message from an agent is
+instead only as tall as what it shows, up to those heights. Each closes with its
 close button, Escape, or a press outside it, and the focus goes back to what
 opened it.
 

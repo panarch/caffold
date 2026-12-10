@@ -4,9 +4,6 @@
 
 .task-agent-message-dialog-body {
   display: grid;
-  /* A short message fills a phone's full-height dialog from the top rather
-     than spreading its sections over the height. */
-  align-content: start;
   gap: var(--interface-space-10);
   min-height: 0;
   overflow: auto;

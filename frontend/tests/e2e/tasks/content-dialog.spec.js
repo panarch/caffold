@@ -10,11 +10,14 @@ import {
 
 // One content dialog in the page, opened from a button that takes the focus
 // back when it closes, once it has stopped moving.
-async function openContentDialog(page, { heading = "Output", subheading = "" } = {}) {
+async function openContentDialog(
+  page,
+  { heading = "Output", subheading = "", fitContent = false, content = "<p>What the dialog shows.</p>" } = {},
+) {
   await page.goto("/");
   await page.evaluate(() => customElements.whenDefined("caffold-task-content-dialog"));
   await page.evaluate(
-    ({ heading, subheading }) => {
+    ({ heading, subheading, fitContent, content }) => {
       document.querySelector("#content-dialog-probe")?.remove();
       const holder = document.createElement("div");
       holder.id = "content-dialog-probe";
@@ -27,12 +30,13 @@ async function openContentDialog(page, { heading = "Output", subheading = "" } =
       dialog.subheading = subheading;
       dialog.closeLabel = "Close output";
       dialog.keyboardId = "content-dialog-probe";
-      dialog.innerHTML = "<p>What the dialog shows.</p>";
+      dialog.fitContent = fitContent;
+      dialog.innerHTML = content;
       opener.addEventListener("click", () => dialog.show({ opener }));
       holder.append(opener, dialog);
       document.body.append(holder);
     },
-    { heading, subheading },
+    { heading, subheading, fitContent, content },
   );
   await page.locator("#content-dialog-probe > button").click();
   const dialog = page.locator("#content-dialog-probe caffold-task-content-dialog > dialog");
@@ -70,6 +74,50 @@ test("is a window in the middle of a wide screen and a sheet along the bottom of
     expect(frame.borders).toEqual(["1px", "1px", "1px", "1px"]);
     expect(frame.corners).toEqual(["10px", "10px", "10px", "10px"]);
   }
+});
+
+test("fitted to what it shows, is as tall as that up to its usual height, past which what it shows scrolls", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}, testInfo) => {
+  await installBrowserDefaults(page);
+  // What the dialog shows, scrolling itself as an owner's body does.
+  const shows = (height) =>
+    `<div class="probe-scroll" style="min-height: 0; overflow: auto"><div style="height: ${height}px"></div></div>`;
+  const measure = (dialog) =>
+    dialog.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const scroll = element.getRootNode().host.querySelector(".probe-scroll");
+      const scrollBox = scroll.getBoundingClientRect();
+      return {
+        top: box.top,
+        bottom: innerHeight - box.bottom,
+        sides: [box.left, innerWidth - box.right],
+        height: box.height,
+        borders: parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth),
+        header: element.querySelector("header").getBoundingClientRect().height,
+        scrollEndInside: scrollBox.bottom <= box.bottom - parseFloat(style.borderBottomWidth) + 0.5,
+        scrollRange: scroll.scrollHeight - scroll.clientHeight,
+      };
+    });
+  const usual = await measure(await openContentDialog(page, { content: shows(120) }));
+  const short = await measure(await openContentDialog(page, { fitContent: true, content: shows(120) }));
+  const tall = await measure(await openContentDialog(page, { fitContent: true, content: shows(4000) }));
+
+  expect(short.height).toBeCloseTo(short.borders + short.header + 120, 1);
+  expect(short.height).toBeLessThan(usual.height);
+  expect(short.scrollRange).toBe(0);
+  if (testInfo.project.name === "phone") {
+    expect(short.sides).toEqual([0, 0]);
+    expect(short.bottom).toBe(0);
+  } else {
+    expect(short.top).toBeCloseTo(short.bottom, 0);
+  }
+
+  expect(tall.height).toBeCloseTo(usual.height, 1);
+  expect(tall.top).toBeCloseTo(usual.top, 1);
+  expect(tall.scrollEndInside).toBe(true);
+  expect(tall.scrollRange).toBeGreaterThan(0);
 });
 
 test("has one header height for a title alone and one for a title with its line", { tag: "@server-steady" }, async ({

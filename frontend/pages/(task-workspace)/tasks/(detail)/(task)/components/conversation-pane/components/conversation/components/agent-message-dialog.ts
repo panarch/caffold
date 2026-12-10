@@ -169,6 +169,7 @@ export class CaffoldTaskAgentMessageDialog extends CaffoldElement {
     }
     return html`<caffold-task-content-dialog
       ${drawn(this.content)}
+      fit-content
       .heading=${message(copy.agentMessage)}
       .subheading=${subheading}
       .closeLabel=${message(copy.closeAgentMessage)}
