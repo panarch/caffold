@@ -1236,12 +1236,57 @@ function readTerminalPayload(payload: NoticePayload) {
     return null;
   }
   const [status, taskStatus] = pushCopy(payload.displayLocale)[payload.status];
+  const body = taskName ? status : taskStatus;
   return {
     threadId,
     tag,
     title: taskName || "Caffold",
-    body: taskName ? status : taskStatus,
+    body:
+      payload.status === "completed"
+        ? completedNoticeBody(
+            body,
+            payload.answerPreview,
+            payload.displayLocale,
+          )
+        : body,
   };
+}
+
+function completedNoticeBody(
+  status: string,
+  answer: unknown,
+  locale: unknown,
+): string {
+  if (typeof answer !== "string" || typeof Intl.Segmenter !== "function") {
+    return status;
+  }
+  const preview = answer.trim();
+  if (!preview) {
+    return status;
+  }
+
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const maxBodyLength = 60;
+  const wordBoundaryWindow = 8;
+  const prefix = `${status} · `;
+  const available = maxBodyLength - [...segmenter.segment(prefix)].length;
+  const graphemes = [...segmenter.segment(preview)];
+  let excerpt = preview;
+  if (graphemes.length > available) {
+    const cutoff = available - 1;
+    const limit = graphemes[cutoff].index;
+    const nearbyStart =
+      graphemes[Math.max(0, cutoff - wordBoundaryWindow)].index;
+    const word = new Intl.Segmenter(undefined, { granularity: "word" })
+      .segment(preview)
+      .containing(limit);
+    const end =
+      word?.isWordLike && word.index >= nearbyStart ? word.index : limit;
+    excerpt = `${preview.slice(0, end).trimEnd()}…`;
+  }
+  return locale === "ar"
+    ? `${prefix}\u2068${excerpt}\u2069`
+    : `${prefix}${excerpt}`;
 }
 
 // A Task stopped for a person. Which question it stopped on is not sent, so

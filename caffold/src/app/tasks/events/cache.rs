@@ -13,7 +13,7 @@ use std::{
 
 #[cfg(test)]
 use super::TaskEventSnapshot;
-use crate::agent::{Turn, TurnPage, TurnStatus};
+use crate::agent::{ActivityStatus, Turn, TurnPage, TurnStatus};
 #[cfg(test)]
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -173,6 +173,34 @@ impl TurnEventCache {
         }
         thread.evict();
         TaskEventPublication { revision, event }
+    }
+
+    /// A notice uses a finished, explicitly final answer from this turn's
+    /// continuous live projection. Retained items may outlive an observation
+    /// gap, so a partial or mixed turn cannot supply the answer.
+    pub(super) fn observed_final_answer(&self, thread_id: &str, turn_id: &str) -> Option<String> {
+        let state = self.state.lock().expect("conversation cache lock");
+        let turn = state.get(thread_id)?.turns.get(turn_id)?;
+        if !turn.complete_live || turn.mixed_sources {
+            return None;
+        }
+        turn.events
+            .iter()
+            .filter_map(|entry| {
+                if entry.source != TaskEventObservationSource::ProviderLifecycle
+                    || entry.event.event_type != "assistant_message"
+                    || entry.event.activity_status != Some(ActivityStatus::Completed)
+                {
+                    return None;
+                }
+                let payload = entry.event.payload.as_ref()?;
+                if payload["phase"] != "final" {
+                    return None;
+                }
+                entry.session_revision.zip(payload["text"].as_str())
+            })
+            .max_by_key(|(revision, _)| *revision)
+            .map(|(_, text)| text.to_owned())
     }
 
     /// Accept one read under the same lock used by live publication. Callers
@@ -817,6 +845,44 @@ mod tests {
             completed_at_ms: Some(at + 1),
             items: vec![],
         }
+    }
+
+    #[test]
+    fn a_gap_removes_the_final_answers_authority_for_a_notification() {
+        let cache = TurnEventCache::default();
+        cache.record_observation(
+            start("current", 100),
+            TaskEventObservationSource::ProviderLifecycle,
+            Some(1),
+        );
+        let mut message = task_event_record(
+            "thread",
+            "current:answer",
+            "assistant_message",
+            "Assistant response",
+            Some(json!({"turnId": "current", "phase": "final", "text": "The checks passed."})),
+            101,
+        );
+        message.activity_status = Some(ActivityStatus::Completed);
+        cache.record_observation(
+            message,
+            TaskEventObservationSource::ProviderLifecycle,
+            Some(2),
+        );
+        assert_eq!(
+            cache.observed_final_answer("thread", "current").as_deref(),
+            Some("The checks passed.")
+        );
+
+        cache.invalidate_continuity("thread");
+
+        assert_eq!(cache.observed_final_answer("thread", "current"), None);
+        assert!(
+            cache
+                .for_thread("thread")
+                .iter()
+                .any(|event| event.id == "thread:current:answer")
+        );
     }
 
     #[test]

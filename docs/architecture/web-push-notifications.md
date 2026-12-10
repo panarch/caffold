@@ -56,9 +56,8 @@ system.
 ## Delivery path
 
 Each native driver translates its live protocol into Caffold's shared session
-events before Push sees it. Codex derives a terminal event from app-server
-notifications; Claude derives the same event from the live CLI stream. The
-shared Task runtime therefore handles one agent-neutral `TurnEnded` path.
+events before Push sees it. The shared Task runtime handles one agent-neutral
+`TurnEnded` path.
 
 While applying that event under the session lock, the session reports whether
 it is the first terminal transition for the current in-progress turn. A
@@ -72,7 +71,10 @@ provider ordering details. Known terminal replays, stale runtime generations,
 non-terminal updates, and completions for an older turn while a newer turn is
 active are rejected. The runtime then verifies that the conversation still
 belongs to an active Caffold-managed Task in Redb and maps only the three
-terminal statuses.
+terminal statuses. On completion, the session can capture an explicitly final,
+finished assistant message from the same turn's live item projection, under the
+lock that accepts the terminal event. A partial or mixed projection yields the
+status alone.
 
 A question the agent is blocked on reaches the same delivery path from the
 waiting list every driver registers on, whichever agent asked and whatever it
@@ -111,35 +113,37 @@ window.
 
 ## Notification privacy and navigation
 
-A finished turn's encrypted payload contains only:
+A finished turn's encrypted payload contains:
 
 - Task conversation and turn IDs;
 - terminal status;
 - the host display language when saved;
 - the Task's Redb display name, truncated at a Unicode boundary;
+- for completion, an optional bounded plaintext excerpt of the final answer;
 - the deterministic notification tag.
 
 A waiting Task's encrypted payload contains only its kind, the Task
 conversation ID, the same bounded display name, the saved display language, and the same deterministic tag.
 Which question is waiting is not sent at all: the approval identity travels
 only inside the hash the Push `Topic` is made of, which is enough to tell two
-questions apart and cannot be read back. The classic service worker renders the status or approval message in the
-host language carried by the payload. A missing or unknown language selects
-English. The approval notification omits the tool, command, requested path, working
-directory, network destination, or the agent's reason.
+questions apart and cannot be read back. The approval notification omits the
+tool, command, requested path, working directory, network destination, and the
+agent's reason.
 
-Neither payload contains prompts, generated content, repository paths, or
-working directories. A display name carrying a control character is omitted,
-and the service worker then uses Caffold and copy naming only the status or the
-waiting itself. Notifications are shown even when a foreground Caffold client
-is open.
+The server extracts the excerpt's plain text from Markdown and normalizes its
+whitespace. The classic service worker renders the status in the host language,
+with English as its fallback, and appends the excerpt in its original language.
+The completed body fits 60 graphemes including the status, separator, and any
+ellipsis. An excerpt can appear wherever the device shows system notifications.
+A missing Task name uses Caffold as the title. Notifications are shown even
+when a foreground Caffold client is open.
 
 Click handling accepts only a same-origin `/tasks/<conversation-id>` route. It
 focuses one open Caffold window, preferring a window already showing that Task,
 and posts the route for that window to apply. A new Task window is opened only
 when no open window can be focused. Cross-origin, malformed, query-bearing, and
 non-Task routes are ignored. The JSON and route field remain named `threadId`
-for API compatibility; the identifier can belong to either supported agent.
+for API compatibility. The identifier can belong to any supported agent.
 
 ## Accepted reliability limits
 

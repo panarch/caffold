@@ -139,10 +139,11 @@ system settings.
 2. Select **Enable** and accept the browser permission prompt if permission has
    not already been granted. Verify that the page shows **Subscribed**, marks the
    row as **This browser**, and displays a stable short installation ID.
-3. Complete, fail, or interrupt a managed task turn. Verify that the
-   notification contains only the task name and terminal status. Exercise one
-   Task per installed agent. Repeat
-   while Caffold is foregrounded; the notification should still appear.
+3. Complete, fail, or interrupt a managed Task turn. Verify that the
+   notification shows the Task name and terminal status. For a completion
+   with a final answer identified in the live stream, verify that the notice
+   previews that answer where the device has room. Exercise one Task per
+   installed agent and repeat while Caffold is foregrounded.
 4. Ask a Task for work the agent must request approval for, and close the PWA
    while the request is pending. Verify that one `Approval required`
    notification names the Task and nothing of the request, and that tapping it

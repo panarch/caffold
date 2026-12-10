@@ -609,6 +609,108 @@ test("uses the host language for a terminal turn with no open windows", async ()
   assert.equal(options.data.route, "/tasks/thread-1");
 });
 
+test("shows a completed turn's original answer after the translated status", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskName: "Task", answerPreview: "The checks passed.", tag: "topic_123",
+  }) } });
+
+  const [[title, options]] = harness.notifications;
+  assert.equal(title, "Task");
+  assert.equal(options.body, "완료 · The checks passed.");
+  assert.equal(options.data.route, "/tasks/thread-1");
+});
+
+test("keeps a completed body of exactly 60 visible characters", async () => {
+  const harness = createHarness();
+  const answer = "가".repeat(55);
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskName: "Task", answerPreview: answer, tag: "topic_123",
+  }) } });
+
+  assert.equal(harness.notifications[0][1].body, `완료 · ${answer}`);
+});
+
+test("favors a nearby word end and counts the titleless status and ellipsis", async () => {
+  const harness = createHarness();
+  const firstWords = "The review found two follow-up items.";
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    threadId: "thread-1", turnId: "turn-1", status: "completed",
+    answerPreview: `${firstWords} Nextstepsfollowinconversation`, tag: "topic_123",
+  }) } });
+
+  const [[title, options]] = harness.notifications;
+  assert.equal(title, "Caffold");
+  assert.equal(options.body, `Task completed · ${firstWords}…`);
+});
+
+test("respects a nearby word boundary without spaces in a Japanese answer", async () => {
+  const harness = createHarness();
+  const beginning = "あ".repeat(47) + "明日の予定を";
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ja", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskName: "Task", answerPreview: beginning + "確認します。", tag: "topic_123",
+  }) } });
+
+  assert.equal(harness.notifications[0][1].body, `完了 · ${beginning}…`);
+});
+
+test("cuts an unbroken answer at a grapheme boundary", async () => {
+  const harness = createHarness();
+  const family = "👨‍👩‍👧‍👦";
+  const syllable = "한";
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskName: "Task", answerPreview: (family + syllable).repeat(30), tag: "topic_123",
+  }) } });
+
+  assert.equal(harness.notifications[0][1].body, `완료 · ${(family + syllable).repeat(27)}…`);
+});
+
+test("keeps the completion status when its answer preview is empty", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskName: "Task", answerPreview: " \t ", tag: "topic_123",
+  }) } });
+
+  assert.equal(harness.notifications[0][1].body, "Completed");
+});
+
+test("shows only the failure status even if the payload has an answer", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    threadId: "thread-1", turnId: "turn-1", status: "failed",
+    taskName: "Task", answerPreview: "An answer", tag: "topic_123",
+  }) } });
+
+  assert.equal(harness.notifications[0][1].body, "Failed");
+});
+
+test("shows only the interrupted status even if the payload has an answer", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    threadId: "thread-1", turnId: "turn-1", status: "interrupted",
+    taskName: "Task", answerPreview: "An answer", tag: "topic_123",
+  }) } });
+
+  assert.equal(harness.notifications[0][1].body, "Interrupted");
+});
+
+test("isolates an inserted answer in an Arabic completion notice", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    displayLocale: "ar", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskName: "Task", answerPreview: "Tests passed.", tag: "topic_123",
+  }) } });
+
+  const [[, options]] = harness.notifications;
+  assert.equal(options.body, "اكتملت · \u2068Tests passed.\u2069");
+  assert.equal(options.dir, "rtl");
+});
+
 test("the classic worker has copy for every supported app language", () => {
   const { workerLanguages } = createHarness();
   assert.deepEqual(Array.from(workerLanguages).sort(), Object.keys(displayLanguages).sort());

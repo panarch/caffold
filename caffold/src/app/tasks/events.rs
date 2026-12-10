@@ -252,6 +252,14 @@ impl TaskEvents {
         self.cache.replace_conversation(thread_id);
     }
 
+    pub(in crate::app::tasks) fn observed_final_answer(
+        &self,
+        thread_id: &str,
+        turn_id: &str,
+    ) -> Option<String> {
+        self.cache.observed_final_answer(thread_id, turn_id)
+    }
+
     pub(in crate::app::tasks) fn cached_history_page(
         &self,
         thread_id: &str,

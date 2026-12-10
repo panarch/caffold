@@ -25,11 +25,10 @@ impl TaskRuntime {
         if !outcome.accepted {
             return;
         }
-        if outcome
+        let first_current_transition = outcome
             .terminal
-            .is_some_and(|terminal| terminal.first_current_transition)
-            && let SessionEventKind::TurnEnded { turn } = &event.kind
-        {
+            .is_some_and(|terminal| terminal.first_current_transition);
+        if first_current_transition && let SessionEventKind::TurnEnded { turn } = &event.kind {
             self.continuation_turn_ended(&event.thread_id, generation, turn);
         } else if let SessionEventKind::TurnStarted { turn } = &event.kind {
             self.continuation_turn_started(&event.thread_id, generation, turn);
@@ -41,9 +40,8 @@ impl TaskRuntime {
         };
         self.handle_terminal_push(
             &event,
-            outcome
-                .terminal
-                .is_some_and(|terminal| terminal.first_current_transition),
+            first_current_transition,
+            outcome.completed_answer.as_deref(),
         );
         self.withdraw_unanswerable_approvals(generation, &event)
             .await;
@@ -99,7 +97,12 @@ impl TaskRuntime {
     /// title is the agent's own, and not every agent reports one back, so a
     /// name read from the session would be whatever the agent running this
     /// Task happens to say — or nothing at all.
-    fn handle_terminal_push(&self, event: &SessionEvent, terminal_turn_is_first_current: bool) {
+    fn handle_terminal_push(
+        &self,
+        event: &SessionEvent,
+        terminal_turn_is_first_current: bool,
+        completed_answer: Option<&str>,
+    ) {
         let SessionEventKind::TurnEnded { turn } = &event.kind else {
             return;
         };
@@ -121,8 +124,13 @@ impl TaskRuntime {
         let thread_id = event.thread_id.as_str();
         match self.task_store.get(thread_id) {
             Ok(Some(managed)) => {
-                let queued =
-                    push.notify_terminal(thread_id, &turn.id, status, &managed.display_name);
+                let queued = push.notify_terminal(
+                    thread_id,
+                    &turn.id,
+                    status,
+                    &managed.display_name,
+                    completed_answer,
+                );
                 eprintln!("Web Push terminal delivery queued for {queued} active installation(s)");
             }
             Ok(None) => eprintln!(
@@ -349,6 +357,102 @@ mod tests {
             .expect("the terminal turn reaches the subscribed installation");
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(payload["taskName"], "The name Caffold keeps");
+        assert!(payload.get("answerPreview").is_none());
+    }
+
+    #[tokio::test]
+    async fn terminal_push_includes_only_the_completed_turns_final_answer() {
+        let store = TaskStore::memory().unwrap();
+        let thread_id = "thread-with-answer";
+        store
+            .claim(
+                ManagedTask::new(thread_id, RunBy::Codex, None, None, None),
+                1_000,
+            )
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            active_codex_resume(thread_id),
+        )]);
+        let _viewer = runtime
+            .sessions
+            .acquire_viewer(&client.driver(), 1, thread_id)
+            .await
+            .unwrap();
+        runtime
+            .handle_session_event(
+                1,
+                codex_report(
+                    "turn/started",
+                    json!({
+                        "threadId": thread_id,
+                        "turn": { "id": "current", "status": "inProgress" }
+                    }),
+                )
+                .await,
+            )
+            .await;
+        runtime
+            .handle_session_event(
+                1,
+                codex_report(
+                    "item/completed",
+                    json!({
+                        "threadId": thread_id, "turnId": "turn-active",
+                        "item": {
+                            "id": "previous", "type": "agentMessage", "phase": "final_answer",
+                            "text": "An older turn's answer"
+                        }
+                    }),
+                )
+                .await,
+            )
+            .await;
+        runtime
+            .handle_session_event(
+                1,
+                codex_report(
+                    "item/completed",
+                    json!({
+                        "threadId": thread_id, "turnId": "current",
+                        "item": {
+                            "id": "progress", "type": "agentMessage", "phase": "commentary",
+                            "text": "A progress update"
+                        }
+                    }),
+                )
+                .await,
+            )
+            .await;
+        let ended = codex::decode_notification(
+            "turn/completed",
+            json!({
+                "threadId": thread_id,
+                "turn": {
+                    "id": "current", "status": "completed", "itemsView": "summary",
+                    "items": [{
+                        "id": "answer", "type": "agentMessage", "phase": "final_answer",
+                        "text": "**Checks passed.**\n[Review](https://example.test/hidden)"
+                    }]
+                }
+            }),
+        )
+        .unwrap();
+
+        for event in session_events(&ended, &client).await {
+            runtime.handle_session_event(1, event).await;
+        }
+
+        let delivery = deliveries.try_recv().unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["turnId"], "current");
+        assert_eq!(payload["answerPreview"], "Checks passed. Review");
+        assert!(deliveries.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -498,12 +602,17 @@ mod tests {
                 }),
             )
             .await;
-            runtime.handle_terminal_push(&ended, true);
+            runtime.handle_terminal_push(
+                &ended,
+                true,
+                (status != "completed").then_some("an answer that should not be sent"),
+            );
             let delivery = deliveries.try_recv().unwrap();
             let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
             assert_eq!(payload["threadId"], "managed");
             assert_eq!(payload["status"], expected);
             assert_eq!(payload["taskName"], "Current task name");
+            assert!(payload.get("answerPreview").is_none());
             let tag = task_tag.get_or_insert_with(|| payload["tag"].clone());
             assert_eq!(
                 &payload["tag"], tag,
@@ -519,7 +628,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&outside, true);
+        runtime.handle_terminal_push(&outside, true, None);
 
         let nonterminal = codex_report(
             "turn/completed",
@@ -529,7 +638,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&nonterminal, true);
+        runtime.handle_terminal_push(&nonterminal, true, None);
 
         let unsafe_turn = codex_report(
             "turn/completed",
@@ -539,7 +648,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&unsafe_turn, true);
+        runtime.handle_terminal_push(&unsafe_turn, true, None);
 
         let stale_completion = codex_report(
             "turn/completed",
@@ -549,7 +658,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&stale_completion, false);
+        runtime.handle_terminal_push(&stale_completion, false, None);
         assert!(deliveries.try_recv().is_err());
     }
 
