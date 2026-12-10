@@ -899,7 +899,7 @@ cross-Task operations, recorded history, and Notes through each agent's native e
 - GitHub Copilot receives `/api/copilot/mcp` with its Task-bound header when
   the SDK creates or resumes the session.
 
-The four HTTP addresses share a request handler, tool catalog, and
+The four HTTP addresses share a request handler, base tool definitions, and
 installation-local signing key. Each address uses its own bindings. Codex
 bindings also support a temporary session while the native thread starts or
 reattaches. Caffold opens the key when issuing or checking a signed session,
@@ -910,6 +910,14 @@ All five agent tool catalogs use the Task-owned base names `rename_current_task`
 `read_task_history`; Claude's transport
 qualifies them as `mcp__caffold__...` and Grok's as `caffold__...`, while Codex
 presents the base names directly.
+
+On its own HTTP endpoint, the Antigravity driver sets
+`_meta["antigravity/alwaysLoad"]` to `true` for `rename_current_task` and
+`isolate_current_task`. Their schemas are available for first-turn naming and
+requested worktree isolation. Antigravity CLI 1.5.26 and newer load the other
+Caffold tools on demand through `call_mcp_tool`. Versions 1.5.23 through
+1.5.25 use their default eager loading. Claude's in-process catalog selects
+the same two tools with `anthropic/alwaysLoad`.
 
 `read_current_task_name` takes no arguments and answers with the Task's display
 name from Caffold Redb, the name the Task list shows. The answer is the same

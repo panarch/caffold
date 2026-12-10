@@ -1,9 +1,10 @@
-//! ACP DTOs and the native instruction carriers Caffold actually uses.
+//! Antigravity's ACP messages, session instructions and MCP tool metadata.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::AntigravityError;
+use crate::agent::http_mcp::{ISOLATE_CURRENT_TASK_TOOL_NAME, RENAME_CURRENT_TASK_TOOL_NAME};
 use crate::agent::{CAFFOLD_CLARIFICATION_FEEDBACK, CAFFOLD_SESSION_INSTRUCTIONS};
 
 pub(super) const MODEL: &str = "model";
@@ -24,6 +25,17 @@ pub(super) fn session_meta(first: bool) -> Value {
         instructions.push_str(FIRST_TURN);
     }
     json!({"antigravity":{"disabledTools":["ask_question"],"systemPrompt":{"append":instructions}}})
+}
+
+pub(crate) fn configure_mcp_tool_loading(tools: &mut [Value]) {
+    for tool in tools {
+        if matches!(
+            tool["name"].as_str(),
+            Some(RENAME_CURRENT_TASK_TOOL_NAME | ISOLATE_CURRENT_TASK_TOOL_NAME)
+        ) {
+            tool["_meta"]["antigravity/alwaysLoad"] = json!(true);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -97,4 +109,19 @@ pub(super) fn config<'a>(
         .iter()
         .find(|option| option.id == id)
         .ok_or_else(|| AntigravityError::Protocol(format!("missing native config option {id}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_meta;
+
+    #[test]
+    fn session_metadata_leaves_mcp_loading_to_the_tool_catalog() {
+        for first in [true, false] {
+            let meta = session_meta(first);
+            let options = &meta["antigravity"];
+            assert!(options.get("eagerMcpServers").is_none());
+            assert!(options.get("forceAllToolsEager").is_none());
+        }
+    }
 }

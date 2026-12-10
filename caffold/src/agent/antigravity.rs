@@ -15,6 +15,8 @@ mod session;
 mod settings;
 mod usage;
 
+pub(crate) use protocol::configure_mcp_tool_loading;
+
 use super::driver::{
     AgentError, AgentInstallation, Driver, ModelOption, OpenedConversation, PermissionModes,
     PromptImage, StartedConversation, StartedTurn, TurnOptions,
