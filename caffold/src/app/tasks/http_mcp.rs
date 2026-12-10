@@ -79,6 +79,10 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
         self.bindings.clone()
     }
 
+    pub(super) fn tools(&self) -> &[Value] {
+        &self.tools
+    }
+
     pub(super) fn attach_runtime(&self, runtime: TaskRuntime) {
         *self
             .runtime

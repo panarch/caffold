@@ -27,6 +27,7 @@ type Waiting = HashMap<String, oneshot::Sender<Reply>>;
 
 pub(super) struct Connection {
     retired: AtomicBool,
+    adapter_exited: AtomicBool,
     snapshot_revision: AtomicU64,
     restoring: Mutex<()>,
     task: String,
@@ -37,6 +38,9 @@ pub(super) struct Connection {
     waiting: Mutex<Waiting>,
     ready: watch::Sender<Result<bool, AgentError>>,
     pub record: Mutex<Record>,
+    /// The adapter was already running when this connection attached, so the
+    /// Caffold tools its session listed may be an earlier Caffold's.
+    pub caffold_tools_stale: AtomicBool,
     events: broadcast::Sender<CopilotRuntimeEvent>,
 }
 
@@ -49,7 +53,9 @@ impl Connection {
     ) -> Arc<Self> {
         let (ready, _) = watch::channel(Ok(false));
         let this = Arc::new(Self {
+            caffold_tools_stale: AtomicBool::new(!session.snapshot.session.spawned),
             retired: AtomicBool::new(false),
+            adapter_exited: AtomicBool::new(false),
             snapshot_revision: AtomicU64::new(0),
             restoring: Mutex::new(()),
             task: binding.task_id.clone(),
@@ -113,6 +119,11 @@ impl Connection {
 
     pub fn lost(&self) -> bool {
         self.ready.borrow().is_err()
+    }
+
+    /// The runner reported the adapter's exit, not only a lost connection to it.
+    pub fn adapter_exited(&self) -> bool {
+        self.adapter_exited.load(Ordering::Acquire)
     }
 
     pub async fn request(&self, operation: Operation) -> Reply {
@@ -213,6 +224,7 @@ impl Connection {
                 }
             },
             RecoveryOutput::Exit(code) => {
+                self.adapter_exited.store(true, Ordering::Release);
                 return Err(AgentError::Unreachable(format!(
                     "Copilot adapter exited ({code:?})."
                 )));

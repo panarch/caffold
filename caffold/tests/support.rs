@@ -352,11 +352,24 @@ impl Backend {
             .join("caffold-runner")
     }
 
+    /// What the Copilot runner lists as the sessions it holds.
+    pub fn copilot_sessions(&self) -> Value {
+        self.ask_runner(
+            &["session", "list"],
+            "--socket",
+            self.root.join("data/copilot/runner.sock"),
+        )
+    }
+
     fn runner(&self, arguments: &[&str]) -> Value {
+        self.ask_runner(arguments, "--data-dir", self.root.join("data"))
+    }
+
+    fn ask_runner(&self, arguments: &[&str], place: &str, path: PathBuf) -> Value {
         let output = Command::new(self.runner_binary())
             .args(arguments)
-            .arg("--data-dir")
-            .arg(self.root.join("data"))
+            .arg(place)
+            .arg(path)
             .output()
             .expect("ask the runner");
         serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {

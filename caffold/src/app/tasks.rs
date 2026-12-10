@@ -228,7 +228,11 @@ impl TasksApp {
         let push = PushRuntime::new(task_store.clone(), locale.clone())?;
         let notes_router = notes::router(task_store.clone());
         grok.attach_mcp(grok_mcp.bindings(), grok_mcp.endpoint());
-        antigravity.attach_mcp(antigravity_mcp.bindings(), antigravity_mcp.endpoint());
+        antigravity.attach_mcp(
+            antigravity_mcp.bindings(),
+            antigravity_mcp.endpoint(),
+            antigravity_mcp.tools(),
+        );
         copilot.attach_mcp(copilot_mcp.bindings(), copilot_mcp.endpoint());
         let state = TaskState::new_with_push(
             fs,

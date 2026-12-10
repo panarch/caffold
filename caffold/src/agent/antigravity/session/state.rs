@@ -88,6 +88,9 @@ pub(super) struct Checkpoint {
     #[serde(default)]
     pub(super) context: Option<Context>,
     pub(super) loaded: bool,
+    /// Names the Caffold tool list served when this child loaded its session.
+    #[serde(default)]
+    pub(super) caffold_tools_digest: Option<String>,
     pub(super) options: Vec<ConfigOption>,
     pub(super) next_rpc: u64,
     pub(super) pending: BTreeMap<u64, Purpose>,
@@ -411,6 +414,7 @@ impl Checkpoint {
             account: None,
             context: None,
             loaded: false,
+            caffold_tools_digest: None,
             options: Vec::new(),
             next_rpc: 1,
             pending: BTreeMap::new(),
@@ -479,6 +483,19 @@ mod tests {
             size: 0,
         });
         assert!(restored.validate(&task, None).is_err());
+    }
+    #[test]
+    fn a_checkpoint_written_before_tool_lists_were_named_names_none() {
+        let task = Uuid::new_v4().to_string();
+        let checkpoint = Checkpoint::new(task.clone(), new_binding_value(), None, false);
+        let mut encoded = serde_json::to_value(checkpoint).unwrap();
+        encoded
+            .as_object_mut()
+            .unwrap()
+            .remove("caffold_tools_digest");
+        let restored: Checkpoint = serde_json::from_value(encoded).unwrap();
+        assert_eq!(restored.caffold_tools_digest, None);
+        restored.validate(&task, None).unwrap();
     }
     #[test]
     fn checkpoint_rejects_foreign_bindings_and_inconsistent_accepted_inputs() {

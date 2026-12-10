@@ -595,9 +595,10 @@ pub(crate) fn control_response(request_id: &str, payload: Value) -> Value {
 /// optional current plan is represented.
 ///
 /// `sdkMcpServers` is processed on every initialize, first or repeated, so a
-/// fresh session and a re-attached one declare the same way. The answer
-/// carries the session's past; a caller that has no use for one may send this
-/// without listening.
+/// fresh session and a re-attached one declare the same way. A repeated one
+/// leaves the tools the agent already listed as they were; see
+/// [`caffold_tools_changed_request`]. The answer carries the session's past; a
+/// caller that has no use for one may send this without listening.
 pub(crate) fn initialize_request() -> Value {
     serde_json::json!({
         "subtype": "initialize",
@@ -739,6 +740,16 @@ pub(crate) const READ_CURRENT_TASK_NAME_QUALIFIED_NAME: &str =
 pub(crate) const READ_CURRENT_TASK_AGENT_SETTINGS_QUALIFIED_NAME: &str =
     "mcp__caffold__read_current_task_agent_settings";
 
+/// MCP's own notice that a server's tools changed, sent from Caffold's side of
+/// the in-process server. The agent answers it by listing the tools again.
+pub(crate) fn caffold_tools_changed_request() -> Value {
+    serde_json::json!({
+        "subtype": "mcp_message",
+        "server_name": MCP_SERVER_NAME,
+        "message": { "jsonrpc": "2.0", "method": "notifications/tools/list_changed" },
+    })
+}
+
 /// Answer one MCP request with its result.
 pub(crate) fn mcp_result(request_id: &str, mcp_id: &Value, result: Value) -> Value {
     control_response(
@@ -779,7 +790,7 @@ pub(crate) fn mcp_method_refused(request_id: &str, mcp_id: &Value, method: &str)
     )
 }
 
-/// What the handshake says: tools, and nothing else.
+/// What the handshake says: tools, which can change, and nothing else.
 pub(crate) fn mcp_initialize_result(message: &Value) -> Value {
     let requested = message
         .get("params")
@@ -788,7 +799,7 @@ pub(crate) fn mcp_initialize_result(message: &Value) -> Value {
         .unwrap_or("2025-06-18");
     serde_json::json!({
         "protocolVersion": requested,
-        "capabilities": { "tools": {} },
+        "capabilities": { "tools": { "listChanged": true } },
         "serverInfo": { "name": MCP_SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
     })
 }
@@ -1308,7 +1319,8 @@ mod tests {
         }));
         assert_eq!(result["protocolVersion"], "2031-01-01");
         assert_eq!(result["serverInfo"]["name"], "caffold");
-        assert!(result["capabilities"]["tools"].is_object());
+        // Under MCP, a server that sends tool change notices declares it.
+        assert_eq!(result["capabilities"]["tools"]["listChanged"], true);
     }
 
     #[test]

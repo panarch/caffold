@@ -34,7 +34,7 @@ use record::Record;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, atomic::Ordering},
     time::Instant,
 };
 use tokio::sync::{Mutex, RwLock, broadcast};
@@ -203,9 +203,20 @@ impl CopilotClient {
         mcp.restore(&binding.mcp_binding, task)
             .map_err(AgentError::Failed)?;
 
-        if let Some(connection) = slot.take() {
+        if let Some(connection) = slot.as_ref() {
             connection.retire();
-            self.inner.runner.release_observer(task).await;
+            if connection.adapter_exited() {
+                // The runner keeps an exited adapter attached to this client
+                // and refuses another attach until the session is closed.
+                self.inner
+                    .runner
+                    .close_recoverable(task)
+                    .await
+                    .map_err(runner_error)?;
+            } else {
+                self.inner.runner.release_observer(task).await;
+            }
+            *slot = None;
         }
 
         let spawn = caffold_runner::protocol::SpawnRequest {
@@ -428,6 +439,20 @@ impl CopilotClient {
             turns_page,
             settings,
         })
+    }
+
+    /// Reconnect the Caffold MCP server of an adapter that was already running
+    /// when this client attached, so its session lists the current tools.
+    pub(crate) async fn refresh_stale_caffold_tools(&self, task: &str) -> Result<(), AgentError> {
+        let connection = self.current(task).await?;
+        if !connection.caffold_tools_stale.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        connection.request(Operation::RestartCaffoldMcp).await?;
+        connection
+            .caffold_tools_stale
+            .store(false, Ordering::Release);
+        Ok(())
     }
 
     pub(crate) async fn start_turn(

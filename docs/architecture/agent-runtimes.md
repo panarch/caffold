@@ -623,7 +623,7 @@ One Copilot runner serves every repository and worktree of a Caffold server. Eac
 
 Settings reports the executable passed to the SDK and reads its running CLI version and protocol. The menu probes the same path with `--no-auto-update --version`, matching the SDK's launch mode. A short-lived connection reads the signed-in account, model catalog and account allowances. One temporary session refreshes the plan and provider budgets and is deleted after the read. The driver joins authoritative GitHub budgets to the matching account allowance by its compatibility key. Runner polling uses the runner socket alone and leaves a stopped runner idle.
 
-A confirmed runtime restart takes exclusive access to the Copilot runner. The driver asks each responsive writer to stop its active work and pending approvals before closing it, including writers that survived replacement of the backend. After closure it publishes the Task's idle state and reconciles its last turns from the native journal. A writer that cannot acknowledge Stop can still be closed. On resume the CLI reports any requests it retained. The replacement runner opens each Task's saved native session on demand.
+A confirmed runtime restart takes exclusive access to the Copilot runner. The driver asks each responsive writer to stop its active work and pending approvals before closing it, including writers that survived replacement of the backend. After closure it publishes the Task's idle state and reconciles its last turns from the native journal. A writer that cannot acknowledge Stop can still be closed. On resume the CLI reports any requests it retained. The replacement runner opens each Task's saved native session on demand. When a Task's adapter exits on its own, the Task's next request closes the runner's exited session and opens the saved native session in a new adapter. A lost connection to the runner does not close the session, because its adapter may still be working.
 
 A private binding associates the Task with its native UUID, effective working directory and MCP header. The adapter subscribes before creating or resuming the session. A new session receives a name and must be saved and verified before Caffold accepts the first prompt. Caffold records the first submission attempt before sending. A lost receipt never triggers automatic resubmission.
 
@@ -889,15 +889,35 @@ cross-Task operations, recorded history, and Notes through each agent's native e
   connection followed by thread start or resume; active-thread hot reload is
   not part of the contract.
 - Claude receives an in-process MCP server on every initialization, including
-  resumed and reattached sessions.
+  resumed and reattached sessions. A repeated `initialize` does not make a
+  running session list the tools again; MCP's
+  `notifications/tools/list_changed`, sent from Caffold's side of the server,
+  does.
 - Grok receives Caffold's authenticated HTTP MCP server at `/api/grok/mcp`,
   declared on session start and load with a header bound to the Task before
   the session exists; the binding stays bound while the session is open. The
   address serves Caffold's tools and no resources.
 - Antigravity receives `/api/antigravity/mcp` with its Task-bound header on
-  native session new/load.
+  native session new/load. The child keeps the list it loaded, and the
+  runner's checkpoint records a hash of that list.
 - GitHub Copilot receives `/api/copilot/mcp` with its Task-bound header when
-  the SDK creates or resumes the session.
+  the SDK creates or resumes the session. The SDK's
+  `session.mcp.restartServer` reconnects it, and the session lists the tools
+  again.
+
+A backend that takes over from an earlier one, after an update for example, can
+serve tools that the agents it reattaches to have not listed. Codex and Grok
+list them again on reattachment. For the others, the driver tells from what it
+holds whether the agent may have an earlier list: a Claude session or Copilot
+adapter that was already running when it attached, or an Antigravity child
+whose checkpoint hash differs from the list served now. Just before an idle
+Task's next prompt, the driver tells Claude the tools changed, restarts
+Copilot's Caffold server, or closes the Antigravity child and loads the same
+native session in a new one, the way a permission change does. No request goes
+to the agent to decide. A Task that is working, including one with only a
+background subagent running, or in a system error, keeps its tools until a
+prompt finds it idle. When the refresh fails, the prompt still goes out with
+the earlier tools, and the next idle prompt tries again.
 
 The four HTTP addresses share a request handler, base tool definitions, and
 installation-local signing key. Each address uses its own bindings. Codex

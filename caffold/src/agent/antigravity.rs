@@ -34,9 +34,10 @@ use installation::{Cli, InstallationStatus};
 use notify::RecommendedWatcher;
 use record::Records;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use session::{Environment, InputOperation, Session, SessionStart};
 use settings::Catalog;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
     env,
@@ -173,7 +174,9 @@ impl AntigravityClient {
             }),
         }
     }
-    pub(crate) fn attach_mcp(&self, bindings: TaskMcpBindings, endpoint: String) {
+    /// Serve Task sessions the Caffold MCP endpoint, whose `tools` are the
+    /// list it answers `tools/list` with.
+    pub(crate) fn attach_mcp(&self, bindings: TaskMcpBindings, endpoint: String, tools: &[Value]) {
         let _ = self.inner.mcp.set(bindings);
         let _ = self.inner.environment.set(Arc::new(Environment {
             runner: self.inner.runner.clone(),
@@ -182,6 +185,7 @@ impl AntigravityClient {
             records: self.inner.records.clone(),
             events: self.inner.events.clone(),
             mcp_endpoint: endpoint,
+            caffold_tools_digest: Some(caffold_tools_digest(tools)),
         }));
     }
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<AntigravityRuntimeEvent> {
@@ -331,6 +335,7 @@ impl AntigravityClient {
                 records: self.inner.records.clone(),
                 events: broadcast::channel(16).0,
                 mcp_endpoint: String::new(),
+                caffold_tools_digest: None,
             })
         };
         let executable = self.inner.cli.executable().await?;
@@ -496,6 +501,24 @@ impl AntigravityClient {
             turns_page,
             settings: self.settings_of(task).await?,
         })
+    }
+
+    /// Reload a session whose child loaded another Caffold tool list than the
+    /// one served now. The child keeps the list it loaded, so this replaces the
+    /// child the way a permission change does, without a closed event.
+    pub(crate) async fn refresh_stale_caffold_tools(
+        &self,
+        task: &str,
+    ) -> Result<(), AntigravityError> {
+        let session = self.open(task, None, false).await?;
+        if session.caffold_tools_current().await {
+            return Ok(());
+        }
+        let bypass = session.bypass().await;
+        self.close_session(task, true).await?;
+        self.open_for(task, None, SessionStart::New { first: false }, true, bypass)
+            .await?;
+        Ok(())
     }
 
     pub(crate) async fn start_turn(
@@ -1048,6 +1071,14 @@ fn input_rejected(error: AntigravityError) -> AntigravityError {
         | AntigravityError::DispatchUnknown(_) => error,
         other => AntigravityError::InputRejected(other.to_string()),
     }
+}
+
+/// Names a served tool list, so a child that loaded a different one is known.
+fn caffold_tools_digest(tools: &[Value]) -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(Value::from(tools.to_vec()).to_string())
+    )
 }
 
 #[cfg(test)]
