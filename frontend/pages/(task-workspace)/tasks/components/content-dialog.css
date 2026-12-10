@@ -17,7 +17,7 @@ dialog {
   color: var(--text);
   box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / 24%);
   opacity: 1;
-  scale: 1;
+  scale: none;
   transition:
     opacity 150ms ease-out,
     scale 150ms ease-out;
@@ -35,7 +35,10 @@ dialog::backdrop {
   transition: opacity 150ms ease-out;
 }
 
-/* It grows in as it opens and fades as it leaves; the backdrop follows. */
+/* It grows in as it opens and fades as it leaves; the backdrop follows. Only
+   the motion scales or moves it: scaled or moved at rest, it would place what
+   its keyboard context draws at screen positions, such as the Scroll outline,
+   against itself rather than the screen. */
 @starting-style {
   dialog[open] {
     opacity: 0;
@@ -131,8 +134,8 @@ h2 {
     border-width: 1px 0 0;
     border-radius: 16px 16px 0 0;
     opacity: 1;
-    scale: 1;
-    translate: 0 0;
+    scale: none;
+    translate: none;
     transition: translate 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
@@ -143,14 +146,14 @@ h2 {
   @starting-style {
     dialog[open] {
       opacity: 1;
-      scale: 1;
+      scale: none;
       translate: 0 100%;
     }
   }
 
   dialog[data-leaving] {
     opacity: 1;
-    scale: 1;
+    scale: none;
     translate: 0 100%;
     transition: translate 200ms cubic-bezier(0.4, 0, 1, 1);
   }

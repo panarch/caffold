@@ -1084,6 +1084,48 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   await page.keyboard.press("Escape");
 });
 
+test("draws the Scroll outline on the Current Plan preview inside its modal", { tag: ["@desktop", "@phone", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  const workspace = prepareWorkspace(testInfo);
+  writeCurrentDocuments(workspace.absolutePath, {
+    plan: longMarkdown("Plan", 80),
+    checklist: checklistMarkdown(120, "Initial checklist"),
+  });
+  await installCurrentPlanFileFixture(page, workspace);
+  const { detail } = await installScrollFixture(page, {
+    cwd: workspace.logicalPath,
+    useCurrentPlanServer: true,
+  });
+  await page.goto(`/tasks/${detail.threadId}?cwd=${encodeURIComponent(workspace.logicalPath)}`);
+  const projection = currentPlanResponse(page, workspace.logicalPath);
+  await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
+  await projection;
+
+  const currentPlan = page.locator("caffold-task-current-plan");
+  const checklistPath = `${workspace.logicalPath}/.caffold/plans/current/CHECKLIST.md`;
+  const checklistFile = fileResponse(page, checklistPath);
+  await currentPlan.getByRole("button", { name: /^Open checklist:/ }).click();
+  await checklistFile;
+  const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
+  const dialog = documentDialog.locator("caffold-task-content-dialog > dialog");
+  const preview = documentDialog.locator("caffold-markdown-preview");
+  const modalHud = dialog.locator(
+    ":scope > caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
+  );
+  await waitForDialogMotion(dialog);
+  await expect.poll(() => preview.evaluate(
+    (element) => element.scrollHeight > element.clientHeight,
+  )).toBe(true);
+
+  await page.keyboard.press("s");
+  await expect(modalHud).toContainText("Scroll: Checklist document");
+  expectOutlineOnSurface(await scrollOutlinePlacement(modalHud, preview));
+  const hudVisual = await captureScrollPresentation(page, "hud");
+  expect(hudVisual.cornerInset.right).toBeCloseTo(8, 0);
+  expect(hudVisual.cornerInset.top).toBeCloseTo(8, 0);
+});
+
 test("leaves editing, composition, modifiers, settings Off, and external owners untouched", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -1316,6 +1358,10 @@ test("keeps selector and HUD visible at appearance and zoom extremes", { tag: "@
     expect(hudVisual.cornerInset.right).toBeCloseTo(8, 0);
     expect(hudVisual.cornerInset.top).toBeCloseTo(8, 0);
     expect(hudVisual.scale).toBeCloseTo(scenario.pageScaleFactor, 2);
+    const surface = testInfo.project.name === "phone"
+      ? page.locator(".task-conversation-scroll")
+      : page.locator(".task-list-scroll");
+    expectOutlineOnSurface(await scrollOutlinePlacement(scrollHud(page), surface));
     if (index === 1) {
       await captureReviewScreenshot(
         page,
@@ -1458,6 +1504,39 @@ async function scrollPositions(page) {
     conversation: conversation?.scrollTop ?? 0,
     window: window.scrollY,
   }), await elementHandles(page, [".task-list-scroll", ".task-conversation-scroll"]));
+}
+
+// The Scroll outline drawn with `status`, beside the part of `surface` the
+// visual viewport shows.
+async function scrollOutlinePlacement(status, surface) {
+  return status.evaluate((element, scrollport) => {
+    const outline = element.getRootNode()
+      .querySelector(".scroll-mode-outline")
+      .getBoundingClientRect();
+    const bounds = scrollport.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    return {
+      outline: {
+        left: outline.left,
+        top: outline.top,
+        right: outline.right,
+        bottom: outline.bottom,
+      },
+      surface: {
+        left: Math.max(bounds.left, viewport.offsetLeft),
+        top: Math.max(bounds.top, viewport.offsetTop),
+        right: Math.min(bounds.right, viewport.offsetLeft + viewport.width),
+        bottom: Math.min(bounds.bottom, viewport.offsetTop + viewport.height),
+      },
+    };
+  }, await surface.elementHandle());
+}
+
+function expectOutlineOnSurface(placement) {
+  for (const edge of ["left", "top", "right", "bottom"]) {
+    expect(placement.outline[edge], `${edge}: ${JSON.stringify(placement)}`)
+      .toBeCloseTo(placement.surface[edge], 0);
+  }
 }
 
 async function captureScrollPresentation(page, kind) {
