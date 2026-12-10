@@ -330,6 +330,7 @@ export class CaffoldAppShell extends CaffoldElement {
       this.foregroundRecoveryLifecycle.reportLiveConnection(event.detail);
     });
     void this.pwaUpdateLifecycle.start();
+    document.dispatchEvent(new Event("caffold:startup-ready"));
     void this.bootstrap();
   }
 

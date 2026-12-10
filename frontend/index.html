@@ -71,6 +71,98 @@
       })();
     </script>
     <link rel="stylesheet" href="/assets/styles.css" />
+    <style>
+      #app-startup {
+        position: fixed;
+        z-index: 1;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: var(--interface-space-8);
+        background: var(--surface);
+        color: var(--text);
+        font-family: var(--startup-font, system-ui, sans-serif);
+      }
+
+      #app-startup[data-phase="ready"] {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 180ms ease-out, visibility 180ms step-end;
+      }
+
+      #app-startup .startup-content { inline-size: min(100%, 15.25rem); }
+
+      #app-startup .startup-mark {
+        position: relative;
+        display: block;
+        aspect-ratio: 293 / 406;
+        block-size: 2.6rem;
+        overflow: hidden;
+        margin: 0 auto var(--interface-space-10);
+        scale: var(--interface-direction-sign, 1) 1;
+      }
+
+      #app-startup .startup-mark img {
+        position: absolute;
+        top: calc(-100% * 94 / 406);
+        left: calc(-100% * 104 / 293);
+        width: calc(100% * 500 / 293);
+        height: calc(100% * 500 / 406);
+      }
+
+      #app-startup .startup-status {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        visibility: hidden;
+        gap: var(--interface-space-3);
+        min-block-size: 1.25rem;
+        font-size: var(--interface-meta-font-size);
+        line-height: var(--interface-line-height);
+      }
+
+      #app-startup[data-font-ready] .startup-status,
+      #app-startup[data-phase="failed"] .startup-status { visibility: visible; }
+
+      #app-startup .startup-count {
+        flex: none;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      #app-startup progress {
+        display: block;
+        appearance: none;
+        inline-size: 100%;
+        block-size: var(--interface-space-2);
+        overflow: hidden;
+        margin-block-start: var(--interface-space-3);
+        border: 0;
+        border-radius: 1rem;
+        background: var(--surface-muted);
+      }
+
+      #app-startup progress::-webkit-progress-bar { background: transparent; }
+      #app-startup progress[value]::-webkit-progress-value { border-radius: 1rem; background: var(--success); }
+      #app-startup progress[value]::-moz-progress-bar { border-radius: 1rem; background: var(--success); }
+      #app-startup progress:indeterminate::-moz-progress-bar { background: transparent; }
+
+      #app-startup progress:indeterminate {
+        background: linear-gradient(var(--success), var(--success)) 0 center / 28% 100% no-repeat var(--surface-muted);
+        animation: startup-progress 1.2s ease-in-out infinite alternate;
+      }
+
+      #app-startup[data-phase="failed"] progress { visibility: hidden; }
+      #app-startup[data-phase="ready"] progress { animation: none; }
+
+      @keyframes startup-progress { to { background-position: 100% center; } }
+
+      @media (prefers-reduced-motion: reduce) {
+        #app-startup[data-phase="ready"] { transition: none; }
+        #app-startup progress:indeterminate { animation: none; }
+      }
+    </style>
     <script type="importmap">
       {
         "imports": {
@@ -88,9 +180,171 @@
         }
       }
     </script>
-    <script type="module" src="/assets/app.js"></script>
+    <script type="module" src="/assets/app.js" id="app-entry"></script>
   </head>
   <body>
+    <div id="app-startup" data-phase="loading">
+      <div class="startup-content">
+        <span class="startup-mark"><img src="/assets/icons/caffold.png" alt="" /></span>
+        <div class="startup-status" role="status">
+          <span id="startup-message"></span>
+          <bdi id="startup-count" class="startup-count" aria-hidden="true"></bdi>
+        </div>
+        <progress id="startup-progress" aria-label="Caffold"></progress>
+      </div>
+    </div>
     <caffold-app-shell></caffold-app-shell>
+    <script>
+      (() => {
+        const loader = document.querySelector("#app-startup");
+        const entry = document.querySelector("#app-entry");
+        const message = document.querySelector("#startup-message");
+        const count = document.querySelector("#startup-count");
+        const progress = document.querySelector("#startup-progress");
+        let messages;
+        const translations = import("/assets/pages/layout.locale.js").then(({ copy }) => {
+          const lang = document.documentElement.lang;
+          messages = {
+            loading: copy.startupLoading[lang] ?? copy.startupLoading.en,
+            failed: copy.startupFailed[lang] ?? copy.startupFailed.en,
+          };
+          updateMessage();
+          return true;
+        }, () => false);
+
+        const stopWatching = watchProgress();
+        document.addEventListener("caffold:startup-ready", finish, { once: true });
+        entry.addEventListener("error", showFailure, { once: true });
+        void prepareText();
+
+        function watchProgress() {
+          const controller = navigator.serviceWorker?.controller;
+          if (!controller || !window.PerformanceObserver?.supportedEntryTypes?.includes("resource")) {
+            return () => {};
+          }
+
+          const channel = new MessageChannel();
+          const read = new Set();
+          const assetPrefix = `${location.origin}/assets/`;
+          let total = 0;
+          const observer = new PerformanceObserver((list) => {
+            for (const { name } of list.getEntries()) {
+              if (name.startsWith(assetPrefix) && /\.m?js$/.test(name) && !name.endsWith("/voice-worklet.js")) {
+                read.add(name);
+              }
+            }
+            if (total) showProgress(total, read.size);
+          });
+          const stop = () => {
+            observer.disconnect();
+            channel.port1.close();
+          };
+          channel.port1.onmessage = ({ data }) => {
+            if (!Number.isSafeInteger(data) || data <= 0) {
+              stop();
+              return;
+            }
+            total = data;
+            channel.port1.close();
+            performance.setResourceTimingBufferSize?.(total + 64);
+            showProgress(total, read.size);
+          };
+          try {
+            observer.observe({ type: "resource", buffered: true });
+            controller.postMessage({ type: "caffold:get-startup-module-count" }, [channel.port2]);
+          } catch {
+            stop();
+            channel.port2.close();
+          }
+          return stop;
+        }
+
+        function showProgress(total, read) {
+          const completed = Math.min(read, total);
+          progress.max = total;
+          progress.value = completed;
+          count.textContent = `${completed} / ${total}`;
+          if (completed === total) stopWatching();
+        }
+
+        async function prepareText() {
+          try {
+            const chosen = readStorage("caffold:settings")?.uiTypefacePreset;
+            const preset = typeof chosen === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(chosen)
+              ? chosen
+              : "geist-sans";
+            let family = "system-ui, sans-serif";
+            if (preset === "geist-sans") {
+              family = '"Caffold Geist Sans", system-ui, sans-serif';
+              const faces = await document.fonts.load('400 1rem "Caffold Geist Sans"', "Caffold 0123456789");
+              if (!faces.length) return;
+            } else if (preset !== "system") {
+              const face = await loadCachedFace(preset);
+              if (!face || !isLoading()) return;
+              document.fonts.add(face);
+              family = '"Caffold startup", system-ui, sans-serif';
+            }
+            if (!(await translations) || !isLoading()) return;
+            loader.style.setProperty("--startup-font", family);
+            loader.dataset.fontReady = "";
+          } catch {
+            // The logo and progress can draw while the selected font is unavailable.
+          }
+        }
+
+        async function loadCachedFace(preset) {
+          const faces = readStorage("caffold:font-faces")?.[preset];
+          const face = Array.isArray(faces) && faces.find((candidate) => {
+            if (typeof candidate?.weight !== "string" || !/^\d{1,4}(?: \d{1,4})?$/.test(candidate.weight)) return false;
+            const [min, max = min] = candidate.weight.split(" ").map(Number);
+            return min >= 1 && min <= 400 && max >= 400 && max <= 1000 &&
+              typeof candidate.url === "string" && /^\/api\/fonts\/files\/[a-f0-9]{64}$/.test(candidate.url) &&
+              ["woff2", "truetype", "opentype"].includes(candidate.format);
+          });
+          if (!face) return;
+          return new FontFace("Caffold startup", `url("${face.url}") format("${face.format}")`, { weight: face.weight }).load();
+        }
+
+        function finish() {
+          stopWatching();
+          entry.removeEventListener("error", showFailure);
+          loader.inert = true;
+          loader.dataset.phase = "ready";
+        }
+
+        async function showFailure() {
+          stopWatching();
+          message.textContent = "";
+          message.setAttribute("role", "alert");
+          count.hidden = true;
+          progress.hidden = true;
+          loader.dataset.phase = "failed";
+          if (!(await translations)) {
+            message.textContent = "Caffold could not open. Reload to try again.";
+          } else {
+            updateMessage();
+          }
+        }
+
+        function isLoading() {
+          return loader.dataset.phase === "loading";
+        }
+
+        function updateMessage() {
+          const text = messages?.[loader.dataset.phase];
+          if (!text) return;
+          message.textContent = text;
+          progress.setAttribute("aria-label", text);
+        }
+
+        function readStorage(key) {
+          try {
+            return JSON.parse(localStorage.getItem(key) ?? "null");
+          } catch {
+            return null;
+          }
+        }
+      })();
+    </script>
   </body>
 </html>

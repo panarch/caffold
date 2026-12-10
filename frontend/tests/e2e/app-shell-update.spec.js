@@ -971,6 +971,16 @@ test("prepares and reloads the latest consecutive replacement through the real b
       "content",
       "browser-build-c",
     );
+    const startup = page.locator("#app-startup");
+    await expect(startup).toBeHidden();
+    const cachedScripts = await page.evaluate(() => {
+      const assets = `${location.origin}/assets/`;
+      return new Set(performance.getEntriesByType("resource")
+        .filter(({ name, workerStart }) => workerStart && name.startsWith(assets) && /\.m?js$/.test(name))
+        .map(({ name }) => name)).size;
+    });
+    expect(cachedScripts).toBeGreaterThan(1);
+    await expect(startup.locator("progress")).toHaveAttribute("max", String(cachedScripts));
     await expect(page.locator("caffold-settings-about-page")).toContainText(
       "browser-build-c",
     );

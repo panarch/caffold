@@ -1,6 +1,34 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  startupLoading: {
+    en: "Loading Caffold",
+    ko: "Caffold 로딩 중",
+    ja: "Caffold を読み込み中",
+    es: "Cargando Caffold",
+    "zh-Hans": "正在加载 Caffold",
+    "zh-Hant": "正在載入 Caffold",
+    pt: "Carregando o Caffold",
+    fr: "Chargement de Caffold",
+    de: "Caffold wird geladen",
+    it: "Caricamento di Caffold",
+    ru: "Загрузка Caffold",
+    ar: "جارٍ تحميل Caffold",
+  },
+  startupFailed: {
+    en: "Caffold could not open. Reload to try again.",
+    ko: "Caffold를 열 수 없습니다. 새로고침해서 다시 시도하세요.",
+    ja: "Caffold を開けませんでした。再読み込みしてもう一度お試しください。",
+    es: "No se pudo abrir Caffold. Recarga la página para volver a intentarlo.",
+    "zh-Hans": "无法打开 Caffold。请重新加载后重试。",
+    "zh-Hant": "無法開啟 Caffold。請重新載入後再試一次。",
+    pt: "Não foi possível abrir o Caffold. Recarregue a página para tentar novamente.",
+    fr: "Impossible d’ouvrir Caffold. Rechargez la page pour réessayer.",
+    de: "Caffold konnte nicht geöffnet werden. Laden Sie die Seite erneut.",
+    it: "Impossibile aprire Caffold. Ricarica la pagina per riprovare.",
+    ru: "Не удалось открыть Caffold. Обновите страницу, чтобы повторить попытку.",
+    ar: "تعذر فتح Caffold. أعد تحميل الصفحة للمحاولة مرة أخرى.",
+  },
   workspace: {
     en: "Workspace",
     ko: "작업 공간",

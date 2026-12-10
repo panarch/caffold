@@ -5,6 +5,7 @@ const SHELL_NETWORK_TIMEOUT_MS = 3000;
 const ACTIVATE_PREPARED_BUILD_MESSAGE = "caffold:activate-prepared-build";
 const CLAIM_PREPARED_BUILD_MESSAGE = "caffold:claim-prepared-build";
 const GET_BUILD_ID_MESSAGE = "caffold:get-build-id";
+const GET_STARTUP_MODULE_COUNT_MESSAGE = "caffold:get-startup-module-count";
 const PRUNE_SHELL_CACHES_MESSAGE = "caffold:prune-shell-caches";
 const UPDATE_CONTROLLED_MESSAGE = "caffold:update-controlled";
 const UPDATE_READY_MESSAGE = "caffold:update-ready";
@@ -858,6 +859,16 @@ worker.addEventListener("message", (event) => {
   }
   if (event.data?.type === GET_BUILD_ID_MESSAGE) {
     event.source?.postMessage(updateReadyMessage());
+    return;
+  }
+  if (event.data?.type === GET_STARTUP_MODULE_COUNT_MESSAGE) {
+    // The voice worklet loads when recording starts. The other cached scripts
+    // are reached by the page's startup imports.
+    event.ports[0]?.postMessage(
+      APP_SHELL_ASSETS.filter(
+        (path) => /\.m?js$/.test(path) && !path.endsWith("/voice-worklet.js"),
+      ).length,
+    );
     return;
   }
   if (event.data?.type === ACTIVATE_PREPARED_BUILD_MESSAGE) {
