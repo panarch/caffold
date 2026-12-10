@@ -609,7 +609,7 @@ test("uses the host language for a terminal turn with no open windows", async ()
   assert.equal(options.data.route, "/tasks/thread-1");
 });
 
-test("shows a completed turn's original answer after the translated status", async () => {
+test("uses a completed turn's original answer as the body", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
     displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
@@ -618,55 +618,55 @@ test("shows a completed turn's original answer after the translated status", asy
 
   const [[title, options]] = harness.notifications;
   assert.equal(title, "Task");
-  assert.equal(options.body, "완료 · The checks passed.");
+  assert.equal(options.body, "The checks passed.");
   assert.equal(options.data.route, "/tasks/thread-1");
 });
 
-test("keeps a completed body of exactly 60 visible characters", async () => {
+test("keeps a completed body of exactly 100 visible characters", async () => {
   const harness = createHarness();
-  const answer = "가".repeat(55);
+  const answer = "가".repeat(100);
   await harness.dispatchExtendable("push", { data: { json: () => ({
     displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: answer, tag: "topic_123",
   }) } });
 
-  assert.equal(harness.notifications[0][1].body, `완료 · ${answer}`);
+  assert.equal(harness.notifications[0][1].body, answer);
 });
 
-test("favors a nearby word end and counts the titleless status and ellipsis", async () => {
+test("favors a nearby word end in a preview whose Task has no name", async () => {
   const harness = createHarness();
-  const firstWords = "The review found two follow-up items.";
+  const firstWords = "The review found two follow-up items and two old paths. All other changes are ready for review.";
   await harness.dispatchExtendable("push", { data: { json: () => ({
     threadId: "thread-1", turnId: "turn-1", status: "completed",
-    answerPreview: `${firstWords} Nextstepsfollowinconversation`, tag: "topic_123",
+    answerPreview: `${firstWords} Details are in the conversation.`, tag: "topic_123",
   }) } });
 
   const [[title, options]] = harness.notifications;
   assert.equal(title, "Caffold");
-  assert.equal(options.body, `Task completed · ${firstWords}…`);
+  assert.equal(options.body, `${firstWords}…`);
 });
 
 test("respects a nearby word boundary without spaces in a Japanese answer", async () => {
   const harness = createHarness();
-  const beginning = "あ".repeat(47) + "明日の予定を";
+  const beginning = "あ".repeat(92) + "明日の予定を";
   await harness.dispatchExtendable("push", { data: { json: () => ({
     displayLocale: "ja", threadId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: beginning + "確認します。", tag: "topic_123",
   }) } });
 
-  assert.equal(harness.notifications[0][1].body, `完了 · ${beginning}…`);
+  assert.equal(harness.notifications[0][1].body, `${beginning}…`);
 });
 
 test("cuts an unbroken answer at a grapheme boundary", async () => {
   const harness = createHarness();
-  const family = "👨‍👩‍👧‍👦";
+  const emoji = "👩‍💻";
   const syllable = "한";
   await harness.dispatchExtendable("push", { data: { json: () => ({
     displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
-    taskName: "Task", answerPreview: (family + syllable).repeat(30), tag: "topic_123",
+    taskName: "Task", answerPreview: (emoji + syllable).repeat(50) + "…", tag: "topic_123",
   }) } });
 
-  assert.equal(harness.notifications[0][1].body, `완료 · ${(family + syllable).repeat(27)}…`);
+  assert.equal(harness.notifications[0][1].body, `${(emoji + syllable).repeat(49)}${emoji}…`);
 });
 
 test("keeps the completion status when its answer preview is empty", async () => {
@@ -707,7 +707,7 @@ test("isolates an inserted answer in an Arabic completion notice", async () => {
   }) } });
 
   const [[, options]] = harness.notifications;
-  assert.equal(options.body, "اكتملت · \u2068Tests passed.\u2069");
+  assert.equal(options.body, "\u2068Tests passed.\u2069");
   assert.equal(options.dir, "rtl");
 });
 

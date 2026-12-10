@@ -116,7 +116,7 @@ const MAX_INSTALLATION_LABEL_CHARS: usize = 120;
 const MAX_ENDPOINT_BYTES: usize = 4 * 1024;
 const MAX_TASK_ID_CHARS: usize = 256;
 const MAX_TASK_NAME_CHARS: usize = 120;
-const MAX_ANSWER_PREVIEW_GRAPHEMES: usize = 60;
+const MAX_ANSWER_PREVIEW_GRAPHEMES: usize = 100;
 const MAX_ANSWER_PREVIEW_BYTES: usize = 1024;
 const PUSH_QUEUE_CAPACITY: usize = 256;
 const PUSH_DELIVERY_CONCURRENCY: usize = 4;
@@ -1253,11 +1253,11 @@ mod tests {
     #[test]
     fn answer_preview_caps_the_number_of_graphemes_on_the_wire() {
         let han = "한";
-        let answer = han.repeat(61);
+        let answer = han.repeat(101);
 
         assert_eq!(
             answer_preview(&answer),
-            Some(format!("{}…", han.repeat(60)))
+            Some(format!("{}…", han.repeat(100)))
         );
     }
 

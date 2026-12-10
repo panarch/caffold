@@ -131,10 +131,11 @@ tool, command, requested path, working directory, network destination, and the
 agent's reason.
 
 The server extracts the excerpt's plain text from Markdown and normalizes its
-whitespace. The classic service worker renders the status in the host language,
-with English as its fallback, and appends the excerpt in its original language.
-The completed body fits 60 graphemes including the status, separator, and any
-ellipsis. An excerpt can appear wherever the device shows system notifications.
+whitespace. The classic service worker displays the excerpt in the original
+language as the body of a completion notification. It bounds the excerpt at 100
+graphemes including any ellipsis. When there is no preview, the worker displays
+the status in the host language, with English as its fallback. An excerpt can
+appear wherever the device shows system notifications.
 A missing Task name uses Caffold as the title. Notifications are shown even
 when a foreground Caffold client is open.
 

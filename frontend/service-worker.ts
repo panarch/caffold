@@ -1236,44 +1236,34 @@ function readTerminalPayload(payload: NoticePayload) {
     return null;
   }
   const [status, taskStatus] = pushCopy(payload.displayLocale)[payload.status];
-  const body = taskName ? status : taskStatus;
+  const preview =
+    payload.status === "completed"
+      ? readAnswerPreview(payload.answerPreview, payload.displayLocale)
+      : null;
   return {
     threadId,
     tag,
     title: taskName || "Caffold",
-    body:
-      payload.status === "completed"
-        ? completedNoticeBody(
-            body,
-            payload.answerPreview,
-            payload.displayLocale,
-          )
-        : body,
+    body: preview ?? (taskName ? status : taskStatus),
   };
 }
 
-function completedNoticeBody(
-  status: string,
-  answer: unknown,
-  locale: unknown,
-): string {
+function readAnswerPreview(answer: unknown, locale: unknown): string | null {
   if (typeof answer !== "string" || typeof Intl.Segmenter !== "function") {
-    return status;
+    return null;
   }
   const preview = answer.trim();
   if (!preview) {
-    return status;
+    return null;
   }
 
-  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  const maxBodyLength = 60;
+  const maxBodyLength = 100;
   const wordBoundaryWindow = 8;
-  const prefix = `${status} · `;
-  const available = maxBodyLength - [...segmenter.segment(prefix)].length;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const graphemes = [...segmenter.segment(preview)];
   let excerpt = preview;
-  if (graphemes.length > available) {
-    const cutoff = available - 1;
+  if (graphemes.length > maxBodyLength) {
+    const cutoff = maxBodyLength - 1;
     const limit = graphemes[cutoff].index;
     const nearbyStart =
       graphemes[Math.max(0, cutoff - wordBoundaryWindow)].index;
@@ -1284,9 +1274,7 @@ function completedNoticeBody(
       word?.isWordLike && word.index >= nearbyStart ? word.index : limit;
     excerpt = `${preview.slice(0, end).trimEnd()}…`;
   }
-  return locale === "ar"
-    ? `${prefix}\u2068${excerpt}\u2069`
-    : `${prefix}${excerpt}`;
+  return locale === "ar" ? `\u2068${excerpt}\u2069` : excerpt;
 }
 
 // A Task stopped for a person. Which question it stopped on is not sent, so
