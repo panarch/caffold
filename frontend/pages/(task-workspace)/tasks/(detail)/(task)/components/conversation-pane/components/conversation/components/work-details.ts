@@ -259,10 +259,11 @@ export class CaffoldTaskWorkDetails extends CaffoldElement {
     return mergeScrollSurfaceScopes(
       own,
       ...this.items.map((item) =>
-        item.kind === "message"
+        item.kind === "message" || item.kind === "user-message"
           ? (
               this.parts.get(`${item.kind}:${item.identity}`) as
                 | CaffoldTaskAssistantMessage
+                | CaffoldTaskUserMessage
                 | undefined
             )?.scrollSurfaceScope({
               scopeId: `${scopeId}:${item.kind}:${item.identity}`,
@@ -400,6 +401,8 @@ function workItemTemplate(
         .attachments=${item.attachments}
         .time=${item.time}
         .sentByAgent=${item.sentByAgent}
+        .threadId=${item.threadId}
+        .fileLinks=${item.fileLinks}
       ></caffold-task-user-message>
     </article>`;
   }

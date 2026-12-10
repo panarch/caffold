@@ -65,6 +65,7 @@ test("offers its printed outputs and its items' Scroll surfaces only while open"
   const parts = {
     "run-group:group-a": part("group"),
     "message:message-a": part("table"),
+    "user-message:prompt-a": part("prompt-code"),
   };
   const details = { open: false };
   const body = {};
@@ -72,6 +73,7 @@ test("offers its printed outputs and its items' Scroll surfaces only while open"
     items: [
       { kind: "run-group", identity: "group-a" },
       { kind: "message", identity: "message-a" },
+      { kind: "user-message", identity: "prompt-a" },
     ],
     surfaces: { scope: () => ({ surfaces: [{ id: "raw:1" }] }) },
     details: { value: details },
@@ -88,10 +90,12 @@ test("offers its printed outputs and its items' Scroll surfaces only while open"
   assert.deepEqual(pulls, []);
 
   details.open = true;
-  assert.deepEqual(ids(), ["raw:1", "table"]);
+  assert.deepEqual(ids(), ["raw:1", "table", "prompt-code"]);
   assert.deepEqual(
     pulls.map(({ scopeId }) => scopeId),
-    ["work:a:message:message-a"],
+    ["work:a:message:message-a", "work:a:user-message:prompt-a"],
   );
-  assert.deepEqual(pulls[0].clipRoots, [owner, body, ...pull.clipRoots]);
+  for (const { clipRoots } of pulls) {
+    assert.deepEqual(clipRoots, [owner, body, ...pull.clipRoots]);
+  }
 });

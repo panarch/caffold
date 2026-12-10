@@ -18,6 +18,29 @@ const repliedId = "b81d4e0a-27c3-4f6e-8a95-0c4d3e2f7a61";
 const now = 1_767_450_000_000;
 const instruction =
   "Caffold moved this Task into its managed worktree. Continue the request below in this directory.";
+const RELEASE_NOTES =
+  "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.28";
+// A plan with what a reader of a prompt has to fit: a path with no space to
+// break at, a table wider than the bubble, and a command longer than it. Its
+// file link is absolute, the one kind Markdown would keep as an address
+// without the Task to check it against.
+const PLAN_MARKDOWN = [
+  "## Plan",
+  "",
+  "Keep **every bucket** that still reports `remaining_fraction`.",
+  "",
+  "- Read `caffold/src/agent/antigravity/usage/remaining_fraction_without_quota_information_fixture.json`.",
+  `- Fix [usage.rs](/home/agent/caffold/src/agent/antigravity/usage.rs:42) and check the [release notes](${RELEASE_NOTES}).`,
+  "",
+  "| Case | Expected | Test |",
+  "| --- | --- | --- |",
+  "| One bucket without a fraction | The other buckets stay | `partial_bucket_without_remaining_fraction_is_skipped_and_logged` |",
+  "| Every bucket without a fraction | `windows.is_empty()` error | `report_without_any_remaining_fraction_is_rejected_as_invalid` |",
+  "",
+  "```sh",
+  "cargo test -p caffold --lib agent::antigravity::usage -- --nocapture --test-threads=1 2>&1 | tee /tmp/antigravity-usage-test.log",
+  "```",
+].join("\n");
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -141,6 +164,127 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
   await captureReviewScreenshot(page, testInfo, "agent-message-conversation-dark");
 });
 
+test("a message an agent sent reads as Markdown that stays inside its bubble", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  await openTask(page, [
+    ...finishedTurn("turn-1", now, [
+      userMessage("prompt", PLAN_MARKDOWN),
+      userMessage("steer", PLAN_MARKDOWN, { sentByAgent: taskPrompt() }),
+    ]),
+    ...finishedTurn("turn-2", now + 60_000, [
+      userMessage("request", PLAN_MARKDOWN, { sentByAgent: taskPrompt() }),
+    ]),
+    ...finishedTurn("turn-3", now + 120_000, [
+      userMessage("reply", "Done. `cargo test` passes.", {
+        sentByAgent: taskPrompt({ replyTo: repliedId }),
+      }),
+    ]),
+  ]);
+
+  const messages = page.locator(
+    '.task-message[data-message-role="user"] > caffold-task-user-message',
+  );
+  await expect(messages).toHaveCount(3);
+  const [person, agent, reply] = [messages.nth(0), messages.nth(1), messages.nth(2)];
+  const markdown = agent.locator("caffold-task-markdown");
+  await expect(markdown).toHaveAttribute("data-render-state", "markdown");
+  await expect(reply.locator("caffold-task-markdown")).toHaveAttribute(
+    "data-render-state",
+    "markdown",
+  );
+
+  await expect(person.locator("caffold-task-markdown")).toHaveCount(0);
+  await expect(person.locator(".task-user-message-text")).toHaveText(PLAN_MARKDOWN);
+
+  await expect(markdown.locator("h2")).toHaveText("Plan");
+  await expect(markdown.locator("strong")).toHaveText("every bucket");
+  await expect(markdown.locator("li")).toHaveCount(2);
+  await expect(markdown.locator("table tr")).toHaveCount(3);
+  const block = markdown.locator("caffold-task-code-block");
+  await expect(block.locator(".code-block-label")).toHaveText("sh");
+  await expect(block.getByRole("button", { name: "Wrap code lines" })).toBeVisible();
+  await expect(block.getByRole("button", { name: "Copy code" })).toBeVisible();
+  const notes = markdown.getByRole("link", { name: "release notes" });
+  await expect(notes).toHaveAttribute("href", RELEASE_NOTES);
+  await expect(notes).toHaveAttribute("target", "_blank");
+  // The server resolves no file link in a prompt, so the file's link is its text.
+  await expect(markdown.locator("li").nth(1)).toContainText("Fix usage.rs and check");
+  await expect(markdown.getByRole("link", { name: "usage.rs" })).toHaveCount(0);
+
+  await page.locator("caffold-task-work-details > details > summary").first().click();
+  const folded = page.locator("caffold-task-work-details caffold-task-user-message");
+  await expect(folded.locator("caffold-task-markdown")).toHaveAttribute(
+    "data-render-state",
+    "markdown",
+  );
+
+  const layout = await page.evaluate(
+    ([agentHost, replyHost, foldedHost, scroller]) => {
+      const box = (element) => element.getBoundingClientRect();
+      const within = (rect, bounds) =>
+        rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+      const bubble = (host) => host.shadowRoot.querySelector(".task-user-message-content");
+      const body = agentHost.shadowRoot
+        .querySelector("caffold-task-markdown")
+        .shadowRoot.querySelector(".markdown-body");
+      const code = body.querySelector("caffold-task-code-block").shadowRoot.querySelector("pre");
+      const table = body.querySelector(".markdown-table-scroll");
+      const path = [...body.querySelectorAll("code")].find((element) =>
+        element.textContent.endsWith("_fixture.json"),
+      );
+      const host = box(agentHost);
+      const outer = box(bubble(agentHost));
+      const style = getComputedStyle(bubble(agentHost));
+      const inner = {
+        left: outer.left + Number.parseFloat(style.paddingLeft),
+        right: outer.right - Number.parseFloat(style.paddingRight),
+      };
+      const inside = (element) => {
+        const rect = box(element);
+        return rect.left >= inner.left - 1 && rect.right <= inner.right + 1;
+      };
+      return {
+        withinHost: within(outer, host),
+        foldedWithinHost: within(box(bubble(foldedHost)), box(foldedHost)),
+        noSideScroll: scroller.scrollWidth <= scroller.clientWidth,
+        narrowerThanHost: outer.width < host.width - 1,
+        replyNarrower: box(bubble(replyHost)).width < outer.width - 1,
+        codeInside: inside(code),
+        codeScrolls: code.scrollWidth > code.clientWidth + 1,
+        tableInside: inside(table),
+        tableScrolls: table.scrollWidth > table.clientWidth + 1,
+        pathInside: [...path.getClientRects()].every((rect) =>
+          rect.left >= inner.left - 1 && rect.right <= inner.right + 1,
+        ),
+      };
+    },
+    await Promise.all([
+      agent.elementHandle(),
+      reply.elementHandle(),
+      folded.elementHandle(),
+      page.locator(".task-conversation-scroll").elementHandle(),
+    ]),
+  );
+  expect(layout).toEqual({
+    withinHost: true,
+    foldedWithinHost: true,
+    noSideScroll: true,
+    narrowerThanHost: true,
+    replyNarrower: true,
+    codeInside: true,
+    codeScrolls: true,
+    tableInside: true,
+    tableScrolls: true,
+    pathInside: true,
+  });
+
+  await agent.scrollIntoViewIfNeeded();
+  await captureReviewScreenshot(page, testInfo, "agent-message-markdown");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await captureReviewScreenshot(page, testInfo, "agent-message-markdown-dark");
+});
+
 test("a message an agent steered in with folds into work details and opens by keyboard", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -156,7 +300,7 @@ test("a message an agent steered in with folds into work details and opens by ke
   const folded = page.locator("caffold-task-work-details caffold-task-user-message");
   await expect(folded).toHaveCount(1);
   await expect(folded.getByRole("button", { name: "Sent by an agent" })).toBeVisible();
-  await expect(folded.locator(".task-user-message-text")).toHaveText("Also check the changelog.");
+  await expect(folded.locator("caffold-task-markdown")).toHaveText("Also check the changelog.");
 
   await activateActionHint(page, "Sent by an agent");
   const agentDialog = page.locator("caffold-task-agent-message-dialog");
@@ -170,6 +314,47 @@ test("a message an agent steered in with folds into work details and opens by ke
   ]);
   await expect(agentDialog.getByRole("link")).toHaveCount(0);
   expect(lookups).toEqual([senderId]);
+});
+
+test("a folded message an agent sent offers its code block to Scroll and Action Hints", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await openTask(page, [
+    ...finishedTurn("turn-1", now, [
+      userMessage("prompt", "Check the release."),
+      userMessage("steer", PLAN_MARKDOWN, { sentByAgent: taskPrompt() }),
+    ]),
+  ]);
+
+  await page.locator("caffold-task-work-details > details > summary").click();
+  const folded = page.locator("caffold-task-work-details caffold-task-user-message");
+  await expect(folded.locator("caffold-task-markdown")).toHaveAttribute(
+    "data-render-state",
+    "markdown",
+  );
+  const block = folded.locator("caffold-task-code-block");
+  const code = block.locator("pre");
+  await expect.poll(() => code.evaluate(
+    (element) => element.scrollWidth > element.clientWidth + 1,
+  )).toBe(true);
+
+  const selector = page.locator("caffold-scroll-surface-selector > dialog:modal");
+  const hud = page.locator(
+    "caffold-app-shell > caffold-keyboard-navigation-presentation > caffold-scroll-mode-hud .scroll-mode-status",
+  );
+  await page.locator(".task-workspace-surface").focus();
+  await page.keyboard.press("s");
+  await selector.getByLabel(/^[A-Z]+ — sh code block 1$/).click();
+  await expect(hud).toContainText("Scroll: sh code block 1");
+  await page.keyboard.press("l");
+  await expect.poll(() => code.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(hud).toBeHidden();
+
+  await expect(block).toHaveAttribute("data-code-wrap", "off");
+  await activateActionHint(page, "Wrap code lines");
+  await expect(block).toHaveAttribute("data-code-wrap", "on");
 });
 
 test("the sending Task opens from the dialog, which closes as that Task does", { tag: "@server-steady" }, async ({

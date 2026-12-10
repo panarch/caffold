@@ -1,5 +1,9 @@
+/* The column is as wide as the host: WebKit would widen an auto column to the
+   longest line the bubble's Markdown cannot wrap, pushing the bubble past the
+   host's end. */
 :host {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3125rem;
   width: 100%;
   min-width: 0;

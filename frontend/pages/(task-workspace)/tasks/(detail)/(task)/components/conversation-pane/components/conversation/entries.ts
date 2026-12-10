@@ -88,6 +88,8 @@ export interface UserMessageEntry extends EventEntry {
   deliveryState: PromptSubmissionState | null;
   uploadLines: TaskUploadLine[];
   sentByAgent: SentByAgent | null;
+  threadId: string;
+  fileLinks: TaskFileLink[];
 }
 
 export interface GeneratedImageEntry extends EventEntry {
@@ -582,6 +584,8 @@ export function userMessageEntry(
     deliveryState: promptSubmissionState(event),
     uploadLines: event.payload?.upload?.lines ?? [],
     sentByAgent: event.payload?.sentByAgent ?? null,
+    threadId: event.threadId,
+    fileLinks: event.fileLinks ?? [],
   };
 }
 

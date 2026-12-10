@@ -22,7 +22,10 @@ function messageOwner(properties = {}) {
     uploadLines: [],
     uploadProgress: null,
     sentByAgent: null,
+    threadId: "",
+    fileLinks: [],
     attachmentList: { value: undefined },
+    markdown: { value: undefined },
     performUpdate() {},
     ...properties,
   }));
@@ -51,6 +54,28 @@ function delivery(owner) {
   return templateHtml(owner.render()).match(
     /<span class="task-user-message-delivery">([^<]*)<\/span>/,
   )[1];
+}
+
+// The bindings of the first template, this one or one nested in it, whose
+// markup opens `tag` before its first binding, by attribute or property name.
+function bindings(template, tag) {
+  const found = [template];
+  while (found.length) {
+    const value = found.shift();
+    if (!value?._$litType$) {
+      continue;
+    }
+    if (value.strings[0].includes(`<${tag}`)) {
+      return Object.fromEntries(
+        value.values.flatMap((bound, index) => {
+          const name = value.strings[index].match(/([.?@]?[\w-]+)=$/)?.[1];
+          return name ? [[name, bound]] : [];
+        }),
+      );
+    }
+    found.push(...value.values);
+  }
+  return null;
 }
 
 test("says how far its files have gone and paints each line's share", () => {
@@ -93,6 +118,44 @@ test("names each later delivery state and none once the message is sent", () => 
   ]) {
     assert.equal(delivery(messageOwner({ deliveryState })), label, deliveryState);
   }
+});
+
+test("draws what an agent sent as Markdown, with an answer's code-block controls", () => {
+  const fileLinks = [
+    {
+      eventId: "reply",
+      linkId: 0,
+      target: "src/lib.rs:7",
+      status: "rejected",
+      reason: "not_found",
+    },
+  ];
+  const owner = messageOwner({
+    text: "## Plan\n- `cargo test`",
+    sentByAgent: reply,
+    threadId: "thread-1",
+    fileLinks,
+  });
+
+  const drawn = templateHtml(owner.render());
+  assert.match(drawn, /<caffold-task-markdown[^>]*\scode-block-controls\s/);
+  assert.doesNotMatch(drawn, /task-user-message-text/);
+  assert.deepEqual(bindings(owner.render(), "caffold-task-markdown"), {
+    "thread-id": "thread-1",
+    ".fileLinks": fileLinks,
+    ".markdown": "## Plan\n- `cargo test`",
+  });
+});
+
+test("keeps a person's prompt as the characters typed", () => {
+  const owner = messageOwner({ text: "## Plan\n- `cargo test`", threadId: "thread-1" });
+
+  const drawn = templateHtml(owner.render());
+  assert.match(
+    drawn,
+    /<div class="task-user-message-text" dir="auto">## Plan\n- `cargo test`<\/div>/,
+  );
+  assert.equal(bindings(owner.render(), "caffold-task-markdown"), null);
 });
 
 test("says an agent sent it, before its time, with what to press for the rest", () => {
@@ -154,4 +217,47 @@ test("offers a person's prompt's attachment actions under the list's scope", () 
   assert.ok(scope.mutationRoots.includes(attachments));
   assert.equal(attachments.options.scopeId, "message:a:attachments");
   assert.deepEqual(attachments.options.clipRoots, [owner, conversation]);
+});
+
+test("offers the actions of the Markdown an agent's prompt draws under its scope", () => {
+  const target = { id: "message:a:markdown:code-block:1:wrap" };
+  const markdown = {
+    actionHintScope(options) {
+      this.options = options;
+      return { targets: [target], mutationRoots: [this] };
+    },
+  };
+  const owner = messageOwner({ sentByAgent: reply, markdown: { value: markdown } });
+  const conversation = { id: "conversation" };
+
+  const scope = owner.actionHintScope({
+    scopeId: "message:a",
+    clipRoots: [conversation],
+  });
+  assert.deepEqual(scope.targets, [target]);
+  assert.ok(scope.mutationRoots.includes(markdown));
+  assert.equal(markdown.options.scopeId, "message:a:markdown");
+  assert.deepEqual(markdown.options.clipRoots, [owner, conversation]);
+});
+
+test("hands Scroll to the Markdown an agent's prompt draws, and has none without it", () => {
+  const surfaces = { surfaces: [{ id: "code-block" }] };
+  const markdown = {
+    scrollSurfaceScope(options) {
+      this.options = options;
+      return surfaces;
+    },
+  };
+  const owner = messageOwner({ sentByAgent: reply, markdown: { value: markdown } });
+  const conversation = { id: "conversation" };
+
+  assert.equal(
+    owner.scrollSurfaceScope({ scopeId: "message:a", clipRoots: [conversation] }),
+    surfaces,
+  );
+  assert.deepEqual(markdown.options, {
+    scopeId: "message:a:markdown",
+    clipRoots: [owner, conversation],
+  });
+  assert.equal(messageOwner().scrollSurfaceScope({ scopeId: "message:a" }), undefined);
 });

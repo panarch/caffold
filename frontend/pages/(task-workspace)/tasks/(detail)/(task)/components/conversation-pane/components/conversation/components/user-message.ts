@@ -6,16 +6,19 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import type { SentByAgent, TaskUploadLine } from "#app/api.js";
+import type { SentByAgent, TaskFileLink, TaskUploadLine } from "#app/api.js";
 import { message } from "#app/localization.js";
+import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
   PROMPT_SUBMISSION_STATE,
   type PromptSubmissionState,
 } from "#tasks/runtime-state.js";
 import { copy } from "./user-message.locale.js";
+import "./markdown.js";
 import "./message-attachments.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import type { CaffoldTaskMarkdown } from "./markdown.js";
 import type {
   CaffoldTaskMessageAttachments,
   MessageAttachment,
@@ -40,16 +43,17 @@ export interface AgentMessageIntentDetail {
 }
 
 /**
- * A prompt, as the person who sent it typed it.
+ * A prompt, as its writer wrote it.
  *
- * The Composer is a plain textarea, so the text keeps the characters it was
- * typed with; Markdown is the agent's own formatting. Until the agent's history
- * holds the message, its header says how far it has got. While its files go up,
- * each line of its file list carries that file's progress, drawn over the line
- * so the text sits exactly where it will once sent.
+ * The Composer is a plain textarea, so a person's prompt keeps the characters
+ * it was typed with; Markdown is an agent's own formatting. Until the agent's
+ * history holds the message, its header says how far it has got. While its
+ * files go up, each line of its file list carries that file's progress, drawn
+ * over the line so the text sits exactly where it will once sent.
  *
  * A prompt Caffold delivered on an agent's behalf is outlined instead of
- * filled, and its header says an agent sent it; who sent it is a dialog away.
+ * filled, its text is drawn as the Markdown an agent wrote, and its header says
+ * an agent sent it; who sent it is a dialog away.
  */
 @customElement("caffold-task-user-message")
 export class CaffoldTaskUserMessage extends CaffoldElement {
@@ -68,6 +72,10 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
   accessor uploadProgress: UploadProgress | null = null;
   @property({ attribute: false })
   accessor sentByAgent: SentByAgent | null = null;
+  @property({ attribute: false })
+  accessor threadId = "";
+  @property({ attribute: false })
+  accessor fileLinks: TaskFileLink[] = [];
 
   static override styles = styles;
 
@@ -77,6 +85,7 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
   private readonly attachmentList = new DrawnRef<CaffoldTaskMessageAttachments>(
     this,
   );
+  private readonly markdown = new DrawnRef<CaffoldTaskMarkdown>(this);
 
   override render() {
     const lines = this.deliveryState === UPLOADING ? this.uploadLines : [];
@@ -110,11 +119,21 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
         .attachments=${this.attachments}
       ></caffold-task-message-attachments>
       <div class="task-user-message-content" ?hidden=${!this.text}>
-        <div class="task-user-message-text" dir="auto">${messageText(
-          this.text,
-          lines,
-          this.uploadProgress,
-        )}</div>
+        ${
+          this.sentByAgent
+            ? html`<caffold-task-markdown
+                ${drawn(this.markdown)}
+                thread-id=${this.threadId || nothing}
+                code-block-controls
+                .fileLinks=${this.fileLinks}
+                .markdown=${this.text}
+              ></caffold-task-markdown>`
+            : html`<div class="task-user-message-text" dir="auto">${messageText(
+                this.text,
+                lines,
+                this.uploadProgress,
+              )}</div>`
+        }
       </div>
     `;
   }
@@ -140,7 +159,18 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
         scopeId: `${scopeId}:attachments`,
         clipRoots: [this, ...clipRoots],
       }),
+      this.markdown.value?.actionHintScope({
+        scopeId: `${scopeId}:markdown`,
+        clipRoots: [this, ...clipRoots],
+      }),
     );
+  }
+
+  scrollSurfaceScope({ scopeId = "", clipRoots = [] }: ScrollSurfacePull = {}) {
+    return this.markdown.value?.scrollSurfaceScope({
+      scopeId: `${scopeId}:markdown`,
+      clipRoots: [this, ...clipRoots],
+    });
   }
 
   private requestAgentMessage(event: Event) {
