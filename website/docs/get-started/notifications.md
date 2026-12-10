@@ -23,9 +23,10 @@ first; the page says so until you do.
 You get a notification when a Task's turn completes, fails, or is interrupted,
 and when a Task is waiting for your answer to an approval request.
 
-A notification shows only the Task's name with its status, or that an approval
-is required. It never contains what the agent asked to do, your prompts, what
-the agent wrote, or repository paths. Open the Task to read and answer.
+A notification names the Task. A completion can show the start of the agent's
+final answer, including on your lock screen. Notifications without a preview
+show the Task's status. Open the Task to read the full answer or respond to an
+approval request.
 
 ## Subscribed browsers
 

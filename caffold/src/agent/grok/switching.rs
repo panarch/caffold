@@ -349,7 +349,7 @@ impl GrokClient {
         let state = session.state.lock().await;
         state.loaded_on == generation
             && state.active_turn.is_none()
-            && !state.prompt_in_flight
+            && state.prompt_in_flight.is_none()
             && !state.closed
     }
 

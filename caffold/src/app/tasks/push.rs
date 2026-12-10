@@ -16,10 +16,12 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
+use pulldown_cmark::{Event, Options, Parser, TagEnd};
 use reqwest::{Client, Url, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::{sync::mpsc, task::JoinHandle};
+use unicode_segmentation::UnicodeSegmentation;
 use uuid::Uuid;
 use web_push_native::{
     Auth, WebPushBuilder,
@@ -114,6 +116,8 @@ const MAX_INSTALLATION_LABEL_CHARS: usize = 120;
 const MAX_ENDPOINT_BYTES: usize = 4 * 1024;
 const MAX_TASK_ID_CHARS: usize = 256;
 const MAX_TASK_NAME_CHARS: usize = 120;
+const MAX_ANSWER_PREVIEW_GRAPHEMES: usize = 100;
+const MAX_ANSWER_PREVIEW_BYTES: usize = 1024;
 const PUSH_QUEUE_CAPACITY: usize = 256;
 const PUSH_DELIVERY_CONCURRENCY: usize = 4;
 const RECENT_DELIVERY_CAPACITY: usize = 2_048;
@@ -157,6 +161,8 @@ struct TerminalPayload {
     turn_id: String,
     status: TerminalPushStatus,
     task_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answer_preview: Option<String>,
     tag: String,
 }
 
@@ -234,6 +240,7 @@ impl PushService {
         turn_id: &str,
         status: TerminalPushStatus,
         task_name: &str,
+        completed_answer: Option<&str>,
     ) -> usize {
         if !safe_push_id(thread_id) || !safe_push_id(turn_id) {
             eprintln!("Web Push route identifiers were invalid; terminal delivery skipped");
@@ -247,6 +254,10 @@ impl PushService {
                 turn_id: turn_id.to_owned(),
                 status,
                 task_name: truncated_task_name(task_name),
+                answer_preview: match status {
+                    TerminalPushStatus::Completed => completed_answer.and_then(answer_preview),
+                    TerminalPushStatus::Failed | TerminalPushStatus::Interrupted => None,
+                },
                 tag: task_notification_tag(thread_id),
             },
         )
@@ -649,6 +660,57 @@ fn truncated_task_name(task_name: &str) -> Option<String> {
         truncated.push('…');
     }
     Some(truncated)
+}
+
+/// Send only a bounded excerpt of the answer as plaintext. The worker fits
+/// it together with the translated status, whose length varies by language.
+fn answer_preview(markdown: &str) -> Option<String> {
+    let mut text = String::new();
+    let options = Options::ENABLE_GFM
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS;
+    for event in Parser::new_ext(markdown, options) {
+        match event {
+            Event::Text(text_part) | Event::Code(text_part) => text.push_str(&text_part),
+            Event::SoftBreak
+            | Event::HardBreak
+            | Event::Rule
+            | Event::End(
+                TagEnd::Paragraph
+                | TagEnd::Heading(_)
+                | TagEnd::CodeBlock
+                | TagEnd::Item
+                | TagEnd::TableCell
+                | TagEnd::TableHead
+                | TagEnd::TableRow,
+            ) => text.push(' '),
+            _ => {}
+        }
+    }
+    text.retain(|character| {
+        (character.is_whitespace() || !character.is_control())
+            && !matches!(
+                character,
+                '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            )
+    });
+    let plain = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if plain.is_empty() {
+        return None;
+    }
+
+    let mut end = 0;
+    for (count, (offset, grapheme)) in plain.grapheme_indices(true).enumerate() {
+        let next = offset + grapheme.len();
+        if count == MAX_ANSWER_PREVIEW_GRAPHEMES || next > MAX_ANSWER_PREVIEW_BYTES - '…'.len_utf8()
+        {
+            let kept = plain[..end].trim_end();
+            return (!kept.is_empty()).then(|| format!("{kept}…"));
+        }
+        end = next;
+    }
+    Some(plain)
 }
 
 fn safe_push_id(value: &str) -> bool {
@@ -1174,6 +1236,43 @@ mod tests {
     }
 
     #[test]
+    fn answer_preview_keeps_readable_text_and_flattens_markdown() {
+        let answer = "# Result\n\n- **Checked** `build`.\n- [Details](https://example.test/hidden)\n\n> Next  step.";
+
+        assert_eq!(
+            answer_preview(answer).as_deref(),
+            Some("Result Checked build. Details Next step.")
+        );
+    }
+
+    #[test]
+    fn answer_preview_omits_empty_content() {
+        assert_eq!(answer_preview("\n---\n\n<!-- private -->\n"), None);
+    }
+
+    #[test]
+    fn answer_preview_caps_the_number_of_graphemes_on_the_wire() {
+        let han = "한";
+        let answer = han.repeat(101);
+
+        assert_eq!(
+            answer_preview(&answer),
+            Some(format!("{}…", han.repeat(100)))
+        );
+    }
+
+    #[test]
+    fn answer_preview_caps_long_graphemes_at_the_payload_byte_budget() {
+        let family = "👨‍👩‍👧‍👦";
+        let answer = family.repeat(60);
+
+        assert_eq!(
+            answer_preview(&answer),
+            Some(format!("{}…", family.repeat(40)))
+        );
+    }
+
+    #[test]
     fn topic_and_payload_name_are_deterministic_bounded_and_unicode_safe() {
         let ended = hashed_name(&["thread", "turn", TerminalPushStatus::Completed.as_str()]);
         assert_eq!(ended.len(), 32);
@@ -1410,10 +1509,22 @@ mod tests {
         );
 
         for queued in [
-            service.notify_terminal("thread", "turn-1", TerminalPushStatus::Completed, "Task"),
-            service.notify_terminal("thread", "turn-2", TerminalPushStatus::Failed, "Task"),
+            service.notify_terminal(
+                "thread",
+                "turn-1",
+                TerminalPushStatus::Completed,
+                "Task",
+                None,
+            ),
+            service.notify_terminal("thread", "turn-2", TerminalPushStatus::Failed, "Task", None),
             service.notify_action_required("thread", "approval-1", "Task"),
-            service.notify_terminal("other", "turn-1", TerminalPushStatus::Completed, "Other"),
+            service.notify_terminal(
+                "other",
+                "turn-1",
+                TerminalPushStatus::Completed,
+                "Other",
+                None,
+            ),
         ] {
             assert_eq!(queued, 1);
         }
@@ -1465,7 +1576,13 @@ mod tests {
             sender,
         );
 
-        service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, "Task");
+        service.notify_terminal(
+            "thread",
+            "turn",
+            TerminalPushStatus::Completed,
+            "Task",
+            None,
+        );
 
         assert!(receiver.try_recv().is_ok());
         assert!(receiver.try_recv().is_err());
@@ -1503,7 +1620,13 @@ mod tests {
             service: service.clone(),
             worker: Some(worker),
         };
-        service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, "Task");
+        service.notify_terminal(
+            "thread",
+            "turn",
+            TerminalPushStatus::Completed,
+            "Task",
+            None,
+        );
 
         runtime.shutdown().await;
 

@@ -16,7 +16,8 @@ use super::{
     translate,
 };
 use crate::agent::{
-    ActivityStatus, AgentCommand, ConversationItem, ItemKind, Turn, TurnOrigin, TurnStatus,
+    ActivityStatus, AgentCommand, ConversationItem, ItemKind, MessagePhase, Turn, TurnOrigin,
+    TurnStatus,
 };
 
 pub(super) struct Session {
@@ -34,8 +35,10 @@ pub(super) struct SessionState {
     /// The turns watched while loaded, oldest first.
     pub(super) turns: Vec<Turn>,
     pub(super) active_turn: Option<String>,
+    /// This driver has seen the active turn since it opened, without a gap.
+    observing_turn: bool,
     /// A `session/prompt` this process sent has not been answered yet.
-    pub(super) prompt_in_flight: bool,
+    pub(super) prompt_in_flight: Option<String>,
     /// The text item live chunks are appended to.
     open_run: Option<OpenRun>,
     next_item: u64,
@@ -70,6 +73,7 @@ pub(super) struct SessionState {
 struct OpenRun {
     item_id: String,
     run: Run,
+    identified: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -126,6 +130,7 @@ impl SessionState {
             items: vec![prompt],
         };
         self.active_turn = Some(prompt_id.to_string());
+        self.observing_turn = true;
         self.open_run = None;
         self.moved_at_ms = now;
         self.turns.push(turn.clone());
@@ -144,6 +149,7 @@ impl SessionState {
             items: Vec::new(),
         };
         self.active_turn = Some(prompt_id.to_string());
+        self.observing_turn = true;
         self.open_run = None;
         self.moved_at_ms = now;
         self.turns.push(turn.clone());
@@ -167,12 +173,18 @@ impl SessionState {
         run: Run,
         text: &str,
         observed_at_ms: Option<u64>,
+        prompt_id: Option<&str>,
     ) -> Option<(String, ConversationItem)> {
         let turn_id = self.active_turn.clone()?;
+        if prompt_id.is_some_and(|prompt_id| prompt_id != turn_id) {
+            return None;
+        }
+        let identified = prompt_id == Some(turn_id.as_str());
         self.moved_at_ms = now_ms();
-        if let Some(open) = &self.open_run
+        if let Some(open) = &mut self.open_run
             && open.run == run
         {
+            open.identified &= identified;
             let item_id = open.item_id.clone();
             let turn = self.turns.iter_mut().find(|turn| turn.id == turn_id)?;
             let item = turn.items.iter_mut().find(|item| item.id == item_id)?;
@@ -202,6 +214,7 @@ impl SessionState {
         self.open_run = Some(OpenRun {
             item_id: item_id.clone(),
             run,
+            identified,
         });
         let turn = self.turns.iter_mut().find(|turn| turn.id == turn_id)?;
         turn.items.push(item.clone());
@@ -217,6 +230,15 @@ impl SessionState {
             .find(|item| item.id == item_id)
     }
 
+    pub(super) fn break_text_run(&mut self) {
+        self.open_run = None;
+    }
+
+    pub(super) fn lose_turn_observation(&mut self) {
+        self.observing_turn = false;
+        self.break_text_run();
+    }
+
     /// Close the active turn. Work still running when it ended is reported
     /// as failed, unless the turn completed, in which case whatever the agent
     /// left open finished with it.
@@ -225,12 +247,14 @@ impl SessionState {
         prompt_id: &str,
         status: TurnStatus,
         failure: Option<String>,
+        observed_end_turn: bool,
     ) -> Option<(Turn, Vec<ConversationItem>)> {
         if self.active_turn.as_deref() != Some(prompt_id) {
             return None;
         }
         self.active_turn = None;
-        self.open_run = None;
+        let observed_whole_turn = std::mem::take(&mut self.observing_turn);
+        let open_run = self.open_run.take();
         self.pending_approvals.clear();
         self.declined.clear();
         let now = now_ms();
@@ -245,6 +269,17 @@ impl SessionState {
                 };
                 changed.push(item.clone());
             }
+        }
+        if observed_end_turn
+            && observed_whole_turn
+            && status == TurnStatus::Completed
+            && let Some(open) = open_run.filter(|open| open.run == Run::Message && open.identified)
+            && let Some(item) = turn.items.iter_mut().find(|item| item.id == open.item_id)
+            && let ItemKind::AssistantMessage { text, phase, .. } = &mut item.kind
+            && !text.trim().is_empty()
+        {
+            *phase = Some(MessagePhase::Final);
+            changed.push(item.clone());
         }
         if let Some(text) = failure {
             let item = translate::failure_item(&format!("{prompt_id}:failure"), &text, Some(now));
@@ -302,8 +337,12 @@ mod tests {
     fn streamed_text_is_one_item_until_something_else_arrives() {
         let mut state = SessionState::new(Some(PermissionMode::Ask), None, None);
         state.open_turn("p1", prompt("p1"));
-        let (_, first) = state.append_text(Run::Thought, "think", None).unwrap();
-        let (_, again) = state.append_text(Run::Thought, "ing", None).unwrap();
+        let (_, first) = state
+            .append_text(Run::Thought, "think", None, Some("p1"))
+            .unwrap();
+        let (_, again) = state
+            .append_text(Run::Thought, "ing", None, Some("p1"))
+            .unwrap();
         assert_eq!(first.id, again.id);
         assert_eq!(
             again.kind,
@@ -312,7 +351,9 @@ mod tests {
                 content: vec!["thinking".to_string()]
             }
         );
-        let (_, answer) = state.append_text(Run::Message, "yes", None).unwrap();
+        let (_, answer) = state
+            .append_text(Run::Message, "yes", None, Some("p1"))
+            .unwrap();
         assert_ne!(answer.id, first.id);
         state.place(ConversationItem {
             id: "call-1".to_string(),
@@ -326,7 +367,9 @@ mod tests {
                 duration_ms: None,
             }),
         });
-        let (_, later) = state.append_text(Run::Message, "more", None).unwrap();
+        let (_, later) = state
+            .append_text(Run::Message, "more", None, Some("p1"))
+            .unwrap();
         assert_ne!(later.id, answer.id, "a tool call closes the run");
         assert_eq!(state.turns[0].items.len(), 5);
     }
@@ -357,11 +400,16 @@ mod tests {
         );
         assert!(
             state
-                .end_turn("other", TurnStatus::Completed, None)
+                .end_turn("other", TurnStatus::Completed, None, true)
                 .is_none()
         );
         let (turn, changed) = state
-            .end_turn("p1", TurnStatus::Interrupted, Some("stopped".to_string()))
+            .end_turn(
+                "p1",
+                TurnStatus::Interrupted,
+                Some("stopped".to_string()),
+                false,
+            )
             .unwrap();
         assert_eq!(turn.status, TurnStatus::Interrupted);
         assert_eq!(changed.len(), 2, "the running call and the failure note");
@@ -383,7 +431,108 @@ mod tests {
                 duration_ms: None,
             }),
         });
-        let (turn, _) = state.end_turn("p2", TurnStatus::Completed, None).unwrap();
+        let (turn, _) = state
+            .end_turn("p2", TurnStatus::Completed, None, false)
+            .unwrap();
         assert_eq!(turn.items[1].status, ActivityStatus::Completed);
+    }
+
+    #[test]
+    fn normal_completion_after_a_tool_leaves_the_earlier_message_unmarked() {
+        let mut state = SessionState::default();
+        state.open_turn("p1", prompt("p1"));
+        state
+            .append_text(Run::Message, "I will run it.", None, Some("p1"))
+            .unwrap();
+        state.place(ConversationItem {
+            id: "call-1".to_string(),
+            observed_at_ms: None,
+            status: ActivityStatus::Completed,
+            kind: ItemKind::ToolCall(ToolCall {
+                name: "x".to_string(),
+                server: None,
+                input: None,
+                result: Vec::new(),
+                duration_ms: None,
+            }),
+        });
+
+        let (turn, changed) = state
+            .end_turn("p1", TurnStatus::Completed, None, true)
+            .unwrap();
+
+        assert!(changed.is_empty());
+        assert!(matches!(
+            &turn.items[1].kind,
+            ItemKind::AssistantMessage { phase: None, .. }
+        ));
+    }
+
+    #[test]
+    fn normal_completion_leaves_a_blank_message_unmarked() {
+        let mut state = SessionState::default();
+        state.open_turn("p1", prompt("p1"));
+        state
+            .append_text(Run::Message, " \n\t", None, Some("p1"))
+            .unwrap();
+
+        let (_, changed) = state
+            .end_turn("p1", TurnStatus::Completed, None, true)
+            .unwrap();
+
+        assert!(changed.is_empty());
+    }
+
+    #[test]
+    fn normal_completion_leaves_a_message_with_unidentified_chunks_unmarked() {
+        let mut state = SessionState::default();
+        state.open_turn("p1", prompt("p1"));
+        state
+            .append_text(Run::Message, "Some ", None, None)
+            .unwrap();
+        state
+            .append_text(Run::Message, "answer.", None, Some("p1"))
+            .unwrap();
+
+        let (_, changed) = state
+            .end_turn("p1", TurnStatus::Completed, None, true)
+            .unwrap();
+
+        assert!(changed.is_empty());
+    }
+
+    #[test]
+    fn a_chunk_from_an_older_turn_never_enters_the_active_answer() {
+        let mut state = SessionState::default();
+        state.open_turn("p2", prompt("p2"));
+        state
+            .append_text(Run::Message, "New answer.", None, Some("p2"))
+            .unwrap();
+
+        let stale = state.append_text(Run::Message, "Old text.", None, Some("p1"));
+        let (_, changed) = state
+            .end_turn("p2", TurnStatus::Completed, None, true)
+            .unwrap();
+
+        assert!(stale.is_none());
+        assert!(matches!(&changed[0].kind, ItemKind::AssistantMessage {
+            text, phase: Some(MessagePhase::Final), ..
+        } if text == "New answer."));
+    }
+
+    #[test]
+    fn normal_completion_after_an_observation_gap_leaves_the_answer_unmarked() {
+        let mut state = SessionState::default();
+        state.open_turn("p1", prompt("p1"));
+        state.lose_turn_observation();
+        state
+            .append_text(Run::Message, "a tail fragment", None, Some("p1"))
+            .unwrap();
+
+        let (_, changed) = state
+            .end_turn("p1", TurnStatus::Completed, None, true)
+            .unwrap();
+
+        assert!(changed.is_empty());
     }
 }

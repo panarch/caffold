@@ -117,7 +117,7 @@ impl From<&TurnPage> for SessionTurnPage {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::app::tasks) struct SessionEventOutcome {
     /// Whether this connection generation was allowed to speak for the session.
     pub(in crate::app::tasks) accepted: bool,
@@ -125,6 +125,8 @@ pub(in crate::app::tasks) struct SessionEventOutcome {
     pub(in crate::app::tasks) revision: Option<u64>,
     pub(in crate::app::tasks) canonical_state_changed: bool,
     pub(in crate::app::tasks) terminal: Option<TerminalTurnApplyOutcome>,
+    /// The final answer already observed when a current turn completed.
+    pub(in crate::app::tasks) completed_answer: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

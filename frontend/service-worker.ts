@@ -1236,12 +1236,45 @@ function readTerminalPayload(payload: NoticePayload) {
     return null;
   }
   const [status, taskStatus] = pushCopy(payload.displayLocale)[payload.status];
+  const preview =
+    payload.status === "completed"
+      ? readAnswerPreview(payload.answerPreview, payload.displayLocale)
+      : null;
   return {
     threadId,
     tag,
     title: taskName || "Caffold",
-    body: taskName ? status : taskStatus,
+    body: preview ?? (taskName ? status : taskStatus),
   };
+}
+
+function readAnswerPreview(answer: unknown, locale: unknown): string | null {
+  if (typeof answer !== "string" || typeof Intl.Segmenter !== "function") {
+    return null;
+  }
+  const preview = answer.trim();
+  if (!preview) {
+    return null;
+  }
+
+  const maxBodyLength = 100;
+  const wordBoundaryWindow = 8;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const graphemes = [...segmenter.segment(preview)];
+  let excerpt = preview;
+  if (graphemes.length > maxBodyLength) {
+    const cutoff = maxBodyLength - 1;
+    const limit = graphemes[cutoff].index;
+    const nearbyStart =
+      graphemes[Math.max(0, cutoff - wordBoundaryWindow)].index;
+    const word = new Intl.Segmenter(undefined, { granularity: "word" })
+      .segment(preview)
+      .containing(limit);
+    const end =
+      word?.isWordLike && word.index >= nearbyStart ? word.index : limit;
+    excerpt = `${preview.slice(0, end).trimEnd()}…`;
+  }
+  return locale === "ar" ? `\u2068${excerpt}\u2069` : excerpt;
 }
 
 // A Task stopped for a person. Which question it stopped on is not sent, so

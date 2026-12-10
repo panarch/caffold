@@ -301,6 +301,7 @@ pub(crate) struct StreamEventFrame {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum StreamEvent {
+    MessageStart,
     ContentBlockStart {
         index: usize,
         content_block: StartedBlock,
@@ -309,8 +310,17 @@ pub(crate) enum StreamEvent {
         index: usize,
         delta: BlockDelta,
     },
+    MessageDelta {
+        delta: MessageDelta,
+    },
     #[serde(other)]
     Other,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct MessageDelta {
+    #[serde(default)]
+    pub(crate) stop_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -366,13 +376,15 @@ impl ImageSource {
     }
 }
 
-/// What one turn cost and how it ended.
+/// What one turn answered, what it cost, and how it ended.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct ResultFrame {
     #[serde(default)]
     pub(crate) is_error: bool,
     #[serde(default)]
     pub(crate) stop_reason: Option<String>,
+    #[serde(default)]
+    pub(crate) result: Value,
     #[serde(default)]
     pub(crate) usage: Option<Usage>,
     /// Per-model accounting, which the agent's own documentation prefers over
@@ -977,6 +989,7 @@ mod tests {
                 matches!(
                     piece.event,
                     StreamEvent::Other
+                        | StreamEvent::MessageStart
                         | StreamEvent::ContentBlockStart {
                             content_block: StartedBlock::Other,
                             ..

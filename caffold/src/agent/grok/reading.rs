@@ -52,6 +52,16 @@ impl GrokClient {
                             .handle_server_request(generation, id, &method, params)
                             .await;
                     }
+                    Ok(Incoming::PromptReturned {
+                        generation,
+                        thread_id,
+                        prompt_id,
+                        result,
+                    }) => {
+                        client
+                            .prompt_returned(&thread_id, &prompt_id, Some(generation), result)
+                            .await;
+                    }
                     Ok(Incoming::BridgeLost { generation }) => {
                         client.bridge_lost(generation).await;
                     }
@@ -137,32 +147,40 @@ impl GrokClient {
     }
 
     async fn handle_update(&self, session: &Arc<Session>, params: UpdateParams) {
+        if let Some(prompt_id) = &params.meta.prompt_id
+            && let Some(active_turn) = &session.state.lock().await.active_turn
+            && active_turn != prompt_id
+        {
+            return;
+        }
         let observed_at_ms = params.meta.agent_timestamp_ms;
         let thread_id = session.thread_id.as_str();
         match Update::read(&params.update) {
             Update::AgentMessage(ContentBlock::Text { text, .. }) => {
-                let placed =
-                    session
-                        .state
-                        .lock()
-                        .await
-                        .append_text(Run::Message, &text, observed_at_ms);
+                let placed = session.state.lock().await.append_text(
+                    Run::Message,
+                    &text,
+                    observed_at_ms,
+                    params.meta.prompt_id.as_deref(),
+                );
                 if let Some((turn_id, item)) = placed {
                     self.report_item(thread_id, turn_id, item, observed_at_ms);
                 }
             }
             Update::AgentThought(ContentBlock::Text { text, .. }) => {
-                let placed =
-                    session
-                        .state
-                        .lock()
-                        .await
-                        .append_text(Run::Thought, &text, observed_at_ms);
+                let placed = session.state.lock().await.append_text(
+                    Run::Thought,
+                    &text,
+                    observed_at_ms,
+                    params.meta.prompt_id.as_deref(),
+                );
                 if let Some((turn_id, item)) = placed {
                     self.report_item(thread_id, turn_id, item, observed_at_ms);
                 }
             }
-            Update::AgentMessage(_) | Update::AgentThought(_) => {}
+            Update::AgentMessage(_) | Update::AgentThought(_) => {
+                session.state.lock().await.break_text_run();
+            }
             Update::ToolCall(call) => {
                 let mut item = translate::tool_call_item(&call);
                 item.observed_at_ms = observed_at_ms;
@@ -224,7 +242,12 @@ impl GrokClient {
                     });
                     // Whether the session is still working is the leader's
                     // to say, and it says so right after this.
-                    let ended = state.end_turn(&completed.prompt_id, status, failure);
+                    let ended = state.end_turn(
+                        &completed.prompt_id,
+                        status,
+                        failure,
+                        completed.stop_reason.as_deref() == Some("end_turn"),
+                    );
                     (ended, usage)
                 };
                 let Some((turn, changed)) = ended else {
@@ -447,6 +470,8 @@ impl GrokClient {
         {
             let mut state = session.state.lock().await;
             state.loaded_on = 0;
+            state.prompt_in_flight = None;
+            state.lose_turn_observation();
             state.pending_approvals.clear();
         }
         self.publish(GrokRuntimeEvent::Unreachable {

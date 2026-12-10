@@ -58,7 +58,7 @@ const RECONNECT_BACKOFF: [Duration; 3] = [
 /// so that `grok leader list` can still find it.
 pub(super) const LEADER_SOCKET_FILE_NAME: &str = "leader-caffold.sock";
 
-/// Something the bridge delivered that was not an answer to a question.
+/// A delivery the driver handles in the order the bridge sent it.
 #[derive(Debug, Clone)]
 pub(super) enum Incoming {
     Notification {
@@ -72,6 +72,13 @@ pub(super) enum Incoming {
         id: Value,
         method: String,
         params: Value,
+    },
+    /// A prompt answer shares the stream order of its conversation updates.
+    PromptReturned {
+        generation: u64,
+        thread_id: String,
+        prompt_id: String,
+        result: Result<Value, GrokError>,
     },
     /// The bridge of this generation is gone. Whatever it was asked and had
     /// not answered is lost; the leader, and the sessions, are not.
@@ -136,7 +143,15 @@ pub(super) struct Bridge {
     next_id: AtomicU64,
 }
 
-type PendingCalls = HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>;
+type PendingCalls = HashMap<u64, PendingCall>;
+
+enum PendingCall {
+    Reply(oneshot::Sender<Result<Value, RpcError>>),
+    Prompt {
+        thread_id: String,
+        prompt_id: String,
+    },
+}
 
 impl Transport {
     /// The bridge to the leader Caffold names, started when first needed.
@@ -211,13 +226,25 @@ impl Transport {
             .await
     }
 
-    /// Ask the leader something that takes as long as it takes.
-    pub(super) async fn call_unbounded(
+    /// Send a prompt whose reply will arrive with the conversation updates.
+    pub(super) async fn send_prompt(
         &self,
-        method: &str,
+        thread_id: String,
+        prompt_id: String,
         params: Value,
-    ) -> Result<Value, GrokError> {
-        self.bridge().await?.call(method, params, None).await
+    ) -> Result<(), GrokError> {
+        self.bridge()
+            .await?
+            .send_request(
+                "session/prompt",
+                params,
+                PendingCall::Prompt {
+                    thread_id,
+                    prompt_id,
+                },
+            )
+            .await?;
+        Ok(())
     }
 
     pub(super) async fn notify(&self, method: &str, params: Value) -> Result<(), GrokError> {
@@ -396,12 +423,27 @@ impl Transport {
             };
             match frame {
                 Frame::Response { id, result } => {
-                    let sender = bridge
+                    let pending = bridge
                         .pending_calls()
                         .as_mut()
                         .and_then(|pending| pending.remove(&id));
-                    if let Some(sender) = sender {
-                        let _ = sender.send(result);
+                    match pending {
+                        Some(PendingCall::Reply(sender)) => {
+                            let _ = sender.send(result);
+                        }
+                        Some(PendingCall::Prompt {
+                            thread_id,
+                            prompt_id,
+                        }) => {
+                            let _ = self.inner.incoming.send(Incoming::PromptReturned {
+                                generation: bridge.generation,
+                                thread_id,
+                                prompt_id,
+                                result: result
+                                    .map_err(|error| GrokError::from_rpc("session/prompt", error)),
+                            });
+                        }
+                        None => {}
                     }
                 }
                 Frame::Notification { method, params } => {
@@ -558,18 +600,10 @@ impl Bridge {
         params: Value,
         limit: Option<Duration>,
     ) -> Result<Value, GrokError> {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let (sender, receiver) = oneshot::channel();
-        self.pending_calls()
-            .as_mut()
-            .ok_or_else(bridge_closed)?
-            .insert(id, sender);
-        if let Err(error) = self.write(protocol::request(id, method, params)).await {
-            self.pending_calls()
-                .as_mut()
-                .and_then(|calls| calls.remove(&id));
-            return Err(error);
-        }
+        let id = self
+            .send_request(method, params, PendingCall::Reply(sender))
+            .await?;
         let answered = match limit {
             Some(limit) => match timeout(limit, receiver).await {
                 Ok(answered) => answered,
@@ -592,6 +626,26 @@ impl Bridge {
                 "the Grok bridge went away before answering {method}"
             ))),
         }
+    }
+
+    async fn send_request(
+        &self,
+        method: &str,
+        params: Value,
+        pending: PendingCall,
+    ) -> Result<u64, GrokError> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        self.pending_calls()
+            .as_mut()
+            .ok_or_else(bridge_closed)?
+            .insert(id, pending);
+        if let Err(error) = self.write(protocol::request(id, method, params)).await {
+            self.pending_calls()
+                .as_mut()
+                .and_then(|calls| calls.remove(&id));
+            return Err(error);
+        }
+        Ok(id)
     }
 
     fn pending_calls(&self) -> MutexGuard<'_, Option<PendingCalls>> {

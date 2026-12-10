@@ -30,27 +30,42 @@ impl TaskSessions {
         let Some(entry) = self.existing_entry(&event.thread_id).await else {
             return SessionEventOutcome::default();
         };
-        let (effect, revision, release, terminal) = {
+        let (effect, revision, release, terminal, completed_answer) = {
             let mut state = entry.state.lock().await;
             if state.generation != generation {
                 return SessionEventOutcome::default();
             }
             let had_demand = state.has_demand();
-            let terminal = match &event.kind {
-                SessionEventKind::TurnEnded { turn } => Some(TerminalTurnApplyOutcome {
-                    first_current_transition: is_first_current_terminal_transition(
-                        &state,
-                        &turn.id,
-                        turn.status,
-                    ),
-                }),
-                _ => None,
+            let (terminal, completed_answer) = match &event.kind {
+                SessionEventKind::TurnEnded { turn } => {
+                    let first_current_transition =
+                        is_first_current_terminal_transition(&state, &turn.id, turn.status);
+                    let answer = if first_current_transition && turn.status == TurnStatus::Completed
+                    {
+                        state.events.observed_final_answer(
+                            &event.thread_id,
+                            &turn.id,
+                            state.observation_epoch,
+                        )
+                    } else {
+                        None
+                    };
+                    (
+                        Some(TerminalTurnApplyOutcome {
+                            first_current_transition,
+                        }),
+                        answer,
+                    )
+                }
+                _ => (None, None),
             };
             let effect = apply_session_event_state(&mut state, &event.kind);
             let revision = if effect != SessionEventEffect::Ignored {
                 state.revision = state.revision.saturating_add(1);
                 mark_what_changed(&mut state, &event.kind);
-                state.events.publish_session_event(event, state.revision);
+                state
+                    .events
+                    .publish_session_event(event, state.revision, state.observation_epoch);
                 Some(state.revision)
             } else {
                 None
@@ -62,7 +77,7 @@ impl TaskSessions {
             } else {
                 Release::IfUnused
             };
-            (effect, revision, release, terminal)
+            (effect, revision, release, terminal, completed_answer)
         };
         if effect != SessionEventEffect::Ignored {
             match release {
@@ -89,6 +104,7 @@ impl TaskSessions {
             revision,
             canonical_state_changed: effect == SessionEventEffect::CanonicalStateChanged,
             terminal,
+            completed_answer,
         }
     }
 }

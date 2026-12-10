@@ -633,9 +633,9 @@ are not exposed.
   application logs. Delivery diagnostics identify only a short installation ID
   and sanitized outcome.
 - Delivery makes an outbound HTTPS request to the browser vendor's Push Service.
-  The provider receives the endpoint and Web Push headers, while the payload is
-  encrypted and contains only Task/turn identifiers, terminal status, a bounded
-  Task name when available, and the deterministic notification tag.
+  The provider receives the endpoint, Web Push headers, and encrypted payload.
+  See [Notification privacy](web-push-notifications.md#notification-privacy-and-navigation)
+  for which Task data can appear on the device.
 - A notification that a Task is waiting for an answer carries the same Task
   identifier, name, and tag, and nothing of the request itself. The command,
   tool, requested profile, cwd, network destination, and reason a person reads
