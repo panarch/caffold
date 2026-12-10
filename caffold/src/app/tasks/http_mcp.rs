@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use super::TaskRuntime;
 use crate::{
     agent::{
+        antigravity,
         codex::CodexMcpBindings,
         copilot::accepts_mcp_discovery,
         http_mcp::{
@@ -107,12 +108,15 @@ impl HttpMcpHost<TaskMcpBindings> {
     }
 
     pub(in crate::app) fn antigravity(origin: &str, signer: McpSessionSigner) -> Self {
-        Self::task(
+        let mut host = Self::task(
             origin,
             "/api/antigravity/mcp",
             signer,
             TaskProvider::Antigravity,
-        )
+        );
+        let tools = Arc::make_mut(&mut host.tools);
+        antigravity::configure_mcp_tool_loading(tools);
+        host
     }
 
     pub(in crate::app) fn copilot(origin: &str, signer: McpSessionSigner) -> Self {
@@ -608,6 +612,54 @@ mod tests {
         )
         .await;
         assert_eq!(tools["result"]["tools"], json!(caffold_mcp_tools()));
+    }
+
+    #[tokio::test]
+    async fn antigravity_lists_only_rename_and_isolate_for_eager_loading() {
+        let host = HttpMcpHost::antigravity("http://localhost", McpSessionSigner::memory());
+        let binding = host.bindings.bind("antigravity-task");
+        let initialized = request(&host, Some(&binding), None, initialize("2025-06-18")).await;
+        let session = session_header(&initialized);
+        let listed = request(
+            &host,
+            Some(&binding),
+            Some(&session),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        )
+        .await;
+        let response = response_json(listed).await;
+        let tools = response["result"]["tools"].as_array().unwrap();
+        let mut eager = Vec::new();
+        for tool in tools {
+            if let Some(flag) = tool["_meta"].get("antigravity/alwaysLoad") {
+                assert_eq!(flag, true);
+                eager.push(tool["name"].as_str().unwrap());
+            }
+        }
+        eager.sort_unstable();
+        assert_eq!(eager, ["isolate_current_task", "rename_current_task"]);
+    }
+
+    #[test]
+    fn other_http_catalogs_omit_antigravity_loading_hints() {
+        let origin = "http://localhost";
+        let signer = McpSessionSigner::memory();
+        let codex = HttpMcpHost::codex(origin, signer.clone());
+        let grok = HttpMcpHost::grok(origin, signer.clone());
+        let copilot = HttpMcpHost::copilot(origin, signer);
+        for (path, tools) in [
+            (codex.path, codex.tools),
+            (grok.path, grok.tools),
+            (copilot.path, copilot.tools),
+        ] {
+            for tool in tools.iter() {
+                assert!(
+                    tool["_meta"].get("antigravity/alwaysLoad").is_none(),
+                    "{path}: {}",
+                    tool["name"]
+                );
+            }
+        }
     }
 
     #[tokio::test]
