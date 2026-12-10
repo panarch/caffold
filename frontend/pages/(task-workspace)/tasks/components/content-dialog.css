@@ -27,6 +27,12 @@ dialog {
   width: min(72rem, calc(100vw - 2rem));
 }
 
+/* As tall as what it shows, up to the height it has otherwise. */
+:host([fit-content]) dialog {
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+}
+
 /* The backdrop fades through its opacity: Chrome on Android, ending a fade
    of its color, can show the color it had before for a frame or two. */
 dialog::backdrop {
@@ -60,11 +66,20 @@ dialog[data-leaving]::backdrop {
   opacity: 0;
 }
 
+/* The card fills the dialog. A fitted dialog stopped at its greatest height
+   shrinks the card with it, so what it shows scrolls rather than being cut
+   off. */
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 .content-dialog-card {
   display: grid;
+  flex: auto;
   grid-template-rows: auto minmax(0, 1fr);
   width: 100%;
-  height: 100%;
+  min-height: 0;
   margin: 0;
   overflow: hidden;
 }
@@ -141,6 +156,17 @@ h2 {
 
   :host([wide]) dialog {
     width: auto;
+  }
+
+  /* Fitted to what it shows, it rises from the bottom edge only as far as
+     that needs, up to the same top gap. */
+  :host([fit-content]) dialog {
+    top: auto;
+    max-height: calc(
+      100dvh -
+      env(safe-area-inset-top) -
+      var(--interface-space-5)
+    );
   }
 
   @starting-style {

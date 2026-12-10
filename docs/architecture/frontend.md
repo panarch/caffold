@@ -1689,7 +1689,9 @@ file name, or a path, and the close button's label, and puts what it shows in
 its slot. On a wide screen it is a window in the middle, 56rem wide, 72rem for
 the image preview, and as tall as the screen allows. At 620px and narrower it
 is a sheet along the bottom edge whose top edge alone is drawn and rounded; it has no
-handle and does not follow a swipe. The title and its line each stay on one line
+handle and does not follow a swipe. Agent Message sets `fit-content`: its window
+and sheet are as tall as what it shows, up to those heights, past which what it
+shows scrolls. The title and its line each stay on one line
 and end in an ellipsis, so the header has one height for a title alone and one
 for a title with its line. The close button is the shared compact icon button,
 and what it draws, its square or on a phone its icon alone, stands as far from

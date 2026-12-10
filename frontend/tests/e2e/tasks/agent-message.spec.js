@@ -120,12 +120,17 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
   await expect(block.locator(".code-block-label")).toHaveText("Plain text");
   await expect(block.locator("pre")).toHaveText(taskPrompt({ replyTo: repliedId }).header);
   await waitForDialogMotion(dialog);
-  expect(
-    await dialog.evaluate((element) => {
-      const card = element.querySelector(".content-dialog-card");
-      return card.scrollWidth - card.clientWidth;
-    }),
-  ).toBe(0);
+  const frame = await dialog.evaluate((element) => {
+    const card = element.querySelector(".content-dialog-card");
+    return {
+      overflow: card.scrollWidth - card.clientWidth,
+      height: element.getBoundingClientRect().height,
+      greatest: parseFloat(getComputedStyle(element).maxHeight),
+    };
+  });
+  expect(frame.overflow).toBe(0);
+  // As tall as the message, short of the most the dialog may be.
+  expect(frame.greatest).toBeGreaterThan(frame.height);
   await captureReviewScreenshot(page, testInfo, "agent-message-dialog");
 
   await page.emulateMedia({ colorScheme: "dark" });

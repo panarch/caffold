@@ -4,7 +4,7 @@ import {
   enterActionHints,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
-import { dialogFrame } from "../support/dialog-frame.js";
+import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
@@ -494,6 +494,46 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
   await expect(dialog).toHaveAttribute("open", "");
   await expect(block).toHaveCount(0);
   await expect(outputSection.locator(":scope > pre")).toHaveText("(No output)");
+});
+
+test("a short output sits right under the command's details and leaves the rest of the dialog empty", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const threadId = "thread_command_short";
+  const turnId = "turn_command_short";
+  const now = 1_767_450_000_000;
+  const task = activeTask(threadId, turnId, now);
+  const events = [
+    turnEvent("event_turn_started", "turn_started", now, turnId, { status: "inProgress" }),
+    commandEvent(now + 1_000, turnId, {
+      command: "git status --short --branch",
+      status: "failed",
+      exitCode: 128,
+      durationMs: 900,
+      output: "fatal: not a git repository (or any of the parent directories): .git",
+    }),
+  ];
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: taskDetail(task, events, 1) }),
+  );
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
+
+  await page.getByRole("button", { name: "View output" }).click();
+  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  await expect(dialog).toHaveAttribute("open", "");
+  await waitForDialogMotion(dialog);
+  const roomAfter = await page
+    .locator("caffold-task-command-dialog .task-command-dialog-body")
+    .evaluate((body) => {
+      const output = body.querySelector(".task-command-dialog-output").getBoundingClientRect();
+      return body.getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom) - output.bottom;
+    });
+  // Spread over the height, the output's section would reach the body's end.
+  expect(roomAfter).toBeGreaterThan(0);
 });
 
 test("the output dialog opens as a sheet along a phone's bottom edge", { tag: "@phone" }, async ({ page }) => {
