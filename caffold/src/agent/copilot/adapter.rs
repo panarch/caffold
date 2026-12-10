@@ -5,9 +5,10 @@ use super::{
     protocol::{Failure, Operation, Output, Request, VERSION},
 };
 use crate::agent::driver::{REVIEWED_PERMISSION_MODE, TurnOptions};
+use crate::agent::http_mcp::CAFFOLD_MCP_SERVER_NAME;
 use copilot_sdk::{
     Attachment, Client, DeliveryMode, MessageOptions, PermissionMode, SetModelOptions,
-    rpc::{MetadataSetWorkingDirectoryRequest, PermissionsSetModeRequest},
+    rpc::{McpRestartServerRequest, MetadataSetWorkingDirectoryRequest, PermissionsSetModeRequest},
     session::Session,
 };
 use serde_json::{Value, json};
@@ -174,6 +175,17 @@ impl Adapter {
                     .rpc()
                     .name()
                     .set(serde_json::from_value(json!({ "name": name }))?)
+                    .await?;
+                Ok(Value::Null)
+            }
+            Operation::RestartCaffoldMcp => {
+                self.session()?
+                    .rpc()
+                    .mcp()
+                    .restart_server(McpRestartServerRequest {
+                        server_name: CAFFOLD_MCP_SERVER_NAME.into(),
+                        ..McpRestartServerRequest::default()
+                    })
                     .await?;
                 Ok(Value::Null)
             }

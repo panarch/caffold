@@ -287,6 +287,8 @@ impl Session {
                     state.checkpoint.binding = Some(binding);
                     state.checkpoint.options = options;
                     state.checkpoint.loaded = true;
+                    state.checkpoint.caffold_tools_digest =
+                        self.environment.caffold_tools_digest.clone();
                     let account = Verified::from_result(true, value);
                     self.environment
                         .authentication

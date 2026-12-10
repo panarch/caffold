@@ -131,10 +131,15 @@ impl TaskSessions {
                 turn_id
             };
             Ok(PromptTarget::Steer { turn_id })
-        } else if matches!(
-            thread.status,
-            ThreadStatus::Idle | ThreadStatus::SystemError
-        ) {
+        } else if thread.status == ThreadStatus::Idle {
+            // Only an idle agent has no work a tool refresh could disturb. A
+            // failed refresh leaves the agent's tools as they were, and the
+            // driver tries again at the next idle prompt.
+            if let Err(error) = driver.refresh_stale_caffold_tools(thread_id).await {
+                tracing::warn!(%error, thread_id, "could not refresh the agent's Caffold tools");
+            }
+            Ok(PromptTarget::Start { cwd: thread.cwd })
+        } else if thread.status == ThreadStatus::SystemError {
             Ok(PromptTarget::Start { cwd: thread.cwd })
         } else {
             Err(AgentError::Failed(format!(
@@ -281,6 +286,9 @@ impl TaskSessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::claude::{
+        ClaudeClient, ClaudeTurnOptions, MockRunnerHandle, protocol::caffold_tools_changed_request,
+    };
     use crate::app::tasks::sessions::test_support::*;
 
     #[tokio::test]
@@ -859,5 +867,130 @@ mod tests {
         assert_eq!(snapshot.lifecycle, SessionLifecycle::Error);
         assert!(snapshot.conversation.is_none());
         assert!(snapshot.last_error.is_some());
+    }
+
+    /// A Claude session the Caffold before this one left running, answering
+    /// `hello` when this one takes it up, so its tools are that Caffold's.
+    async fn claude_left_running(
+        hello: serde_json::Value,
+    ) -> (Driver, MockRunnerHandle, String, tempfile::TempDir) {
+        let projects = tempfile::tempdir().expect("a projects directory");
+        let (before, runner) = ClaudeClient::mock_writing_to(projects.path().to_path_buf());
+        let conversation = before
+            .start_conversation(CLAUDE_CWD, None, &ClaudeTurnOptions::default())
+            .await
+            .expect("the conversation starts");
+        runner.greet_next_session_as(hello).await;
+        let driver = before.mock_successor().driver(CLAUDE_CWD, None);
+        (driver, runner, conversation.id, projects)
+    }
+
+    const CLAUDE_CWD: &str = "/Users/example/project";
+
+    /// How often the agent was told its Caffold tools changed.
+    async fn caffold_tools_notices(runner: &MockRunnerHandle, session: &str) -> usize {
+        runner
+            .heard(session)
+            .await
+            .iter()
+            .filter(|frame| frame["request"] == caffold_tools_changed_request())
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_working_agent_keeps_its_tools_through_a_prompt() {
+        // Claude can be working with no turn a prompt joins, while a subagent
+        // it backgrounded runs on, and the prompt then starts a turn.
+        let (driver, runner, id, _projects) =
+            claude_left_running(json!({ "response": { "session_state": "running" } })).await;
+        let sessions = TaskSessions::default();
+        let _viewer = sessions
+            .acquire_viewer(&driver, 1, &id)
+            .await
+            .expect("viewer");
+
+        let target = sessions
+            .prepare_prompt(&driver, 1, &id)
+            .await
+            .expect("prepare a prompt");
+        assert!(matches!(target, PromptTarget::Start { .. }));
+        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
+    }
+
+    #[tokio::test]
+    async fn an_idle_prompt_refreshes_tools_an_earlier_caffold_left_once() {
+        let (driver, runner, id, _projects) =
+            claude_left_running(json!({ "response": { "session_state": "idle" } })).await;
+        let sessions = TaskSessions::default();
+        let _viewer = sessions
+            .acquire_viewer(&driver, 1, &id)
+            .await
+            .expect("viewer");
+        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
+
+        for _ in 0..2 {
+            let target = sessions
+                .prepare_prompt(&driver, 1, &id)
+                .await
+                .expect("prepare a prompt");
+            assert!(matches!(target, PromptTarget::Start { .. }));
+        }
+        assert_eq!(caffold_tools_notices(&runner, &id).await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_tool_refresh_starts_the_turn_and_is_tried_at_the_next_prompt() {
+        let (driver, runner, id, _projects) =
+            claude_left_running(json!({ "response": { "session_state": "idle" } })).await;
+        let sessions = TaskSessions::default();
+        let _viewer = sessions
+            .acquire_viewer(&driver, 1, &id)
+            .await
+            .expect("viewer");
+
+        runner
+            .reject_next_send(&id, "the runner refused the frame")
+            .await;
+        let target = sessions
+            .prepare_prompt(&driver, 1, &id)
+            .await
+            .expect("a failed refresh does not fail the prompt");
+        assert!(matches!(target, PromptTarget::Start { .. }));
+        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
+
+        sessions
+            .prepare_prompt(&driver, 1, &id)
+            .await
+            .expect("prepare the next prompt");
+        assert_eq!(caffold_tools_notices(&runner, &id).await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_agent_keeps_its_tools_through_a_recovery_prompt() {
+        let (driver, runner, id, _projects) =
+            claude_left_running(json!({ "response": { "session_state": "idle" } })).await;
+        let sessions = TaskSessions::default();
+        let _viewer = sessions
+            .acquire_viewer(&driver, 1, &id)
+            .await
+            .expect("viewer");
+        sessions
+            .apply_session_event(
+                1,
+                &session_event(
+                    &id,
+                    SessionEventKind::StatusChanged {
+                        status: ThreadStatus::SystemError,
+                    },
+                ),
+            )
+            .await;
+
+        let target = sessions
+            .prepare_prompt(&driver, 1, &id)
+            .await
+            .expect("prepare a recovery prompt");
+        assert!(matches!(target, PromptTarget::Start { .. }));
+        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
     }
 }

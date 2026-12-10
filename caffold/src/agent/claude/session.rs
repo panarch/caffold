@@ -134,6 +134,7 @@ impl ClaudeClient {
                 // only a request a running session answers. The first turn
                 // asks, if speed is wanted.
                 fast_mode_requested: false,
+                caffold_tools_stale: !info.spawned,
                 ..SessionState::default()
             }),
             unowned_turn_settled: Notify::new(),

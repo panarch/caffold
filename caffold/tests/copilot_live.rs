@@ -3,6 +3,7 @@
 mod support;
 
 use serde_json::json;
+use std::time::{Duration, Instant};
 
 #[tokio::test]
 #[ignore = "requires the installed Copilot CLI and an active GitHub login"]
@@ -157,6 +158,49 @@ async fn explicit_restart_replaces_the_copilot_runner_and_preserves_cold_task_hi
     let observed = server.get("/api/copilot/status").await.unwrap();
     assert_eq!(observed["runtime"]["pid"], after["runtime"]["pid"]);
     assert_eq!(observed["runtime"]["sessions"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires the installed Copilot CLI and an active GitHub login"]
+async fn a_task_whose_adapter_exited_reopens_with_a_new_adapter() {
+    let native = tempfile::tempdir().unwrap();
+    let server = support::Backend::start_with_environment(&[
+        ("COPILOT_HOME", native.path().to_str().unwrap()),
+        ("COPILOT_AUTO_UPDATE", "false"),
+    ])
+    .await;
+    let created = server
+        .post(
+            "/api/tasks",
+            json!({
+                "provider": "copilot", "cwd": "notes", "permissionMode": "manual",
+                "titleSource": "Copilot adapter exit",
+            }),
+        )
+        .await
+        .unwrap();
+    let task = created["detail"]["threadId"].as_str().unwrap();
+    let held = server.copilot_sessions();
+    let exited = held["sessions"][0]["pid"].as_i64().expect("adapter") as i32;
+    std::process::Command::new("kill")
+        .arg(exited.to_string())
+        .status()
+        .unwrap();
+    assert!(support::wait_for_process_exit(exited));
+
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let detail = loop {
+        let detail = server.get(&format!("/api/tasks/{task}")).await.unwrap();
+        let held = server.copilot_sessions();
+        let adapter = &held["sessions"][0];
+        if adapter["state"] == "running" && adapter["pid"] != exited {
+            break detail;
+        }
+        assert!(Instant::now() < deadline, "{detail} {held}");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    };
+    assert_eq!(detail["threadId"], task, "{detail}");
+    assert_eq!(detail["task"]["threadStatus"]["type"], "idle", "{detail}");
 }
 
 #[tokio::test]

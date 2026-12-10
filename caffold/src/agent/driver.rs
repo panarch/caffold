@@ -746,6 +746,31 @@ impl Driver {
         }
     }
 
+    /// Bring a live agent that may still hold the tools of an earlier Caffold to
+    /// the tools served now. Between turns only.
+    ///
+    /// Each driver decides from what it recorded when it attached, without
+    /// asking the agent, and does nothing when the agent's tools are current.
+    pub(crate) async fn refresh_stale_caffold_tools(
+        &self,
+        conversation_id: &str,
+    ) -> Result<(), AgentError> {
+        match self {
+            Self::Claude(claude) => Ok(claude
+                .client
+                .refresh_stale_caffold_tools(conversation_id)
+                .await?),
+            Self::Copilot(client) => client.refresh_stale_caffold_tools(conversation_id).await,
+            Self::Antigravity(client) => {
+                Ok(client.refresh_stale_caffold_tools(conversation_id).await?)
+            }
+            // Both list the current tools whenever Caffold attaches to them:
+            // Codex over its new proxy connection, Grok in the new bridge's
+            // session/load.
+            Self::Codex(_) | Self::Grok(_) => Ok(()),
+        }
+    }
+
     /// Begin a turn on options the agent has already agreed to.
     ///
     /// Codex opens an image file itself; Claude, Grok, and Antigravity receive the

@@ -54,6 +54,8 @@ pub(super) enum Operation {
     Rename {
         name: String,
     },
+    /// Reconnect the session's Caffold MCP server, which lists its tools again.
+    RestartCaffoldMcp,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

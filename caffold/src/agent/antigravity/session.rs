@@ -64,6 +64,8 @@ pub(super) struct Environment {
     pub(super) records: Records,
     pub(super) events: broadcast::Sender<AntigravityRuntimeEvent>,
     pub(super) mcp_endpoint: String,
+    /// Names the tool list `mcp_endpoint` serves; `None` without one.
+    pub(super) caffold_tools_digest: Option<String>,
 }
 
 pub(super) struct Session {
@@ -801,6 +803,10 @@ impl Session {
     pub(super) async fn bypass(&self) -> bool {
         self.state.lock().await.checkpoint.bypass
     }
+    pub(super) async fn caffold_tools_current(&self) -> bool {
+        self.state.lock().await.checkpoint.caffold_tools_digest
+            == self.environment.caffold_tools_digest
+    }
     pub(super) async fn reviewed(&self) -> bool {
         self.state.lock().await.checkpoint.reviewed
     }
@@ -1039,6 +1045,7 @@ mod tests {
                 records: Records::new(directory.path().join("records")),
                 events,
                 mcp_endpoint: "http://127.0.0.1:1/api/antigravity/mcp".into(),
+                caffold_tools_digest: Some("served tools".into()),
             });
             let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("src/agent/antigravity/session/fixtures/fake_acp.py");
@@ -1107,6 +1114,20 @@ mod tests {
                 .execute("DELETE FROM executor_metadata", [])
                 .unwrap();
             (connection, data)
+        }
+        /// Serve another tool list from the same paths and runner, the way the
+        /// next Caffold does after an update.
+        fn serve_other_tools(&mut self) {
+            let directory = self.directory.path();
+            self.environment = Arc::new(Environment {
+                authentication: Authentication::default(),
+                runner: RunnerClient::at_socket(directory.join("runner.sock")),
+                bindings: Bindings::new(directory.join("bindings")),
+                records: Records::new(directory.join("records")),
+                events: self.environment.events.clone(),
+                mcp_endpoint: self.environment.mcp_endpoint.clone(),
+                caffold_tools_digest: Some("other tools".into()),
+            });
         }
         fn calls(&self) -> Vec<Value> {
             fs::read_to_string(self.directory.path().join("calls.jsonl"))
@@ -1401,6 +1422,39 @@ mod tests {
                 ));
                 assert_eq!(next_context(&mut events).await.used_tokens, 2400);
                 second.close().await.unwrap();
+                harness.stop().await;
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_child_keeps_the_tool_list_it_loaded_across_caffold_restarts() {
+        LocalSet::new()
+            .run_until(async {
+                let mut harness = Harness::start("context").await;
+                let first = harness.open().await;
+                assert!(first.caffold_tools_current().await);
+
+                let restored_child = restored(&harness, &first).await;
+                assert!(
+                    restored_child.caffold_tools_current().await,
+                    "the runner keeps which tool list its child loaded"
+                );
+
+                restored_child.retire().await;
+                harness.environment.runner.disconnect().await;
+                harness.serve_other_tools();
+                let updated = harness.open().await;
+                assert!(
+                    !updated.caffold_tools_current().await,
+                    "a child that loaded an earlier list stays on it"
+                );
+                assert_eq!(
+                    first.state.lock().await.incarnation,
+                    updated.state.lock().await.incarnation,
+                    "Caffold took up the same child"
+                );
+                updated.close().await.unwrap();
                 harness.stop().await;
             })
             .await;
