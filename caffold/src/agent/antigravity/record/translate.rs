@@ -9,7 +9,7 @@ use super::format::{
     Timestamp,
 };
 use super::invalid;
-use crate::agent::antigravity::AntigravityError;
+use crate::agent::antigravity::{AntigravityError, protocol::unwrap_mcp_tool_call};
 use crate::agent::{
     ActivityStatus, CommandExecution, ConversationItem, GeneratedImage, ItemKind, MessageContent,
     MessagePhase, TokenCount, ToolCall, ToolResultPart, Turn, TurnOrigin, TurnStatus,
@@ -421,13 +421,13 @@ fn step_work(step: &Step, metadata: &StepMetadata, result: Option<ToolResultPart
         .as_ref()
         .filter(|call| !call.name.is_empty())
     {
-        Some(call) => ItemKind::ToolCall(ToolCall {
+        Some(call) => ItemKind::ToolCall(unwrap_mcp_tool_call(ToolCall {
             name: call.name.clone(),
             server: None,
             input: arguments(&call.arguments_json),
             result: result.into_iter().collect(),
             duration_ms: duration_ms(metadata),
-        }),
+        })),
         None => ItemKind::OtherWork {
             name: format!("Antigravity step {}", step.kind),
         },
@@ -471,7 +471,7 @@ mod tests {
 
     use super::super::format::{
         ActionEdit, ActionResult, CodeAction, ErrorDetails, FileChange, GenerateImage, McpTool,
-        ToolCall as NativeToolCall, ViewFile,
+        NativeTool, NativeToolResult, ToolCall as NativeToolCall, ViewFile,
     };
     use super::*;
 
@@ -576,6 +576,35 @@ mod tests {
                     "toolSummary": "Read input.txt"
                 })),
                 result: vec![ToolResultPart::Text("first line\n".into())],
+                duration_ms: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_generic_native_step_keeps_the_lazy_mcp_target_and_result() {
+        let kind = translated_kind(Step {
+            kind: 132,
+            status: 3,
+            metadata: tool_metadata(
+                "call_mcp_tool",
+                r#"{"Arguments":{"directoryId":"folder"},"ServerName":"caffold","ToolName":"list_notes"}"#,
+            ),
+            payload: Some(Payload::NativeTool(NativeTool {
+                result: Some(NativeToolResult {
+                    text: r#"{"notes":[]}"#.into(),
+                    result_uri: String::new(),
+                }),
+            })),
+        });
+
+        assert_eq!(
+            kind,
+            ItemKind::ToolCall(ToolCall {
+                name: "list_notes".into(),
+                server: Some("caffold".into()),
+                input: Some(json!({"directoryId": "folder"})),
+                result: vec![ToolResultPart::Text(r#"{"notes":[]}"#.into())],
                 duration_ms: None,
             })
         );

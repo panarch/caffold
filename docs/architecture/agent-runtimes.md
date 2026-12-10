@@ -671,7 +671,9 @@ duration, and an MCP call with its server; its other item kinds are other
 work. Claude names an MCP tool after its server and reports no server apart
 from it. Grok reports an MCP call's server once the call ends, and a call's
 result arrives with its raw output; content sent before that describes the
-call. Antigravity reports a tool's `name` and `rawInput`. CLI 1.5.19 and newer
+call. Antigravity reports a tool's `name` and `rawInput`. For `call_mcp_tool`,
+Caffold shows the nested server, tool name and arguments supplied by ACP or
+the generic native step. CLI 1.5.19 and newer
 also send `rawOutput` text for successful MCP calls and `read_file`, which
 Caffold shows in the live turn. When the CLI omits the output, the native
 record supplies the result on reconstruction. A native MCP step can also
