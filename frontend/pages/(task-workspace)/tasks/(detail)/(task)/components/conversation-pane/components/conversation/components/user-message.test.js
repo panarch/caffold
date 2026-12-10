@@ -9,10 +9,11 @@ import { templateHtml } from "../../../../../../../../../../tests/support/lit-te
 const registry = installCustomElementUnitRegistry();
 await import("./user-message.js");
 const message = registry.element("caffold-task-user-message").prototype;
+const { ActionHints } = await import("#app/action-hints.js");
 after(() => registry.restore());
 
 function messageOwner(properties = {}) {
-  return Object.create(message, Object.getOwnPropertyDescriptors({
+  const owner = Object.create(message, Object.getOwnPropertyDescriptors({
     hidden: false,
     text: "",
     attachments: [],
@@ -20,10 +21,30 @@ function messageOwner(properties = {}) {
     time: "",
     uploadLines: [],
     uploadProgress: null,
+    sentByAgent: null,
     attachmentList: { value: undefined },
     performUpdate() {},
     ...properties,
   }));
+  owner.hints ??= new ActionHints(owner);
+  return owner;
+}
+
+const reply = {
+  type: "task-prompt",
+  fromTaskId: "T2",
+  requestId: "R2",
+  replyTo: "R1",
+  header: '```caffold\ntype = "task-prompt"\n```',
+};
+
+function header(owner) {
+  return templateHtml(owner.render())
+    .replace(/\s+/g, " ")
+    .match(/<div class="task-user-message-header">(.*?)<\/div>/)[1]
+    .replaceAll(" >", ">")
+    .replaceAll("> <", "><")
+    .trim();
 }
 
 function delivery(owner) {
@@ -74,7 +95,47 @@ test("names each later delivery state and none once the message is sent", () => 
   }
 });
 
-test("offers only its attachment list's actions", () => {
+test("says an agent sent it, before its time, with what to press for the rest", () => {
+  const sent = header(messageOwner({ sentByAgent: reply, time: "2:09 PM" }));
+  assert.match(
+    sent,
+    /<button type="button" class="task-user-message-sent-by-agent" aria-haspopup="dialog" @click="">Sent by an agent<\/button><time>2:09 PM<\/time>$/,
+  );
+  assert.doesNotMatch(
+    header(messageOwner({ time: "2:09 PM" })),
+    /task-user-message-sent-by-agent/,
+    "a person's prompt says nothing about who sent it",
+  );
+});
+
+test("asks for the details of the message an agent sent", () => {
+  const sent = [];
+  let stopped = false;
+  const owner = messageOwner({
+    sentByAgent: reply,
+    time: "2:09 PM",
+    dispatchEvent: (intent) => sent.push(intent),
+  });
+
+  message.requestAgentMessage.call(owner, {
+    stopPropagation() {
+      stopped = true;
+    },
+  });
+
+  assert.equal(stopped, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, "caffold:task-agent-message-intent");
+  assert.equal(sent[0].bubbles, true);
+  assert.equal(sent[0].composed, true);
+  assert.deepEqual(sent[0].detail, {
+    type: "agent-message-details",
+    sentByAgent: reply,
+    time: "2:09 PM",
+  });
+});
+
+test("offers a person's prompt's attachment actions under the list's scope", () => {
   const target = { id: "message:a:attachments:preview:1" };
   const attachments = {
     actionHintScope(options) {
@@ -90,7 +151,7 @@ test("offers only its attachment list's actions", () => {
     clipRoots: [conversation],
   });
   assert.deepEqual(scope.targets, [target]);
-  assert.deepEqual(scope.mutationRoots, [attachments]);
+  assert.ok(scope.mutationRoots.includes(attachments));
   assert.equal(attachments.options.scopeId, "message:a:attachments");
   assert.deepEqual(attachments.options.clipRoots, [owner, conversation]);
 });

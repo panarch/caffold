@@ -988,8 +988,32 @@ The recipient's driver accepts the settings or reports an error.
 When the driver leaves its default model implicit, `agentSettings.model` can be
 `null` while the Task runs on that default.
 Acceptance updates the Task and Section defaults through the same path as the
-Composer. Task-to-Task messages identify their source and request ID in the
-conversation. Only direct human input enters the permission reviewer's recent prompts.
+Composer. Only direct human input enters the permission reviewer's recent prompts.
+
+`app/tasks/sent_by_agent.rs` opens every prompt Caffold delivers for an agent
+with a fenced `caffold` block of TOML keys, then a blank line, then the message:
+
+````text
+```caffold
+type = "task-prompt"
+fromTaskId = "<sending Task>"
+requestId = "<new request ID>"
+replyTo = "<request answered>"
+```
+
+<message>
+````
+
+A `send_task_prompt` message is `task-prompt`, and `replyTo` appears only when
+the call gives one. The recipient's ID is left out; the call already names it.
+The follow-up from `isolate_current_task` is `worktree-continuation` with an
+`instruction` key. Values are escaped TOML basic strings, so any `replyTo`
+text stays on one line. The agent and `read_task_history` receive the prompt
+whole. `task_event_from_item` reads the block back only when it is the
+prompt's first line: the conversation event holds the message as `text` and
+the block's keys and text as `sentByAgent`, and keys added later are ignored.
+A block that is malformed, repeats a key, lacks a required key, names an
+unknown type, or has no message after it leaves the prompt as written.
 
 To report back, the recipient addresses the original sender by Task ID. It can
 include the original `requestId` as `replyTo` so the agent reading the message

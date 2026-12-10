@@ -220,6 +220,7 @@ caffold/src/app/tasks/routes/uploads.rs
 caffold/src/app/tasks/live.rs          typed Task List and Task Detail live capabilities
 caffold/src/app/tasks/detail.rs        canonical Task detail and history application
 caffold/src/app/tasks/sessions.rs      ephemeral viewer, revision, and live-session state
+caffold/src/app/tasks/reference.rs     a named Task's current name and state, shared with Notes
 caffold/src/app/tasks/runtime.rs       per-Task driver routing and orchestration
 caffold/src/app/tasks/runtime/
   bridge.rs                            applies session events from all five agents to Tasks
@@ -233,6 +234,7 @@ caffold/src/app/tasks/runtime/
 caffold/src/app/tasks/sync.rs          revisioned Task Detail publication channel
 caffold/src/app/tasks/projection.rs    pure conversation-to-browser Task projection
 caffold/src/app/tasks/events.rs        event normalization, merge, cache, publication
+caffold/src/app/tasks/sent_by_agent.rs the block that opens prompts Caffold delivers for agents
 caffold/src/agent.rs                   shared agent vocabulary
 caffold/src/agent/driver.rs            closed driver choice and shared operations
 caffold/src/agent/notes_tools.rs       Notes tool catalog and argument checks for every agent

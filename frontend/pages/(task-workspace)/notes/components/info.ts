@@ -6,7 +6,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import type { Note, NoteTask } from "#app/api.js";
+import type { Note, TaskReference } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./info.locale.js";
@@ -211,7 +211,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
   }
 
   // Only an active Task has a page to open.
-  private taskValue(field: string, task: NoteTask) {
+  private taskValue(field: string, task: TaskReference) {
     if (task.state === "deleted") {
       return message(copy.deletedTask);
     }

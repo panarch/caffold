@@ -47,6 +47,27 @@ test("hands a prompt to its component as the text it was typed as", () => {
   }
 });
 
+test("hands a prompt an agent sent who sent it, and a person's prompt nothing", () => {
+  const sentByAgent = {
+    type: "task-prompt",
+    fromTaskId: "T2",
+    requestId: "R2",
+    header: '```caffold\ntype = "task-prompt"\n```',
+  };
+  const sent = conversationEventEntry(
+    messageEvent("user_message", { text: "Report the version.", sentByAgent }),
+    {},
+  );
+
+  assert.equal(sent.kind, "user-message");
+  assert.equal(sent.text, "Report the version.");
+  assert.equal(sent.sentByAgent, sentByAgent);
+  assert.equal(
+    conversationEventEntry(messageEvent("user_message"), {}).sentByAgent,
+    null,
+  );
+});
+
 test("tells a prompt how far its delivery has got", () => {
   const lines = [{ path: ".caffold/uploads/a/server.log", done: false }];
   const pending = conversationEventEntry(

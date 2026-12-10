@@ -27,15 +27,16 @@ function conversationOwner({ entries, parts = {}, approvals = {}, ...rest }) {
   }));
 }
 
-test("exposes the four dialog keyboard contexts while this conversation is active", () => {
+test("exposes the five dialog keyboard contexts while this conversation is active", () => {
   const owner = conversationOwner({
     commandDialog: { value: { keyboardNavigationContexts: () => [{ id: "command" }] } },
     toolCallDialog: { value: { keyboardNavigationContexts: () => [{ id: "tool" }] } },
+    agentMessageDialog: { value: { keyboardNavigationContexts: () => [{ id: "agent" }] } },
     markdownPreviewDialog: { value: { keyboardNavigationContexts: () => [{ id: "markdown" }] } },
     mermaidPreviewDialog: { value: { keyboardNavigationContexts: () => [{ id: "mermaid" }] } },
   });
   assert.deepEqual(owner.keyboardNavigationContexts(), [
-    { id: "command" }, { id: "tool" }, { id: "markdown" }, { id: "mermaid" },
+    { id: "command" }, { id: "tool" }, { id: "agent" }, { id: "markdown" }, { id: "mermaid" },
   ]);
 
   owner.active = false;

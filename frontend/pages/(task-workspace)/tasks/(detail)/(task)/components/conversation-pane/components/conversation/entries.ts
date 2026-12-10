@@ -1,4 +1,5 @@
 import type {
+  SentByAgent,
   Task,
   TaskEvent,
   TaskEventPayload,
@@ -86,6 +87,7 @@ export interface UserMessageEntry extends EventEntry {
   attachments: MessageAttachment[];
   deliveryState: PromptSubmissionState | null;
   uploadLines: TaskUploadLine[];
+  sentByAgent: SentByAgent | null;
 }
 
 export interface GeneratedImageEntry extends EventEntry {
@@ -579,6 +581,7 @@ export function userMessageEntry(
     attachments: message.attachments,
     deliveryState: promptSubmissionState(event),
     uploadLines: event.payload?.upload?.lines ?? [],
+    sentByAgent: event.payload?.sentByAgent ?? null,
   };
 }
 

@@ -1818,8 +1818,15 @@ mod tests {
             json!([worktree.worktree_path])
         );
         let text = automatic.1["input"][0]["text"].as_str().unwrap();
-        assert!(text.starts_with("Caffold finished moving"));
-        assert!(text.ends_with("Write the plan."));
+        assert_eq!(
+            text,
+            r#"```caffold
+type = "worktree-continuation"
+instruction = "Caffold moved this Task into its managed worktree. Continue the request below in this directory."
+```
+
+Write the plan."#
+        );
         assert_eq!(
             state.task_store.recent_prompts(id).unwrap(),
             vec![RecentPrompt {

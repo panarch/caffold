@@ -39,7 +39,7 @@ use archived::ArchivedTaskRecord;
 use commands::managed_task_from_task_record;
 use commands::{create_task, task_approval, task_interrupt, task_prompt};
 use conversation::{mark_task_seen, task_detail, task_generated_image};
-use list::{list_archived_tasks, list_managed_tasks};
+use list::{list_archived_tasks, list_managed_tasks, task_reference_detail};
 use membership::{
     section_reorder, task_archive, task_delete, task_force_archive, task_pin,
     task_recovery_archive, task_recovery_recheck, task_recovery_remove, task_recovery_restore,
@@ -91,6 +91,10 @@ pub(super) fn router(state: TaskState) -> Router {
         .route(
             "/api/tasks/{thread_id}",
             get(task_detail).delete(task_delete),
+        )
+        .route(
+            "/api/tasks/{thread_id}/reference",
+            get(task_reference_detail),
         )
         .route(
             "/api/tasks/{thread_id}/seen",

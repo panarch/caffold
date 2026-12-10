@@ -26,6 +26,36 @@
   font-size: var(--interface-meta-font-size);
 }
 
+/* As tall as any control to press, without making the header line taller. */
+.task-user-message-sent-by-agent {
+  height: var(--interface-control-size);
+  margin-block: calc((1lh - var(--interface-control-size)) / 2);
+  margin-inline-end: 0.4375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--link-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.task-user-message-sent-by-agent:focus-visible {
+  background: var(--control-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .task-user-message-sent-by-agent:hover {
+    background: var(--control-hover-bg);
+  }
+}
+
+.task-user-message-sent-by-agent:active {
+  background: var(--control-active-bg);
+}
+
 caffold-task-message-attachments {
   justify-self: end;
   width: min(76%, 700px);
@@ -44,6 +74,12 @@ caffold-task-message-attachments {
   font-size: var(--conversation-font-size);
   line-height: var(--conversation-line-height);
   overflow-wrap: anywhere;
+}
+
+/* What an agent sent is outlined, so it reads apart from what a person typed. */
+:host([data-sent-by-agent]) .task-user-message-content {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .task-user-message-text {

@@ -1,7 +1,12 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { ActionHintPull } from "#app/action-hints.js";
-import type { TaskUploadLine } from "#app/api.js";
+import {
+  ACTION_HINT_ACTION,
+  type ActionHintPull,
+  ActionHints,
+  mergeActionHintScopes,
+} from "#app/action-hints.js";
+import type { SentByAgent, TaskUploadLine } from "#app/api.js";
 import { message } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
@@ -28,6 +33,12 @@ export interface UploadProgress {
   lines?: number[];
 }
 
+export interface AgentMessageIntentDetail {
+  type: "agent-message-details";
+  sentByAgent: SentByAgent;
+  time: string;
+}
+
 /**
  * A prompt, as the person who sent it typed it.
  *
@@ -36,6 +47,9 @@ export interface UploadProgress {
  * holds the message, its header says how far it has got. While its files go up,
  * each line of its file list carries that file's progress, drawn over the line
  * so the text sits exactly where it will once sent.
+ *
+ * A prompt Caffold delivered on an agent's behalf is outlined instead of
+ * filled, and its header says an agent sent it; who sent it is a dialog away.
  */
 @customElement("caffold-task-user-message")
 export class CaffoldTaskUserMessage extends CaffoldElement {
@@ -52,9 +66,14 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
   accessor uploadLines: TaskUploadLine[] = [];
   @property({ attribute: false })
   accessor uploadProgress: UploadProgress | null = null;
+  @property({ attribute: false })
+  accessor sentByAgent: SentByAgent | null = null;
 
   static override styles = styles;
 
+  private readonly hints = new ActionHints(this, {
+    clipRoots: () => [this],
+  });
   private readonly attachmentList = new DrawnRef<CaffoldTaskMessageAttachments>(
     this,
   );
@@ -67,6 +86,21 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
           this.deliveryState,
           this.uploadProgress,
         )}</span>
+        ${
+          this.sentByAgent
+            ? html`<button
+                ${this.hints.button({
+                  id: "sent-by-agent",
+                  label: message(copy.sentByAgent),
+                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                })}
+                type="button"
+                class="task-user-message-sent-by-agent"
+                aria-haspopup="dialog"
+                @click=${this.requestAgentMessage}
+              >${message(copy.sentByAgent)}</button>`
+            : nothing
+        }
         <time>${this.time}</time>
       </div>
       <caffold-task-message-attachments
@@ -93,13 +127,42 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
         delete this.dataset.deliveryState;
       }
     }
+    if (changed.has("sentByAgent")) {
+      this.toggleAttribute("data-sent-by-agent", Boolean(this.sentByAgent));
+    }
   }
 
-  actionHintScope({ scopeId = "", clipRoots = [] }: ActionHintPull = {}) {
-    return this.attachmentList.value?.actionHintScope({
-      scopeId: `${scopeId}:attachments`,
-      clipRoots: [this, ...clipRoots],
-    });
+  actionHintScope(pull: ActionHintPull = {}) {
+    const { scopeId = "", clipRoots = [] } = pull;
+    return mergeActionHintScopes(
+      this.hints.scope(pull),
+      this.attachmentList.value?.actionHintScope({
+        scopeId: `${scopeId}:attachments`,
+        clipRoots: [this, ...clipRoots],
+      }),
+    );
+  }
+
+  private requestAgentMessage(event: Event) {
+    event.stopPropagation();
+    const sentByAgent = this.sentByAgent;
+    if (!sentByAgent) {
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent<AgentMessageIntentDetail>(
+        "caffold:task-agent-message-intent",
+        {
+          bubbles: true,
+          composed: true,
+          detail: {
+            type: "agent-message-details",
+            sentByAgent,
+            time: this.time,
+          },
+        },
+      ),
+    );
   }
 }
 
@@ -154,5 +217,9 @@ function messageText(
 declare global {
   interface HTMLElementTagNameMap {
     "caffold-task-user-message": CaffoldTaskUserMessage;
+  }
+
+  interface HTMLElementEventMap {
+    "caffold:task-agent-message-intent": CustomEvent<AgentMessageIntentDetail>;
   }
 }

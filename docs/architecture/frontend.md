@@ -1643,10 +1643,11 @@ its View output, Tool Call owns its View details,
 Run Group owns its
 disclosure, Work Details owns its root
 disclosure, Message Attachments owns each picture's preview, and Code Block
-owns Format JSON, Wrap, Copy, and Preview. Markdown and the Command Output and
-Tool Call Details dialogs share Conversation's Code Block. Markdown supplies
-each fence's code and language. The dialogs supply command output, tool input,
-and each text or JSON result, labeled Plain text or JSON. Each owner also says
+owns Format JSON, Wrap, Copy, and Preview. Markdown and the Command Output,
+Tool Call Details, and Agent Message dialogs share Conversation's Code Block.
+Markdown supplies each fence's code and language. The dialogs supply command
+output, tool input, each text or JSON result, and the block an agent's message
+opened with, labeled Plain text or JSON. Each owner also says
 whether the text is complete: Markdown's fence still open, and a command or
 call still in progress, are not. A complete text is checked with the browser's
 JSON parser, which only decides whether it is JSON; Code Block's private
@@ -1654,11 +1655,11 @@ JSON parser, which only decides whether it is JSON; Code Block's private
 strings. Code Block draws that text while Format JSON is on, its default, and
 Copy takes what it draws.
 
-Conversation mounts Command Output, Tool Call Details, Markdown preview, and
-Mermaid preview beside its transcript scroller. Each opens as a native modal
-over the whole app, including from the floating conversation. Conversation
-opens the selected command or tool call from its current events. An open
-Command Output or Tool Call Details follows the same command or call as it
+Conversation mounts Command Output, Tool Call Details, Agent Message, Markdown
+preview, and Mermaid preview beside its transcript scroller. Each opens as a
+native modal over the whole app, including from the floating conversation.
+Conversation opens the selected command or tool call from its current events.
+An open Command Output or Tool Call Details follows the same command or call as it
 reports more, drawing into the blocks already open so the reader keeps their
 place; each opening starts at the top. For a `markdown`, `md`, or
 `mermaid` fence, the code block supplies its source and the Preview button to
@@ -1666,14 +1667,14 @@ return focus to. The Markdown dialog uses the shared Markdown Preview to render
 that source. The dialogs stay mounted across updates to the same Task and
 close when the Task changes or its conversation is deactivated.
 
-Command Output, Tool Call Details, the Markdown and Mermaid previews, the
-Current Plan document, and the image preview show their content inside the
-shared `caffold-task-content-dialog`, which owns the frame. The owner gives it a
-title, an optional line under the title such as a status, a file name, or a
-path, and the close button's label, and puts what it shows in its slot. On a
-wide screen it is a window in the middle, 56rem wide, 72rem for the image
-preview, and as tall as the screen allows. At 620px and narrower it is a sheet
-along the bottom edge whose top edge alone is drawn and rounded; it has no
+Command Output, Tool Call Details, Agent Message, the Markdown and Mermaid
+previews, the Current Plan document, and the image preview show their content
+inside the shared `caffold-task-content-dialog`, which owns the frame. The
+owner gives it a title, an optional line under the title such as a status, a
+file name, or a path, and the close button's label, and puts what it shows in
+its slot. On a wide screen it is a window in the middle, 56rem wide, 72rem for
+the image preview, and as tall as the screen allows. At 620px and narrower it
+is a sheet along the bottom edge whose top edge alone is drawn and rounded; it has no
 handle and does not follow a swipe. The title and its line each stay on one line
 and end in an ellipsis, so the header has one height for a title alone and one
 for a title with its line. The close button is the shared compact icon button,
@@ -1733,8 +1734,16 @@ appends the request after it only while its prompt field takes text, so voice
 input filling the field is never overwritten. Thinking Markdown
 intentionally remains outside code-block controls.
 User Message draws a prompt from a snapshot of its text, pictures, delivery
-state, time, and uploading file lines, and mounts Message Attachments for the
-pictures; a generated picture's entry mounts the same list directly.
+state, time, uploading file lines, and `sentByAgent`, and mounts Message
+Attachments for the pictures; a generated picture's entry mounts the same list
+directly. A prompt with `sentByAgent` is outlined instead of filled, and its
+header puts a Sent by an agent button before the time, as tall as a control
+without making the line taller. The button emits an intent Conversation accepts
+only from a message it shows, inline or in Work Details, and Conversation opens
+Agent Message with the block's keys and the message's time. Agent Message asks
+`GET /api/tasks/{id}/reference` for the sending Task at each opening and keeps
+only the answer for its latest opening; until that answer arrives, or if none
+does, the Task ID stands in for the Task.
 Conversation retains a prompt's entry by identity, so a delivery change or an
 upload's progress patches the message already on screen.
 Assistant Message, User Message, Thinking, Markdown, Run Group, and Work Details
@@ -3099,6 +3108,7 @@ frontend/
 |               |           |   |-- markdown.ts
 |               |           |   |-- command-dialog.ts
 |               |           |   |-- tool-call-dialog.ts
+|               |           |   |-- agent-message-dialog.ts
 |               |           |   |-- markdown-preview-dialog.ts
 |               |           |   |-- mermaid-preview-dialog.ts
 |               |           |   `-- code-block.ts

@@ -130,6 +130,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.css", "caffold-task-fork-dialog"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css", "caffold-task-command-dialog"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css", "caffold-task-tool-call-dialog"],
+  ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/agent-message-dialog.css", "caffold-task-agent-message-dialog"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css", "caffold-task-conversation"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/active-turn.css", "caffold-task-active-turn"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css", "caffold-task-approval"],

@@ -13,6 +13,7 @@ use crate::app::error::ApiError;
 use crate::app::tasks::events::now_ms;
 use crate::app::tasks::lifecycle::TaskLifecycle;
 use crate::app::tasks::presence::active_record;
+use crate::app::tasks::sent_by_agent::SentByAgent;
 use crate::app::tasks::sessions::PromptTarget;
 use crate::app::tasks::worktrees::{IsolateOutcome, managed_prompt_cwd};
 
@@ -460,9 +461,7 @@ impl TaskRuntime {
             .ok_or_else(|| {
                 "The agent connection changed before the follow-up could start.".to_owned()
             })?;
-        let prompt = format!(
-            "Caffold finished moving this Task into its managed worktree. Continue with the work requested for this directory.\n\n{prompt}"
-        );
+        let prompt = SentByAgent::worktree_continuation().prompt(&prompt);
         let options = TurnOptions {
             model: managed.model,
             effort: managed.reasoning_effort,

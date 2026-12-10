@@ -5,6 +5,7 @@ use crate::app::error::ApiError;
 use crate::app::tasks::{
     now_ms,
     runtime::{PromptInput, PromptSource, SubmissionError, TaskRuntime},
+    sent_by_agent::SentByAgent,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -22,14 +23,12 @@ impl TaskRuntime {
             selection,
         } = prompt;
         let request_id = Uuid::new_v4().to_string();
-        let source = task_path(&caller);
-        let header = match &reply_to {
-            Some(parent) => {
-                format!("Caffold Task reply from [{caller}]({source}) to request {parent}")
-            }
-            None => format!("Caffold Task request from [{caller}]({source})"),
-        };
-        let message = format!("{header}\nRequest ID: {request_id}\n\n{prompt}");
+        let message = SentByAgent::TaskPrompt {
+            from_task_id: caller.clone(),
+            request_id: request_id.clone(),
+            reply_to: reply_to.clone(),
+        }
+        .prompt(&prompt);
         let result = async {
             let observed_ms = now_ms();
             let recipient = self.reserve_prompt(&task_id).await?;
@@ -183,12 +182,17 @@ mod tests {
             .find(|(method, _)| method == "turn/start")
             .unwrap()
             .1["input"][0]["text"];
-        assert!(input.as_str().unwrap().contains(id));
-        assert!(
-            input
-                .as_str()
-                .unwrap()
-                .contains("[requester](/tasks/requester)")
+        assert_eq!(
+            input.as_str().unwrap(),
+            format!(
+                r#"```caffold
+type = "task-prompt"
+fromTaskId = "requester"
+requestId = "{id}"
+```
+
+Report the version."#
+            )
         );
 
         let worker = state
@@ -315,7 +319,20 @@ mod tests {
         let message = calls.last().unwrap().1["input"][0]["text"]
             .as_str()
             .unwrap();
-        assert!(message.contains("reply from [caller](/tasks/caller) to request earlier-request"));
+        let request = reply["requestId"].as_str().unwrap();
+        assert_eq!(
+            message,
+            format!(
+                r#"```caffold
+type = "task-prompt"
+fromTaskId = "caller"
+requestId = "{request}"
+replyTo = "earlier-request"
+```
+
+The build passed."#
+            )
+        );
     }
 
     #[tokio::test]

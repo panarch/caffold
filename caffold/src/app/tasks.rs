@@ -10,9 +10,11 @@ mod presence;
 mod projection;
 mod push;
 mod recovery;
+mod reference;
 mod routes;
 mod runtime;
 mod sections;
+mod sent_by_agent;
 pub(super) mod sessions;
 mod startup;
 mod sync;
@@ -372,6 +374,7 @@ pub(in crate::app::tasks) use detail::TaskDetailResponse;
 pub(in crate::app::tasks) use events::{TaskEventRecord, now_ms};
 pub(in crate::app) use live::TaskLiveSource;
 pub(in crate::app::tasks) use projection::task_activity_ms;
+pub(in crate::app) use reference::{TaskReference, task_reference};
 pub(in crate::app::tasks) use runtime::{ApprovalResolveError, TaskAgent};
 
 #[cfg(test)]

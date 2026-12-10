@@ -159,7 +159,6 @@ export {
   type NoteDirectorySummary,
   type NoteSummary,
   type NotesLevel,
-  type NoteTask,
   noteDownloadUrl,
 } from "./api/notes.js";
 export {
@@ -205,6 +204,7 @@ export {
   interruptTask,
   markTaskSeen,
   resolveTaskApproval,
+  type SentByAgent,
   sendTaskPrompt,
   type Task,
   type TaskContextUsage,
@@ -239,6 +239,7 @@ export {
   forkTask,
   getArchivedTasks,
   getSectionDirectory,
+  getTaskReference,
   getTasks,
   handoffTask,
   pinTask,
@@ -254,6 +255,7 @@ export {
   type SectionDirectoryObservation,
   type TaskForkSourcePreview,
   type TaskPinChange,
+  type TaskReference,
   unpinTask,
 } from "./api/tasks.js";
 export {

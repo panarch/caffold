@@ -476,10 +476,11 @@ the output of a command or call still running, show their text as it arrives.
 JSON** indents it again; Copy takes the text as shown. JSON already indented
 this way offers neither.
 
-Command output, Tool call details, a code block's Markdown and Mermaid previews,
-image previews, and the current plan's Plan and Checklist open in dialogs of one
-kind. On a phone, 620px wide or narrower, each opens as a sheet along the bottom
-edge of the screen below a narrow dimmed strip, with room after the end of what
+Command output, Tool call details, Message from an agent, a code block's
+Markdown and Mermaid previews, image previews, and the current plan's Plan and
+Checklist open in dialogs of one kind. On a phone, 620px wide or narrower, each
+opens as a sheet along the bottom edge of the screen below a narrow dimmed
+strip, with room after the end of what
 it shows so the last lines clear the screen's rounded corners. In wider windows
 each is a window in the middle as tall as the screen. Each closes with its
 close button, Escape, or a press outside it, and the focus goes back to what
@@ -519,6 +520,19 @@ agent's name for it and its status.
 
 A prompt reads as the characters typed into the Composer, so Markdown syntax in
 it stays literal. Agent responses and reasoning summaries render as Markdown.
+
+A message an agent sent through Caffold reads as a prompt does, in an outlined
+bubble instead of a filled one, with **Sent by an agent** before its time: a
+request or reply from another Task, or the follow-up Caffold sends once it has
+moved a Task into its worktree. One that arrives while a turn is running folds
+into that turn's work details as a person's message does. Sent by an agent
+opens **Message from an agent**. For a request or reply it shows the sending
+Task, linked while that Task is open and named as archived or deleted
+otherwise, the request's ID, and the ID of the request a reply answers. For a
+worktree follow-up it shows Caffold's instruction. Either kind adds the time
+the message shows, when it shows one. **Header the agent received** below
+shows the block the agent read above the message, as plain text with Wrap and
+Copy.
 
 Every agent response carries a **Copy** action beside its time: the answer of
 a finished turn, a message shown inline while a turn is in progress, and a
