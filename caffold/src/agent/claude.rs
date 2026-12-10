@@ -280,6 +280,8 @@ struct SessionState {
     /// The text and thinking blocks the agent is writing, by message id and
     /// block number, with what it has written so far.
     blocks_being_written: HashMap<(String, usize), ContentBlock>,
+    /// The first spoken text of a live Claude message and its own stop signal.
+    reply_text: Option<ReplyText>,
     /// The turn Caffold opened and the agent has not answered.
     active_turn: Option<String>,
     /// The active turn was read from the transcript when this session was
@@ -1044,10 +1046,10 @@ impl ClaudeClient {
     fn report_turn_ended(&self, conversation_id: &str, ended: EndedTurn, at_ms: u64) {
         let EndedTurn {
             turn,
-            abandoned,
+            changed,
             retold,
         } = ended;
-        for item in abandoned {
+        for item in changed {
             self.report(
                 conversation_id,
                 SessionEventKind::ItemChanged {
@@ -1866,11 +1868,18 @@ fn as_sent(item: ConversationItem) -> Option<CancelledPrompt> {
 /// A turn this session had open, closed.
 struct EndedTurn {
     turn: Turn,
-    /// The tool calls it left unanswered, closed with it.
-    abandoned: Vec<ConversationItem>,
+    /// Items changed as the turn closed, published before its end.
+    changed: Vec<ConversationItem>,
     /// Whether a stop took messages out of it while it ran, so what the stream
     /// showed of it gives way to a reading of it.
     retold: bool,
+}
+
+struct ReplyText {
+    turn_id: String,
+    message_id: String,
+    item_id: String,
+    ended_normally: bool,
 }
 
 /// Close the turn the agent has open, with whatever it left unanswered.
@@ -1886,6 +1895,7 @@ fn end_active_turn(
     // pieces left it.
     state.blocks_finished = BlockNumbers::default();
     state.blocks_being_written.clear();
+    state.reply_text = None;
     let turn_id = state.active_turn.take()?;
     let retold = state
         .retold_once_ended
@@ -1911,7 +1921,7 @@ fn end_active_turn(
     state.moved_at_ms = completed_at_ms;
     Some(EndedTurn {
         turn,
-        abandoned,
+        changed: abandoned,
         retold,
     })
 }

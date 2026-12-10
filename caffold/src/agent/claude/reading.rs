@@ -10,16 +10,18 @@ use std::sync::atomic::Ordering;
 
 use serde_json::{Value, json};
 
-use crate::agent::{AgentCommand, CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage};
+use crate::agent::{AgentCommand, CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage, MessagePhase};
 
 use super::commands;
-use super::protocol::{BlockDelta, ContentBlock, StartedBlock, StreamEvent, StreamEventFrame};
+use super::protocol::{
+    BlockDelta, ContentBlock, MessageContent, StartedBlock, StreamEvent, StreamEventFrame,
+};
 use super::translate::{answers_tool_calls, block_so_far, message_items};
 use super::{
     ActivityStatus, Answers, ApprovalDecision, ApprovalDetail, ApprovalRequest, ClaudeClient,
     ClaudeRuntimeEvent, ControlRequestFrame, ConversationItem, Introduction, ItemKind,
-    MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION, MessageFrame, PendingApproval, ResultFrame, Session,
-    SessionActivity, SessionEventKind, StreamFrame, SystemFrame, ThreadStatus, TokenCount,
+    MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION, MessageFrame, PendingApproval, ReplyText, ResultFrame,
+    Session, SessionActivity, SessionEventKind, StreamFrame, SystemFrame, ThreadStatus, TokenCount,
     TokenUsage, TurnStatus, UnownedTurn, UnownedTurnEvent, compaction_item, end_active_turn,
     move_unowned_turn, now_ms, parse_timestamp_ms, place_item, protocol, status_of, take_up_turn,
     transcript, turn_status_of,
@@ -562,6 +564,25 @@ impl ClaudeClient {
                 // canonical transcript, where that relationship is recorded.
                 return;
             };
+            if !spoken_by_user
+                && !frame.is_api_error_message
+                && state.quiet_turn.is_none()
+                && let Some(message_id) = &frame.message.id
+                && !state.reply_text.as_ref().is_some_and(|reply| {
+                    reply.turn_id == turn_id && &reply.message_id == message_id
+                })
+                && let MessageContent::Blocks(blocks) = &frame.message.content
+                && let Some(index) = blocks.iter().position(
+                    |block| matches!(block, ContentBlock::Text { text } if !text.trim().is_empty()),
+                )
+            {
+                state.reply_text = Some(ReplyText {
+                    turn_id: turn_id.clone(),
+                    message_id: message_id.clone(),
+                    item_id: format!("{anchor}:{}", first_block + index),
+                    ended_normally: false,
+                });
+            }
             let mut items = message_items(
                 &frame.message,
                 &anchor,
@@ -611,6 +632,10 @@ impl ClaudeClient {
         let (turn_id, item) = {
             let mut state = session.state.lock().await;
             match piece.event {
+                StreamEvent::MessageStart => {
+                    state.reply_text = None;
+                    return;
+                }
                 StreamEvent::ContentBlockStart {
                     index,
                     content_block,
@@ -658,6 +683,13 @@ impl ClaudeClient {
                         return;
                     };
                     (turn_id, item)
+                }
+                StreamEvent::MessageDelta { delta } => {
+                    if let Some(reply) = &mut state.reply_text {
+                        reply.ended_normally = reply.message_id == message_id
+                            && delta.stop_reason.as_deref() == Some("end_turn");
+                    }
+                    return;
                 }
                 StreamEvent::Other => return,
             }
@@ -709,7 +741,28 @@ impl ClaudeClient {
             // own and never named ends here too.
             move_unowned_turn(&mut state, UnownedTurnEvent::Ended);
             // Whatever the agent left open, it will not answer now.
-            end_active_turn(&mut state, status, completed_at_ms)
+            let reply = state.reply_text.take();
+            let mut ended = end_active_turn(&mut state, status, completed_at_ms);
+            if status == TurnStatus::Completed
+                && result
+                    .result
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty())
+                && let Some(reply) = reply.filter(|reply| reply.ended_normally)
+                && let Some(ended) = &mut ended
+                && ended.turn.id == reply.turn_id
+                && let Some(item) = ended
+                    .turn
+                    .items
+                    .iter_mut()
+                    .find(|item| item.id == reply.item_id)
+                && let ItemKind::AssistantMessage { phase, .. } = &mut item.kind
+            {
+                *phase = Some(MessagePhase::Final);
+                ended.changed.push(item.clone());
+                place_item(&mut state, &reply.turn_id, item.clone());
+            }
+            ended
         };
         session.unowned_turn_settled.notify_waiters();
         let Some(ended) = completed else {
@@ -1088,7 +1141,7 @@ mod tests {
     };
     use crate::agent::{
         ActivityStatus, ApprovalDecision, CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage, ItemKind,
-        MessageContent, SessionEventKind, ThreadStatus, TurnOrigin, TurnStatus,
+        MessageContent, MessagePhase, SessionEventKind, ThreadStatus, TurnOrigin, TurnStatus,
     };
     use std::sync::atomic::Ordering;
     use std::time::Duration;
@@ -2667,6 +2720,155 @@ mod tests {
         .expect("the canonical transcript is requested");
 
         assert_eq!(changed, SESSION);
+    }
+
+    #[tokio::test]
+    async fn a_successful_result_marks_the_existing_text_of_claudes_finished_message() {
+        let (client, runner, mut events) = watching().await;
+        let turn = running_turn(&client, &mut events, "please answer").await;
+        runner
+            .say(
+                SESSION,
+                assistant_frame(
+                    "answer",
+                    json!([
+                        { "type": "thinking", "thinking": "Checking the details." },
+                        { "type": "text", "text": "Here is the answer." }
+                    ]),
+                ),
+            )
+            .await;
+        next_session_event(&mut events, "item").await;
+        let SessionEventKind::ItemChanged { item: original, .. } =
+            next_session_event(&mut events, "item").await
+        else {
+            panic!("the answer")
+        };
+        runner
+            .say(
+                SESSION,
+                json!({
+                    "type": "stream_event", "api_message_id": "answer",
+                    "event": { "type": "message_delta", "delta": { "stop_reason": "end_turn" } }
+                }),
+            )
+            .await;
+        runner
+            .say(
+                SESSION,
+                json!({
+                    "type": "result", "subtype": "success", "is_error": false,
+                    "result": "Here is the answer."
+                }),
+            )
+            .await;
+
+        let SessionEventKind::ItemChanged { item, turn_id, .. } =
+            next_session_event(&mut events, "item").await
+        else {
+            panic!("the final answer")
+        };
+        assert_eq!(turn_id, turn.id);
+        assert_eq!(item.id, original.id);
+        assert_eq!(item.observed_at_ms, original.observed_at_ms);
+        assert!(
+            matches!(item.kind, ItemKind::AssistantMessage { text, phase: Some(MessagePhase::Final), .. }
+            if text == "Here is the answer.")
+        );
+        next_session_event(&mut events, "turn end").await;
+    }
+
+    #[tokio::test]
+    async fn a_result_does_not_mark_text_belonging_to_a_different_native_message() {
+        let (client, runner, mut events) = watching().await;
+        running_turn(&client, &mut events, "please answer").await;
+        runner
+            .say(
+                SESSION,
+                assistant_frame(
+                    "progress",
+                    json!([
+                        { "type": "text", "text": "Looking into it." }
+                    ]),
+                ),
+            )
+            .await;
+        next_session_event(&mut events, "item").await;
+        runner
+            .say(
+                SESSION,
+                json!({
+                    "type": "stream_event", "api_message_id": "unobserved",
+                    "event": { "type": "message_delta", "delta": { "stop_reason": "end_turn" } }
+                }),
+            )
+            .await;
+        runner
+            .say(
+                SESSION,
+                json!({
+                    "type": "result", "subtype": "success", "is_error": false,
+                    "result": "Looking into it."
+                }),
+            )
+            .await;
+
+        next_session_event(&mut events, "turn end").await;
+        let session = client.session(SESSION).await.expect("the live session");
+        let state = session.state.lock().await;
+        assert!(matches!(
+            &state.turns.last().unwrap().items.last().unwrap().kind,
+            ItemKind::AssistantMessage { phase: None, .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_failed_result_does_not_mark_the_message_as_final() {
+        let (client, runner, mut events) = watching().await;
+        running_turn(&client, &mut events, "please answer").await;
+        runner
+            .say(
+                SESSION,
+                assistant_frame(
+                    "answer",
+                    json!([
+                        { "type": "text", "text": "Looking into it." }
+                    ]),
+                ),
+            )
+            .await;
+        next_session_event(&mut events, "item").await;
+        runner
+            .say(
+                SESSION,
+                json!({
+                    "type": "stream_event", "api_message_id": "answer",
+                    "event": { "type": "message_delta", "delta": { "stop_reason": "end_turn" } }
+                }),
+            )
+            .await;
+        runner
+            .say(
+                SESSION,
+                json!({
+                    "type": "result", "subtype": "success", "is_error": true,
+                    "result": "Looking into it."
+                }),
+            )
+            .await;
+
+        let SessionEventKind::TurnEnded { turn } =
+            next_session_event(&mut events, "turn end").await
+        else {
+            panic!("the turn ends as failed")
+        };
+        assert_eq!(turn.status, TurnStatus::Failed);
+        let session = client.session(SESSION).await.expect("the live session");
+        let state = session.state.lock().await;
+        assert!(matches!(
+            &state.turns.last().unwrap().items.last().unwrap().kind,
+            ItemKind::AssistantMessage { phase: None, .. }
+        ));
     }
 
     #[tokio::test]

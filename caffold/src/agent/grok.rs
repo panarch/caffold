@@ -764,23 +764,10 @@ impl GrokClient {
                 )));
             }
             state.working = true;
-            state.prompt_in_flight = true;
+            state.prompt_in_flight = Some(prompt_id.clone());
             state.open_turn(&prompt_id, item.clone())
         };
         let params = protocol::prompt_params(&native.session_id, &prompt_id, blocks);
-        let client = self.clone();
-        let thread = thread_id.to_string();
-        let returned_prompt = prompt_id.clone();
-        tokio::spawn(async move {
-            let result = client
-                .inner
-                .transport
-                .call_unbounded("session/prompt", params)
-                .await;
-            client
-                .prompt_returned(&thread, &returned_prompt, result)
-                .await;
-        });
         self.report(
             thread_id,
             SessionEventKind::StatusChanged {
@@ -803,6 +790,20 @@ impl GrokClient {
                 item,
             },
         );
+        let client = self.clone();
+        let thread = thread_id.to_string();
+        tokio::spawn(async move {
+            if let Err(error) = client
+                .inner
+                .transport
+                .send_prompt(thread.clone(), prompt_id.clone(), params)
+                .await
+            {
+                client
+                    .prompt_returned(&thread, &prompt_id, None, Err(error))
+                    .await;
+            }
+        });
         Ok(turn)
     }
 
@@ -1251,7 +1252,7 @@ impl GrokClient {
             .state
             .lock()
             .await
-            .end_turn(&active, status, failure);
+            .end_turn(&active, status, failure, false);
         if let Some((turn, changed)) = ended {
             self.report_turn_ended(thread_id, turn, changed);
         }
@@ -1544,13 +1545,17 @@ impl GrokClient {
         &self,
         thread_id: &str,
         prompt_id: &str,
+        generation: Option<u64>,
         result: Result<Value, GrokError>,
     ) {
         let Some(session) = self.session(thread_id).await else {
             return;
         };
-        session.state.lock().await.prompt_in_flight = false;
-        let (status, failure) = match result {
+        let mut state = session.state.lock().await;
+        if state.prompt_in_flight.as_deref() == Some(prompt_id) {
+            state.prompt_in_flight = None;
+        }
+        let (status, failure, observed_end_turn) = match result {
             Ok(value) => {
                 let returned: PromptResult =
                     serde_json::from_value(value).unwrap_or(PromptResult { stop_reason: None });
@@ -1558,6 +1563,7 @@ impl GrokClient {
                 (
                     translate::turn_status(stop_reason),
                     stop_reason.and_then(translate::failure_text),
+                    stop_reason == Some("end_turn") && generation == Some(state.loaded_on),
                 )
             }
             // The bridge went away under the request. The leader may well be
@@ -1565,13 +1571,10 @@ impl GrokClient {
             // gap, not a failure, and the session has already been reported
             // as one to open again.
             Err(GrokError::Unreachable(_)) => return,
-            Err(error) => (TurnStatus::Failed, Some(error.to_string())),
+            Err(error) => (TurnStatus::Failed, Some(error.to_string()), false),
         };
-        let ended = session
-            .state
-            .lock()
-            .await
-            .end_turn(prompt_id, status, failure);
+        let ended = state.end_turn(prompt_id, status, failure, observed_end_turn);
+        drop(state);
         if let Some((turn, changed)) = ended {
             self.report_turn_ended(thread_id, turn, changed);
         }
@@ -2431,6 +2434,16 @@ mod tests {
         assert_eq!(turn_id, turn.id);
         assert_eq!(usage.last.input_tokens, 100);
         assert_eq!(usage.model_context_window, Some(500_000));
+        let SessionEventKind::ItemChanged {
+            item: final_answer, ..
+        } = next_session_event(&mut events).await.kind
+        else {
+            panic!("the answer is marked final")
+        };
+        assert_eq!(final_answer.id, answer.id);
+        assert!(matches!(final_answer.kind, ItemKind::AssistantMessage {
+            text, phase: Some(crate::agent::MessagePhase::Final), ..
+        } if text == "done"));
         let SessionEventKind::TurnEnded { turn: ended } =
             next_session_event(&mut events).await.kind
         else {
@@ -2534,6 +2547,62 @@ mod tests {
             ItemKind::OtherWork {
                 name: "Compacting context".to_string()
             }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_prompt_reply_is_applied_after_the_chunks_it_followed() {
+        use crate::agent::MessagePhase;
+
+        let (client, leader, _dir) = client().await;
+        let mut events = client.subscribe();
+        let conversation = client
+            .start_conversation(CWD, &GrokTurnOptions::default())
+            .await
+            .unwrap();
+        let turn = client
+            .start_turn(
+                &conversation.id,
+                CWD,
+                "hi",
+                &[],
+                &GrokTurnOptions::default(),
+            )
+            .await
+            .unwrap();
+        leader.wait_for("session/prompt").await;
+        leader.notify("session/update", update_frame(&conversation.id, "e-1", &turn.id, json!({
+            "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "The " }
+        }))).await;
+        leader.notify("session/update", update_frame(&conversation.id, "e-2", &turn.id, json!({
+            "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "answer." }
+        }))).await;
+        leader
+            .answer("session/prompt", json!({ "stopReason": "end_turn" }))
+            .await;
+
+        let final_answer = loop {
+            match next_session_event(&mut events).await.kind {
+                SessionEventKind::ItemChanged { item, turn_id, .. } => {
+                    if let ItemKind::AssistantMessage {
+                        text,
+                        phase: Some(MessagePhase::Final),
+                        ..
+                    } = item.kind
+                    {
+                        assert_eq!(turn_id, turn.id);
+                        break text;
+                    }
+                }
+                SessionEventKind::TurnEnded { .. } => {
+                    panic!("the final answer must precede the end")
+                }
+                _ => {}
+            }
+        };
+        assert_eq!(final_answer, "The answer.");
+        assert!(
+            matches!(next_session_event(&mut events).await.kind, SessionEventKind::TurnEnded { turn } if turn.status == TurnStatus::Completed)
         );
     }
 

@@ -76,6 +76,12 @@ finished assistant message from the same turn's live item projection, under the
 lock that accepts the terminal event. A partial or mixed projection yields the
 status alone.
 
+The native driver identifies the final message before it reports the turn
+end. Claude uses the live message ID on its normal message stop together with
+the successful result. Grok uses the current turn's last contiguous assistant
+message when the turn ends normally. If an intervening activity closes that
+message or the driver misses part of the turn, Grok supplies no final message.
+
 A question the agent is blocked on reaches the same delivery path from the
 waiting list every driver registers on, whichever agent asked and whatever it
 asked for. The list answers to the identity the question was asked under, so a
