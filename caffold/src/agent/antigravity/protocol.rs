@@ -5,11 +5,12 @@ use serde_json::{Value, json};
 
 use super::AntigravityError;
 use crate::agent::http_mcp::{ISOLATE_CURRENT_TASK_TOOL_NAME, RENAME_CURRENT_TASK_TOOL_NAME};
-use crate::agent::{CAFFOLD_CLARIFICATION_FEEDBACK, CAFFOLD_SESSION_INSTRUCTIONS};
+use crate::agent::{CAFFOLD_CLARIFICATION_FEEDBACK, CAFFOLD_SESSION_INSTRUCTIONS, ToolCall};
 
 pub(super) const MODEL: &str = "model";
 pub(super) const THINKING: &str = "thought_level";
 pub(super) const MODE: &str = "mode";
+pub(super) const CALL_MCP_TOOL: &str = "call_mcp_tool";
 
 const FIRST_TURN: &str = "On the first ordinary user request, use the Caffold MCP server's rename_current_task tool to give this Task a concise name for that work. Do this once, then continue the user's request.";
 
@@ -36,6 +37,20 @@ pub(crate) fn configure_mcp_tool_loading(tools: &mut [Value]) {
             tool["_meta"]["antigravity/alwaysLoad"] = json!(true);
         }
     }
+}
+
+/// Both ACP and generic native steps carry the target inside the wrapper's input.
+pub(super) fn unwrap_mcp_tool_call(mut call: ToolCall) -> ToolCall {
+    if call.name == CALL_MCP_TOOL
+        && let Some(input) = call.input.as_mut()
+        && let Some(server) = input["ServerName"].as_str().filter(|name| !name.is_empty())
+        && let Some(tool) = input["ToolName"].as_str().filter(|name| !name.is_empty())
+    {
+        call.server = Some(server.into());
+        call.name = tool.into();
+        call.input = input.get_mut("Arguments").map(Value::take);
+    }
+    call
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

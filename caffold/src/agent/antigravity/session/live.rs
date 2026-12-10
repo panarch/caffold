@@ -556,7 +556,7 @@ fn tool_item(
         Some("failed") => ActivityStatus::Failed,
         _ => return Err(invalid("unknown ACP tool status")),
     };
-    let title = value["title"].as_str().unwrap_or("Tool").to_string();
+    let name = value["name"].as_str();
     let input = &value["rawInput"];
     let output = &value["rawOutput"];
     let image = value["content"]
@@ -564,7 +564,21 @@ fn tool_item(
         .into_iter()
         .flatten()
         .find_map(|content| (content["content"]["type"] == "image").then_some(&content["content"]));
-    let kind = if output["imagePath"]
+    let kind = if name == Some(protocol::CALL_MCP_TOOL) {
+        let result = match status {
+            ActivityStatus::Completed | ActivityStatus::Failed => {
+                tool_result(update_output, previous)
+            }
+            _ => Vec::new(),
+        };
+        ItemKind::ToolCall(protocol::unwrap_mcp_tool_call(ToolCall {
+            name: protocol::CALL_MCP_TOOL.into(),
+            server: None,
+            input: (!input.is_null()).then(|| input.clone()),
+            result,
+            duration_ms: None,
+        }))
+    } else if output["imagePath"]
         .as_str()
         .is_some_and(|path| !path.is_empty())
         || image.is_some()
@@ -613,7 +627,6 @@ fn tool_item(
                     .collect(),
             },
             _ => {
-                let name = value["name"].as_str();
                 let result = if status == ActivityStatus::Completed
                     && name.is_some_and(|name| name == "read_file" || name.starts_with("mcp_"))
                 {
@@ -622,7 +635,10 @@ fn tool_item(
                     Vec::new()
                 };
                 ItemKind::ToolCall(ToolCall {
-                    name: name.map_or(title, str::to_string),
+                    name: name
+                        .or_else(|| value["title"].as_str())
+                        .unwrap_or("Tool")
+                        .into(),
                     server: None,
                     input: (!input.is_null()).then(|| input.clone()),
                     result,
@@ -682,6 +698,70 @@ mod tests {
                 text: "Inspect".into(),
             }],
         )
+    }
+
+    #[test]
+    fn a_lazy_mcp_execute_item_keeps_its_target_and_result_across_updates() {
+        let mut live = Live::new(TurnPage::default());
+        prompt(&mut live);
+        live.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "notes", "kind": "execute",
+            "name": "call_mcp_tool", "status": "in_progress",
+            "rawInput": {"Arguments": {"directoryId": "folder"}, "ServerName": "caffold", "ToolName": "list_notes"}
+        }))
+        .unwrap();
+        let started = live.read_page(None, 8).unwrap().unwrap().turns[0].items[1].clone();
+        let mut expected = ToolCall {
+            name: "list_notes".into(),
+            server: Some("caffold".into()),
+            input: Some(json!({"directoryId": "folder"})),
+            result: vec![],
+            duration_ms: None,
+        };
+        assert_eq!(started.kind, ItemKind::ToolCall(expected.clone()));
+
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "notes", "status": "completed",
+            "rawOutput": "{\"notes\":[]}"
+        }))
+        .unwrap();
+        let completed = live.read_page(None, 8).unwrap().unwrap().turns[0].items[1].clone();
+        expected.result = vec![ToolResultPart::Text(r#"{"notes":[]}"#.into())];
+        assert_eq!(completed.id, started.id);
+        assert_eq!(completed.status, ActivityStatus::Completed);
+        assert_eq!(completed.kind, ItemKind::ToolCall(expected.clone()));
+
+        live.update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "notes", "title": "Listed notes"
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        assert_eq!(page.turns[0].items[1].kind, ItemKind::ToolCall(expected));
+    }
+
+    #[test]
+    fn an_incomplete_lazy_mcp_target_keeps_the_reported_call_and_failure() {
+        let mut live = Live::new(TurnPage::default());
+        prompt(&mut live);
+        live.update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "notes", "kind": "execute",
+            "name": "call_mcp_tool", "status": "failed",
+            "rawInput": {"ToolName": "list_notes"}, "rawOutput": "Missing server"
+        }))
+        .unwrap();
+        let page = live.read_page(None, 8).unwrap().unwrap();
+        let item = &page.turns[0].items[1];
+        assert_eq!(item.status, ActivityStatus::Failed);
+        assert_eq!(
+            item.kind,
+            ItemKind::ToolCall(ToolCall {
+                name: "call_mcp_tool".into(),
+                server: None,
+                input: Some(json!({"ToolName": "list_notes"})),
+                result: vec![ToolResultPart::Text("Missing server".into())],
+                duration_ms: None,
+            })
+        );
     }
 
     #[test]
