@@ -456,6 +456,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn terminal_push_includes_the_final_answer_received_after_resuming_a_running_turn() {
+        let store = TaskStore::memory().unwrap();
+        let thread_id = "thread-resumed-before-completion";
+        store
+            .claim(
+                ManagedTask::new(thread_id, RunBy::Codex, None, None, None),
+                1_000,
+            )
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            active_codex_resume(thread_id),
+        )]);
+        assert!(
+            runtime
+                .sessions
+                .recover_loaded_thread(&client.driver(), 2, thread_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        let answer = codex_report(
+            "item/completed",
+            json!({
+                "threadId": thread_id, "turnId": "turn-active",
+                "item": {
+                    "id": "answer", "type": "agentMessage", "phase": "final_answer",
+                    "text": "**The resumed turn finished.**"
+                }
+            }),
+        )
+        .await;
+        runtime.handle_session_event(2, answer).await;
+        let ended = codex_report(
+            "turn/completed",
+            json!({
+                "threadId": thread_id, "turn": { "id": "turn-active", "status": "completed" }
+            }),
+        )
+        .await;
+        runtime.handle_session_event(2, ended.clone()).await;
+        runtime.handle_session_event(2, ended).await;
+
+        let delivery = deliveries.try_recv().unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["turnId"], "turn-active");
+        assert_eq!(payload["answerPreview"], "The resumed turn finished.");
+        assert!(deliveries.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn started_turn_notification_persists_recency_and_refreshes_the_list() {
         let store = TaskStore::memory().unwrap();
         let (runtime, list_events) = runtime_with_list_events(TaskEvents::default(), store.clone());

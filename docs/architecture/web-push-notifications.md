@@ -71,10 +71,12 @@ provider ordering details. Known terminal replays, stale runtime generations,
 non-terminal updates, and completions for an older turn while a newer turn is
 active are rejected. The runtime then verifies that the conversation still
 belongs to an active Caffold-managed Task in Redb and maps only the three
-terminal statuses. On completion, the session can capture an explicitly final,
-finished assistant message from the same turn's live item projection, under the
-lock that accepts the terminal event. A partial or mixed projection yields the
-status alone.
+terminal statuses. On completion, the session can attach a finished assistant
+message that the current connection reported as final for the same turn. The
+server can use a final message that arrives after it reconnects to a running
+turn. The answer comes from the live report, before any merge with history.
+When the current observation has no final answer, the notice carries the status
+alone.
 
 The native driver identifies the final message before it reports the turn
 end. Claude uses the live message ID on its normal message stop together with

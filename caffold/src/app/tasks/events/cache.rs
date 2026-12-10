@@ -55,7 +55,13 @@ struct CachedTurn {
     mixed_sources: bool,
     terminal: bool,
     history_revision: Option<u64>,
+    final_answer: Option<FinalAnswerObservation>,
     access: u64,
+}
+
+struct FinalAnswerObservation {
+    epoch: u64,
+    text: String,
 }
 
 #[derive(Clone)]
@@ -88,9 +94,33 @@ impl TurnEventCache {
     }
     pub(super) fn record_observation(
         &self,
+        event: TaskEventRecord,
+        source: TaskEventObservationSource,
+        session_revision: Option<u64>,
+    ) -> TaskEventPublication {
+        self.record(event, source, session_revision, None)
+    }
+
+    pub(super) fn record_session_event(
+        &self,
+        event: TaskEventRecord,
+        revision: u64,
+        observation_epoch: u64,
+    ) -> TaskEventPublication {
+        self.record(
+            event,
+            TaskEventObservationSource::ProviderLifecycle,
+            Some(revision),
+            Some(observation_epoch),
+        )
+    }
+
+    fn record(
+        &self,
         mut event: TaskEventRecord,
         source: TaskEventObservationSource,
         session_revision: Option<u64>,
+        observation_epoch: Option<u64>,
     ) -> TaskEventPublication {
         let mut state = self.state.lock().expect("conversation cache lock");
         let thread = state.entry(event.thread_id.clone()).or_default();
@@ -122,7 +152,23 @@ impl TurnEventCache {
                             }
                         }
                     }
-                    "turn_completed" => turn.terminal = true,
+                    "turn_completed" => {
+                        turn.terminal = true;
+                        turn.final_answer = None;
+                    }
+                    "assistant_message" => {
+                        if let Some(epoch) = observation_epoch
+                            && event.activity_status == Some(ActivityStatus::Completed)
+                            && let Some(payload) = event.payload.as_ref()
+                            && payload["phase"] == "final"
+                            && let Some(text) = payload["text"].as_str()
+                        {
+                            turn.final_answer = Some(FinalAnswerObservation {
+                                epoch,
+                                text: text.to_owned(),
+                            });
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -175,32 +221,18 @@ impl TurnEventCache {
         TaskEventPublication { revision, event }
     }
 
-    /// A notice uses a finished, explicitly final answer from this turn's
-    /// continuous live projection. Retained items may outlive an observation
-    /// gap, so a partial or mixed turn cannot supply the answer.
-    pub(super) fn observed_final_answer(&self, thread_id: &str, turn_id: &str) -> Option<String> {
+    /// A notice uses the final answer received on this observation before
+    /// history reconciliation can supply or change any of its fields.
+    pub(super) fn observed_final_answer(
+        &self,
+        thread_id: &str,
+        turn_id: &str,
+        observation_epoch: u64,
+    ) -> Option<String> {
         let state = self.state.lock().expect("conversation cache lock");
         let turn = state.get(thread_id)?.turns.get(turn_id)?;
-        if !turn.complete_live || turn.mixed_sources {
-            return None;
-        }
-        turn.events
-            .iter()
-            .filter_map(|entry| {
-                if entry.source != TaskEventObservationSource::ProviderLifecycle
-                    || entry.event.event_type != "assistant_message"
-                    || entry.event.activity_status != Some(ActivityStatus::Completed)
-                {
-                    return None;
-                }
-                let payload = entry.event.payload.as_ref()?;
-                if payload["phase"] != "final" {
-                    return None;
-                }
-                entry.session_revision.zip(payload["text"].as_str())
-            })
-            .max_by_key(|(revision, _)| *revision)
-            .map(|(_, text)| text.to_owned())
+        let answer = turn.final_answer.as_ref()?;
+        (answer.epoch == observation_epoch).then(|| answer.text.clone())
     }
 
     /// Accept one read under the same lock used by live publication. Callers
@@ -413,6 +445,7 @@ impl TurnEventCache {
         if let Some(thread) = state.get_mut(thread_id) {
             for turn in thread.turns.values_mut() {
                 turn.complete_live = false;
+                turn.final_answer = None;
                 turn.history_revision = None;
                 turn.mixed_sources = true;
             }
@@ -484,6 +517,7 @@ impl CachedTurn {
             mixed_sources: false,
             terminal: false,
             history_revision: None,
+            final_answer: None,
             access,
         }
     }
@@ -850,11 +884,6 @@ mod tests {
     #[test]
     fn a_gap_removes_the_final_answers_authority_for_a_notification() {
         let cache = TurnEventCache::default();
-        cache.record_observation(
-            start("current", 100),
-            TaskEventObservationSource::ProviderLifecycle,
-            Some(1),
-        );
         let mut message = task_event_record(
             "thread",
             "current:answer",
@@ -864,25 +893,58 @@ mod tests {
             101,
         );
         message.activity_status = Some(ActivityStatus::Completed);
-        cache.record_observation(
-            message,
-            TaskEventObservationSource::ProviderLifecycle,
-            Some(2),
-        );
+        cache.record_session_event(message, 2, 1);
         assert_eq!(
-            cache.observed_final_answer("thread", "current").as_deref(),
+            cache
+                .observed_final_answer("thread", "current", 1)
+                .as_deref(),
             Some("The checks passed.")
         );
+        assert_eq!(cache.observed_final_answer("thread", "current", 2), None);
 
         cache.invalidate_continuity("thread");
 
-        assert_eq!(cache.observed_final_answer("thread", "current"), None);
+        assert_eq!(cache.observed_final_answer("thread", "current", 1), None);
         assert!(
             cache
                 .for_thread("thread")
                 .iter()
                 .any(|event| event.id == "thread:current:answer")
         );
+    }
+
+    #[test]
+    fn a_history_read_does_not_supply_or_replace_a_live_final_answer() {
+        let cache = TurnEventCache::default();
+        let running = Turn {
+            status: TurnStatus::InProgress,
+            completed_at_ms: None,
+            ..history("current", 100)
+        };
+        let mut history_answer = task_event_record(
+            "thread",
+            "current:answer",
+            "assistant_message",
+            "Assistant response",
+            Some(json!({"turnId": "current", "phase": "final", "text": "Text from history"})),
+            100,
+        );
+        history_answer.activity_status = Some(ActivityStatus::Completed);
+        cache.accept_history("thread", &running, vec![history_answer.clone()], 1, true);
+        assert_eq!(cache.observed_final_answer("thread", "current", 1), None);
+
+        let mut live_answer = history_answer.clone();
+        live_answer.payload.as_mut().unwrap()["text"] = json!("Text from the live event");
+        cache.record_session_event(live_answer, 2, 1);
+        cache.accept_history("thread", &running, vec![history_answer], 2, true);
+
+        assert_eq!(
+            cache
+                .observed_final_answer("thread", "current", 1)
+                .as_deref(),
+            Some("Text from the live event")
+        );
+        assert!(cache.fully_observed_turns("thread").is_empty());
     }
 
     #[test]

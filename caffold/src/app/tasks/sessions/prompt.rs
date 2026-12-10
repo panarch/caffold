@@ -202,6 +202,7 @@ impl TaskSessions {
                     kind: SessionEventKind::TurnStarted { turn },
                 },
                 state.revision,
+                state.observation_epoch,
             );
         }
         state.last_sync_ms = Some(now_unix_ms());

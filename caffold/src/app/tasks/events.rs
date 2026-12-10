@@ -160,7 +160,12 @@ impl Default for TaskEvents {
 impl TaskEvents {
     /// Normalize one accepted common report at the item projection owner.
     /// The session calls this while accepting the report's causal revision.
-    pub(in crate::app::tasks) fn publish_session_event(&self, event: &SessionEvent, revision: u64) {
+    pub(in crate::app::tasks) fn publish_session_event(
+        &self,
+        event: &SessionEvent,
+        revision: u64,
+        observation_epoch: u64,
+    ) {
         let thread_id = event.thread_id.as_str();
         let record = match &event.kind {
             SessionEventKind::TurnStarted { turn } => Some(turn_started_event(
@@ -217,8 +222,13 @@ impl TaskEvents {
             | SessionEventKind::CommandsReported { .. }
             | SessionEventKind::ApprovalAnsweredElsewhere { .. } => None,
         };
-        if let Some(record) = record {
-            self.publish_provider_lifecycle(record, revision);
+        if let Some(mut record) = record {
+            self.generated_images.observe(&record);
+            record.generated_image = None;
+            let publication = self
+                .cache
+                .record_session_event(record, revision, observation_epoch);
+            self.broadcast(publication);
         }
     }
 
@@ -256,8 +266,10 @@ impl TaskEvents {
         &self,
         thread_id: &str,
         turn_id: &str,
+        observation_epoch: u64,
     ) -> Option<String> {
-        self.cache.observed_final_answer(thread_id, turn_id)
+        self.cache
+            .observed_final_answer(thread_id, turn_id, observation_epoch)
     }
 
     pub(in crate::app::tasks) fn cached_history_page(
@@ -302,6 +314,7 @@ impl TaskEvents {
     }
 
     /// Publish a report accepted from the provider's live session.
+    #[cfg(test)]
     pub(in crate::app::tasks) fn publish_provider_lifecycle(
         &self,
         event: TaskEventRecord,
@@ -1229,6 +1242,7 @@ mod tests {
             )
             .await,
             2,
+            1,
         );
         let started = receiver.try_recv().unwrap().event;
         assert_eq!(started.thread_id, "thread_1");
@@ -1254,6 +1268,7 @@ mod tests {
             )
             .await,
             3,
+            1,
         );
         let command_started = receiver.try_recv().unwrap().event;
         assert_eq!(command_started.event_type, "command_execution");
@@ -1287,6 +1302,7 @@ mod tests {
             )
             .await,
             4,
+            1,
         );
         // Codex announces reasoning before writing any of it, and an empty
         // bubble is worse than waiting for the words.
@@ -1309,6 +1325,7 @@ mod tests {
             )
             .await,
             5,
+            1,
         );
         let reasoning_completed = receiver.try_recv().unwrap().event;
         assert_eq!(reasoning_completed.event_type, "reasoning");
@@ -1330,6 +1347,7 @@ mod tests {
             )
             .await,
             6,
+            1,
         );
         let status = receiver.try_recv().unwrap().event;
         assert_eq!(status.thread_id, "thread_1");
@@ -1350,6 +1368,7 @@ mod tests {
             )
             .await,
             7,
+            1,
         );
         let completed = receiver.try_recv().unwrap().event;
         assert_eq!(completed.event_type, "turn_completed");
@@ -1370,6 +1389,7 @@ mod tests {
                     },
                 },
             },
+            1,
             1,
         );
 

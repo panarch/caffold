@@ -42,9 +42,11 @@ impl TaskSessions {
                         is_first_current_terminal_transition(&state, &turn.id, turn.status);
                     let answer = if first_current_transition && turn.status == TurnStatus::Completed
                     {
-                        state
-                            .events
-                            .observed_final_answer(&event.thread_id, &turn.id)
+                        state.events.observed_final_answer(
+                            &event.thread_id,
+                            &turn.id,
+                            state.observation_epoch,
+                        )
                     } else {
                         None
                     };
@@ -61,7 +63,9 @@ impl TaskSessions {
             let revision = if effect != SessionEventEffect::Ignored {
                 state.revision = state.revision.saturating_add(1);
                 mark_what_changed(&mut state, &event.kind);
-                state.events.publish_session_event(event, state.revision);
+                state
+                    .events
+                    .publish_session_event(event, state.revision, state.observation_epoch);
                 Some(state.revision)
             } else {
                 None
