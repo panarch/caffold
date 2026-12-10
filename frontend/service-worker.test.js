@@ -515,6 +515,20 @@ test("reports the active build ID to a requesting client", async () => {
   assert.equal(messages[0].buildId, "test-build");
 });
 
+test("reports the number of startup scripts on the requesting port", async () => {
+  const replies = [];
+  const harness = createHarness();
+  const scripts = [...source.matchAll(/^\s+"\/assets\/[^"\n]+\.m?js",$/gm)];
+  await harness.dispatchExtendable("message", {
+    data: { type: "caffold:get-startup-module-count" },
+    ports: [{ postMessage: (count) => replies.push(count) }],
+  });
+
+  // Only the voice worklet waits for the user to start a feature.
+  assert.deepEqual(replies, [scripts.length - 1]);
+  assert.deepEqual(harness.openedCaches, []);
+});
+
 test("activates a prepared build only after explicit user intent", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("message", {

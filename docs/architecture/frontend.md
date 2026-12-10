@@ -450,6 +450,20 @@ viewport-fixed `caffold-build-mismatch-alert` remains a separate exceptional
 diagnostic and appears only when UI and server builds differ after the
 lifecycle is `settled`.
 
+The new document shows the startup mark and progress bar before evaluating the
+app modules. The controlling service worker reports the count of cached scripts
+used for startup, excluding the worklet used when recording starts. The document
+counts completed reads of those scripts with Resource Timing and keeps the bar
+filled when the count is reached. A document without the worker's count or
+Resource Timing shows an indeterminate bar.
+
+The status uses the existing app-shell locale module. It appears with the file
+count, when available, once the chosen interface face is ready. The document can
+read the face from cached descriptors and keeps the face it displays for the
+duration of the overlay. The overlay fades out when the workspace prepares its
+first screen, independently of the font or module count. Reduced motion removes
+the fade. An entry module load failure shows a reload message in the overlay.
+
 The private update-handoff graph contains `detached`, `idle`, `activating`,
 `claiming`, and `applying`. Prepared-worker metadata, registration and
 update requests, server diagnostics, and the public checking/ready/settled
