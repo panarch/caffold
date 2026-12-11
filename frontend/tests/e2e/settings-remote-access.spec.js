@@ -6,6 +6,7 @@ import {
   workspaceTargets,
 } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
 import {
   captureReviewScreenshot,
   mockAgentModels,
@@ -306,7 +307,7 @@ test("hands off one exact private URL while remote management stays read-only", 
   ).evaluate((badge) => badge === window.__remoteAccessOutsideBadge)).toBe(true);
   await page.keyboard.press("Escape");
   expect(serveUpdates).toBe(0);
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(remoteAccess.getByText("이 주소에서는 Serve 설정을 변경할 수 없습니다. 호스트에서 localhost 주소로 Caffold를 여세요.")).toBeVisible();
   await expect(remoteAccess.getByRole("button", { name: "새로고침" })).toBeVisible();
   await expect(remoteAccess.locator("[data-tailnet-address]")).toHaveText(REPLACEMENT_TAILNET_URL);

@@ -4,6 +4,7 @@ import {
   popoverActionHintDialog,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import { elementHandles } from "../support/element-handles.js";
 import {
   activeListTask,
@@ -896,7 +897,7 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   await git.getByRole("button", { name: "Open Git and GitHub" }).click();
   const menu = git.locator(".task-git-popover");
   await expect(menu.getByRole("button", { name: "Log", exact: true }).locator("svg")).toBeVisible();
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   const log = menu.getByRole("button", { name: "로그", exact: true });
   await expect(log.locator("svg")).toBeVisible();
   const label = log.locator(".task-git-action-label");
@@ -909,14 +910,14 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   expect(await measure(label)).toEqual({ left: reference.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-ko");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await setPageDisplayLocale(page, "ja");
   const japaneseLog = menu.getByRole("button", { name: "ログ", exact: true });
   await expect(japaneseLog.locator("svg")).toBeVisible();
   const japaneseCompare = await menu.getByRole("button", { name: "比較", exact: true }).locator(".task-git-action-label").boundingBox();
   const japaneseLabel = japaneseLog.locator(".task-git-action-label");
   expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-ja");
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await setPageDisplayLocale(page, "es");
   const spanishLog = menu.getByRole("button", { name: "Historial", exact: true });
   await expect(spanishLog.locator("svg")).toBeVisible();
   const spanishCompare = await menu.getByRole("button", { name: "Comparar", exact: true }).locator(".task-git-action-label").boundingBox();
@@ -930,7 +931,7 @@ test("keeps Git menu names on one line when the language changes or an icon is m
     { locale: "de", comparison: "Vergleichen", history: "Verlauf" },
     { locale: "ru", comparison: "Сравнить", history: "История" },
   ]) {
-    await page.evaluate(async (language) => (await import("/assets/localization.js")).applyDisplayLocale(language), locale);
+    await setPageDisplayLocale(page, locale);
     const localizedLog = menu.getByRole("button", { name: history, exact: true });
     await expect(localizedLog.locator("svg")).toBeVisible();
     const localizedCompare = menu.getByRole("button", { name: comparison, exact: true }).locator(".task-git-action-label");
@@ -939,7 +940,7 @@ test("keeps Git menu names on one line when the language changes or an icon is m
     await captureReviewScreenshot(page, testInfo, `git-menu-${locale.toLowerCase()}`);
   }
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await setPageDisplayLocale(page, "es");
   await spanishLog.locator("svg").evaluate((icon) => icon.remove());
   expect(await measure(spanishLabel)).toEqual({ left: spanishCompare.x, lines: 1 });
 });
