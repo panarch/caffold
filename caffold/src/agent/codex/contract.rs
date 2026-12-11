@@ -8,7 +8,7 @@
 //! Reading a conversation is the larger half. Codex reports work as one typed
 //! item per capability — a command execution, a file change, a web search —
 //! and eighteen of those exist today. Caffold renders seven of them with a
-//! surface of their own and the two kinds of tool call as
+//! surface of their own, and the two kinds of tool call and web search as
 //! [`ItemKind::ToolCall`], with what the tool was passed and returned; the rest
 //! become [`ItemKind::OtherWork`], named after whatever Codex called them.
 //! Nothing is dropped for being unrecognized, so a kind added to app-server
@@ -504,6 +504,16 @@ pub(crate) fn conversation_item(
             result: dynamic_tool_result(item),
             duration_ms: item.get("durationMs").and_then(Value::as_u64),
         }),
+        "webSearch" => ItemKind::ToolCall(ToolCall {
+            name: "web_search".to_string(),
+            server: None,
+            input: web_search_input(item),
+            result: array(item.get("results"))
+                .cloned()
+                .map(ToolResultPart::Json)
+                .collect(),
+            duration_ms: None,
+        }),
         _ => ItemKind::OtherWork {
             name: other_work_name(item, item_type),
         },
@@ -734,6 +744,21 @@ fn tool_input(item: &Value) -> Option<Value> {
         .cloned()
 }
 
+/// What a web search was asked, and what it did with it: search, open a page,
+/// or find text in one. Codex announces a search before it has a query, with
+/// the query empty and no action yet.
+fn web_search_input(item: &Value) -> Option<Value> {
+    let input = ["query", "action"]
+        .into_iter()
+        .filter_map(|key| {
+            let value = item.get(key)?;
+            let unset = value.is_null() || value.as_str() == Some("");
+            (!unset).then(|| (key.to_string(), value.clone()))
+        })
+        .collect::<serde_json::Map<_, _>>();
+    (!input.is_empty()).then_some(Value::Object(input))
+}
+
 /// What an MCP tool returned: its content blocks, then its structured content,
 /// or the error Codex reports when the tool returned nothing.
 fn mcp_tool_result(item: &Value) -> Vec<ToolResultPart> {
@@ -806,7 +831,6 @@ fn other_work_name(item: &Value, item_type: &str) -> String {
         return tool;
     }
     match item_type {
-        "webSearch" => "Web search",
         "imageView" => "Viewing an image",
         "sleep" => "Waiting",
         "contextCompaction" => "Compacting context",
@@ -1711,11 +1735,10 @@ mod tests {
     #[test]
     fn work_that_is_not_a_tool_call_keeps_only_a_name() {
         for (item_type, name) in [
-            ("webSearch", "Web search"),
             ("imageView", "Viewing an image"),
             ("contextCompaction", "Compacting context"),
         ] {
-            let item = json!({ "type": item_type, "id": "item_1", "query": "codex" });
+            let item = json!({ "type": item_type, "id": "item_1" });
 
             let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
 
@@ -1856,6 +1879,145 @@ mod tests {
             ]
         );
         assert_eq!(call.duration_ms, Some(7));
+    }
+
+    // A web search as codex-cli 0.172.0 announces it, before it has a query.
+    const WEB_SEARCH_STARTED: &str = r#"{
+        "type": "webSearch",
+        "id": "exec-de14400c-3073-429d-a1fe-1b3d6916574c",
+        "query": "",
+        "action": null,
+        "results": null,
+        "startedAtMs": 1796966349451,
+        "completedAtMs": null
+    }"#;
+
+    // The same search finished, as both item/completed and thread/turns/list
+    // report it, cut to two of its results.
+    const WEB_SEARCH_FINISHED: &str = r##"{
+        "type": "webSearch",
+        "id": "exec-de14400c-3073-429d-a1fe-1b3d6916574c",
+        "query": "Playwright release notes official documentation",
+        "action": {
+            "type": "search",
+            "query": "Playwright release notes official documentation",
+            "queries": null
+        },
+        "results": [
+            {
+                "type": "text_result",
+                "domain": "playwright.dev",
+                "ref_id": "turn0search0",
+                "snippet": "# Release notes ... This is useful fo",
+                "title": "Release notes | Playwright",
+                "url": "https://playwright.dev/docs/release-notes"
+            },
+            {
+                "type": "text_result",
+                "domain": "www.npmjs.com",
+                "ref_id": "turn0search1",
+                "snippet": "Playwright is also available for Python, .",
+                "title": "playwright - npm",
+                "url": "https://www.npmjs.com/package/playwright?activeTab=versions"
+            }
+        ],
+        "startedAtMs": 1796966349451,
+        "completedAtMs": 1796966351368
+    }"##;
+
+    #[tokio::test]
+    async fn a_web_search_is_a_tool_call_with_its_query_and_results_live_and_in_history() {
+        let started: Value = serde_json::from_str(WEB_SEARCH_STARTED).unwrap();
+        let finished: Value = serde_json::from_str(WEB_SEARCH_FINISHED).unwrap();
+        let live = |method: &'static str, item: Value| async move {
+            let params = json!({
+                "threadId": "thread_1", "turnId": "turn_1",
+                "startedAtMs": 1796966349451_u64, "completedAtMs": 1796966351368_u64,
+                "item": item,
+            });
+            match reported(method, params).await.map(|event| event.kind) {
+                Some(SessionEventKind::ItemChanged { item, .. }) => item,
+                other => panic!("{method} reported {other:?}"),
+            }
+        };
+
+        let running = live("item/started", started).await;
+        assert_eq!(running.status, ActivityStatus::InProgress);
+        assert_eq!(
+            running.kind,
+            ItemKind::ToolCall(ToolCall {
+                name: "web_search".to_string(),
+                server: None,
+                input: None,
+                result: Vec::new(),
+                duration_ms: None,
+            })
+        );
+
+        let done = live("item/completed", finished.clone()).await;
+        assert_eq!(done.id, "exec-de14400c-3073-429d-a1fe-1b3d6916574c");
+        assert_eq!(done.status, ActivityStatus::Completed);
+        assert_eq!(
+            done.kind,
+            ItemKind::ToolCall(ToolCall {
+                name: "web_search".to_string(),
+                server: None,
+                input: Some(json!({
+                    "query": finished["query"],
+                    "action": finished["action"],
+                })),
+                result: vec![
+                    ToolResultPart::Json(finished["results"][0].clone()),
+                    ToolResultPart::Json(finished["results"][1].clone()),
+                ],
+                duration_ms: None,
+            })
+        );
+
+        let wire: CodexTurn = serde_json::from_value(json!({
+            "id": "turn_1", "status": "completed", "items": [finished],
+        }))
+        .unwrap();
+        assert_eq!(Turn::from(&wire).items, vec![done]);
+    }
+
+    #[test]
+    fn a_web_search_keeps_whichever_action_codex_reports() {
+        for (item, input) in [
+            (
+                r#"{
+                    "type": "webSearch", "id": "exec-0bcebb0b", "query": "'Cargo'",
+                    "action": { "type": "findInPage", "url": null, "pattern": "Cargo" },
+                    "results": []
+                }"#,
+                r#"{
+                    "query": "'Cargo'",
+                    "action": { "type": "findInPage", "url": null, "pattern": "Cargo" }
+                }"#,
+            ),
+            (
+                r#"{
+                    "type": "webSearch", "id": "exec-5d1e", "query": "",
+                    "action": { "type": "openPage", "url": "https://blog.rust-lang.org/" },
+                    "results": null
+                }"#,
+                r#"{
+                    "action": { "type": "openPage", "url": "https://blog.rust-lang.org/" }
+                }"#,
+            ),
+        ] {
+            let item: Value = serde_json::from_str(item).unwrap();
+
+            let ItemKind::ToolCall(call) = conversation_item(&item, ActivityStatus::Completed)
+                .unwrap()
+                .kind
+            else {
+                panic!("a web search is a tool call");
+            };
+
+            assert_eq!(call.input, Some(serde_json::from_str(input).unwrap()));
+            assert!(call.result.is_empty());
+        }
     }
 
     #[test]

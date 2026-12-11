@@ -672,8 +672,12 @@ new event. Antigravity translates conversation updates inside its live display
 view and native trajectory steps when reconstructing persisted history; session
 observations such as context are independent of display ownership.
 Codex reports an MCP or dynamic tool call with its arguments, result, and
-duration, and an MCP call with its server; its other item kinds are other
-work. Claude names an MCP tool after its server and reports no server apart
+duration, and an MCP call with its server. It reports a web search with its
+query, its action (a search, opening a page, or finding text in one), and the
+results it found, but no duration; Caffold shows it as a `web_search` call
+with the query and action as input and each result as JSON. Its other item
+kinds are other work.
+Claude names an MCP tool after its server and reports no server apart
 from it. Grok reports an MCP call's server once the call ends, and a call's
 result arrives with its raw output; content sent before that describes the
 call. Antigravity reports a tool's `name` and `rawInput`. For `call_mcp_tool`,
