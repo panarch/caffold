@@ -36,10 +36,11 @@ diagram. **Copy code** on the block copies the Mermaid source.
 If the diagram cannot be drawn, the dialog shows why, with the source. Choose
 **Retry** to try again.
 
-## Copy an answer
+## Copy a message
 
-Every message from the agent has a **Copy message** button, which copies the
-message as Markdown.
+Every message in the conversation, yours and the agent's, has a **Copy
+message** button beside its time. It copies the agent's messages as Markdown
+and your prompts as you sent them.
 
 ## Use the agent's commands
 

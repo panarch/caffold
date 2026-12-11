@@ -819,10 +819,11 @@ Custom children retain their own action knowledge. Work Details merges its own
 summary with its direct retained children. Run Group merges its summary
 with its command or tool call rows' scopes only while it is open, since a
 folded group's rows are not on screen. Command declares its View output,
-Tool Call declares its View details, Assistant Message Copy declares
-its one button, Suggested Prompts declares one action per request that can be
-chosen, Message Attachments declares one Preview per picture it can
-open, and Code Block declares Format JSON, Wrap, Copy, and Preview. Thinking
+Tool Call declares its View details, the Copy that Assistant Message and User
+Message each mount declares its one button, Suggested Prompts declares one
+action per request that can be chosen, Message Attachments declares one
+Preview per picture it can open, and Code Block declares Format JSON, Wrap,
+Copy, and Preview. Thinking
 includes its Markdown links while its summary is open. Conversation merges the
 scopes of its retained rows, including Thinking, Assistant Message, User
 Message, Message Attachments, Run Group, Tool Call, and Work Details. Reusable
@@ -1735,12 +1736,13 @@ shows the reason, the source, and Retry. The browser keeps a failed module
 address failed for the page, so Retry asks for the library under a new address.
 Diagram links keep their native behavior and publish Action Hints.
 
-Assistant Message mounts its Copy control as a component of its own and
-hands it only the text to place on the clipboard. That component owns the
-button, the outcome it reports, and the timer that clears it. It copies the
-message snapshot's text rather than the rendered Markdown, and text arriving
-for a different message retires a copy still in flight. A message without text,
-as one holding only suggested requests is, hides Copy. Assistant Message
+Assistant Message mounts the shared `caffold-copy-value` as its Copy and hands
+it only the text to place on the clipboard and the name "message". That
+component owns the button, the outcome it shows on its icon alone, and the
+timer that clears it. It copies the message snapshot's text rather than the
+rendered Markdown, and text arriving for a different message retires a copy
+still in flight. A message without text, as one holding only suggested requests
+is, hides Copy. Assistant Message
 also mounts Suggested Prompts below its body with the message's suggested
 requests and Conversation's controls-disabled state. That component owns one
 button per request and never writes to the Composer: choosing a request emits
@@ -1759,8 +1761,12 @@ Markdown draws its text with code-block controls, the Task ID, and the event's
 file links, as it draws a final answer. The server resolves file links only in
 agent messages and reasoning, so a local file link in such a prompt shows only
 its text. User Message merges that Markdown's Action Hints and scroll surfaces.
-The prompt's header puts a Sent by an agent button before the time, as tall as
-a control without making the line taller. The button emits an intent
+Before the time, the prompt's header puts a Sent by an agent button for a
+prompt with `sentByAgent`, as tall as a control without making the line taller,
+and then the shared Copy with the prompt's text and the name "message". A
+prompt without text hides Copy, and User Message merges Copy's Action Hints.
+Copy stands as far from the item before it as its hit box reaches past its
+icon, so the box never covers that button. Sent by an agent emits an intent
 Conversation accepts only from a message it shows, inline or in Work Details,
 and Conversation opens
 Agent Message with the block's keys and the message's time. Agent Message asks
