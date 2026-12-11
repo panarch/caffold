@@ -5,8 +5,8 @@ Choose **Pull Requests** or **Issues**. Open an item to inspect it or start a
 Task from it. Caffold reads GitHub and does not post comments, reviews, or Pull
 Requests.
 
-![A Pull Request with Start Task](../assets/screenshots/github-pull-request-light-desktop.png#only-light)
-![A Pull Request with Start Task](../assets/screenshots/github-pull-request-dark-desktop.png#only-dark)
+![A Pull Request with Start Task](../assets/screenshots/github-pull-request-light-desktop.webp#only-light)
+![A Pull Request with Start Task](../assets/screenshots/github-pull-request-dark-desktop.webp#only-dark)
 
 ## Set up
 

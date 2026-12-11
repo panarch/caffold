@@ -313,9 +313,17 @@ Each scenario writes `<surface>-<theme>-<project>.png` under `test-results`,
 which every run empties. These are candidate images, not committed visual baselines. Open
 each one before using it, because a passing scenario can still capture an
 error, an empty state, or a clipped control. Then copy the images of that
-passing run, unchanged and under the same names, to
-`website/docs/assets/screenshots/`, where the manual and the README reference
-them. [Documentation Review](../review/documentation.md#change-completeness)
+passing run to `website/docs/assets/screenshots/`, where the manual and the
+README reference them. Run the copy script from `frontend/` with the images to
+copy:
+
+```sh
+node tests/e2e/manual/copy-screenshots.mjs ../test-results/manual-*/task-conversation-*.png
+```
+
+It stores each image as a lossless WebP with the PNG's name and a `.webp`
+extension.
+[Documentation Review](../review/documentation.md#change-completeness)
 defines when an image has to be replaced.
 
 Manual pages pair the images with `#only-light` and `#only-dark`, so they follow

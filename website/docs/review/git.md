@@ -3,8 +3,8 @@
 In the header of a repository Task or Section, open the Git logo button.
 Choose **Compare** or **Log** to inspect the repository.
 
-![Git Compare between two refs, with one file's diff](../assets/screenshots/git-compare-light-desktop.png#only-light)
-![Git Compare between two refs, with one file's diff](../assets/screenshots/git-compare-dark-desktop.png#only-dark)
+![Git Compare between two refs, with one file's diff](../assets/screenshots/git-compare-light-desktop.webp#only-light)
+![Git Compare between two refs, with one file's diff](../assets/screenshots/git-compare-dark-desktop.webp#only-dark)
 
 ## Compare
 

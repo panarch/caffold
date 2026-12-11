@@ -24,8 +24,8 @@ Section offers, for its directory:
 - **Existing conversations**, which forks a conversation into the Section. See
   [Fork a conversation](fork.md).
 
-![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-light-desktop.png#only-light)
-![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-dark-desktop.png#only-dark)
+![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-light-desktop.webp#only-light)
+![A Section opened: New Task in its directory, existing conversations, and its GitHub repository](../assets/screenshots/section-detail-dark-desktop.webp#only-dark)
 
 ## Fold a Section
 

@@ -13,11 +13,11 @@ Forking starts a new Task with the saved history of an existing conversation. Th
    folder's Section. A folder without a Section gets a new one, as when you
    start a Task there.
 
-![Task details with Fork task](../assets/screenshots/task-details-light-desktop.png#only-light)
-![Task details with Fork task](../assets/screenshots/task-details-dark-desktop.png#only-dark)
+![Task details with Fork task](../assets/screenshots/task-details-light-desktop.webp#only-light)
+![Task details with Fork task](../assets/screenshots/task-details-dark-desktop.webp#only-dark)
 
-![Fork task with its folder list](../assets/screenshots/task-fork-light-desktop.png#only-light)
-![Fork task with its folder list](../assets/screenshots/task-fork-dark-desktop.png#only-dark)
+![Fork task with its folder list](../assets/screenshots/task-fork-light-desktop.webp#only-light)
+![Fork task with its folder list](../assets/screenshots/task-fork-dark-desktop.webp#only-dark)
 
 The second line of the dialog says what the new Task will not have; see
 [What a fork copies](#what-a-fork-copies).
@@ -33,8 +33,8 @@ The second line of the dialog says what the new Task will not have; see
    clears the preview.
 5. Choose **Fork task**.
 
-![Conversation fork preview](../assets/screenshots/conversation-fork-light-desktop.png#only-light)
-![Conversation fork preview](../assets/screenshots/conversation-fork-dark-desktop.png#only-dark)
+![Conversation fork preview](../assets/screenshots/conversation-fork-light-desktop.webp#only-light)
+![Conversation fork preview](../assets/screenshots/conversation-fork-dark-desktop.webp#only-dark)
 
 The child starts in the Section's directory. Preview reads the source without
 resuming it or adding it to the Task list. A known active conversation cannot

@@ -9,8 +9,8 @@ also be deleted from its error screen.
 Open the Task, choose **Task details** in its header, and choose
 **Archive task**.
 
-![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-light-desktop.png#only-light)
-![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-dark-desktop.png#only-dark)
+![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-light-desktop.webp#only-light)
+![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-dark-desktop.webp#only-dark)
 
 - A Task that is still running cannot be archived; stop or finish its turn
   first.

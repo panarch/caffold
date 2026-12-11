@@ -25,8 +25,8 @@ Your next prompt then runs in the worktree. New Task shows this preparation
 flow as a guide. If the Task's [terminal](terminal.md) was open, it closes
 when the worktree is ready. The next terminal opens in the worktree.
 
-![New Task with the worktree guide, and branch icons on the Tasks that run in worktrees](../assets/screenshots/new-task-light-desktop.png#only-light)
-![New Task with the worktree guide, and branch icons on the Tasks that run in worktrees](../assets/screenshots/new-task-dark-desktop.png#only-dark)
+![New Task with the worktree guide, and branch icons on the Tasks that run in worktrees](../assets/screenshots/new-task-light-desktop.webp#only-light)
+![New Task with the worktree guide, and branch icons on the Tasks that run in worktrees](../assets/screenshots/new-task-dark-desktop.webp#only-dark)
 
 In the Task list, a branch icon marks a Task that runs in a worktree Caffold
 prepared. Caffold keeps these worktrees under `worktrees/` in its
@@ -68,11 +68,11 @@ previous agent is not asked for a summary.
 2. Choose **Continue with Claude**, review the model and its options in the
    dialog, and continue.
 
-![Choose another agent from the model picker](../assets/screenshots/task-handoff-picker-light-desktop.png#only-light)
-![Choose another agent from the model picker](../assets/screenshots/task-handoff-picker-dark-desktop.png#only-dark)
+![Choose another agent from the model picker](../assets/screenshots/task-handoff-picker-light-desktop.webp#only-light)
+![Choose another agent from the model picker](../assets/screenshots/task-handoff-picker-dark-desktop.webp#only-dark)
 
-![Continue with another agent](../assets/screenshots/task-handoff-light-desktop.png#only-light)
-![Continue with another agent](../assets/screenshots/task-handoff-dark-desktop.png#only-dark)
+![Continue with another agent](../assets/screenshots/task-handoff-light-desktop.webp#only-light)
+![Continue with another agent](../assets/screenshots/task-handoff-dark-desktop.webp#only-dark)
 
 A worktree Caffold prepared moves to the new Task with its uncommitted changes
 and build output, and the previous Task stays in Active so you can read its

@@ -4,8 +4,8 @@ Open **Settings** at the bottom of the navigation pane. What you set in
 **Appearance**, **Fonts**, **Keyboard**, and **Files** is saved in each
 browser; everything else is saved on the host.
 
-![Settings → Appearance](../assets/screenshots/settings-appearance-light-desktop.png#only-light)
-![Settings → Appearance](../assets/screenshots/settings-appearance-dark-desktop.png#only-dark)
+![Settings → Appearance](../assets/screenshots/settings-appearance-light-desktop.webp#only-light)
+![Settings → Appearance](../assets/screenshots/settings-appearance-dark-desktop.webp#only-dark)
 
 ## Appearance
 
@@ -35,8 +35,8 @@ variable font, or a monospaced code font's Regular (400) and Bold (700) files.
 Each section says what it holds, and **Uploaded** lists which files Caffold
 uses.
 
-![Settings → Fonts](../assets/screenshots/settings-fonts-light-desktop.png#only-light)
-![Settings → Fonts](../assets/screenshots/settings-fonts-dark-desktop.png#only-dark)
+![Settings → Fonts](../assets/screenshots/settings-fonts-light-desktop.webp#only-light)
+![Settings → Fonts](../assets/screenshots/settings-fonts-dark-desktop.webp#only-dark)
 
 ## Keyboard
 
@@ -65,8 +65,8 @@ setup.
 Sets the **Name** and icon that browser tabs and installed apps show for this
 host. Choose a color, or **Default** for the gray icon.
 
-![Settings → Name & Icon](../assets/screenshots/settings-name-and-icon-light-desktop.png#only-light)
-![Settings → Name & Icon](../assets/screenshots/settings-name-and-icon-dark-desktop.png#only-dark)
+![Settings → Name & Icon](../assets/screenshots/settings-name-and-icon-light-desktop.webp#only-light)
+![Settings → Name & Icon](../assets/screenshots/settings-name-and-icon-dark-desktop.webp#only-dark)
 
 ## Notifications, Remote Access, and Voice Input
 
@@ -114,8 +114,8 @@ runtime restart or update.
 When Codex has rate-limit reset credits, **Settings → Codex** lists them under
 the usage, each with its expiry.
 
-![Codex usage and two reset credits](../assets/screenshots/settings-codex-light-desktop.png#only-light)
-![Codex usage and two reset credits](../assets/screenshots/settings-codex-dark-desktop.png#only-dark)
+![Codex usage and two reset credits](../assets/screenshots/settings-codex-light-desktop.webp#only-light)
+![Codex usage and two reset credits](../assets/screenshots/settings-codex-dark-desktop.webp#only-dark)
 
 **Use this reset** asks Codex to use that credit to reset an eligible usage
 limit. It asks for confirmation first, because a used credit cannot be
@@ -141,8 +141,8 @@ Antigravity sessions going: whether it runs and its process ID, the
 starts the runner again from the installed Caffold. Saved conversations and
 the sign-in remain; open a Task to resume its conversation.
 
-![Antigravity runtime status and restart control](../assets/screenshots/settings-antigravity-runtime-light-desktop.png#only-light)
-![Antigravity runtime status and restart control](../assets/screenshots/settings-antigravity-runtime-dark-desktop.png#only-dark)
+![Antigravity runtime status and restart control](../assets/screenshots/settings-antigravity-runtime-light-desktop.webp#only-light)
+![Antigravity runtime status and restart control](../assets/screenshots/settings-antigravity-runtime-dark-desktop.webp#only-dark)
 
 ## GitHub Copilot
 
@@ -155,8 +155,8 @@ and **Code completions** separately. An unlimited allowance reads **Unlimited**.
 uses, and the SDK protocol. Choose **Refresh** after signing in, switching
 accounts or updating the CLI. **Service status** opens GitHub Status.
 
-![Copilot account allowances, plan and installed CLI path](../assets/screenshots/settings-copilot-light-desktop.png#only-light)
-![Copilot account allowances, plan and installed CLI path](../assets/screenshots/settings-copilot-dark-desktop.png#only-dark)
+![Copilot account allowances, plan and installed CLI path](../assets/screenshots/settings-copilot-light-desktop.webp#only-light)
+![Copilot account allowances, plan and installed CLI path](../assets/screenshots/settings-copilot-dark-desktop.webp#only-dark)
 
 **Runtime** shows the Copilot runner shared by all Tasks on this Caffold
 server, its process ID, session count, build and idle timeout. To use an
@@ -167,8 +167,8 @@ with the installed CLI and the same GitHub sign-in.
 **Models** at the bottom lists the models available to the account. Choose a
 model when you open **New Task**.
 
-![Copilot runner and available models](../assets/screenshots/settings-copilot-models-light-desktop.png#only-light)
-![Copilot runner and available models](../assets/screenshots/settings-copilot-models-dark-desktop.png#only-dark)
+![Copilot runner and available models](../assets/screenshots/settings-copilot-models-light-desktop.webp#only-light)
+![Copilot runner and available models](../assets/screenshots/settings-copilot-models-dark-desktop.webp#only-dark)
 
 ## About Caffold
 

@@ -31,6 +31,7 @@
     "mermaid": "12.3.0",
     "pdfjs-dist": "6.3.289",
     "pptxgenjs": "4.0.1",
+    "sharp": "0.35.6",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "dependencies": {
