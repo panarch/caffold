@@ -175,7 +175,7 @@ recording in memory and transcribes it with the provider selected in
   backend downloads and verifies the model in a background task, loads it on the
   first transcription, serializes inference, and releases it when another
   provider is selected or the model is deleted.
-- OpenAI (`gpt-transcribe`), Gemini (`gemini-3.5-transcribe`), and Grok
+- OpenAI (`gpt-transcribe`), Gemini (`gemini-transcribe-1`), and Grok
   (`grok-voice-transcribe-2.0`) receive the recording from the backend with the
   API key saved on the host and the keyword list, as their `keywords[]`,
   `custom_vocabulary`, and `keyterm` hints respectively. An empty list adds no

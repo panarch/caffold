@@ -10,10 +10,10 @@ use serde_json::Value;
 use super::{PROVIDER_REQUEST_TIMEOUT, ProviderFailure, keys::ApiKey};
 
 pub(super) const API_BASE: &str = "https://generativelanguage.googleapis.com";
-pub(super) const MODEL: &str = "gemini-3.5-transcribe";
+pub(super) const MODEL: &str = "gemini-transcribe-1";
 
 /// Transcribes a recording with one `POST /v1beta/interactions` call to
-/// Gemini 3.5 Transcribe, biased toward the keywords as custom vocabulary.
+/// Gemini Transcribe 1, biased toward the keywords as custom vocabulary.
 ///
 /// Interactions are stored by default; Caffold never reads one back, so it
 /// asks Gemini not to keep it.
@@ -249,11 +249,10 @@ mod tests {
     async fn sends_inline_audio_to_the_transcription_model_without_storing_it() {
         let temp = TempDir::new().unwrap();
         let captured = Arc::new(Mutex::new(CapturedRequest::default()));
-        // Captured from the live API by Google's Jot app:
-        // google-gemini/jot-gemini-transcribe-macOS 8f2d7a4, InteractionsClientTests.swift.
+        // Based on the REST response in https://aistudio.google.com/docs/transcribe.
         let base = provider_server(
             StatusCode::OK,
-            r#"{"id":"interaction-1","object":"interaction","model":"gemini-3.5-transcribe","status":"completed","created":"2026-08-20T12:00:00Z","steps":[{"type":"model_output","content":[{"type":"text","text":"Let's meet at 2pm."}]}],"usage":{"total_input_tokens":268,"total_output_tokens":0}}"#,
+            r#"{"id":"interactions/abc123xyz","status":"completed","steps":[{"id":"step_001","type":"model_output","content":[{"type":"text","text":"Let's meet at 2pm."}]}]}"#,
             captured.clone(),
         )
         .await;
@@ -274,7 +273,7 @@ mod tests {
         assert_eq!(
             serde_json::from_slice::<Value>(&request.body).unwrap(),
             json!({
-                "model": "gemini-3.5-transcribe",
+                "model": "gemini-transcribe-1",
                 "input": [{
                     "type": "audio",
                     "data": STANDARD.encode(RECORDING),

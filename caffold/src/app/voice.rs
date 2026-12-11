@@ -803,7 +803,7 @@ mod tests {
         assert_eq!(settings["whisper"]["model"], "test-small");
         assert_eq!(settings["whisper"]["revision"], "test-revision");
         assert_eq!(settings["openai"]["model"], "gpt-transcribe");
-        assert_eq!(settings["gemini"]["model"], "gemini-3.5-transcribe");
+        assert_eq!(settings["gemini"]["model"], "gemini-transcribe-1");
         assert_eq!(settings["grok"]["model"], "grok-voice-transcribe-2.0");
     }
 

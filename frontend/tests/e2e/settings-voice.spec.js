@@ -34,7 +34,7 @@ async function installVoiceSettings(page, overrides = {}) {
       downloadError: state.downloadError,
     },
     openai: { model: "gpt-transcribe", keyConfigured: state.openai },
-    gemini: { model: "gemini-3.5-transcribe", keyConfigured: state.gemini },
+    gemini: { model: "gemini-transcribe-1", keyConfigured: state.gemini },
     grok: { model: "grok-voice-transcribe-2.0", keyConfigured: state.grok },
     keywords: state.keywords,
   });
@@ -339,6 +339,7 @@ test("keeps settings current after a rejected key but asks to retry after a fail
   );
   await expect(gemini.getByLabel("API key")).toBeEnabled();
   await expect(gemini.getByLabel("API key")).toHaveValue("not a key");
+  await expect(detailValue(gemini, "model")).toHaveText("gemini-transcribe-1");
   await expect(detailValue(gemini, "api-key")).toHaveText("Not saved");
   await expect(voicePage.getByRole("button", { name: "Retry" })).toBeHidden();
 
