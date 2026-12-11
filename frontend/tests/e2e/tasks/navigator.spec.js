@@ -87,6 +87,33 @@ async function installInitialTaskListGates(page) {
   };
 }
 
+test("selects a second Task from the visible list with one Back to Tasks", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  const first = initialNavigatorTask("thread_back_first", "First Task");
+  const second = initialNavigatorTask("thread_back_second", "Second Task");
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([first, second]) }),
+  );
+  await page.route(/\/api\/tasks\/thread_back_(?:first|second)(?:\?|$)/, (route) => {
+    const task = new URL(route.request().url()).pathname.endsWith(first.threadId) ? first : second;
+    return route.fulfill({ json: {
+      task, events: [], eventsPage: { nextCursor: null }, pendingApprovals: [],
+    } });
+  });
+  await page.goto("/");
+  await page.locator(`.task-row[data-thread-id="${first.threadId}"]`).click();
+  await expect(page).toHaveURL(`/tasks/${first.threadId}`);
+  const row = page.locator(`.task-row[data-thread-id="${second.threadId}"]`);
+  await row.click();
+  await expect(page).toHaveURL(`/tasks/${second.threadId}`);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(row).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(`/tasks/${second.threadId}`);
+});
+
 test("mounts initial loading once and preserves settled Task DOM across refresh", { tag: "@server-changes" }, async ({
   page,
 }) => {

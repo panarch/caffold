@@ -10,10 +10,12 @@ The Task workspace is the only routed application workspace. It contains the
 Task navigator, Global New, Task/Section Detail, Notes, and Settings. The
 workspace navigation switches among Tasks, Notes, and Settings. Each returns to
 the screen it last showed. From the Tasks, Notes, or Settings list, system
-Back leaves Caffold in one action. From a detail opened by a link, browser
-Back returns to the screen containing the link. A screen's own Back opens
-its parent within the selected tab. Reselecting the tab also opens that parent
-when a detail fills its list's place or when Tasks is showing a linked Note.
+Back leaves Caffold in one action. From a Conversation, browser and system
+Back return to the Tasks list, and Forward restores that Conversation. Other
+details opened by a link keep the screen containing the link as their browser
+Back destination. A screen's own Back opens its parent within the selected
+tab. Reselecting the tab also opens that parent when a detail fills its
+list's place or when Tasks is showing a linked Note.
 With the list visible, reselecting its tab scrolls it to the top. A Notes
 pair displayed side by side stays in place.
 
@@ -185,8 +187,7 @@ being aimed at. Rows keep showing current title, the Section the Task sits in,
 availability, and unseen-completion state as the navigator shows it, and a Task
 that leaves the active list leaves the list. The navigator shows that Section
 as a heading its rows sit under; a flat list has to say it per row. Choosing a
-row opens that Task's Conversation. When switching from one Task to another,
-system Back returns to the Tasks list, however many Tasks were switched through.
+row opens that Task.
 
 Its order is independent of the Task navigator's persistent Active order and
 does not change it. Archived Tasks are not listed. An empty active list is

@@ -2663,10 +2663,9 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await page.reload();
   await expect(pullFile).toBeVisible();
 
+  const pullFileUrl = `/tasks/${THREAD_ID}/github/pulls/1983/files?file=src%2Freview.rs`;
   await activateActionHint(page, /Show pull request diff for src\/review\.rs$/);
-  await expect(page).toHaveURL(
-    `/tasks/${THREAD_ID}/github/pulls/1983/files?file=src%2Freview.rs`,
-  );
+  await expect(page).toHaveURL(pullFileUrl);
   await expect(page.locator("caffold-diff-viewer")).toContainText(
     "new Task-owned review",
   );
@@ -2692,11 +2691,9 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
   await expect(detailsPopover).toBeHidden();
-  // Conversation is another screen, so Back returns to the file it left.
   await page.goBack();
-  await expect(page).toHaveURL(
-    `/tasks/${THREAD_ID}/github/pulls/1983/files?file=src%2Freview.rs`,
-  );
+  await expect(page).toHaveURL("/");
+  await page.goto(pullFileUrl);
   await expect(page.locator("caffold-diff-viewer")).toContainText(
     "new Task-owned review",
   );

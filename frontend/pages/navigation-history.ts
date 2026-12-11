@@ -80,6 +80,63 @@ export class NavigationHistory {
   }
 
   apply(entries: HistoryEntry[], browser: HistoryBrowser): boolean {
+    if (!this.execute(entries, browser)) {
+      return false;
+    }
+    const last = entries.at(-1);
+    return !last || Boolean(this.settle(last.route, browser));
+  }
+
+  arrive(
+    route: ParsedRoute,
+    record: Partial<HistoryRecord> | null,
+    cause: "initial" | "traversal" | "navigation",
+    browser: HistoryBrowser,
+  ) {
+    const effect = this.dispatch({
+      type: "arrival",
+      traversal: cause === "traversal",
+      index: browser.index,
+      depth: record?.depth,
+    });
+    if (effect.type !== "restore") {
+      return null;
+    }
+    const reached = transitionWorkspace(this.workspace, {
+      type: "browser-arrived",
+      route,
+      record: record && readRecord(record, route),
+      initial: cause === "initial",
+      rewind: effect.rewind,
+    });
+    this.workspace = reached.state;
+    const { entries, destination } = reached.plan;
+    if (!destination) {
+      return null;
+    }
+    if (entries.length) {
+      if (!this.execute(entries, browser)) {
+        return null;
+      }
+    } else if (record) {
+      browser.saveTabs();
+    }
+    return this.settle(destination.route, browser);
+  }
+
+  private settle(route: ParsedRoute, browser: HistoryBrowser) {
+    const { entries, destination } = transitionWorkspace(this.workspace, {
+      type: "settle-entry",
+      route,
+      firstRetainedDepth: browser.firstRetainedDepth,
+      canGoBack: (browser.index ?? browser.length - 1) > 0,
+    }).plan;
+    return !entries.length || this.execute(entries, browser)
+      ? destination
+      : null;
+  }
+
+  private execute(entries: HistoryEntry[], browser: HistoryBrowser): boolean {
     const depth = this.workspace.depth;
     const available =
       browser.index ??
@@ -125,50 +182,6 @@ export class NavigationHistory {
       browser.saveTabs();
     }
     return true;
-  }
-
-  arrive(
-    route: ParsedRoute,
-    record: Partial<HistoryRecord> | null,
-    cause: "initial" | "traversal" | "navigation",
-    browser: HistoryBrowser,
-  ) {
-    const effect = this.dispatch({
-      type: "arrival",
-      traversal: cause === "traversal",
-      index: browser.index,
-      depth: record?.depth,
-    });
-    if (effect.type !== "restore") {
-      return null;
-    }
-    const reached = transitionWorkspace(this.workspace, {
-      type: "browser-arrived",
-      route,
-      record: record && readRecord(record, route),
-      initial: cause === "initial",
-      rewind: effect.rewind,
-    });
-    this.workspace = reached.state;
-    const { entries, destination } = reached.plan;
-    if (!destination) {
-      return null;
-    }
-    if (entries.length) {
-      if (!this.apply(entries, browser)) {
-        return null;
-      }
-    } else if (record) {
-      browser.saveTabs();
-    }
-    const settled = transitionWorkspace(this.workspace, {
-      type: "settle-arrival",
-      route: destination.route,
-    }).plan;
-    if (settled.entries.length && !this.apply(settled.entries, browser)) {
-      return null;
-    }
-    return settled.destination;
   }
 
   private dispatch(event: NavigationEvent) {

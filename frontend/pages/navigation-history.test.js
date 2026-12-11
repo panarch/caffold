@@ -19,9 +19,14 @@ const { PUSH, REPLACE, TRAVERSE, NONE } = NAVIGATION_HISTORY_ACTION;
 function walk(urls, { start = "/" } = {}) {
   const history = new NavigationHistory();
   let record;
+  let length = 1;
   const port = {
-    length: 1, firstRetainedDepth: 0,
-    write(_entry, next) { record = next; },
+    get length() { return length; },
+    firstRetainedDepth: 0,
+    write(entry, next) {
+      if (entry.action === PUSH) length++;
+      record = next;
+    },
     saveTabs() {},
   };
   history.arrive(parseRoute(start), null, "initial", port);
@@ -97,9 +102,9 @@ function browser(start = "/", initialRecord = null) {
     get length() {
       return entries.length;
     },
-    go(url, options) {
+    go(url, type = "open-route") {
       const route = parseRoute(url);
-      navigate(history.plan({ type: options?.switchedTask ? "switch-task" : "open-route", route }));
+      navigate(history.plan({ type, route }));
     },
     follow(url) {
       const route = parseRoute(url);
@@ -128,7 +133,7 @@ function browser(start = "/", initialRecord = null) {
   };
 }
 
-test("adds an entry for every move to another screen", () => {
+test("adds an entry when opening an ordinary detail above its source", () => {
   const { steps } = walk([
     "/tasks/thread",
     "/tasks/thread/review",
@@ -136,7 +141,6 @@ test("adds an entry for every move to another screen", () => {
     "/tasks/thread/git/log?sha=abc",
     "/tasks/thread/github/issues/42",
     "/tasks/thread/github/issues/43",
-    "/tasks/other",
     "/?section=repo-1",
     "/?section=repo-1&surface=terminal",
     "/tasks/new",
@@ -335,25 +339,19 @@ test("writes the screens under a route the browser reached from outside", () => 
   }
 });
 
-test("opens a notification's Task over the screens it sits under", () => {
-  // The screens under the Task go in, whatever the notification interrupted,
-  // so Back reaches the Task list rather than what was on screen.
-  const fromSettings = walk(["/settings/appearance"]);
-  const task = parseRoute("/tasks/thread");
-  const overSettings = fromSettings.history.plan({ type: "activate-task", route: task }).entries;
-  assert.deepEqual(overSettings.map((entry) => routeUrl(entry.route)), [
-    "/",
-    "/tasks/thread",
-  ]);
-  assert.deepEqual(overSettings.map((entry) => entry.action), [PUSH, PUSH]);
-  assert.deepEqual(overSettings.map((entry) => routeUrl(entry.beneath)), [
-    "/settings/appearance",
-    "/",
-  ]);
+test("a notification above a Settings page reuses the visit's list", () => {
+  const visit = browser("/settings/appearance");
+  visit.go("/tasks/thread", "activate-task");
+  assert.equal(visit.url, "/tasks/thread");
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/thread");
+  visit.tab("settings", "/settings");
+  assert.equal(visit.url, "/settings/appearance");
+});
 
-  // The Task list is already the entry being left, so it is not written twice.
+test("a notification appends only its Conversation when Tasks is already at its list", () => {
   const fromHome = walk([]);
-  const overHome = fromHome.history.plan({ type: "activate-task", route: task }).entries;
+  const overHome = fromHome.history.plan({ type: "activate-task", route: parseRoute("/tasks/thread") }).entries;
   assert.deepEqual(overHome.map((entry) => routeUrl(entry.route)), [
     "/tasks/thread",
   ]);
@@ -404,29 +402,37 @@ test("takes back kept tab screens only for the tab each belongs to", () => {
   }
 });
 
-test("Back returns to the screen just left", () => {
+test("Back from Review returns to the Conversation it was opened from", () => {
   const conversation = browser();
   conversation.go("/tasks/one");
   conversation.go("/tasks/one/review");
   assert.equal(conversation.back(), "/tasks/one");
+  assert.equal(conversation.back(), "/");
+  assert.equal(conversation.forward(), "/tasks/one");
+  assert.equal(conversation.forward(), "/tasks/one/review");
+});
 
+test("opening another Conversation starts its history at the Tasks list", () => {
   const tasks = browser();
   tasks.go("/tasks/one");
   tasks.go("/tasks/two");
   tasks.go("/tasks/three");
-  assert.deepEqual(
-    [tasks.back(), tasks.back(), tasks.back(), tasks.back()],
-    ["/tasks/two", "/tasks/one", "/", null],
-  );
+  assert.equal(tasks.back(), "/");
+  assert.equal(tasks.forward(), "/tasks/three");
+  assert.equal(tasks.back(), "/");
+  assert.equal(tasks.back(), null);
+});
 
-  const otherTask = browser();
-  otherTask.go("/tasks/one");
-  otherTask.go("/tasks/one/github/pulls");
-  otherTask.go("/tasks/one/github/pulls/7");
-  otherTask.go("/tasks/one/github/pulls/7/files");
-  otherTask.go("/tasks/two");
-  assert.equal(otherTask.back(), "/tasks/one/github/pulls/7/files");
+test("explicitly choosing Conversation from Review opens it above the list", () => {
+  const visit = browser("/tasks/one");
+  visit.go("/tasks/one/review");
+  visit.go("/tasks/one");
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/one");
+  assert.equal(visit.forward(), null);
+});
 
+test("Back through Review files retraces the files visited", () => {
   const files = browser("/tasks/one/review");
   files.go("/tasks/one/review?file=a.rs");
   files.go("/tasks/one/review?file=b.rs");
@@ -454,7 +460,7 @@ test("choosing Notes opens only the list on a first visit or when the tab rememb
   assert.equal(visit.back(), null);
 });
 
-test("Back after choosing a remembered Settings or Task detail returns to the previous tab", () => {
+test("Back after choosing remembered Settings returns to the previous screen", () => {
   const settings = browser();
   settings.tab("settings", "/settings");
   settings.go("/settings/voice");
@@ -463,16 +469,19 @@ test("Back after choosing a remembered Settings or Task detail returns to the pr
   settings.tab("settings", "/settings");
   assert.equal(settings.url, "/settings/voice");
   assert.equal(settings.back(), "/tasks/one");
+});
 
+test("a resumed Conversation opens over Tasks and preserves the Notes tab", () => {
   const notes = browser();
   notes.go("/tasks/one");
   notes.tab("notes", "/notes");
   notes.go("/notes/note-1");
   notes.tab("tasks", "/");
   assert.equal(notes.url, "/tasks/one");
-  assert.equal(notes.back(), "/notes/note-1");
-  assert.equal(notes.back(), "/notes");
-  assert.equal(notes.back(), null);
+  assert.equal(notes.back(), "/");
+  assert.equal(notes.forward(), "/tasks/one");
+  notes.tab("notes", "/notes");
+  assert.equal(notes.url, "/notes/note-1");
 });
 
 test("after going Back from a Task link the Notes tab still reopens its own Note", () => {
@@ -511,6 +520,8 @@ test("Tasks resumes linked Notes with their return path and independent Notes po
   assert.equal(visit.back(), "/notes/journal");
   assert.equal(visit.selectedTab, "tasks");
   assert.equal(visit.back(), "/tasks/one");
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/one");
   assert.equal(visit.forward(), "/notes/journal");
   assert.equal(visit.selectedTab, "tasks");
 });
@@ -547,6 +558,8 @@ test("reselecting Tasks can retrace nested Notes after the browser evicts their 
   assert.equal(visit.url, "/tasks/one");
   assert.equal(visit.selectedTab, "tasks");
   assert.equal(visit.history.tabRoutes().notes, null);
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/one");
 });
 
 test("a Task link leaves an unvisited Notes tab at its list", () => {
@@ -676,10 +689,10 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
   const switched = browser("/notes/note-1");
   switched.go("/tasks/one");
   switched.go("/tasks/one/review?file=a.rs");
-  switched.go("/tasks/two", { switchedTask: true });
+  switched.go("/tasks/two", "switch-task");
   switched.go("/tasks/two/review?file=old.rs");
   assert.equal(switched.back(), "/tasks/two");
-  switched.go("/tasks/three", { switchedTask: true });
+  switched.go("/tasks/three", "switch-task");
   assert.equal(switched.forward(), null);
   switched.go("/tasks/three/review?file=b.rs");
   assert.equal(switched.back(), "/tasks/three");
@@ -689,11 +702,44 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
   assert.equal(switched.back(), null);
 });
 
-test("choosing the same Task in the switcher keeps its existing Back destination", () => {
-  const current = browser("/notes/note-1");
-  current.go("/tasks/one");
-  current.go("/tasks/one", { switchedTask: true });
-  assert.equal(current.back(), "/notes/note-1");
+test("choosing the same Conversation in the switcher keeps its entry", () => {
+  const current = browser("/tasks/one");
+  current.go("/tasks/one/review");
+  assert.equal(current.back(), "/tasks/one");
+  current.go("/tasks/one", "switch-task");
+  assert.equal(current.forward(), "/tasks/one/review");
+});
+
+test("a committed browser link to a Conversation rebuilds its Tasks list", () => {
+  const visit = browser("/notes/draft");
+  visit.follow("/tasks/one");
+  assert.equal(visit.url, "/tasks/one");
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/one");
+  visit.tab("notes", "/notes");
+  assert.equal(visit.url, "/notes/draft");
+});
+
+test("creating a Task at Tasks home keeps the list underneath it", () => {
+  const visit = browser("/");
+  visit.go("/tasks/created", "correct-route");
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/created");
+});
+
+test("creating a Task from explicit New Task replaces its entry", () => {
+  const visit = browser("/tasks/new?cwd=src");
+  visit.go("/tasks/created", "correct-route");
+  assert.equal(visit.length, 2);
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/created");
+});
+
+test("restoring a Conversation whose list entry was evicted rebuilds the list", () => {
+  const visit = browser("/tasks/one", { beneath: "/", depth: 1 });
+  assert.equal(visit.url, "/tasks/one");
+  assert.equal(visit.back(), "/");
+  assert.equal(visit.forward(), "/tasks/one");
 });
 
 test("changing how a screen is shown adds no entry", () => {

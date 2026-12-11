@@ -717,7 +717,7 @@ test("BFCache pageshow and top-level focus use the shared foreground recovery", 
   );
 });
 
-test("notification activation recovers and opens its Task route in place", { tag: "@server-changes" }, async ({
+test("notification activation recovers and opens its Task above the Tasks list", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
   const registryKey = "__notificationRecoverySources";
@@ -790,6 +790,10 @@ test("notification activation recovers and opens its Task route in place", { tag
   await expect(
     page.locator(`caffold-active-task-list .task-row[data-thread-id="${threadId}"]`),
   ).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  await tabs.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator('button[data-settings-section="appearance"]').click();
+  await expect(page).toHaveURL("/settings/appearance");
   const readsBeforeActivation = storeReads;
 
   ready = true;
@@ -825,6 +829,8 @@ test("notification activation recovers and opens its Task route in place", { tag
   );
   await expect(notifiedRow).toBeVisible();
   await expect(notifiedRow).not.toHaveAttribute("aria-current", "true");
+  await page.goForward();
+  await expect(page).toHaveURL(`/tasks/${threadId}`);
 });
 
 test("foreground recovery retries a blocking Task-store snapshot with bounded backoff", { tag: "@server-changes" }, async ({

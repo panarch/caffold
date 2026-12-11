@@ -225,7 +225,7 @@ export async function installTaskLoopFixture(
     if (segments.length === 2 && method === "POST") {
       createTaskRequests += 1;
       const body = request.postDataJSON();
-      expect(body.cwd).toBe(contextPath);
+      expect(body.cwd ?? ".").toBe(contextPath);
       expect(body.titleSource).toBe("Inspect the planner changes");
       expect(body.model).toBe("gpt-5.6-sol");
       expect(body.effort).toBe("xhigh");

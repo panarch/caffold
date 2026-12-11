@@ -219,7 +219,7 @@ test("leaves no content dialog open when going back moves the page", { tag: "@se
   await expect(dialog).toHaveAttribute("open", "");
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/review$/);
+  await expect(page).toHaveURL("/");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect
     .poll(() =>
