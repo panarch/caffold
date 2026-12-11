@@ -24,6 +24,7 @@ function messageOwner(properties = {}) {
     sentByAgent: null,
     threadId: "",
     fileLinks: [],
+    copyButton: { value: undefined },
     attachmentList: { value: undefined },
     markdown: { value: undefined },
     performUpdate() {},
@@ -158,16 +159,34 @@ test("keeps a person's prompt as the characters typed", () => {
   assert.equal(bindings(owner.render(), "caffold-task-markdown"), null);
 });
 
-test("says an agent sent it, before its time, with what to press for the rest", () => {
-  const sent = header(messageOwner({ sentByAgent: reply, time: "2:09 PM" }));
+test("says an agent sent it, before its Copy and time, with what to press for the rest", () => {
+  const sent = header(
+    messageOwner({ text: "Done.", sentByAgent: reply, time: "2:09 PM" }),
+  );
   assert.match(
     sent,
-    /<button type="button" class="task-user-message-sent-by-agent" aria-haspopup="dialog" @click="">Sent by an agent<\/button><time>2:09 PM<\/time>$/,
+    /<button type="button" class="task-user-message-sent-by-agent" aria-haspopup="dialog" @click="">Sent by an agent<\/button><caffold-copy-value [^>]*><\/caffold-copy-value><time>2:09 PM<\/time>$/,
   );
   assert.doesNotMatch(
     header(messageOwner({ time: "2:09 PM" })),
     /task-user-message-sent-by-agent/,
     "a person's prompt says nothing about who sent it",
+  );
+});
+
+test("offers Copy of the text it holds just before its time, and none without text", () => {
+  const text = "Look\n- .caffold/uploads/a/server.log";
+  for (const sentByAgent of [null, reply]) {
+    const owner = messageOwner({ text, sentByAgent, time: "2:09 PM" });
+    assert.match(
+      header(owner),
+      /<caffold-copy-value \?hidden="false" \.value="[^"]*" \.label="message"><\/caffold-copy-value><time>2:09 PM<\/time>$/,
+    );
+    assert.ok(templateHtml(owner.render()).includes(`.value="${text}"`));
+  }
+  assert.match(
+    header(messageOwner({ time: "2:09 PM" })),
+    /<caffold-copy-value \?hidden="true" \.value="" \.label="message">/,
   );
 });
 
@@ -196,6 +215,27 @@ test("asks for the details of the message an agent sent", () => {
     sentByAgent: reply,
     time: "2:09 PM",
   });
+});
+
+test("offers its Copy under the Copy's scope", () => {
+  const target = { id: "message:a:copy-button:copy" };
+  const copyButton = {
+    actionHintScope(options) {
+      this.options = options;
+      return { targets: [target], mutationRoots: [this] };
+    },
+  };
+  const owner = messageOwner({ copyButton: { value: copyButton } });
+  const conversation = { id: "conversation" };
+
+  const scope = owner.actionHintScope({
+    scopeId: "message:a",
+    clipRoots: [conversation],
+  });
+  assert.deepEqual(scope.targets, [target]);
+  assert.ok(scope.mutationRoots.includes(copyButton));
+  assert.equal(copyButton.options.scopeId, "message:a:copy-button");
+  assert.deepEqual(copyButton.options.clipRoots, [owner, conversation]);
 });
 
 test("offers a person's prompt's attachment actions under the list's scope", () => {

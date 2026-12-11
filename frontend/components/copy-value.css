@@ -3,9 +3,12 @@
   flex: none;
 }
 
-/* A compact hit box on a value's line, as the conversation draws Copy: the
-   negative margin leaves only the icon in flow, so the box overhangs the line
-   instead of stretching it. */
+:host([hidden]) {
+  display: none;
+}
+
+/* A compact hit box on a value's line: the negative margin leaves only the
+   icon in flow, so the box overhangs the line instead of stretching it. */
 .copy-value-button {
   display: grid;
   place-items: center;

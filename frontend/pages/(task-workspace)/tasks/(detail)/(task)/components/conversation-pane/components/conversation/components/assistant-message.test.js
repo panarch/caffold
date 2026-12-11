@@ -4,6 +4,7 @@ import test, { after } from "node:test";
 import {
   installCustomElementUnitRegistry,
 } from "../../../../../../../../../../tests/support/custom-element-unit.js";
+import { templateHtml } from "../../../../../../../../../../tests/support/lit-template.js";
 import { formatDate } from "../../../../../../../task-format.js";
 
 const registry = installCustomElementUnitRegistry();
@@ -133,4 +134,25 @@ test("hands its suggested prompts on and Copy only the text", () => {
 
   assert.deepEqual(presentation.suggestedPrompts, suggested);
   assert.equal(presentation.text, "Done.", "Copy takes the text alone");
+});
+
+test("hands Copy its text as the message, and hides it without text", () => {
+  const drawn = (text) =>
+    templateHtml(
+      Object.create(message, Object.getOwnPropertyDescriptors({
+        event: { id: "message-1", type: "assistant_message", payload: { text } },
+        phase: null,
+        turnCompletedMs: null,
+        controlsDisabled: false,
+        copyButton: { value: undefined },
+        markdown: { value: undefined },
+        suggestedPrompts: { value: undefined },
+      })).render(),
+    );
+
+  assert.match(
+    drawn("## Done\n\n- `planner.rs`"),
+    /<caffold-copy-value\s+\?hidden="false"\s+\.value="## Done\n\n- `planner.rs`"\s+\.label="message"\s*>/,
+  );
+  assert.match(drawn(" \n"), /<caffold-copy-value\s+\?hidden="true"/);
 });

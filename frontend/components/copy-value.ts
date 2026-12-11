@@ -17,8 +17,8 @@ const COPY_FEEDBACK_DURATION_MS = 1_800;
 type CopyState = "idle" | "copying" | "copied" | "failed";
 
 /**
- * Copy for one value in a details popover, such as a Task ID or a path, drawn
- * as the icon alone at the end of the value's line.
+ * Copy for one value, such as a Task ID, a path, or a conversation message,
+ * drawn as the icon alone on the line that shows the value or its time.
  *
  * `label` names what is copied. The outcome shows on the icon for a moment;
  * a value that changes retires a copy still in flight.

@@ -860,8 +860,8 @@ test("icon-only controls use square slots from their semantic control tier", () 
       "--interface-compact-hit-size",
     ],
     [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/copy-button.css",
-      ".task-assistant-message-copy",
+      "components/copy-value.css",
+      ".copy-value-button",
       "--interface-compact-hit-size",
     ],
   ];

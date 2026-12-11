@@ -5,15 +5,17 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { TaskEvent } from "#app/api.js";
+import { message } from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
+import "#components/copy-value.js";
+import type { CaffoldCopyValue } from "#components/copy-value.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
   type AssistantMessagePhase,
   assistantMessagePhase,
 } from "#tasks/task-events.js";
 import { formatDate, taskEventObservedMs } from "#tasks/task-format.js";
-import "./assistant-message/components/copy-button.js";
-import type { CaffoldTaskAssistantMessageCopyButton } from "./assistant-message/components/copy-button.js";
+import { copy } from "./assistant-message.locale.js";
 import "./assistant-message/components/suggested-prompts.js";
 import type { CaffoldTaskAssistantMessageSuggestedPrompts } from "./assistant-message/components/suggested-prompts.js";
 import "./markdown.js";
@@ -50,8 +52,7 @@ export class CaffoldTaskAssistantMessage extends CaffoldElement {
 
   static override styles = styles;
 
-  private readonly copyButton =
-    new DrawnRef<CaffoldTaskAssistantMessageCopyButton>(this);
+  private readonly copyButton = new DrawnRef<CaffoldCopyValue>(this);
   private readonly markdown = new DrawnRef<CaffoldTaskMarkdown>(this);
   private readonly suggestedPrompts =
     new DrawnRef<CaffoldTaskAssistantMessageSuggestedPrompts>(this);
@@ -81,11 +82,12 @@ export class CaffoldTaskAssistantMessage extends CaffoldElement {
     return html`
       <div class="task-assistant-message-header">
         <time>${time}</time>
-        <caffold-task-assistant-message-copy-button
+        <caffold-copy-value
           ${drawn(this.copyButton)}
           ?hidden=${!text.trim()}
-          .text=${text}
-        ></caffold-task-assistant-message-copy-button>
+          .value=${text}
+          .label=${message(copy.message)}
+        ></caffold-copy-value>
       </div>
       <div class="task-assistant-message-body">
         <caffold-task-markdown

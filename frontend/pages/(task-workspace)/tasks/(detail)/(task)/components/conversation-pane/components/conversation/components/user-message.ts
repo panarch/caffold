@@ -9,6 +9,8 @@ import {
 import type { SentByAgent, TaskFileLink, TaskUploadLine } from "#app/api.js";
 import { message } from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
+import "#components/copy-value.js";
+import type { CaffoldCopyValue } from "#components/copy-value.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
   PROMPT_SUBMISSION_STATE,
@@ -54,6 +56,9 @@ export interface AgentMessageIntentDetail {
  * A prompt Caffold delivered on an agent's behalf is outlined instead of
  * filled, its text is drawn as the Markdown an agent wrote, and its header says
  * an agent sent it; who sent it is a dialog away.
+ *
+ * Either kind copies its text as the conversation holds it, from Copy just
+ * before its time.
  */
 @customElement("caffold-task-user-message")
 export class CaffoldTaskUserMessage extends CaffoldElement {
@@ -82,6 +87,7 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
+  private readonly copyButton = new DrawnRef<CaffoldCopyValue>(this);
   private readonly attachmentList = new DrawnRef<CaffoldTaskMessageAttachments>(
     this,
   );
@@ -110,6 +116,12 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
               >${message(copy.sentByAgent)}</button>`
             : nothing
         }
+        <caffold-copy-value
+          ${drawn(this.copyButton)}
+          ?hidden=${!this.text}
+          .value=${this.text}
+          .label=${message(copy.message)}
+        ></caffold-copy-value>
         <time>${this.time}</time>
       </div>
       <caffold-task-message-attachments
@@ -155,6 +167,10 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
     const { scopeId = "", clipRoots = [] } = pull;
     return mergeActionHintScopes(
       this.hints.scope(pull),
+      this.copyButton.value?.actionHintScope({
+        scopeId: `${scopeId}:copy-button`,
+        clipRoots: [this, ...clipRoots],
+      }),
       this.attachmentList.value?.actionHintScope({
         scopeId: `${scopeId}:attachments`,
         clipRoots: [this, ...clipRoots],

@@ -20,7 +20,7 @@
   line-height: var(--interface-line-height);
 }
 
-.task-user-message-header > :empty {
+.task-user-message-header > :is(.task-user-message-delivery, time):empty {
   display: none;
 }
 
@@ -28,6 +28,19 @@
   margin-inline-end: 0.4375rem;
   color: var(--warning);
   font-size: var(--interface-meta-font-size);
+}
+
+/* Copy's hit box reaches past its icon by this margin, so it never covers the
+   Sent by an agent button before it. */
+.task-user-message-header > caffold-copy-value {
+  margin-inline-start: calc(
+    (var(--interface-compact-hit-size) - var(--interface-icon-small-size)) /
+    2
+  );
+}
+
+.task-user-message-header > time {
+  margin-inline-start: var(--interface-space-4);
 }
 
 /* As tall as any control to press, without making the header line taller. */

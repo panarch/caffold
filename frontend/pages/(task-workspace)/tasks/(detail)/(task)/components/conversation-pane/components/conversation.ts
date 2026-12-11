@@ -136,7 +136,7 @@ const CONVERSATION_COMPONENTS = [
   "caffold-task-active-turn",
   "caffold-task-approval",
   "caffold-task-assistant-message",
-  "caffold-task-assistant-message-copy-button",
+  "caffold-copy-value",
   "caffold-task-assistant-message-suggested-prompts",
   "caffold-task-changed-files",
   "caffold-task-command",

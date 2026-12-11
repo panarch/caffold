@@ -537,12 +537,18 @@ the message shows, when it shows one. **Header the agent received** below
 shows the block the agent read above the message, as plain text with Wrap and
 Copy.
 
-Every agent response carries a **Copy** action beside its time: the answer of
-a finished turn, a message shown inline while a turn is in progress, and a
-message folded into a finished turn's work details. Copy places the response's
-Markdown source on the clipboard exactly as the conversation holds it and shows
-the outcome beside the action for a moment. Prompts, reasoning summaries, and a
-message that holds only suggested requests have no Copy action.
+Every agent response and every prompt carries a **Copy** action beside its
+time: the answer of a finished turn, a message shown inline while a turn is in
+progress, a message folded into a finished turn's work details, and a prompt a
+person or an agent sent, inline or folded. A response's Copy follows its time; a
+prompt's comes just before its time, after Sent by an agent when the prompt
+has it. Copy places the message's text on the clipboard exactly as the
+conversation holds it: the Markdown source of a response or of a prompt an agent
+sent, and a person's prompt as sent, with the lines naming its attached files.
+Its icon shows the outcome for a moment, a check once the text is copied and a
+warning when it is not, and nothing beside it moves. Reasoning summaries, a
+message that holds only suggested requests, and a prompt of pictures alone
+have no Copy action.
 
 A message whose agent offered requests to send next shows each one as a button
 of its own below the message: an arrow and the name the agent gave it, in the
