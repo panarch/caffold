@@ -55,6 +55,7 @@ export interface CaffoldUpdateSnapshot {
 }
 
 interface UpdateDiagnostics {
+  handoffReport: string | null;
   handoffNode: string | null;
   targetBuildId: string | null;
   controllerBuildId: string | null;
@@ -377,6 +378,9 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       message(copy.lastUpdateNavigationTargetBuild, {
         build: diagnostics.lastNavigationAttemptBuildId ?? none,
       }),
+      ...(diagnostics.handoffReport
+        ? [message(copy.updateHistory), diagnostics.handoffReport]
+        : []),
       ...codexMcpDiagnosticLines(codexMcpDiagnostics),
     ].join("\n");
   }
@@ -698,6 +702,7 @@ function normalizeUpdateDiagnostics(
 ): UpdateDiagnostics {
   const count = diagnostics?.navigationAttemptCount;
   return {
+    handoffReport: diagnosticValue(diagnostics?.handoffReport),
     handoffNode: diagnosticValue(diagnostics?.handoffNode),
     targetBuildId: diagnosticValue(diagnostics?.targetBuildId),
     controllerBuildId: diagnosticValue(diagnostics?.controllerBuildId),

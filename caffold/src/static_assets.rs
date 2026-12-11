@@ -1622,6 +1622,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/pwa-update-lifecycle.js"
         )))),
+        "pages/pwa-update-lifecycle/diagnostics.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/pwa-update-lifecycle/diagnostics.js"
+        )))),
         "pages/pwa-update-lifecycle/machine.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/pwa-update-lifecycle/machine.js"
@@ -4668,6 +4672,7 @@ mod tests {
         assert!(pwa_update_lifecycle.body.starts_with(b"import "));
 
         for path in [
+            "pages/pwa-update-lifecycle/diagnostics.js",
             "pages/pwa-update-lifecycle/machine.js",
             "pages/pwa-update-lifecycle/runtime.js",
         ] {

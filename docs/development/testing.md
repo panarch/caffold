@@ -280,9 +280,11 @@ activate the waiting worker. Activation completion is the page's original
 worker object's `statechange`. The gate records every boundary so the
 waiting-to-active edge does not infer progress from scheduling latency or
 registration-slot polling.
-Production activation behavior remains separate contract and mocked-browser
-evidence. Report unit, complete-shell inventory, deterministic browser, and
-real-browser evidence separately.
+
+The delayed-handoff test leaves production activation enabled, holds a cache
+lookup in the outgoing worker, and checks the copied diagnostics after the
+browser activates the replacement and reloads the tab. Report unit, complete-shell
+inventory, deterministic browser, and real-browser evidence separately.
 
 ### User manual scenarios
 

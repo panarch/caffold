@@ -48,6 +48,7 @@ function createHarness(options = {}) {
   const context = {
     AbortSignal: options.AbortSignal ?? AbortSignal,
     Promise,
+    performance: options.performance ?? performance,
     Response,
     Set,
     URL,
@@ -536,6 +537,48 @@ test("activates a prepared build only after explicit user intent", async () => {
   });
   assert.equal(harness.skipWaitingCalls.length, 1);
   assert.equal(harness.claimCalls.length, 0);
+});
+
+test("acknowledges invoking skipWaiting to the requesting page", async () => {
+  const harness = createHarness();
+  const replies = [];
+  await harness.dispatchExtendable("message", {
+    data: { type: "caffold:activate-prepared-build", attempt: 2 },
+    source: { postMessage(reply) {
+      assert.equal(harness.skipWaitingCalls.length, 1);
+      replies.push(reply);
+    } },
+  });
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].type, "caffold:skip-waiting-called");
+  assert.equal(replies[0].attempt, 2);
+  assert.ok(Number.isSafeInteger(replies[0].calledAt));
+});
+
+test("reports pending shell lookups with elapsed time and forgets completed work", async () => {
+  let now = 100;
+  const lookup = deferred();
+  const entered = deferred();
+  const harness = createHarness({
+    performance: { now: () => now },
+    match: () => { entered.resolve(); return lookup.promise; },
+  });
+  const fetch = harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks/private-id?query=private" });
+  await entered.promise;
+  now = 5600;
+  const replies = [];
+  const query = {
+    data: { type: "caffold:get-update-work" },
+    ports: [{ postMessage: reply => replies.push(reply) }],
+  };
+  await harness.dispatchExtendable("message", query);
+  assert.equal(replies[0].buildId, "test-build");
+  assert.equal(replies[0].work, "cache.match / (5500 ms)");
+
+  lookup.resolve(new Response("shell"));
+  assert.equal(await (await fetch).text(), "shell");
+  await harness.dispatchExtendable("message", query);
+  assert.equal(replies[1].work, "none observed");
 });
 
 test("claims clients only after an explicit prepared-build transition", async () => {

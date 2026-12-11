@@ -1083,6 +1083,7 @@ function normalizePwaUpdateDiagnostics(
 ) {
   const attempts = diagnostics?.navigationAttemptCount;
   return {
+    handoffReport: diagnosticString(diagnostics?.handoffReport),
     handoffNode: diagnosticString(diagnostics?.handoffNode),
     targetBuildId: diagnosticString(diagnostics?.targetBuildId),
     controllerBuildId: diagnosticString(diagnostics?.controllerBuildId),

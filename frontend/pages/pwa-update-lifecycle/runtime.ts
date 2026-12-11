@@ -1,3 +1,4 @@
+import { UpdateHandoffDiagnostics } from "./diagnostics.js";
 import {
   createPwaUpdateHandoffState,
   PWA_UPDATE_HANDOFF_EFFECT,
@@ -27,6 +28,7 @@ export interface PwaUpdateSnapshot {
   state: "checking" | "ready" | "settled";
   preparedUpdate: { ready: boolean; buildId: string | null };
   diagnostics: {
+    handoffReport: string;
     handoffNode: PwaUpdateHandoffNode;
     targetBuildId: string | null;
     controllerBuildId: string | null;
@@ -63,6 +65,9 @@ export class PwaUpdateRuntime {
   private readonly serviceWorkerBuildIds: WeakMap<ServiceWorker, string>;
   private readonly serviceWorkersByBuildId: Map<string, ServiceWorker>;
   private readonly observedServiceWorkers: Map<ServiceWorker, () => void>;
+  private readonly diagnostics = new UpdateHandoffDiagnostics(() =>
+    this.emitStatus(),
+  );
   private handoffState: PwaUpdateHandoffState;
   private navigationAttemptCount: number;
   private lastNavigationAttemptBuildId: string | null;
@@ -73,7 +78,7 @@ export class PwaUpdateRuntime {
   private readonly boundUpdateFound: () => void;
   private readonly boundMessage: (event: MessageEvent) => void;
   private readonly boundControllerChange: () => void;
-  private readonly boundResume: () => void;
+  private readonly boundResume: (event: Event) => void;
   private readonly boundPageShow: (event: PageTransitionEvent) => void;
   private readonly boundOnline: () => void;
 
@@ -111,22 +116,23 @@ export class PwaUpdateRuntime {
     this.boundUpdateFound = () => this.handleUpdateFound();
     this.boundMessage = (event) => this.handleMessage(event);
     this.boundControllerChange = () => {
-      this.syncServiceWorkerState({ resumeHandoff: false });
+      this.diagnostics.observeController();
+      this.syncServiceWorkerState();
       void this.pruneShellCachesIfSafe();
     };
-    this.boundResume = () => {
+    this.boundResume = (event) => {
       if (document.visibilityState === "visible") {
-        this.syncServiceWorkerState({ resumeHandoff: true });
+        this.syncServiceWorkerState(event.type);
         void this.checkForUpdate();
       }
     };
     this.boundPageShow = (event) => {
       if (event.persisted) {
-        this.boundResume();
+        this.boundResume(event);
       }
     };
     this.boundOnline = () => {
-      this.syncServiceWorkerState({ resumeHandoff: true });
+      this.syncServiceWorkerState("online");
       void this.checkForUpdate();
     };
   }
@@ -177,6 +183,7 @@ export class PwaUpdateRuntime {
       return;
     }
     this.connected = true;
+    this.diagnostics.connect();
     this.dispatchHandoff({
       type: PWA_UPDATE_HANDOFF_EVENT.CONNECTED,
       phase: this.targetPhase(),
@@ -193,6 +200,7 @@ export class PwaUpdateRuntime {
       return;
     }
     this.connected = false;
+    this.diagnostics.disconnect();
     this.registration?.removeEventListener(
       "updatefound",
       this.boundUpdateFound,
@@ -238,6 +246,7 @@ export class PwaUpdateRuntime {
         buildId: this.readyServiceWorkerBuildId,
       },
       diagnostics: {
+        handoffReport: this.diagnostics.report(),
         handoffNode: this.handoffState.node,
         targetBuildId: this.handoffState.targetBuildId,
         controllerBuildId: this.controllerBuildId(),
@@ -259,7 +268,7 @@ export class PwaUpdateRuntime {
     const request = Promise.resolve()
       .then(() => registration.update())
       .then(() => {
-        this.syncServiceWorkerState({ resumeHandoff: false });
+        this.syncServiceWorkerState();
         return registration;
       })
       .catch(() => null)
@@ -269,7 +278,7 @@ export class PwaUpdateRuntime {
           if (this.serverBuildId === checkedBuildId) {
             this.settledCheckServerBuildId = checkedBuildId;
           }
-          this.syncServiceWorkerState({ resumeHandoff: false });
+          this.syncServiceWorkerState();
           this.ensureServerBuildChecked();
         }
       });
@@ -284,12 +293,15 @@ export class PwaUpdateRuntime {
     if (!worker || !buildId || buildId === this.currentBuildId) {
       return;
     }
-    this.dispatchHandoff({
-      type: PWA_UPDATE_HANDOFF_EVENT.ACTIVATION_REQUESTED,
-      buildId,
-      generation: this.preparedGeneration,
-      phase: this.phaseForWorker(worker, buildId),
-    });
+    this.dispatchHandoff(
+      {
+        type: PWA_UPDATE_HANDOFF_EVENT.ACTIVATION_REQUESTED,
+        buildId,
+        generation: this.preparedGeneration,
+        phase: this.phaseForWorker(worker, buildId),
+      },
+      "reload",
+    );
     this.emitStatus();
   }
 
@@ -315,7 +327,7 @@ export class PwaUpdateRuntime {
       this.boundControllerChange,
     );
     this.attachUpdateChecks();
-    this.syncServiceWorkerState({ resumeHandoff: true });
+    this.syncServiceWorkerState("connect");
     void this.checkForUpdate();
   }
 
@@ -341,11 +353,20 @@ export class PwaUpdateRuntime {
       this.firstInstallationServiceWorker = worker;
       this.suppressNextServiceWorkerAsFirstInstall = false;
     }
-    this.syncServiceWorkerState({ resumeHandoff: false });
+    this.syncServiceWorkerState();
   }
 
   private handleMessage(event: MessageEvent) {
     if (!this.connected) {
+      return;
+    }
+    if (event.data?.type === "caffold:skip-waiting-called") {
+      this.diagnostics.acknowledge(
+        event.source,
+        event.data.attempt,
+        event.data.calledAt,
+      );
+      this.emitStatus();
       return;
     }
     const buildId = event.data?.buildId;
@@ -355,7 +376,7 @@ export class PwaUpdateRuntime {
     ) {
       // The custom response is only a hint. The current controller still decides
       // whether the intended build owns this document.
-      this.syncServiceWorkerState({ resumeHandoff: false });
+      this.syncServiceWorkerState();
       return;
     }
     if (
@@ -369,15 +390,14 @@ export class PwaUpdateRuntime {
     const worker = event.source as ServiceWorker;
     this.recordServiceWorkerBuild(worker, buildId);
     this.observeServiceWorker(worker);
-    this.syncServiceWorkerState({ resumeHandoff: false });
+    this.syncServiceWorkerState();
   }
 
   private observeServiceWorker(worker: ServiceWorker | null | undefined) {
     if (!this.connected || !worker || this.observedServiceWorkers.has(worker)) {
       return;
     }
-    const listener = () =>
-      this.syncServiceWorkerState({ resumeHandoff: false });
+    const listener = () => this.syncServiceWorkerState();
     this.observedServiceWorkers.set(worker, listener);
     worker.addEventListener("statechange", listener);
   }
@@ -387,11 +407,7 @@ export class PwaUpdateRuntime {
     this.serviceWorkersByBuildId.set(buildId, worker);
   }
 
-  private syncServiceWorkerState({
-    resumeHandoff = false,
-  }: {
-    resumeHandoff?: boolean;
-  } = {}) {
+  private syncServiceWorkerState(resumeReason?: string) {
     if (!this.connected) {
       return;
     }
@@ -422,7 +438,7 @@ export class PwaUpdateRuntime {
         worker.postMessage({ type: GET_SERVICE_WORKER_BUILD_ID_MESSAGE });
       }
     }
-    this.syncHandoffState({ resumeHandoff });
+    this.syncHandoffState(resumeReason);
     this.emitStatus();
     this.ensureServerBuildChecked();
   }
@@ -540,10 +556,13 @@ export class PwaUpdateRuntime {
     }
   }
 
-  private syncHandoffState({ resumeHandoff }: { resumeHandoff: boolean }) {
+  private syncHandoffState(resumeReason?: string) {
     let buildId = this.handoffState.targetBuildId;
     if (!buildId) {
       return;
+    }
+    if (resumeReason) {
+      this.diagnostics.event(`recheck (${resumeReason})`);
     }
     if (
       this.readyServiceWorkerBuildId &&
@@ -564,10 +583,13 @@ export class PwaUpdateRuntime {
 
     const controllerBuildId = this.controllerBuildId();
     if (controllerBuildId === buildId) {
-      this.dispatchHandoff({
-        type: PWA_UPDATE_HANDOFF_EVENT.CONTROLLER_CONFIRMED,
-        buildId,
-      });
+      this.dispatchHandoff(
+        {
+          type: PWA_UPDATE_HANDOFF_EVENT.CONTROLLER_CONFIRMED,
+          buildId,
+        },
+        resumeReason,
+      );
       return;
     }
 
@@ -583,17 +605,23 @@ export class PwaUpdateRuntime {
       });
       return;
     }
-    this.dispatchHandoff({
-      type: PWA_UPDATE_HANDOFF_EVENT.TARGET_PHASE_CHANGED,
-      buildId,
-      phase,
-    });
-    if (resumeHandoff && this.handoffState.targetBuildId) {
-      this.dispatchHandoff({
-        type: PWA_UPDATE_HANDOFF_EVENT.RESUME_REQUESTED,
-        buildId: this.handoffState.targetBuildId,
-        phase: this.targetPhase(),
-      });
+    this.dispatchHandoff(
+      {
+        type: PWA_UPDATE_HANDOFF_EVENT.TARGET_PHASE_CHANGED,
+        buildId,
+        phase,
+      },
+      resumeReason,
+    );
+    if (resumeReason && this.handoffState.targetBuildId) {
+      this.dispatchHandoff(
+        {
+          type: PWA_UPDATE_HANDOFF_EVENT.RESUME_REQUESTED,
+          buildId: this.handoffState.targetBuildId,
+          phase: this.targetPhase(),
+        },
+        resumeReason,
+      );
     }
   }
 
@@ -678,22 +706,42 @@ export class PwaUpdateRuntime {
     );
   }
 
-  private dispatchHandoff(event: PwaUpdateHandoffEvent) {
+  private dispatchHandoff(
+    event: PwaUpdateHandoffEvent,
+    reason: string = event.type,
+  ) {
+    const previousTarget = this.handoffState.targetBuildId;
     const transition = transitionPwaUpdateHandoff(this.handoffState, event);
     this.handoffState = transition.state;
+    if (previousTarget && !transition.state.targetBuildId) {
+      this.diagnostics.stop();
+    }
+    if (
+      event.type === PWA_UPDATE_HANDOFF_EVENT.ACTIVATION_REQUESTED ||
+      event.type === PWA_UPDATE_HANDOFF_EVENT.PREPARED_REPLACED
+    ) {
+      const build = transition.state.targetBuildId;
+      const worker = this.workerForBuild(build);
+      if (build && worker) {
+        this.diagnostics.begin(worker, this.currentBuildId, build, reason);
+      }
+    }
     for (const effect of transition.effects) {
-      this.performHandoffEffect(effect);
+      this.performHandoffEffect(effect, reason);
     }
   }
 
-  private performHandoffEffect(effect: PwaUpdateHandoffEffect) {
+  private performHandoffEffect(effect: PwaUpdateHandoffEffect, reason: string) {
     const worker = this.workerForBuild(effect.buildId);
     if (
       effect.type === PWA_UPDATE_HANDOFF_EFFECT.ACTIVATE_TARGET &&
       worker?.state === "installed" &&
       worker === this.registration?.waiting
     ) {
-      worker.postMessage({ type: ACTIVATE_PREPARED_BUILD_MESSAGE });
+      worker.postMessage({
+        type: ACTIVATE_PREPARED_BUILD_MESSAGE,
+        attempt: this.diagnostics.sendingActivation(reason),
+      });
       return;
     }
     if (
@@ -702,10 +750,13 @@ export class PwaUpdateRuntime {
       worker === this.registration?.active &&
       this.controllerBuildId() !== effect.buildId
     ) {
+      this.diagnostics.event(`claim (${reason})`);
       worker.postMessage({ type: CLAIM_PREPARED_BUILD_MESSAGE });
       return;
     }
     if (effect.type === PWA_UPDATE_HANDOFF_EFFECT.RELOAD) {
+      this.diagnostics.observeController(true);
+      this.diagnostics.event(`reload document (${reason})`);
       this.navigationAttemptCount += 1;
       this.lastNavigationAttemptBuildId = effect.buildId;
       this.onReloadReady();
@@ -815,6 +866,7 @@ export class PwaUpdateRuntime {
       status.state,
       status.preparedUpdate.ready,
       status.preparedUpdate.buildId,
+      status.diagnostics.handoffReport,
       status.diagnostics.handoffNode,
       status.diagnostics.targetBuildId,
       status.diagnostics.controllerBuildId,
