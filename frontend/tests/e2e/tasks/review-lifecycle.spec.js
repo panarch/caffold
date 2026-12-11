@@ -77,6 +77,18 @@ test("preserves conversation and thread-local Review state while lifecycles deac
   await expect(review).toHaveAttribute("data-persist-probe", "kept");
 });
 
+test("selects Conversation from Review over the Tasks list", { tag: "@server-steady" }, async ({ page }) => {
+  const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
+  await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
+  await expect(taskReview).toBeVisible();
+  await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+});
+
 test("returns from a linked PNG to the same passage in the conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
   const name = `conversation-return-${testInfo.project.name}.png`;
   const path = repositoryPath("frontend/tests/e2e/fixtures/home/src", name);

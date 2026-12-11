@@ -1178,6 +1178,32 @@ test("keeps what was sent in place and turns Send until creation is answered", {
   expect(scenario.pageErrors).toEqual([]);
 });
 
+test("keeps the Tasks list under a Conversation created at home", { tag: "@phone" }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, { contextPath: "." });
+  await page.goto("/");
+  const tasksPage = page.locator("caffold-tasks-page");
+  const composer = tasksPage.locator(".task-new-form");
+  await expect(tasksPage).toHaveAttribute("data-tasks-view", "home");
+  await composer.locator(".task-model-button").click();
+  await composer.locator('.task-model-popover [data-effort="xhigh"]').click();
+  const prompt = composer.locator('textarea[name="prompt"]');
+  await prompt.fill("Inspect the planner changes");
+  await pasteImage(prompt, "planner-layout.png");
+  await expect(composer.locator(".task-composer-attachment")).toHaveCount(1);
+  await prompt.press("Enter");
+  const conversation = `/tasks/${scenario.threadId}`;
+  await expect(page).toHaveURL(conversation);
+
+  await page.getByRole("button", { name: "Back to tasks" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator(`.task-row[data-thread-id="${scenario.threadId}"]`)).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(conversation);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  expect(scenario.pageErrors).toEqual([]);
+});
+
 test("turns New Task into the Task it starts, so Back leaves both", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -1196,6 +1222,8 @@ test("turns New Task into the Task it starts, so Back leaves both", { tag: "@ser
 
   await page.goBack();
   await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
   expect(scenario.pageErrors).toEqual([]);
 });
 

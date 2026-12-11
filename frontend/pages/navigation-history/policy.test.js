@@ -95,6 +95,7 @@ test("selecting Notes can keep the URL and change both the owner and Back destin
 });
 
 test("returning to Tasks restores its linked documents above their source", () => {
+  const list = { kind: "tasks", new: false, threadId: "", cwd: "" };
   const state = {
     tab: "notes",
     beneath: notes,
@@ -113,7 +114,8 @@ test("returning to Tasks restores its linked documents above their source", () =
   assert.deepEqual(selection.plan, {
     destination: { route: journal, tab: "tasks" },
     entries: [
-      { route: task, action: "push", beneath: draft },
+      { route: list, action: "traverse", beneath: null, steps: 1 },
+      { route: task, action: "push", beneath: list },
       { route: draft, action: "push", beneath: task, taskTrail: [task] },
       {
         route: journal,

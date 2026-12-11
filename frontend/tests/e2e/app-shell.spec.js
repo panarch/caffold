@@ -196,6 +196,29 @@ test("returns a workspace tab to the screen it last showed", { tag: "@server-ste
   await expect(page).toHaveURL("/settings/appearance");
 });
 
+test("resumes a Conversation above the Tasks list and remembers the Settings page", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
+  const source = await seedNoteLinkTask(page, "thread_conversation_reentry");
+  const conversation = `/tasks/${source.threadId}`;
+  await page.goto(conversation);
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  await tabs.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL("/settings");
+  await page.locator('button[data-settings-section="appearance"]').click();
+  await expect(page).toHaveURL("/settings/appearance");
+
+  await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(conversation);
+
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await tabs.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL("/settings/appearance");
+});
+
 test("Tasks and Notes resume their own documents and Back destinations", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   const source = await seedNoteLinkTask(page, "thread_note_reentry");
   await page.goto("data:text/html,<title>Before Caffold</title>");
@@ -243,6 +266,10 @@ test("Tasks and Notes resume their own documents and Back destinations", { tag: 
   await page.goBack();
   await expect(page).toHaveURL(`/tasks/${source.threadId}`);
   await expect(link).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
   await page.goForward();
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
@@ -537,6 +564,45 @@ test("returns from a link to the screen it was followed from", { tag: "@server-s
   await expect(page).toHaveURL("/notes/link-target");
   await page.goBack();
   await expect(page).toHaveURL("/settings/appearance");
+});
+
+test("follows a link to a Conversation over the Tasks list", { tag: "@server-steady" }, async ({ page }) => {
+  const task = await seedNoteLinkTask(page, "thread_conversation_link");
+  await page.goto("/notes/inbox");
+  await expect(page.locator('caffold-note-document[data-note-side="primary"]')).toContainText("Inbox");
+  const conversation = `/tasks/${task.threadId}`;
+  await followLink(page, conversation);
+  await expect(page).toHaveURL(conversation);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(conversation);
+});
+
+test("restores a Conversation above the visit's list from older History API entries", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const task = await seedNoteLinkTask(page, "thread_conversation_legacy");
+  const conversation = `/tasks/${task.threadId}`;
+  await page.addInitScript((destination) => {
+    Object.defineProperty(window, "navigation", { configurable: true, value: undefined });
+    if (location.pathname === "/settings" && !history.state?.caffoldNavigation) {
+      history.replaceState({ caffoldNavigation: { beneath: null } }, "", "/settings");
+      history.pushState({ caffoldNavigation: { beneath: "/settings" } }, "", "/settings/appearance");
+      history.pushState({ caffoldNavigation: { beneath: "/settings/appearance" } }, "", "/");
+      history.pushState({ caffoldNavigation: { beneath: "/" } }, "", destination);
+    }
+  }, conversation);
+
+  await page.goto("/settings");
+  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
+  await expect(link).toBeVisible();
+  await expect(page).toHaveURL(conversation);
+  await page.reload();
+  await expect(link).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(conversation);
+  await expect(link).toBeVisible();
 });
 
 // Browser Back returns to the screen just left, whatever its place: another

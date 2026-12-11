@@ -193,78 +193,70 @@ test("cleans keyboard state before route state, URL, and workspace mutations", a
   ]);
 });
 
-// A notification arrives from outside, so its Task opens over the screens it
-// sits under and Back reaches the Task list rather than what was interrupted.
-for (const [label, currentRoute, locationHref, locationPathname, expected] of [
-  [
-    "keeps the Task list it opens over",
-    { kind: "tasks" },
-    "https://caffold.test/tasks",
-    "/tasks",
-    ["history-push:/tasks/thread-1", "workspace-open", "update-status"],
-  ],
-  [
-    "puts the Task list under the screen it interrupts",
-    { kind: "settings", section: "appearance" },
-    "https://caffold.test/settings/appearance",
-    "/settings/appearance",
-    [
-      "history-push:/",
-      "history-push:/tasks/thread-1",
-      "workspace-open",
-      "update-status",
-    ],
-  ],
-  [
-    "navigates to the Task conversation when open on another surface of the same Task",
-    { kind: "task-terminal", threadId: "thread-1", terminal: { sessionNumber: 1 } },
-    "https://caffold.test/tasks/thread-1/terminal",
-    "/tasks/thread-1/terminal",
-    ["history-push:/tasks/thread-1", "workspace-open", "update-status"],
-  ],
-]) {
-  test(`a notification route ${label}`, async () => {
-    const calls = [];
-    const owner = {
-      applyRoute: appShell.applyRoute,
-      currentRoute,
-      initialPath: "",
-      navigationHistory: new NavigationHistory(),
-      historyVisit: 1,
-      firstRetainedDepth: 0,
-      historyBrowser: appShell.historyBrowser,
-      writeHistoryEntry: appShell.writeHistoryEntry,
-      keyboardNavigation: { routeWillChange: () => {} },
-      setBootstrapError: () => {},
-      taskWorkspace: {
-        openRoute: async () => calls.push("workspace-open"),
-        recoverForeground: async () => ({ recovered: true }),
-      },
-      refreshCaffoldUpdate: () => calls.push("update-status"),
-    };
-    globalThis.window.location = {
-      href: locationHref,
-      origin: "https://caffold.test",
-      pathname: locationPathname,
-      search: "",
-    };
-    globalThis.window.history = {
-      pushState: (_entry, _title, url) => calls.push(`history-push:${url}`),
-      replaceState: (_entry, _title, url) => calls.push(`history-replace:${url}`),
-    };
+test("a notification opens its Conversation over the current Tasks list", async () => {
+  const calls = [];
+  const { owner } = historyOwner({ currentUrl: "/", beneath: null, calls });
+  owner.taskWorkspace.recoverForeground = async () => ({ recovered: true });
+  owner.refreshCaffoldUpdate = () => calls.push("update-status");
 
-    owner.navigationHistory.arrive(currentRoute, { beneath: null, depth: 0 }, "initial", owner.historyBrowser());
-    const recovery = await appShell.recoverForeground.call(owner, {
-      activationRoute: "/tasks/thread-1",
-      initialActivation: false,
-      isCurrent: () => true,
-      progress: { activatingRoute: () => {} },
-    });
-
-    assert.deepEqual(calls, expected);
-    assert.deepEqual(recovery, { recovered: true });
+  const recovery = await owner.recoverForeground({
+    activationRoute: "/tasks/one",
+    initialActivation: false,
+    isCurrent: () => true,
+    progress: { activatingRoute() {} },
   });
-}
+  assert.deepEqual(recovery, { recovered: true });
+  assert.deepEqual(calls, [
+    "history-push:/tasks/one",
+    "open:/tasks/one",
+    "update-status",
+  ]);
+});
+
+test("settles a Conversation using the index after the browser pushes it", () => {
+  const calls = [];
+  const { owner } = historyOwner({ currentUrl: "/", beneath: null, calls });
+  const currentEntry = { index: 0 };
+  window.navigation = { currentEntry };
+  const pushState = window.history.pushState;
+  window.history.pushState = (state, title, url) => {
+    pushState(state, title, url);
+    currentEntry.index++;
+  };
+
+  assert.equal(owner.navigateToRoute(parseRoute("/tasks/one")), true);
+  assert.deepEqual(calls, ["history-push:/tasks/one", "open:/tasks/one"]);
+  assert.equal(currentEntry.index, 1);
+});
+
+test("a notification from the same Task's Terminal reaches the list before opening Conversation", async () => {
+  const calls = [];
+  const { owner, reach } = historyOwner({
+    currentUrl: "/tasks/one/terminal",
+    beneath: "/",
+    calls,
+  });
+  owner.taskWorkspace.recoverForeground = async () => ({ recovered: true });
+  owner.refreshCaffoldUpdate = () => calls.push("update-status");
+  const notification = {
+    activationRoute: "/tasks/one",
+    initialActivation: false,
+    isCurrent: () => true,
+    progress: { activatingRoute() {} },
+  };
+
+  assert.deepEqual(await owner.recoverForeground(notification), { retry: true });
+  assert.deepEqual(calls, ["history-go:-1"]);
+  reach("/", { caffoldNavigation: { beneath: null, depth: 0 } });
+  assert.deepEqual(await owner.recoverForeground(notification), { recovered: true });
+  assert.deepEqual(calls, [
+    "history-go:-1",
+    "history-replace:/",
+    "history-push:/tasks/one",
+    "open:/tasks/one",
+    "update-status",
+  ]);
+});
 
 // A shell owner whose browser history is a stub, with the popstate listener
 // the shell installs, as browsers without the Navigation API use.
@@ -388,7 +380,7 @@ test("going up rewinds one entry and opens the screen asked for", async () => {
 test("rewinds legacy entries to the first Caffold screen before presenting the list", () => {
   const calls = [];
   const { owner, reach } = historyOwner({
-    currentUrl: "/tasks/one",
+    currentUrl: "/tasks/one/review",
     beneath: "/tasks/two",
     calls,
   });
@@ -425,7 +417,7 @@ test("a notification waits for an in-flight rewind before opening its Task", asy
     "history-go:-1",
     "history-replace:/notes",
     "open:/notes",
-    "history-push:/",
+    "history-replace:/",
     "history-push:/tasks/notified",
     "open:/tasks/notified",
   ]);
@@ -453,7 +445,7 @@ test("an unrelated traversal during a Notes list request restores the reached No
 
 test("an interrupted entry chain shows the screen the browser accepted and resumes from it", async () => {
   const calls = [];
-  const { owner } = historyOwner({ currentUrl: "/settings/voice", beneath: "/settings", calls });
+  const { owner } = historyOwner({ currentUrl: "/settings", beneath: null, calls });
   const pushState = window.history.pushState;
   const task = parseRoute("/tasks/notified");
   window.history.pushState = (state, title, url) => {
@@ -466,11 +458,11 @@ test("an interrupted entry chain shows the screen the browser accepted and resum
   await assert.rejects(owner.applyRoute(task, { activation: true }), /write rejected/);
   assert.equal(window.location.pathname, "/");
   assert.equal(routeUrl(owner.currentRoute), "/");
-  assert.deepEqual(calls, ["history-push:/", "open:/"]);
+  assert.deepEqual(calls, ["history-replace:/", "open:/"]);
 
   window.history.pushState = pushState;
   await owner.applyRoute(task, { activation: true });
-  assert.deepEqual(calls, ["history-push:/", "open:/", "history-push:/tasks/notified", "open:/tasks/notified"]);
+  assert.deepEqual(calls, ["history-replace:/", "open:/", "history-push:/tasks/notified", "open:/tasks/notified"]);
 });
 
 test("records the screen a native link was followed from", async () => {

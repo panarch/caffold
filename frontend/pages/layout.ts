@@ -805,8 +805,12 @@ export class CaffoldAppShell extends CaffoldElement {
   private historyBrowser(): HistoryBrowser {
     const shell = this;
     return {
-      index: window.navigation?.currentEntry?.index,
-      length: window.history.length,
+      get index() {
+        return window.navigation?.currentEntry?.index;
+      },
+      get length() {
+        return window.history.length;
+      },
       get firstRetainedDepth() {
         return shell.firstRetainedDepth;
       },

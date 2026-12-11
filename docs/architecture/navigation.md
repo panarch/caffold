@@ -298,6 +298,11 @@ one action. A browser tab can return to the preceding site. An installed app
 hands Back to the platform. Scroll position and the panes visible beside the
 active route do not change where Back goes.
 
+A Conversation occupies the entry immediately above the Tasks list. Back from
+the Conversation opens the list, and Forward from that list restores the
+Conversation. A linked Note or Review opened from the Conversation can sit above
+it and follow its own return path.
+
 ### Workspace transitions
 
 The [workspace policy](../../frontend/pages/navigation-history/policy.ts)
@@ -308,16 +313,16 @@ actions lead to the same URL.
 
 | Action | Screen and selected tab | Browser history |
 | --- | --- | --- |
-| Open a route | The same address keeps its tab. A presentation change keeps the current screen and its owner. Other destinations select their route's tab. | Keep an identical entry. Reuse the visit's first retained entry for a workspace list. Replace a presentation change. Push an ordinary new screen above its source. |
+| Open a route | The same address keeps its tab. A presentation change keeps the current screen and its owner. Other destinations select their route's tab. | Keep an identical entry. Reuse the visit's first retained entry for a workspace list. Open a Conversation over the Tasks list. Replace a presentation change. Push an ordinary new screen above its source. |
 | Open a parent, including Visible Back | Open the parent in the current tab with its display options. | Back from a Task-owned Note rewinds one link in its return path. An address parent rewinds one entry when the entry underneath shows that parent, and otherwise replaces the current entry. A workspace list uses the visit's first retained entry. |
-| Choose a Task in the Task Switcher | Choosing a different Task from within a Task opens its Conversation in Tasks. Other choices use ordinary route rules. | Rebuild the different Task's Conversation immediately above the Tasks list. A later file opens above that Conversation. |
+| Choose a Task in the Task Switcher | Open the chosen Task's Conversation or recovery screen. | Apply the route rules for a Conversation. A recovery screen chosen from a different Task opens over the Tasks list. |
 | Choose the Notes tab | Resume its own Note, including its companion, or its list. The owner is Notes even if the same URL was open in Tasks. | Open a remembered Note immediately above the Notes list. Back reaches the list and Forward restores the Note. |
-| Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | A remembered ordinary detail opens directly. For a Task-owned Note, restore the source Task and each followed Note in order. Lists use the first retained entry. |
+| Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | Apply the route rules to the remembered screen. For a Task-owned Note, reopen the source Task and each followed Note in order. |
 | Reselect the current tab | From a Task-owned Note, return to the link's source under Tasks. From a compact detail occupying its own navigator, open its parent. | Retrace one link or apply the parent rule. A visible navigator scrolls to the top. A Notes pair shown side by side stays in place. |
-| Follow an internal link | Open the linked detail. A Note linked from a Task, or from another Note on that Task's return path, belongs to Tasks. | Keep the source immediately underneath. Record a push the browser already made in place. Links to workspace lists reuse the visit's first retained entry. |
-| Open an address or activate a Task from a notification | Open the destination in its route's tab. A shared Note address opens in Notes. | Write the declared parents beneath it. An initial address uses the entry the browser just loaded. A notification appends only the part of the parent chain still needed from the current screen. |
-| Correct a route or canonicalize its URL | Open the corrected screen. Updating a Task-owned Note's presentation keeps its owner. | A correction to a workspace list uses the first retained entry. Other corrections and canonical URL updates replace the current entry. |
-| Reload, Back or Forward | Adopt the owner and route of the entry the browser reached. | Restore its recorded position. A reached list with older entries underneath must finish its rewind before presentation. |
+| Follow an internal link | Open the linked detail. A Note linked from a Task, or from another Note on that Task's return path, belongs to Tasks. | Use the route rules for workspace lists and Conversations. Ordinary links keep the source immediately underneath. Record a push the browser already made in place. |
+| Open an address or activate a Task from a notification | Open the destination in its route's tab. A shared Note address opens in Notes. | An initial address uses the entry the browser just loaded and writes the declared parent chain. A Conversation notification uses the Tasks list. Other notification destinations append the part of their declared parent chain still needed. |
+| Correct a route or canonicalize its URL | Open the corrected screen. Updating a Task-owned Note's presentation keeps its owner. | A corrected workspace list uses the first retained entry. Place a corrected Conversation over the Tasks list and reuse its current entry when the list is already beneath it. Remaining corrections and canonical URL updates replace the current entry. |
+| Reload, Back or Forward | Adopt the owner and route of the entry the browser reached. | Restore its recorded position. A list with older entries underneath rewinds before presentation. If a reached Conversation lacks the Tasks list in the required position, rebuild the pair from the first retained entry. |
 
 A Section at `/?section=...` and lists inside a Task have their own routes.
 Two routes show the same place when `routeSamePlace` matches. Presentation

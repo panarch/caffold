@@ -6,6 +6,7 @@ import {
   routeEquals,
   routeSamePlace,
   routeTab,
+  routeTarget,
 } from "../../navigation-routes.js";
 
 export type WorkspaceTab = ReturnType<typeof routeTab>;
@@ -84,7 +85,12 @@ type WorkspaceEvent =
       initial: boolean;
       rewind?: Rewind;
     }
-  | { type: "settle-arrival"; route: ParsedRoute };
+  | {
+      type: "settle-entry";
+      route: ParsedRoute;
+      firstRetainedDepth: number;
+      canGoBack: boolean;
+    };
 
 export interface WorkspacePlan {
   entries: HistoryEntry[];
@@ -117,7 +123,10 @@ export function transitionWorkspace(
     case "switch-task":
       return plan(state, openRoute(state, current, event.route, true));
     case "follow-link":
-      if (!event.browserPushed && isWorkspaceList(event.route)) {
+      if (
+        !event.browserPushed &&
+        (isWorkspaceList(event.route) || conversationList(event.route))
+      ) {
         return plan(state, openRoute(state, current, event.route));
       }
       return plan(state, [
@@ -126,16 +135,27 @@ export function transitionWorkspace(
     case "open-address":
       return plan(state, externalEntry(state, undefined, event.route, true));
     case "activate-task":
+      if (conversationList(event.route)) {
+        return plan(state, openRoute(state, current, event.route));
+      }
       return plan(
         state,
         externalEntry(state, current?.route, event.route, false),
         { route: event.route },
       );
-    case "correct-route":
+    case "correct-route": {
       if (isWorkspaceList(event.route)) {
         return plan(state, openRoute(state, current, event.route));
       }
+      const list = conversationList(event.route);
+      if (list && !routeSamePlace(state.beneath, list)) {
+        return plan(
+          state,
+          openAboveList(state, event.route, list, current?.route),
+        );
+      }
       return plan(state, [correctRoute(state, current, event.route)]);
+    }
     case "canonicalize":
       return plan(state, [correctRoute(state, current, event.route)]);
     case "restore-tabs": {
@@ -149,16 +169,28 @@ export function transitionWorkspace(
       return plan(remember(state, event.position, event.visit), []);
     case "browser-arrived":
       return browserArrived(state, event);
-    case "settle-arrival":
+    case "settle-entry": {
       // A list can arrive above older entries even when the browser just
       // created it. Its confirmed predecessor determines the remaining rewind.
       if (isWorkspaceList(event.route) && state.beneath) {
         return plan(state, [workspaceList(state, event.route)]);
       }
+      const list = conversationList(event.route);
+      if (
+        list &&
+        (!routeSamePlace(state.beneath, list) ||
+          state.depth !== event.firstRetainedDepth + 1 ||
+          !event.canGoBack)
+      ) {
+        // Arrivals and traversal fallbacks can leave a Conversation
+        // without the visit's list immediately beneath it.
+        return plan(state, openAboveList(state, event.route, list));
+      }
       return plan(state, [], {
         route: event.route,
         taskTrail: current?.taskTrail,
       });
+    }
   }
 }
 
@@ -176,9 +208,14 @@ function selectTab(
   }
   const position = state.tabs[tab];
   if (position?.taskTrail) {
-    // Reopen the Task and its links so physical Back can retrace the path.
+    // Back retraces the links to their source. A Conversation source
+    // sits above the Tasks list, like any other Conversation.
     const path = [...position.taskTrail, position.route];
-    const entries = [step(path[0], current?.route ?? null)];
+    const source = path[0];
+    const list = conversationList(source);
+    const entries = list
+      ? openAboveList(state, source, list, current?.route)
+      : [step(source, current?.route ?? null)];
     for (let index = 1; index < path.length; index++) {
       entries.push({
         ...step(path[index], path[index - 1]),
@@ -191,7 +228,7 @@ function selectTab(
   if (tab === "notes" && state.tab !== tab) {
     const list = parentRoute(route);
     if (list) {
-      return [workspaceList(state, list), step(route, list)];
+      return openAboveList(state, route, list, current?.route);
     }
   }
   return openRoute(state, current, route);
@@ -231,6 +268,10 @@ function openRoute(
   }
   if (isWorkspaceList(route)) {
     return [workspaceList(state, route)];
+  }
+  const list = conversationList(route);
+  if (list) {
+    return openAboveList(state, route, list, from);
   }
   if (switchedTask && from?.threadId && from.threadId !== route.threadId) {
     const list = parentRoute(route);
@@ -367,6 +408,26 @@ function workspaceList(
   return state.beneath
     ? { ...rewind(route), steps: state.depth ?? 1 }
     : replace(route, null);
+}
+
+function openAboveList(
+  state: WorkspaceState,
+  route: ParsedRoute,
+  list: ParsedRoute,
+  from?: ParsedRoute,
+): HistoryEntry[] {
+  const entry = step(route, list);
+  return routeSamePlace(from, list)
+    ? [entry]
+    : [workspaceList(state, list), entry];
+}
+
+function conversationList(route: ParsedRoute) {
+  return route.kind === "tasks" &&
+    route.threadId &&
+    routeTarget(route) === "detail"
+    ? parentRoute(route)
+    : null;
 }
 
 function plan(
