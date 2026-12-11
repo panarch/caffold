@@ -4,6 +4,7 @@ import test from "node:test";
 import { applyDisplayLocale } from "#app/localization.js";
 import {
   cleanRelativeTaskPath,
+  contextCompactionLabel,
   effectiveTaskFileRoot,
   formatDecision,
   formatDuration,
@@ -213,11 +214,25 @@ test("other work reads by the agent's own name for it", () => {
     text: "Status: inProgress",
     tone: "neutral",
   });
-  assert.deepEqual(otherWorkPresentation({ name: "Compacting context", status: "failed" }), {
-    label: "Compacting context",
+  assert.deepEqual(otherWorkPresentation({ name: "Viewing an image", status: "failed" }), {
+    label: "Viewing an image",
     text: "Status: failed",
     tone: "danger",
   });
+});
+
+test("a context compaction reads in the reader's language by how far it got", (t) => {
+  assert.equal(contextCompactionLabel("inProgress"), "Compacting context");
+  assert.equal(contextCompactionLabel("completed"), "Context compacted");
+  assert.equal(contextCompactionLabel("failed"), "Context compaction failed");
+  assert.equal(contextCompactionLabel("declined"), null);
+  assert.equal(contextCompactionLabel(undefined), null);
+
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(contextCompactionLabel("inProgress"), "컨텍스트 압축 중");
+  assert.equal(contextCompactionLabel("completed"), "컨텍스트 압축 완료");
+  assert.equal(contextCompactionLabel("failed"), "컨텍스트 압축 실패");
 });
 
 test("other work with nothing said about it is still nameable", () => {

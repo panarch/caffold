@@ -145,6 +145,7 @@ export function isWorkEvent(event: TaskEvent) {
     "file_change",
     "tool_call",
     "other_work",
+    "context_compaction",
     "task_failed",
     "approval_resolved",
   ].includes(event.type);

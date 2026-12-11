@@ -46,6 +46,7 @@ import {
 } from "./conversation/components/command.js";
 import "./conversation/components/command-dialog.js";
 import type { CaffoldTaskCommandDialog } from "./conversation/components/command-dialog.js";
+import "./conversation/components/event-capsule.js";
 import {
   CaffoldTaskRunGroup,
   type RunGroupDisclosureIntentDetail,
@@ -140,6 +141,7 @@ const CONVERSATION_COMPONENTS = [
   "caffold-task-assistant-message-suggested-prompts",
   "caffold-task-changed-files",
   "caffold-task-command",
+  "caffold-task-event-capsule",
   "caffold-task-run-group",
   "caffold-task-markdown",
   "caffold-task-code-block",
@@ -612,10 +614,10 @@ export class CaffoldTaskConversation extends CaffoldElement {
           class="task-event task-event-status"
           data-event-id=${entry.eventId || nothing}
           data-event-type=${entry.eventType}
-          data-event-status=${entry.status}
         >
-          <span class="task-status-chip">${entry.summary}</span>
-          ${observedTime(entry.time)}
+          <caffold-task-event-capsule
+            .event=${entry.event}
+          ></caffold-task-event-capsule>
         </li>`;
       case "user-message":
         return html`<li

@@ -519,6 +519,14 @@ the same way finished commands do, into one **Called N tools** card that never
 holds a command. Work that is not a call to a tool keeps a card with the
 agent's name for it and its status.
 
+The agent compacting its context reads as one centered capsule with its time:
+**Compacting context**, then **Context compacted**, or **Context compaction
+failed** in red. How an approval ended, such as **Approved by Jev · 3%
+concern**, and any other event with nothing more to show read as the same
+capsule, and each keeps that look once its turn folds into work details. When
+the capsule and its time do not fit one line, the time moves under the capsule,
+and a capsule wider than the line wraps inside itself.
+
 A prompt a person sent reads as the characters typed into the Composer, so
 Markdown syntax in it stays literal. Agent responses, reasoning summaries, and
 messages an agent sent render as Markdown.

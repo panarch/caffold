@@ -2985,12 +2985,7 @@ mod tests {
         assert_eq!(turn_id, turn.id);
         assert_eq!(item.id, COMPACTING);
         assert_eq!(item.status, ActivityStatus::InProgress);
-        assert_eq!(
-            item.kind,
-            ItemKind::OtherWork {
-                name: "Compacting context".to_string()
-            }
-        );
+        assert_eq!(item.kind, ItemKind::ContextCompaction);
 
         client
             .handle_line(&session, &compacted_frame("success").to_string())

@@ -114,7 +114,8 @@ details[open] .task-work-details-chevron-expanded {
 .task-work-details-command,
 .task-work-details-run-group,
 .task-work-details-tool-call,
-.task-work-details-message {
+.task-work-details-message,
+.task-work-details-capsule {
   border: 0;
   background: transparent;
 }

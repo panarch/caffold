@@ -1,7 +1,7 @@
 import type { Task, TaskEvent } from "#app/api.js";
 import { message } from "#app/localization.js";
 import { taskActiveFlagLabel } from "#tasks/runtime-state.js";
-import { formatDuration } from "#tasks/task-format.js";
+import { contextCompactionLabel, formatDuration } from "#tasks/task-format.js";
 import { copy } from "./active-turn.locale.js";
 
 export interface ActiveTurnPresentation {
@@ -60,6 +60,7 @@ function activeTurnStateLabel(events: TaskEvent[], task: Task | null) {
 const WORKING_EVENT_TYPES = [
   "tool_call",
   "other_work",
+  "context_compaction",
   "reasoning",
   "plan",
   "command_execution",
@@ -76,6 +77,12 @@ function workingLabel(event: TaskEvent) {
   }
   if (event.type === "plan") {
     return message(copy.updatingPlan);
+  }
+  if (
+    event.type === "context_compaction" &&
+    event.payload?.status === "inProgress"
+  ) {
+    return `${contextCompactionLabel("inProgress")}…`;
   }
   // Work Caffold has no surface for says what it is itself, in the agent's
   // own words, because Caffold has no better name for it.

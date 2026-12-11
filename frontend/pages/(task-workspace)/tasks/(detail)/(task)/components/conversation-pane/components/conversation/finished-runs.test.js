@@ -188,12 +188,12 @@ test("empty thinking stays with the run it closes", () => {
 
 test("other work between tool calls keeps them apart", () => {
   const first = toolCall("a", "completed");
-  const compaction = event("compaction", "other_work");
+  const work = event("image-view", "other_work");
   const second = toolCall("b", "completed");
 
   assert.deepEqual(
-    groupFinishedRuns([first, compaction, second]),
-    [{ event: first }, { event: compaction }, { event: second }],
+    groupFinishedRuns([first, work, second]),
+    [{ event: first }, { event: work }, { event: second }],
   );
 });
 

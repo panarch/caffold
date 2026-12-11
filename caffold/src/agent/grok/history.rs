@@ -415,12 +415,7 @@ mod tests {
         let compaction = &page.turns[0].items[1];
         assert_eq!(compaction.id, "s-2");
         assert_eq!(compaction.status, ActivityStatus::Completed);
-        assert_eq!(
-            compaction.kind,
-            ItemKind::OtherWork {
-                name: "Compacting context".to_string()
-            }
-        );
+        assert_eq!(compaction.kind, ItemKind::ContextCompaction);
     }
 
     #[test]

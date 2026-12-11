@@ -77,8 +77,7 @@ interface EventEntry {
 
 export interface StatusEntry extends EventEntry {
   kind: "status";
-  status: "danger" | "warning" | "muted";
-  summary: string;
+  event: TaskEvent;
 }
 
 export interface UserMessageEntry extends EventEntry {
@@ -532,6 +531,7 @@ function shouldShowStandaloneEvent(event: TaskEvent, userPrompts: Set<string>) {
     "diff_updated",
     "tool_call",
     "other_work",
+    "context_compaction",
   ].includes(event.type);
 }
 
@@ -556,13 +556,10 @@ function eventEntry(event: TaskEvent): EventEntry {
   };
 }
 
+// An event with nothing to show but that it happened, which
+// `caffold-task-event-capsule` draws as one line.
 function statusEntry(event: TaskEvent): StatusEntry {
-  return {
-    ...eventEntry(event),
-    kind: "status",
-    status: statusTone(event.type),
-    summary: event.summary,
-  };
+  return { ...eventEntry(event), kind: "status", event };
 }
 
 // A prompt, drawn by `caffold-task-user-message` from what it said and how far
@@ -892,14 +889,4 @@ function earliestOrder(
     (earliest, event) => Math.min(earliest, eventOrder.get(event) ?? earliest),
     Number.MAX_SAFE_INTEGER,
   );
-}
-
-function statusTone(type: string) {
-  if (type === "task_failed" || type === "turn_interrupted") {
-    return "danger";
-  }
-  if (type === "approval_requested") {
-    return "warning";
-  }
-  return "muted";
 }
