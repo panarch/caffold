@@ -703,7 +703,7 @@ export async function installManualSettings(page) {
           downloadError: null,
         },
         openai: { model: "gpt-transcribe", keyConfigured: false },
-        gemini: { model: "gemini-3.5-transcribe", keyConfigured: false },
+        gemini: { model: "gemini-transcribe-1", keyConfigured: false },
         grok: { model: "grok-voice-transcribe-2.0", keyConfigured: false },
         keywords: [],
       },

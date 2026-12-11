@@ -24,7 +24,7 @@ function settings({
       ...whisper,
     },
     openai: { model: "gpt-transcribe", keyConfigured: false, ...openai },
-    gemini: { model: "gemini-3.5-transcribe", keyConfigured: false, ...gemini },
+    gemini: { model: "gemini-transcribe-1", keyConfigured: false, ...gemini },
     grok: { model: "grok-voice-transcribe-2.0", keyConfigured: false, ...grok },
     keywords,
   };
