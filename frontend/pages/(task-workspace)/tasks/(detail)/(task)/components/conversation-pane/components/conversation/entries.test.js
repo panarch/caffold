@@ -10,11 +10,10 @@ test("hands the turn in progress what it is doing and since when", () => {
   });
   const compactionStarted = turnEvent(
     "turn-1:context-compaction-1",
-    "other_work",
+    "context_compaction",
     2,
     {
       itemId: "context-compaction-1",
-      name: "Compacting context",
       status: "inProgress",
     },
   );
@@ -27,7 +26,7 @@ test("hands the turn in progress what it is doing and since when", () => {
   });
   const compactionCompleted = {
     ...compactionStarted,
-    summary: "Compacting context: completed",
+    summary: "Context compacted",
     payload: { ...compactionStarted.payload, status: "completed" },
   };
   const completed = conversationEntries([turnStarted, compactionCompleted], task);
@@ -273,10 +272,30 @@ test("a running tool call is a row of its own, not a status chip", () => {
   assert.equal(entry.identity, "item:thread-1:turn-1:tool-1");
 });
 
+test("a context compaction and a settled approval hand their event to the capsule", () => {
+  const compaction = turnEvent("thread-1:turn-1:compaction-1", "context_compaction", 2, {
+    itemId: "compaction-1",
+    status: "inProgress",
+  });
+  const approval = turnEvent("thread-1:turn-1:approval-1", "approval_resolved", 3, {
+    approvalId: "approval-1",
+  });
+
+  const { entries } = conversationEntries([compaction, approval], activeTask());
+
+  assert.deepEqual(
+    entries.map(({ kind, event }) => ({ kind, event })),
+    [
+      { kind: "status", event: compaction },
+      { kind: "status", event: approval },
+    ],
+  );
+});
+
 test("other work is a card under the agent's own name for it", () => {
   const running = turnEvent("thread-1:turn-1:work-1", "other_work", 2, {
     itemId: "work-1",
-    name: "Compacting context",
+    name: "Viewing an image",
     status: "inProgress",
   });
   const failed = turnEvent("thread-1:turn-1:work-2", "other_work", 3, {
@@ -296,7 +315,7 @@ test("other work is a card under the agent's own name for it", () => {
       .filter((entry) => entry.kind === "tool")
       .map(({ label, text, tone }) => ({ label, text, tone })),
     [
-      { label: "Compacting context", text: "Status: inProgress", tone: "neutral" },
+      { label: "Viewing an image", text: "Status: inProgress", tone: "neutral" },
       { label: "Web search", text: "Status: failed", tone: "danger" },
       { label: "Other work", text: "Status: completed", tone: "neutral" },
     ],

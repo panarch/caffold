@@ -150,5 +150,5 @@ export const TOOL_CALLS = {
 };
 
 export const OTHER_WORK = {
-  compaction: { name: "Compacting context", status: "completed" },
+  imageView: { name: "Viewing an image", status: "completed" },
 };

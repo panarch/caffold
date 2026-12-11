@@ -140,6 +140,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css", "caffold-task-run-group"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.css", "caffold-task-thinking"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.css", "caffold-task-command"],
+  ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/event-capsule.css", "caffold-task-event-capsule"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css", "caffold-task-tool-call"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css", "caffold-task-markdown"],
   ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css", "caffold-task-code-block"],

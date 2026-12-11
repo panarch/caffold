@@ -1926,15 +1926,13 @@ fn end_active_turn(
     })
 }
 
-/// The agent compacting its context, drawn the way Codex's compaction is.
+/// The agent compacting its context.
 fn compaction_item(id: String, status: ActivityStatus) -> ConversationItem {
     ConversationItem {
         id,
         observed_at_ms: None,
         status,
-        kind: ItemKind::OtherWork {
-            name: "Compacting context".to_string(),
-        },
+        kind: ItemKind::ContextCompaction,
     }
 }
 

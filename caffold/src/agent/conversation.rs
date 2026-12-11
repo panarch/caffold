@@ -8,7 +8,8 @@
 //! larger. An item gets its own kind because a surface draws it differently —
 //! a command has output to inspect, a file change has paths to open. A tool
 //! the agent called is a [`ItemKind::ToolCall`], with what the agent passed it
-//! and what came back. Anything else the agent did is
+//! and what came back, and the agent compacting its context is a
+//! [`ItemKind::ContextCompaction`]. Anything else the agent did is
 //! [`ItemKind::OtherWork`], carrying the name the agent used, because that is
 //! all Caffold can honestly say about work whose meaning belongs to the
 //! harness that did it.
@@ -336,11 +337,17 @@ pub(crate) enum ItemKind {
     GeneratedImage(GeneratedImage),
     /// A tool the agent called with an input and that answered with a result.
     ToolCall(ToolCall),
+    /// The agent compacting its context, summarizing the conversation so far
+    /// to make room in the model's window.
+    ///
+    /// Every agent that reports one means the same thing by it and differs
+    /// only in when it says so, which the item's status already carries.
+    ContextCompaction,
     /// Work Caffold has no surface of its own for.
     ///
-    /// The name is the agent's — a Codex item type, Caffold's own word for a
-    /// compaction — shown as-is because inventing a Caffold word for work
-    /// Caffold does not model would claim an understanding it does not have.
+    /// The name is the agent's, such as a Codex item type, shown as-is because
+    /// inventing a Caffold word for work Caffold does not model would claim an
+    /// understanding it does not have.
     OtherWork {
         name: String,
     },

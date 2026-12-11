@@ -289,9 +289,9 @@ so it keeps the text its pieces left, and the transcript does not hold it.
 
 Claude reports compacting its context only on the stream: a `status` frame says
 `compacting`, and a later one clears the status with the compaction's result.
-The driver draws that span as the "Compacting context" other work that
-Codex's compaction also produces, identified by the starting frame's `uuid`,
-and finishes it as completed or failed when the status clears. A turn that ends
+The driver draws that span as a context compaction, the item Codex's
+compaction also produces, identified by the starting frame's `uuid`, and
+finishes it as completed or failed when the status clears. A turn that ends
 first closes it with the tool calls it left open. The transcript keeps the
 summary a compaction leaves but no record of the compaction itself, so the item
 exists only in a live journal and a history read does not bring it back.
@@ -482,11 +482,11 @@ turn and again right after each load, and that list replaces it. The Composer's 
 `always-approve`, which switches the permission mode the Task keeps. Commands
 the CLI runs only in its terminal, such as `/usage`, are not listed, and a
 prompt naming one reaches the model as text. The leader reports a compaction
-only when it ends, as `auto_compact_completed`. The driver draws it as
-completed "Compacting context" other work in the turn, live and from the
-record. The record writes the end of a compaction a person asked for before
-the `/compact` prompt that asked, so a history read, which opens a turn at its
-prompt, does not show that item.
+only when it ends, as `auto_compact_completed`. The driver draws it as a
+completed context compaction in the turn, live and from the record. The record
+writes the end of a compaction a person asked for before the `/compact` prompt
+that asked, so a history read, which opens a turn at its prompt, does not show
+that item.
 
 Grok's model catalog and reasoning efforts are read from the leader and
 applied with `session/set_config_option`. Grok fixes its native permission mode
@@ -645,6 +645,7 @@ It contains only what the interface and Task lifecycle consume:
   send next;
 - reasoning;
 - tool calls, and other work the agent names;
+- the agent compacting its context;
 - commands, output, and changed paths;
 - turn and conversation status;
 - token usage where the agent reports it;
@@ -659,8 +660,10 @@ A tool call carries the agent's own name for the tool, the MCP server only
 when the agent reports it apart from that name, the input as the agent gave
 it, and what came back in the order the agent reported it: text as text,
 anything else as the JSON it arrived in, and a picture, document, sound, or
-resource's bytes only as the kind they were. Work that is not a call to a tool
-is other work, which carries only the agent's name for it.
+resource's bytes only as the kind they were. A context compaction carries only
+how far it got, the one thing every agent that reports one says about it. Any
+other work that is not a call to a tool is other work, which carries only the
+agent's name for it.
 
 ### Provider evidence
 
@@ -675,8 +678,9 @@ Codex reports an MCP or dynamic tool call with its arguments, result, and
 duration, and an MCP call with its server. It reports a web search with its
 query, its action (a search, opening a page, or finding text in one), and the
 results it found, but no duration; Caffold shows it as a `web_search` call
-with the query and action as input and each result as JSON. Its other item
-kinds are other work.
+with the query and action as input and each result as JSON. A
+`contextCompaction` item is a context compaction, in progress when it starts and
+completed when it ends. Its other item kinds are other work.
 Claude names an MCP tool after its server and reports no server apart
 from it. Grok reports an MCP call's server once the call ends, and a call's
 result arrives with its raw output; content sent before that describes the
@@ -691,6 +695,14 @@ identify the server. Command updates can carry `rawOutput.output` and
 a tool call, including CLI 1.5.1's generic tool steps and their text results.
 Older native step kinds retain MCP text, viewed file content and errors.
 A step that records no tool call is other work.
+Antigravity reports no compaction Caffold can read: its CLI names a checkpoint
+step, but what that step holds is not known, so none is drawn. Copilot reports
+a compaction's start and end, live and in its journal, as
+`session.compaction_start` and `session.compaction_complete`. They are one
+context compaction only through the `compactionAttemptId` both carry. A
+compaction can end in a later turn than the one it began in, and its end
+finishes it where it began. An end whose `success` is false failed, and an event
+without an attempt could never be ended, so it is not drawn.
 A Claude `thinking` block that carries text is the agent's
 progress note between tool calls and reads as an agent message; an empty one
 reads as reasoning with nothing to show. A file citation that Codex's document

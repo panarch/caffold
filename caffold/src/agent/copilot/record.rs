@@ -240,7 +240,18 @@ impl Record {
                 self.effort = string(data, "reasoningEffort");
                 self.context = None;
             }
-            "session.compaction_complete" => self.context = None,
+            "session.compaction_start" => {
+                events.extend(self.compaction(data, ActivityStatus::InProgress, time));
+            }
+            "session.compaction_complete" => {
+                self.context = None;
+                let status = if data["success"] == false {
+                    ActivityStatus::Failed
+                } else {
+                    ActivityStatus::Completed
+                };
+                events.extend(self.compaction(data, status, time));
+            }
             _ => {}
         }
 
@@ -307,6 +318,36 @@ impl Record {
             }
         }
         self.conversation.recency_at_ms = time;
+    }
+
+    /// A compaction's start and end are one item, joined only by the attempt
+    /// the CLI names on both. A compaction can run in the background past the
+    /// turn it started in, so its end finds it wherever it is; one without an
+    /// attempt could never be ended, so it is not drawn.
+    fn compaction(
+        &mut self,
+        data: &Value,
+        status: ActivityStatus,
+        time: Option<u64>,
+    ) -> Option<SessionEventKind> {
+        let id = data["compactionAttemptId"].as_str()?;
+        let compaction = |observed_at_ms| ConversationItem {
+            id: id.into(),
+            observed_at_ms,
+            status,
+            kind: ItemKind::ContextCompaction,
+        };
+        for turn in self.conversation.turns.iter_mut().rev() {
+            if let Some(started) = turn.items.iter_mut().find(|item| item.id == id) {
+                *started = compaction(started.observed_at_ms.or(time));
+                return Some(SessionEventKind::ItemChanged {
+                    turn_id: turn.id.clone(),
+                    item: started.clone(),
+                    at_ms: time.unwrap_or(0),
+                });
+            }
+        }
+        self.item(compaction(time), time)
     }
 
     pub fn has_final_message(&self) -> bool {
@@ -605,6 +646,168 @@ mod tests {
         let tokens = usage.normalized(None);
         assert_eq!(tokens.last.total_tokens, 32);
         assert_eq!(tokens.total.total_tokens, 54);
+    }
+
+    // A compaction's start and end as the CLI journals them, with fewer token
+    // counts and a shorter summary.
+    const COMPACTION_STARTED: &str = r#"{"type":"session.compaction_start","data":{"compactionAttemptId":"ba959254-0878-4054-8715-499870aaef2f","model":"claude-sonnet-5.5","currentTokens":165758,"tokenLimit":200000,"trigger":"threshold","execution":"background"},"id":"0b6a6569-1b76-4b06-8bd6-f3251633e194","timestamp":"2026-12-03T12:39:41.541Z","parentId":"3f9ce9b8-0795-4ca5-84f6-087880acb431"}"#;
+    const COMPACTION_COMPLETED: &str = r#"{"type":"session.compaction_complete","data":{"success":true,"outcome":"applied","compactionAttemptId":"ba959254-0878-4054-8715-499870aaef2f","preCompactionMessagesLength":101,"messagesRemoved":78,"summaryContent":"<overview>\nThe user asked for research on the Copilot CLI.\n</overview>"},"id":"60c1b2a3-7d4e-4f5a-9b6c-8d7e6f5a4b3c","timestamp":"2026-12-03T12:41:56.636Z","parentId":"9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d"}"#;
+    const COMPACTION: &str = "ba959254-0878-4054-8715-499870aaef2f";
+
+    fn journaled(line: &str) -> SessionEvent {
+        serde_json::from_str(line).unwrap()
+    }
+
+    fn compaction_changes(changes: &[SessionEventKind]) -> Vec<(&str, ActivityStatus)> {
+        changes
+            .iter()
+            .filter_map(|change| match change {
+                SessionEventKind::ItemChanged { turn_id, item, .. }
+                    if item.kind == ItemKind::ContextCompaction =>
+                {
+                    assert_eq!(item.id, COMPACTION);
+                    Some((turn_id.as_str(), item.status))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_compaction_runs_from_its_start_to_its_end_as_one_item() {
+        let mut record = Record::new("task", "/work");
+        record.apply(&event(
+            "prompt",
+            "user.message",
+            json!({ "messageId": "one", "content": "hello" }),
+        ));
+        record.apply(&event(
+            "usage",
+            "session.usage_info",
+            json!({ "currentTokens": 165758, "tokenLimit": 200000 }),
+        ));
+
+        let started = record.apply(&journaled(COMPACTION_STARTED));
+        assert_eq!(
+            compaction_changes(&started),
+            [("one", ActivityStatus::InProgress)]
+        );
+        record.apply(&event(
+            "reply",
+            "assistant.message",
+            json!({ "messageId": "reply", "content": "Still reading." }),
+        ));
+        let completed = record.apply(&journaled(COMPACTION_COMPLETED));
+
+        assert_eq!(
+            compaction_changes(&completed),
+            [("one", ActivityStatus::Completed)]
+        );
+        let items = &record.conversation.turns[0].items;
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.id.as_str())
+                .collect::<Vec<_>>(),
+            ["one", COMPACTION, "reply"]
+        );
+        assert_eq!(
+            items[1].observed_at_ms,
+            Some(1_796_301_581_541),
+            "the item keeps the time it started"
+        );
+        assert!(record.context.is_none());
+    }
+
+    #[test]
+    fn a_compaction_that_did_not_succeed_ends_as_failed() {
+        let mut record = Record::new("task", "/work");
+        record.apply(&event(
+            "prompt",
+            "user.message",
+            json!({ "messageId": "one", "content": "hello" }),
+        ));
+        record.apply(&journaled(COMPACTION_STARTED));
+        let failed = COMPACTION_COMPLETED.replace(
+            r#""success":true,"outcome":"applied""#,
+            r#""success":false,"error":"Compaction model returned an empty response""#,
+        );
+
+        let changes = record.apply(&journaled(&failed));
+
+        assert_eq!(
+            compaction_changes(&changes),
+            [("one", ActivityStatus::Failed)]
+        );
+    }
+
+    #[test]
+    fn a_compaction_ends_in_the_turn_it_started_in() {
+        let mut record = Record::new("task", "/work");
+        record.apply(&event(
+            "prompt",
+            "user.message",
+            json!({ "messageId": "one", "interactionId": "first", "content": "hello" }),
+        ));
+        record.apply(&journaled(COMPACTION_STARTED));
+        record.apply(&event(
+            "next",
+            "user.message",
+            json!({ "messageId": "two", "interactionId": "second", "content": "and then" }),
+        ));
+
+        let changes = record.apply(&journaled(COMPACTION_COMPLETED));
+
+        assert_eq!(
+            compaction_changes(&changes),
+            [("one", ActivityStatus::Completed)]
+        );
+        assert!(
+            record.conversation.turns[1]
+                .items
+                .iter()
+                .all(|item| item.id != COMPACTION)
+        );
+    }
+
+    #[test]
+    fn a_compaction_read_only_from_its_end_is_one_finished_item() {
+        let mut record = Record::new("task", "/work");
+        record.apply(&event(
+            "prompt",
+            "user.message",
+            json!({ "messageId": "one", "content": "hello" }),
+        ));
+
+        let changes = record.apply(&journaled(COMPACTION_COMPLETED));
+
+        assert_eq!(
+            compaction_changes(&changes),
+            [("one", ActivityStatus::Completed)]
+        );
+    }
+
+    #[test]
+    fn a_compaction_without_its_attempt_or_by_a_subagent_is_not_drawn() {
+        let mut record = Record::new("task", "/work");
+        record.apply(&event(
+            "prompt",
+            "user.message",
+            json!({ "messageId": "one", "content": "hello" }),
+        ));
+        let unnamed = COMPACTION_STARTED.replace(
+            r#""compactionAttemptId":"ba959254-0878-4054-8715-499870aaef2f","#,
+            "",
+        );
+        let subagent = COMPACTION_STARTED.replace(
+            r#""id":"0b6a6569-1b76-4b06-8bd6-f3251633e194""#,
+            r#""agentId":"f744efe2-269b-4ca0-aa47-8f344ebc0f07","id":"7c2d9e41-5a3b-4f6e-8d1c-2b9a0e7f6d54""#,
+        );
+
+        for line in [unnamed, subagent] {
+            assert!(compaction_changes(&record.apply(&journaled(&line))).is_empty());
+        }
+        assert_eq!(record.conversation.turns[0].items.len(), 1);
     }
 
     #[test]

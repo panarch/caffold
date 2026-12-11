@@ -2542,12 +2542,7 @@ mod tests {
 
         assert_eq!(turn_id, turn.id);
         assert_eq!(item.status, ActivityStatus::Completed);
-        assert_eq!(
-            item.kind,
-            ItemKind::OtherWork {
-                name: "Compacting context".to_string()
-            }
-        );
+        assert_eq!(item.kind, ItemKind::ContextCompaction);
     }
 
     #[tokio::test]

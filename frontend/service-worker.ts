@@ -633,6 +633,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command/model.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/event-capsule.css.js",
+  "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/event-capsule.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group/model.js",

@@ -102,12 +102,6 @@ test("owns disclosure presentation and preserves its identity across canonical u
     .poll(() => chevronCenterDelta(".task-work-details-chevron-expanded"))
     .toBeLessThanOrEqual(1);
 
-  const seams = await itemSeams();
-  expect(seams.filter((seam) => !seam.body).length).toBeGreaterThan(0);
-  expect(seams.map((seam) => seam.lines)).toEqual(
-    seams.map((seam) => (seam.body ? 1 : 0)),
-  );
-
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   ));
@@ -141,6 +135,14 @@ test("owns disclosure presentation and preserves its identity across canonical u
     { turnId: "turn_1", text: "Recheck the planner fixtures." },
     7,
   );
+  // Thinking with nothing in it is a card of only its header.
+  const emptyThinking = scenario.eventRecord(
+    "late-empty-thinking",
+    "reasoning",
+    "Reasoning summary",
+    { turnId: "turn_1", summary: [] },
+    6,
+  );
   await expect
     .poll(() => page.evaluate(
       (threadId) => window.__caffoldTaskSse.source(threadId)?.readyState,
@@ -158,17 +160,24 @@ test("owns disclosure presentation and preserves its identity across canonical u
     },
     scenario.detailResponse({
       revision: 2,
-      events: [...scenario.events, latePlan],
+      events: [...scenario.events, emptyThinking, latePlan],
     }),
   );
 
-  await expect(count).toHaveText("7 updates");
-  await expect(items).toHaveCount(7);
+  await expect(count).toHaveText("8 updates");
+  await expect(items).toHaveCount(8);
   await expect
     .poll(() => owner.evaluate((element) => element === window.__workDetailsOwner))
     .toBe(true);
   await expect(disclosure).toHaveAttribute("open", "");
   await expect(expandedChevron).toBeVisible();
+
+  const seams = await itemSeams();
+  expect(seams.filter((seam) => !seam.body).length).toBeGreaterThan(0);
+  expect(seams.map((seam) => seam.lines)).toEqual(
+    seams.map((seam) => (seam.body ? 1 : 0)),
+  );
+
   await summary.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))

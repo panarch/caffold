@@ -865,6 +865,18 @@ pub(in crate::app::tasks) fn task_event_from_item(
             }),
             None,
         ),
+        ItemKind::ContextCompaction => (
+            "context_compaction",
+            match item.status {
+                ActivityStatus::InProgress => "Compacting context",
+                ActivityStatus::Completed => "Context compacted",
+                ActivityStatus::Failed => "Context compaction failed",
+                ActivityStatus::Declined => "Context compaction declined",
+            }
+            .to_string(),
+            json!({}),
+            None,
+        ),
         ItemKind::OtherWork { name } => (
             "other_work",
             format!("{name}: {}", activity_word(item.status)),
@@ -2372,10 +2384,9 @@ mod tests {
     }
 
     #[test]
-    fn work_caffold_has_no_surface_for_still_reaches_the_conversation() {
-        // Compacting context is not a tool call, and Codex's name for it would
-        // mean nothing to a reader. It still has to appear, and it still has to
-        // be one entry that finishes rather than two.
+    fn a_context_compaction_is_one_entry_that_says_how_far_it_got() {
+        // A compaction carries nothing to show but where it stands, so its
+        // summary says that, and it starts and finishes as one entry.
         let compaction = json!({
             "type": "contextCompaction",
             "id": "context_compaction_1"
@@ -2383,16 +2394,18 @@ mod tests {
         let started =
             codex_item_event("turn_1", 10, ActivityStatus::InProgress, compaction.clone())
                 .expect("context compaction started event");
-        let completed = codex_item_event("turn_1", 20, ActivityStatus::Completed, compaction)
-            .expect("context compaction completed event");
+        let completed =
+            codex_item_event("turn_1", 20, ActivityStatus::Completed, compaction.clone())
+                .expect("context compaction completed event");
+        let failed = codex_item_event("turn_1", 20, ActivityStatus::Failed, compaction)
+            .expect("context compaction failed event");
 
         assert_eq!(started.id, completed.id);
-        assert_eq!(started.event_type, "other_work");
-        assert_eq!(
-            started.payload.as_ref().unwrap()["name"],
-            "Compacting context"
-        );
+        assert_eq!(started.event_type, "context_compaction");
+        assert_eq!(started.summary, "Compacting context");
         assert_eq!(started.payload.as_ref().unwrap()["status"], "inProgress");
+        assert_eq!(completed.summary, "Context compacted");
+        assert_eq!(failed.summary, "Context compaction failed");
 
         let cache = TurnEventCache::default();
         cache.record_provider_lifecycle(started);
@@ -2404,6 +2417,34 @@ mod tests {
             serialized.get("updatedMs").is_none(),
             "same-live lifecycle bookkeeping stays behind the Task-event wire boundary"
         );
+    }
+
+    #[test]
+    fn work_caffold_has_no_surface_for_still_reaches_the_conversation() {
+        // Viewing an image is not a tool call, and Codex's name for it would
+        // mean nothing to a reader. It still has to appear, and it still has to
+        // be one entry that finishes rather than two.
+        let viewing = json!({
+            "type": "imageView",
+            "id": "image_view_1"
+        });
+        let started = codex_item_event("turn_1", 10, ActivityStatus::InProgress, viewing.clone())
+            .expect("image view started event");
+        let completed = codex_item_event("turn_1", 20, ActivityStatus::Completed, viewing)
+            .expect("image view completed event");
+
+        assert_eq!(started.id, completed.id);
+        assert_eq!(started.event_type, "other_work");
+        assert_eq!(
+            started.payload.as_ref().unwrap()["name"],
+            "Viewing an image"
+        );
+        assert_eq!(started.payload.as_ref().unwrap()["status"], "inProgress");
+
+        let cache = TurnEventCache::default();
+        cache.record_provider_lifecycle(started);
+        let merged = cache.record_provider_lifecycle(completed);
+        assert_eq!(merged.payload.as_ref().unwrap()["status"], "completed");
     }
 
     #[test]

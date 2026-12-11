@@ -57,22 +57,25 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
     id: `${turnId}:context-compaction-1`,
     threadId,
     turnId,
-    type: "other_work",
+    type: "context_compaction",
     anchorMs: startedAtMs + 1_000,
     payload: {
       itemId: "context-compaction-1",
-      name: "Compacting context",
       status: "inProgress",
     },
   });
+  const capsule = page.locator(
+    '.task-event-status[data-event-type="context_compaction"] .task-event-capsule',
+  );
   await emitTaskEvent(page, threadId, compactionStarted, 2);
   await expect(state).toHaveText("Compacting context…");
   await expect(state).toHaveAttribute("title", "Compacting context…");
+  await expect(capsule).toHaveText("Compacting context");
   await expectActiveTurnIdentity(page, true);
 
   const compactionCompleted = {
     ...compactionStarted,
-    summary: "Compacting context: completed",
+    summary: "Context compacted",
     payload: {
       ...compactionStarted.payload,
       status: "completed",
@@ -81,6 +84,8 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
   await emitTaskEvent(page, threadId, compactionCompleted, 3);
   await expect(state).toHaveText("Thinking");
   await expect(state).toHaveAttribute("title", "Thinking");
+  await expect(capsule).toHaveText("Context compacted");
+  await expect(capsule).toHaveCount(1);
   await expectActiveTurnIdentity(page, true);
   await expect(
     page.getByText("Compacting context…", { exact: true }),

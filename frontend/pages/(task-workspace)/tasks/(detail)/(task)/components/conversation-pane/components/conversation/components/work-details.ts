@@ -45,6 +45,7 @@ import "./changed-files.js";
 import "./command.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { CaffoldTaskCommand } from "./command.js";
+import "./event-capsule.js";
 import "./run-group.js";
 import type { CaffoldTaskRunGroup } from "./run-group.js";
 import "./tool-call.js";
@@ -476,14 +477,14 @@ function workItemTemplate(
       ${printed(item.label, item.text)}
     </article>`;
   }
+  // The same line the conversation shows while the turn runs.
   return html`<article
-    class="task-work-details-item"
+    class="task-work-details-item task-work-details-capsule"
     data-event-type=${item.event.type}
   >
-    <header>
-      <strong>${item.event.summary}</strong>
-      ${observedTime(item.event)}
-    </header>
+    <caffold-task-event-capsule
+      .event=${item.event}
+    ></caffold-task-event-capsule>
   </article>`;
 }
 

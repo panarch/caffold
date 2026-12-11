@@ -1,18 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { applyDisplayLocale } from "#app/localization.js";
 import { activeTurnDuration, activeTurnPresentation } from "./active-turn.js";
 
 test("work Caffold has no surface for says what it is while it runs", () => {
   const task = activeTask();
-  const running = otherWork("Compacting context", "inProgress");
-  const finished = otherWork("Compacting context", "completed");
+  const running = otherWork("Viewing an image", "inProgress");
+  const finished = otherWork("Viewing an image", "completed");
 
   assert.equal(
     activeTurnPresentation([running], task).state,
-    "Compacting context…",
+    "Viewing an image…",
   );
   assert.equal(activeTurnPresentation([finished], task).state, "Thinking");
+});
+
+test("a context compaction is what the turn reports only while it runs", (t) => {
+  const task = activeTask();
+  const running = event("context_compaction", "inProgress");
+
+  assert.equal(activeTurnPresentation([running], task).state, "Compacting context…");
+  for (const status of ["completed", "failed"]) {
+    assert.equal(
+      activeTurnPresentation([event("context_compaction", status)], task).state,
+      "Thinking",
+    );
+  }
+
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(activeTurnPresentation([running], task).state, "컨텍스트 압축 중…");
 });
 
 test("preserves active-turn label precedence and work labels", () => {

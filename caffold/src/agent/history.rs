@@ -341,6 +341,7 @@ fn history_item(item: &ConversationItem, warnings: &mut Vec<String>) -> Value {
         ItemKind::ToolCall(call) => {
             json!({ "type": "tool_call", "name": call.name, "server": call.server, "input": call.input, "result": call.result.iter().map(|part| tool_result(part, warnings)).collect::<Vec<_>>(), "durationMs": call.duration_ms })
         }
+        ItemKind::ContextCompaction => json!({ "type": "context_compaction" }),
         ItemKind::OtherWork { name } => json!({ "type": "other_work", "name": name }),
         ItemKind::Failure { text } => json!({ "type": "failure", "text": text }),
     };
@@ -682,6 +683,23 @@ mod tests {
                 .is_err()
         );
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[test]
+    fn a_context_compaction_reads_back_as_its_kind_and_how_far_it_got() {
+        let mut warnings = Vec::new();
+        let value = history_item(
+            &ConversationItem {
+                id: "compaction".into(),
+                observed_at_ms: None,
+                status: ActivityStatus::InProgress,
+                kind: ItemKind::ContextCompaction,
+            },
+            &mut warnings,
+        );
+        assert_eq!(value["type"], "context_compaction");
+        assert_eq!(value["status"], "inProgress");
+        assert!(warnings.is_empty());
     }
 
     #[test]

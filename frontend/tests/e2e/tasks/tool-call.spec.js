@@ -254,7 +254,7 @@ test("a finished turn's work details hold the call's row and other work's card",
     started(),
     prompt(),
     toolCall("antigravityMcp", now + 1_000),
-    otherWork("compaction", now + 2_000),
+    otherWork("imageView", now + 2_000),
     finalMessage(now + 3_000),
     turnCompleted(now + 4_000),
   ]);
@@ -265,7 +265,7 @@ test("a finished turn's work details hold the call's row and other work's card",
   const row = workDetails.locator(".task-work-details-tool-call > caffold-task-tool-call");
   await expect(row.locator(".task-tool-call-summary-label")).toHaveText("rename_current_task");
   const card = workDetails.locator('.task-work-details-item[data-event-type="other_work"]');
-  await expect(card.locator("header strong")).toHaveText("Compacting context");
+  await expect(card.locator("header strong")).toHaveText("Viewing an image");
   await expect(card).toContainText("Status: completed");
   await captureReviewScreenshot(page, testInfo, "tool-call-work-details");
 

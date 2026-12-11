@@ -570,7 +570,7 @@ test("a command or other work between tool calls keeps them apart", { tag: "@ser
     started(),
     prompt(),
     toolCall("claudeRead", now + 1_000),
-    otherWork("compaction", now + 2_000),
+    otherWork("imageView", now + 2_000),
     toolCall("claudeMcp", now + 3_000),
     commandEvent("status", now + 4_000, {
       command: "git status --short",

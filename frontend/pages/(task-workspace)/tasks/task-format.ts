@@ -216,6 +216,16 @@ export function otherWorkPresentation(payload: TaskEventPayload = {}): {
   };
 }
 
+// Every agent means the same by a context compaction and reports only how far
+// it got, so Caffold says it in the reader's language. A status Caffold has no
+// words for is left to the server's summary.
+export function contextCompactionLabel(status: unknown) {
+  if (status === "inProgress") return message(copy.compactingContext);
+  if (status === "completed") return message(copy.contextCompacted);
+  if (status === "failed") return message(copy.contextCompactionFailed);
+  return null;
+}
+
 const statusText = {
   completed: copy.statusCompleted,
   failed: copy.statusFailed,

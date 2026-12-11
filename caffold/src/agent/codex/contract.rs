@@ -8,9 +8,10 @@
 //! Reading a conversation is the larger half. Codex reports work as one typed
 //! item per capability — a command execution, a file change, a web search —
 //! and eighteen of those exist today. Caffold renders seven of them with a
-//! surface of their own, and the two kinds of tool call and web search as
-//! [`ItemKind::ToolCall`], with what the tool was passed and returned; the rest
-//! become [`ItemKind::OtherWork`], named after whatever Codex called them.
+//! surface of their own, the two kinds of tool call and web search as
+//! [`ItemKind::ToolCall`], with what the tool was passed and returned, and a
+//! context compaction as [`ItemKind::ContextCompaction`]; the rest become
+//! [`ItemKind::OtherWork`], named after whatever Codex called them.
 //! Nothing is dropped for being unrecognized, so a kind added to app-server
 //! arrives as work Caffold can show rather than as a gap in the conversation.
 //!
@@ -514,6 +515,7 @@ pub(crate) fn conversation_item(
                 .collect(),
             duration_ms: None,
         }),
+        "contextCompaction" => ItemKind::ContextCompaction,
         _ => ItemKind::OtherWork {
             name: other_work_name(item, item_type),
         },
@@ -833,7 +835,6 @@ fn other_work_name(item: &Value, item_type: &str) -> String {
     match item_type {
         "imageView" => "Viewing an image",
         "sleep" => "Waiting",
-        "contextCompaction" => "Compacting context",
         "subAgentActivity" => "Working with a subagent",
         "hookPrompt" => "Running a hook",
         "enteredReviewMode" => "Entering review",
@@ -1734,21 +1735,16 @@ mod tests {
 
     #[test]
     fn work_that_is_not_a_tool_call_keeps_only_a_name() {
-        for (item_type, name) in [
-            ("imageView", "Viewing an image"),
-            ("contextCompaction", "Compacting context"),
-        ] {
-            let item = json!({ "type": item_type, "id": "item_1" });
+        let item = json!({ "type": "imageView", "id": "item_1" });
 
-            let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
+        let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
 
-            assert_eq!(
-                decoded.kind,
-                ItemKind::OtherWork {
-                    name: name.to_string()
-                }
-            );
-        }
+        assert_eq!(
+            decoded.kind,
+            ItemKind::OtherWork {
+                name: "Viewing an image".to_string()
+            }
+        );
     }
 
     #[test]
@@ -2017,6 +2013,21 @@ mod tests {
 
             assert_eq!(call.input, Some(serde_json::from_str(input).unwrap()));
             assert!(call.result.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_context_compaction_runs_from_its_start_to_its_end() {
+        // Codex says nothing about a compaction but its identity, so the item is
+        // as far along as the notification that carried it.
+        let item = json!({ "type": "contextCompaction", "id": "item_7" });
+
+        for reported in [ActivityStatus::InProgress, ActivityStatus::Completed] {
+            let decoded = conversation_item(&item, reported).unwrap();
+
+            assert_eq!(decoded.id, "item_7");
+            assert_eq!(decoded.kind, ItemKind::ContextCompaction);
+            assert_eq!(decoded.status, reported);
         }
     }
 
