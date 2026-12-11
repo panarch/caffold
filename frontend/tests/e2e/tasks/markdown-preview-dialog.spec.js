@@ -209,9 +209,8 @@ test("dismisses the old preview before the next Task's detail arrives", { tag: [
   const dialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
   await finalMarkdown(page).getByRole("button", { name: "Preview Markdown" }).click();
   await expect(dialog).toHaveAttribute("open", "");
-  await page.evaluate((threadId) => {
-    history.pushState({}, "", `/tasks/${threadId}`);
-    window.dispatchEvent(new PopStateEvent("popstate"));
+  await page.locator("caffold-app-shell").evaluate((shell, threadId) => {
+    shell.navigateToRoute({ kind: "tasks", threadId });
   }, threadId);
   await expect(page).toHaveURL(`/tasks/${threadId}`);
   await expect(dialog).not.toHaveAttribute("open", "");

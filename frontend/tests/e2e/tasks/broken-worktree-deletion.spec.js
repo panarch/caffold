@@ -203,10 +203,9 @@ test("missing worktrees name conversation deletion and stale success leaves a ne
   await expect(dialog).not.toContainText("remaining worktree files");
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();
   await expect.poll(() => requests).toBe(1);
-  await page.evaluate(() => {
-    history.pushState({}, "", "/tasks/other_task");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  });
+  await page.locator("caffold-app-shell").evaluate((shell, threadId) => {
+    shell.navigateToRoute({ kind: "tasks", threadId });
+  }, other.threadId);
   await expect(page).toHaveURL(/\/tasks\/other_task$/);
   await expect(dialog).toBeHidden();
   release();

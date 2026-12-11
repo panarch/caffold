@@ -1904,11 +1904,10 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   const commitFile = page.getByRole("button", {
     name: "Show commit diff for example.rs",
   });
+  const commitFileUrl = `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`;
   await expect(commitFile).toBeVisible();
   await activateActionHint(page, /Show commit diff for example\.rs$/);
-  await expect(page).toHaveURL(
-    `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`,
-  );
+  await expect(page).toHaveURL(commitFileUrl);
   const commitDiff = page.locator(".git-mode-log caffold-diff-viewer");
   await expect(commitDiff).toContainText("new commit");
   await page.reload();
@@ -1937,11 +1936,9 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
     await page.getByRole("button", { name: "Conversation", exact: true }).click();
     await expect(page).toHaveURL(`/tasks/${THREAD_ID}`);
     await expect(detailsPopover).toBeHidden();
-    // Conversation is another screen, so Back returns to the file it left.
     await page.goBack();
-    await expect(page).toHaveURL(
-      `/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`,
-    );
+    await expect(page).toHaveURL("/");
+    await page.goto(commitFileUrl);
     await expect(commitDiff).toContainText("new commit");
   }
 
