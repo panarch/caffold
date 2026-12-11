@@ -21,8 +21,8 @@ Whisper is the provider until you choose another.
 Under **Keywords**, list names and terms OpenAI, Gemini, and Grok should listen
 for, one per line, and choose **Save keywords**. Whisper does not use them.
 
-![Settings → Voice Input with Whisper chosen and its model downloaded](assets/screenshots/settings-voice-input-light-desktop.png#only-light)
-![Settings → Voice Input with Whisper chosen and its model downloaded](assets/screenshots/settings-voice-input-dark-desktop.png#only-dark)
+![Settings → Voice Input with Whisper chosen and its model downloaded](assets/screenshots/settings-voice-input-light-desktop.webp#only-light)
+![Settings → Voice Input with Whisper chosen and its model downloaded](assets/screenshots/settings-voice-input-dark-desktop.webp#only-dark)
 
 ## Dictate a prompt
 

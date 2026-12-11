@@ -19,8 +19,8 @@ Each model keeps its own key, so you can switch between them. Without a key for
 the chosen model, **Caffold decides** stays in the menu and says what is
 missing.
 
-![Settings → Approval Model with Jev chosen and its key saved](../assets/screenshots/settings-decision-model-light-desktop.png#only-light)
-![Settings → Approval Model with Jev chosen and its key saved](../assets/screenshots/settings-decision-model-dark-desktop.png#only-dark)
+![Settings → Approval Model with Jev chosen and its key saved](../assets/screenshots/settings-decision-model-light-desktop.webp#only-light)
+![Settings → Approval Model with Jev chosen and its key saved](../assets/screenshots/settings-decision-model-dark-desktop.webp#only-dark)
 
 ## How it works
 

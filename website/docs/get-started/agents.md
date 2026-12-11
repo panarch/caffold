@@ -26,8 +26,8 @@ package is managed separately and can have a different version from the CLI.
 and says how to fix it when it is not. A Codex problem blocks only Codex: your
 existing Tasks stay readable, and other agents keep working.
 
-![Settings → Codex: usage, reset credits, and a ready App-server with its version](../assets/screenshots/settings-codex-light-desktop.png#only-light)
-![Settings → Codex: usage, reset credits, and a ready App-server with its version](../assets/screenshots/settings-codex-dark-desktop.png#only-dark)
+![Settings → Codex: usage, reset credits, and a ready App-server with its version](../assets/screenshots/settings-codex-light-desktop.webp#only-light)
+![Settings → Codex: usage, reset credits, and a ready App-server with its version](../assets/screenshots/settings-codex-dark-desktop.webp#only-dark)
 
 Codex's own automatic updates restart it in the middle of running work, so
 Caffold turns them off unless you have set them yourself in Codex's settings.
@@ -72,8 +72,8 @@ on its `PATH` and at `~/.local/bin/agy`.
 
 Caffold shares the CLI's saved sign-in. Manage that sign-in in the CLI.
 
-![Antigravity CLI and observed Google account plan](../assets/screenshots/settings-antigravity-light-desktop.png#only-light)
-![Antigravity CLI and observed Google account plan](../assets/screenshots/settings-antigravity-dark-desktop.png#only-dark)
+![Antigravity CLI and observed Google account plan](../assets/screenshots/settings-antigravity-light-desktop.webp#only-light)
+![Antigravity CLI and observed Google account plan](../assets/screenshots/settings-antigravity-dark-desktop.webp#only-dark)
 
 ## GitHub Copilot
 

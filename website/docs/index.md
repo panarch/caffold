@@ -43,13 +43,13 @@ curl -fsSL https://caffold.dev/install.sh | sh
 <div class="cf-preview" markdown>
 
 <figure markdown>
-![A Task on a foldable: the agent's answer, the completed plan, and a draft asking for a live theme preview](assets/screenshots/landing-task-light-foldable.png#only-light)
-![The same Task on a foldable in dark mode](assets/screenshots/landing-task-dark-foldable.png#only-dark)
+![A Task on a foldable: the agent's answer, the completed plan, and a draft asking for a live theme preview](assets/screenshots/landing-task-light-foldable.webp#only-light)
+![The same Task on a foldable in dark mode](assets/screenshots/landing-task-dark-foldable.webp#only-dark)
 </figure>
 
 <figure markdown>
-![The same Task and next instruction on a phone](assets/screenshots/landing-task-light-phone.png#only-light)
-![The same Task and next instruction on a phone in dark mode](assets/screenshots/landing-task-dark-phone.png#only-dark)
+![The same Task and next instruction on a phone](assets/screenshots/landing-task-light-phone.webp#only-light)
+![The same Task and next instruction on a phone in dark mode](assets/screenshots/landing-task-dark-phone.webp#only-dark)
 </figure>
 
 <p class="cf-caption">The same Task, ready for the next instruction. Foldable and phone.</p>
@@ -128,12 +128,12 @@ Use the [keyboard](keyboard.md), tap the same controls, or
 <figure class="cf-tour-scene" data-scene="work" aria-label="Work with the agent" markdown>
 <div class="cf-tour-media">
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-work-light-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-work-light-desktop.png#only-light" width="960" height="640" loading="lazy" alt="An agent fixes a checkout test while the person adds a request to test WebKit too">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-work-light-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-work-light-desktop.webp#only-light" width="960" height="640" loading="lazy" alt="An agent fixes a checkout test while the person adds a request to test WebKit too">
 </picture>
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-work-dark-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-work-dark-desktop.png#only-dark" width="960" height="640" loading="lazy" alt="An agent fixes a checkout test while the person adds a request to test WebKit too, in dark mode">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-work-dark-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-work-dark-desktop.webp#only-dark" width="960" height="640" loading="lazy" alt="An agent fixes a checkout test while the person adds a request to test WebKit too, in dark mode">
 </picture>
 </div>
 <figcaption markdown>
@@ -149,12 +149,12 @@ Claude Code, Grok, or Antigravity turn.
 <figure class="cf-tour-scene" data-scene="changes" aria-label="See what changed" markdown>
 <div class="cf-tour-media">
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-changes-light-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-changes-light-desktop.png#only-light" width="960" height="640" loading="lazy" alt="The SettingsPage diff in a Task’s Working Tree">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-changes-light-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-changes-light-desktop.webp#only-light" width="960" height="640" loading="lazy" alt="The SettingsPage diff in a Task’s Working Tree">
 </picture>
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-changes-dark-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-changes-dark-desktop.png#only-dark" width="960" height="640" loading="lazy" alt="The SettingsPage diff in a Task’s Working Tree in dark mode">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-changes-dark-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-changes-dark-desktop.webp#only-dark" width="960" height="640" loading="lazy" alt="The SettingsPage diff in a Task’s Working Tree in dark mode">
 </picture>
 </div>
 <figcaption markdown>
@@ -169,12 +169,12 @@ Open the Working Tree to inspect the files your Task changed, or review the whol
 <figure class="cf-tour-scene" data-scene="tasks" aria-label="Move between Tasks" markdown>
 <div class="cf-tour-media">
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-tasks-light-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-tasks-light-desktop.png#only-light" width="960" height="640" loading="lazy" alt="The Task Switcher lists work across the Lumen app, API, and launch notes">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-tasks-light-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-tasks-light-desktop.webp#only-light" width="960" height="640" loading="lazy" alt="The Task Switcher lists work across the Lumen app, API, and launch notes">
 </picture>
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-tasks-dark-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-tasks-dark-desktop.png#only-dark" width="960" height="640" loading="lazy" alt="The Task Switcher lists work across the Lumen app, API, and launch notes in dark mode">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-tasks-dark-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-tasks-dark-desktop.webp#only-dark" width="960" height="640" loading="lazy" alt="The Task Switcher lists work across the Lumen app, API, and launch notes in dark mode">
 </picture>
 </div>
 <figcaption markdown>
@@ -189,12 +189,12 @@ Jump to another Task with its conversation and working directory intact. Press T
 <figure class="cf-tour-scene" data-scene="notes" aria-label="Carry context forward" markdown>
 <div class="cf-tour-media">
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-notes-light-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-notes-light-desktop.png#only-light" width="960" height="640" loading="lazy" alt="Theme decisions in Notes, with the organized folder tree alongside on a wide screen">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-notes-light-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-notes-light-desktop.webp#only-light" width="960" height="640" loading="lazy" alt="Theme decisions in Notes, with the organized folder tree alongside on a wide screen">
 </picture>
 <picture>
-<source media="(max-width: 599px)" srcset="assets/screenshots/landing-notes-dark-phone.png" width="390" height="844">
-<img src="assets/screenshots/landing-notes-dark-desktop.png#only-dark" width="960" height="640" loading="lazy" alt="Theme decisions in Notes, with the organized folder tree alongside on a wide screen in dark mode">
+<source media="(max-width: 599px)" srcset="assets/screenshots/landing-notes-dark-phone.webp" width="390" height="844">
+<img src="assets/screenshots/landing-notes-dark-desktop.webp#only-dark" width="960" height="640" loading="lazy" alt="Theme decisions in Notes, with the organized folder tree alongside on a wide screen in dark mode">
 </picture>
 </div>
 <figcaption markdown>

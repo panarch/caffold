@@ -3,8 +3,8 @@
 Next to its conversation, a Task shows the actual files and diff of the
 repository it works in, so you can judge the result yourself.
 
-![Working Tree showing a Task's changed files and the diff of one of them](../assets/screenshots/review-working-tree-light-desktop.png#only-light)
-![Working Tree showing a Task's changed files and the diff of one of them](../assets/screenshots/review-working-tree-dark-desktop.png#only-dark)
+![Working Tree showing a Task's changed files and the diff of one of them](../assets/screenshots/review-working-tree-light-desktop.webp#only-light)
+![Working Tree showing a Task's changed files and the diff of one of them](../assets/screenshots/review-working-tree-dark-desktop.webp#only-dark)
 
 ## Open it
 
@@ -78,15 +78,15 @@ once for each repository.
 First, in [**Settings → Language Servers**](../reference/settings.md#language-servers),
 turn on the language.
 
-![Settings → Language Servers with TypeScript/JavaScript on and its server running](../assets/screenshots/settings-language-servers-light-desktop.png#only-light)
-![Settings → Language Servers with TypeScript/JavaScript on and its server running](../assets/screenshots/settings-language-servers-dark-desktop.png#only-dark)
+![Settings → Language Servers with TypeScript/JavaScript on and its server running](../assets/screenshots/settings-language-servers-light-desktop.webp#only-light)
+![Settings → Language Servers with TypeScript/JavaScript on and its server running](../assets/screenshots/settings-language-servers-dark-desktop.webp#only-dark)
 
 Then, in a Task in that repository, open the Task's details and turn on
 **Language servers**. The server first reads the whole repository; the
 details show its progress, then that it is ready and how much memory it uses.
 
-![Task details with the Language servers switch](../assets/screenshots/task-details-language-servers-light-desktop.png#only-light)
-![Task details with the Language servers switch](../assets/screenshots/task-details-language-servers-dark-desktop.png#only-dark)
+![Task details with the Language servers switch](../assets/screenshots/task-details-language-servers-light-desktop.webp#only-light)
+![Task details with the Language servers switch](../assets/screenshots/task-details-language-servers-dark-desktop.webp#only-dark)
 
 If a server isn't installed, the details say so: for Rust, in the toolchain
 the repository uses, since each toolchain has its own rust-analyzer. **Ask an
@@ -98,15 +98,15 @@ the details again, or open the repository in Review: Caffold looks for the
 server again and starts it. A server that is installed but could not start
 shows what it printed.
 
-![Task details saying typescript-language-server is not installed, with Ask an agent to install](../assets/screenshots/task-details-language-servers-not-installed-light-desktop.png#only-light)
-![Task details saying typescript-language-server is not installed, with Ask an agent to install](../assets/screenshots/task-details-language-servers-not-installed-dark-desktop.png#only-dark)
+![Task details saying typescript-language-server is not installed, with Ask an agent to install](../assets/screenshots/task-details-language-servers-not-installed-light-desktop.webp#only-light)
+![Task details saying typescript-language-server is not installed, with Ask an agent to install](../assets/screenshots/task-details-language-servers-not-installed-dark-desktop.webp#only-dark)
 
 ### Look up a name
 
 Click or tap a name to open its menu.
 
-![The menu of a name in a diff, with Go to definition and Find references](../assets/screenshots/review-name-menu-light-desktop.png#only-light)
-![The menu of a name in a diff, with Go to definition and Find references](../assets/screenshots/review-name-menu-dark-desktop.png#only-dark)
+![The menu of a name in a diff, with Go to definition and Find references](../assets/screenshots/review-name-menu-light-desktop.webp#only-light)
+![The menu of a name in a diff, with Go to definition and Find references](../assets/screenshots/review-name-menu-dark-desktop.webp#only-dark)
 
 - **Go to definition** opens the file that defines the name, at that line,
   even a file outside the repository, such as one in your toolchain. A name
@@ -115,8 +115,8 @@ Click or tap a name to open its menu.
   used, grouped by file, in place of the file list. Choose a line to open it;
   **×** brings the file list back.
 
-![The references of useThemePreference in place of the file list, beside the diff](../assets/screenshots/review-references-light-desktop.png#only-light)
-![The references of useThemePreference in place of the file list, beside the diff](../assets/screenshots/review-references-dark-desktop.png#only-dark)
+![The references of useThemePreference in place of the file list, beside the diff](../assets/screenshots/review-references-light-desktop.webp#only-light)
+![The references of useThemePreference in place of the file list, beside the diff](../assets/screenshots/review-references-dark-desktop.webp#only-dark)
 
 Hold <kbd>⌘</kbd> or <kbd>Ctrl</kbd> as you click a name to go straight to its
 definition. From the keyboard, press <kbd>G</kbd> to put codes on the names in
@@ -140,8 +140,8 @@ what comes next: a fix for what you found, or a commit. It opens over the file,
 so you stay where you were. Drag the resize handle at its top corner. This
 device keeps the size.
 
-![The conversation open over a file in Working Tree, with a prompt to commit](../assets/screenshots/review-floating-conversation-light-desktop.png#only-light)
-![The conversation open over a file in Working Tree, with a prompt to commit](../assets/screenshots/review-floating-conversation-dark-desktop.png#only-dark)
+![The conversation open over a file in Working Tree, with a prompt to commit](../assets/screenshots/review-floating-conversation-light-desktop.webp#only-light)
+![The conversation open over a file in Working Tree, with a prompt to commit](../assets/screenshots/review-floating-conversation-dark-desktop.webp#only-dark)
 
 For example:
 
