@@ -484,8 +484,13 @@ update availability from the server and browser registration, then allows the
 user to request Reload again. Shell-cache pruning remains disabled
 until no handoff target or prepared generation remains and the active worker
 controls the page. About Caffold copy diagnostics includes the Caffold version,
-newest release, last update, handoff node,
-target and observed worker build IDs, and navigation-attempt count. Invoking
+newest release, last update, handoff node, target and observed worker build IDs,
+and navigation-attempt count. The tab keeps the latest handoff and most recent
+delayed handoff in session storage. Each activation attempt records its trigger
+and the target worker's acknowledgement when it calls `skipWaiting()`. If the
+original worker still controls the page after five seconds, the page asks it
+once for its pending operations and their elapsed times. A missing reply and a
+controller change are recorded separately. Invoking
 Copy diagnostics also requests the existing Codex proxy's on-demand MCP
 snapshot and appends its runtime generation, app-server version, and per-thread
 server runtime/authentication states. Opening About does not make that request,

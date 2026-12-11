@@ -354,6 +354,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/foreground-recovery/machine.js",
   "/assets/pages/foreground-recovery/diagnostics.js",
   "/assets/pages/pwa-update-lifecycle.js",
+  "/assets/pages/pwa-update-lifecycle/diagnostics.js",
   "/assets/pages/pwa-update-lifecycle/machine.js",
   "/assets/pages/pwa-update-lifecycle/runtime.js",
   "/assets/pages/components/build-mismatch-alert.css.js",
@@ -840,6 +841,10 @@ const APP_SHELL_ASSET_PATHS = new Set(APP_SHELL_ASSETS);
 // This is a classic script, where TypeScript types `self` as a plain worker.
 const worker = self as unknown as ServiceWorkerGlobalScope;
 
+// Only work whose lifetime the application observes. A streamed response
+// belongs to the browser once the handler has returned its headers.
+const pendingUpdateWork = new Set<{ name: string; started: number }>();
+
 type NoticePayload = Record<string, unknown>;
 
 worker.addEventListener("install", (event) => {
@@ -847,12 +852,24 @@ worker.addEventListener("install", (event) => {
 });
 
 worker.addEventListener("activate", (event) => {
-  event.waitUntil(activatePreparedShell());
+  event.waitUntil(trackUpdateWork("activate", activatePreparedShell()));
 });
 
 worker.addEventListener("message", (event) => {
+  if (event.data?.type === "caffold:get-update-work") {
+    event.ports[0]?.postMessage({
+      buildId: BUILD_ID,
+      work: pendingWorkReport(),
+    });
+    return;
+  }
   if (event.data?.type === PRUNE_SHELL_CACHES_MESSAGE) {
-    event.waitUntil(pruneShellCachesWhenUnused(event.data.cacheNames));
+    event.waitUntil(
+      trackUpdateWork(
+        "prune shell caches",
+        pruneShellCachesWhenUnused(event.data.cacheNames),
+      ),
+    );
     return;
   }
   if (event.data?.type === GET_BUILD_ID_MESSAGE) {
@@ -871,20 +888,36 @@ worker.addEventListener("message", (event) => {
   }
   if (event.data?.type === ACTIVATE_PREPARED_BUILD_MESSAGE) {
     event.waitUntil(worker.skipWaiting());
+    if (Number.isSafeInteger(event.data.attempt)) {
+      event.source?.postMessage({
+        type: "caffold:skip-waiting-called",
+        attempt: event.data.attempt,
+        calledAt: Date.now(),
+      });
+    }
     return;
   }
   if (event.data?.type === CLAIM_PREPARED_BUILD_MESSAGE) {
-    event.waitUntil(claimPreparedBuild(event.source));
+    event.waitUntil(
+      trackUpdateWork("claim clients", claimPreparedBuild(event.source)),
+    );
   }
 });
 
 worker.addEventListener("push", (event) => {
-  event.waitUntil(showTaskNotification(event.data));
+  event.waitUntil(
+    trackUpdateWork("push notification", showTaskNotification(event.data)),
+  );
 });
 
 worker.addEventListener("notificationclick", (event) => {
   event.notification?.close();
-  event.waitUntil(openNotificationRoute(event.notification?.data?.route));
+  event.waitUntil(
+    trackUpdateWork(
+      "open notification",
+      openNotificationRoute(event.notification?.data?.route),
+    ),
+  );
 });
 
 worker.addEventListener("fetch", (event) => {
@@ -982,8 +1015,14 @@ async function activeShellFirst(
   cachePath: string,
 ): Promise<Response> {
   try {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(cachePath, { ignoreSearch: true });
+    const cache = await trackUpdateWork(
+      `cache.open ${cachePath}`,
+      caches.open(CACHE_NAME),
+    );
+    const cached = await trackUpdateWork(
+      `cache.match ${cachePath}`,
+      cache.match(cachePath, { ignoreSearch: true }),
+    );
     if (cached) return cached;
   } catch {
     // A browser that cannot read Cache Storage can still reach the host.
@@ -991,11 +1030,17 @@ async function activeShellFirst(
 
   try {
     // A stalled body keeps the active worker busy during an update.
-    return await fetch(request, {
-      signal: AbortSignal.timeout(SHELL_NETWORK_TIMEOUT_MS),
-    });
+    return await trackUpdateWork(
+      `fetch headers ${cachePath}`,
+      fetch(request, {
+        signal: AbortSignal.timeout(SHELL_NETWORK_TIMEOUT_MS),
+      }),
+    );
   } catch {
-    const language = await offlineDisplayLanguage();
+    const language = await trackUpdateWork(
+      "read offline language",
+      offlineDisplayLanguage(),
+    );
     return new Response(WORKER_COPY[language].shellUnavailable, {
       status: 504,
       headers: {
@@ -1003,6 +1048,28 @@ async function activeShellFirst(
         "Content-Language": language,
       },
     });
+  }
+}
+
+function pendingWorkReport(): string {
+  const now = performance.now();
+  const work = Array.from(
+    pendingUpdateWork,
+    ({ name, started }) => `${name} (${Math.round(now - started)} ms)`,
+  );
+  return work.join(", ") || "none observed";
+}
+
+async function trackUpdateWork<T>(
+  name: string,
+  pending: Promise<T>,
+): Promise<T> {
+  const operation = { name, started: performance.now() };
+  pendingUpdateWork.add(operation);
+  try {
+    return await pending;
+  } finally {
+    pendingUpdateWork.delete(operation);
   }
 }
 

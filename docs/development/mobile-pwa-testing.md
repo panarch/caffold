@@ -122,9 +122,8 @@ foreground recovery state retained by the previous page.
 4. Repeat once more, terminate the installed PWA after the failed navigation,
    and reopen it. If build A is restored, verify that update readiness is
    reconstructed and that tapping **Reload to update** reaches build B.
-5. If any step stalls, copy About diagnostics before replacing the server app.
-   Record the handoff node, target, controller, active and waiting build IDs,
-   and navigation-attempt count with the Android and Chrome versions.
+5. If any step stalls, copy About diagnostics during the stall or after recovery
+   in the same tab. Include the Android and Chrome versions with the report.
 
 ## Web Push smoke test
 

@@ -847,6 +847,92 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
   await expect.poll(() => reloadRequests(page)).toBe(2);
 });
 
+test("copies a delayed worker handoff after the replacement document opens", { tag: "@server-changes" }, async ({
+  page, context,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const fixture = await startBuildLifecycleServer(testInfo.project.use.baseURL, { gateActivation: false });
+  try {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: fixture.origin });
+    await page.goto(fixture.origin);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({ controllerBuildId: "browser-build-a" });
+    await openAboutWithoutReload(page);
+    fixture.setBuild("browser-build-b", 2);
+    await page.locator("caffold-app-shell").evaluate(shell => shell.pwaUpdateLifecycle.checkForUpdate());
+    const dialog = formDialog(page, { name: "Caffold update ready" });
+    await expect(dialog).toBeVisible();
+
+    // Hold a real fetch event at its cache lookup. Chromium owns activation
+    // throughout this case, including after the read is released.
+    const outgoing = await serviceWorkerTargetForBuild(page, "browser-build-a");
+    await outgoing.evaluate(() => {
+      const original = Cache.prototype.match;
+      Cache.prototype.match = async function(path, options) {
+        if (path === "/assets/styles.css") {
+          Cache.prototype.match = original;
+          await new Promise(resolve => { self.releaseCacheRead = resolve; });
+        }
+        return original.call(this, path, options);
+      };
+    });
+    await page.evaluate(() => { void fetch("/assets/styles.css?handoff-test"); });
+    await expect.poll(() => outgoing.evaluate(() => typeof self.releaseCacheRead)).toBe("function");
+    await dialog.getByRole("button", { name: "Reload" }).click();
+    const about = page.locator("caffold-settings-about-page");
+    await expect.poll(() => about.evaluate(el => el.diagnosticsText()), { timeout: 12_000 }).toMatch(
+      /outgoing browser-build-a: .*cache\.match \/assets\/styles\.css \(\d+ ms\)/,
+    );
+    await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("skipWaiting #1 called");
+    const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
+    await outgoing.evaluate(() => self.releaseCacheRead());
+    await navigation;
+    await expect(about).toContainText("browser-build-b");
+    await about.getByRole("button", { name: "Copy diagnostics" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("target controls document");
+    const report = await page.evaluate(() => navigator.clipboard.readText());
+    expect(report).toContain("handoff browser-build-a -> browser-build-b (reload)");
+    expect(report).toContain("activate #1 (reload)");
+    expect(report).toContain("skipWaiting #1 called");
+    const elapsed = report.match(/cache\.match \/assets\/styles\.css \((\d+) ms\)/);
+    expect(Number(elapsed?.[1])).toBeGreaterThanOrEqual(5_000);
+    expect(report).not.toContain("handoff-test");
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("records a silent older controller once and distinguishes resume and online activation requests", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installServiceWorkerFixture(page, { controlled: true });
+  await page.goto("/");
+  await waitForServiceWorkerRegistration(page);
+  await openAboutWithoutReload(page);
+  await prepareWaitingServiceWorker(page, "older-worker");
+  await formDialog(page, { name: "Caffold update ready" }).getByRole("button", { name: "Reload" }).click();
+  await expect.poll(() => serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(1);
+  await page.evaluate(() => document.dispatchEvent(new Event("resume")));
+  await expect.poll(() => serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(2);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  const about = page.locator("caffold-settings-about-page");
+  await expect.poll(() => about.evaluate(el => el.diagnosticsText()), { timeout: 12_000 }).toContain("outgoing worker: no reply");
+  await about.getByRole("button", { name: "Reload to update" }).click();
+  await expect.poll(() => serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(4);
+  const report = await about.evaluate(el => el.diagnosticsText());
+  expect(report).toContain("activate #1 (reload)");
+  expect(report).toContain("recheck (resume)");
+  expect(report).toContain("activate #2 (resume)");
+  expect(report).toContain("recheck (online)");
+  expect(report).toContain("activate #3 (online)");
+  expect(report).toContain("request (reload)");
+  expect(report).toContain("activate #4 (reload)");
+  expect(report).toContain("confirmation not observed");
+  expect(report).not.toContain("skipWaiting #");
+  expect(await serviceWorkerMessageCount(page, "caffold:get-update-work")).toBe(1);
+});
+
 test("prepares and reloads the latest consecutive replacement through the real browser lifecycle", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -1726,9 +1812,7 @@ async function serviceWorkerDiagnostics(page) {
 
 async function reconcileServiceWorkerDiagnostics(page) {
   await page.locator("caffold-app-shell").evaluate((shell) => {
-    shell.pwaUpdateLifecycle.runtime.syncServiceWorkerState({
-      resumeHandoff: false,
-    });
+    shell.pwaUpdateLifecycle.runtime.syncServiceWorkerState();
   });
   return serviceWorkerDiagnostics(page);
 }
@@ -2109,7 +2193,7 @@ function activationGateDiagnostic(snapshot) {
   return `activation gate transcript: ${JSON.stringify(snapshot)}`;
 }
 
-async function startBuildLifecycleServer(upstreamOrigin) {
+async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true } = {}) {
   // The worker runtime the server under test serves, as tsc compiled it.
   const servedWorker = await (
     await fetch(new URL("/service-worker.js", upstreamOrigin))
@@ -2132,25 +2216,16 @@ async function startBuildLifecycleServer(upstreamOrigin) {
           servedCacheName,
           `const CACHE_NAME = ${JSON.stringify(`caffold-shell-${currentBuild.id}`)};`,
         );
-        const productionActivationHandler = [
-          "    if (event.data?.type === ACTIVATE_PREPARED_BUILD_MESSAGE) {",
-          "        event.waitUntil(worker.skipWaiting());",
-          "        return;",
-          "    }",
-        ].join("\n");
-        if (!body.includes(productionActivationHandler)) {
-          throw new Error("PWA lifecycle fixture activation hook is stale");
-        }
-        body = body.replace(
-          productionActivationHandler,
-          [
-            "    if (event.data?.type === ACTIVATE_PREPARED_BUILD_MESSAGE) {",
-            `        event.source?.postMessage({ type: ${JSON.stringify(TEST_ACTIVATION_REQUEST_OBSERVED_MESSAGE)}, buildId: BUILD_ID });`,
-            "        // The lifecycle fixture releases this edge through the exact worker runtime.",
+        if (gateActivation) {
+          const activate = "event.waitUntil(worker.skipWaiting());";
+          if (!body.includes(activate)) {
+            throw new Error("PWA lifecycle fixture activation hook is stale");
+          }
+          body = body.replace(activate, [
+            `event.source?.postMessage({ type: ${JSON.stringify(TEST_ACTIVATION_REQUEST_OBSERVED_MESSAGE)}, buildId: BUILD_ID });`,
             "        return;",
-            "    }",
-          ].join("\n"),
-        );
+          ].join("\n"));
+        }
         body += `\nself.addEventListener("message", (event) => {
   if (event.data?.type !== ${JSON.stringify(TEST_ACTIVATION_GATE_MESSAGE)}) {
     return;
