@@ -24,8 +24,8 @@ Cargo builds run tsc on Node.js to compile the frontend's TypeScript modules
 and stop on a type error, and `npm run test:unit` runs the unit tests from
 tsc's output.
 
-Rust checks use the 1.96 toolchain pinned by `rust-toolchain.toml` and bounded by
-`Cargo.toml`'s minimum supported version.
+Rust checks use the 1.97.0 toolchain pinned by `rust-toolchain.toml`. Both
+workspace members declare Rust 1.97 as their minimum version in `Cargo.toml`.
 
 ## Rust
 

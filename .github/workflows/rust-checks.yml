@@ -19,13 +19,13 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Install Rust 1.96
+      - name: Install Rust 1.97
         run: |
-          rustup toolchain install 1.96.0 \
+          rustup toolchain install 1.97.0 \
             --profile minimal \
             --component clippy \
             --component rustfmt
-          rustup default 1.96.0
+          rustup default 1.97.0
 
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2

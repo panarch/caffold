@@ -44,7 +44,7 @@ limactl shell caffold-dev -- bash -lc '
       dnf install -y -q git clang-devel openssl3-devel
       export OPENSSL_INCLUDE_DIR=/usr/include/openssl3 OPENSSL_LIB_DIR=/usr/lib64/openssl3
       git config --global --add safe.directory \"*\"
-      [ -x /root/.cargo/bin/cargo ] || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+      [ -x /root/.cargo/bin/cargo ] || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.97.0
       . /root/.cargo/env
       curl -fsSL https://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-arm64.tar.xz | tar -xJ -C /opt
       export PATH=/opt/node-v26.13.0-linux-arm64/bin:\$PATH

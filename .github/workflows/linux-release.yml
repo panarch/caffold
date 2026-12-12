@@ -60,11 +60,11 @@ jobs:
       - name: Trust the checkout for Git
         run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
 
-      - name: Install Rust 1.96
+      - name: Install Rust 1.97
         run: |
           curl -fsSL https://sh.rustup.rs | sh -s -- -y \
             --profile minimal \
-            --default-toolchain 1.96.0
+            --default-toolchain 1.97.0
           echo "${HOME}/.cargo/bin" >>"${GITHUB_PATH}"
 
       - name: Restore Cargo cache
