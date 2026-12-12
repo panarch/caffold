@@ -2869,6 +2869,11 @@ test("keeps a long Source file's adjacent files with the scroll while a card has
   page,
 }) => {
   await page.goto("/settings/files");
+
+  // Mount the viewer after the shell has applied its initial route.
+  await page.waitForFunction(() =>
+    document.querySelector("caffold-app-shell")?.foregroundRecoverySnapshot?.lastTrigger === "bootstrap",
+  );
   await page.evaluate(async () => {
     await import("/assets/components/file-viewer.js");
     const viewer = document.createElement("caffold-review-file-viewer");
