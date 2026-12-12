@@ -41,6 +41,7 @@ export interface UploadProgress {
 export interface AgentMessageIntentDetail {
   type: "agent-message-details";
   sentByAgent: SentByAgent;
+  body?: string;
   time: string;
 }
 
@@ -94,6 +95,11 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
   private readonly markdown = new DrawnRef<CaffoldTaskMarkdown>(this);
 
   override render() {
+    const fromLabel = message(
+      this.sentByAgent?.type === "browser-secret-result"
+        ? copy.resultTitle
+        : copy.sentByAgent,
+    );
     const lines = this.deliveryState === UPLOADING ? this.uploadLines : [];
     return html`
       <div class="task-user-message-header">
@@ -106,14 +112,14 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
             ? html`<button
                 ${this.hints.button({
                   id: "sent-by-agent",
-                  label: message(copy.sentByAgent),
+                  label: fromLabel,
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                 })}
                 type="button"
                 class="task-user-message-sent-by-agent"
                 aria-haspopup="dialog"
                 @click=${this.requestAgentMessage}
-              >${message(copy.sentByAgent)}</button>`
+              >${fromLabel}</button>`
             : nothing
         }
         <caffold-copy-value
@@ -138,7 +144,7 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
                 thread-id=${this.threadId || nothing}
                 code-block-controls
                 .fileLinks=${this.fileLinks}
-                .markdown=${this.text}
+                .markdown=${this.sentByAgent.type === "browser-secret-result" ? message(copy[this.sentByAgent.status]) : this.text}
               ></caffold-task-markdown>`
             : html`<div class="task-user-message-text" dir="auto">${messageText(
                 this.text,
@@ -204,6 +210,9 @@ export class CaffoldTaskUserMessage extends CaffoldElement {
           detail: {
             type: "agent-message-details",
             sentByAgent,
+            ...(sentByAgent.type === "browser-secret-result"
+              ? { body: this.text }
+              : {}),
             time: this.time,
           },
         },

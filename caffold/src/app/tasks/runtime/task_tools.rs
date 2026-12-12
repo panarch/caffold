@@ -1,3 +1,4 @@
+mod browser;
 mod management;
 
 use std::{fmt::Display, path::PathBuf};
@@ -7,6 +8,7 @@ use serde_json::Value as JsonValue;
 use uuid::Uuid;
 
 use super::TaskRuntime;
+use crate::agent::browser_tools;
 use crate::agent::codex::CodexThreadClient;
 use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
 use crate::agent::http_mcp::{
@@ -82,6 +84,9 @@ impl TaskRuntime {
         arguments: JsonValue,
         origin: Option<Uuid>,
     ) -> Result<String, String> {
+        if let Some(call) = browser_tools::parse(tool, &arguments) {
+            return self.execute_browser_tool(thread_id, call?).await;
+        }
         if let Some(call) = task_management_call(tool, &arguments) {
             return self.execute_task_management(thread_id, call?).await;
         }

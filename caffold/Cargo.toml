@@ -10,6 +10,10 @@ license = "Apache-2.0"
 autotests = false
 
 [[test]]
+name = "browser_settings"
+path = "tests/browser_settings.rs"
+
+[[test]]
 name = "codex_protocol"
 path = "tests/codex_protocol.rs"
 
@@ -73,7 +77,7 @@ tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 ttf-parser = "0.25.1"
 two-face = { version = "0.5.2", default-features = false, features = ["syntect-onig"] }
 unicode-segmentation = "1.13.3"
-uuid = { version = "1.23.4", features = ["v4", "v7"] }
+uuid = { version = "1.23.4", features = ["serde", "v4", "v7"] }
 url = "2.5.8"
 web-push-native = { version = "0.5.0", default-features = false, features = ["vapid"] }
 whisper-rs = { version = "0.16.0", features = ["tracing_backend"] }

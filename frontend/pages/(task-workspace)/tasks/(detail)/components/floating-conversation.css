@@ -26,8 +26,7 @@
   display: none;
 }
 
-/* Over a screen that shows a file, the conversation floats at the bottom
-   right of the Detail body without taking any of the file's width. */
+/* The conversation floats in the bottom corner without resizing the view. */
 :host([data-presentation="floating"]) {
   position: absolute;
   inset: 0;
@@ -46,8 +45,7 @@
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
-  /* Only the fill lets the code behind show; the edge and the icon stay
-     whole, so the button never reads as disabled. */
+  /* Only the fill lets the content behind it show. */
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   box-shadow: var(--floating-shadow-panel);
   color: var(--control-fg);

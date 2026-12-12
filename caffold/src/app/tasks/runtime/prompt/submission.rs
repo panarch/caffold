@@ -86,6 +86,39 @@ pub(in crate::app::tasks) struct AcceptedPrompt {
 }
 
 impl TaskRuntime {
+    pub(in crate::app::tasks) async fn submit_agent_prompt(
+        &self,
+        task_id: &str,
+        message: &str,
+        selection: &TaskTurnSelection,
+    ) -> Result<AcceptedPrompt, SubmissionError> {
+        let observed_ms = crate::app::tasks::now_ms();
+        let recipient = self.reserve_prompt(task_id).await?;
+        let agent = self.prepare_prompt_agent(&recipient.managed).await?;
+        let (target, _) = self.prompt_target(&agent, &recipient).await?;
+
+        let submitted = self
+            .submit_prompt(
+                &recipient,
+                &agent,
+                target,
+                PromptInput {
+                    text: message,
+                    images: &[],
+                    source: PromptSource::Task(selection),
+                },
+            )
+            .await;
+        if let Err(SubmissionError::Driver(error)) = &submitted {
+            self.recover_connection_error_for(&agent, error).await;
+        }
+
+        let submitted = submitted?;
+        Ok(self
+            .record_submitted_prompt(&recipient, agent.generation(), submitted, observed_ms)
+            .await)
+    }
+
     pub(in crate::app::tasks) async fn reserve_prompt(
         &self,
         task: &str,

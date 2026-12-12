@@ -566,9 +566,9 @@ It does not
 query nested Git/GitHub DOM or read their private state.
 
 Reading surfaces keep the Task navigator on desktop until the person collapses
-it. Code surfaces use the full workspace width: Integrated Review, Git Compare,
-Git Log commits and their files, GitHub Pull Files, and the terminal, whichever
-surface opened it. Foldable and phone presentation is owned by the same
+it. Tasks uses the full-width `code` presentation for Integrated Review, Git
+Compare, Git Log commits and their files, GitHub Pull Files, the terminal, and
+[Browser view](#browser-view). Foldable and phone presentation is owned by the same
 master/detail layout system. The workspace derives `data-workspace-detail-open`
 once from the published presentation; the single-pane layout reads it to choose
 the list or the detail, and the navigation pane collapses only while it is set.
@@ -624,14 +624,16 @@ Workspace, registered modal, and registered popover owners publish one thin
 keyboard-navigation context identified by stable ID, ownership kind, and exact
 retained root, with the presentation host it shows its modes in. Action Hint
 and Scroll remain separate optional scopes on that context, and the context may
-declare itself session-bound. The same fresh context resolution serves both `F` and `S`: one
-open registered popover wins over the workspace, including when it is an exact
-descendant of the currently open product modal; otherwise an unknown or
-unrelated open overlay, duplicate root, or ambiguous popover rejects entry. The
-coordinator reads native
-`:popover-open` and `dialog:modal` state, in the document and in every Caffold
-shadow root ([Styling and assets](#styling-and-assets)), only to validate
-ownership. It does not infer actions or scrollports from overlay descendants.
+declare itself session-bound.
+
+The coordinator checks `:popover-open` and `dialog:modal` in the document and
+in every Caffold [shadow root](#styling-and-assets). It counts every modal and
+every popover inside the App Shell. A popover outside the shell, such as a
+password suggestion, counts only while it or a descendant has focus.
+`F` and `S` use the same rule. A single registered popover takes precedence
+over the workspace and must be inside the active modal if one is open.
+An unknown owner, a duplicate root, or competing overlays prevent entry.
+The coordinator does not infer actions or scrollports from overlay descendants.
 
 The coordinator enters Action Hint mode from a non-editing `F` key, or from
 its key combination below, and pulls one-shot semantic descriptors from
@@ -667,10 +669,11 @@ receives ⌘ and cannot tell `Ctrl+Shift+B` or `Ctrl+Shift+F` from the same key
 without Shift, so the only key a terminal gives up is `` Ctrl+` ``. The
 coordinator reads the physical key, because a Korean input source types `₩` on
 Backquote, and matches the exact modifiers. A repeated key, composition, or a
-stored mode leaves a combination unhandled. An open modal dialog does too, and
-so does an open popover unless a field is being typed in, as the Composer's
-command menu stands open beside its prompt; the Action Hint combination works
-over both, showing that overlay's actions. An action that did nothing leaves the
+stored mode leaves a combination unhandled. An open modal dialog does too.
+A popover that owns the keyboard also blocks combinations unless the user is
+typing in a Caffold field, as when the Composer's command menu is open beside
+its prompt. The Action Hint combination works over both, showing that
+overlay's actions. An action that did nothing leaves the
 key to the page. They matter most in a terminal, which owns every other key.
 Keyboard shortcut help and **Settings → Keyboard** list them last, under "Key
 combinations", from the same table.
@@ -850,10 +853,12 @@ textboxes keep their owner-specific focus behavior, while dialog selects use
 the same general native select contract as workspace controls. Popover and
 dialog openers are ordinary workspace actions. A context that declares itself
 session-bound continues Action Hints when a Hint activation makes it the
-interaction owner, in the next frame once it has drawn, and closes itself when
-the user dismisses that session; the
-coordinator reports the dismissal on the context root, and the owner hides its
-own surface. Every registered popover with actions declares it, and so does the
+interaction owner and closes itself when the user dismisses that session.
+The coordinator resolves the context in the next frame. If the owner supplies
+`actionHintsReady`, it waits for the initial controls to render before assigning
+codes. The same opening must still own the keyboard when the promise resolves.
+The coordinator reports dismissal on the context root, and the owner hides its
+own surface. Every registered popover with actions is session-bound, as is the
 Task switcher, which receives the session its key starts and the session in
 which a Hint chooses one of its openers. Every other dialog does not, so the
 user presses `F` again inside one or inside a popover opened by pointer, and
@@ -999,10 +1004,11 @@ escape destination. A non-composing `Escape` received by the coordinator ends
 Editing by focusing that retained control without changing the input value or
 closing the product dialog; a following `Escape` is left to the native dialog
 close path. An open browser-native picker may consume its own `Escape` before
-the document receives it. Fork and Task Start use their own Cancel button for
-this handoff. Missing, stale, hidden, disabled, outside-root, composing, or
-unregistered destinations do not cause the coordinator to infer a fallback or
-consume the key.
+the document receives it. Fork and Task Start move focus to Cancel. The
+password dialog in [Browser view](#browser-view) moves focus to Later.
+Missing, stale, hidden, disabled, outside-root, composing, or unregistered
+destinations do not cause the coordinator to infer a fallback or consume
+the key.
 
 Scroll mode enters from a non-editing `S` key and uses only surfaces
 explicitly published through `scroll-scope.ts`; it does not discover generic
@@ -1016,11 +1022,12 @@ manufacturing CSS overflow for short content.
 
 Settings publishes its navigator plus the exact active page surface. Tasks
 publishes its navigator plus the visible New, Recovery, Task-store recovery,
-Codex-readiness, Section, or Task Detail child. Detail delegates to the exact active
-Conversation, Integrated Review, Git, or GitHub domain. Integrated Review, Git
-Compare and Commit, and GitHub Pull Files merge the tree and viewer leaves
-their split view says the person can reach: both side by side, the tree alone
-while its drawer covers the file, and otherwise whichever pane is shown. File
+Codex-readiness, Section, or Task Detail child. Detail delegates to the active
+Conversation, Browser view, Integrated Review, Git, or GitHub domain.
+Integrated Review, Git Compare and Commit, and GitHub Pull Files merge the
+tree and viewer leaves their split view says the person can reach: both side
+by side, the tree alone while its drawer covers the file, and otherwise
+whichever pane is shown. File
 tree, source, diff, Markdown preview, image stage, PDF, Word, PowerPoint, Excel,
 and Hangul previews, and scrollable notice owners publish their retained scroll
 leaves. File tree, source, diff, Markdown preview hosts, GitHub Issue Markdown
@@ -1081,8 +1088,9 @@ selected scrollport height. `H/L` moves left or right by 10 percent of its
 width. Every delta is at least one CSS pixel and clamps immediately to the exact
 axis boundary. Supported commands are consumed even at a boundary and accept
 key repeat without chaining into a parent or the window. The context-local HUD
-shows only the active surface label and a `?` shortcut-help affordance in the
-selected surface's top-right corner; the selected surface keeps its outline.
+shows the active surface label and a `?` shortcut-help affordance at the
+outlined surface's top-right corner. If the surface is too short to contain
+the label, the HUD uses available space below or above it in the same context.
 `Escape` closes only Scroll mode. A non-repeated,
 non-composing `F` without Ctrl, Alt, or Meta first closes active Scroll mode
 and releases its scoped observers, then captures a fresh Action Hint snapshot
@@ -1206,7 +1214,7 @@ changing those parent-owned display choices.
 - the terminal toggle and the surface each subject returns to;
 - shared Integrated Review, Git, GitHub, and terminal child activation;
 - where the Task's conversation shows, as the Conversation screen or floating
-  over a Task screen that shows a file, and the room it takes there;
+  over a file screen or Browser view, and the room it takes there;
 - translation between shared child intents and Task or Section routes;
 - a bounded Integrated Review cache keyed by subject identity.
 
@@ -1243,24 +1251,23 @@ Archive, or an archived or missing Task clears that fallback identity.
 events, handles Task mutations, and mounts the conversation pane. It publishes
 a subject snapshot upward and marks its Task seen (`PUT /api/tasks/{id}/seen`)
 only while the window is visible and the conversation shows, on the
-Conversation screen or in the open floating card,
-so a turn that ends behind a file screen, the terminal, or the folded card
-stays unseen until the conversation shows.
+Conversation screen or in the open floating card. A turn that finishes
+while the card is folded or the terminal is open stays unseen until the
+conversation shows.
 
-Tasks hands Detail its code-or-reading presentation of each route, the one
-that puts a file tree in the Task list's place. On a Task screen it presents as
-code other than the terminal (Working Tree, Branch, a Git commit, Git Compare,
-GitHub Pull Files), the Task's conversation floats there, as
-[Floating conversation](#floating-conversation) describes. Task Detail is the
+Tasks hands Detail the presentation of each route. Browser view and the
+file screens (Working Tree, Branch, a Git commit, Git Compare and GitHub
+Pull Files) have the `code` presentation and host the Task's
+[floating conversation](#floating-conversation). Task Detail is the
 one element in that component's slot on every screen, so the conversation,
 draft, and scroll carry over; only the frame around it changes. While the card
 is open Detail tells Task Detail its conversation shows
 (`setFloatingConversationShown`), which keeps the conversation, Current Plan,
 and follow-up Composer active as on the Conversation screen, and it merges the
 component's Action Hints and, while the card is open, Task Detail's Action
-Hints, keyboard contexts, and scroll surfaces with the file screen's. A field in
-the open card leaves editing for the card's header, and Tasks asks Detail for
-that destination.
+Hints, keyboard contexts, and scroll surfaces with the underlying screen's.
+A field in the open card leaves editing for the card's header, and Tasks
+asks Detail for that destination.
 
 Task Detail's private `layout/archive.ts` moves between `idle`, `archiving`,
 and `forceOffered`. An archive refusal that names both `forceArchive` and a
@@ -1913,10 +1920,10 @@ to [Product Workflows](../product/workflows.md#current-plan-documents).
 
 `caffold-task-detail-floating-conversation` frames Task Detail in Detail's
 subject slot. As the Conversation screen it steps aside and Task Detail fills
-the body. Over a screen that shows a file, the slot becomes a layer over the
+the body. In Browser view and on file screens, the slot becomes a layer over the
 Detail body that takes the pointer only on the component's button, card, and
 resize handle. A round button at the body's bottom inline end opens the card
-and has a translucent fill that shows the code beneath it. The card's header
+and has a translucent fill that shows the content beneath it. The card's header
 folds it.
 Each slot of the screen under it isolates its own stacking, so what that screen
 raises, such as the pane resizer and a foldable's list drawer and its shade,
@@ -1924,9 +1931,8 @@ stays under the button and the card. The
 header carries the conversation's icon, takes the focus when the card opens, and
 shows that focus with its hover fill, which the card's rounded corners clip; its
 Action Hint badge sits at its end (`center-end`). The button and the header
-both take `C`. The card is a panel the
-person keeps open while reading and scrolling the file beside it, so it is not a
-light-dismiss popover, and not a modal dialog either. At the phone width where
+both take `C`. The person can keep the card open while reading a file or
+watching the browser. At the phone width where
 Review shows its list and file in turn, the card opens as a sheet over the whole
 screen: a manual popover in the top layer, above the Detail header and the
 workspace's corner controls. A popover's own backdrop lets taps through to what
@@ -1957,11 +1963,11 @@ reports the drop as a scroll when it shows again; told before the card showed,
 the conversation would keep that drop as the reader's place and open at its top.
 When returning to the full Conversation screen, the card applies its docked
 layout before Task Detail measures the reading position.
-Detail's snapshot folds it when the screen no longer shows a file or the subject
-changes, and Detail folds a phone's sheet when the route moves under it, as a
-file link in the conversation does. Between screens and files that show one, the
-card stays as it was; whether it is open is not stored, so a reload starts
-folded. The size is kept on the device in `localStorage`
+Detail folds the card when the subject changes or the destination has no
+floating conversation. On a phone, following a file or password link from
+the sheet also folds it as the route changes. The card otherwise stays as it
+was across eligible screens. A reload starts folded. The device keeps the
+size in `localStorage`
 (`caffold:floating-conversation-size`). `Escape` from the card's header or any
 other control in it folds the card and returns focus to the button, as does the
 header; a menu or dialog open in the card takes its own `Escape` first, and on
@@ -1976,10 +1982,10 @@ it rests on the circle's top right edge at any Interface size, and the button's
 name, title, and Action Hint read `Show the conversation — completed, not
 viewed`.
 
-Detail's body sets the sizes and publishes the room the screens under it leave
-as `--task-detail-floating-clearance`, a registered length worked out where
-Detail sets it: the button's height and insets, with the card open or folded, so
-opening, folding, or resizing the card changes nothing in the screens under it.
+Detail's body publishes `--task-detail-floating-clearance`, a registered
+length covering the button and its insets. Browser view uses it on either
+side of notices along the bottom of the stream. Opening, folding or resizing
+the card leaves that space unchanged.
 Review, the Git commit and Compare pages, and GitHub Pull Files pass it to the
 file viewer as `--file-viewer-scroll-end-clearance`, and at the phone width to
 their file trees as `--file-tree-scroll-end-clearance`; Review also keeps its
@@ -2418,6 +2424,47 @@ meaningful re-entry, Retry, and explicit actions request current canonical
 state. Hidden DOM may remain visible when reactivated, but it is never treated
 as proof that remote data is current.
 
+### Browser view
+
+Task detail snapshots and state updates carry `browserPrepared` from the
+Task's Playwright CLI configuration file. The first setup publishes the
+change to viewers of the Task. The popover takes this value when it opens so
+the link and its Action Hint have a stable place for that opening.
+
+`/tasks/{threadId}/browser` opens the viewer inside Task Detail. The viewer
+replaces the shared header and has no side pane. The workspace keeps the
+person's saved navigator width and collapse choice. The viewer shows the
+current frame's origin as selectable text. Only the Copy button in the
+address bar has an Action Hint. It copies that origin. Scroll mode moves
+the text horizontally when the origin overflows.
+Frames from the same site preserve the selection and scroll position.
+
+The stream checks the Task's CLI session and follows the selected tab. A
+missing session or an empty tab list on entry produces an empty view and
+closes the stream.
+A link with `?request={id}` pins the stream to the original tab and document
+for that input. Closing the viewer leaves the browser running.
+
+Opening or folding the [conversation](#floating-conversation) leaves the
+stream connected. An incoming request adds a password button in the header
+and leaves focus where it is. Only a link whose `request` matches the pending
+request opens the form automatically. The button opens the same
+`caffold-browser-password-dialog`, which uses the shared form dialog and
+owns the field, masking, validation and keyboard controls. **Later** clears
+the password and keeps the form closed across stream reconnections.
+
+On submission the page reads the value once from the dialog, which clears
+the field. The event carries no password. The page sends a same-origin POST
+to the host and reconciles its response with stream updates in either order.
+For the same request, a known outcome can gain a delivery receipt but cannot
+return to pending.
+
+When a request opened in this viewer is applied and the agent accepts the
+result, the page asks the shell to replace the request link with the same
+Task's browser route. The ordinary stream follows the agent through sign-in
+and Back skips the completed form. A failed or unconfirmed delivery stays
+visible. Reopening a completed link shows its result.
+
 ### Terminal
 
 `caffold-terminal-page` is a direct shared Detail child under
@@ -2440,8 +2487,8 @@ terminal and Task details buttons.
 Without the header the bar stands as a column on the terminal's right, down to
 the special key row, and adds Leave terminal, which asks Detail to leave as an
 ended terminal does. The terminal page announces a changed choice with a
-bubbling `caffold:terminal-page-header`. Detail hides its header only while the
-terminal is the presented surface, announces each change with
+bubbling `caffold:terminal-page-header`. Detail applies that choice only while
+the terminal is the presented surface, announces each change with
 `caffold:detail-header-change`, and Tasks publishes it in its presentation
 snapshot for Task Workspace.
 
@@ -2816,10 +2863,18 @@ either pane of a pair opens that Note alone. The code-block Markdown preview
 and Current Plan document dialogs close when Task Detail is left, so a link
 followed from either leaves no dialog open. Task Markdown counts `/notes` paths
 among the Caffold paths it never treats as files, as the server's file-link
-resolution does, and opens its other Caffold paths in a new tab. The Markdown
+resolution does. Links to Notes and [Browser view](#browser-view) stay in the
+current tab. Task Markdown opens other Caffold paths in a new tab. The Markdown
 Preview keeps no other relative link.
 
 ## Settings
+
+Agent Tools groups Approval Model and Browser Use. Browser Use reads the host
+report on entry and checks an installed, unchecked browser. Refresh reruns
+the launch check. The page retains unsaved rules while reading profiles and
+waits for an outstanding save or deletion before applying its next read.
+If that read fails, the page shows the error and keeps the last change
+acknowledged by the host.
 
 Settings lives inside Task Workspace. Appearance owns theme and Interface,
 Conversation, and Code scales. Keyboard owns the persisted Keyboard navigation

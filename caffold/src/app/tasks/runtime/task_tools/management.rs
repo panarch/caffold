@@ -8,12 +8,12 @@ use crate::agent::task_management_tools::{
     AgentOptionsTarget, TaskManagementCall, TaskTurnSelection,
 };
 use crate::app::error::ApiError;
+use crate::app::tasks::task_path;
 use crate::app::tasks::{lifecycle::CreateTask, presence::active_record, runtime::TaskRuntime};
 use crate::fs::RootedFs;
 use crate::task_store::{
     ComposerSettings, ManagedSection, ManagedTask, SectionComposerSettings, TaskProvider,
 };
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 
@@ -258,14 +258,6 @@ fn unknown_section() -> ApiError {
         code: "section_not_found",
         message: "Caffold has no registered Section with this ID.".into(),
     }
-}
-fn task_path(id: &str) -> String {
-    const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
-        .remove(b'-')
-        .remove(b'_')
-        .remove(b'.')
-        .remove(b'~');
-    format!("/tasks/{}", utf8_percent_encode(id, SEGMENT))
 }
 fn agent_settings(task: &ManagedTask) -> Value {
     json!({

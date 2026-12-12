@@ -14,6 +14,8 @@ export interface ParsedRoute {
   review?: boolean;
   recovery?: boolean;
   terminal?: boolean;
+  browser?: boolean;
+  request?: string;
   reviewScope?: string;
   reviewNavigator?: string;
   reviewViewer?: string;
@@ -337,6 +339,17 @@ const ROUTE_DEFINITIONS = [
     parent: () => settingsRoute(),
   }),
   routeDefinition({
+    id: "settings-browser-use",
+    kind: "settings",
+    pattern: "/settings/browser-use",
+    surface: "task-workspace",
+    target: "browser-use",
+    toRoute: () => settingsRoute("browser-use"),
+    matchesRoute: (route) =>
+      route?.kind === "settings" && route.section === "browser-use",
+    parent: () => settingsRoute(),
+  }),
+  routeDefinition({
     id: "settings-codex",
     kind: "settings",
     pattern: "/settings/codex",
@@ -590,6 +603,20 @@ const ROUTE_DEFINITIONS = [
           }),
   }),
   routeDefinition({
+    id: "global-tasks-browser",
+    kind: "tasks",
+    pattern: "/tasks/[threadId]/browser",
+    surface: "task-workspace",
+    target: "browser",
+    params: { threadId: "string" },
+    query: [{ name: "request", key: "request", defaultValue: "" }],
+    toRoute: ({ threadId }, query) =>
+      tasksRoute({ threadId, ...query, browser: true }),
+    matchesRoute: (route) =>
+      route?.kind === "tasks" && Boolean(route.threadId && route.browser),
+    parent: (route) => tasksRoute({ threadId: route.threadId }),
+  }),
+  routeDefinition({
     id: "global-tasks-terminal",
     kind: "tasks",
     pattern: "/tasks/[threadId]/terminal",
@@ -629,7 +656,8 @@ const ROUTE_DEFINITIONS = [
       Boolean(route.threadId) &&
       !route.review &&
       !route.recovery &&
-      !route.terminal,
+      !route.terminal &&
+      !route.browser,
     parent: () => tasksRoute(),
   }),
 ];
@@ -1009,6 +1037,12 @@ function tasksRoute(options: Partial<ParsedRoute> = {}): ParsedRoute {
     ...(options.recovery && options.threadId && !review
       ? { recovery: true }
       : {}),
+    ...(options.browser && options.threadId
+      ? {
+          browser: true,
+          ...(options.request ? { request: options.request } : {}),
+        }
+      : {}),
     ...(options.terminal && options.threadId && !review && !options.recovery
       ? { terminal: true }
       : {}),
@@ -1223,6 +1257,7 @@ function settingsRoute(section = ""): ParsedRoute {
       "remote-access",
       "voice",
       "decision-model",
+      "browser-use",
       "codex",
       "claude",
       "grok",

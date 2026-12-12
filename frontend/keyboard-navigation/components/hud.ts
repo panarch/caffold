@@ -90,8 +90,7 @@ export class CaffoldScrollModeHud extends CaffoldElement {
     return true;
   }
 
-  // The status sits at the surface's top end, inside the context, once its
-  // own width is known.
+  // Keep a one-line scrollport readable when the status cannot fit inside it.
   positionStatus() {
     const context = this.contextRect;
     const surface = this.surfaceRect;
@@ -99,18 +98,29 @@ export class CaffoldScrollModeHud extends CaffoldElement {
     if (!context || !surface || !status) {
       return false;
     }
+    const inset = 8;
     status.style.maxWidth = `${Math.max(
       0,
-      Math.min(context.width, surface.width) - 16,
+      Math.min(context.width, surface.width) - 2 * inset,
     )}px`;
     status.style.left = `${surface.left}px`;
-    status.style.top = `${surface.top + 8}px`;
+    status.style.top = `${surface.top + inset}px`;
     const bounds = status.getBoundingClientRect();
+    const needed = bounds.height + 2 * inset;
+    let top = surface.top + inset;
+    if (surface.height < needed) {
+      if (context.bottom - surface.bottom >= needed) {
+        top = surface.bottom + inset;
+      } else if (surface.top - context.top >= needed) {
+        top = surface.top - bounds.height - inset;
+      }
+    }
+
     const position = clampBadgePosition(
-      { left: surface.right - bounds.width - 8, top: surface.top + 8 },
+      { left: surface.right - bounds.width - inset, top },
       bounds,
       context,
-      8,
+      inset,
     );
     status.style.left = `${position.left}px`;
     status.style.top = `${position.top}px`;

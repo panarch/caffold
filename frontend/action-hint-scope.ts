@@ -111,7 +111,10 @@ export function linkActionHintTarget({
   control,
   anchor = control,
   clipRoots,
-}: ActionHintTargetOptions): ActionHintTarget {
+  badgeAt,
+}: ActionHintTargetOptions & {
+  badgeAt?: ActionHintBadgePlacement;
+}): ActionHintTarget {
   const binding = captureLinkActionHintBinding(control);
   const activationKey = JSON.stringify(binding);
   return focusAndClickActionHintTarget({
@@ -123,6 +126,7 @@ export function linkActionHintTarget({
     control,
     anchor,
     clipRoots,
+    badgeAt,
     activationKey,
   });
 }

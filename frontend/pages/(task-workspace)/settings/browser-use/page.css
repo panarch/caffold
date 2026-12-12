@@ -1,0 +1,150 @@
+:host {
+  container: settings-browser-use / inline-size;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+}
+
+:host([hidden]),
+[hidden] {
+  display: none;
+}
+
+.settings-content-scroll {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding-block: var(--settings-content-padding-block);
+  padding-inline: var(--settings-content-padding-inline);
+}
+
+.settings-content-section {
+  display: grid;
+  width: min(100%, var(--settings-content-max-width));
+  min-width: 0;
+  margin: 0 auto;
+  gap: var(--settings-section-gap);
+}
+
+header,
+li,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--interface-space-7);
+}
+
+header {
+  align-items: end;
+  padding-bottom: var(--interface-space-6);
+  border-bottom: 1px solid var(--border);
+}
+
+header p {
+  font-size: var(--settings-page-description-size);
+}
+
+section,
+form,
+.install {
+  display: grid;
+  min-width: 0;
+  gap: var(--interface-space-5);
+}
+
+h3,
+label {
+  font-size: var(--settings-field-label-size);
+  font-weight: 600;
+}
+
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--interface-space-5);
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-block: var(--interface-space-5);
+}
+
+li > div {
+  min-width: 0;
+}
+
+strong,
+code {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: var(--interface-space-4);
+}
+
+.install,
+form {
+  justify-items: start;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-5);
+  max-width: 100%;
+}
+
+a {
+  color: var(--link);
+}
+
+textarea {
+  width: 100%;
+  min-width: 0;
+  field-sizing: content;
+  min-height: calc(var(--interface-line-height) * 8em);
+  max-height: 60vh;
+  padding: var(--interface-space-5) var(--interface-control-padding-inline);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+textarea:focus-visible {
+  border-color: var(--border-strong);
+}
+
+@container settings-browser-use (max-width: 34rem) {
+  header,
+  li {
+    align-items: start;
+    flex-direction: column;
+  }
+}

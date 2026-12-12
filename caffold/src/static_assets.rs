@@ -7,6 +7,60 @@ pub(crate) struct StaticAsset {
 
 pub(crate) fn get(path: &str) -> Option<StaticAsset> {
     match path {
+        "api/browser-use.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/browser-use.js"
+        )))),
+        "pages/(task-workspace)/settings/browser-use/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/browser-use/page.js"
+        )))),
+        "pages/(task-workspace)/settings/browser-use/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/browser-use/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/browser-use/page.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/browser-use/page.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/browser/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/tasks/(detail)/browser/page.js"
+        )))),
+        "pages/(task-workspace)/tasks/(detail)/browser/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/browser/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/browser/page.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/browser/page.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.css.js"
+            ))))
+        }
         "manifest.webmanifest" => Some(manifest(include_str!(
             "../../frontend/manifest.webmanifest"
         ))),
@@ -4459,6 +4513,7 @@ mod tests {
             "pages/(task-workspace)/components/server-mark.css",
             "pages/(task-workspace)/components/update-task-dialog.css",
             "pages/(task-workspace)/components/language-server-install-dialog.css",
+            "pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.css",
             "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css",
@@ -4651,6 +4706,7 @@ mod tests {
         assert!(codex_status_lifecycle.body.starts_with(b"import "));
 
         for path in [
+            "pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.js",
             "pages/(task-workspace)/tasks/(detail)/components/floating-conversation.js",
             "pages/(task-workspace)/tasks/(detail)/components/git-menu.js",
             "pages/(task-workspace)/tasks/(detail)/components/terminal-button.js",
@@ -5583,6 +5639,9 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/composer/components/command-menu.js",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.css",
             "/assets/pages/(task-workspace)/tasks/components/composer/components/context-usage.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.locale.js",
+            "/assets/pages/(task-workspace)/tasks/(detail)/browser/components/password-dialog.css.js",
             "/assets/pages/(task-workspace)/codex-status/lifecycle.js",
             "/assets/pages/(task-workspace)/codex-status/components/reset-credit-dialog.css",
             "/assets/pages/(task-workspace)/codex-status/components/reset-credit-dialog.js",

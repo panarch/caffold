@@ -9,6 +9,49 @@ const journal = { kind: "notes", noteId: "journal" };
 const draft = { kind: "notes", noteId: "draft" };
 const settings = { kind: "settings", section: "voice" };
 
+test("closing the browser returns to the same Task screen underneath", () => {
+  const viewer = { ...task, browser: true };
+  const state = {
+    tab: "tasks",
+    tabs: { tasks: { route: viewer } },
+    beneath: task,
+    depth: 2,
+  };
+
+  const close = transitionWorkspace(state, { type: "close-task-browser" });
+  assert.deepEqual(close.plan, {
+    destination: { route: task, tab: "tasks" },
+    entries: [{ route: task, action: "traverse", beneath: null }],
+  });
+});
+
+test("closing a direct browser link opens its Task above the Tasks list", () => {
+  const viewer = { ...task, browser: true };
+  const listRoute = { kind: "tasks", cwd: "", threadId: "", new: false };
+  const taskRoute = { ...listRoute, threadId: "one" };
+  const state = {
+    tab: "tasks",
+    tabs: { tasks: { route: viewer } },
+    beneath: null,
+    depth: 0,
+  };
+
+  const close = transitionWorkspace(state, { type: "close-task-browser" });
+  assert.deepEqual(close.plan, {
+    destination: { route: taskRoute, tab: "tasks" },
+    entries: [
+      { route: listRoute, action: "replace", beneath: null },
+      { route: taskRoute, action: "push", beneath: listRoute },
+    ],
+  });
+});
+
+test("closing the browser outside its viewer leaves the current route in place", () => {
+  const state = { ...initialWorkspace, tab: "tasks", tabs: { tasks: { route: task } } };
+  const close = transitionWorkspace(state, { type: "close-task-browser" });
+  assert.deepEqual(close.plan, { destination: null, entries: [] });
+});
+
 test("Back from a Task's linked Note returns to the exact Task screen", () => {
   const review = {
     kind: "tasks", threadId: "one", review: true, path: "src/lib.rs", line: 12,

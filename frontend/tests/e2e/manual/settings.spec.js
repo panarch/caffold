@@ -95,6 +95,23 @@ for (const theme of ["light", "dark"]) {
       await captureReviewScreenshot(page, testInfo, `settings-decision-model-${theme}`);
     });
 
+    test("Browser Use shows the host readiness, saved profile, and extra rules", { tag: "@desktop" }, async ({ page }, testInfo) => {
+      await page.route("**/api/browser-use", (route) => route.fulfill({
+        json: {
+          readiness: { state: "ready", channel: "chrome", version: "0.1.26" },
+          profiles: [{ id: "work", name: "Work", purpose: "Ordering portal" }],
+          extraRules: "Use a 1280 × 800 viewport.",
+        },
+      }));
+      await page.goto("/settings/browser-use");
+      const settings = page.locator("caffold-settings-browser-use-page");
+      await expect(settings.getByText("Ready", { exact: true })).toBeVisible();
+      await expect(settings.getByText("Ordering portal")).toBeVisible();
+      await expect(settings.getByLabel("Extra rules")).toHaveValue("Use a 1280 × 800 viewport.");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await captureReviewScreenshot(page, testInfo, `settings-browser-use-${theme}`);
+    });
+
     test("Name & Icon names the host and picks its icon", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await installManualServerName(page);
       await page.goto("/settings/name-and-icon");

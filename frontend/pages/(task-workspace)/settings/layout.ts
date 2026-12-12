@@ -39,6 +39,7 @@ import "./grok/page.js";
 import "./antigravity/page.js";
 import "./copilot/page.js";
 import "./decision-model/page.js";
+import "./browser-use/page.js";
 import "./keyboard/page.js";
 import "./language-servers/page.js";
 import "./name-and-icon/page.js";
@@ -71,6 +72,7 @@ const ACTIVE_PAGES = [
   "remote-access",
   "voice",
   "decision-model",
+  "browser-use",
   "language-servers",
 ];
 // The pages that read the browser's own settings again on every route.
@@ -230,6 +232,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             ${drawn(this.pages.of("voice"))}
             ?hidden=${presented !== "voice"}
           ></caffold-settings-voice-page>
+          <caffold-settings-browser-use-page
+            ${drawn(this.pages.of("browser-use"))}
+            ?hidden=${presented !== "browser-use"}
+          ></caffold-settings-browser-use-page>
           <caffold-settings-decision-model-page
             ${drawn(this.pages.of("decision-model"))}
             ?hidden=${presented !== "decision-model"}

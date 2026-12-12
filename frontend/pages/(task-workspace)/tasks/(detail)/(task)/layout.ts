@@ -105,7 +105,13 @@ import styles from "./layout.css.js";
 const ARCHIVING = copy.unavailableWhileTaskArchiving;
 
 // The surface of the open Task that Detail shows.
-type TaskDetailView = "conversation" | "review" | "git" | "github" | "terminal";
+type TaskDetailView =
+  | "conversation"
+  | "review"
+  | "git"
+  | "github"
+  | "browser"
+  | "terminal";
 
 export type { ForceArchiveConfirmation } from "./layout/archive.js";
 
@@ -120,6 +126,7 @@ interface TaskRoute {
   kind: string;
   threadId?: string;
   review?: unknown;
+  browser?: boolean;
   terminal?: unknown;
 }
 
@@ -134,6 +141,7 @@ interface ActionState {
 // Archive and pin requests.
 export interface TaskSubjectSnapshot {
   threadId: string;
+  browserPrepared: boolean;
   workspaceAccess?: TaskDetail["workspaceAccess"];
   task: Task | null;
   transportState: TaskTransportState;
@@ -164,8 +172,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   static override styles = styles;
 
   private reviewView: TaskDetailView = "conversation";
-  // Whether Detail shows this Task's conversation in its floating card over a
-  // screen that shows a file. The route's view stays what it is.
+  // The floating card can show the conversation without changing the route.
   private floatingConversationShown = false;
   private readonly metadata = new TaskMetadataState();
   private readonly heldTurnChoices = new HeldTurnChoices();
@@ -402,6 +409,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       contextPath: this.activeCwdPath(),
       provider: `${this.metadata.current?.provider ?? ""}`.trim(),
       archiveState: this.archive.snapshot,
+      browserPrepared: Boolean(this.metadata.current?.browserPrepared),
       workspaceAccess: this.metadata.current?.workspaceAccess,
       pinState: this.pinStateValue,
     };
@@ -674,9 +682,8 @@ export class CaffoldTaskDetail extends CaffoldElement {
     return true;
   }
 
-  // A Task is seen only while its conversation shows in a visible window. A
-  // turn that ends behind a file screen, the terminal, or the folded card
-  // stays unseen until the conversation shows.
+  // A Task is seen only while its conversation shows in a visible window.
+  // A folded card leaves the finished turn unseen.
   private markDisplayedTaskSeen(
     threadId: string,
     task: Task | null | undefined,
@@ -1473,6 +1480,9 @@ function taskDetailSurface(
   const domain = routeDomain(route);
   if (domain === "git" || domain === "github") {
     return domain;
+  }
+  if (route.kind === "tasks" && route.browser) {
+    return "browser";
   }
   if (route.kind === "tasks" && route.terminal) {
     return "terminal";

@@ -663,6 +663,62 @@ test("reaches the location line and each Copy from the keyboard inside Task deta
   await expect(hint.getByRole("button", { name: / — Hide paths$/ })).toBeVisible();
 });
 
+test("aligns the browser link with Pin and Archive in Task details", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page, browserName,
+}) => {
+  const task = summaryTask("thread_summary_browser_rows", "Browser actions", "repo-browser", 100);
+  await installSummaryFixture(page, [task]);
+
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
+  const summary = page.locator("caffold-task-detail-summary");
+  await summary.getByRole("button", { name: /Task details/ }).click();
+
+  const actions = summary.locator("caffold-task-detail-info-actions");
+  const pin = actions.locator('[data-task-info-action="pin"]');
+  const archive = actions.locator('[data-task-info-action="archive"]');
+  function rowLayout(row) {
+    return row.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const icon = element.querySelector(".task-detail-action-icon").getBoundingClientRect();
+      const label = element.querySelector(".task-detail-action-label").getBoundingClientRect();
+      const description = element.querySelector(".task-detail-action-description");
+      const detail = description.getBoundingClientRect();
+
+      return {
+        left: box.left,
+        right: box.right,
+        iconLeft: icon.left,
+        iconTop: icon.top - box.top,
+        iconWidth: icon.width,
+        labelLeft: label.left,
+        labelTop: label.top - box.top,
+        descriptionLeft: detail.left,
+        descriptionTop: detail.top - label.top,
+        bottomPadding: box.bottom - detail.bottom,
+        descriptionColor: getComputedStyle(description).color,
+        textDecoration: getComputedStyle(element).textDecorationLine,
+      };
+    });
+  }
+
+  const pinLayout = await rowLayout(pin);
+  expect(await rowLayout(archive)).toEqual(pinLayout);
+
+  const link = actions.getByRole("link", { name: "Browser view", exact: true });
+  await expect(link).toHaveAccessibleDescription("Watch this Task's current browser tab.");
+  await expect(link).toHaveAttribute("href", `/tasks/${task.threadId}/browser`);
+  expect(await rowLayout(link)).toEqual(pinLayout);
+  await expect(actions.locator('[data-task-info-action="pin"] + a')).toHaveAttribute(
+    "data-task-info-action", "view-browser",
+  );
+
+  await pin.focus();
+  // macOS WebKit uses Option+Tab to include links in keyboard navigation.
+  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  await expect(link).toBeFocused();
+});
+
 test("puts each action's badge on the action's icon, clear of its label", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -670,12 +726,17 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   await installSummaryFixture(page, [task]);
 
   await page.goto(`/tasks/${task.threadId}`);
-  await emitTaskDetailBootstrap(page, summaryDetail(task));
-  await activateActionHintIntoPopover(page, /Task details, idle$/);
+  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
   const popover = page.locator("caffold-task-detail-summary .task-detail-popover");
+  await page.getByRole("button", { name: /Task details, idle$/ }).press("Enter");
+  await expect(popover.getByRole("link", { name: "Browser view" })).toBeVisible();
+
+  await popover.locator('[data-task-info-action="pin"]').focus();
+  await page.keyboard.press("f");
   const hint = popoverActionHintDialog(page);
   for (const [action, name] of [
     ["pin", "Pin task"],
+    ["view-browser", "Browser view"],
     ["fork", "Fork task"],
     ["archive", "Archive task"],
   ]) {
@@ -698,6 +759,7 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   }
   await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
   await expect(popover.locator('[data-task-info-action="pin"] .task-detail-action-svg')).toBeVisible();
+  await expect(popover.locator('[data-task-info-action="view-browser"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="fork"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="archive"] .task-detail-action-svg')).toBeVisible();
 });
@@ -1347,14 +1409,16 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   });
 
   await page.goto(`/tasks/${task.threadId}`);
-  await emitTaskDetailBootstrap(page, summaryDetail(task));
+  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
   const popover = summary.locator(".task-detail-popover");
   const row = (type) => popover.locator(`[data-task-info-action="${type}"]`);
   const description = (type) =>
     row(type).locator(".task-detail-action-description");
+  const browser = popover.getByRole("link", { name: "Browser view", exact: true });
   await expect(row("pin")).toBeEnabled();
+  await expect(browser).toBeVisible();
   await expect(row("fork")).toBeEnabled();
 
   await row("archive").click();
@@ -1362,7 +1426,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   await expect(row("archive").locator(".task-detail-action-label")).toHaveText(
     "Archiving...",
   );
-  for (const type of ["pin", "fork"]) {
+  for (const type of ["pin", "view-browser", "fork"]) {
     await expect(row(type)).toBeDisabled();
     await expect(description(type)).toHaveText(
       "Unavailable while the Task is archiving.",
@@ -1371,6 +1435,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
 
   refuseArchive();
   await expect(row("force-archive")).toBeVisible();
+  await expect(browser).toHaveAttribute("href", `/tasks/${task.threadId}/browser`);
   await expect(row("pin")).toBeEnabled();
   await expect(description("pin")).toHaveText(
     "Keep it at the top of the Task list.",

@@ -352,26 +352,27 @@ reloads repository data, while safe local state may survive surface switches
 within one context. If a Section loses repository capability, Git and GitHub
 return to New Task and an open Review stays on its files.
 
-On a Task screen that shows a file (Working Tree, Branch, a Git commit, Git
-Compare, and GitHub Pull Files) the Task's conversation is a round button with
-the Conversation icon at the bottom of the file. Its translucent fill shows
-the code beneath it. The header shows whether the Task is working. A turn
-that finishes while the conversation is not showing puts the Task list's green
-dot, without its blink, on the button, and its name says so, until the card
-opens or the Conversation screen shows, here or on another device. It opens
-there into a card with the conversation, Current Plan, and follow-up Composer as
-on the Conversation screen, over the file without changing its width and over
-everything on that screen, a foldable's list drawer included. The focus
-goes to the card's header, which carries the same icon, not to the Composer. The
-card opens at a third of the screen's width and two thirds of its height, never
+In Browser view and on file screens (Working Tree, Branch, a Git commit, Git
+Compare and GitHub Pull Files), a round button with the Conversation icon
+sits in the bottom corner. Its translucent fill shows the content beneath it.
+On file screens the header shows whether the Task is working. When a turn
+finishes out of view, the button carries a steady green dot and its name
+says the turn is unseen. Opening the conversation here or on another device
+clears the dot.
+
+The button opens a card with the conversation, Current Plan and follow-up Composer.
+The card sits above the screen, including a foldable's list drawer, without
+changing the width of the underlying view. Focus goes to the card's header,
+which carries the same icon. The card opens at a third of the screen's
+width and two thirds of its height, never
 smaller than 25rem by 32.5rem. A handle at its top corner resizes it, and the device
 keeps the size. On a phone it opens as a sheet over the whole screen and leaves
 the keyboard down. The card's header folds it, as does `Escape` outside the
 Composer; in the Composer and on the resize handle, `Escape` first leaves for
 the header. A phone's sheet also folds when the dimmed space above it is tapped
-and when a link in it opens a file. The card stays open while the person moves
-between those screens and files, and starts folded on any other screen, for
-another Task, and after a reload. What scrolls under it ends with room for the
+and when a link in it opens a file or a password request. On larger screens
+the card stays open between views that offer it. It folds on any other screen,
+for another Task and after a reload. What scrolls under it ends with room for the
 round button, so the end of a file, the adjacent file cards, and on a phone the
 end of the file list come up above it; opening, folding, or resizing the card
 leaves that room as it is. The Conversation screen, a Section, Git Log, GitHub
@@ -410,6 +411,17 @@ with the button that answers it.
 Task actions offer **Pin task**, or **Unpin task** for a pinned Task, once the
 Task list has placed the Task in a Section. The button shows its progress until
 the Task list has read the change back.
+
+Once the agent prepares a browser for this Task, **Browser view** stays in
+Task details even after the browser closes. The viewer fills the workspace
+with the selected tab and any password request, or tells the person there
+are no open tabs. Its own header shows the site address and a Copy button
+when the tab has an origin. Closing the viewer restores the Task layout.
+Opening the conversation keeps the stream connected. A pending password
+request adds a lock beside **Close** and leaves the conversation undisturbed.
+The button keeps a soft green background. Its icon swings twice in the
+first 0.6 seconds of each two-second cycle and stays still with reduced
+motion. Pressing the lock or following the agent's input link opens the form.
 
 When **Settings → Language Servers** has a language on and the Task's
 repository holds a project of it, Task actions offer a **Language servers**
@@ -823,8 +835,7 @@ and the special key row stay in sight. Its bar holds the special key toggle,
 header's height too. The header and the controls in its corner then leave, and
 the bar becomes a column on the terminal's right with **Show header** on top
 and **Leave terminal**, which leaves as the terminal button does. Each browser
-remembers the choice for every terminal it shows; other surfaces always show
-the header.
+remembers the choice for every terminal it shows.
 The special key row — Esc, Tab, a one-shot Ctrl, the four arrows, Copy, and
 Paste — starts shown on touch screens and remembers the choice per browser.
 On a touch screen a finger held on a word selects it and, without lifting,
@@ -916,9 +927,9 @@ The Notes surface only reads them.
 
 ## Settings
 
-The Settings list names four groups of pages: Interface (Appearance, Display Language, Fonts,
+The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input), Code (Files, Language Servers), Server (Name & Icon,
-Remote Access, Notifications), and Agents (Approval Model, Codex, Claude,
+Remote Access, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
 Grok, Antigravity, GitHub Copilot). About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
 the groups, and opens About Caffold. It reads **Caffold update ready** while
@@ -970,6 +981,9 @@ Settings includes:
   Grok receive with each recording. While Whisper is chosen, Keywords says that
   Whisper does not use them and stays editable. A list the server refuses shows
   the reason between the field and **Save keywords**;
+- Browser Use shows whether the host can run Playwright CLI and its browser,
+  saved login profiles, and extra rules. The agent manages profile names and
+  purposes in conversation. A person can delete a profile here.
 - Approval Model, where Jev or OpenAI is chosen as the approval model, each
   model's API key is saved, replaced, or removed but never shown again, and
   optional extra rules are written below both. The chosen model judges to the

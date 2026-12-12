@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use crate::app::browser_use::Outcome;
 use serde::Serialize;
 
 const OPENING_FENCE: &str = "```caffold\n";
@@ -28,6 +29,8 @@ pub(in crate::app::tasks) enum SentByAgent {
     /// The request an agent left for its Task to carry on with once Caffold
     /// moved it into a managed worktree.
     WorktreeContinuation { instruction: String },
+    #[serde(rename_all = "camelCase")]
+    BrowserSecretResult { request_id: String, status: Outcome },
 }
 
 impl SentByAgent {
@@ -68,6 +71,11 @@ impl SentByAgent {
                 }
                 fields
             }
+            Self::BrowserSecretResult { request_id, status } => vec![
+                ("type", "browser-secret-result"),
+                ("requestId", request_id),
+                ("status", status.code()),
+            ],
             Self::WorktreeContinuation { instruction } => vec![
                 ("type", "worktree-continuation"),
                 ("instruction", instruction.as_str()),
@@ -82,6 +90,10 @@ impl SentByAgent {
                 from_task_id: fields.remove("fromTaskId")?,
                 request_id: fields.remove("requestId")?,
                 reply_to: fields.remove("replyTo"),
+            }),
+            "browser-secret-result" => Some(Self::BrowserSecretResult {
+                request_id: fields.remove("requestId")?,
+                status: Outcome::parse(&fields.remove("status")?)?,
             }),
             "worktree-continuation" => Some(Self::WorktreeContinuation {
                 instruction: fields.remove("instruction")?,

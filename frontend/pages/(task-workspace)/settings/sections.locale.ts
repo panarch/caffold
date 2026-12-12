@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  "browser-use": {
+    en: "Browser Use",
+    ko: "브라우저 사용",
+    ja: "ブラウザー操作",
+    es: "Uso del navegador",
+    "zh-Hans": "浏览器使用",
+    "zh-Hant": "瀏覽器使用",
+    pt: "Uso do navegador",
+    fr: "Utilisation du navigateur",
+    de: "Browsernutzung",
+    it: "Uso del browser",
+    ru: "Работа с браузером",
+    ar: "استخدام المتصفح",
+  },
   appearance: {
     en: "Appearance",
     ko: "모양",

@@ -53,7 +53,7 @@ interface DeclarationFields<Kind extends ActionHintControlKind> {
   // Clip roots beyond the ones the parent passes.
   clipRoots?: () => Array<Element | null | undefined>;
   // Where its badge sits on the anchor. Left out, at the top left.
-  badgeAt?: Kind extends "button" | "switch" | "disclosure"
+  badgeAt?: Kind extends "button" | "link" | "switch" | "disclosure"
     ? ActionHintBadgePlacement
     : never;
 }
@@ -238,7 +238,10 @@ function declaredTarget(
         badgeAt: declaration.badgeAt,
       });
     case "link":
-      return linkActionHintTarget(target);
+      return linkActionHintTarget({
+        ...target,
+        badgeAt: declaration.badgeAt,
+      });
     case "disclosure":
       return disclosureActionHintTarget({
         ...target,

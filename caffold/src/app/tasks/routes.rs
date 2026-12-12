@@ -19,6 +19,7 @@ use axum::extract::State;
 mod agent;
 mod antigravity;
 mod archived;
+mod browser;
 mod claude;
 mod codex;
 mod commands;
@@ -71,6 +72,7 @@ use crate::agent::NORMAL_SPEED;
 pub(super) fn router(state: TaskState) -> Router {
     Router::new()
         .merge(push::router())
+        .merge(browser::routes())
         .merge(fork::routes())
         .merge(codex::router())
         .merge(claude::router())

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::{
     ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ControlRequestFrame, Session, protocol,
 };
+use crate::agent::browser_tools::{self, BrowserCall};
 use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
 use crate::agent::http_mcp::{
     IsolateCurrentTaskArguments, READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
@@ -42,6 +43,7 @@ pub(crate) enum AskedTool {
     ReadTaskAgentSettings,
     ReadTaskHistory(HistoryArguments),
     Notes(NotesToolCall),
+    Browser(BrowserCall),
     ManageTask(Box<TaskManagementCall>),
 }
 
@@ -146,6 +148,13 @@ fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or_default();
+    if let Some(call) = browser_tools::parse(tool, params.get("arguments").unwrap_or(&json!({}))) {
+        return Ok(ToolAsk {
+            request_id: request_id.to_owned(),
+            mcp_id: mcp_id.clone(),
+            asked: AskedTool::Browser(call?),
+        });
+    }
     if let Some(call) = notes_tool_call(tool, params.get("arguments").unwrap_or(&Value::Null)) {
         return Ok(ToolAsk {
             request_id: request_id.to_string(),
@@ -366,6 +375,17 @@ mod tests {
             result["content"][0]["text"],
             "send_task_prompt does not accept expectedTurnId."
         );
+    }
+
+    #[test]
+    fn browser_setup_accepts_a_call_without_an_arguments_member() {
+        let message = json!({
+            "method": "tools/call",
+            "params": { "name": "get_browser_setup" }
+        });
+
+        let ask = tool_ask(&message, "agent-1", &json!(1)).unwrap();
+        assert!(matches!(ask.asked, AskedTool::Browser(BrowserCall::Setup)));
     }
 
     #[tokio::test]

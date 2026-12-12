@@ -34,6 +34,7 @@
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
   text-align: start;
+  text-decoration: none;
 }
 
 .task-detail-action:focus-visible,

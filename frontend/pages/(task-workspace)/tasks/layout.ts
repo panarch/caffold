@@ -401,8 +401,8 @@ export class CaffoldTasksPage extends CaffoldElement {
     const nextDetailView = route?.sectionId
       ? (route.sectionSurface ?? "new")
       : domain ||
-        (target === "terminal"
-          ? "terminal"
+        (target === "terminal" || target === "browser"
+          ? target
           : target === "review" || target === "review-file"
             ? "review"
             : "conversation");
@@ -1103,7 +1103,8 @@ function taskRoutePresentation(route: TasksRoute) {
   }
   return target === "review" ||
     target === "review-file" ||
-    target === "terminal"
+    target === "terminal" ||
+    target === "browser"
     ? "code"
     : "reading";
 }

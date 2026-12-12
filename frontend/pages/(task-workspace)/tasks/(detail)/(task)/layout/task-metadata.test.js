@@ -6,7 +6,7 @@ test("current detail and streamed settings follow the same Task revision", () =>
   const metadata = new TaskMetadataState();
   const task = { threadId: "a", title: "Original", activeTurn: null };
   const access = { mode: "readWrite" };
-  const detail = { task, revision: 3, workspaceAccess: access, model: "first", historyLoading: true };
+  const detail = { task, revision: 3, browserPrepared: false, workspaceAccess: access, model: "first", historyLoading: true };
   assert.equal(metadata.applyState({ threadId: "a", task, revision: 8 }), false);
   assert.equal(metadata.current, null);
   assert.equal(metadata.revisionFor("a"), 0);
@@ -25,12 +25,14 @@ test("current detail and streamed settings follow the same Task revision", () =>
 
   const active = { ...task, title: "Running", activeTurn: { id: "turn" } };
   const state = {
+    browserPrepared: true,
     threadId: "a", revision: 5, task: active, provider: "codex", permissionMode: "alwaysAsk",
     model: "second", reasoningEffort: "high", speed: "fast", context: { usedTokens: 25, windowTokens: 100 },
     commands: [{ name: "compact", description: "Free up context", argumentHint: null }],
   };
   assert.equal(metadata.applyState(state), true);
   assert.deepEqual(metadata.current, {
+    browserPrepared: true,
     task: active, revision: 5, workspaceAccess: access, historyLoading: true, provider: "codex",
     permissionMode: "alwaysAsk", model: "second", reasoningEffort: "high", speed: "fast",
     context: { usedTokens: 25, windowTokens: 100 },

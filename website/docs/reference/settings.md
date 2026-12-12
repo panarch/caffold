@@ -82,6 +82,47 @@ The approval model **Caffold decides** asks, Jev or OpenAI, an API key for each,
 and the extra rules. See
 [Caffold decides](../tasks/caffold-decides.md#set-it-up).
 
+## Browser Use
+
+Open **Settings → Agent Tools → Browser Use**. If Playwright CLI or the
+browser is missing, copy the displayed command and run it on the computer
+running Caffold. Open **Installation guide** for detailed steps. After
+installation, choose **Refresh** to check that Playwright CLI can open Chrome
+on macOS or Chromium on Linux.
+
+Ask your agent to create a profile, for example “Use my Work profile and
+open our ordering site.” Open **Task details → Browser view** to watch the
+tab the agent is using. The agent can keep working while you watch.
+**Copy site address** copies just the site's origin (for example,
+`https://shop.example.com`). To get a link to a specific page, ask the agent.
+
+Choose **Show the conversation** in the bottom corner to give the agent
+another instruction while you watch. **Browser view** stays in Task details
+after the browser closes. If there are no open tabs, use the conversation
+to ask the agent to open the site again.
+
+When the agent asks for a password, follow its link to open the form.
+If you're already watching, you can also choose the lock beside **Close**.
+Check the site address, enter the password and choose **Submit**.
+Keep **Browser view** open to watch the agent continue signing in.
+If Caffold cannot confirm that the
+agent received the result, ask the agent to check the tab before
+entering the password again. **Later** clears the password. The lock reopens
+the form while the request is pending.
+
+If a site highlights each key as Caffold enters your PIN, any device watching
+the same tab can show those highlights. For privacy, close **Browser view**
+on other devices first.
+
+Ask for the same profile in another Task to reuse the login. Tasks can use
+separate tabs of the same profile at the same time. Use separate profiles for
+separate accounts. A site can expire its own login. To remove saved site data,
+detach the Tasks using the profile and delete it in Settings. **Extra rules**
+can specify preferences such as the browser viewport size.
+
+![Browser Use with a saved work profile](../assets/screenshots/settings-browser-use-light-desktop.webp#only-light)
+![Browser Use with a saved work profile](../assets/screenshots/settings-browser-use-dark-desktop.webp#only-dark)
+
 ## Codex, Claude, and Grok
 
 The Codex, Claude, and Grok pages open with your plan's usage as the agent reports it,

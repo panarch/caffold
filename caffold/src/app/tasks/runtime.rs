@@ -24,6 +24,7 @@ use crate::{
     agent::grok::GrokClient,
     agent::{Driver, TokenUsage},
     agent::{antigravity::AntigravityClient, copilot::CopilotClient},
+    app::browser_use::BrowserUse,
     app::decision_model::{PermissionReviewer, ReviewerOffer},
     app::tasks::sessions::{SessionSnapshot, TaskSessions},
     fs::RootedFs,
@@ -60,6 +61,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     fs: Option<Arc<RootedFs>>,
     lifecycle: Option<TaskLifecycle>,
     push: Option<PushService>,
+    pub(super) browser: Option<BrowserUse>,
     /// Who answers a permission request before a person is asked to.
     permission_reviewer: Option<PermissionReviewer>,
     approvals: Arc<Mutex<HashMap<String, PendingApproval>>>,
@@ -220,6 +222,11 @@ impl From<CodexThreadError> for ApprovalResolveError {
 }
 
 impl TaskRuntime {
+    pub(super) fn with_browser(mut self, browser: Option<BrowserUse>) -> Self {
+        self.browser = browser;
+        self
+    }
+
     pub(in crate::app::tasks) async fn workspace_access(
         &self,
         managed: &ManagedTask,
@@ -324,6 +331,7 @@ impl TaskRuntime {
         };
         Self {
             codex,
+            browser: None,
             permission_reviewer: None,
             claude: agents.claude,
             grok: agents.grok,

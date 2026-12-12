@@ -1,6 +1,34 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  browserView: {
+    en: "Browser view",
+    ko: "브라우저 보기",
+    ja: "ブラウザーを表示",
+    es: "Ver navegador",
+    "zh-Hans": "查看浏览器",
+    "zh-Hant": "檢視瀏覽器",
+    pt: "Ver navegador",
+    fr: "Voir le navigateur",
+    de: "Browseransicht",
+    it: "Visualizza browser",
+    ru: "Просмотр браузера",
+    ar: "عرض المتصفح",
+  },
+  watchCurrentTab: {
+    en: "Watch this Task's current browser tab.",
+    ko: "이 작업에서 사용 중인 탭을 실시간으로 봅니다.",
+    ja: "このタスクで使用中のタブをリアルタイムで表示します。",
+    es: "Muestra en directo la pestaña que usa esta tarea.",
+    "zh-Hans": "实时查看此任务正在使用的标签页。",
+    "zh-Hant": "即時查看此任務正在使用的分頁。",
+    pt: "Acompanhe ao vivo a aba usada nesta tarefa.",
+    fr: "Affiche en direct l’onglet utilisé par cette tâche.",
+    de: "Zeigt den aktuellen Tab dieser Aufgabe live an.",
+    it: "Mostra in diretta la scheda usata da questa attività.",
+    ru: "Показывает текущую вкладку задачи в реальном времени.",
+    ar: "اعرض علامة التبويب التي تستخدمها هذه المهمة مباشرةً.",
+  },
   availableWhenTaskIdle: {
     en: "Available when the Task is idle.",
     ko: "작업이 대기 중일 때 사용할 수 있습니다.",
