@@ -970,7 +970,8 @@ function sanitizeLink(element: Element, internal = false) {
     return;
   }
 
-  if (internal || parseLinkRoute(href)?.kind === "notes") {
+  const route = parseLinkRoute(href);
+  if (internal || route?.kind === "notes" || route?.browser) {
     element.removeAttribute("target");
     element.removeAttribute("rel");
     return;

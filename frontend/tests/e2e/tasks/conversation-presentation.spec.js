@@ -198,6 +198,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     "[Mail](mailto:reviewer@example.com)",
     "[Section](#review-ready)",
     "[Settings](/settings)",
+    "[Browser view](/tasks/thread_local_file_links/browser)",
   ].join("\n\n");
   await installTaskReviewFixture(page);
   const resolverRequests = [];
@@ -233,6 +234,9 @@ test("opens resolved Markdown file links through Task Review with native link se
   });
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.threadId}`);
+  const browserLink = page.getByRole("link", { name: "Browser view" }).first();
+  await expect(browserLink).toHaveAttribute("href", "/tasks/thread_local_file_links/browser");
+  await expect(browserLink).not.toHaveAttribute("target", /.+/);
 
   const markdown = page.locator(
     '.task-assistant-message caffold-task-markdown',

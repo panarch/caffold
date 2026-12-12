@@ -243,6 +243,7 @@ test("About offers its update action and the Settings list names the entry with 
     ["remote-access", "Open Remote Access settings"],
     ["notifications", "Open Notifications settings"],
     ["decision-model", "Open Approval Model settings"],
+    ["browser-use", "Open Browser Use settings"],
     ["codex", "Open Codex settings"],
     ["claude", "Open Claude settings"],
     ["grok", "Open Grok settings"],

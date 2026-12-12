@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  agentTools: {
+    en: "Agent Tools",
+    ko: "에이전트 도구",
+    ja: "エージェントツール",
+    es: "Herramientas de agentes",
+    "zh-Hans": "智能体工具",
+    "zh-Hant": "代理程式工具",
+    pt: "Ferramentas de agentes",
+    fr: "Outils des agents",
+    de: "Agentenwerkzeuge",
+    it: "Strumenti degli agenti",
+    ru: "Инструменты агентов",
+    ar: "أدوات الوكلاء",
+  },
   interface: {
     en: "Interface",
     ko: "인터페이스",

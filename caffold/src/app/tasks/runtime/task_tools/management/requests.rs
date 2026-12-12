@@ -3,8 +3,7 @@ use crate::agent::AgentError;
 use crate::agent::task_management_tools::TaskPrompt;
 use crate::app::error::ApiError;
 use crate::app::tasks::{
-    now_ms,
-    runtime::{PromptInput, PromptSource, SubmissionError, TaskRuntime},
+    runtime::{SubmissionError, TaskRuntime},
     sent_by_agent::SentByAgent,
 };
 use serde_json::{Value, json};
@@ -29,32 +28,9 @@ impl TaskRuntime {
             reply_to: reply_to.clone(),
         }
         .prompt(&prompt);
-        let result = async {
-            let observed_ms = now_ms();
-            let recipient = self.reserve_prompt(&task_id).await?;
-            let agent = self.prepare_prompt_agent(&recipient.managed).await?;
-            let (target, _) = self.prompt_target(&agent, &recipient).await?;
-            let submitted = self
-                .submit_prompt(
-                    &recipient,
-                    &agent,
-                    target,
-                    PromptInput {
-                        text: &message,
-                        images: &[],
-                        source: PromptSource::Task(&selection),
-                    },
-                )
-                .await;
-            if let Err(SubmissionError::Driver(error)) = &submitted {
-                self.recover_connection_error_for(&agent, error).await;
-            }
-            let submitted = submitted?;
-            Ok(self
-                .record_submitted_prompt(&recipient, agent.generation(), submitted, observed_ms)
-                .await)
-        }
-        .await;
+        let result = self
+            .submit_agent_prompt(&task_id, &message, &selection)
+            .await;
         let mut response = json!({
             "requestId": request_id,
             "fromTaskId": caller,

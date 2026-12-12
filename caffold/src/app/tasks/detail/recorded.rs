@@ -134,6 +134,7 @@ impl DetailContext {
         record.unseen = managed.unseen();
         record.claude_config_dir = managed.run_by.claude_config_dir().map(str::to_string);
         let mut detail = loading_detail(task, baseline, Some(&managed));
+        detail.browser_prepared = self.browser_prepared(task);
         detail.workspace_access = Some(access);
         detail.task = Some(record);
         detail.sync_state = TaskSyncState::Ready;

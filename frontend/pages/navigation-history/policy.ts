@@ -61,6 +61,7 @@ export interface Rewind {
 export type WorkspaceIntent =
   | { type: "open-route"; route: ParsedRoute }
   | { type: "note-back" }
+  | { type: "close-task-browser" }
   | {
       type: "select-tab";
       tab: WorkspaceTab;
@@ -113,6 +114,17 @@ export function transitionWorkspace(
   switch (event.type) {
     case "open-route":
       return plan(state, openRoute(state, current, event.route));
+    case "close-task-browser": {
+      if (!current?.route.browser) return plan(state, []);
+      if (
+        state.beneath &&
+        state.beneath.threadId === current.route.threadId &&
+        !state.beneath.browser
+      ) {
+        return plan(state, [rewind(state.beneath)]);
+      }
+      return plan(state, openParent(state, current));
+    }
     case "note-back":
       return plan(
         state,

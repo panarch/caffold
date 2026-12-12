@@ -466,6 +466,49 @@ test("key combinations are left alone for variants, composition, open overlays, 
   }
 });
 
+test("a popover outside the workspace blocks key combinations only with focus inside", () => {
+  const restoreDom = installEventGlobals();
+  try {
+    let toggles = 0;
+    const controller = createController({
+      toggleTerminal: () => {
+        toggles += 1;
+        return true;
+      },
+    });
+    const button = element();
+    const field = element({
+      matches: (selector) => selector.includes("textarea"),
+    });
+    document.popover = element({
+      matches: (selector) =>
+        selector === ":focus-within" &&
+        (document.activeElement === button || document.activeElement === field),
+    });
+    controller.workspace.contains = () => false;
+
+    const outside = keyEvent("j", { code: "KeyJ", metaKey: true });
+    controller.handleKeydown(outside);
+    assert.equal(outside.prevented, true);
+    assert.equal(toggles, 1);
+
+    document.activeElement = button;
+    const inside = keyEvent("j", { code: "KeyJ", metaKey: true });
+    controller.handleKeydown(inside);
+    assert.equal(inside.prevented, false);
+    assert.equal(toggles, 1);
+
+    document.activeElement = field;
+    const typing = keyEvent("j", { code: "KeyJ", metaKey: true });
+    typing.target = field;
+    controller.handleKeydown(typing);
+    assert.equal(typing.prevented, false);
+    assert.equal(toggles, 1);
+  } finally {
+    restoreDom();
+  }
+});
+
 test("a field being typed in keeps the key combinations past an open popover, not past a modal dialog", () => {
   const restoreDom = installEventGlobals();
   try {
@@ -1857,7 +1900,10 @@ function createController({
   toggleSidePane = () => false,
   readSettings = () => ({ actionHintsEnabled: true }),
 } = {}) {
-  const workspace = Object.assign(new FakeEventTarget(), { dataset: {} });
+  const workspace = Object.assign(new FakeEventTarget(), {
+    dataset: {},
+    contains: () => true,
+  });
   return new KeyboardNavigationController({
     workspace,
     collectKeyboardNavigationContexts: () => [],

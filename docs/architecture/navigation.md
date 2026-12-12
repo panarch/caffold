@@ -35,6 +35,8 @@ canonical query route; Task URLs use path routes:
 /tasks/new?cwd=...
 /tasks/:threadId
 /tasks/:threadId/terminal
+/tasks/:threadId/browser
+/tasks/:threadId/browser?request=<request-id>
 /tasks/:threadId/review?scope=...&nav=...&view=...&file=...&base=...&find=...&at=...
 /tasks/:threadId/git/compare?base=...&head=...&file=...
 /tasks/:threadId/git/log?page=...&sha=...&file=...
@@ -54,6 +56,7 @@ canonical query route; Task URLs use path routes:
 /settings/notifications
 /settings/remote-access
 /settings/voice
+/settings/browser-use
 /settings/codex
 /settings/claude
 /settings/grok
@@ -151,8 +154,7 @@ common Detail layout.
 
 ## Task Detail routes
 
-`/tasks/:threadId` selects Conversation. Task Detail exposes five stable
-sibling surfaces:
+`/tasks/:threadId` selects Conversation. Task Detail also exposes these routes.
 
 - Integrated Review owns Working Tree and current Task Branch review.
 - Git owns arbitrary-ref Compare and bounded Log/commit inspection.
@@ -160,6 +162,8 @@ sibling surfaces:
 - Terminal (`/tasks/:threadId/terminal`) shows the Task's shell
   ([Terminals](terminal.md)). The route names only the screen; the backend owns
   which terminal it shows.
+- [Browser view](frontend.md#browser-view) follows the Task's selected tab.
+  The optional `request` identifies a password request for a specific document.
 
 Integrated Review carries independent semantic axes:
 
@@ -259,7 +263,8 @@ not patch or reactivate a stale destination.
 - Git Log file -> commit; commit -> Log list;
 - Issue detail -> Issues list;
 - PR file -> PR Files; PR Files -> PR detail; PR detail -> PR list;
-- Task child root or Conversation -> Tasks home;
+- Browser view -> the same Task's Conversation;
+- Other Task child root or Conversation -> Tasks home;
 - Section child root or fixed-context New Task -> Tasks home;
 - New Task -> Tasks home;
 - Note -> Notes list;
@@ -315,6 +320,7 @@ actions lead to the same URL.
 | --- | --- | --- |
 | Open a route | The same address keeps its tab. A presentation change keeps the current screen and its owner. Other destinations select their route's tab. | Keep an identical entry. Reuse the visit's first retained entry for a workspace list. Open a Conversation over the Tasks list. Replace a presentation change. Push an ordinary new screen above its source. |
 | Open a parent, including Visible Back | Open the parent in the current tab with its display options. | Back from a Task-owned Note rewinds one link in its return path. An address parent rewinds one entry when the entry underneath shows that parent, and otherwise replaces the current entry. A workspace list uses the visit's first retained entry. |
+| Close Browser view | Return to the previous screen of the same Task when available. | Rewind if the entry underneath is another screen of that Task. Otherwise open the parent. |
 | Choose a Task in the Task Switcher | Open the chosen Task's Conversation or recovery screen. | Apply the route rules for a Conversation. A recovery screen chosen from a different Task opens over the Tasks list. |
 | Choose the Notes tab | Resume its own Note, including its companion, or its list. The owner is Notes even if the same URL was open in Tasks. | Open a remembered Note immediately above the Notes list. Back reaches the list and Forward restores the Note. |
 | Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | Apply the route rules to the remembered screen. For a Task-owned Note, reopen the source Task and each followed Note in order. |

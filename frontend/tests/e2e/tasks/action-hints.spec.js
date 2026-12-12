@@ -820,28 +820,44 @@ test("hands create M to the native model popover and P to prompt editing", { tag
   await page.keyboard.press("Escape");
   await expect(externalDialog).toBeHidden();
   await externalDialog.evaluate((dialog) => dialog.remove());
-
-  await page.evaluate(() => {
-    const popover = document.createElement("div");
-    popover.popover = "manual";
-    popover.tabIndex = -1;
-    popover.dataset.actionHintExternalPopover = "";
-    popover.textContent = "External popover owner";
-    document.body.append(popover);
-    popover.showPopover();
-    popover.focus();
-  });
-  const externalPopover = page.locator(
-    "[data-action-hint-external-popover]:popover-open",
-  );
-  await expect(externalPopover).toBeVisible();
-  await page.keyboard.press("f");
-  await expect(actionHintDialog(page)).toBeHidden();
-  await externalPopover.evaluate((popover) => popover.remove());
-
-  await page.keyboard.press("f");
-  await expect(actionHintDialog(page)).toBeVisible();
 });
+
+test(
+  "an external popover keeps the keyboard only while it holds focus",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    await installActionHintFixture(page, []);
+    await page.goto("/tasks");
+    const workspace = page.locator(".task-workspace-surface");
+    await expect(workspace).toBeVisible();
+
+    await page.evaluate(() => {
+      const popover = document.createElement("div");
+      popover.popover = "manual";
+      popover.tabIndex = -1;
+      const button = document.createElement("button");
+      button.textContent = "External action";
+      popover.append(button);
+      document.body.append(popover);
+      popover.showPopover();
+      popover.focus();
+    });
+
+    const popover = page.locator("body > :popover-open");
+    await expect(popover).toBeFocused();
+    await page.keyboard.press("f");
+    await expect(actionHintDialog(page)).toBeHidden();
+
+    await popover.getByRole("button").focus();
+    await page.keyboard.press("f");
+    await expect(actionHintDialog(page)).toBeHidden();
+
+    await workspace.focus();
+    await expect(popover).toBeVisible();
+    await page.keyboard.press("f");
+    await expect(actionHintDialog(page)).toBeVisible();
+  },
+);
 
 test("hands follow-up M to the native model popover and P to prompt editing", { tag: "@server-steady" }, async ({
   page,

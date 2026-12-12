@@ -66,6 +66,7 @@ pub(in crate::app::tasks) struct DetailContext {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app::tasks) struct TaskDetailResponse {
+    browser_prepared: bool,
     worktree_continuation: Option<WorktreeContinuationStatus>,
     pub(in crate::app::tasks) workspace_access: Option<WorkspaceAccess>,
     pub(in crate::app::tasks) thread_id: String,
@@ -168,6 +169,7 @@ pub(in crate::app) struct TaskDetailSync {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskDetailState {
+    browser_prepared: bool,
     worktree_continuation: Option<WorktreeContinuationStatus>,
     workspace_access: Option<WorkspaceAccess>,
     pub(in crate::app::tasks) thread_id: String,
@@ -187,6 +189,7 @@ impl TaskDetailState {
     /// The part of a full answer that lies beside its conversation.
     fn of(detail: TaskDetailResponse) -> Self {
         Self {
+            browser_prepared: detail.browser_prepared,
             worktree_continuation: detail.worktree_continuation,
             workspace_access: detail.workspace_access,
             thread_id: detail.thread_id,
@@ -622,6 +625,7 @@ impl DetailContext {
             let model = session_model.or(current.model);
             let permission_mode = permission_mode.or(current.permission_mode);
             return Ok(TaskDetailResponse {
+                browser_prepared: self.browser_prepared(&thread_id),
                 worktree_continuation: self.runtime.worktree_continuation_status(&thread_id),
                 workspace_access: Some(self.inspect_workspace(&thread_id, &conversation.cwd).await),
                 thread_id,
@@ -647,6 +651,13 @@ impl DetailContext {
             });
         }
         Err(moved_refusal(&self.store, &thread_id).await)
+    }
+
+    fn browser_prepared(&self, task: &str) -> bool {
+        self.runtime
+            .browser
+            .as_ref()
+            .is_some_and(|host| host.prepared(task))
     }
 
     pub(in crate::app::tasks) fn record_from_conversation(
@@ -843,6 +854,7 @@ pub(in crate::app::tasks) fn loading_detail(
     managed: Option<&ManagedTask>,
 ) -> TaskDetailResponse {
     TaskDetailResponse {
+        browser_prepared: false,
         worktree_continuation: None,
         workspace_access: None,
         thread_id: thread_id.to_string(),
@@ -905,6 +917,7 @@ fn opening_messages(
 /// a browser already shows.
 fn without_conversation(detail: &TaskDetailResponse) -> TaskDetailResponse {
     TaskDetailResponse {
+        browser_prepared: detail.browser_prepared,
         worktree_continuation: detail.worktree_continuation.clone(),
         workspace_access: detail.workspace_access.clone(),
         thread_id: detail.thread_id.clone(),
@@ -2166,6 +2179,67 @@ mod request_tests {
             messages[0].payload.as_ref().unwrap()["liveDelivery"],
             "accepted"
         );
+    }
+
+    #[tokio::test]
+    async fn first_browser_setup_reaches_task_state_and_the_next_opening() {
+        use crate::app::browser_use::BrowserUse;
+
+        let root = tempfile::tempdir().unwrap();
+        let task = "browser-setup";
+        let mut state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        manage_test_thread(&state, task, root.path()).await;
+        let thread: CodexThread =
+            serde_json::from_value(task_thread_list(task, root.path())["data"][0].clone()).unwrap();
+        state
+            .task_sessions
+            .observe_thread_metadata(Conversation::from(&thread))
+            .await;
+        let detail = &mut state.detail;
+        detail.runtime.browser = Some(BrowserUse::new(root.path()).unwrap());
+        let (before, revision) = detail.cached(task).await.unwrap();
+        assert!(!before.browser_prepared);
+
+        let mut signals = detail.runtime.subscribe();
+        detail
+            .runtime
+            .execute_mcp_tool(task, "get_browser_setup", json!({}))
+            .await
+            .unwrap();
+        let TaskRuntimeSignal::TaskStateChanged {
+            thread_id,
+            snapshot,
+        } = signals.try_recv().unwrap()
+        else {
+            panic!("browser setup publishes Task state");
+        };
+        assert_eq!(thread_id, task);
+        assert!(snapshot.revision > revision);
+        let ready = detail
+            .assemble_snapshot(*snapshot, None, TaskDetailCursor::default())
+            .await
+            .unwrap();
+        assert_eq!(json!(TaskDetailState::of(ready))["browserPrepared"], true);
+
+        detail
+            .runtime
+            .execute_mcp_tool(task, "get_browser_setup", json!({}))
+            .await
+            .unwrap();
+        assert!(matches!(
+            signals.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        ));
+
+        detail.runtime.browser = Some(BrowserUse::new(root.path()).unwrap());
+        let (reopened, _) = detail.cached(task).await.unwrap();
+        assert!(reopened.browser_prepared);
+        assert!(without_conversation(&reopened).browser_prepared);
+        assert!(!detail.browser_prepared("other-task"));
     }
 
     #[tokio::test]
@@ -3695,6 +3769,7 @@ mod request_tests {
 
     fn readable_detail(thread_id: &str) -> TaskDetailResponse {
         TaskDetailResponse {
+            browser_prepared: false,
             worktree_continuation: None,
             workspace_access: None,
             provider: Some(TaskProvider::Codex),

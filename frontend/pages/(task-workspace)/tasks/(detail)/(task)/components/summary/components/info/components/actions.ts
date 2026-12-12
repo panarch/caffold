@@ -63,9 +63,16 @@ export interface TaskInfoActionsSnapshot {
   pinned: boolean | null;
   pinState: TaskActionState;
   worktreePrepared: boolean;
+  browserPrepared: boolean;
 }
 
-type TaskInfoAction = "archive" | "force-archive" | "fork" | "pin" | "unpin";
+type TaskInfoAction =
+  | "archive"
+  | "force-archive"
+  | "fork"
+  | "pin"
+  | "unpin"
+  | "view-browser";
 
 export interface TaskInfoActionIntent {
   type: TaskInfoAction;
@@ -82,11 +89,10 @@ export interface LanguageServerInstallIntent {
 
 /**
  * What can be done with the Task from its details popover, as a list of rows:
- * pin or unpin it, turn its repository's language servers on or off, fork it,
- * and archive it. Each row says what it does, or why it cannot be done now;
- * what a row reports, such as each server's state or why the last request
- * failed, and what can be done about it, sits under the row. While the Task archives, every other row and the
- * buttons under it wait.
+ * pin or unpin it, watch its browser, turn its repository's language servers
+ * on or off, fork it, and archive it. Each row says what it does or why it
+ * cannot run now. Server status, errors and follow-up actions sit below the
+ * row they belong to. While the Task archives, every other action waits.
  *
  * The language servers are read once before the popover opens and then
  * while it is open.
@@ -95,6 +101,8 @@ export interface LanguageServerInstallIntent {
 export class CaffoldTaskDetailInfoActions extends CaffoldElement {
   @property({ attribute: false })
   accessor snapshot: TaskInfoActionsSnapshot | null = null;
+  @state()
+  private accessor showBrowser = false;
   @state()
   private accessor languageServers: LanguageServersSnapshot;
 
@@ -136,6 +144,8 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
    */
   setPopoverOpen(open: boolean, detailsButton: HTMLElement | null) {
     this.popoverOpen = open;
+    // A first setup during this opening must not move rows under the pointer.
+    this.showBrowser = open && this.snapshot?.browserPrepared === true;
     this.detailsButton = detailsButton;
     this.syncLanguageServers();
   }
@@ -247,6 +257,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   : nothing
               }`
       }
+      ${this.showBrowser ? this.browserRow(threadId, archiving) : nothing}
       ${
         servers.length === 0
           ? nothing
@@ -427,6 +438,42 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     `;
   }
 
+  private browserRow(threadId: string, archiving: boolean) {
+    const label = message(copy.browserView);
+    const description = archiving ? ARCHIVING : copy.watchCurrentTab;
+    const hint = {
+      id: `${threadId}:browser`,
+      label,
+      anchor: () => this.rowIcons.get("browser"),
+      badgeAt: "center" as const,
+    };
+    const content = html`
+      ${actionIcon("Globe", this.rowIcons.of("browser"))}
+      <span class="task-detail-action-label" id="browser-label">${label}</span>
+      <span class="task-detail-action-description" id="browser-description">${message(description)}</span>
+    `;
+    if (!archiving) {
+      return html`<a
+        ${this.hints.link({ ...hint, action: ACTION_HINT_ACTION.LINK_OPEN })}
+        class="task-detail-action"
+        data-task-info-action="view-browser"
+        aria-labelledby="browser-label"
+        aria-describedby="browser-description"
+        href=${`/tasks/${encodeURIComponent(threadId)}/browser`}
+        @click=${this.requestAction}
+      >${content}</a>`;
+    }
+    return html`<button
+      ${this.hints.button({ ...hint, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+      type="button"
+      class="task-detail-action"
+      data-task-info-action="view-browser"
+      aria-labelledby="browser-label"
+      aria-describedby="browser-description"
+      disabled
+    >${content}</button>`;
+  }
+
   // Open, the section reads its repository and follows it; closed, it reads
   // it once ahead, so the section is there when the popover opens.
   private syncLanguageServers() {
@@ -480,7 +527,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
   }
 
   private requestAction(event: Event) {
-    const type = (event.currentTarget as HTMLButtonElement).dataset
+    const type = (event.currentTarget as HTMLElement).dataset
       .taskInfoAction as TaskInfoAction;
     this.dispatchEvent(
       new CustomEvent<TaskInfoActionIntent>(

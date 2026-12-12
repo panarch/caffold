@@ -79,7 +79,7 @@ pub(super) async fn task_delete(
         return Err(moved_refusal(&state.task_store, &thread_id).await);
     }
     state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "deleted");
+    notify_task_removed(&state, &thread_id, "deleted").await;
 
     Ok(Json(TaskDeleteResponse { thread_id }))
 }
@@ -148,7 +148,7 @@ async fn delete_broken_task(
         eprintln!("failed to forget provider references for deleted Task {thread_id}: {error}");
     }
     state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(state, &thread_id, "deleted");
+    notify_task_removed(state, &thread_id, "deleted").await;
     Ok(Json(TaskDeleteResponse { thread_id }))
 }
 
@@ -254,7 +254,7 @@ async fn archive_task(
         }
     };
     state.task_sessions.forget_thread(&thread_id).await;
-    notify_task_removed(state, &thread_id, "archived");
+    notify_task_removed(state, &thread_id, "archived").await;
     Ok(Json(task.unwrap_or_else(|| {
         ArchivedTaskRecord::unavailable(&archived)
     })))
@@ -322,7 +322,7 @@ async fn force_archive_task(
             message: "The Task changed while archiving. Reload its current state.".to_string(),
         })?;
     state.task_sessions.forget_thread(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "archived");
+    notify_task_removed(&state, &thread_id, "archived").await;
     // Git may be unavailable, so the retained Task row owns this response.
     // Never recreate the discarded checkout as a rollback after removal.
     Ok(Json(ArchivedTaskRecord::unavailable(&archived)))
@@ -780,7 +780,7 @@ pub(super) async fn task_recovery_archive(
         }
     }
     state.task_sessions.forget_thread(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "archived");
+    notify_task_removed(&state, &thread_id, "archived").await;
     Ok(Json(task))
 }
 
@@ -831,7 +831,7 @@ pub(super) async fn task_recovery_remove(
         }
     }
     state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "deleted");
+    notify_task_removed(&state, &thread_id, "deleted").await;
     Ok(Json(TaskDeleteResponse { thread_id }))
 }
 
@@ -878,7 +878,11 @@ async fn rollback_restored_conversation(driver: &Driver, thread_id: &str, took_i
     }
 }
 
-pub(super) fn notify_task_removed(state: &TaskState, thread_id: &str, reason: &'static str) {
+pub(super) async fn notify_task_removed(state: &TaskState, thread_id: &str, reason: &'static str) {
+    if let Some(browser) = &state.task_runtime.browser {
+        browser.retire(thread_id).await;
+    }
+
     state.task_runtime.forget_worktree_continuation(thread_id);
     state.task_list_events.remove(thread_id, reason);
 }

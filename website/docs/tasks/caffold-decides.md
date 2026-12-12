@@ -6,7 +6,7 @@ requests for you. Only the requests that need a person reach you.
 
 ## Set it up
 
-1. Open **Settings → Approval Model**.
+1. Open **Settings → Agent Tools → Approval Model**.
 2. Choose **Jev**, an approval model from [TypeSafe](https://typesafe.ai), or
    **OpenAI**.
 3. Enter that provider's API key and choose **Save key**. Caffold asks the model
@@ -44,7 +44,7 @@ Its baseline is the standard of a coding agent's automatic permission mode.
 What you said overrides that baseline, strongest first:
 
 1. the last ten prompts you sent in this Task, a later one over an earlier one;
-2. the extra rules in **Settings → Approval Model**.
+2. the extra rules in **Settings → Agent Tools → Approval Model**.
 
 You don't need special wording. The approval model reads your recent prompts
 beside each request, so a prompt such as "Word edits like these are fine, just

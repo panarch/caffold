@@ -133,10 +133,12 @@ test("a declaration may name its own anchor, owner, and clip roots, which it scr
   assert.deepEqual(scope.scrollRoots, [owner, list]);
 });
 
-test("a button or a switch may sit its badge at the center of the icon it names as its anchor", () => {
+test("action rows may place the keyboard badge on their icon", () => {
   const owner = control();
   const pin = control();
   const pinIcon = control();
+  const link = control();
+  const browserIcon = control();
   const toggle = control();
   const rowIcon = control();
   const copy = control();
@@ -146,6 +148,13 @@ test("a button or a switch may sit its badge at the center of the icon it names 
       label: "Pin task",
       action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
       anchor: () => pinIcon,
+      badgeAt: "center",
+    }),
+    declared(link, "link", {
+      id: "browser",
+      label: "Browser view",
+      action: ACTION_HINT_ACTION.LINK_OPEN,
+      anchor: () => browserIcon,
       badgeAt: "center",
     }),
     declared(toggle, "switch", {
@@ -170,6 +179,7 @@ test("a button or a switch may sit its badge at the center of the icon it names 
     ]),
     [
       [pin, pinIcon, "center"],
+      [link, browserIcon, "center"],
       [toggle, rowIcon, "center"],
       [copy, copy, "top-start"],
     ],

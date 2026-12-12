@@ -68,13 +68,18 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
   },
   {
     get label() {
+      return message(copy.agentTools);
+    },
+    entries: [
+      { section: "decision-model", icon: "ShieldCheck" },
+      { section: "browser-use", icon: "Globe" },
+    ],
+  },
+  {
+    get label() {
       return message(copy.agents);
     },
     entries: [
-      {
-        section: "decision-model",
-        icon: "ShieldCheck",
-      },
       { section: "codex", brand: "codex-template@2x.png" },
       { section: "claude", brand: "claude-template.png" },
       { section: "grok", brand: "grok-template.png" },

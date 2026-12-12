@@ -411,6 +411,138 @@ test("Caffold moving a Task into its worktree gives the instruction and asks for
   expect(lookups).toEqual([]);
 });
 
+test(
+  "browser input result uses the display language and retains the exact agent prompt",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, testInfo) => {
+    const header = [
+      "```caffold",
+      'type = "browser-secret-result"',
+      `requestId = "${requestId}"`,
+      'status = "applied"',
+      "```",
+    ].join("\n");
+    const body =
+      "Caffold applied the requested input. Check the original tab and continue.";
+
+    await page.route("**/api/server/settings", (route) =>
+      route.fulfill({
+        json: {
+          name: "Caffold",
+          icon: "default",
+          icons: [],
+          displayLocale: "ko",
+        },
+      }),
+    );
+
+    await openTask(
+      page,
+      finishedTurn("turn-1", now, [
+        userMessage("browser-result", body, {
+          sentByAgent: {
+            type: "browser-secret-result",
+            requestId,
+            status: "applied",
+            header,
+          },
+        }),
+      ]),
+    );
+
+    const row = page
+      .locator("caffold-task-user-message")
+      .filter({ hasText: "Caffold가 사이트에 비밀번호를 입력했습니다." });
+    await expect(row).toBeVisible();
+    await captureReviewScreenshot(page, testInfo, "browser-result");
+
+    await row.locator(".task-user-message-sent-by-agent").click();
+    const dialog = page.locator("caffold-task-agent-message-dialog");
+    await expect(dialog.locator("caffold-task-code-block pre")).toHaveText(
+      header + "\n\n" + body,
+    );
+    await captureReviewScreenshot(page, testInfo, "browser-original");
+  },
+);
+
+test("the same four browser input receipts follow the display language", { tag: "@server-changes" }, async ({ page }) => {
+  let displayLocale = "ko";
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({
+      json: { name: "Caffold", icon: "default", icons: [], displayLocale },
+    }),
+  );
+
+  const result = (status, body) => {
+    const header = [
+      "```caffold",
+      'type = "browser-secret-result"',
+      `requestId = "${requestId}"`,
+      `status = "${status}"`,
+      "```",
+    ].join("\n");
+    return userMessage(status, body, {
+      sentByAgent: { type: "browser-secret-result", requestId, status, header },
+    });
+  };
+
+  const events = finishedTurn("browser-input", now, [
+    result(
+      "applied",
+      "Caffold applied the requested input. Check the original tab and continue.",
+    ),
+    result(
+      "failed",
+      "Caffold could not apply the requested input. Check the original tab before requesting it again.",
+    ),
+    result(
+      "expired",
+      "The browser input request expired. Check the original tab before requesting input again.",
+    ),
+    result(
+      "incomplete",
+      "The browser input may have been partially applied. Inspect the original tab before continuing.",
+    ),
+  ]);
+
+  await openTask(page, events);
+  const messages = page.locator("caffold-task-user-message");
+  await expect(
+    messages.filter({ hasText: "Caffold가 사이트에 비밀번호를 입력했습니다." }),
+  ).toHaveCount(1);
+  await expect(
+    messages.filter({ hasText: "Caffold가 비밀번호를 입력하지 못했습니다." }),
+  ).toHaveCount(1);
+  await expect(
+    messages.filter({ hasText: "비밀번호 입력 요청이 만료되었습니다." }),
+  ).toHaveCount(1);
+  await expect(
+    messages.filter({
+      hasText:
+        "비밀번호 입력이 중단되었습니다. 계속하기 전에 사이트를 확인하세요.",
+    }),
+  ).toHaveCount(1);
+
+  displayLocale = "en";
+  await page.reload();
+  await emitTaskDetailBootstrap(page, taskDetail(completedTask(), events, 1));
+  await expect(
+    messages.filter({ hasText: "Caffold entered the password on the site." }),
+  ).toHaveCount(1);
+  await expect(
+    messages.filter({ hasText: "Caffold could not enter the password." }),
+  ).toHaveCount(1);
+  await expect(
+    messages.filter({ hasText: "The password request has expired." }),
+  ).toHaveCount(1);
+  await expect(
+    messages.filter({
+      hasText:
+        "Password entry was interrupted. Check the site before continuing.",
+    }),
+  ).toHaveCount(1);
+});
+
 function taskPrompt({ replyTo } = {}) {
   const header = [
     "```caffold",

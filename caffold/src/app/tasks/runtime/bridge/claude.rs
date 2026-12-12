@@ -288,6 +288,7 @@ impl TaskRuntime {
                 self.execute_task_management(thread_id, call.as_ref().clone())
                     .await
             }
+            AskedTool::Browser(call) => self.execute_browser_tool(thread_id, call.clone()).await,
             AskedTool::Notes(call) => self.execute_notes_tool(thread_id, call.clone()).await,
         };
         if let Err(error) = self.claude.answer_tool_ask(thread_id, &ask, &outcome).await {

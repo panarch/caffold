@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <title>프로젝트 포털</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      body {
+        margin: 0;
+        background: #edf2ef;
+        font-family: system-ui, sans-serif;
+        color: #193c35;
+      }
+
+      header {
+        height: 68px;
+        background: #194b40;
+        color: white;
+        display: flex;
+        align-items: center;
+        padding: 0 5%;
+        font-weight: 650;
+      }
+
+      header span {
+        margin-left: auto;
+        font-size: 15px;
+        font-weight: 400;
+      }
+
+      main {
+        width: min(470px, 94vw);
+        margin: 32px auto;
+        background: white;
+        border: 1px solid #c6d5cf;
+        border-radius: 12px;
+        padding: 27px 32px;
+      }
+
+      h1 {
+        font-size: 30px;
+        margin: 0 0 8px;
+      }
+
+      p {
+        color: #526b61;
+        margin: 0 0 22px;
+      }
+
+      label {
+        display: block;
+        font-size: 15px;
+        font-weight: 600;
+        margin-top: 14px;
+      }
+
+      input {
+        display: block;
+        width: 100%;
+        height: 42px;
+        border: 1px solid #adbfb7;
+        border-radius: 5px;
+        padding: 9px;
+        font-size: 16px;
+        margin-top: 6px;
+      }
+
+      button {
+        font: inherit;
+        border: 0;
+        border-radius: 5px;
+        background: #235a48;
+        color: white;
+      }
+
+      form button {
+        width: 100%;
+        margin-top: 22px;
+        height: 42px;
+      }
+
+      #keys {
+        display: grid;
+        grid-template-columns: repeat(5, 50px);
+        width: 250px;
+        height: 100px;
+        margin: 22px auto 0;
+        background: white;
+      }
+
+      #keys button {
+        height: 50px;
+        border: 2px solid white;
+        background: #e2ebe6;
+        color: #193c35;
+        font-weight: 650;
+      }
+    </style>
+  </head>
+  <body>
+    <header>프로젝트 포털<span>테스트 사이트</span></header>
+    <main id="login">
+      <h1>계정 로그인</h1>
+      <p>프로젝트 작업 공간에 로그인하세요.</p>
+      <form action="/home">
+        <label>이메일<input id="other" value="demo@example.test"></label>
+        <label>비밀번호<input type="password" id="pin"></label>
+        <label id="confirmation" hidden>비밀번호 확인<input type="password" id="confirm"></label>
+        <button type="submit">로그인</button>
+      </form>
+    </main>
+    <main id="home" hidden>
+      <h1>로그인 성공</h1>
+      <p>프로젝트 홈으로 이동했습니다.</p>
+    </main>
+    <main id="keypad" hidden>
+      <h1>숫자 키패드</h1>
+      <p>버튼을 눌러 테스트 PIN을 입력하세요.</p>
+      <div id="keys"></div>
+    </main>
+    <script>
+      const params = new URL(location.href).searchParams;
+      const home = location.pathname === "/home";
+      document.querySelector("#confirmation").hidden = !params.has("confirm");
+      document.querySelector("#login").hidden = home || params.has("keypad");
+      document.querySelector("#home").hidden = !home;
+      document.querySelector("#keypad").hidden = !params.has("keypad");
+      window.typed = "";
+      window.entries = 0;
+
+      const digits = params.get("layout") || "5729408163";
+      for (const digit of digits) {
+        const button = document.createElement("button");
+        button.textContent = digit;
+        button.onclick = () => {
+          window.typed += digit;
+          button.style.background = "#85caad";
+        };
+        document.querySelector("#keys").append(button);
+      }
+
+      document.querySelector("#pin").oninput = () => window.entries++;
+      document.querySelector("form").onsubmit = (event) => {
+        event.preventDefault();
+        if (
+          document.querySelector("#other").value !== "demo@example.test" ||
+          document.querySelector("#pin").value !== "Caffold!42"
+        ) {
+          document.querySelector("#login p").textContent = "테스트 계정과 비밀번호를 확인하세요.";
+          return;
+        }
+        location.replace(event.currentTarget.action);
+      };
+
+      if (params.has("confirm")) document.querySelector("#other").focus();
+    </script>
+  </body>
+</html>

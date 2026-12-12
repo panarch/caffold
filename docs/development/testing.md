@@ -286,6 +286,36 @@ lookup in the outgoing worker, and checks the copied diagnostics after the
 browser activates the replacement and reloads the tab. Report unit, complete-shell
 inventory, deterministic browser, and real-browser evidence separately.
 
+### Browser Use
+
+With the public `playwright-cli` executable on the host PATH and Chrome
+(macOS) or Playwright Chromium (Linux) installed, run the single-tab viewer
+against actual browsers from the repository root:
+
+```sh
+cargo test -p caffold --lib --test browser_settings public_cli_ -- --ignored --test-threads=1
+```
+
+These cases use isolated profiles and loopback sites. They check installation
+readiness, independent Task selections, profile reuse and deletion while a Task
+is attached. They also check that viewing an empty browser creates no tabs
+and explicitly preparing that profile opens one.
+The viewer follows tab changes while a pending password request stays bound
+to its original document. Tests cover password fields, fixed numeric keypads and an
+HTTP submission whose result reaches the original Task through a simulated
+Codex driver.
+
+The frontend cases in `frontend/tests/e2e/tasks/browser.spec.js` exercise
+Task details and the floating conversation while the stream stays connected.
+They check that incoming requests leave the draft focused, an input link
+opens the form and **Later** survives reconnection. They cover both arrival
+orders of the submission response and stream updates. The login fixture moves from an
+account site to a home page on a different origin. The test checks that the
+open viewer follows it and Back returns to the Task. The agent-message
+cases cover the localized result and the original English prompt.
+`frontend/tests/e2e/settings-browser-use.spec.js` checks settings changes,
+including a successful save or deletion followed by a failed refresh.
+
 ### User manual scenarios
 
 `frontend/tests/e2e/manual/` owns the screenshots in the user manual and the

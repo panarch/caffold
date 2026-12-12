@@ -15,8 +15,7 @@ import { copy } from "./floating-conversation.locale.js";
 
 import styles from "./floating-conversation.css.js";
 
-// Where Detail shows the Task's conversation: as the Conversation screen,
-// over a screen that shows a file, or not at all.
+// Detail docks the conversation, floats it over a file or browser, or hides it.
 export type FloatingConversationPresentation = "docked" | "floating" | "hidden";
 
 export interface FloatingConversationSnapshot {
@@ -68,7 +67,7 @@ interface ResizeRange extends CardSize {
 
 /**
  * The Task's conversation in Detail. On the Conversation screen it is the
- * whole Detail body. Over a screen that shows a file it is a round button at
+ * whole Detail body. Over a file or browser it is a round button at
  * the bottom right, and opens from there into a card, or on a phone into a
  * sheet over the whole screen; the card's header folds it again, and the
  * card's top left corner resizes it. While the Task has a finished turn

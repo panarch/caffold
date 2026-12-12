@@ -439,6 +439,35 @@ function whileVisible(check) {
   }
 }
 
+test("Browser view pauses reading until the conversation opens over it", () => {
+  const task = { threadId: "thread-a", unseen: true, lastCompletedMs: 100 };
+  const seenRequestKeys = new Set();
+  const owner = screen({
+    taskDetail: { task },
+    seenRequestKeys,
+    performUpdate() {},
+    draw() {},
+    conversationPane: { value: null },
+  });
+
+  owner.prepare(task.threadId, {
+    preserveLoadedTask: true,
+    route: { kind: "tasks", threadId: task.threadId, browser: true },
+  });
+
+  whileVisible(() => {
+    owner.markDisplayedTaskSeen(task.threadId, task);
+    assert.equal(seenRequestKeys.size, 0);
+
+    owner.setFloatingConversationShown(true);
+    assert.deepEqual([...seenRequestKeys], ["thread-a:100"]);
+
+    owner.setFloatingConversationShown(false);
+    owner.markDisplayedTaskSeen(task.threadId, { ...task, lastCompletedMs: 200 });
+    assert.deepEqual([...seenRequestKeys], ["thread-a:100"]);
+  });
+});
+
 test("markDisplayedTaskSeen marks a Task seen only while its conversation shows", () => {
   const unseenTask = { threadId: "thread-a", unseen: true, lastCompletedMs: 100 };
   const seenRequestKeys = new Set();

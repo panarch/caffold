@@ -954,6 +954,34 @@ All five agent tool catalogs use the Task-owned base names `rename_current_task`
 qualifies them as `mcp__caffold__...` and Grok's as `caffold__...`, while Codex
 presents the base names directly.
 
+All five catalogs also offer three browser tools. The transport supplies the
+calling Task's identity.
+
+| Tool | Contract |
+| --- | --- |
+| `get_browser_setup` | Returns the Task's CLI working directory, session, browser view path, host readiness, rules and profiles. With a saved `profileId`, connects this Task to that profile and opens its own first tab. |
+| `save_browser_profile` | Registers a profile's name and purpose. Its ID preserves the Chrome data directory across renames and browser restarts. |
+| `request_browser_secret` | Verifies the selected tab, exact origin and password fields or fixed keypad. Returns a request ID and Task link. The agent can end its turn after posting the link. |
+
+Agents use Playwright CLI for navigation, viewport changes, tab selection and
+normal input. A temporary session opens its own browser. Tasks using the same
+profile attach separate CLI sessions to one Chrome or Chromium process. Each
+Task selects its own tab. The browser view follows that selection. Chrome
+owns the site's cookies and storage. Caffold stores launch settings and
+profile metadata under `browser-use`.
+
+The CLI applies its default idle timeout to the session that opened the shared
+browser. Commands in attached Task sessions do not reset that timer. If the
+browser closes, the agent can call `get_browser_setup` with the same profile
+ID to reopen it.
+
+When a [password request](security-and-approvals.md#browser-viewing-and-password-requests)
+ends, the Task runtime submits one English `browser-secret-result` prompt with
+the request ID and outcome. The regular submission path steers an open turn or
+starts the next turn. The browser view distinguishes a rejection from an
+unconfirmed delivery. The conversation displays a localized status and keeps
+the original English prompt in message details.
+
 On its own HTTP endpoint, the Antigravity driver sets
 `_meta["antigravity/alwaysLoad"]` to `true` for `rename_current_task` and
 `isolate_current_task`. Their schemas are available for first-turn naming and

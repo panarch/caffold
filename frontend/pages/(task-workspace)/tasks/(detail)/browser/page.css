@@ -1,0 +1,184 @@
+:host {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--task-workspace-header-size);
+  padding-block: var(--interface-space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Equal side tracks center the origin until the controls need the space. */
+header:has(.address) {
+  grid-template-columns: 1fr minmax(0, 24rem) 1fr;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-4);
+  min-width: var(--interface-icon-size);
+  margin-inline-start: var(
+    --task-workspace-edge-line,
+    var(--task-workspace-edge-inset)
+  );
+  margin-inline-end: var(--interface-space-6);
+  color: var(--workspace-pane-title-color);
+}
+
+.heading > svg {
+  flex: none;
+}
+
+h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--workspace-header-title-size);
+  font-weight: 700;
+  line-height: var(--interface-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A 24rem address leaves 12rem on each side at the title's threshold. */
+@container task-workspace (width < 48rem) {
+  header:has(.address) h2 {
+    display: none;
+  }
+}
+
+.actions {
+  display: grid;
+  /* Keep the password button's place even without a pending request. */
+  grid-template-columns: repeat(2, var(--interface-compact-hit-size));
+  align-items: center;
+  justify-self: end;
+  gap: var(--detail-layout-control-gap);
+  padding-inline-start: calc(
+    var(--detail-layout-control-gap) +
+    var(--interface-compact-hit-outset)
+  );
+  padding-inline-end: var(--task-workspace-edge-padding);
+}
+
+.icon-button {
+  color: var(--control-fg);
+}
+
+.password::before {
+  background: var(--primary-action-bg);
+}
+
+/* Two short swings in the first 600ms. The button stays still. */
+@media (prefers-reduced-motion: no-preference) {
+  .password .icon {
+    animation: password-request 2s ease-in-out infinite;
+  }
+}
+
+@keyframes password-request {
+  0%,
+  30%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  6% {
+    transform: rotate(-8deg);
+  }
+
+  12% {
+    transform: rotate(8deg);
+  }
+
+  18% {
+    transform: rotate(-4deg);
+  }
+
+  24% {
+    transform: rotate(4deg);
+  }
+}
+
+.close {
+  grid-column: -2;
+}
+
+/* Only the text scrolls. */
+.address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--interface-compact-hit-size);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  height: var(--interface-compact-visual-size);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+}
+
+.address:focus-within {
+  border-color: var(--border-strong);
+}
+
+.origin {
+  min-width: 0;
+  padding-inline: var(--interface-space-4);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-compact-visual-size);
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.address caffold-copy-value {
+  justify-self: center;
+}
+
+main {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+}
+
+main img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.status {
+  display: grid;
+  gap: var(--interface-space-3);
+  justify-items: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+img + .status {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  background: var(--surface);
+  padding-block: var(--interface-space-3);
+  padding-inline: var(--task-detail-floating-clearance);
+}

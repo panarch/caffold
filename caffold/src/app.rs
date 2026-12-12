@@ -8,6 +8,7 @@ use axum::Router;
 use tokio::{net::TcpListener, sync::broadcast};
 use tracing::info;
 
+mod browser_use;
 mod content_disposition;
 mod decision_model;
 mod error;
@@ -16,6 +17,7 @@ mod fonts;
 mod language_servers;
 mod live_updates;
 mod notes;
+mod origin;
 mod shell;
 mod stall;
 mod tailscale;

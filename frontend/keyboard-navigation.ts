@@ -404,13 +404,15 @@ export class KeyboardNavigationController {
     const editable =
       editableOwner(originalTarget(event)) ?? editableOwner(focusedElement());
     if (combination) {
-      // An open dialog or popover owns the keyboard until it closes; only the
-      // Action Hint combination, which shows that overlay's own actions, works
-      // there. A field being typed in keeps the combinations past a popover,
-      // since one can stand open beside it, as the Composer's command menu
-      // does. An action that did nothing leaves the key to the page.
+      // A Caffold field keeps its shortcuts with a popover beside it, as
+      // the Composer does with its command menu. Action Hints always check
+      // the front context for the overlay's own actions.
+      const editingInWorkspace = containsAcrossShadowRoots(
+        this.workspace,
+        editable,
+      );
       const overlayOpen =
-        (!editable && openPopovers().length > 0) ||
+        (!editingInWorkspace && keyboardPopovers(this.workspace).length > 0) ||
         openModalDialogs().length > 0;
       if (
         (!overlayOpen || combination === KEY_COMBINATION_ACTION.ACTION_HINTS) &&
@@ -1123,7 +1125,7 @@ export class KeyboardNavigationController {
         ) &&
         !ownedHintDialog?.ownsModal(modal),
     );
-    const popovers = openPopovers();
+    const popovers = keyboardPopovers(this.workspace);
     if (popovers.length) {
       if (popovers.length !== 1) {
         return null;
@@ -1526,7 +1528,7 @@ export class KeyboardNavigationController {
   private hasUnregisteredInteractionOwner({
     ignoreOwnedSelector = false,
   } = {}) {
-    const popovers = openPopovers();
+    const popovers = keyboardPopovers(this.workspace);
     const modals = openModalDialogs().filter(
       (modal) =>
         !(
@@ -1655,11 +1657,17 @@ function focusableTarget(
   );
 }
 
-function openPopovers() {
+// Password managers can leave a popover open outside the app after the
+// suggestion disappears. It owns the keyboard only while it holds focus.
+function keyboardPopovers(workspace: HTMLElement) {
   try {
-    return documentTrees().flatMap((tree) => [
-      ...tree.querySelectorAll(":popover-open"),
-    ]);
+    return documentTrees()
+      .flatMap((tree) => [...tree.querySelectorAll(":popover-open")])
+      .filter(
+        (popover) =>
+          containsAcrossShadowRoots(workspace, popover) ||
+          popover.matches(":focus-within"),
+      );
   } catch {
     return [];
   }

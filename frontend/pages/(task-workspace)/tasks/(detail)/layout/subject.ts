@@ -199,6 +199,7 @@ export class DetailSubject {
     const state = this.state;
     if (state.node === "none") return "";
     if (state.node === "section") return state.route.sectionSurface;
+    if (state.route.browser) return "browser";
     if (state.route.terminal) return "terminal";
     return (
       routeDomain(state.route) ||

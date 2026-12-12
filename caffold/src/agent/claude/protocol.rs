@@ -21,10 +21,10 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::agent::CAFFOLD_SESSION_INSTRUCTIONS;
-use crate::agent::history;
 use crate::agent::http_mcp::{isolate_current_task_tool, read_current_task_agent_settings_tool};
 use crate::agent::notes_tools::notes_tool_specs;
 use crate::agent::task_management_tools;
+use crate::agent::{browser_tools, history};
 
 /// The oldest CLI Caffold drives.
 ///
@@ -107,6 +107,12 @@ pub(crate) const BASE_ARGUMENTS: &[&str] = &[
     "mcp__caffold__create_task",
     "--allowedTools",
     "mcp__caffold__send_task_prompt",
+    "--allowedTools",
+    "mcp__caffold__get_browser_setup",
+    "--allowedTools",
+    "mcp__caffold__save_browser_profile",
+    "--allowedTools",
+    "mcp__caffold__request_browser_secret",
     "--allowedTools",
     "mcp__caffold__read_task_history",
 ];
@@ -816,17 +822,15 @@ pub(crate) fn mcp_initialize_result(message: &Value) -> Value {
     })
 }
 
-/// The tools Caffold serves, described to the agent: the Task tools, then the
-/// Notes tools every agent shares.
+/// Caffold's Task, Notes, browser and history tools as described to Claude.
 ///
 /// `anthropic/alwaysLoad` keeps a tool's schema in the model's context. The
 /// CLI otherwise defers MCP tools to its search pool, where a tool is only a
 /// name until the model chooses to load it — and a model instructed to call
 /// this one sometimes would not bother, measured as the first-turn rename
-/// landing on some runs and not others. A Notes tool answers a request the
-/// user makes, so it stays in the pool until the model looks for it; so do the
-/// tools reading the Task's name and agent settings, which nothing instructs
-/// the model to call.
+/// landing on some runs and not others. Notes and browser tools answer user
+/// requests, so they stay in the pool until the model looks for them. The CLI
+/// also defers the tools that read the Task's name and agent settings.
 pub(crate) fn mcp_tool_listing() -> Value {
     let isolate = isolate_current_task_tool();
     let mut listing = serde_json::json!({
@@ -882,6 +886,7 @@ pub(crate) fn mcp_tool_listing() -> Value {
         })
     }));
     tools.extend(task_management_tools::tool_definitions());
+    tools.extend(browser_tools::definitions());
     tools.push(history::tool_definition());
     listing
 }
@@ -1402,6 +1407,21 @@ mod tests {
         }
         assert_eq!(tools.last().unwrap()["name"], "read_task_history");
         assert_eq!(tools.last().unwrap()["annotations"]["readOnlyHint"], true);
+    }
+
+    #[test]
+    fn browser_tools_match_the_shared_contract_and_stay_deferred() {
+        let listing = mcp_tool_listing();
+        let tools = listing["tools"].as_array().unwrap();
+
+        for expected in browser_tools::definitions() {
+            let tool = tools
+                .iter()
+                .find(|tool| tool["name"] == expected["name"])
+                .unwrap();
+            assert_eq!(tool, &expected);
+            assert!(tool.get("_meta").is_none());
+        }
     }
 
     #[test]

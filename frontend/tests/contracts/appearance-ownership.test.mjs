@@ -644,6 +644,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
     ["pages/(task-workspace)/settings/codex/page.css", "settings-codex"],
     ["pages/(task-workspace)/settings/about/page.css", "settings-about"],
     ["pages/(task-workspace)/settings/claude/page.css", "settings-claude"],
+    ["pages/(task-workspace)/settings/browser-use/page.css", "settings-browser-use"],
     ["pages/(task-workspace)/settings/grok/page.css", "settings-grok"],
     ["pages/(task-workspace)/settings/antigravity/page.css", "settings-antigravity"],
     ["pages/(task-workspace)/settings/copilot/page.css", "settings-copilot"],

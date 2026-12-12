@@ -120,6 +120,8 @@ export class CaffoldTaskAgentMessageDialog extends CaffoldElement {
 
   override render() {
     const sentByAgent = this.agentMessage?.sentByAgent;
+    const isBrowser = sentByAgent?.type === "browser-secret-result";
+    const heading = message(isBrowser ? copy.resultTitle : copy.agentMessage);
     const time = this.agentMessage?.time ?? "";
     let subheading = "";
     let details: unknown = nothing;
@@ -160,6 +162,11 @@ export class CaffoldTaskAgentMessageDialog extends CaffoldElement {
             </div>`
             : nothing
         }`;
+    } else if (sentByAgent?.type === "browser-secret-result") {
+      details = html`<div data-agent-message-field="request-id">
+        <dt>${message(copy.requestId)}</dt>
+        <dd><code dir="ltr">${sentByAgent.requestId}</code></dd>
+      </div>`;
     } else if (sentByAgent?.type === "worktree-continuation") {
       subheading = message(copy.worktreeContinuation);
       details = html`<div data-agent-message-field="instruction">
@@ -167,12 +174,15 @@ export class CaffoldTaskAgentMessageDialog extends CaffoldElement {
         <dd dir="auto">${sentByAgent.instruction}</dd>
       </div>`;
     }
+    const original = isBrowser
+      ? [sentByAgent.header, this.agentMessage?.body].join("\n\n")
+      : sentByAgent?.header;
     return html`<caffold-task-content-dialog
       ${drawn(this.content)}
       fit-content
-      .heading=${message(copy.agentMessage)}
+      .heading=${heading}
       .subheading=${subheading}
-      .closeLabel=${message(copy.closeAgentMessage)}
+      .closeLabel=${message(isBrowser ? copy.close : copy.closeAgentMessage)}
       .keyboardId=${
         this.threadId
           ? `task-agent-message:${encodeURIComponent(this.threadId)}`
@@ -183,7 +193,7 @@ export class CaffoldTaskAgentMessageDialog extends CaffoldElement {
         ${drawn(this.body)}
         ${this.surfaces.surface({
           id: "body",
-          label: () => message(copy.agentMessage),
+          label: () => heading,
           clipRoots: () => [this.body.value],
         })}
         class="task-agent-message-dialog-body"
@@ -204,12 +214,12 @@ export class CaffoldTaskAgentMessageDialog extends CaffoldElement {
                 class="task-agent-message-dialog-section"
                 aria-labelledby="task-agent-message-header-title"
               >
-                <h3 id="task-agent-message-header-title">${message(copy.receivedHeader)}</h3>
+                <h3 id="task-agent-message-header-title">${message(isBrowser ? copy.original : copy.receivedHeader)}</h3>
                 ${keyed(
                   this.openings,
                   html`<caffold-task-code-block
                     ${drawn(this.headerBlock)}
-                    .text=${sentByAgent.header}
+                    .text=${original}
                     .complete=${true}
                   ></caffold-task-code-block>`,
                 )}

@@ -244,6 +244,7 @@ test("folds paths on popover close and dismisses Task Info dialogs when the Task
 function drawnActions(snapshot, languageServers = {}) {
   const host = owner(actions, {
     snapshot: taskInfoSnapshot(snapshot),
+    showBrowser: false,
     languageServers: {
       repository: null,
       fresh: false,
@@ -850,6 +851,7 @@ test("reads the language servers of the open Task's worktree while the popover i
       canonicalTaskAvailable: true,
     }),
     isConnected: true,
+    showBrowser: false,
     languageServersLifecycle: {
       show: (path) => calls.push(["show", path]),
       hide: () => calls.push(["hide"]),

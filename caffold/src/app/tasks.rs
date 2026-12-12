@@ -21,7 +21,7 @@ mod sync;
 pub(super) mod workspace_access;
 mod worktrees;
 
-use super::{live_updates, notes};
+use super::{browser_use::BrowserUse, live_updates, notes};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -55,6 +55,16 @@ use runtime::TaskRuntime;
 pub(in crate::app) use startup::PersistentTasksGateway;
 use sync::TaskSync;
 use worktrees::ManagedWorktrees;
+
+pub(super) fn task_path(id: &str) -> String {
+    use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+    const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'.')
+        .remove(b'~');
+    format!("/tasks/{}", utf8_percent_encode(id, SEGMENT))
+}
 
 #[derive(Clone)]
 struct TaskState {
@@ -108,6 +118,7 @@ impl TaskState {
                 codex_mcp: None,
             },
             None,
+            None,
             TaskTerminals::for_tests(),
         )
     }
@@ -121,6 +132,7 @@ impl TaskState {
         worktree_root: PathBuf,
         push: PushService,
         agents: AgentRuntimeDependencies,
+        browser: Option<BrowserUse>,
         permission_reviewer: Option<PermissionReviewer>,
         terminals: TaskTerminals,
     ) -> anyhow::Result<Self> {
@@ -158,6 +170,7 @@ impl TaskState {
             .with_filesystem(fs.clone())
             .with_push_service(push.clone())
             .with_lifecycle(lifecycle.clone());
+        let task_runtime = task_runtime.with_browser(browser);
         let task_runtime = match permission_reviewer {
             Some(reviewer) => task_runtime.with_permission_reviewer(reviewer),
             None => task_runtime,
@@ -214,6 +227,7 @@ impl TasksApp {
         shutdown: broadcast::Sender<()>,
         task_store: TaskStore,
         worktree_root: PathBuf,
+        browser: BrowserUse,
         claude: ClaudeClient,
         grok: GrokClient,
         antigravity: AntigravityClient,
@@ -250,6 +264,7 @@ impl TasksApp {
                 copilot,
                 codex_mcp: Some(codex_mcp.bindings()),
             },
+            Some(browser.clone()),
             Some(permission_reviewer),
             terminals.clone(),
         )?;
@@ -275,7 +290,8 @@ impl TasksApp {
                     locale,
                     shutdown,
                 ))
-                .merge(notes_router),
+                .merge(notes_router)
+                .merge(browser.router()),
             runtime,
             detail,
             push,
@@ -310,6 +326,7 @@ impl TasksApp {
             shutdown,
             TaskStore::redb(database_path)?,
             worktree_root,
+            BrowserUse::new(&data_dir)?,
             ClaudeClient::in_data_dir(&data_dir),
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
@@ -350,6 +367,7 @@ impl TasksApp {
             shutdown,
             TaskStore::memory()?,
             worktree_root,
+            BrowserUse::new(&data_dir)?,
             ClaudeClient::in_data_dir(&data_dir),
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
@@ -506,6 +524,7 @@ pub(in crate::app::tasks) mod test_support {
                 antigravity,
                 codex_mcp: None,
             },
+            None,
             permission_reviewer,
             terminals,
         )
@@ -554,6 +573,7 @@ pub(in crate::app::tasks) mod test_support {
                 copilot: CopilotClient::uninstalled(),
                 codex_mcp: None,
             },
+            None,
             None,
             TaskTerminals::for_tests(),
         )

@@ -154,6 +154,7 @@ test("merges the header with only the active direct-child surface", () => {
 
 test("delegates Scroll and keyboard contexts only to the active direct owner", () => {
   const surfaceScope = { surfaces: [{ id: "conversation" }] };
+  const browserScope = { surfaces: [{ id: "address", axes: ["horizontal"] }] };
   const modalContext = { id: "current-plan" };
   const task = {
     hidden: false,
@@ -168,6 +169,7 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     performUpdate() {},
     subject: { identityKey: "task:thread-a", get presentedSurface() { return surface; } },
     taskDetail: { value: task },
+    browserPage: { value: { scrollSurfaceScope: () => browserScope } },
     header: { value: null },
     reviews: { active: null },
     floatingConversation: { value: null },
@@ -175,9 +177,21 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
 
   assert.equal(owner.scrollSurfaceScope(), surfaceScope);
   assert.deepEqual(owner.keyboardNavigationContexts(), [modalContext]);
+
+  surface = "browser";
+  assert.equal(owner.scrollSurfaceScope(), browserScope);
+
+  owner.floatingConversation.value = { open: true };
+  assert.deepEqual(owner.scrollSurfaceScope().surfaces, [
+    ...browserScope.surfaces,
+    ...surfaceScope.surfaces,
+  ]);
+
+  owner.floatingConversation.value.open = false;
   surface = "review";
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
   assert.deepEqual(owner.keyboardNavigationContexts(), []);
+
   surface = "conversation";
   task.loading = true;
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
@@ -282,7 +296,7 @@ test("delegates Scroll to the presented layout across Task and Section routes", 
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 });
 
-test("shows the conversation floating only over a Task's screens that show a file", () => {
+test("floats the conversation over a Task's file screens and Browser view", () => {
   const owner = {
     subjectKind: "task",
     presentation: "code",
@@ -290,17 +304,27 @@ test("shows the conversation floating only over a Task's screens that show a fil
   };
   const presentation = () => detailLayout.conversationPresentation.call(owner);
 
-  for (const surface of ["review", "git", "github"]) {
-    owner.subject.presentedSurface = surface;
-    assert.equal(presentation(), "floating");
-  }
+  assert.equal(presentation(), "floating");
+
+  owner.subject.presentedSurface = "git";
+  assert.equal(presentation(), "floating");
+
+  owner.subject.presentedSurface = "github";
+  assert.equal(presentation(), "floating");
+
   owner.subject.presentedSurface = "terminal";
   assert.equal(presentation(), "hidden");
+
+  owner.subject.presentedSurface = "browser";
+  assert.equal(presentation(), "floating");
+
   owner.subject.presentedSurface = "git";
   owner.presentation = "reading";
   assert.equal(presentation(), "hidden");
+
   owner.subject.presentedSurface = "conversation";
   assert.equal(presentation(), "docked");
+
   owner.subjectKind = "section";
   owner.subject.presentedSurface = "review";
   owner.presentation = "code";

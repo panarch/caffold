@@ -98,8 +98,8 @@
   position: relative;
 }
 
-/* Over a screen that shows a file, the conversation's slot is a layer over
-   the whole body; only its button and its card take the pointer. */
+/* The floating conversation covers the body. Only its controls and the
+   open card take the pointer. */
 .detail-layout-body[data-floating-conversation] > .detail-subject-slot {
   position: absolute;
   inset: 0;
@@ -115,10 +115,9 @@
   isolation: isolate;
 }
 
-/* The screens under it leave the button's room at the end of what scrolls,
-   with the card open or folded, so opening, folding, or resizing the card
-   changes nothing in them. */
-.detail-layout-body[data-floating-conversation] > div > * {
+/* Leave room for the button beside browser notices and at the end of a
+   file. Opening or resizing the card keeps the same clearance. */
+.detail-layout-body[data-floating-conversation] {
   --task-detail-floating-clearance: calc(
     var(--task-detail-floating-button-size) +
     2 *

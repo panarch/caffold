@@ -71,6 +71,30 @@ test("shows, relabels, and closes at the surface's top-right corner", () => {
   assert.equal(owner.label, "");
 });
 
+test("keeps the status clear of short surfaces when the context has room", () => {
+  const status = {
+    style: {},
+    getBoundingClientRect: () => rect(0, 0, 120, 32),
+  };
+  const owner = {
+    status: { value: status },
+    contextRect: rect(0, 0, 320, 240),
+    surfaceRect: rect(20, 8, 300, 38),
+  };
+
+  hud.positionStatus.call(owner);
+  assert.equal(status.style.top, "46px");
+
+  owner.surfaceRect = rect(20, 200, 300, 230);
+  hud.positionStatus.call(owner);
+  assert.equal(status.style.top, "160px");
+
+  owner.contextRect = rect(0, 0, 320, 60);
+  owner.surfaceRect = rect(20, 8, 300, 38);
+  hud.positionStatus.call(owner);
+  assert.equal(status.style.top, "16px");
+});
+
 test("rejects missing label or geometry without leaving a stale HUD", () => {
   let closes = 0;
   const owner = {

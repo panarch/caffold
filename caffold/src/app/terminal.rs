@@ -16,20 +16,20 @@ mod session;
 mod shell;
 mod snapshot;
 
-use std::{path::PathBuf, str::FromStr, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
+use super::origin::same_origin_host;
 use axum::{
     Json, Router,
     extract::{
         DefaultBodyLimit, Query, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode, header, uri::Authority},
+    http::{HeaderMap, StatusCode, header},
     response::Response,
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use url::Url;
 
 use super::error::ApiError;
 use crate::app::tasks::{sessions::TaskSessions, workspace_access::WorkspaceAccess};
@@ -451,36 +451,6 @@ fn require_same_origin(headers: &HeaderMap) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn same_origin_host(origin: &str, request_host: &str) -> bool {
-    let Ok(origin) = Url::parse(origin) else {
-        return false;
-    };
-    let Ok(authority) = Authority::from_str(request_host) else {
-        return false;
-    };
-    if !matches!(origin.scheme(), "http" | "https")
-        || origin.path() != "/"
-        || origin.query().is_some()
-        || origin.fragment().is_some()
-        || !origin.username().is_empty()
-        || origin.password().is_some()
-    {
-        return false;
-    }
-    let Some(origin_host) = origin.host_str() else {
-        return false;
-    };
-    if !origin_host.eq_ignore_ascii_case(authority.host()) {
-        return false;
-    }
-    let request_port = authority.port_u16().or_else(|| match origin.scheme() {
-        "http" => Some(80),
-        "https" => Some(443),
-        _ => None,
-    });
-    request_port == origin.port_or_known_default()
-}
-
 fn same_origin_required() -> ApiError {
     ApiError::Forbidden {
         code: "same_origin_terminal_required",
@@ -792,33 +762,6 @@ mod tests {
         }
 
         assert!(ping(server.address), "the server stopped answering");
-    }
-
-    #[test]
-    fn only_the_page_s_own_origin_counts_as_same_origin() {
-        for (origin, host, same) in [
-            ("http://127.0.0.1:5178", "127.0.0.1:5178", true),
-            (
-                "https://studio.tail7c2e.ts.net",
-                "studio.tail7c2e.ts.net",
-                true,
-            ),
-            (
-                "https://studio.tail7c2e.ts.net",
-                "studio.tail7c2e.ts.net:443",
-                true,
-            ),
-            ("http://STUDIO.local", "studio.local:80", true),
-            ("http://127.0.0.1:5178", "127.0.0.1:5179", false),
-            ("http://evil.example", "127.0.0.1:5178", false),
-            ("http://127.0.0.1:5178/path", "127.0.0.1:5178", false),
-            ("http://user@127.0.0.1:5178", "127.0.0.1:5178", false),
-            ("file:///etc", "127.0.0.1:5178", false),
-            ("null", "127.0.0.1:5178", false),
-            ("http://127.0.0.1:5178", "not a host", false),
-        ] {
-            assert_eq!(same_origin_host(origin, host), same, "{origin} vs {host}");
-        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

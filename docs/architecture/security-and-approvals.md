@@ -90,8 +90,7 @@ existing ownership; Caffold adds no clarification ledger or waiting-state overla
 ## Caffold-Served Tools
 
 Task naming, reading the Task's recorded agent settings, managed-worktree
-preparation, and Notes are Caffold-owned operations, not general agent
-permissions. Caffold declares that closed tool set
+preparation, Notes, and Browser Use are Caffold-owned operations. Caffold declares that closed tool set
 through each agent's native extension point and allows those calls without
 adding another Caffold approval card. Antigravity and GitHub Copilot can request native permission before an MCP call. Each tool still enforces its own checks, such as
 the Task and Git lifecycle for the Task tools and a Note's content version for
@@ -643,3 +642,33 @@ are not exposed.
   screen.
 - Push delivery failure never changes canonical Task state or foreground SSE
   behavior, and never resolves, withdraws, or delays an approval.
+
+## Browser viewing and password requests
+
+A person with access to the Caffold host can open an active Task's browser view.
+The WebSocket checks the caller's origin. Each frame carries the current
+request status. The stream continues during input, so a site can show key
+highlights to every viewer of that tab.
+The host locates Chrome on loopback and verifies its launch marker and browser
+generation before attaching to a tab.
+
+A password request binds the Task, browser, tab, main-frame document, exact
+HTTP(S) origin and original controls. The form shows the origin. Submission
+claims a pending request once, including when two devices send it at the same
+time. Passwords go directly to the host and then to the site. The agent sees
+the request ID and one of `applied`, `failed`, `expired` or `incomplete`.
+A lost response after a possible application requires inspecting the site.
+
+For a fixed numeric keypad the agent supplies ten viewport points in digit
+order, from 0 to 9. The host binds them to distinct buttons and checks any
+readable digits. Before each click it checks that the same buttons are enabled
+at those points and their digits still match. A change stops entry. The host
+cannot detect a site swapping only the images on the same buttons. Keypads
+that rearrange during entry, passkeys and hardware keys require the site's own
+user interaction.
+
+The host checks the original document while streaming and again on submission.
+A request waiting without a viewer does not poll the tab. Pending requests
+expire after ten minutes or when the Task leaves active membership. Restarting
+the host invalidates its outstanding requests. A live CLI session and its saved
+login can survive the host restart.

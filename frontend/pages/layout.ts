@@ -292,6 +292,9 @@ export class CaffoldAppShell extends CaffoldElement {
     this.addEventListener("caffold:request-workspace-route", (event) => {
       this.navigateToRoute(event.detail?.route);
     });
+    this.addEventListener("caffold:task-browser-leave", () => {
+      this.navigate({ type: "close-task-browser" });
+    });
     this.addEventListener("caffold:request-note-back", () => {
       this.navigate({ type: "note-back" });
     });

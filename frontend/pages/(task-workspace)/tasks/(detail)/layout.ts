@@ -1,4 +1,4 @@
-import { html } from "lit";
+import { html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import type { ActionHintScope } from "#app/action-hint-scope.js";
 import {
@@ -57,6 +57,8 @@ import type {
   CaffoldDetailHeader,
   DetailHeaderSnapshot,
 } from "./components/header.js";
+import "./browser/page.js";
+import type { CaffoldTaskBrowserPage } from "./browser/page.js";
 import "./terminal/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { SegmentedControlIntentDetail } from "#components/segmented-control.js";
@@ -85,7 +87,7 @@ import type {
 
 import styles from "./layout.css.js";
 
-// How Tasks presents the route: a screen that shows a file, or one to read.
+// Code, terminal and browser screens take the full workspace width.
 export type DetailPresentation = "code" | "reading";
 
 // What Tasks hands a Task's Detail with its route.
@@ -137,6 +139,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.gitSlot,
     this.githubSlot,
   );
+  private readonly browserPage = new DrawnRef<CaffoldTaskBrowserPage>(this);
   private readonly terminalPage = new DrawnRef<CaffoldTerminalPage>(this);
 
   override connectedCallback() {
@@ -454,11 +457,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
       return emptyScrollSurfaceScope();
     }
     const scope = body.owner?.scrollSurfaceScope();
-    return body.kind === "file"
-      ? mergeScrollSurfaceScopes(
-          scope,
-          this.openFloatingConversation()?.scrollSurfaceScope(),
-        )
+    const conversation = this.openFloatingConversation();
+    return conversation
+      ? mergeScrollSurfaceScopes(scope, conversation.scrollSurfaceScope())
       : (scope ?? emptyScrollSurfaceScope());
   }
 
@@ -482,6 +483,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
           owner: section?.hidden ? null : section,
         } as const;
       }
+      case "browser":
+        return { kind: "browser", owner: this.browserPage.value } as const;
       case "terminal":
         return { kind: "terminal", owner: this.terminalPage.value } as const;
       default:
@@ -504,8 +507,8 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
   }
 
-  // The floating conversation's controls next to the screen that shows a
-  // file, with the conversation itself while its card is open.
+  // The card's controls accompany the underlying screen. Its conversation
+  // contributes actions only while open.
   private floatingConversationActionHints(identityKey: string) {
     const floating = this.floatingConversation.value;
     if (!floating?.floating) {
@@ -530,8 +533,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       : null;
   }
 
-  // Where the Task's conversation shows: as the Conversation screen, floating
-  // over a screen that shows a file other than the terminal, or nowhere.
+  // File screens and Browser view share the same floating conversation.
   private conversationPresentation(): FloatingConversationPresentation {
     if (this.subjectKind !== "task") {
       return "hidden";
@@ -687,6 +689,16 @@ export class CaffoldDetailLayout extends CaffoldElement {
             ?hidden=${surface !== "github"}
             @caffold:request-github-route=${this.handleGithubRouteIntent}
           ></div>
+          ${
+            surface === "browser" && this.subject.route?.threadId
+              ? html`
+                  <caffold-task-browser-page
+                    ${drawn(this.browserPage)}
+                    .route=${this.subject.route}
+                  ></caffold-task-browser-page>
+                `
+              : nothing
+          }
           <div class="detail-terminal-slot" ?hidden=${surface !== "terminal"}>
             <caffold-terminal-page
               ${drawn(this.terminalPage)}
@@ -754,6 +766,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       summary: {
         task,
         canonicalTaskAvailable: Boolean(canonicalTask),
+        browserPrepared: Boolean(canonicalTask && snapshot?.browserPrepared),
         archiveBlockedByActive:
           taskThreadStatusType(canonicalTask) === "active",
         transportState: (snapshot?.transportState ??
@@ -864,13 +877,14 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return null;
   }
 
-  // The terminal screen may give the header's height to the terminal, and a
-  // phone gives it to an open Integrated Review or Git file's heading; CSS
-  // decides the width. Tasks hears of each change, because the corner
-  // controls stand on this header.
+  // Browser view has its own header. The terminal can hide the shared one,
+  // and on phones CSS gives its space to the open file's heading. The
+  // workspace corner controls follow the shared header.
   private syncHeaderVisibility(surface: string) {
     const hidden =
-      surface === "terminal" && Boolean(this.terminalPage.value?.headerHidden);
+      surface === "browser" ||
+      (surface === "terminal" &&
+        Boolean(this.terminalPage.value?.headerHidden));
     const target = routeTarget(this.subject.route);
     const fileOpen =
       (surface === "review" || surface === "git") &&

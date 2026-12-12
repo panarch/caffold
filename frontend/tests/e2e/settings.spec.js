@@ -458,7 +458,8 @@ test("groups Settings sections under names lettered like the Task list's Archive
     named("Interface", ["appearance", "display-language", "fonts", "keyboard", "voice"]),
     named("Code", ["files", "language-servers"]),
     named("Server", ["name-and-icon", "remote-access", "notifications"]),
-    named("Agents", ["decision-model", "codex", "claude", "grok", "antigravity", "copilot"]),
+    named("Agent Tools", ["decision-model", "browser-use"]),
+    named("Agents", ["codex", "claude", "grok", "antigravity", "copilot"]),
     { name: null, sections: ["about"], lettering: null, nameStartsAtMark: null, clipped: null },
   ]);
 });

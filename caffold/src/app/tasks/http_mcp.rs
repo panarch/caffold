@@ -286,6 +286,7 @@ mod tests {
     use crate::{
         agent::{
             antigravity::AntigravityClient,
+            browser_tools,
             claude::ClaudeClient,
             codex::{
                 CodexNotification, CodexRuntimeEvent, CodexThreadClient, CodexTurnOptions,
@@ -642,6 +643,87 @@ mod tests {
         }
         eager.sort_unstable();
         assert_eq!(eager, ["isolate_current_task", "rename_current_task"]);
+    }
+
+    #[test]
+    fn each_http_provider_advertises_the_same_browser_contract() {
+        let origin = "http://localhost";
+        let signer = McpSessionSigner::memory();
+        let codex = HttpMcpHost::codex(origin, signer.clone());
+        let grok = HttpMcpHost::grok(origin, signer.clone());
+        let antigravity = HttpMcpHost::antigravity(origin, signer.clone());
+        let copilot = HttpMcpHost::copilot(origin, signer);
+
+        for catalog in [codex.tools, grok.tools, antigravity.tools, copilot.tools] {
+            for expected in browser_tools::definitions() {
+                let definition = catalog
+                    .iter()
+                    .find(|tool| tool["name"] == expected["name"])
+                    .unwrap();
+                assert_eq!(definition["inputSchema"], expected["inputSchema"]);
+                assert_eq!(definition["description"], expected["description"]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_bound_browser_call_creates_only_a_host_managed_profile() {
+        use crate::app::browser_use::BrowserUse;
+
+        let data = tempfile::tempdir().unwrap();
+        let host = memory_host("http://localhost".into());
+        let store = TaskStore::memory().unwrap();
+        store
+            .claim(
+                ManagedTask::new("browser-caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+
+        let (shutdown, _) = broadcast::channel(1);
+        host.attach_runtime(
+            TaskRuntime::for_tests(
+                ClaudeClient::mock().0,
+                GrokClient::unreachable(),
+                AntigravityClient::uninstalled(),
+                TaskSessions::default(),
+                TaskEvents::default(),
+                store,
+                shutdown,
+            )
+            .with_browser(Some(BrowserUse::new(data.path()).unwrap())),
+        );
+        let session = bind_thread(&host, "browser-caller").await;
+
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "save_browser_profile",
+                "arguments": { "name": "Work", "purpose": "Ordering" }
+            }
+        });
+        let save = response_json(bound_request(&host, &session, request).await).await;
+        assert_eq!(save["result"]["isError"], false, "{save}");
+
+        let profile: Value =
+            serde_json::from_str(save["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(profile["name"], "Work");
+        let directory = Path::new(profile["directory"].as_str().unwrap());
+        assert!(directory.starts_with(data.path().join("browser-use/profiles")));
+
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "request_browser_secret",
+                "arguments": { "taskId": "another-task" }
+            }
+        });
+        let rejected = response_json(bound_request(&host, &session, request).await).await;
+        assert_eq!(rejected["result"]["isError"], true);
     }
 
     #[test]

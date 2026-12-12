@@ -1010,6 +1010,7 @@ mod tests {
                 codex_mcp: None,
             },
             None,
+            None,
             TaskTerminals::for_tests(),
         )
         .unwrap();

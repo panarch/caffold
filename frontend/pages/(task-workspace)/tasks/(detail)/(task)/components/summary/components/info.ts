@@ -92,6 +92,7 @@ export function taskInfoSnapshot(
       error: snapshot.pinState?.error ?? null,
     },
     worktreePrepared: Boolean(snapshot.worktreePrepared),
+    browserPrepared: Boolean(snapshot.browserPrepared),
     serverPaths: snapshot.serverPaths ?? {},
   };
 }
@@ -416,7 +417,9 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     const snapshot = this.snapshot;
     const task = snapshot.task;
     if (!task) return;
-    if (type === "fork") {
+    if (type === "view-browser") {
+      this.closePopover();
+    } else if (type === "fork") {
       const fork = taskForkAction(snapshot);
       if (!fork || fork.disabledReason) return;
       const canonical = task as Task;
