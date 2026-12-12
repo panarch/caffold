@@ -32,6 +32,7 @@ export function sameCodexStatus(left: Status, right: Status) {
     left.account?.planType === right.account?.planType &&
     daemonSignature(left) === daemonSignature(right) &&
     usageSignature(left) === usageSignature(right) &&
+    formatCreditBalance(left) === formatCreditBalance(right) &&
     resetCreditSignature(left) === resetCreditSignature(right)
   );
 }
@@ -252,6 +253,18 @@ export function formatRateReset(window: CodexRateWindow | null | undefined) {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+export function formatCreditBalance(status: Status) {
+  const limits = status?.rateLimits;
+  const balance =
+    limits?.rateLimits?.credits?.balance ??
+    limits?.rateLimitsByLimitId?.codex?.credits?.balance;
+  if (typeof balance !== "string") return null;
+
+  // Read the whole part before conversion so a fraction cannot round up.
+  const decimal = /^(-?\d+)(?:\.\d+)?$/.exec(balance);
+  return decimal ? BigInt(decimal[1]).toLocaleString(displayLocale()) : null;
 }
 
 export function formatResetCredits(status: Status) {

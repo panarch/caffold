@@ -37,6 +37,7 @@ import {
   formatCodexAccount,
   formatCodexPlan,
   formatCodexReadiness,
+  formatCreditBalance,
   formatRateReset,
   formatRateWindowLabel,
   formatResetCredits,
@@ -310,7 +311,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             <h3 id="settings-codex-usage-title">${translate(copy.usage)}</h3>
             <caffold-settings-detail-list
               data-codex-usage
-              .rows=${usageWindowRows(status)}
+              .rows=${usageRows(snapshot)}
             ></caffold-settings-detail-list>
             ${this.resetCredits(runtimeBusy)}
           </section>
@@ -940,11 +941,9 @@ function readinessState(readiness: CodexReadiness | null | undefined) {
   return "negative";
 }
 
-/** Only the windows Codex reported get a row; the rest were never metered. */
-function usageWindowRows(
-  status: CodexStatus | null | undefined,
-): SettingsDetailRow[] {
-  return codexRateWindows(status).map(
+function usageRows(snapshot: CodexStatusSnapshot | null): SettingsDetailRow[] {
+  const status = snapshot?.status;
+  const rows = codexRateWindows(status).map(
     ({ limitId, limitName, name, window }) => ({
       key: limitId ? `${limitId}:${name}` : name,
       label: limitName
@@ -953,6 +952,16 @@ function usageWindowRows(
       value: usageWindowValue(window),
     }),
   );
+  const balance =
+    snapshot?.phase === "failed" ? null : formatCreditBalance(status);
+  if (balance !== null) {
+    rows.push({
+      key: "credit-balance",
+      label: translate(copy.creditBalance),
+      value: balance,
+    });
+  }
+  return rows;
 }
 
 /** One window as its row reads: how much is used, and when it lets go. */

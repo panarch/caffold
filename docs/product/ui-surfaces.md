@@ -981,8 +981,8 @@ Settings includes:
   "Answered by OpenAI". Without a key for the chosen model, **Caffold decides**
   stays in every composer's approval-mode list and says what is missing rather
   than disappearing;
-- Codex plan usage and rate-limit reset credits as Codex reports them,
-  installation readiness and repair
+- Codex plan usage, credit balance, and rate-limit reset credits as Codex
+  reports them, installation readiness and repair
   guidance, runtime status with an explicit confirmed runtime restart
   available while the canonical runtime is ready or requires restart (the
   ready-state action is neutral, while a required restart retains attention
@@ -1096,6 +1096,9 @@ did, including whether the runtime restarted. A restart and an update never run
 together: while one runs, the other is unavailable.
 [Codex App Server](../architecture/codex-app-server.md#explicit-update) owns
 the update contract.
+
+When Codex reports a balance, **Credit balance** follows the usage windows
+and shows the number of whole credits remaining, including zero.
 
 Codex Settings lists the rate-limit reset credits Codex reports below its
 usage, each with its expiry when Codex gives one. While Codex is ready and

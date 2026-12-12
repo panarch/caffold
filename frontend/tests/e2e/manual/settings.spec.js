@@ -39,14 +39,15 @@ for (const theme of ["light", "dark"]) {
       await captureReviewScreenshot(page, testInfo, `settings-language-servers-${theme}`);
     });
 
-    test("Codex Settings shows usage and reset credits", { tag: "@desktop" }, async ({ page }, testInfo) => {
+    test("Codex Settings shows usage, the credit balance and reset credits", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto("/settings/codex");
 
       const codex = page.locator("caffold-settings-codex-page");
       await expect(codex.locator('[data-key="runtime-version"] dt')).toHaveText("App-server version");
       await expect(codex.locator('[data-key="cli-version"] dt')).toHaveText("CLI version");
       await expect(codex.getByRole("heading", { name: "CLI and diagnostics" })).toBeVisible();
-      await expect(codex.locator("[data-codex-usage] dt")).toHaveText(["5 hours", "1 week"]);
+      await expect(codex.locator("[data-codex-usage] dt")).toHaveText(["5 hours", "1 week", "Credit balance"]);
+      await expect(codex.locator('[data-key="credit-balance"] dd')).toHaveText("1,250");
       const credits = codex.locator(".settings-codex-reset-credits");
       await expect(credits.locator("[data-reset-credit-count]")).toHaveText("2 available");
       await expect(credits.getByRole("button", { name: "Use this reset" })).toHaveCount(2);
