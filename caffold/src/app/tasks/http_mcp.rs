@@ -63,6 +63,7 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
         endpoint: String,
         bindings: Bindings,
         required_provider: Option<TaskProvider>,
+        tools: Vec<Value>,
     ) -> Self {
         Self {
             path,
@@ -71,7 +72,7 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
             required_provider,
             discovery_probe: None,
             runtime: Arc::new(StdMutex::new(None)),
-            tools: Arc::new(caffold_mcp_tools()),
+            tools: Arc::new(tools),
         }
     }
 
@@ -100,9 +101,13 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
 
 impl HttpMcpHost<CodexMcpBindings> {
     pub(in crate::app) fn codex(origin: &str, signer: McpSessionSigner) -> Self {
+        Self::codex_with_tools(origin, signer, caffold_mcp_tools())
+    }
+
+    fn codex_with_tools(origin: &str, signer: McpSessionSigner, tools: Vec<Value>) -> Self {
         let endpoint = format!("{origin}{CODEX_MCP_PATH}");
-        let bindings = CodexMcpBindings::new(endpoint.clone(), signer);
-        Self::new(CODEX_MCP_PATH, endpoint, bindings, None)
+        let bindings = CodexMcpBindings::new(endpoint.clone(), signer, &tools);
+        Self::new(CODEX_MCP_PATH, endpoint, bindings, None, tools)
     }
 }
 
@@ -141,6 +146,7 @@ impl HttpMcpHost<TaskMcpBindings> {
             format!("{origin}{path}"),
             TaskMcpBindings::new(signer),
             Some(provider),
+            caffold_mcp_tools(),
         )
     }
 
@@ -210,7 +216,7 @@ async fn serve_mcp<Bindings: McpBindings>(
                 .iter()
                 .find(|resource| resource.uri == uri)
             {
-                Some(resource) => mcp_result(id, resource.read()),
+                Some(resource) => mcp_result(id, host.bindings.read_resource(binding, resource)),
                 None => mcp_error(id, -32602, "Caffold does not serve that MCP resource."),
             }
         }
@@ -2790,6 +2796,7 @@ mod tests {
     async fn start_live_mcp_host(
         address: std::net::SocketAddr,
         state_dir: &std::path::Path,
+        tools: Vec<Value>,
     ) -> anyhow::Result<(
         HttpMcpHost<CodexMcpBindings>,
         std::net::SocketAddr,
@@ -2801,7 +2808,11 @@ mod tests {
             .context("bind live MCP endpoint")?;
         let address = listener.local_addr()?;
         let endpoint = format!("http://{address}");
-        let host = persistent_host(endpoint, state_dir.to_path_buf());
+        let host = HttpMcpHost::codex_with_tools(
+            &endpoint,
+            McpSessionSigner::persistent(state_dir.to_path_buf()),
+            tools,
+        );
         let (server_shutdown, _) = broadcast::channel(1);
         let shutdown = server_shutdown.clone();
         let mcp_router = host.router();
@@ -2831,6 +2842,168 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires the installed Codex CLI; uses an isolated home, socket and local model"]
+    async fn live_codex_rediscovers_changed_tools_after_the_running_turn() -> anyhow::Result<()> {
+        use crate::app::tasks::sessions::PromptTarget;
+        use axum::http::header::CONTENT_TYPE;
+        use tokio::sync::{mpsc, oneshot};
+
+        // Hold the model response across replacement and inspect the tools
+        // Codex actually offers on each turn. A direct tool call alone can
+        // reach a server without proving that the model discovered the tool.
+        let (requests, mut model) = mpsc::unbounded_channel();
+        let responses = post(move |Json(body): Json<Value>| {
+            let requests = requests.clone();
+            async move {
+                let (finish, wait) = oneshot::channel::<()>();
+                let names = body["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|tool| tool["name"] == "mcp__caffold")
+                    .flat_map(|namespace| namespace["tools"].as_array().unwrap())
+                    .map(|tool| tool["name"].as_str().unwrap().to_owned())
+                    .collect::<Vec<_>>();
+                requests.send((names, finish)).unwrap();
+                wait.await.unwrap();
+                (
+                    [(CONTENT_TYPE, "text/event-stream")],
+                    concat!(
+                        "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+                        "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"output\":[]}}\n\n",
+                    ),
+                )
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let model_address = listener.local_addr()?;
+        let model_server = tokio::spawn(async move {
+            let router = Router::new().route("/v1/responses", responses);
+            axum::serve(listener, router).await.unwrap();
+        });
+        let home = tempfile::tempdir()?;
+        fs::write(
+            home.path().join("config.toml"),
+            format!(
+                r#"model = "gpt-5.4"
+model_provider = "fixture"
+[model_providers.fixture]
+name = "Local fixture"
+base_url = "http://{model_address}/v1"
+wire_api = "responses"
+supports_websockets = false
+"#
+            ),
+        )?;
+        let mut app_server = SocketAppServer::start_with_home(Some(home.path().to_owned())).await?;
+        let installation = inspect_codex_installation()
+            .await
+            .map_err(|error| anyhow::anyhow!(error.diagnostic_message))?;
+        let project = tempfile::tempdir()?;
+        let cwd = project.path().to_str().unwrap();
+        let keys = home.path().join("mcp");
+        let mut original = caffold_mcp_tools();
+        original.retain(|tool| tool["name"] == "rename_current_task");
+        let (host, address, shutdown, server) =
+            start_live_mcp_host(SocketAddr::from(([127, 0, 0, 1], 0)), &keys, original).await?;
+        let first = CodexThreadClient::start_with_installation_and_mcp_at_socket(
+            &installation,
+            &app_server.socket_path,
+            host.bindings(),
+        )
+        .await?;
+        let started = first
+            .start_thread(cwd, None, NORMAL_SERVICE_TIER_ID)
+            .await?;
+        let id = &started.thread_id;
+        let turn = first
+            .start_turn(id, cwd, "Before", &[], CodexTurnOptions::default())
+            .await?;
+        let (before, finish) = timeout(Duration::from_secs(10), model.recv())
+            .await?
+            .context("model received no request")?;
+        assert_eq!(before, ["rename_current_task"]);
+
+        stop_live_mcp_host(shutdown, server).await;
+        let mut updated = caffold_mcp_tools();
+        updated.retain(|tool| tool["name"] == "read_current_task_name");
+        let (replacement, _, shutdown, server) =
+            start_live_mcp_host(address, &keys, updated).await?;
+        let client = CodexThreadClient::start_with_installation_and_mcp_at_socket(
+            &installation,
+            &app_server.socket_path,
+            replacement.bindings(),
+        )
+        .await?;
+        let state =
+            task_state_with_codex_client(RootedFs::new(project.path()).unwrap(), client.clone())
+                .await;
+        state
+            .task_store
+            .claim(
+                ManagedTask {
+                    display_name: "Original Task".into(),
+                    ..ManagedTask::new(id, RunBy::Codex, None, None, None)
+                },
+                1,
+            )
+            .unwrap();
+        replacement.attach_runtime(state.task_runtime.clone());
+        state.task_runtime.spawn_test_bridge(client.clone(), 1);
+        let sessions = &state.task_sessions;
+        let driver = client.driver();
+        sessions.recover_loaded_thread(&driver, 1, id).await?;
+        first.shutdown().await;
+        let request = sessions.reserve_request(id).await;
+        let running = sessions.prepare_prompt(&driver, 1, id).await?;
+        assert!(matches!(running, PromptTarget::Steer { turn_id } if turn_id == turn.turn_id));
+        drop(request);
+
+        finish.send(()).unwrap();
+        timeout(Duration::from_secs(10), async {
+            while sessions.snapshot(id).await.unwrap().runtime_lease {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await?;
+        let _request = sessions.reserve_request(id).await;
+        let next = sessions.prepare_prompt(&driver, 1, id).await?;
+        assert!(matches!(next, PromptTarget::Start { .. }));
+        let mut events = client.subscribe();
+        client
+            .start_turn(id, cwd, "After", &[], CodexTurnOptions::default())
+            .await?;
+        let (after, finish) = timeout(Duration::from_secs(10), model.recv())
+            .await?
+            .context("model received no request")?;
+        assert_eq!(after, ["read_current_task_name"]);
+        let called = client
+            .call_mcp_tool_for_test(id, "read_current_task_name", json!({}))
+            .await?;
+        assert_eq!(called["content"][0]["text"], "Original Task");
+        finish.send(()).unwrap();
+
+        timeout(Duration::from_secs(10), async {
+            while let Ok(event) = events.recv().await {
+                if matches!(event, CodexRuntimeEvent::Notification(
+                    CodexNotification::TurnCompleted { thread_id, .. }
+                ) if thread_id == *id)
+                {
+                    return Ok(());
+                }
+            }
+            anyhow::bail!("Codex closed before completing the second turn")
+        })
+        .await??;
+
+        client.shutdown().await;
+        app_server.stop().await;
+        stop_live_mcp_host(shutdown, server).await;
+        model_server.abort();
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "requires an installed authenticated Codex CLI; no model turn is submitted"]
     async fn live_codex_mcp_accepts_note_file_input_through_the_installed_cli() {
         use anyhow::{Result, ensure};
@@ -2842,6 +3015,7 @@ mod tests {
         let (host, _, shutdown, server) = start_live_mcp_host(
             SocketAddr::from(([127, 0, 0, 1], 0)),
             &root.path().join("mcp"),
+            caffold_mcp_tools(),
         )
         .await
         .unwrap();
@@ -2916,6 +3090,7 @@ mod tests {
         let (host, address, server_shutdown, server) = start_live_mcp_host(
             std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
             &capability_state,
+            caffold_mcp_tools(),
         )
         .await
         .expect("start the first live MCP host");
@@ -3052,7 +3227,7 @@ mod tests {
                 .context("first live MCP host was not running")?;
             stop_live_mcp_host(shutdown, server).await;
             let (replacement_host, replacement_address, shutdown, server) =
-                start_live_mcp_host(address, &capability_state)
+                start_live_mcp_host(address, &capability_state, caffold_mcp_tools())
                     .await
                     .context("start the replacement live MCP host on the original endpoint")?;
             ensure!(replacement_address == address, "replacement MCP endpoint changed");
@@ -3180,6 +3355,7 @@ mod tests {
         let (host, _, server_shutdown, server) = start_live_mcp_host(
             std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
             &capability_state,
+            caffold_mcp_tools(),
         )
         .await
         .expect("start runtime-restart MCP host");

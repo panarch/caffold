@@ -125,6 +125,13 @@ impl CodexThreadClient {
         self.approvals().await.remove(approval_id);
     }
 
+    pub(super) async fn has_pending_approval(&self, thread_id: &str) -> bool {
+        self.approvals()
+            .await
+            .values()
+            .any(|reply| reply.params["threadId"] == thread_id)
+    }
+
     async fn approvals(&self) -> MutexGuard<'_, HashMap<String, PendingReply>> {
         #[cfg(test)]
         if let Some(mock) = &self.mock {

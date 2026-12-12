@@ -450,6 +450,13 @@ pub(crate) struct StartedConversation {
     pub(crate) settings: TurnOptions,
 }
 
+/// Only the session owner can replace a subscription while keeping its leases.
+pub(crate) enum ToolRefresh {
+    KeepSubscription,
+    RefreshStatus,
+    Resubscribe,
+}
+
 /// A turn the agent has begun.
 pub(crate) struct StartedTurn {
     pub(crate) turn: TurnState,
@@ -749,26 +756,28 @@ impl Driver {
     /// Bring a live agent that may still hold the tools of an earlier Caffold to
     /// the tools served now. Between turns only.
     ///
-    /// Each driver decides from what it recorded when it attached, without
-    /// asking the agent, and does nothing when the agent's tools are current.
+    /// Each driver decides from what it recorded when it attached. Only a
+    /// stale Codex subscription requires a fresh check that it is safe to close.
     pub(crate) async fn refresh_stale_caffold_tools(
         &self,
         conversation_id: &str,
-    ) -> Result<(), AgentError> {
+    ) -> Result<ToolRefresh, AgentError> {
         match self {
-            Self::Claude(claude) => Ok(claude
-                .client
-                .refresh_stale_caffold_tools(conversation_id)
-                .await?),
-            Self::Copilot(client) => client.refresh_stale_caffold_tools(conversation_id).await,
-            Self::Antigravity(client) => {
-                Ok(client.refresh_stale_caffold_tools(conversation_id).await?)
+            Self::Codex(client) => return Ok(client.tool_refresh(conversation_id).await?),
+            Self::Claude(claude) => {
+                claude
+                    .client
+                    .refresh_stale_caffold_tools(conversation_id)
+                    .await?;
             }
-            // Both list the current tools whenever Caffold attaches to them:
-            // Codex over its new proxy connection, Grok in the new bridge's
-            // session/load.
-            Self::Codex(_) | Self::Grok(_) => Ok(()),
+            Self::Copilot(client) => client.refresh_stale_caffold_tools(conversation_id).await?,
+            Self::Antigravity(client) => {
+                client.refresh_stale_caffold_tools(conversation_id).await?;
+            }
+            // Grok lists the tools on the new bridge's session/load.
+            Self::Grok(_) => {}
         }
+        Ok(ToolRefresh::KeepSubscription)
     }
 
     /// Begin a turn on options the agent has already agreed to.

@@ -193,6 +193,10 @@ fn installed_codex_app_server_keeps_the_required_caffold_contract() {
         &["contents: Array<ResourceContent>"],
     );
     schema.assert_declares(
+        "ResourceContent.ts",
+        &["uri: string", "text: string", "_meta?"],
+    );
+    schema.assert_declares(
         "v2/ListMcpServerStatusParams.ts",
         &["cursor", "limit", "detail?", "threadId?"],
     );
