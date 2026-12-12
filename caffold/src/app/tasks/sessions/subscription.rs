@@ -3,10 +3,13 @@ use super::SubscriptionTransition;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep_until};
+use tokio::{
+    sync::MutexGuard,
+    time::{Instant, sleep_until},
+};
 
 use crate::agent::AgentError;
-use crate::agent::{Conversation, Driver, TurnPage};
+use crate::agent::{Conversation, Driver, ThreadStatus, TurnPage};
 
 use super::{
     ConversationSettings, RequestLease, SessionEntry, SessionLifecycle, SessionSnapshot,
@@ -133,6 +136,47 @@ impl TaskSessions {
             .await
     }
 
+    /// A tool check can outlive its proxy. A follow-up read may refresh
+    /// that subscription, but must never open one on a retired connection.
+    pub(super) async fn recheck_subscription(
+        &self,
+        driver: &Driver,
+        generation: u64,
+        thread_id: &str,
+    ) -> Result<SessionSnapshot, AgentError> {
+        self.open_subscription(driver, generation, thread_id, OpenKind::Recheck)
+            .await
+    }
+
+    pub(super) async fn resubscribe_for_tools(
+        &self,
+        driver: &Driver,
+        generation: u64,
+        thread_id: &str,
+        revision: u64,
+    ) -> Result<SessionSnapshot, AgentError> {
+        let reopened = self
+            .open_subscription(
+                driver,
+                generation,
+                thread_id,
+                OpenKind::RefreshTools { revision },
+            )
+            .await?;
+        // The detach's notLoaded notification can arrive during the new
+        // resume. Resolve it with the same bounded refresh as a cold prompt.
+        if reopened
+            .conversation
+            .as_ref()
+            .is_some_and(|thread| thread.status == ThreadStatus::NotLoaded)
+        {
+            return self
+                .recheck_subscription(driver, generation, thread_id)
+                .await;
+        }
+        Ok(reopened)
+    }
+
     async fn open_subscription(
         &self,
         driver: &Driver,
@@ -148,13 +192,25 @@ impl TaskSessions {
         tokio::spawn(async move {
             let _operation = entry.operation.lock().await;
             let (preserve_subscription, base_revision, speed, observation_epoch) = {
-                let mut state = entry.state.lock().await;
+                let mut state = match kind {
+                    OpenKind::RefreshTools { revision } => {
+                        entry
+                            .detach_for_tools(&driver, generation, &thread_id, revision)
+                            .await?
+                    }
+                    _ => entry.state.lock().await,
+                };
                 let subscribed = state.generation == generation
                     && state.lifecycle == SessionLifecycle::Subscribed;
-                if subscribed && kind != OpenKind::Refresh {
+                if subscribed && !matches!(kind, OpenKind::Refresh | OpenKind::Recheck) {
                     return Ok(snapshot(&state));
                 }
                 if !subscribed {
+                    if kind == OpenKind::Recheck {
+                        return Err(AgentError::Failed(format!(
+                            "conversation {thread_id} changed connection during tool check"
+                        )));
+                    }
                     if state.generation != generation {
                         state.events.invalidate_continuity(&thread_id);
                     }
@@ -190,7 +246,7 @@ impl TaskSessions {
                             &driver,
                             generation,
                             opened,
-                            kind == OpenKind::Refresh,
+                            kind != OpenKind::History,
                             base_revision,
                         );
                     } else {
@@ -335,6 +391,64 @@ impl TaskSessions {
     }
 }
 
+impl SessionEntry {
+    /// Keep the state locked until the caller begins the new observation.
+    /// If the idle snapshot no longer holds, keep the current subscription.
+    async fn detach_for_tools(
+        &self,
+        driver: &Driver,
+        generation: u64,
+        thread_id: &str,
+        revision: u64,
+    ) -> Result<MutexGuard<'_, SessionState>, AgentError> {
+        let mut state = self.state.lock().await;
+        if state.generation != generation || state.lifecycle != SessionLifecycle::Subscribed {
+            return Err(AgentError::Failed(format!(
+                "conversation {thread_id} changed connection before tool refresh"
+            )));
+        }
+        // Seen markers and other local metadata advance the session
+        // revision without changing the thread's ability to detach.
+        if state.status_revision > revision
+            || state.runtime_lease
+            || state.terminal_candidate_turn_id.is_some()
+            || state.active_turn_id.is_some()
+            || !state
+                .conversation
+                .as_ref()
+                .is_some_and(|thread| thread.status == ThreadStatus::Idle)
+        {
+            return Ok(state);
+        }
+        state.transition(SubscriptionTransition::BeginClose);
+        let epoch = state.observation_epoch;
+        drop(state);
+
+        let result = driver.stop_watching(thread_id).await;
+        let mut state = self.state.lock().await;
+        if !state.same_observation(generation, epoch)
+            || state.lifecycle != SessionLifecycle::Unsubscribing
+        {
+            return Err(AgentError::Failed(format!(
+                "conversation {thread_id} changed connection during tool refresh"
+            )));
+        }
+        // Even a missing reply can mean the subscription ended. Reopen
+        // before allowing the prompt to use this session.
+        match result {
+            Ok(()) => state.transition(SubscriptionTransition::Closed),
+            Err(error) => {
+                tracing::warn!(%error, thread_id, "could not confirm tool refresh detachment");
+                state.transition(SubscriptionTransition::Failed);
+            }
+        }
+        state.driver = None;
+        state.history_base_revision = None;
+        state.events.invalidate_continuity(thread_id);
+        Ok(state)
+    }
+}
+
 impl SessionState {
     pub(super) fn defer_unsubscribe(&mut self) -> Instant {
         let deadline = Instant::now() + UNUSED_SUBSCRIPTION_RETENTION;
@@ -347,6 +461,8 @@ impl SessionState {
 enum OpenKind {
     History,
     Refresh,
+    Recheck,
+    RefreshTools { revision: u64 },
     Prompt,
 }
 
@@ -404,6 +520,240 @@ mod tests {
             SessionLifecycle::Error
         );
         assert_eq!(methods(&client).await, ["thread/resume"]);
+    }
+
+    #[tokio::test]
+    async fn late_tool_checks_cannot_replace_a_recovered_connection() -> anyhow::Result<()> {
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let old = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", &idle)]);
+        let replacement =
+            CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", idle)]);
+        let sessions = TaskSessions::default();
+        let driver = old.driver();
+        let before = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+        sessions.codex_connection_lost(1, "lost".into()).await;
+        sessions
+            .ensure_subscribed(&replacement.driver(), 2, "thread-1")
+            .await?;
+
+        let check = sessions.recheck_subscription(&driver, 1, "thread-1").await;
+        assert!(check.is_err());
+        assert_eq!(methods(&old).await, ["thread/resume"]);
+
+        let reopen = sessions
+            .resubscribe_for_tools(&driver, 1, "thread-1", before.revision)
+            .await;
+        assert!(reopen.is_err());
+        assert_eq!(methods(&old).await, ["thread/resume"]);
+        let current = sessions.snapshot("thread-1").await.unwrap();
+        assert_eq!(current.generation, 2);
+        assert_eq!(current.lifecycle, SessionLifecycle::Subscribed);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_newer_turn_blocks_detachment_for_an_earlier_idle_prompt() -> anyhow::Result<()> {
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resume_response(ThreadStatus::Idle, vec![], vec![]),
+        )]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _request = sessions.reserve_request("thread-1").await;
+        let idle = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+
+        let event = session_event(
+            "thread-1",
+            SessionEventKind::StatusChanged {
+                status: ThreadStatus::Active {
+                    active_flags: vec![],
+                },
+            },
+        );
+        sessions.apply_session_event(1, &event).await;
+        let current = sessions
+            .resubscribe_for_tools(&driver, 1, "thread-1", idle.revision)
+            .await?;
+        assert!(matches!(
+            current.conversation.unwrap().status,
+            ThreadStatus::Active { .. }
+        ));
+        assert_eq!(methods(&client).await, ["thread/resume"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn local_metadata_does_not_defer_an_idle_tool_refresh() -> anyhow::Result<()> {
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", &idle),
+            MockCodexResponse::ok("thread/unsubscribe", json!({"status": "unsubscribed"})),
+            MockCodexResponse::ok("thread/resume", idle),
+        ]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _request = sessions.reserve_request("thread-1").await;
+        let before = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+
+        // A viewer can mark the Task seen while the driver checks for work.
+        sessions
+            .record_local_state_change("thread-1")
+            .await
+            .unwrap();
+        let refreshed = sessions
+            .resubscribe_for_tools(&driver, 1, "thread-1", before.revision)
+            .await?;
+        assert_eq!(refreshed.lifecycle, SessionLifecycle::Subscribed);
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "thread/unsubscribe", "thread/resume"]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn early_idle_does_not_detach_an_unfinished_turn() -> anyhow::Result<()> {
+        let active = ThreadStatus::Active {
+            active_flags: vec![],
+        };
+        let turn = wire_turn("still-running", TurnStatus::InProgress);
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resume_response(active, vec![], vec![turn]),
+        )]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _request = sessions.reserve_request("thread-1").await;
+        sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+        let idle = session_event(
+            "thread-1",
+            SessionEventKind::StatusChanged {
+                status: ThreadStatus::Idle,
+            },
+        );
+        sessions.apply_session_event(1, &idle).await;
+        let reported = sessions.snapshot("thread-1").await.unwrap();
+        assert!(reported.active_turn_id.is_none());
+
+        sessions
+            .resubscribe_for_tools(&driver, 1, "thread-1", reported.revision)
+            .await?;
+        let current = sessions
+            .with_current_turn("thread-1", |_, turn| turn.to_owned())
+            .await;
+        assert_eq!(current.as_deref(), Some("still-running"));
+        assert_eq!(methods(&client).await, ["thread/resume"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn connection_loss_during_tool_detachment_prevents_a_late_reopen() -> anyhow::Result<()> {
+        let (closing, release) =
+            MockCodexResponse::gated_ok("thread/unsubscribe", json!({"status":"unsubscribed"}));
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                resume_response(ThreadStatus::Idle, vec![], vec![]),
+            ),
+            closing,
+        ]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let idle = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+        let reopen = sessions.resubscribe_for_tools(&driver, 1, "thread-1", idle.revision);
+        let disconnect = async {
+            wait_for_unsubscribe(&client).await;
+            sessions
+                .codex_connection_lost(1, "connection lost".into())
+                .await;
+            release.send(()).unwrap();
+        };
+        let (result, ()) = tokio::join!(reopen, disconnect);
+        assert!(result.is_err());
+        let failed = sessions.snapshot("thread-1").await.unwrap();
+        assert_eq!(failed.lifecycle, SessionLifecycle::Error);
+        assert_eq!(failed.last_error.as_deref(), Some("connection lost"));
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "thread/unsubscribe"]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_uncertain_detach_requires_a_successful_resume() -> anyhow::Result<()> {
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", &idle),
+            MockCodexResponse::error("thread/unsubscribe", CodexThreadError::ProcessUnavailable),
+            MockCodexResponse::error("thread/resume", CodexThreadError::ProcessUnavailable),
+            MockCodexResponse::ok("thread/resume", idle),
+        ]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _viewer = sessions.acquire_viewer(&driver, 1, "thread-1").await?;
+        let initial = sessions.snapshot("thread-1").await.unwrap();
+        let result = sessions
+            .resubscribe_for_tools(&driver, 1, "thread-1", initial.revision)
+            .await;
+        assert!(result.is_err());
+        let failed = sessions.snapshot("thread-1").await.unwrap();
+        assert_eq!(failed.lifecycle, SessionLifecycle::Error);
+        assert_eq!(failed.viewer_leases, 1);
+
+        let target = sessions.prepare_prompt(&driver, 1, "thread-1").await?;
+        assert!(matches!(target, PromptTarget::Start { .. }));
+        assert_eq!(
+            methods(&client).await,
+            [
+                "thread/resume",
+                "thread/unsubscribe",
+                "thread/resume",
+                "thread/resume"
+            ]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn late_not_loaded_retries_resume_without_detaching_again() -> anyhow::Result<()> {
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let (reopening, release) = MockCodexResponse::gated_ok("thread/resume", &idle);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", &idle),
+            MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
+            reopening,
+            MockCodexResponse::ok("thread/resume", idle),
+        ]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _request = sessions.reserve_request("thread-1").await;
+        let current = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+        let reopen = sessions.resubscribe_for_tools(&driver, 1, "thread-1", current.revision);
+        let notify = async {
+            wait_for_method_count(&client, "thread/resume", 2).await;
+            let event = session_event(
+                "thread-1",
+                SessionEventKind::StatusChanged {
+                    status: ThreadStatus::NotLoaded,
+                },
+            );
+            sessions.apply_session_event(1, &event).await;
+            release.send(()).unwrap();
+        };
+        let (result, ()) = tokio::join!(reopen, notify);
+        let refreshed = result?;
+        assert_eq!(refreshed.conversation.unwrap().status, ThreadStatus::Idle);
+        assert_eq!(
+            methods(&client).await,
+            [
+                "thread/resume",
+                "thread/unsubscribe",
+                "thread/resume",
+                "thread/resume"
+            ]
+        );
+        Ok(())
     }
 
     #[tokio::test]

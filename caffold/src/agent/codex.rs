@@ -36,7 +36,7 @@ pub(crate) use contract::{conversation_item, response_item};
 #[cfg(test)]
 pub(crate) use mcp::CodexMcpBindingTarget;
 pub(crate) use mcp::CodexMcpBindings;
-use mcp::SESSION_READY;
+use mcp::{SESSION_READY, STALE_TOOLS};
 pub(crate) use protocol::CodexMcpServerDiagnostic;
 /// Codex's own thread status, for the tests that build a notification
 /// carrying one. A Task's status is the shared one, converted here.
@@ -96,6 +96,7 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use transport::ProxyStream;
 pub(crate) use update::{CodexUpdateOutcome, CodexUpdateReport};
 
+use super::driver::ToolRefresh;
 use super::http_mcp::CAFFOLD_MCP_SERVER_NAME;
 use super::{Conversation, NORMAL_SPEED};
 
@@ -115,6 +116,9 @@ fn request_timeout(method: &str) -> Duration {
 pub(crate) struct CodexThreadClient {
     inner: Option<Arc<CodexThreadClientInner>>,
     mcp: Option<CodexMcpBindings>,
+    // Only this proxy's subscriptions. A late response on a retiring proxy
+    // must not change the replacement's decision to resubscribe.
+    stale_caffold_tools: Arc<AsyncMutex<HashSet<String>>>,
     #[cfg(test)]
     mock: Option<Arc<MockCodexThreadClient>>,
 }
@@ -509,6 +513,7 @@ impl CodexThreadClient {
                 daemon,
             })),
             mcp,
+            stale_caffold_tools: Default::default(),
             #[cfg(test)]
             mock: None,
         };
@@ -591,6 +596,7 @@ impl CodexThreadClient {
         Self {
             inner: None,
             mcp: None,
+            stale_caffold_tools: Default::default(),
             mock: Some(Arc::new(MockCodexThreadClient {
                 responses: AsyncMutex::new(responses.into()),
                 requests: AsyncMutex::new(Vec::new()),
@@ -682,21 +688,51 @@ impl CodexThreadClient {
                 }),
             )
             .await?;
-        let confirmed = response
+        let ready = response
             .get("contents")
             .and_then(Value::as_array)
-            .is_some_and(|contents| {
-                contents.iter().any(|content| {
+            .and_then(|contents| {
+                contents.iter().find(|content| {
                     content.get("uri").and_then(Value::as_str) == Some(SESSION_READY.uri)
                         && content.get("text").and_then(Value::as_str) == Some(SESSION_READY.text)
                 })
-            });
-        if !confirmed {
-            return Err(CodexThreadError::Protocol(
-                "Codex app-server did not confirm Caffold MCP session promotion.".to_string(),
-            ));
+            })
+            .ok_or_else(|| {
+                CodexThreadError::Protocol(
+                    "Codex app-server did not confirm Caffold MCP session promotion.".to_string(),
+                )
+            })?;
+        let mut stale = self.stale_caffold_tools.lock().await;
+        if ready["_meta"][STALE_TOOLS] == true {
+            stale.insert(thread_id.to_owned());
+        } else {
+            stale.remove(thread_id);
         }
         Ok(())
+    }
+
+    pub(in crate::agent) async fn tool_refresh(
+        &self,
+        thread_id: &str,
+    ) -> Result<ToolRefresh, CodexThreadError> {
+        if !self.stale_caffold_tools.lock().await.contains(thread_id) {
+            return Ok(ToolRefresh::KeepSubscription);
+        }
+        // A different app-server client can have started work since our
+        // last notification. Never detach while a request awaits our reply.
+        let thread = self.read_thread(thread_id).await?;
+        if thread.id != thread_id {
+            return Err(CodexThreadError::Protocol(
+                "Codex returned a different thread during tool refresh.".into(),
+            ));
+        }
+        if thread.status != CodexThreadStatus::Idle {
+            return Ok(ToolRefresh::RefreshStatus);
+        }
+        if self.has_pending_approval(thread_id).await {
+            return Ok(ToolRefresh::KeepSubscription);
+        }
+        Ok(ToolRefresh::Resubscribe)
     }
 
     #[cfg(test)]
@@ -1289,6 +1325,11 @@ impl CodexThreadClient {
             })
             .await
             .and_then(|response| {
+                if reattachment.is_some() && response.thread.id != thread_id {
+                    return Err(CodexThreadError::Protocol(
+                        "Codex resumed a different thread.".to_string(),
+                    ));
+                }
                 if initial_turns_page {
                     contract::require_full_turns(
                         response
@@ -1332,8 +1373,11 @@ impl CodexThreadClient {
         &self,
         thread_id: &str,
     ) -> Result<ThreadUnsubscribeResponse, CodexThreadError> {
-        self.request_typed(THREAD_UNSUBSCRIBE, thread_unsubscribe_params(thread_id))
-            .await
+        let response = self
+            .request_typed(THREAD_UNSUBSCRIBE, thread_unsubscribe_params(thread_id))
+            .await?;
+        self.stale_caffold_tools.lock().await.remove(thread_id);
+        Ok(response)
     }
 
     pub(crate) async fn archive_thread(&self, thread_id: &str) -> Result<(), CodexThreadError> {
@@ -3120,6 +3164,67 @@ mod tests {
             .expect("resume carries a binding header");
         assert_eq!(bindings.resolve(token).await, None);
         assert_eq!(requests[1].0, MCP_SERVER_RESOURCE_READ);
+    }
+
+    #[tokio::test]
+    async fn an_idle_report_for_another_thread_cannot_authorize_detachment() {
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            THREAD_READ,
+            json!({
+                "thread": {
+                    "id": "another",
+                    "preview": "",
+                    "status": {"type": "idle"},
+                    "cwd": "/tmp/project",
+                    "turns": [],
+                }
+            }),
+        )]);
+        client
+            .stale_caffold_tools
+            .lock()
+            .await
+            .insert("original".into());
+
+        let result = client.tool_refresh("original").await;
+        assert!(
+            matches!(result, Err(CodexThreadError::Protocol(message)) if message.contains("different thread"))
+        );
+        assert!(client.stale_caffold_tools.lock().await.contains("original"));
+    }
+
+    #[tokio::test]
+    async fn a_different_thread_cannot_promote_the_staged_mcp_binding() {
+        let bindings = CodexMcpBindings::memory("http://localhost/api/codex/mcp".into());
+        let client = CodexThreadClient::mock_with_mcp(
+            vec![MockCodexResponse::ok(
+                THREAD_RESUME,
+                json!({
+                    "thread": {
+                        "id": "another",
+                        "preview": "",
+                        "status": { "type": "idle" },
+                        "cwd": "/tmp/project",
+                        "turns": [],
+                    },
+                    "cwd": "/tmp/project",
+                }),
+            )],
+            bindings.clone(),
+        );
+
+        let error = client
+            .resume_thread_with_page("original", false, "default")
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("resumed a different thread"));
+        let requests = client.mock_requests().await;
+        assert_eq!(requests.len(), 1);
+        let staged = requests[0].1["config"]["mcp_servers.caffold"]["http_headers"]
+            [CAFFOLD_MCP_BINDING_HEADER]
+            .as_str()
+            .unwrap();
+        assert_eq!(bindings.resolve(staged).await, None);
     }
 
     #[tokio::test]

@@ -1,4 +1,5 @@
 use crate::agent::AgentError;
+use crate::agent::driver::ToolRefresh;
 use crate::agent::{
     Driver, SessionEvent, SessionEventKind, ThreadStatus, TurnOptions, TurnState, TurnStatus,
 };
@@ -49,7 +50,7 @@ impl TaskSessions {
                     .await?
             }
         };
-        let current = if current
+        let mut current = if current
             .conversation
             .as_ref()
             .is_some_and(|thread| thread.status == ThreadStatus::NotLoaded)
@@ -64,6 +65,29 @@ impl TaskSessions {
             return Err(AgentError::Failed(format!(
                 "conversation {thread_id} changed connection before its prompt"
             )));
+        }
+
+        if current
+            .conversation
+            .as_ref()
+            .is_some_and(|thread| thread.status == ThreadStatus::Idle)
+        {
+            match driver.refresh_stale_caffold_tools(thread_id).await {
+                Ok(ToolRefresh::KeepSubscription) => {}
+                Ok(ToolRefresh::RefreshStatus) => {
+                    current = self
+                        .recheck_subscription(driver, generation, thread_id)
+                        .await?;
+                }
+                Ok(ToolRefresh::Resubscribe) => {
+                    current = self
+                        .resubscribe_for_tools(driver, generation, thread_id, current.revision)
+                        .await?;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, thread_id, "could not refresh the agent's Caffold tools");
+                }
+            }
         }
 
         let thread = current.conversation.ok_or_else(|| {
@@ -131,15 +155,10 @@ impl TaskSessions {
                 turn_id
             };
             Ok(PromptTarget::Steer { turn_id })
-        } else if thread.status == ThreadStatus::Idle {
-            // Only an idle agent has no work a tool refresh could disturb. A
-            // failed refresh leaves the agent's tools as they were, and the
-            // driver tries again at the next idle prompt.
-            if let Err(error) = driver.refresh_stale_caffold_tools(thread_id).await {
-                tracing::warn!(%error, thread_id, "could not refresh the agent's Caffold tools");
-            }
-            Ok(PromptTarget::Start { cwd: thread.cwd })
-        } else if thread.status == ThreadStatus::SystemError {
+        } else if matches!(
+            thread.status,
+            ThreadStatus::Idle | ThreadStatus::SystemError
+        ) {
             Ok(PromptTarget::Start { cwd: thread.cwd })
         } else {
             Err(AgentError::Failed(format!(
@@ -290,6 +309,8 @@ mod tests {
     use crate::agent::claude::{
         ClaudeClient, ClaudeTurnOptions, MockRunnerHandle, protocol::caffold_tools_changed_request,
     };
+    use crate::agent::codex::{CodexMcpBindings, decode_server_request};
+    use crate::agent::{ApprovalDecision, ThreadActiveFlag};
     use crate::app::tasks::sessions::test_support::*;
 
     #[tokio::test]
@@ -451,6 +472,234 @@ mod tests {
 
         assert!(matches!(target, PromptTarget::Start { cwd } if cwd == "Workspace/rust/codger"));
         assert_eq!(methods(&client).await, vec!["thread/resume"]);
+    }
+
+    #[tokio::test]
+    async fn the_current_codex_catalog_needs_no_prompt_time_requests() -> anyhow::Result<()> {
+        let client = CodexThreadClient::mock_with_mcp(
+            vec![
+                MockCodexResponse::ok(
+                    "thread/resume",
+                    resume_response(ThreadStatus::Idle, vec![], vec![]),
+                ),
+                MockCodexResponse::ok(
+                    "mcpServer/resource/read",
+                    json!({
+                        "contents": [{"uri": "caffold://session/ready", "text": "ready"}]
+                    }),
+                ),
+            ],
+            CodexMcpBindings::memory("http://localhost/api/codex/mcp".into()),
+        );
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _viewer = sessions.acquire_viewer(&driver, 1, "thread-1").await?;
+
+        let target = sessions.prepare_prompt(&driver, 1, "thread-1").await?;
+        assert!(matches!(target, PromptTarget::Start { .. }));
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "mcpServer/resource/read"]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_retained_codex_catalog_is_retried_at_the_next_idle_prompt() -> anyhow::Result<()> {
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let stale = json!({"contents": [{
+            "uri": "caffold://session/ready",
+            "text": "ready",
+            "_meta": {"caffold/toolsStale": true}
+        }]});
+        let client = CodexThreadClient::mock_with_mcp(
+            vec![
+                MockCodexResponse::ok("thread/resume", &idle),
+                MockCodexResponse::ok("mcpServer/resource/read", &stale),
+                MockCodexResponse::ok("thread/read", json!({"thread": idle.thread})),
+                MockCodexResponse::ok("thread/unsubscribe", json!({"status": "unsubscribed"})),
+                MockCodexResponse::ok("thread/resume", &idle),
+                MockCodexResponse::ok("mcpServer/resource/read", stale),
+                MockCodexResponse::ok("thread/read", json!({"thread": idle.thread})),
+                MockCodexResponse::ok("thread/unsubscribe", json!({"status": "unsubscribed"})),
+                MockCodexResponse::ok("thread/resume", idle),
+                MockCodexResponse::ok(
+                    "mcpServer/resource/read",
+                    json!({
+                        "contents": [{"uri": "caffold://session/ready", "text": "ready"}]
+                    }),
+                ),
+            ],
+            CodexMcpBindings::memory("http://localhost/api/codex/mcp".into()),
+        );
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let _viewer = sessions.acquire_viewer(&driver, 1, "thread-1").await?;
+
+        let shared = sessions.prepare_prompt(&driver, 1, "thread-1").await?;
+        assert!(matches!(shared, PromptTarget::Start { .. }));
+        assert_eq!(
+            methods(&client).await,
+            [
+                "thread/resume",
+                "mcpServer/resource/read",
+                "thread/read",
+                "thread/unsubscribe",
+                "thread/resume",
+                "mcpServer/resource/read",
+            ]
+        );
+
+        let refreshed = sessions.prepare_prompt(&driver, 1, "thread-1").await?;
+        assert!(matches!(refreshed, PromptTarget::Start { .. }));
+        let requests = client.mock_requests().await;
+        assert_eq!(
+            requests[7],
+            ("thread/unsubscribe".into(), json!({"threadId": "thread-1"}))
+        );
+        assert_eq!(requests[8].1["threadId"], "thread-1");
+        assert_ne!(requests[8].1["config"], requests[4].1["config"]);
+        assert_eq!(
+            sessions.snapshot("thread-1").await.unwrap().viewer_leases,
+            1
+        );
+
+        sessions.prepare_prompt(&driver, 1, "thread-1").await?;
+        assert_eq!(client.mock_requests().await, requests);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_tool_resume_still_not_loaded_after_one_retry_refuses_input() {
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let unloaded = resume_response(ThreadStatus::NotLoaded, vec![], vec![]);
+        let ready = json!({"contents": [{"uri": "caffold://session/ready", "text": "ready"}]});
+        let mut stale = ready.clone();
+        stale["contents"][0]["_meta"] = json!({"caffold/toolsStale": true});
+        let client = CodexThreadClient::mock_with_mcp(
+            vec![
+                MockCodexResponse::ok("thread/resume", &idle),
+                MockCodexResponse::ok("mcpServer/resource/read", stale),
+                MockCodexResponse::ok("thread/read", json!({"thread": idle.thread})),
+                MockCodexResponse::ok("thread/unsubscribe", json!({"status": "unsubscribed"})),
+                MockCodexResponse::ok("thread/resume", &unloaded),
+                MockCodexResponse::ok("mcpServer/resource/read", &ready),
+                MockCodexResponse::ok("thread/resume", unloaded),
+                MockCodexResponse::ok("mcpServer/resource/read", ready),
+            ],
+            CodexMcpBindings::memory("http://localhost/api/codex/mcp".into()),
+        );
+        let sessions = TaskSessions::default();
+        let _request = sessions.reserve_request("thread-1").await;
+        let result = sessions
+            .prepare_prompt(&client.driver(), 1, "thread-1")
+            .await;
+
+        assert!(
+            matches!(result, Err(AgentError::Failed(message)) if message.contains("cannot take a prompt"))
+        );
+        assert_eq!(client.mock_requests().await.len(), 8);
+    }
+
+    #[tokio::test]
+    async fn the_idle_check_finds_external_input_and_steers() -> anyhow::Result<()> {
+        let active = ThreadStatus::Active {
+            active_flags: vec![ThreadActiveFlag::WaitingOnUserInput],
+        };
+        let stale = json!({"contents": [{
+            "uri": "caffold://session/ready",
+            "text": "ready",
+            "_meta": {"caffold/toolsStale": true}
+        }]});
+        let client = CodexThreadClient::mock_with_mcp(
+            vec![
+                MockCodexResponse::ok(
+                    "thread/resume",
+                    resume_response(ThreadStatus::Idle, vec![], vec![]),
+                ),
+                MockCodexResponse::ok("mcpServer/resource/read", &stale),
+                MockCodexResponse::ok(
+                    "thread/read",
+                    json!({"thread":thread(active.clone(), vec![])}),
+                ),
+                MockCodexResponse::ok(
+                    "thread/resume",
+                    resume_response(
+                        active,
+                        vec![],
+                        vec![wire_turn("external", TurnStatus::InProgress)],
+                    ),
+                ),
+                MockCodexResponse::ok("mcpServer/resource/read", stale),
+            ],
+            CodexMcpBindings::memory("http://localhost/api/codex/mcp".into()),
+        );
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let target = sessions.prepare_prompt(&driver, 1, "thread-1").await?;
+        assert!(matches!(target, PromptTarget::Steer { turn_id } if turn_id == "external"));
+        assert_eq!(
+            methods(&client).await,
+            [
+                "thread/resume",
+                "mcpServer/resource/read",
+                "thread/read",
+                "thread/resume",
+                "mcpServer/resource/read",
+            ]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_pending_codex_approval_prevents_detachment() -> anyhow::Result<()> {
+        let client = CodexThreadClient::mock_with_mcp(
+            vec![
+                MockCodexResponse::ok(
+                    "thread/resume",
+                    resume_response(ThreadStatus::Idle, vec![], vec![]),
+                ),
+                MockCodexResponse::ok(
+                    "mcpServer/resource/read",
+                    json!({
+                        "contents": [{
+                            "uri": "caffold://session/ready",
+                            "text": "ready",
+                            "_meta": {"caffold/toolsStale": true}
+                        }]
+                    }),
+                ),
+                MockCodexResponse::ok(
+                    "thread/read",
+                    json!({
+                        "thread": thread(ThreadStatus::Idle, vec![])
+                    }),
+                ),
+            ],
+            CodexMcpBindings::memory("http://localhost/api/codex/mcp".into()),
+        );
+        let request = decode_server_request(
+            json!(42),
+            "item/commandExecution/requestApproval",
+            json!({"threadId":"thread-1","turnId":"running","command":"pwd"}),
+        )
+        .unwrap();
+        let approval = client.handle_server_request(request).await?.unwrap();
+        approval.register(&client).await;
+        let sessions = TaskSessions::default();
+
+        sessions
+            .prepare_prompt(&client.driver(), 1, "thread-1")
+            .await?;
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "mcpServer/resource/read", "thread/read"]
+        );
+        client
+            .resolve_approval("42", ApprovalDecision::Allow)
+            .await?;
+        assert_eq!(client.mock_server_responses().await[0].0, 42);
+        Ok(())
     }
 
     #[tokio::test]

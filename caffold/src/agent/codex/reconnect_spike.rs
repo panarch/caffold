@@ -41,27 +41,37 @@ async fn eligible_codex_executable() -> Result<PathBuf> {
 pub(crate) struct SocketAppServer {
     child: Child,
     pub(crate) socket_path: PathBuf,
+    codex_home: Option<PathBuf>,
     _temp: tempfile::TempDir,
 }
 
 impl SocketAppServer {
     pub(crate) async fn start() -> Result<Self> {
+        Self::start_with_home(None).await
+    }
+
+    pub(crate) async fn start_with_home(codex_home: Option<PathBuf>) -> Result<Self> {
         let temp = tempfile::Builder::new()
             .prefix("caffold-reconnect-")
             .tempdir_in("/tmp")
             .context("create temporary app-server directory")?;
         let socket_path = temp.path().join("app-server.sock");
-        let child = Self::spawn(&socket_path).await?;
+        let child = Self::spawn(&socket_path, codex_home.as_deref()).await?;
         Ok(Self {
             child,
             socket_path,
+            codex_home,
             _temp: temp,
         })
     }
 
-    async fn spawn(socket_path: &Path) -> Result<Child> {
+    async fn spawn(socket_path: &Path, codex_home: Option<&Path>) -> Result<Child> {
         let listen = format!("unix://{}", socket_path.display());
-        let mut child = Command::new(eligible_codex_executable().await?)
+        let mut command = Command::new(eligible_codex_executable().await?);
+        if let Some(home) = codex_home {
+            command.env("CODEX_HOME", home);
+        }
+        let mut child = command
             .arg("app-server")
             .arg("--listen")
             .arg(&listen)
@@ -91,7 +101,7 @@ impl SocketAppServer {
 
     pub(crate) async fn restart(&mut self) -> Result<()> {
         self.stop_owned().await?;
-        self.child = Self::spawn(&self.socket_path).await?;
+        self.child = Self::spawn(&self.socket_path, self.codex_home.as_deref()).await?;
         Ok(())
     }
 

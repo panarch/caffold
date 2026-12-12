@@ -125,9 +125,10 @@ in its driver binding so the surviving ACP child can initialize after backend
 replacement. Codex bootstrap bindings and provisional sessions remain process-local and are
 discarded after promotion; Caffold writes no Task, thread, grant, connection,
 or revocation records for this transport. A replacement backend validates an
-already initialized binding-and-session pair statelessly with the same key. A
-successful resume creates another pair without revoking an older live
-connection, while a failed start or resume removes only its staged bootstrap.
+already initialized binding-and-session pair statelessly with the same key.
+A resumed Codex thread can reuse its signed pair. Issuing a new pair leaves
+older live connections authorized. A failed start or resume removes only its
+staged bootstrap.
 When the Task lifecycle deletes the managed thread, the runtime membership
 check rejects every Task-scoped tool call from older sessions even though the
 signed transport value itself has no per-Task revocation ledger.

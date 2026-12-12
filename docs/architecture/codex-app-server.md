@@ -257,18 +257,19 @@ persist a second task ledger.
   Plan mode. The cross-agent carrier boundary is defined in
   [Agent Runtimes](agent-runtimes.md#session-instructions).
   Resuming a managed thread created with dynamic tool definitions also supplies
-  the current MCP entry. For an existing thread, the supported
-  MCP catalog refresh boundary is a replacement app-server proxy connection
-  followed by `thread/resume`, not active-thread hot reload.
+  the current MCP entry. A loaded thread can reuse its MCP client across
+  proxy connections. In that case `thread/resume` can confirm readiness
+  through the previous session without another `tools/list`.
 - Each MCP config carries a private opaque binding header. Initial MCP
   `initialize` returns a provisional session that permits discovery but not a
   Task tool. After `thread/start` or `thread/resume` returns the provider thread
   ID, Caffold marks that bootstrap ready and asks app-server to read
-  `caffold://session/ready`. The provisional session receives HTTP 404, Codex
+  `caffold://session/ready`. When a provisional session receives HTTP 404, Codex
   reinitializes the configured MCP server, and Caffold returns a signed thread
-  session. Caffold completes the bootstrap only after the retried resource read
-  returns the expected URI and readiness text; an unconfirmed new thread is
-  deleted and an unconfirmed resume discards only its staged bootstrap.
+  session for the retry. Caffold accepts the resource read from either a
+  newly promoted or a retained session only with the expected URI and
+  readiness text. An unconfirmed new thread is deleted and an unconfirmed
+  resume discards only its staged bootstrap.
 - Every Task-scoped MCP request must carry both the original binding header and
   its signed session. The session contains the provider thread ID and a digest
   of the binding header authenticated by one installation-local HMAC key. It is
@@ -280,9 +281,9 @@ persist a second task ledger.
   permissions. Bootstrap bindings and provisional sessions are process-local
   and removed after promotion; there are no Task, thread, grant, connection,
   epoch, or revocation records in either the Task database or capability files.
-  A successful resume creates an overlapping binding-and-session pair because
-  an older MCP connection may still be serving an in-flight turn. The runtime
-  rechecks Caffold-managed Task membership on every tool, so Task deletion and
+  A resume that creates a new MCP client can leave an older binding-and-session
+  pair serving an in-flight turn. The runtime rechecks Caffold-managed Task
+  membership on every tool, so Task deletion and
   explicit lifecycle removal make every older session unable to operate even
   though the signed transport value has no per-Task revocation row.
 - The signer is configured without filesystem I/O and opened lazily only when
@@ -294,6 +295,27 @@ persist a second task ledger.
   the readiness request receives HTTP 404. That compatibility behavior is
   covered by authenticated live tests for a new thread, same-endpoint backend
   replacement, overlapping reattachment, and a test-owned app-server restart.
+- A Codex binding includes a SHA-256 digest of the tool definitions served
+  by that HTTP host. The signed session covers the full binding. On the
+  authenticated readiness read, Caffold compares the actual client's digest
+  with the current one. A different or missing digest sets
+  `_meta["caffold/toolsStale"]` on the resource content. The proxy remembers
+  only the affected thread IDs. Matching digests need no extra requests.
+- Before the next idle prompt on an affected thread, Caffold checks
+  `thread/read` for work started by another client. Active work, pending
+  replies, an unfinished turn, or a newer status report prevents detachment.
+  Local metadata such as a seen marker leaves the idle check valid.
+  A failed check leaves the subscription in place. If both
+  observations are idle, the session owner orders `thread/unsubscribe` and
+  `thread/resume` for that ID under its operation lock, preserving leases.
+  The last subscriber leaving lets Codex rediscover the tools. If another
+  client keeps the old MCP client loaded, the next readiness read marks
+  the thread for another idle prompt. Caffold keeps the daemon and other
+  clients connected throughout.
+- Once detachment starts, even a lost unsubscribe reply requires a successful
+  resume before the prompt can proceed. A late `notLoaded` report can require
+  one more resume. The resulting snapshot determines whether the prompt
+  starts a turn or steers an existing one.
 - For the `rename_current_task` MCP tool, Caffold calls `thread/name/set`
   and returns the tool result. The resulting
   `thread/name/updated` notification updates the canonical session and browser
@@ -333,9 +355,9 @@ persist a second task ledger.
 - The subscription is kept until 30 minutes after the last viewer, request, or
   runtime demand ends. Cleanup, including cleanup prompted by provider
   observations, waits for that; an observation neither shortens nor extends it.
-  New demand within those 30 minutes reuses the subscription without resuming
-  or rereading its history. Letting it go after them also discards what Caffold
-  retained of the conversation
+  New demand within those 30 minutes reuses the subscription unless the idle
+  prompt needs to renew a stale tool catalog. Releasing the subscription
+  after that interval also discards what Caffold retained of the conversation
   ([Backend reconciliation](agent-runtimes.md#backend-reconciliation)), so later
   demand reads the latest page again. A per-session operation lock orders each
   resume or unsubscribe through its RPC completion. A new consumer arriving
@@ -986,7 +1008,19 @@ including after a failed assertion. This suite is intentionally separate from
 `npm run test:e2e` because it requires local Codex authentication and consumes
 model usage.
 
-The first focused ignored MCP check creates one real MCP-only Codex thread and
+The catalog check runs the installed CLI with a temporary Codex home, Unix
+socket, and local Responses endpoint. It holds a turn open across HTTP host
+replacement, compares the Caffold tool names sent to the model before and
+after the turn, and calls the newly listed tool on the original Task. It
+requires no account or model usage.
+
+```sh
+cargo test -p caffold --lib \
+  app::tasks::http_mcp::tests::live_codex_rediscovers_changed_tools_after_the_running_turn \
+  -- --ignored --exact
+```
+
+The first authenticated MCP check creates one real MCP-only Codex thread and
 asks the model to perform its first Task rename through MCP. It replaces the
 Caffold HTTP host on the same endpoint while the provider thread, proxy, and
 existing MCP client remain alive, then calls the old connection before any
@@ -1000,8 +1034,8 @@ cargo test -p caffold \
   -- --ignored --exact
 ```
 
-A second ignored check starts a test-owned Codex app-server on a temporary Unix
-socket, materializes a real thread, restarts only that isolated process, then
+A second authenticated check starts a test-owned Codex app-server on a
+temporary Unix socket, materializes a real thread, restarts only that isolated process, then
 reconnects, resumes the same thread, and calls Caffold MCP again:
 
 ```sh
@@ -1010,7 +1044,8 @@ cargo test -p caffold \
   -- --ignored --exact
 ```
 
-Both checks use isolated temporary project, signing-key, and Task-store state,
-consume model usage, and delete the created provider thread during teardown.
+Both authenticated checks use isolated temporary project, signing-key, and
+Task-store state, consume model usage, and delete the created provider thread
+during teardown.
 The runtime-restart check does not stop or replace the persistent Codex daemon
 that Caffold normally uses.

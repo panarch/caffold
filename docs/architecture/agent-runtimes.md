@@ -908,9 +908,11 @@ Caffold exposes Task naming, agent settings, managed-worktree isolation,
 cross-Task operations, recorded history, and Notes through each agent's native extension point.
 
 - Codex receives Caffold's authenticated HTTP MCP server at `/api/codex/mcp`
-  when a thread starts or resumes. The MCP catalog refresh boundary is a new app-server proxy
-  connection followed by thread start or resume; active-thread hot reload is
-  not part of the contract.
+  when a thread starts or resumes. A loaded thread can keep its earlier MCP
+  client across proxy connections. The
+  [Codex subscription lifecycle](codex-app-server.md#thread-subscription-lifecycle)
+  describes how Caffold detects that client's catalog and renews a stale
+  subscription before an idle prompt.
 - Claude receives an in-process MCP server on every initialization, including
   resumed and reattached sessions. A repeated `initialize` does not make a
   running session list the tools again; MCP's
@@ -929,18 +931,18 @@ cross-Task operations, recorded history, and Notes through each agent's native e
   again.
 
 A backend that takes over from an earlier one, after an update for example, can
-serve tools that the agents it reattaches to have not listed. Codex and Grok
-list them again on reattachment. For the others, the driver tells from what it
-holds whether the agent may have an earlier list: a Claude session or Copilot
-adapter that was already running when it attached, or an Antigravity child
-whose checkpoint hash differs from the list served now. Just before an idle
-Task's next prompt, the driver tells Claude the tools changed, restarts
-Copilot's Caffold server, or closes the Antigravity child and loads the same
-native session in a new one, the way a permission change does. No request goes
-to the agent to decide. A Task that is working, including one with only a
-background subagent running, or in a system error, keeps its tools until a
-prompt finds it idle. When the refresh fails, the prompt still goes out with
-the earlier tools, and the next idle prompt tries again.
+serve tools that the agents it reattaches to have not listed. Grok lists them
+again on reattachment. For agents that retain tools, a prompt checks for a
+stale list only when the Task is idle. A working Task, including one with
+only a background subagent running, or a Task in a system error keeps its tools.
+
+Claude and Copilot may have an earlier list if the session or adapter was
+already running when Caffold attached. Antigravity's checkpoint hash tells
+the driver whether the child loaded a different list. At the idle prompt the
+driver tells Claude the tools changed, restarts Copilot's Caffold server, or
+closes the Antigravity child and loads the same native session in a new one,
+the way a permission change does. If one of these operations fails, the
+prompt still goes out with the earlier tools and the next idle prompt retries.
 
 The four HTTP addresses share a request handler, base tool definitions, and
 installation-local signing key. Each address uses its own bindings. Codex

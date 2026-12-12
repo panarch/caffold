@@ -42,6 +42,10 @@ const SUPPORTED_MCP_PROTOCOL_VERSIONS: [&str; 2] = ["2025-06-18", "2025-03-26"];
 pub(crate) trait McpBindings: Clone + Send + Sync + 'static {
     const RESOURCES: &'static [McpResource];
 
+    fn read_resource(&self, _binding: &str, resource: &McpResource) -> Value {
+        resource.read()
+    }
+
     fn initialize_session(&self, binding: &str) -> impl Future<Output = Option<String>> + Send;
     fn authorize_session(
         &self,

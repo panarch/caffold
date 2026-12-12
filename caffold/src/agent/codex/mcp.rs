@@ -1,8 +1,8 @@
 //! The Caffold-owned MCP server as one Codex thread sees it.
 //!
 //! Codex's `dynamicTools` are fixed when a thread is created. An HTTP MCP
-//! server gives Caffold a server-owned tool catalog that a new connection or
-//! resume can discover without removing those persisted tools. Every
+//! server gives Caffold a server-owned tool catalog. A loaded thread can
+//! retain the MCP client and catalog of an earlier Caffold across resume. Every
 //! attachment carries a private binding header and a server-issued MCP session:
 //! the transport itself does not tell its server which Codex thread made a
 //! call, so trusting a model-supplied thread id would let a call name another
@@ -14,11 +14,13 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::agent::http_mcp::{
     CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME, McpBindings, McpResource,
     McpSessionAuthorization, McpSessionSigner, looks_like_thread_session, new_binding_value,
+    valid_binding,
 };
 
 pub(super) const SESSION_READY: McpResource = McpResource {
@@ -28,6 +30,8 @@ pub(super) const SESSION_READY: McpResource = McpResource {
     mime_type: "text/plain",
     text: "ready",
 };
+
+pub(super) const STALE_TOOLS: &str = "caffold/toolsStale";
 
 #[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +65,7 @@ enum BootstrapPhase {
 
 struct CodexMcpBindingsInner {
     endpoint: String,
+    tools_digest: String,
     state: StdMutex<BindingState>,
     signer: McpSessionSigner,
 }
@@ -80,10 +85,12 @@ pub(crate) struct CodexMcpBindings {
 
 impl CodexMcpBindings {
     /// `endpoint` is the address Codex is told to reach Caffold's MCP server at.
-    pub(crate) fn new(endpoint: String, signer: McpSessionSigner) -> Self {
+    pub(crate) fn new(endpoint: String, signer: McpSessionSigner, tools: &[Value]) -> Self {
+        let catalog = serde_json::to_vec(tools).expect("MCP tool definitions are JSON");
         Self {
             inner: Arc::new(CodexMcpBindingsInner {
                 endpoint,
+                tools_digest: format!("{:x}", Sha256::digest(catalog)),
                 state: StdMutex::new(BindingState::default()),
                 signer,
             }),
@@ -92,7 +99,7 @@ impl CodexMcpBindings {
 
     #[cfg(test)]
     pub(crate) fn memory(endpoint: String) -> Self {
-        Self::new(endpoint, McpSessionSigner::memory())
+        Self::new(endpoint, McpSessionSigner::memory(), &[])
     }
 
     /// Reserve an identity before Codex has returned the new thread id.
@@ -115,9 +122,8 @@ impl CodexMcpBindings {
 
     /// Stage another bootstrap while Codex is being re-attached.
     ///
-    /// A changed header makes the request-scoped MCP config observably new to
-    /// app-server. The previous capability remains valid throughout; a failed
-    /// transport request discards only this candidate.
+    /// A loaded thread can ignore this candidate and keep its original
+    /// header. The previous capability remains valid throughout.
     pub(crate) async fn begin_reattach(&self, thread_id: &str) -> Result<String, String> {
         Ok(self.begin_bootstrap(BootstrapPhase::Reattaching(thread_id.to_string())))
     }
@@ -216,7 +222,9 @@ impl CodexMcpBindings {
     }
 
     fn begin_bootstrap(&self, phase: BootstrapPhase) -> String {
-        let binding = new_binding_value();
+        // The session signer authenticates the entire binding, including the
+        // catalog this MCP client was configured to discover.
+        let binding = format!("{}.{}", new_binding_value(), self.inner.tools_digest);
         let bootstrap = BootstrapBinding {
             provisional_session: format!(
                 "b1.{}{}",
@@ -239,6 +247,16 @@ impl CodexMcpBindings {
 
 impl McpBindings for CodexMcpBindings {
     const RESOURCES: &'static [McpResource] = &[SESSION_READY];
+
+    fn read_resource(&self, binding: &str, resource: &McpResource) -> Value {
+        let mut result = resource.read();
+        // The readiness request uses the thread's actual MCP client. A
+        // legacy binding has no catalog stamp and needs one refresh too.
+        if stamped_binding_digest(binding) != Some(self.inner.tools_digest.as_str()) {
+            result["contents"][0]["_meta"] = json!({ STALE_TOOLS: true });
+        }
+        result
+    }
 
     /// Issue the transport session returned by an MCP `initialize` response.
     async fn initialize_session(&self, binding: &str) -> Option<String> {
@@ -324,7 +342,8 @@ fn redact_transport_values(message: &str, prefix: &str) -> String {
         let recognized_length = (prefix.len()..=scanned_length).rev().find(|length| {
             let candidate = &message[start..start + length];
             match prefix {
-                "p1." | "b1." => {
+                "p1." => valid_binding(candidate) || stamped_binding_digest(candidate).is_some(),
+                "b1." => {
                     candidate.len() == 67
                         && candidate[3..].bytes().all(|byte| byte.is_ascii_hexdigit())
                 }
@@ -344,6 +363,14 @@ fn redact_transport_values(message: &str, prefix: &str) -> String {
     redacted
 }
 
+fn stamped_binding_digest(binding: &str) -> Option<&str> {
+    // The original p1. binding has 64 hex digits, followed here by .<sha256>.
+    let (secret, stamp) = binding.split_at_checked(67)?;
+    let digest = stamp.strip_prefix('.')?;
+    (valid_binding(secret) && digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then_some(digest)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -354,6 +381,7 @@ mod tests {
         CodexMcpBindings::new(
             endpoint.to_string(),
             McpSessionSigner::persistent(state_dir),
+            &[],
         )
     }
 
@@ -468,6 +496,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn readiness_compares_the_catalog_of_the_authenticated_binding() {
+        let signer = McpSessionSigner::memory();
+        let tools = [json!({"name": "lookup", "inputSchema": {"type": "object"}})];
+        let first = CodexMcpBindings::new("endpoint".into(), signer.clone(), &tools);
+        let binding = first.begin_pending().await.unwrap();
+        let (_, session) = promote_started_binding(&first, &binding, "thread_1").await;
+
+        let same = CodexMcpBindings::new("endpoint".into(), signer.clone(), &tools);
+        assert_eq!(
+            same.read_resource(&binding, &SESSION_READY),
+            SESSION_READY.read()
+        );
+
+        let changed = [json!({
+            "name": "lookup",
+            "inputSchema": {"type": "object", "required": ["name"]}
+        })];
+        let replacement = CodexMcpBindings::new("endpoint".into(), signer, &changed);
+        assert_eq!(
+            replacement.authorize_session(&binding, &session).await,
+            McpSessionAuthorization::Task("thread_1".into())
+        );
+        let ready = replacement.read_resource(&binding, &SESSION_READY);
+        assert_eq!(ready["contents"][0]["text"], "ready");
+        assert_eq!(ready["contents"][0]["_meta"][STALE_TOOLS], true);
+
+        let (secret, _) = binding.rsplit_once('.').unwrap();
+        let modified = format!("{secret}.{}", replacement.inner.tools_digest);
+        assert_eq!(
+            replacement.authorize_session(&modified, &session).await,
+            McpSessionAuthorization::Unauthorized
+        );
+    }
+
+    #[tokio::test]
+    async fn a_legacy_signed_session_remains_authorized_and_needs_a_catalog_refresh() {
+        let signer = McpSessionSigner::memory();
+        let legacy = new_binding_value();
+        let session = signer
+            .issue_thread_session(&legacy, "thread_1")
+            .await
+            .unwrap();
+        let bindings = CodexMcpBindings::new("endpoint".into(), signer, &[]);
+
+        assert_eq!(
+            bindings.authorize_session(&legacy, &session).await,
+            McpSessionAuthorization::Task("thread_1".into())
+        );
+        let ready = bindings.read_resource(&legacy, &SESSION_READY);
+        assert_eq!(ready["contents"][0]["_meta"][STALE_TOOLS], true);
+    }
+
+    #[tokio::test]
     async fn every_transport_identity_is_redacted_from_provider_diagnostics() {
         let bindings = CodexMcpBindings::memory("http://127.0.0.1:5177/api/codex/mcp".to_string());
         let binding = bindings.begin_pending().await.unwrap();
@@ -477,7 +558,10 @@ mod tests {
             let redacted = redact_mcp_capabilities(&diagnostic);
 
             assert!(!redacted.contains(secret));
-            assert!(redacted.contains("[REDACTED CAFFOLD MCP CAPABILITY]"));
+            assert_eq!(
+                redacted,
+                "provider echoed [REDACTED CAFFOLD MCP CAPABILITY]."
+            );
         }
         assert!(
             redact_mcp_capabilities("s1.not-a-token").contains("s1.not-a-token"),
