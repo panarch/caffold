@@ -38,6 +38,10 @@ work.
 
 ## Readable Source Flow
 
+Write code with the human reader in mind. Minimize the effort required to
+understand the intent, follow the logic, and recognize which parts belong
+together.
+
 Treat each source file as a document that should explain itself from top to
 bottom. Present the file's intent and primary behavior before the implementation
 details required to carry it out. When a language can resolve a declaration
@@ -50,6 +54,13 @@ declaration before every private one or to split code into more modules. Keep
 each related flow coherent, ordered from purpose to orchestration to detail. Do
 not reorder declarations when source order is itself semantic, such as
 initialization, migration steps, or the CSS cascade.
+
+Leave a blank line between adjacent functions, methods, and test cases.
+Within each, keep related statements together and use blank lines to
+separate distinct steps such as validation, execution, and persistence.
+
+When repeated escapes make a string hard to read, use a raw string or
+change the quote delimiter while preserving the string's exact value.
 
 ## Source Module Ownership
 

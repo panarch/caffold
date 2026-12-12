@@ -81,14 +81,26 @@ surface. Review an agent change against the ownership described in
 [Agent Runtimes](../architecture/agent-runtimes.md), not against an assumed
 provider-neutral protocol.
 
+- Organize native behavior by provider. Keep changes to how one provider
+  fulfills an existing Task contract in its driver and tests. Reject shared
+  modules that implement one operation separately for several providers.
 - Keep provider protocols, payloads, models, permission details, readiness,
   and process behavior inside `caffold/src/agent/<provider>/` and its owning
   entry point. Task and frontend code should consume Caffold conversation and
   operation types rather than branch on raw provider messages.
+- Before sharing logic beyond dispatch, identify the rule that must hold for
+  every participating provider. Allow minor duplication to keep independent
+  decisions local. For example, Caffold verifies and transfers ownership of
+  a managed worktree. Each driver decides how to release its native session.
 - Add a shared agent type or driver operation only when the product consumes a
   stable meaning that the participating drivers can implement honestly. Do
   not move a provider feature into shared vocabulary merely to make two APIs
   look alike.
+- When a new provider fits the existing Task contract, limit shared changes
+  to registration, dispatch, and capability decisions.
+- When a layer repeats the provider list in a type, `match`, or constructor,
+  identify the decision or state that requires it to distinguish providers.
+  Forwarding dependencies alone does not justify repeating the list.
 - Keep the driver set closed and exhaustive. An unsupported capability needs
   an explicit decision at the match site; it must not inherit another
   provider's default or disappear behind a catch-all branch.
