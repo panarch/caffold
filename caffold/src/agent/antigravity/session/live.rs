@@ -596,6 +596,7 @@ fn tool_item(
     } else {
         match value["kind"].as_str() {
             Some("execute") => ItemKind::CommandExecution(CommandExecution {
+                output_truncated: false,
                 command: input["CommandLine"]
                     .as_str()
                     .or_else(|| input["command_line"].as_str())

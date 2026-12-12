@@ -24,8 +24,8 @@ for.
 ![The same turn with its work unfolded: a progress message, the test command, and the changed files](../assets/screenshots/task-work-details-light-desktop.webp#only-light)
 ![The same turn with its work unfolded: a progress message, the test command, and the changed files](../assets/screenshots/task-work-details-dark-desktop.webp#only-dark)
 
-**View output** on a command opens its full output. **View details** on a tool
-call shows what the agent passed the tool and what came back.
+**View output** opens a command's full output when available. **View details**
+on a tool call shows what the agent passed the tool and what came back.
 
 ## Read a diagram
 

@@ -83,7 +83,12 @@ impl ClaudeClient {
         }
         if changed_anything {
             let settings = self.settings_of_session(session).await;
-            self.report(&session.id, SessionEventKind::SettingsChanged { settings });
+            self.report(
+                &session.id,
+                SessionEventKind::SettingsChanged {
+                    settings: super::driver::read_settings(&settings),
+                },
+            );
         }
         Ok(())
     }
@@ -538,7 +543,8 @@ mod tests {
             unreachable!("asked for settings");
         };
         assert_eq!(
-            settings["model"], "haiku",
+            settings.model.as_deref(),
+            Some("haiku"),
             "and the conversation reports the name it was chosen by, not the one the agent resolved"
         );
     }
@@ -640,11 +646,13 @@ mod tests {
             unreachable!("asked for settings");
         };
         assert_eq!(
-            settings["fastMode"], false,
+            settings.speed,
+            crate::agent::NORMAL_SPEED,
             "the greeting said this session is not fast, and that is what stands"
         );
         assert_eq!(
-            settings["fastModeBlockedReason"], "extra_usage_disabled",
+            client.settings_of(SESSION).await["fastModeBlockedReason"],
+            "extra_usage_disabled",
             "and why, so it does not read as a choice that was ignored"
         );
     }

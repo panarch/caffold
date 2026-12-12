@@ -4,6 +4,21 @@ import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
 import { responseError, type TaskResponseError } from "./response-error.js";
 import { copy } from "./task-detail.locale.js";
 
+// Large command output belongs to the open dialog, not every Task update.
+export async function getCommandOutput(
+  threadId: string,
+  itemId: string,
+  signal: AbortSignal,
+) {
+  const response = await fetch(
+    `/api/tasks/${encodeURIComponent(threadId)}/commands/${encodeURIComponent(itemId)}/output`,
+    { signal, cache: "no-store" },
+  );
+  reportOriginReachable();
+  if (!response.ok) throw new Error(response.statusText);
+  return response.text();
+}
+
 export async function getTask(
   threadId: string,
   cursor: string | null = null,
@@ -82,6 +97,7 @@ export interface Task {
   threadStatus: TaskThreadStatus;
   // Whether the agent says work it sent to the background is still running.
   backgroundWork: boolean;
+  backgroundBlocksArchive?: boolean;
   activeTurn: { id: string; startedAtMs: number | null } | null;
   cwd: string;
   cwdPath: string | null;
@@ -182,6 +198,7 @@ export interface TaskEventPayload {
   command?: string;
   cwd?: string;
   output?: string;
+  outputTruncated?: boolean;
   exitCode?: number | null;
   durationMs?: number | null;
   approvalId?: string;
@@ -275,6 +292,7 @@ export async function sendTaskPrompt(
     turnId: string;
     userMessageId: string;
     steered: boolean;
+    queued?: boolean;
     revision: number | null;
   }>(
     `/api/tasks/${encodeURIComponent(threadId)}/prompts`,
@@ -362,16 +380,15 @@ export async function discardTaskUploads(threadId: string, folder: string) {
 
 // Stops the running turn. The prompts the stop cancelled before the agent
 // took them in come back to be sent again.
-export async function interruptTask(threadId: string) {
+export async function interruptTask(
+  threadId: string,
+  target: { expectedTurnId?: string; queuedTurnId?: string } = {},
+) {
   return requestJson<
     TaskDetail & { cancelledPrompts: Array<{ prompt: string }> }
-  >(
-    `/api/tasks/${encodeURIComponent(threadId)}/interrupt`,
-    {},
-    {
-      method: "POST",
-    },
-  );
+  >(`/api/tasks/${encodeURIComponent(threadId)}/interrupt`, target, {
+    method: "POST",
+  });
 }
 
 export async function resolveTaskApproval(

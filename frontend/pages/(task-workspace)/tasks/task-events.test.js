@@ -929,3 +929,20 @@ test("turn grouping follows visible message chronology instead of a stale start 
     "turn-new",
   ]);
 });
+
+test("a queued receipt keeps one pending row until its own turn starts", () => {
+  const local = event("local", "user_message", 10, { text: "Again", optimistic: true });
+  const receipt = { turnId: "next", userMessageId: "command", queued: true };
+  const queued = handoffOptimisticSubmission([local], local.id, receipt);
+  assert.equal(queued[0].payload.submissionState, "queued");
+  assert.equal(queued[0].payload.optimistic, true);
+  const started = event("native", "user_message", 20, {
+    turnId: "next",
+    itemId: "command",
+    text: "Again",
+  });
+  const shown = handoffOptimisticSubmission([...queued, started], local.id, receipt);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].id, "native");
+  assert.equal(shown[0].payload.submissionState, undefined);
+});

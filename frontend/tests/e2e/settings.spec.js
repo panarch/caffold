@@ -459,7 +459,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
     named("Code", ["files", "language-servers"]),
     named("Server", ["name-and-icon", "remote-access", "notifications"]),
     named("Agent Tools", ["decision-model", "browser-use"]),
-    named("Agents", ["codex", "claude", "grok", "antigravity", "copilot"]),
+    named("Agents", ["codex", "claude", "grok", "antigravity", "copilot", "muse"]),
     { name: null, sections: ["about"], lettering: null, nameStartsAtMark: null, clipped: null },
   ]);
 });

@@ -8,9 +8,9 @@ use crate::agent::driver::{
     NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, TurnRejected, bounded,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
     fs,
     io::{ErrorKind, Read, Write},
     os::unix::fs::OpenOptionsExt,
@@ -174,24 +174,15 @@ impl AntigravityClient {
             session.bypass().await,
         )
     }
-    pub(crate) async fn settings_of(
-        &self,
-        task: &str,
-    ) -> Result<BTreeMap<String, Value>, AntigravityError> {
+
+    pub(crate) async fn settings_of(&self, task: &str) -> Result<TurnOptions, AntigravityError> {
         let session = self.current(task).await?;
         let options = settings(
             &session.options().await,
             session.reviewed().await,
             session.bypass().await,
         )?;
-        Ok(BTreeMap::from([
-            ("model".into(), serde_json::json!(options.model)),
-            ("reasoningEffort".into(), serde_json::json!(options.effort)),
-            (
-                "permissionMode".into(),
-                serde_json::json!(options.permission_mode),
-            ),
-        ]))
+        Ok(options)
     }
 
     pub(crate) async fn refresh_settings(&self, cwd: &str) -> Result<(), AntigravityError> {

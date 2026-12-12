@@ -1004,6 +1004,7 @@ mod tests {
             push_runtime.service(),
             AgentRuntimeDependencies {
                 copilot: crate::agent::copilot::CopilotClient::uninstalled(),
+                muse: crate::agent::muse::MuseClient::uninstalled(),
                 antigravity: AntigravityClient::uninstalled(),
                 claude: agent::claude::ClaudeClient::mock().0,
                 grok: agent::grok::GrokClient::unreachable(),

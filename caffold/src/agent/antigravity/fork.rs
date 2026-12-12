@@ -6,6 +6,16 @@ use super::{
 use crate::agent::fork::{ForkRevision, ForkSource, ForkSourceId, ForkedConversation};
 use uuid::Uuid;
 
+pub(crate) fn fork_source_id(value: &str) -> Option<&str> {
+    super::record::validate_session(value).ok().map(|()| value)
+}
+
+#[derive(Debug, PartialEq)]
+pub(in crate::agent) struct Revision {
+    native_id: String,
+    record: [u8; 32],
+}
+
 impl AntigravityClient {
     pub(crate) async fn read_fork_source(
         &self,
@@ -49,10 +59,10 @@ impl AntigravityClient {
             conversation: snapshot.conversation(source.id(), &cwd, status, &path),
             turns_page: with_turns.then_some(snapshot.page),
             settings,
-            revision: ForkRevision::Antigravity {
+            revision: ForkRevision::Antigravity(Revision {
                 native_id,
                 record: revision,
-            },
+            }),
         })
     }
 
@@ -63,7 +73,7 @@ impl AntigravityClient {
         title: &str,
         options: &TurnOptions,
     ) -> Result<ForkedConversation, AntigravityError> {
-        let ForkRevision::Antigravity { native_id, .. } = &source.revision else {
+        let ForkRevision::Antigravity(Revision { native_id, .. }) = &source.revision else {
             return Err(AntigravityError::Protocol(
                 "Unexpected Antigravity fork source".into(),
             ));
@@ -177,7 +187,7 @@ mod tests {
         assert_eq!(source.conversation.status, ThreadStatus::Idle);
         assert!(source.turns_page.is_none());
         assert!(
-            matches!(source.revision, ForkRevision::Antigravity { native_id, .. } if native_id == *native)
+            matches!(source.revision, ForkRevision::Antigravity(Revision { native_id, .. }) if native_id == *native)
         );
     }
 

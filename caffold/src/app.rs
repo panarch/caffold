@@ -94,7 +94,9 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
     let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
     let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
     let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
-    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer);
+    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer.clone());
+
+    let muse_mcp = tasks::HttpMcpHost::muse(&origin, mcp_signer);
     let worktree_root = fs.root().join(".caffold-test/worktrees");
     let tasks = tasks::TasksApp::memory(
         fs,
@@ -105,6 +107,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         grok_mcp.clone(),
         antigravity_mcp.clone(),
         copilot_mcp.clone(),
+        muse_mcp.clone(),
         watch_hub,
         locale,
         permission_reviewer,
@@ -123,7 +126,8 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
             .router()
             .merge(grok_mcp.router())
             .merge(antigravity_mcp.router())
-            .merge(copilot_mcp.router()),
+            .merge(copilot_mcp.router())
+            .merge(muse_mcp.router()),
         language_servers::router(language_servers),
     ))
 }
@@ -179,7 +183,9 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
     let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
     let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
-    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer);
+    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer.clone());
+
+    let muse_mcp = tasks::HttpMcpHost::muse(&origin, mcp_signer);
     let tailscale_router = tailscale::router(addr.port());
     let updates = update::UpdateRoutes::new(
         fs.clone(),
@@ -207,6 +213,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         grok_mcp.clone(),
         antigravity_mcp.clone(),
         copilot_mcp.clone(),
+        muse_mcp.clone(),
         watch_hub,
         locale,
         permission_reviewer,
@@ -226,7 +233,8 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
             .router()
             .merge(grok_mcp.router())
             .merge(antigravity_mcp.router())
-            .merge(copilot_mcp.router()),
+            .merge(copilot_mcp.router())
+            .merge(muse_mcp.router()),
         language_servers::router(language_servers.clone()),
     ));
     let stall_monitor =

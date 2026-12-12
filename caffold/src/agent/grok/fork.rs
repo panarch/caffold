@@ -7,7 +7,7 @@ use super::{
     protocol::{self, SessionInfoResult, UpdatesWindow},
 };
 use crate::agent::{
-    AgentError, Conversation, ItemKind, ThreadStatus, TurnOptions,
+    AgentError, BackgroundWork, Conversation, ItemKind, ThreadStatus, TurnOptions,
     fork::{ForkRevision, ForkSource, ForkSourceId, ForkedConversation},
 };
 use serde::Deserialize;
@@ -33,6 +33,15 @@ struct SessionList {
     sessions: Vec<ListedSession>,
     #[serde(default)]
     next_cursor: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(in crate::agent) struct Revision {
+    session_id: String,
+    cwd: String,
+    updated_at: String,
+    count: usize,
+    last_event: Option<String>,
 }
 
 impl GrokClient {
@@ -167,7 +176,7 @@ impl GrokClient {
             None => None,
         };
         let settings = match &owner {
-            Some(owner) => self.driver().read_settings(&self.settings_of(owner).await),
+            Some(owner) => super::driver::read_settings(&self.settings_of(owner).await),
             None => TurnOptions {
                 model: info.result.model,
                 ..TurnOptions::default()
@@ -201,7 +210,9 @@ impl GrokClient {
                     .as_ref()
                     .map(|live| live.status.clone())
                     .unwrap_or(ThreadStatus::NotLoaded),
-                background_work: watched.as_ref().is_some_and(|live| live.background_work),
+                background_work: watched
+                    .as_ref()
+                    .map_or(BackgroundWork::None, |live| live.background_work),
                 cwd: cwd.clone(),
                 transcript_path: None,
                 created_at_ms: updated_at_ms,
@@ -211,13 +222,13 @@ impl GrokClient {
             },
             turns_page: Some(page),
             settings,
-            revision: ForkRevision::Grok {
+            revision: ForkRevision::Grok(Revision {
                 session_id: native_id.to_string(),
                 cwd,
                 updated_at,
                 count: updates.total_count,
                 last_event: updates.last_event_id,
-            },
+            }),
         })
     }
 
@@ -227,11 +238,11 @@ impl GrokClient {
         cwd: &str,
         title: &str,
     ) -> Result<ForkedConversation, AgentError> {
-        let ForkRevision::Grok {
+        let ForkRevision::Grok(Revision {
             session_id,
             cwd: source_cwd,
             ..
-        } = &source.revision
+        }) = &source.revision
         else {
             return Err(AgentError::Failed(
                 "The fork source belongs to another provider".into(),
@@ -302,7 +313,7 @@ impl GrokClient {
             Ok(ForkedConversation {
                 conversation,
                 turns_page,
-                settings: self.driver().read_settings(&self.settings_of(&id).await),
+                settings: super::driver::read_settings(&self.settings_of(&id).await),
             })
         }
         .await;
@@ -436,10 +447,10 @@ mod tests {
             .read_fork_source(ForkSourceId::Task(&parent.id))
             .await
             .unwrap();
-        let ForkRevision::Grok {
+        let ForkRevision::Grok(Revision {
             session_id: parent_native,
             ..
-        } = &source.revision
+        }) = &source.revision
         else {
             panic!("expected a Grok native revision")
         };
@@ -491,10 +502,10 @@ mod tests {
         assert!(records.cwds.contains_key(&parent.id));
         assert!(records.cwds.contains_key(parent_native));
         assert!(!records.cwds.contains_key(&child.conversation.id));
-        let ForkRevision::Grok {
+        let ForkRevision::Grok(Revision {
             session_id: child_native,
             ..
-        } = &moved.revision
+        }) = &moved.revision
         else {
             panic!("expected a Grok native revision")
         };

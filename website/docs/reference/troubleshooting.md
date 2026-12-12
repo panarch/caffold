@@ -26,9 +26,16 @@ page to see what Caffold found, and compare it with
 [Set up your agents](../get-started/agents.md): where the agent has to be
 installed, which versions are supported, and how to sign in.
 
-If the agent is installed and signed in but its requests fail,
-**Service status** on its Settings page shows whether the provider has an
-outage.
+If requests fail after sign-in, check the provider's status page for outages.
+
+## Muse Code reports a workspace trust error
+
+If you run the daemon yourself, start it with
+`muse serve --listen --allow-workspace-trust` and keep sandboxing enabled.
+
+When you fork a CLI session with no saved trust setting, Muse uses the
+daemon's default. Use `--trust-workspace` only if you trust **every workspace**
+that daemon serves.
 
 ## A Task stops responding
 
@@ -38,10 +45,7 @@ outage.
   [Updates](updates.md#claude-code-and-grok).
 - **Antigravity:** choose **Restart runtime** in **Settings → Antigravity**;
   see [Settings](settings.md#antigravity).
-- A Task shows a warning instead of its conversation when its agent cannot be
-  reached. Choose **Retry** once the agent is available. You can still archive
-  the Task in the meantime, except an Antigravity Task; see
-  [Archive](../tasks/archive-and-delete.md#archive).
+- If the agent is unreachable, choose **Retry** once it is available.
 
 ## A Section shows a missing-folder warning
 

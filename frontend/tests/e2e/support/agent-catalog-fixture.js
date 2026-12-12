@@ -77,7 +77,7 @@ export function agentPermissionModes(provider, model, catalog = AGENT_CATALOG) {
 }
 
 // The agents whose models are asked for, each on a request of its own.
-export const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot"];
+export const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot", "muse"];
 
 // Every request for one agent's models, whichever agent it names.
 export const AGENT_MODELS_ROUTE = /\/api\/agent\/models(?:\?|$)/;

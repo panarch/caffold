@@ -4,6 +4,7 @@ use super::{
     CopilotClient,
     protocol::{Failure, Operation},
 };
+use crate::agent::approval::ApprovalResolveError;
 use crate::agent::{
     AgentError, ApprovalArgument, ApprovalDecision, ApprovalDetail, ApprovalRequest,
     ApprovalToolDetail, approval::ApprovalSource,
@@ -22,6 +23,20 @@ pub(crate) enum ApprovalReply {
 }
 
 impl CopilotClient {
+    pub(in crate::agent) async fn answer_approval(
+        &self,
+        task: &str,
+        id: &str,
+        decision: ApprovalDecision,
+        source: ApprovalSource,
+    ) -> Result<(), ApprovalResolveError> {
+        match self.resolve_approval(task, id, decision, source).await {
+            Ok(ApprovalReply::Delivered) => Ok(()),
+            Ok(ApprovalReply::NoLongerPending) => Err(ApprovalResolveError::Withdrawn),
+            Err(error) => Err(ApprovalResolveError::Unconfirmed(error)),
+        }
+    }
+
     /// Send once. A missing receipt can only retire this card if the SDK confirms its absence.
     pub(crate) async fn resolve_approval(
         &self,

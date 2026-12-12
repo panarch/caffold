@@ -265,12 +265,11 @@ fn apply_session_event_state(
             SessionEventEffect::CanonicalStateChanged
         }
         SessionEventKind::SettingsChanged { settings } => {
-            // The agent that reported these is the one watching this
-            // conversation, and only that agent can read its own keys back.
-            let Some(driver) = state.driver.clone() else {
+            if state.driver.is_none() {
                 return SessionEventEffect::Ignored;
-            };
-            apply_thread_settings(state, &driver, settings);
+            }
+
+            apply_thread_settings(state, settings.clone());
             SessionEventEffect::CanonicalStateChanged
         }
         SessionEventKind::TurnStarted { turn } => {
@@ -311,6 +310,12 @@ fn apply_session_event_state(
         SessionEventKind::ItemChanged { .. } | SessionEventKind::DiffChanged => {
             SessionEventEffect::RevisionOnly
         }
+        SessionEventKind::ContextCleared => {
+            if state.context.take().is_none() {
+                return SessionEventEffect::Ignored;
+            }
+            SessionEventEffect::CanonicalStateChanged
+        }
         SessionEventKind::ContextReported { context } => {
             if state.context == Some(*context) {
                 return SessionEventEffect::Ignored;
@@ -335,6 +340,7 @@ fn apply_session_event_state(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::BackgroundWork;
     use crate::agent::{AgentCommand, ContextUsage, Turn, TurnPage};
     use crate::app::tasks::sessions::test_support::*;
 
@@ -862,11 +868,12 @@ mod tests {
                 &session_event(
                     "thread-1",
                     SessionEventKind::SettingsChanged {
-                        settings: std::collections::BTreeMap::from([
-                            ("model".to_string(), json!("gpt-5.6-sol")),
-                            ("reasoningEffort".to_string(), json!("low")),
-                            ("serviceTier".to_string(), json!("ultrafast")),
-                        ]),
+                        settings: TurnOptions {
+                            model: Some("gpt-5.6-sol".into()),
+                            effort: Some("low".into()),
+                            speed: "ultrafast".into(),
+                            permission_mode: None,
+                        },
                     },
                 ),
             )
@@ -889,7 +896,12 @@ mod tests {
             .ensure_subscribed(&client.driver(), 1, "thread-1")
             .await
             .expect("subscribe");
-        let reported = |background_work| {
+        let reported = |active| {
+            let background_work = if active {
+                BackgroundWork::Detached
+            } else {
+                BackgroundWork::None
+            };
             session_event(
                 "thread-1",
                 SessionEventKind::BackgroundWorkChanged { background_work },
@@ -904,7 +916,7 @@ mod tests {
         let snapshot = sessions.snapshot("thread-1").await.unwrap();
         assert_eq!(snapshot.revision, initial.revision + 1);
         let conversation = snapshot.conversation.expect("canonical thread");
-        assert!(conversation.background_work);
+        assert!(conversation.background_work.is_active());
         assert_eq!(conversation.status, ThreadStatus::Idle);
         let entry = sessions.existing_entry("thread-1").await.unwrap();
         assert_eq!(entry.state.lock().await.status_revision, snapshot.revision);

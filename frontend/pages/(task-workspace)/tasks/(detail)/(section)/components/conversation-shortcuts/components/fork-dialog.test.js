@@ -101,7 +101,7 @@ function forkOwner() {
   });
 }
 function preview(provider) {
-  return {provider,sourceId:"source",displayName:"Source",status:{type:"idle"},recentHistory:[]};
+  return {provider,sourceId:"source",displayName:"Source",status:{type:"idle"},backgroundWork:false,canFork:true,recentHistory:[]};
 }
 function answerRequests(requests) {
   const previousFetch = globalThis.fetch;

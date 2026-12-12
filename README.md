@@ -1,7 +1,7 @@
 # Caffold
 
 Caffold is a self-hosted workspace for running and reviewing coding-agent work
-from any screen. Keep Codex, Claude Code, Grok, Antigravity, or GitHub Copilot working on a Mac
+from any screen. Keep Codex, Claude Code, Grok, Antigravity, GitHub Copilot, or Muse Code working on a Mac
 or Linux machine you control, then follow the conversation, answer approvals, inspect commands and tests, and read
 the actual files and diff from a desktop, foldable, tablet, or phone.
 
@@ -43,6 +43,7 @@ it. Caffold currently supports:
 - **Antigravity**, through its official ACP agent, with a dedicated Caffold
   runner and the native conversation store; and
 - **GitHub Copilot**, through the official SDK and the signed-in Copilot CLI.
+- **Muse Code**, through the installed CLI and its shared session daemon.
   A dedicated runner keeps each active Task connected during backend replacement.
 
 A Task remains bound to that agent for its lifetime. Its model, reasoning or
@@ -50,7 +51,7 @@ effort choices, permission modes, tools, session behavior, and transcript come
 from the selected agent rather than from a Caffold reimplementation.
 
 This is deliberate. A coding agent is the model together with the harness its
-authors built around it. Caffold gives Codex, Claude, Grok, Antigravity, and GitHub Copilot separate native
+authors built around it. Caffold gives Codex, Claude, Grok, Antigravity, GitHub Copilot, and Muse Code separate native
 drivers so it can preserve those harnesses instead of forcing them through a
 lowest common denominator. It normalizes only the product concepts the workspace must
 present consistently: conversations, turns, activity, approvals, and the
@@ -77,7 +78,7 @@ browser interface to the selected agent and the files on the host.
                     Caffold server on the host
                                 |
         Codex proxy · Claude runner · Grok bridge
-            Antigravity runner · Copilot runner
+            Antigravity runner · Copilot runner · Muse daemon
                                 |
                    Git checkouts and worktrees
 ```
@@ -171,10 +172,10 @@ does not provide authentication for a public deployment or multi-user
 authorization.
 
 Agent support is built in rather than loaded as a runtime plugin. Caffold
-drives the five built-in agents, and each Task keeps its agent.
+drives the six built-in agents, and each Task keeps its agent.
 [Continue with another agent](docs/product/workflows.md#continue-with-another-agent)
 opens a separate Task at the same files.
-All five agents support steering while a turn runs.
+All six agents support steering while a turn runs.
 
 Its Git and GitHub views are deliberately review-oriented. Caffold does not
 provide a full editor, and it does not expose stage, commit, checkout, merge,

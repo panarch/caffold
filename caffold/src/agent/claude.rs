@@ -39,6 +39,7 @@
 
 mod commands;
 mod config_dir;
+mod driver;
 mod fork;
 pub(crate) mod protocol;
 mod reading;
@@ -47,11 +48,15 @@ mod served_tools;
 mod session;
 mod settings;
 mod starting;
+
+pub(super) use driver::ClaudeConversation;
+pub(super) use fork::Revision;
 pub(crate) mod status;
 pub(crate) mod transcript;
 pub(crate) mod translate;
 
 use super::history::RecordedPage;
+use crate::agent::BackgroundWork;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -69,8 +74,8 @@ use self::settings::ASK_EACH_TIME_MODE;
 use self::transcript::BackgroundTaskDelivery;
 use self::translate::{BlockNumbers, ToolCalls};
 use crate::agent::driver::{
-    CancelledPrompt, ClaudeConversation, Driver, ModelOption, NORMAL_SPEED, PermissionModeOption,
-    PermissionModes, REVIEWED_PERMISSION_MODE, SpeedOption, TurnOptions, TurnRejected, bounded,
+    CancelledPrompt, Driver, ModelOption, NORMAL_SPEED, PermissionModeOption, PermissionModes,
+    REVIEWED_PERMISSION_MODE, SpeedOption, TurnOptions, TurnRejected, bounded,
 };
 use crate::agent::{
     ActivityStatus, AgentCommand, AgentError, ApprovalDecision, ApprovalDetail, ApprovalRequest,
@@ -1323,7 +1328,7 @@ impl ClaudeClient {
                 .map(preview_of)
                 .unwrap_or_default(),
             status: status_of(&state),
-            background_work: state.background_work && !state.ended,
+            background_work: BackgroundWork::detached(state.background_work && !state.ended),
             cwd: introduction
                 .cwd
                 .clone()
@@ -2322,7 +2327,9 @@ mod test_support {
             SessionEventKind::ItemChanged { .. } => "item",
             SessionEventKind::DiffChanged => "diff",
             SessionEventKind::UsageReported { .. } => "usage",
-            SessionEventKind::ContextReported { .. } => "context",
+            SessionEventKind::ContextReported { .. } | SessionEventKind::ContextCleared => {
+                "context"
+            }
             SessionEventKind::CommandsReported { .. } => "commands",
             SessionEventKind::ApprovalAnsweredElsewhere { .. } => "approval withdrawn",
         }

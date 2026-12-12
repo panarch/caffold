@@ -61,9 +61,14 @@
   min-width: 0;
 }
 
-.task-command-dialog-output h3 {
+.task-command-dialog-output h3,
+.task-command-dialog-output > [role="status"] {
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
+}
+
+.task-command-dialog-output > [role="status"] {
+  overflow-wrap: anywhere;
 }
 
 .task-command-dialog-output caffold-task-code-block {

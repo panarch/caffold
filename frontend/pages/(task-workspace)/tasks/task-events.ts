@@ -353,7 +353,7 @@ export function applyDetailRange(
 export function handoffOptimisticSubmission(
   events: TaskEvent[],
   rowId: string,
-  accepted: { turnId: string; userMessageId: string },
+  accepted: { turnId: string; userMessageId: string; queued?: boolean },
 ) {
   if (!events.some((event) => event.id === rowId)) return events;
   const confirmed = confirmedPromptEvent(events, accepted);
@@ -372,7 +372,9 @@ export function handoffOptimisticSubmission(
             ...event.payload,
             turnId: accepted.turnId,
             itemId: accepted.userMessageId,
-            submissionState: PROMPT_SUBMISSION_STATE.ACCEPTED,
+            submissionState: accepted.queued
+              ? PROMPT_SUBMISSION_STATE.QUEUED
+              : PROMPT_SUBMISSION_STATE.ACCEPTED,
           },
         }
       : event,

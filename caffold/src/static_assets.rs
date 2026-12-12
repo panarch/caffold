@@ -489,6 +489,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/copilot/page.locale.js"
             ))))
         }
+        "pages/(task-workspace)/settings/muse/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/muse/page.locale.js"
+        )))),
         "pages/(task-workspace)/settings/copilot/usage.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -1625,6 +1629,7 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             "../../frontend/assets/brand/antigravity-icon.svg"
         ))),
         "brand/copilot.svg" => Some(svg(include_str!("../../frontend/assets/brand/copilot.svg"))),
+        "brand/muse.svg" => Some(svg(include_str!("../../frontend/assets/brand/muse.svg"))),
         "brand/grok-template.png" => Some(png(include_bytes!(
             "../../frontend/assets/brand/grok-template.png"
         ))),
@@ -2088,6 +2093,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/copilot/page.css.js"
         )))),
+        "pages/(task-workspace)/settings/muse/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/muse/page.css.js"
+        )))),
         "pages/(task-workspace)/settings/grok/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/grok/page.js"
@@ -2099,6 +2108,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
         "pages/(task-workspace)/settings/copilot/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/copilot/page.js"
+        )))),
+        "pages/(task-workspace)/settings/muse/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/muse/page.js"
         )))),
         "pages/(task-workspace)/settings/copilot/usage.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
@@ -4572,6 +4585,7 @@ mod tests {
             "pages/(task-workspace)/settings/grok/page.css",
             "pages/(task-workspace)/settings/antigravity/page.css",
             "pages/(task-workspace)/settings/copilot/page.css",
+            "pages/(task-workspace)/settings/muse/page.css",
             "pages/(task-workspace)/settings/decision-model/page.css",
             "pages/(task-workspace)/settings/keyboard/page.css",
             "pages/(task-workspace)/settings/layout.css",
@@ -4670,6 +4684,7 @@ mod tests {
             "brand/github-invertocat-light.svg",
             "brand/antigravity-icon.svg",
             "brand/copilot.svg",
+            "brand/muse.svg",
         ] {
             let brand_svg = get(path).expect("brand svg asset");
             assert_eq!(brand_svg.content_type, "image/svg+xml");
@@ -4901,6 +4916,7 @@ mod tests {
             "pages/(task-workspace)/settings/grok/page.js",
             "pages/(task-workspace)/settings/antigravity/page.js",
             "pages/(task-workspace)/settings/copilot/page.js",
+            "pages/(task-workspace)/settings/muse/page.js",
             "pages/(task-workspace)/settings/copilot/usage.js",
             "pages/(task-workspace)/settings/grok/display.js",
             "pages/(task-workspace)/settings/about/page.js",

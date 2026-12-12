@@ -134,15 +134,43 @@ impl Backend {
     /// a lock on the Task store until it is really gone, and a replacement that
     /// started before that would come up unable to read a single Task.
     pub async fn replace(&mut self) {
+        self.stop_backend().await;
+
+        self.spawn().await;
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        self.at.url(path)
+    }
+
+    pub fn data_dir(&self) -> PathBuf {
+        self.root.join("data")
+    }
+
+    /// Exercise the backend's normal shutdown hook while the provider runs.
+    #[cfg(unix)]
+    pub async fn shutdown_backend(&mut self) {
+        let mut old = self.process.take().expect("running backend");
+        let sent = Command::new("kill")
+            .arg("-TERM")
+            .arg(old.id().to_string())
+            .status()
+            .expect("signal the test backend");
+
+        assert!(sent.success());
+        assert!(old.wait().expect("backend exit").success());
+        wait_until_gone(self.at.port).await;
+    }
+
+    pub async fn stop_backend(&mut self) {
         if let Some(mut old) = self.process.take() {
             let _ = old.kill();
             let _ = old.wait();
         }
         wait_until_gone(self.at.port).await;
-        self.spawn().await;
     }
 
-    async fn spawn(&mut self) {
+    pub async fn spawn(&mut self) {
         let process = Command::new(BINARY)
             .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .args(["serve", "--host", "127.0.0.1", "--port"])
@@ -161,7 +189,13 @@ impl Backend {
         self.process = Some(process);
         let deadline = Instant::now() + STARTUP;
         while Instant::now() < deadline {
-            if self.get("/api/tasks").await.is_some() {
+            // The listener answers with a migration diagnostic before the
+            // replacement can read or mutate Tasks. Wait for the list itself.
+            if self
+                .get("/api/tasks")
+                .await
+                .is_some_and(|body| body.get("error").is_none())
+            {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;

@@ -35,6 +35,10 @@ that name each project.
 
 - `copilot.svg` is GitHub’s single-color Copilot icon. [Primer Octicons source](https://github.com/primer/octicons/blob/main/icons/copilot-16.svg) · [MIT license](octicons-LICENSE)
 
+- `muse.svg` uses the single-color Meta symbol from the header of the
+  [Muse Code product page](https://dev.meta.ai/products/muse-code).
+  The SVG keeps the original symbol path and frames it without the wordmark.
+
 Use each mark as its owner published it. A mark published as one file per
 background switches between those files when the theme changes. A template mark
 is published in a single color to be tinted, so it follows the theme through

@@ -1,7 +1,7 @@
 //! A new native conversation takes over the current checkout; history stays native.
 
 use super::{CreatePlacement, CreateTask, CreatedTask, LocalPlacementMutation, TaskLifecycle};
-use crate::agent::{AgentError, Driver, ThreadStatus};
+use crate::agent::Driver;
 use crate::app::error::ApiError;
 use crate::app::tasks::{TaskAgent, TaskRecord};
 use crate::task_store::{ManagedTask, ManagedWorktree, ManagedWorktreeState};
@@ -43,21 +43,12 @@ impl TaskLifecycle {
                     message: "The source worktree is not ready at the expected directory.".into(),
                 });
             }
-            if let Some(conversation) = source_driver.handoff_source(&source.task_id).await? {
-                if matches!(conversation.status, ThreadStatus::Active { .. })
-                    || conversation.background_work
-                {
-                    return Err(ApiError::Conflict {
-                        code: "task_handoff_source_active",
-                        message: "Finish the source Task's work before handing off its worktree."
-                            .into(),
-                    });
-                }
-                if conversation.cwd != request.cwd {
-                    source_driver
-                        .move_working_directory(&source.task_id, &request.cwd, &source.speed)
-                        .await?;
-                }
+            if let Some(conversation) = source_driver.handoff_source(&source.task_id).await?
+                && conversation.cwd != request.cwd
+            {
+                source_driver
+                    .move_working_directory(&source.task_id, &request.cwd, &source.speed)
+                    .await?;
             }
         }
         let created = self
@@ -79,61 +70,23 @@ impl TaskLifecycle {
         &self,
         source: &HandoffSource,
     ) -> Result<(), ApiError> {
-        if source.worktree.is_none() {
+        let Some(worktree) = &source.worktree else {
             return Ok(());
-        }
+        };
         let id = &source.managed.task_id;
-        self.workspace_access(
-            id,
-            &source
-                .worktree
-                .as_ref()
-                .expect("managed handoff")
-                .worktree_path,
-        )
-        .await
-        .require_write()
-        .map_err(|message| ApiError::Conflict {
-            code: "task_workspace_read_only",
-            message,
-        })?;
+        self.workspace_access(id, &worktree.worktree_path)
+            .await
+            .require_write()
+            .map_err(|message| ApiError::Conflict {
+                code: "task_workspace_read_only",
+                message,
+            })?;
         source.driver.handoff_source(id).await?;
         self.terminals.close(id);
-        match &source.driver {
-            Driver::Codex(_) => source.driver.stop_watching(id).await?,
-            Driver::Grok(client) => client
-                .close_for_handoff(id)
-                .await
-                .map_err(AgentError::from)?,
-            Driver::Antigravity(client) => {
-                source.driver.archive_conversation(id).await?;
-                client
-                    .retain_closed_directory(
-                        id,
-                        &source
-                            .worktree
-                            .as_ref()
-                            .expect("managed handoff")
-                            .worktree_path,
-                    )
-                    .await
-                    .map_err(AgentError::from)?;
-            }
-            Driver::Copilot(client) => {
-                source.driver.archive_conversation(id).await?;
-                client
-                    .retain_closed_directory(
-                        id,
-                        &source
-                            .worktree
-                            .as_ref()
-                            .expect("managed handoff")
-                            .worktree_path,
-                    )
-                    .await?;
-            }
-            Driver::Claude(_) => source.driver.archive_conversation(id).await?,
-        }
+        source
+            .driver
+            .release_for_handoff(id, &worktree.worktree_path)
+            .await?;
         self.sessions.end_observation(id).await;
         Ok(())
     }

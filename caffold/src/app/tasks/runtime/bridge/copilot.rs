@@ -45,7 +45,11 @@ impl TaskRuntime {
                         requests,
                     }) => {
                         runtime
-                            .restore_copilot_approvals(&conversation_id, requests)
+                            .restore_provider_approvals(
+                                AskedBy::Copilot,
+                                &conversation_id,
+                                requests,
+                            )
                             .await;
                     }
                     Ok(CopilotRuntimeEvent::ApprovalEnded {
@@ -54,13 +58,22 @@ impl TaskRuntime {
                         outcome,
                     }) => {
                         runtime
-                            .end_copilot_approval(&conversation_id, &approval_id, outcome)
+                            .end_provider_approval(
+                                AskedBy::Copilot,
+                                &conversation_id,
+                                &approval_id,
+                                outcome,
+                            )
                             .await;
                     }
                     Ok(CopilotRuntimeEvent::Closed { conversation_id }) => {
                         runtime.worktree_session_closed(&conversation_id, COPILOT_GENERATION);
                         runtime
-                            .restore_copilot_approvals(&conversation_id, Vec::new())
+                            .restore_provider_approvals(
+                                AskedBy::Copilot,
+                                &conversation_id,
+                                Vec::new(),
+                            )
                             .await;
                         runtime
                             .sessions

@@ -6,17 +6,6 @@
 //! one agent has and another lacks into a missing match arm — an error at every
 //! place that has to decide — instead of a default quietly standing in.
 //!
-//! What is here is what a Task needs of an agent: begin a conversation, open
-//! one and watch it, page back through its turns, stop watching, begin a turn,
-//! add to a running one, stop it, and say how the agent can be allowed to work.
-//! The commands an agent runs from a prompt that starts with `/` are here too:
-//! Claude and Grok both list theirs, and Caffold offers them as written.
-//! Whether an agent is installed is here too, because every driver already
-//! checks its own executable before a Task runs it. Answering an approval, the
-//! rest of readiness, and settings are still each agent's own, because Caffold
-//! has not yet watched two agents do them and would be guessing at the shared
-//! shape.
-//!
 //! This module holds the vocabulary and the choosing. What a choice means to an
 //! agent belongs to that agent — `codex::contract` for Codex, `claude` for
 //! Claude, `grok` for Grok — so that another agent adds a match arm here rather
@@ -27,33 +16,36 @@
 //! application in [`AgentError`], which says only what the application has
 //! ever asked of a failure.
 
-use std::collections::BTreeMap;
-
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
 use serde_json::Value;
 
 use super::antigravity::AntigravityClient;
-use super::claude::{
-    ClaudeClient, ClaudeTurnOptions, WorkingDirectoryMove, claude_runs_fast, claude_speed,
-    claude_turn_options,
-};
-use super::codex::{
-    CodexThreadClient, CodexTurnOptions, codex_mode_id, codex_models, codex_permission_mode_name,
-    codex_permission_modes, codex_turn_options, service_tier_for_speed, speed_from_service_tier,
-};
-use super::grok::{GrokClient, GrokTurnOptions, grok_turn_options};
+use super::claude::{ClaudeConversation, ClaudeTurnOptions};
+use super::codex::{CodexThreadClient, CodexTurnOptions, codex_models, service_tier_for_speed};
+use super::grok::{GrokClient, GrokTurnOptions};
 use super::{
     ActivityStatus, AgentCommand, Conversation, ConversationItem, ItemKind, MessageContent,
     ThreadStatus, TurnPage, TurnState,
 };
+use super::{
+    ApprovalDecision,
+    approval::{ApprovalResolveError, ApprovalSource},
+};
+
+/// A complete command artifact streamed directly from its owning session.
+pub(crate) struct CommandOutput {
+    pub(crate) byte_len: u64,
+    pub(crate) chunks: futures_util::stream::BoxStream<'static, Result<Vec<u8>, AgentError>>,
+}
 
 /// How many turns come back with a conversation that has just been opened.
 ///
 /// Only Claude needs this said: Codex has its own idea of a first page and
 /// answers with one, while a transcript is a file and will hand back as much of
 /// itself as it is asked for.
-const INITIAL_TURNS_PAGE: usize = 8;
+pub(super) const INITIAL_TURNS_PAGE: usize = 8;
 
 /// What asking an agent can fail as, in words every agent shares.
 ///
@@ -80,6 +72,9 @@ pub(crate) enum AgentError {
     /// The agent is held by its own readiness, and this is why.
     #[error("{0}")]
     Held(String),
+    /// The stable API code for the Codex readiness repair flow.
+    #[error("{0}")]
+    CodexReadiness(String),
     /// Waiting on the agent ran out.
     #[error("{0}")]
     TimedOut(String),
@@ -98,20 +93,7 @@ pub(crate) enum Driver {
     Grok(GrokClient),
     Antigravity(AntigravityClient),
     Copilot(super::copilot::CopilotClient),
-}
-
-/// Claude, and where the Task being asked about works.
-///
-/// Codex holds a thread's working directory and answers for it. Claude does
-/// not: a session is a process, resuming one starts a new process, and the new
-/// process works wherever it was started. So a driver for a Claude Task carries
-/// where that Task works, which is why the store keeps it — and the config
-/// directory its conversation is kept in, `None` for Claude's default.
-#[derive(Clone)]
-pub(crate) struct ClaudeConversation {
-    pub(crate) client: ClaudeClient,
-    pub(crate) cwd: String,
-    pub(crate) config_dir: Option<String>,
+    Muse(super::muse::MuseClient),
 }
 
 /// A conversation as it stands, and the most recent of its turns.
@@ -124,10 +106,7 @@ pub(crate) struct OpenedConversation {
     pub(crate) turns_page: Option<TurnPage>,
     /// Where the agent is working, as the agent reports it.
     pub(crate) cwd: String,
-    /// What the agent says its settings for this conversation are, in its own
-    /// words. Caffold has not decided what a setting means across agents, so
-    /// this crosses unread and the agent's own reader takes it from here.
-    pub(crate) settings: BTreeMap<String, Value>,
+    pub(crate) settings: TurnOptions,
 }
 
 /// One model an agent offers, in Caffold's words.
@@ -336,63 +315,17 @@ pub(super) fn bounded(value: Option<&str>, limit: usize) -> Option<Option<String
 pub(crate) struct AcceptedTurnOptions {
     /// What the agent settled on, which is what the interface should report.
     pub(crate) applied: TurnOptions,
-    agreed: AgreedTurnOptions,
+    pub(super) agreed: AgreedTurnOptions,
 }
 
 /// The same agreement, in the agent's own terms.
-enum AgreedTurnOptions {
+pub(super) enum AgreedTurnOptions {
     Codex(CodexTurnOptions),
     Claude(ClaudeTurnOptions),
     Grok(GrokTurnOptions),
     Antigravity(TurnOptions),
     Copilot(TurnOptions),
-}
-
-impl AcceptedTurnOptions {
-    fn codex(&self) -> Result<&CodexTurnOptions, AgentError> {
-        match &self.agreed {
-            AgreedTurnOptions::Codex(codex) => Ok(codex),
-            AgreedTurnOptions::Claude(_)
-            | AgreedTurnOptions::Grok(_)
-            | AgreedTurnOptions::Copilot(_)
-            | AgreedTurnOptions::Antigravity(_) => Err(mismatched_agent()),
-        }
-    }
-
-    fn claude(&self) -> Result<&ClaudeTurnOptions, AgentError> {
-        match &self.agreed {
-            AgreedTurnOptions::Claude(claude) => Ok(claude),
-            AgreedTurnOptions::Codex(_)
-            | AgreedTurnOptions::Grok(_)
-            | AgreedTurnOptions::Copilot(_)
-            | AgreedTurnOptions::Antigravity(_) => Err(mismatched_agent()),
-        }
-    }
-
-    fn grok(&self) -> Result<&GrokTurnOptions, AgentError> {
-        match &self.agreed {
-            AgreedTurnOptions::Grok(grok) => Ok(grok),
-            AgreedTurnOptions::Codex(_)
-            | AgreedTurnOptions::Claude(_)
-            | AgreedTurnOptions::Copilot(_)
-            | AgreedTurnOptions::Antigravity(_) => Err(mismatched_agent()),
-        }
-    }
-    fn copilot(&self) -> Result<&TurnOptions, AgentError> {
-        match &self.agreed {
-            AgreedTurnOptions::Copilot(options) => Ok(options),
-            _ => Err(mismatched_agent()),
-        }
-    }
-    fn antigravity(&self) -> Result<&TurnOptions, AgentError> {
-        match &self.agreed {
-            AgreedTurnOptions::Antigravity(options) => Ok(options),
-            AgreedTurnOptions::Copilot(_) => Err(mismatched_agent()),
-            AgreedTurnOptions::Codex(_)
-            | AgreedTurnOptions::Claude(_)
-            | AgreedTurnOptions::Grok(_) => Err(mismatched_agent()),
-        }
-    }
+    Muse(TurnOptions),
 }
 
 /// Options one agent agreed to, carried to another.
@@ -407,12 +340,8 @@ fn mismatched_agent() -> AgentError {
     )
 }
 
-/// The user item Codex will report for one submitted prompt.
-///
-/// Codex accepts the item identity with the request and returns that identity
-/// on every projection of the user message. Constructing the shared item here
-/// keeps the application from inventing another placeholder identity or
-/// matching later by presentation text.
+/// Use the identity acknowledged by the driver when projecting a submitted
+/// message so later observations refer to that exact item.
 pub(super) fn submitted_user_message(
     id: &str,
     text: &str,
@@ -455,6 +384,25 @@ pub(crate) enum ToolRefresh {
     KeepSubscription,
     RefreshStatus,
     Resubscribe,
+}
+
+/// Receipt for a new prompt. A queue entry has no running turn yet.
+pub(crate) enum TurnAdmission {
+    Started(Box<StartedTurn>),
+    Queued {
+        turn_id: String,
+        user_message_id: String,
+        applied: TurnOptions,
+    },
+}
+
+impl TurnAdmission {
+    pub(crate) fn turn_id(&self) -> &str {
+        match self {
+            Self::Started(turn) => &turn.turn.id,
+            Self::Queued { turn_id, .. } => turn_id,
+        }
+    }
 }
 
 /// A turn the agent has begun.
@@ -514,7 +462,7 @@ impl PromptImage {
     }
 }
 
-async fn image_data_urls(images: &[PromptImage]) -> Result<Vec<String>, AgentError> {
+pub(super) async fn image_data_urls(images: &[PromptImage]) -> Result<Vec<String>, AgentError> {
     let mut urls = Vec::with_capacity(images.len());
     for image in images {
         urls.push(image.data_url().await?);
@@ -522,8 +470,29 @@ async fn image_data_urls(images: &[PromptImage]) -> Result<Vec<String>, AgentErr
     Ok(urls)
 }
 
-fn image_paths(images: &[PromptImage]) -> Vec<String> {
+pub(super) fn image_paths(images: &[PromptImage]) -> Vec<String> {
     images.iter().map(|image| image.path.clone()).collect()
+}
+
+/// Some providers cannot rule out a writer for an unloaded session.
+pub(super) fn loaded_handoff_source(
+    source: Conversation,
+) -> Result<Option<Conversation>, AgentError> {
+    if matches!(source.status, ThreadStatus::NotLoaded) {
+        return Err(busy_handoff_source());
+    }
+
+    Ok(Some(source))
+}
+
+pub(super) fn unknown_writer() -> AgentError {
+    AgentError::Failed(
+        "Open the source Task and wait for its live status before continuing its worktree.".into(),
+    )
+}
+
+fn busy_handoff_source() -> AgentError {
+    AgentError::Failed("Finish the source Task's work before handing off its worktree.".into())
 }
 
 impl Driver {
@@ -532,7 +501,11 @@ impl Driver {
     pub(crate) fn claude_config_dir(&self) -> Option<&str> {
         match self {
             Self::Claude(claude) => claude.config_dir.as_deref(),
-            Self::Codex(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) => None,
+            Self::Codex(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => None,
         }
     }
 
@@ -548,6 +521,13 @@ impl Driver {
                     agreed: AgreedTurnOptions::Copilot(accepted),
                 })
             }
+            Self::Muse(client) => {
+                let accepted = client.accept_options(options).await?;
+                Ok(AcceptedTurnOptions {
+                    applied: accepted.clone(),
+                    agreed: AgreedTurnOptions::Muse(accepted),
+                })
+            }
             Self::Antigravity(client) => {
                 let accepted = client.accept_options(options).await?;
                 Ok(AcceptedTurnOptions {
@@ -555,50 +535,9 @@ impl Driver {
                     agreed: AgreedTurnOptions::Antigravity(accepted),
                 })
             }
-            Self::Codex(client) => {
-                let codex = codex_turn_options(client, options).await?;
-                Ok(AcceptedTurnOptions {
-                    applied: TurnOptions {
-                        model: codex.model.clone(),
-                        effort: codex.effort.clone(),
-                        speed: speed_from_service_tier(codex.service_tier.as_deref()),
-                        permission_mode: options.permission_mode.clone(),
-                    },
-                    agreed: AgreedTurnOptions::Codex(codex),
-                })
-            }
-            Self::Claude(claude) => {
-                let accepted = claude_turn_options(&claude.client, options).await?;
-                Ok(AcceptedTurnOptions {
-                    applied: TurnOptions {
-                        model: accepted.model.clone(),
-                        effort: accepted.effort.clone(),
-                        speed: claude_speed(accepted.fast_mode),
-                        // What was applied is the mode that was chosen. A
-                        // driver running [`REVIEWED_PERMISSION_MODE`] under one
-                        // of its own is doing that privately, and a composer
-                        // told the agent's name for it would show a mode nobody
-                        // picked.
-                        permission_mode: options.permission_mode.clone(),
-                    },
-                    agreed: AgreedTurnOptions::Claude(accepted),
-                })
-            }
-            Self::Grok(client) => {
-                let accepted = grok_turn_options(client, options).await?;
-                Ok(AcceptedTurnOptions {
-                    applied: TurnOptions {
-                        model: accepted.model.clone(),
-                        effort: accepted.effort.clone(),
-                        // Grok has no faster tier; a request for speed is
-                        // answered with the ordinary one, and the person is
-                        // told what they got.
-                        speed: NORMAL_SPEED.to_string(),
-                        permission_mode: options.permission_mode.clone(),
-                    },
-                    agreed: AgreedTurnOptions::Grok(accepted),
-                })
-            }
+            Self::Codex(client) => client.accept_options(options).await,
+            Self::Claude(claude) => claude.accept_options(options).await,
+            Self::Grok(client) => client.accept_options(options).await,
         }
     }
 
@@ -608,90 +547,17 @@ impl Driver {
     pub(crate) async fn commands_of(&self, conversation_id: &str) -> Vec<AgentCommand> {
         match self {
             // Their harnesses list no commands to a client.
-            Self::Codex(_) | Self::Copilot(_) | Self::Antigravity(_) => Vec::new(),
+            Self::Codex(_) | Self::Copilot(_) | Self::Muse(_) | Self::Antigravity(_) => Vec::new(),
             Self::Claude(claude) => claude.client.commands_of(conversation_id).await,
             Self::Grok(client) => client.commands_of(conversation_id).await,
         }
     }
 
-    /// Read back what the agent said its settings are.
-    ///
-    /// The settings crossed the boundary unread, in the agent's own keys, so
-    /// the agent is what reads them: Codex resolves a permission mode from five
-    /// configuration values and names a service tier, Claude names its mode
-    /// outright and says whether fast mode is on. Only the four values the
-    /// composer shows come back.
-    pub(crate) fn read_settings(&self, settings: &BTreeMap<String, Value>) -> TurnOptions {
-        match self {
-            Self::Antigravity(_) | Self::Copilot(_) => TurnOptions {
-                model: settings
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                effort: settings
-                    .get("reasoningEffort")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: settings
-                    .get("permissionMode")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-            },
-            Self::Codex(_) => TurnOptions {
-                model: settings
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                effort: settings
-                    .get("reasoningEffort")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                speed: speed_from_service_tier(settings.get("serviceTier").and_then(Value::as_str)),
-                permission_mode: codex_permission_mode_name(settings),
-            },
-            Self::Claude(_) => TurnOptions {
-                model: settings
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                effort: settings
-                    .get("reasoningEffort")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                speed: claude_speed(
-                    settings
-                        .get("fastMode")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                ),
-                permission_mode: settings
-                    .get("permissionMode")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-            },
-            Self::Grok(_) => TurnOptions {
-                model: settings
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                effort: settings
-                    .get("reasoningEffort")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                speed: NORMAL_SPEED.to_string(),
-                permission_mode: settings
-                    .get("permissionMode")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-            },
-        }
-    }
-
-    /// The models this agent offers, in the order to show them.
+    /// Models offered in the agent’s order.
     pub(crate) async fn models(&self) -> Result<Vec<ModelOption>, AgentError> {
         match self {
             Self::Copilot(client) => client.models().await,
+            Self::Muse(client) => client.models().await,
             Self::Antigravity(client) => Ok(client.models().await?),
             Self::Codex(client) => Ok(codex_models(client).await?),
             Self::Claude(claude) => Ok(claude.client.models().await?),
@@ -706,58 +572,138 @@ impl Driver {
         options: &AcceptedTurnOptions,
     ) -> Result<StartedConversation, AgentError> {
         match self {
-            Self::Copilot(client) => client.start_conversation(cwd, options.copilot()?).await,
-            Self::Antigravity(client) => Ok(client
-                .start_conversation(cwd, options.antigravity()?)
-                .await?),
             Self::Codex(client) => {
-                let codex = options.codex()?;
-                let started = client
-                    .start_thread(
-                        cwd,
-                        codex.permission_mode,
-                        codex
-                            .service_tier
-                            .as_deref()
-                            .unwrap_or_else(|| service_tier_for_speed(NORMAL_SPEED)),
-                    )
-                    .await?;
-                Ok(StartedConversation {
-                    settings: TurnOptions {
-                        model: started.model.clone(),
-                        effort: started.reasoning_effort.clone(),
-                        speed: started.speed,
-                        permission_mode: started.permission_mode.map(codex_mode_id),
-                    },
-                    conversation: Conversation::from(&started.thread),
-                })
+                let AgreedTurnOptions::Codex(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client.begin_conversation(cwd, agreed).await
             }
-            Self::Claude(claude) => {
-                let agreed = options.claude()?;
-                let conversation = claude
-                    .client
-                    .start_conversation(cwd, claude.config_dir.as_deref(), agreed)
-                    .await?;
-                Ok(StartedConversation {
-                    conversation,
-                    settings: options.applied.clone(),
-                })
+            Self::Claude(client) => {
+                let AgreedTurnOptions::Claude(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .begin_conversation(cwd, agreed, &options.applied)
+                    .await
             }
             Self::Grok(client) => {
-                let conversation = client.start_conversation(cwd, options.grok()?).await?;
-                Ok(StartedConversation {
-                    conversation,
-                    settings: options.applied.clone(),
-                })
+                let AgreedTurnOptions::Grok(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .begin_conversation(cwd, agreed, &options.applied)
+                    .await
             }
+            Self::Antigravity(client) => {
+                let AgreedTurnOptions::Antigravity(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+
+                Ok(client.start_conversation(cwd, agreed).await?)
+            }
+            Self::Copilot(client) => {
+                let AgreedTurnOptions::Copilot(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client.start_conversation(cwd, agreed).await
+            }
+            Self::Muse(client) => {
+                let AgreedTurnOptions::Muse(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client.start_conversation(cwd, agreed).await
+            }
+        }
+    }
+
+    /// The caller has ruled out a reused handoff source ID. Only now may
+    /// initialization rename the conversation or clean it up on failure.
+    pub(crate) async fn initialize_created_conversation(
+        &self,
+        conversation: &mut Conversation,
+        name: &str,
+        speed: &str,
+    ) -> Result<Option<TurnPage>, AgentError> {
+        match self {
+            Self::Codex(client) => {
+                client
+                    .initialize_conversation(conversation, name, speed)
+                    .await
+            }
+            Self::Copilot(client) => client.initialize_conversation(&conversation.id, name).await,
+            // These agents keep their native naming behavior on the first turn.
+            Self::Claude(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Muse(_) => Ok(None),
+        }
+    }
+
+    /// Clean up a failed creation without hiding the error that prevented the claim.
+    pub(crate) async fn discard_unclaimed_conversation(&self, id: &str) {
+        let result = match self {
+            Self::Codex(client) => client.archive_thread(id).await.map_err(AgentError::from),
+            Self::Claude(claude) => claude
+                .client
+                .close_conversation(id)
+                .await
+                .map_err(AgentError::from),
+            Self::Grok(client) => client.erase(id).await.map_err(AgentError::from),
+            Self::Antigravity(client) => client.erase(id).await.map_err(AgentError::from),
+            Self::Copilot(client) => client.erase(id).await,
+            Self::Muse(client) => client.erase(id).await,
+        };
+
+        if let Err(error) = result {
+            eprintln!("failed to clean up unclaimed conversation {id}: {error}");
+        }
+    }
+
+    /// A managed workspace may move only after live work is ruled out.
+    pub(crate) async fn handoff_source(
+        &self,
+        task: &str,
+    ) -> Result<Option<Conversation>, AgentError> {
+        let source = match self {
+            Self::Codex(client) => client.handoff_source(task).await?,
+            Self::Claude(claude) => claude.handoff_source(task).await?,
+            Self::Grok(client) => client.handoff_source(task).await?,
+            Self::Antigravity(client) => client.handoff_source(task).await?,
+            Self::Copilot(client) => client.handoff_source(task).await?,
+            Self::Muse(client) => client.handoff_source(task).await?,
+        };
+
+        if source.as_ref().is_some_and(|c| {
+            c.background_work.is_active() || matches!(c.status, ThreadStatus::Active { .. })
+        }) {
+            return Err(busy_handoff_source());
+        }
+
+        Ok(source)
+    }
+
+    /// The original Task must remain readable at its former directory.
+    pub(crate) async fn release_for_handoff(
+        &self,
+        task: &str,
+        cwd: &str,
+    ) -> Result<(), AgentError> {
+        match self {
+            Self::Codex(client) => {
+                client.unsubscribe_thread(task).await?;
+
+                Ok(())
+            }
+            Self::Claude(claude) => Ok(claude.client.close_conversation(task).await?),
+            Self::Grok(client) => Ok(client.close_for_handoff(task).await?),
+            Self::Antigravity(client) => client.release_for_handoff(task, cwd).await,
+            Self::Copilot(client) => client.release_for_handoff(task, cwd).await,
+            Self::Muse(client) => client.close_conversation(task).await,
         }
     }
 
     /// Bring a live agent that may still hold the tools of an earlier Caffold to
     /// the tools served now. Between turns only.
     ///
-    /// Each driver decides from what it recorded when it attached. Only a
-    /// stale Codex subscription requires a fresh check that it is safe to close.
+    /// Codex asks the session owner to refresh its subscription. Other
+    /// drivers handle any native reload within their existing subscription.
     pub(crate) async fn refresh_stale_caffold_tools(
         &self,
         conversation_id: &str,
@@ -771,6 +717,7 @@ impl Driver {
                     .await?;
             }
             Self::Copilot(client) => client.refresh_stale_caffold_tools(conversation_id).await?,
+            Self::Muse(client) => client.refresh_stale_caffold_tools(conversation_id).await?,
             Self::Antigravity(client) => {
                 client.refresh_stale_caffold_tools(conversation_id).await?;
             }
@@ -791,83 +738,80 @@ impl Driver {
         prompt: &str,
         images: &[PromptImage],
         options: &AcceptedTurnOptions,
-    ) -> Result<StartedTurn, AgentError> {
-        match self {
-            Self::Copilot(client) => {
-                client
-                    .start_turn(conversation_id, cwd, prompt, images, options.copilot()?)
-                    .await
-            }
-            Self::Antigravity(client) => Ok(client
-                .start_turn(conversation_id, cwd, prompt, images, options.antigravity()?)
-                .await?),
+    ) -> Result<TurnAdmission, AgentError> {
+        let started = match self {
             Self::Codex(client) => {
-                let paths = image_paths(images);
-                let started = client
-                    .start_turn(
+                let AgreedTurnOptions::Codex(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .begin_turn(
                         conversation_id,
                         cwd,
                         prompt,
-                        &paths,
-                        options.codex()?.clone(),
+                        images,
+                        agreed,
+                        &options.applied,
                     )
-                    .await?;
-                Ok(StartedTurn {
-                    turn: TurnState::from(&started.turn),
-                    user_message: submitted_user_message(&started.user_message_id, prompt, &paths),
-                    applied: options.applied.clone(),
-                })
+                    .await?
             }
-            Self::Claude(claude) => {
-                claude
-                    .client
-                    .ensure_prompt_directory(conversation_id, cwd)
-                    .await?;
-                let urls = image_data_urls(images).await?;
-                let turn = claude
-                    .client
-                    .start_turn(conversation_id, prompt, &urls, options.claude()?)
-                    .await?;
-                let user_message = turn
-                    .items
-                    .first()
-                    .filter(|item| matches!(item.kind, ItemKind::UserMessage { .. }))
-                    .cloned()
-                    .ok_or_else(|| {
-                        AgentError::Failed(format!(
-                            "Claude began turn {} without identifying its user message",
-                            turn.id
-                        ))
-                    })?;
-                Ok(StartedTurn {
-                    turn: TurnState::from(&turn),
-                    user_message,
-                    applied: options.applied.clone(),
-                })
+            Self::Claude(client) => {
+                let AgreedTurnOptions::Claude(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .begin_turn(
+                        conversation_id,
+                        cwd,
+                        prompt,
+                        images,
+                        agreed,
+                        &options.applied,
+                    )
+                    .await?
             }
             Self::Grok(client) => {
-                let urls = image_data_urls(images).await?;
-                let turn = client
-                    .start_turn(conversation_id, cwd, prompt, &urls, options.grok()?)
-                    .await?;
-                let user_message = turn
-                    .items
-                    .first()
-                    .filter(|item| matches!(item.kind, ItemKind::UserMessage { .. }))
-                    .cloned()
-                    .ok_or_else(|| {
-                        AgentError::Failed(format!(
-                            "Grok began turn {} without identifying its user message",
-                            turn.id
-                        ))
-                    })?;
-                Ok(StartedTurn {
-                    turn: TurnState::from(&turn),
-                    user_message,
-                    applied: options.applied.clone(),
-                })
+                let AgreedTurnOptions::Grok(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .begin_turn(
+                        conversation_id,
+                        cwd,
+                        prompt,
+                        images,
+                        agreed,
+                        &options.applied,
+                    )
+                    .await?
             }
-        }
+            Self::Antigravity(client) => {
+                let AgreedTurnOptions::Antigravity(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .start_turn(conversation_id, cwd, prompt, images, agreed)
+                    .await?
+            }
+            Self::Copilot(client) => {
+                let AgreedTurnOptions::Copilot(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .start_turn(conversation_id, cwd, prompt, images, agreed)
+                    .await?
+            }
+            Self::Muse(client) => {
+                let AgreedTurnOptions::Muse(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                return client
+                    .start_turn(conversation_id, cwd, prompt, images, agreed)
+                    .await;
+            }
+        };
+
+        Ok(TurnAdmission::Started(Box::new(started)))
     }
 
     /// Add to a turn already running, without starting another.
@@ -884,38 +828,28 @@ impl Driver {
                     .steer_turn(conversation_id, turn_id, prompt, images)
                     .await
             }
+            Self::Muse(client) => {
+                client
+                    .steer_turn(conversation_id, turn_id, prompt, images)
+                    .await
+            }
             Self::Antigravity(client) => Ok(client
                 .steer_turn(conversation_id, turn_id, prompt, images)
                 .await?),
             Self::Codex(client) => {
-                let paths = image_paths(images);
-                let steered = client
-                    .steer_turn(conversation_id, turn_id, prompt, &paths)
-                    .await?;
-                if steered.turn_id != turn_id {
-                    return Err(AgentError::Failed(format!(
-                        "Codex steered turn {} when Caffold asked for {turn_id}",
-                        steered.turn_id
-                    )));
-                }
-                Ok(submitted_user_message(
-                    &steered.user_message_id,
-                    prompt,
-                    &paths,
-                ))
+                client
+                    .steer_prompt(conversation_id, turn_id, prompt, images)
+                    .await
             }
             Self::Claude(claude) => {
-                let urls = image_data_urls(images).await?;
-                Ok(claude
-                    .client
-                    .steer_turn(conversation_id, turn_id, prompt, &urls)
-                    .await?)
+                claude
+                    .steer_prompt(conversation_id, turn_id, prompt, images)
+                    .await
             }
             Self::Grok(client) => {
-                let urls = image_data_urls(images).await?;
-                Ok(client
-                    .steer_turn(conversation_id, turn_id, prompt, &urls)
-                    .await?)
+                client
+                    .steer_prompt(conversation_id, turn_id, prompt, images)
+                    .await
             }
         }
     }
@@ -930,6 +864,7 @@ impl Driver {
     ) -> Result<Vec<CancelledPrompt>, AgentError> {
         match self {
             Self::Copilot(client) => client.interrupt(conversation_id).await,
+            Self::Muse(client) => client.interrupt(conversation_id, turn_id).await,
             Self::Antigravity(client) => {
                 client.interrupt(conversation_id).await?;
                 Ok(Vec::new())
@@ -953,6 +888,45 @@ impl Driver {
         }
     }
 
+    /// Cancel exactly one queued input. A missing queue entry must never stop
+    /// the foreground turn, even if the requested input has since started.
+    pub(crate) async fn cancel_queued_input(
+        &self,
+        task: &str,
+        turn: &str,
+    ) -> Result<(), AgentError> {
+        match self {
+            Self::Muse(client) => client.unqueue(task, turn).await,
+            Self::Codex(_)
+            | Self::Claude(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Copilot(_) => Err(AgentError::TurnGone(
+                "This Task has no such queued input.".into(),
+            )),
+        }
+    }
+
+    pub(crate) async fn answer_approval(
+        &self,
+        task: &str,
+        id: &str,
+        decision: ApprovalDecision,
+        source: ApprovalSource,
+    ) -> Result<(), ApprovalResolveError> {
+        match self {
+            Self::Codex(client) => client.answer_approval(id, decision).await,
+            Self::Claude(claude) => claude.answer_approval(task, id, decision).await,
+            Self::Grok(client) => client.answer_approval(task, id, decision).await,
+            Self::Antigravity(client) => client
+                .resolve_approval(task, id, decision)
+                .await
+                .map_err(|e| ApprovalResolveError::Agent(e.into())),
+            Self::Copilot(client) => client.answer_approval(task, id, decision, source).await,
+            Self::Muse(client) => client.answer_approval(task, id, decision).await,
+        }
+    }
+
     /// The ways a person can let this agent work, here, with this model.
     ///
     /// Codex resolves the modes from the profiles a workspace allows and who
@@ -967,15 +941,9 @@ impl Driver {
     ) -> Result<PermissionModes, AgentError> {
         match self {
             Self::Copilot(client) => client.permission_modes(cwd).await,
+            Self::Muse(client) => client.permission_modes(cwd).await,
             Self::Antigravity(client) => Ok(client.permission_modes().await?),
-            Self::Codex(client) => {
-                let (default_mode, options) = codex_permission_modes(client, cwd).await?;
-                Ok(PermissionModes {
-                    default_mode,
-                    options,
-                    fixed_when_conversation_starts: false,
-                })
-            }
+            Self::Codex(client) => client.workspace_modes(cwd).await,
             Self::Claude(claude) => Ok(claude.client.permission_modes(model).await),
             // Grok takes its mode when a session starts and names no list of
             // its own; the driver names the exclusive session/new flags it
@@ -1003,10 +971,107 @@ impl Driver {
                     )
                     .await?,
             )),
-            Self::Codex(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) => {
-                self.describe(conversation_id).await
-            }
+            Self::Codex(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => self.describe(conversation_id).await,
         }
+    }
+
+    pub(crate) async fn rename_task(&self, task: &str, name: &str) -> Result<(), String> {
+        match self {
+            Self::Codex(client) => client
+                .set_thread_name(task, name)
+                .await
+                .map_err(|e| format!("Caffold could not rename the current task: {e}")),
+            Self::Grok(client) => client
+                .rename_conversation(task, name)
+                .await
+                .map_err(|e| format!("Caffold could not rename the current task: {e}")),
+            Self::Copilot(client) => client.rename(task, name).await.map_err(|e| e.to_string()),
+            Self::Muse(client) => client.rename(task, name).await.map_err(|e| e.to_string()),
+            // ACP keeps the display name in Caffold.
+            Self::Antigravity(_) => Ok(()),
+            Self::Claude(_) => Err("Claude handles renames in its own session".into()),
+        }
+    }
+
+    pub(crate) async fn rename_failed(&self, task: &str, previous: &str, error: String) -> String {
+        match self {
+            Self::Codex(client) => client.rename_failed(task, previous, error).await,
+            Self::Grok(client) => client.rename_failed(task, previous, error).await,
+            Self::Copilot(_) | Self::Muse(_) | Self::Antigravity(_) | Self::Claude(_) => error,
+        }
+    }
+
+    pub(crate) fn reserves_isolation_queue(&self) -> bool {
+        match self {
+            Self::Copilot(_) => true,
+            Self::Codex(_)
+            | Self::Claude(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Muse(_) => false,
+        }
+    }
+
+    pub(crate) async fn prepare_isolation(
+        &self,
+        task: &str,
+        title: String,
+    ) -> Result<(String, String), String> {
+        match self {
+            Self::Codex(client) => client.isolation_source(task).await,
+            Self::Grok(client) => client.isolation_source(task, &title).await,
+            Self::Copilot(client) => client
+                .isolation_source(task, title)
+                .await
+                .map_err(|e| e.to_string()),
+            Self::Muse(client) => Ok((
+                client
+                    .working_directory(task)
+                    .await
+                    .map_err(|e| e.to_string())?,
+                title,
+            )),
+            Self::Antigravity(client) => Ok((
+                client
+                    .working_directory(task)
+                    .await
+                    .map_err(|e| e.to_string())?,
+                title,
+            )),
+            Self::Claude(_) => Err("Claude handles isolation in its own session".into()),
+        }
+    }
+
+    pub(crate) async fn finish_isolation(
+        &self,
+        task: &str,
+        destination: Option<&str>,
+    ) -> Result<(), String> {
+        match self {
+            Self::Grok(client) => client.finish_isolation(task, destination).await,
+            Self::Copilot(client) => client
+                .finish_isolation(task, destination.map(str::to_owned))
+                .await
+                .map_err(|e| e.to_string()),
+            Self::Codex(_) | Self::Muse(_) | Self::Antigravity(_) | Self::Claude(_) => Ok(()),
+        }
+    }
+
+    /// Live provider directory only. Callers decide if an unavailable
+    /// directory may fall back to the one recorded by Caffold.
+    pub(crate) async fn working_directory(&self, task: &str) -> Result<Option<String>, AgentError> {
+        Ok(Some(match self {
+            Self::Codex(client) => client.read_thread(task).await?.cwd,
+            Self::Claude(claude) => return Ok(claude.client.working_directory(task).await),
+            Self::Grok(client) => client.working_directory(task).await?,
+            Self::Antigravity(client) => client.working_directory(task).await?,
+            Self::Copilot(client) => client.working_directory(task).await?,
+            Self::Muse(client) => client.working_directory(task).await?,
+        }))
     }
 
     pub(crate) async fn move_working_directory(
@@ -1017,35 +1082,14 @@ impl Driver {
     ) -> Result<Conversation, AgentError> {
         match self {
             Self::Copilot(client) => client.move_directory(conversation_id, destination).await,
+            Self::Muse(client) => client.move_directory(conversation_id, destination).await,
             Self::Antigravity(client) => {
                 Ok(client.move_directory(conversation_id, destination).await?)
             }
             Self::Codex(client) => Ok(client
                 .move_working_directory(conversation_id, destination, service_tier_for_speed(speed))
                 .await?),
-            Self::Claude(claude) => {
-                match claude
-                    .client
-                    .move_working_directory(conversation_id, destination)
-                    .await?
-                {
-                    WorkingDirectoryMove::Moved => {}
-                    WorkingDirectoryMove::TurnRunning => {
-                        return Err(AgentError::TurnRunning(
-                            "Finish the running Task before reconnecting its folder.".to_string(),
-                        ));
-                    }
-                }
-                claude
-                    .client
-                    .watched_conversation(conversation_id)
-                    .await
-                    .ok_or_else(|| {
-                        AgentError::Failed(
-                            "Claude's conversation disappeared during reconnection.".to_string(),
-                        )
-                    })
-            }
+            Self::Claude(claude) => claude.move_directory(conversation_id, destination).await,
             Self::Grok(client) => Ok(client
                 .reconnect_directory(conversation_id, destination)
                 .await?),
@@ -1062,42 +1106,16 @@ impl Driver {
     ) -> Result<Conversation, AgentError> {
         match self {
             Self::Codex(client) => {
-                client.unarchive_thread(conversation_id).await?;
-                let moved = self
-                    .move_working_directory(conversation_id, destination, speed)
-                    .await;
-                let archived = client.archive_thread(conversation_id).await;
-                match (moved, archived) {
-                    (Ok(conversation), Ok(())) => Ok(conversation),
-                    (Err(error), archived) => {
-                        if let Err(archive_error) = archived {
-                            eprintln!(
-                                "could not rearchive Codex Task {conversation_id}: {archive_error}"
-                            );
-                        }
-                        Err(error)
-                    }
-                    (Ok(_), Err(error)) => Err(error.into()),
-                }
+                client
+                    .reconnect_archived_directory(conversation_id, destination, speed)
+                    .await
             }
-            Self::Claude(_) => {
-                let prepared = self
-                    .prepare_directory_reconnection(conversation_id, destination)
-                    .await?;
-                if prepared.is_some_and(|conversation| {
-                    matches!(conversation.status, ThreadStatus::Active { .. })
-                }) {
-                    return Err(AgentError::TurnRunning(
-                        "Finish the running Task before reconnecting its folder.".into(),
-                    ));
-                }
-                let conversation = self
-                    .move_working_directory(conversation_id, destination, speed)
-                    .await?;
-                self.archive_conversation(conversation_id).await?;
-                Ok(conversation)
+            Self::Claude(claude) => {
+                claude
+                    .reconnect_archived_directory(conversation_id, destination)
+                    .await
             }
-            Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) => {
+            Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => {
                 let conversation = self
                     .move_working_directory(conversation_id, destination, speed)
                     .await?;
@@ -1125,77 +1143,21 @@ impl Driver {
     ) -> Result<OpenedConversation, AgentError> {
         match self {
             Self::Copilot(client) => client.open_conversation(conversation_id, with_turns).await,
+            Self::Muse(client) => client.open_conversation(conversation_id, with_turns).await,
             Self::Antigravity(client) => Ok(client
                 .open_conversation(conversation_id, with_turns)
                 .await?),
             Self::Codex(client) => {
-                let response = client
-                    .resume_thread_with_page(
-                        conversation_id,
-                        with_turns,
-                        service_tier_for_speed(speed),
-                    )
-                    .await?;
-                Ok(OpenedConversation {
-                    conversation: Conversation::from(&response.thread),
-                    turns_page: response.initial_turns_page.as_ref().map(TurnPage::from),
-                    cwd: response.cwd,
-                    settings: response.extra,
-                })
+                client
+                    .open_for_task(conversation_id, with_turns, speed)
+                    .await
             }
             Self::Claude(claude) => {
-                let options = ClaudeTurnOptions {
-                    fast_mode: claude_runs_fast(speed),
-                    ..ClaudeTurnOptions::default()
-                };
-                let conversation = claude
-                    .client
-                    .open_conversation(
-                        conversation_id,
-                        &claude.cwd,
-                        claude.config_dir.as_deref(),
-                        &options,
-                    )
-                    .await?;
-                let turns_page = match with_turns {
-                    true => Some(
-                        claude
-                            .client
-                            .read_turns(
-                                conversation_id,
-                                &claude.cwd,
-                                claude.config_dir.as_deref(),
-                                None,
-                                INITIAL_TURNS_PAGE,
-                            )
-                            .await?,
-                    ),
-                    false => None,
-                };
-                Ok(OpenedConversation {
-                    settings: claude.client.settings_of(conversation_id).await,
-                    cwd: conversation.cwd.clone(),
-                    conversation,
-                    turns_page,
-                })
+                claude
+                    .open_for_task(conversation_id, with_turns, speed)
+                    .await
             }
-            Self::Grok(client) => {
-                let conversation = client.open_conversation(conversation_id).await?;
-                let turns_page = match with_turns {
-                    true => Some(
-                        client
-                            .read_turns(conversation_id, None, INITIAL_TURNS_PAGE)
-                            .await?,
-                    ),
-                    false => None,
-                };
-                Ok(OpenedConversation {
-                    settings: client.settings_of(conversation_id).await,
-                    cwd: conversation.cwd.clone(),
-                    conversation,
-                    turns_page,
-                })
-            }
+            Self::Grok(client) => client.open_for_task(conversation_id, with_turns).await,
         }
     }
 
@@ -1208,6 +1170,7 @@ impl Driver {
     ) -> Result<TurnPage, AgentError> {
         match self {
             Self::Copilot(client) => client.read_turns(conversation_id, cursor, limit).await,
+            Self::Muse(client) => client.read_turns(conversation_id, cursor, limit).await,
             Self::Antigravity(client) => {
                 Ok(client.read_turns(conversation_id, cursor, limit).await?)
             }
@@ -1234,6 +1197,14 @@ impl Driver {
         }
     }
 
+    /// Losing contact with these writers cannot count as releasing their workspace.
+    pub(crate) fn requires_confirmed_archive(&self) -> bool {
+        match self {
+            Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => true,
+            Self::Codex(_) | Self::Claude(_) | Self::Grok(_) => false,
+        }
+    }
+
     /// Confirm native closure before removing its checkout, including a retry
     /// whose earlier request already closed the conversation.
     pub(crate) async fn ensure_conversation_archived(
@@ -1242,9 +1213,11 @@ impl Driver {
     ) -> Result<(), AgentError> {
         match self {
             Self::Codex(client) => Ok(client.ensure_thread_archived(conversation_id).await?),
-            Self::Claude(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) => {
-                self.archive_conversation(conversation_id).await
-            }
+            Self::Claude(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => self.archive_conversation(conversation_id).await,
         }
     }
 
@@ -1261,6 +1234,7 @@ impl Driver {
     ) -> Result<(), AgentError> {
         match self {
             Self::Copilot(client) => client.close_conversation(conversation_id).await,
+            Self::Muse(client) => client.close_conversation(conversation_id).await,
             Self::Antigravity(client) => Ok(client.close_conversation(conversation_id).await?),
             Self::Codex(client) => Ok(client.archive_thread(conversation_id).await?),
             Self::Claude(claude) => Ok(claude.client.close_conversation(conversation_id).await?),
@@ -1282,74 +1256,59 @@ impl Driver {
         conversation_id: &str,
     ) -> Result<Option<Conversation>, AgentError> {
         match self {
-            Self::Copilot(client) => {
-                if client.conversation_exists(conversation_id).await? {
+            Self::Codex(client) => Ok(Some(Conversation::from(
+                &client.unarchive_thread(conversation_id).await?,
+            ))),
+            Self::Claude(_)
+            | Self::Grok(_)
+            | Self::Copilot(_)
+            | Self::Antigravity(_)
+            | Self::Muse(_) => {
+                if self.conversation_exists(conversation_id).await? {
                     Ok(None)
                 } else {
-                    Err(AgentError::ConversationGone(
-                        "Copilot session is missing.".into(),
-                    ))
+                    Err(AgentError::ConversationGone(format!(
+                        "the agent no longer has conversation {conversation_id}"
+                    )))
                 }
             }
-            Self::Antigravity(client) => {
-                if client.conversation_exists(conversation_id).await? {
-                    Ok(None)
-                } else {
-                    Err(AgentError::ConversationGone(
-                        "Antigravity native conversation is missing".into(),
-                    ))
-                }
-            }
-            Self::Codex(client) => Ok(client
-                .unarchive_thread(conversation_id)
-                .await
-                .map(|thread| Some(Conversation::from(&thread)))?),
-            // Codex refuses to take back out a thread it no longer has, and a
-            // Task restored onto a conversation that is gone is one that can
-            // never be opened again. So the same refusal is made here, by
-            // looking — which is the only way this agent can be asked.
-            Self::Claude(claude) => match claude
-                .client
-                .recorded_conversation_exists(
-                    &claude.cwd,
-                    claude.config_dir.as_deref(),
-                    conversation_id,
-                )
-                .await?
-            {
-                true => Ok(None),
-                false => Err(AgentError::ConversationGone(format!(
-                    "the agent no longer has conversation {conversation_id}"
-                ))),
-            },
-            Self::Grok(client) => match client.conversation_exists(conversation_id).await {
-                true => Ok(None),
-                false => Err(AgentError::ConversationGone(format!(
-                    "the agent no longer has conversation {conversation_id}"
-                ))),
-            },
         }
     }
 
-    /// Remove a conversation for good.
-    ///
-    /// For Claude this is the whole of it: the file the agent wrote and the
-    /// directory beside it, with no server holding a copy and nothing to come
-    /// back from.
-    pub(crate) async fn delete_conversation(
-        &self,
-        conversation_id: &str,
-    ) -> Result<(), AgentError> {
-        match self {
-            Self::Copilot(client) => client.erase(conversation_id).await,
-            Self::Antigravity(client) => Ok(client.erase(conversation_id).await?),
-            Self::Codex(client) => Ok(client.delete_thread(conversation_id).await?),
-            Self::Claude(claude) => Ok(claude
-                .client
-                .erase(conversation_id, &claude.cwd, claude.config_dir.as_deref())
-                .await?),
-            Self::Grok(client) => Ok(client.erase(conversation_id).await?),
+    /// A discarded fork has no Task row, so any retained binding can go immediately.
+    pub(crate) async fn delete_conversation(&self, id: &str) -> Result<(), AgentError> {
+        if let Some(retained) = self.begin_conversation_deletion(id).await? {
+            retained.forget_deleted_conversation(id).await?;
         }
+
+        Ok(())
+    }
+
+    /// Return the driver whose private reference must survive until the Task row
+    /// is gone. A retry needs Muse's original directory identity even after the
+    /// files have been removed.
+    pub(crate) async fn begin_conversation_deletion(
+        &self,
+        id: &str,
+    ) -> Result<Option<&Self>, AgentError> {
+        match self {
+            Self::Codex(client) => client.delete_thread(id).await?,
+            Self::Claude(claude) => {
+                claude
+                    .client
+                    .erase(id, &claude.cwd, claude.config_dir.as_deref())
+                    .await?
+            }
+            Self::Grok(client) => client.erase(id).await?,
+            Self::Antigravity(client) => client.erase(id).await?,
+            Self::Copilot(client) => client.erase(id).await?,
+            Self::Muse(client) => {
+                client.erase_contents(id).await?;
+
+                return Ok(Some(self));
+            }
+        }
+        Ok(None)
     }
 
     /// Delete native contents while retaining driver-owned references needed
@@ -1360,6 +1319,7 @@ impl Driver {
     ) -> Result<(), AgentError> {
         match self {
             Self::Copilot(client) => client.erase_contents(conversation_id).await,
+            Self::Muse(client) => client.erase_contents(conversation_id).await,
             Self::Antigravity(client) => Ok(client.erase_contents(conversation_id).await?),
             Self::Codex(client) => match client
                 .delete_thread(conversation_id)
@@ -1383,6 +1343,7 @@ impl Driver {
     ) -> Result<(), AgentError> {
         match self {
             Self::Copilot(client) => client.forget_erased_binding(conversation_id).await,
+            Self::Muse(client) => client.forget_erased_binding(conversation_id).await,
             Self::Antigravity(client) => Ok(client.forget_erased_binding(conversation_id).await?),
             Self::Codex(_) | Self::Claude(_) => Ok(()),
             Self::Grok(client) => Ok(client.forget_erased_binding(conversation_id).await?),
@@ -1401,6 +1362,7 @@ impl Driver {
     ) -> Result<bool, AgentError> {
         Ok(match self {
             Self::Copilot(client) => client.conversation_exists(conversation_id).await?,
+            Self::Muse(client) => client.conversation_exists(conversation_id).await?,
             Self::Antigravity(client) => client.conversation_exists(conversation_id).await?,
             Self::Codex(client) => client.read_thread(conversation_id).await.is_ok(),
             Self::Claude(claude) => {
@@ -1433,6 +1395,7 @@ impl Driver {
     ) -> Result<Option<Conversation>, AgentError> {
         match self {
             Self::Copilot(client) => client.describe(conversation_id).await,
+            Self::Muse(client) => client.describe(conversation_id).await,
             Self::Antigravity(client) => Ok(client.describe(conversation_id).await?),
             Self::Codex(client) => Ok(client
                 .read_thread(conversation_id)
@@ -1443,42 +1406,10 @@ impl Driver {
         }
     }
 
-    /// A managed workspace may move only after live work is ruled out.
-    pub(crate) async fn handoff_source(
-        &self,
-        task: &str,
-    ) -> Result<Option<Conversation>, AgentError> {
-        let conversation = self.describe(task).await?;
-        if let Some(conversation) = &conversation {
-            if !(matches!(
-                conversation.status,
-                ThreadStatus::Idle | ThreadStatus::SystemError
-            ) || matches!(self, Self::Codex(_))
-                && matches!(conversation.status, ThreadStatus::NotLoaded))
-                || conversation.background_work
-            {
-                return Err(AgentError::Failed(
-                    "Finish the source Task's work before handing off its worktree.".into(),
-                ));
-            }
-        } else {
-            let unobserved = match self {
-                Self::Copilot(client) => client.has_unobserved_writer(task).await?,
-                Self::Codex(_) | Self::Grok(_) => true,
-                Self::Claude(claude) => claude.client.has_unobserved_writer(task).await?,
-                Self::Antigravity(client) => client.has_unobserved_writer(task).await?,
-            };
-            if unobserved {
-                return Err(AgentError::Failed("Open the source Task and wait for its live status before continuing its worktree.".into()));
-            }
-        }
-        Ok(conversation)
-    }
-
     /// Stop watching a conversation. It carries on without an audience.
     pub(crate) async fn stop_watching(&self, conversation_id: &str) -> Result<(), AgentError> {
         match self {
-            Self::Antigravity(_) | Self::Copilot(_) => Ok(()),
+            Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => Ok(()),
             Self::Codex(client) => {
                 client.unsubscribe_thread(conversation_id).await?;
                 Ok(())
@@ -1499,25 +1430,12 @@ fn nothing_to_stop(conversation_id: &str) -> AgentError {
     ))
 }
 
-/// What Codex will accept for a turn, given what the person asked for.
-///
-/// Codex answers depth and speed per model — a model has its own reasoning
-/// efforts and its own faster tier, or none — so the model list has to be read
-/// before either can be honoured. Nothing is asked of Codex when there is
-/// nothing to check.
-impl CodexThreadClient {
-    /// This client as the agent it drives.
-    pub(crate) fn driver(&self) -> Driver {
-        Driver::Codex(self.clone())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::agent::codex::MockCodexResponse;
+    use crate::agent::{BackgroundWork, codex::MockCodexResponse};
 
     fn conversation_answer() -> Value {
         json!({
@@ -1550,6 +1468,30 @@ mod tests {
         CodexThreadClient::mock(responses)
     }
 
+    #[test]
+    fn a_handoff_requiring_a_loaded_source_rejects_unknown_status() {
+        let mut source = Conversation {
+            id: "source".into(),
+            title: None,
+            preview: String::new(),
+            status: ThreadStatus::NotLoaded,
+            background_work: BackgroundWork::None,
+            cwd: "/workspace".into(),
+            transcript_path: None,
+            created_at_ms: 1,
+            updated_at_ms: 1,
+            recency_at_ms: None,
+            turns: Vec::new(),
+        };
+
+        let error = loaded_handoff_source(source.clone()).unwrap_err();
+        assert!(error.to_string().contains("Finish the source Task's work"));
+
+        source.status = ThreadStatus::Idle;
+        let observed = loaded_handoff_source(source.clone()).unwrap();
+        assert_eq!(observed, Some(source));
+    }
+
     #[tokio::test]
     async fn how_fast_to_work_reaches_the_agent_in_the_agents_own_terms() {
         // A speed is Caffold's word. Codex answers it with a service tier,
@@ -1579,21 +1521,41 @@ mod tests {
         }
     }
 
-    #[test]
-    fn each_agent_reads_back_its_own_speed() {
-        let (claude, _runner) = ClaudeClient::mock();
-        let claude = claude.driver("/tmp/project", None);
-        let codex = codex(Vec::new()).driver();
-        let read = |driver: &Driver, key: &str, value: Value| {
-            driver
-                .read_settings(&BTreeMap::from([(key.to_string(), value)]))
-                .speed
+    #[tokio::test]
+    async fn options_cannot_be_reused_with_another_driver() {
+        let accepted = AcceptedTurnOptions {
+            applied: TurnOptions::default(),
+            agreed: AgreedTurnOptions::Muse(TurnOptions::default()),
         };
+        let client = codex(Vec::new());
 
-        assert_eq!(read(&claude, "fastMode", Value::Bool(true)), "fast");
-        assert_eq!(read(&claude, "fastMode", Value::Bool(false)), NORMAL_SPEED);
-        assert_eq!(read(&codex, "serviceTier", json!("ultrafast")), "ultrafast");
-        assert_eq!(read(&codex, "serviceTier", json!("default")), NORMAL_SPEED);
+        let error = client
+            .driver()
+            .start_conversation("/tmp", &accepted)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(
+            error
+                .to_string()
+                .contains("one agent's turn options to another")
+        );
+
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_driver_without_a_queue_does_not_interrupt_a_turn_for_a_queued_id() {
+        let client = codex(vec![]);
+        let error = client
+            .driver()
+            .cancel_queued_input("thread", "queued")
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, AgentError::TurnGone(_)));
+        assert!(client.mock_requests().await.is_empty());
     }
 
     #[tokio::test]
@@ -1633,9 +1595,7 @@ mod tests {
         let page = opened.turns_page.expect("the turns were asked for");
         assert_eq!(page.turns.len(), 1);
         assert_eq!(page.next_cursor.as_deref(), Some("older-1"));
-        // Settings cross unread: what a model or a permission mode means across
-        // agents is not Caffold's to say yet.
-        assert_eq!(opened.settings["model"], json!("gpt-5.6-sol"));
+        assert_eq!(opened.settings.model.as_deref(), Some("gpt-5.6-sol"));
     }
 
     #[tokio::test]
@@ -1673,31 +1633,5 @@ mod tests {
         let requests = client.mock_requests().await;
         assert_eq!(requests[0].0, "thread/unsubscribe");
         assert_eq!(requests[0].1["threadId"], json!("thread_1"));
-    }
-
-    #[tokio::test]
-    async fn handoff_checks_native_activity_without_prompting_and_accepts_an_ended_error() {
-        for (status, allowed) in [
-            ("idle", true),
-            ("systemError", true),
-            ("notLoaded", true),
-            ("active", false),
-        ] {
-            let client = codex(vec![MockCodexResponse::ok(
-                "thread/read",
-                json!({
-                    "thread": { "id":"source", "preview":"Source goal", "status":{"type":status,"activeFlags":[]}, "cwd":"/workspace", "createdAt":1.0,"updatedAt":1.0,"turns":[] }
-                }),
-            )]);
-            assert_eq!(
-                client.driver().handoff_source("source").await.is_ok(),
-                allowed,
-                "{status}"
-            );
-            let requests = client.mock_requests().await;
-            assert_eq!(requests.len(), 1);
-            assert_eq!(requests[0].0, "thread/read");
-            assert_eq!(requests[0].1["includeTurns"], false);
-        }
     }
 }

@@ -16,6 +16,7 @@
 //! person to read: a title, a reason, the specifics worth showing, and the
 //! answers this particular request accepts.
 
+use super::AgentError;
 use serde::{Deserialize, Serialize};
 
 /// A question the agent is blocked on until someone answers it.
@@ -180,4 +181,16 @@ mod tests {
             assert!(seen.insert(outcome.as_str()), "{outcome:?} shares a value");
         }
     }
+}
+
+#[derive(Debug)]
+pub(crate) enum ApprovalResolveError {
+    NotFound,
+    /// The original request is no longer answerable on its owning connection.
+    Withdrawn,
+    /// Delivery failed and the request may still be answerable.
+    Unconfirmed(AgentError),
+    ThreadMismatch,
+    ResolutionMismatch,
+    Agent(AgentError),
 }

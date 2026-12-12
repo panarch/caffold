@@ -38,6 +38,7 @@ import "./fonts/page.js";
 import "./grok/page.js";
 import "./antigravity/page.js";
 import "./copilot/page.js";
+import "./muse/page.js";
 import "./decision-model/page.js";
 import "./browser-use/page.js";
 import "./keyboard/page.js";
@@ -67,6 +68,7 @@ const ACTIVE_PAGES = [
   "grok",
   "antigravity",
   "copilot",
+  "muse",
   "notifications",
   "name-and-icon",
   "remote-access",
@@ -263,6 +265,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             ${drawn(this.pages.of("copilot"))}
             ?hidden=${presented !== "copilot"}
           ></caffold-settings-copilot-page>
+          <caffold-settings-muse-page
+            ${drawn(this.pages.of("muse"))}
+            ?hidden=${presented !== "muse"}
+          ></caffold-settings-muse-page>
           <caffold-settings-about-page
             ${drawn(this.pages.of("about"))}
             ?hidden=${presented !== "about"}

@@ -22,8 +22,8 @@ use super::{
     lifecycle::worktree_api_error,
     presence::{active_record, moved_refusal},
     projection::{
-        ResolvedTaskCwd, TaskRecord, apply_turn_states_projection, project_managed_worktree_cwd,
-        task_record_from_conversation,
+        ResolvedTaskCwd, TaskRecord, apply_managed_task_metadata, apply_turn_states_projection,
+        project_managed_worktree_cwd, task_record_from_conversation,
     },
     runtime::{TaskAgent, TaskRuntime, TaskRuntimeSignal},
     sync::TaskSync,
@@ -606,14 +606,7 @@ impl DetailContext {
             window_detail_events(events, owned_extent, &cursor, older_turns);
         let managed = self.store_get(&thread_id).await?;
         if let Some(current) = managed {
-            task.title = current.display_name.clone();
-            task.claude_config_dir = current.run_by.claude_config_dir().map(str::to_string);
-            task.last_completed_ms = task.last_completed_ms.max(current.last_completed_at_ms);
-            task.unseen = task.last_completed_ms.is_some_and(|completed_ms| {
-                current
-                    .last_seen_activity_ms
-                    .is_none_or(|seen_ms| seen_ms < completed_ms)
-            });
+            apply_managed_task_metadata(&mut task, &current);
             let (projected_events, file_links) = self.file_links.project_task(&task, &events).await;
             events = projected_events;
             let provider = Some(current.run_by.provider());
@@ -3787,6 +3780,7 @@ mod request_tests {
                 preview: "canonical assistant response".to_string(),
                 thread_status: ThreadStatus::Idle,
                 background_work: false,
+                background_blocks_archive: false,
                 latest_turn_status: Some(TurnStatus::Completed),
                 active_turn: None,
                 cwd: "/tmp".to_string(),

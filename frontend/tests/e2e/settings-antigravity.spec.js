@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { copilotSettings } from "./support/copilot-settings.js";
+import { museSettings } from "./support/muse-settings.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
 import {
@@ -265,7 +267,9 @@ test("keeps AGY Settings gutters and header alignment consistent with the other 
   await installBrowserDefaults(page);
   await page.route("**/api/antigravity/**", route => route.fulfill({ json: base() }));
   const layouts = [];
-  for (const name of ["codex", "claude", "grok", "antigravity"]) {
+  await page.route("**/api/copilot/status", route => route.fulfill({json:copilotSettings}));
+  await page.route("**/api/muse/status", route => route.fulfill({json:museSettings}));
+  for (const name of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
     await page.goto(`/settings/${name}`);
     const owner = page.locator(`caffold-settings-${name}-page`);
     await expect(owner.locator(".settings-content-section > header")).toBeVisible();

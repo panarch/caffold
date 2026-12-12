@@ -6,19 +6,19 @@
 
 use axum::extract::Path as AxumPath;
 
-use crate::agent::{AgentError, ItemKind, ThreadStatus, TurnPage};
+use crate::agent::{ItemKind, ThreadStatus, TurnPage, antigravity, codex};
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::lifecycle::{ForkTarget, ForkTask, ForkTaskSource};
-use crate::app::tasks::runtime::TaskAgent;
-use crate::task_store::{ManagedSection, ManagedTask, RunBy, TaskProvider};
+use crate::app::tasks::runtime::TaskRuntime;
+use crate::task_store::{ManagedSection, ManagedTask, TaskProvider, TaskStore};
 use axum::extract::State;
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use super::CreatedTaskResponse;
-use super::commands::{new_task_agent, task_cwd};
+use super::commands::task_cwd;
 use super::membership::task_store_join_error;
 use super::store::task_store_api_error;
 use crate::app::tasks::presence::moved_refusal;
@@ -32,7 +32,6 @@ pub(super) fn routes() -> Router<TaskState> {
 }
 
 const TASK_FORK_PREVIEW_MESSAGES: usize = 12;
-const CODEX_THREAD_URI_PREFIX: &str = "codex://threads/";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,11 +58,13 @@ struct CreateTaskForkRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskForkSourcePreview {
-    provider: String,
+    provider: TaskProvider,
     source_id: String,
     display_name: String,
     summary: Option<String>,
     status: ThreadStatus,
+    background_work: bool,
+    can_fork: bool,
     cwd: Option<String>,
     last_activity_ms: Option<u64>,
     recent_history: Vec<TaskForkPreviewMessage>,
@@ -80,19 +81,26 @@ async fn preview_task_fork_source(
     State(state): State<TaskState>,
     Json(request): Json<TaskForkSourceRequest>,
 ) -> Result<Json<TaskForkSourcePreview>, ApiError> {
-    let source_id = task_fork_source_id(&request.provider, &request.source_id)?;
-    let provider = request.provider.trim();
-    let source = external_fork_source(&state, provider, &source_id).await?;
-    let agent = fork_agent(&state, provider, source.owner(), "").await?;
-    let source = source.read(&agent.driver(), true).await?;
-    let conversation = source.conversation;
-    let history = source.turns_page.unwrap_or_default();
+    let (provider, source_id) = task_fork_source_id(&request.provider, &request.source_id)?;
+    let source =
+        external_fork_source(&state.task_store, &state.task_runtime, provider, &source_id).await?;
+
+    let agent = state
+        .task_runtime
+        .fork_agent(provider, source.owner(), "")
+        .await?;
+    let preview = source.read(&agent.driver(), true).await?;
+
+    let conversation = preview.conversation;
+    let history = preview.turns_page.unwrap_or_default();
 
     Ok(Json(TaskForkSourcePreview {
-        provider: provider.to_owned(),
+        provider,
         source_id,
         display_name: projection::conversation_display_name(&conversation),
         summary: non_empty_fork_metadata(&conversation.preview),
+        background_work: conversation.background_work.is_active(),
+        can_fork: source.can_fork(&conversation),
         status: conversation.status,
         cwd: non_empty_fork_metadata(&conversation.cwd),
         last_activity_ms: conversation
@@ -116,11 +124,15 @@ async fn create_task_fork_owned(
     state: TaskState,
     request: CreateTaskForkRequest,
 ) -> Result<Json<CreatedTaskResponse>, ApiError> {
-    let source_id = task_fork_source_id(&request.provider, &request.source_id)?;
+    let (provider, source_id) = task_fork_source_id(&request.provider, &request.source_id)?;
     let (section, cwd) = task_fork_target_context(&state, &request.section_id).await?;
-    let provider = request.provider.trim();
-    let source = external_fork_source(&state, provider, &source_id).await?;
-    let agent = fork_agent(&state, provider, source.owner(), &cwd).await?;
+    let source =
+        external_fork_source(&state.task_store, &state.task_runtime, provider, &source_id).await?;
+
+    let agent = state
+        .task_runtime
+        .fork_agent(provider, source.owner(), &cwd)
+        .await?;
     let created = state
         .lifecycle
         .fork_task(
@@ -161,13 +173,10 @@ async fn fork_task_owned(
 ) -> Result<Json<CreatedTaskResponse>, ApiError> {
     let source = fork_source_task(&state, &thread_id).await?;
     let cwd = task_cwd(&state, Some(&request.cwd))?;
-    let agent = fork_agent(
-        &state,
-        source.run_by.provider().as_str(),
-        Some(&source),
-        &cwd,
-    )
-    .await?;
+    let agent = state
+        .task_runtime
+        .fork_agent(source.run_by.provider(), Some(&source), &cwd)
+        .await?;
     let created = state
         .lifecycle
         .fork_task(
@@ -191,25 +200,6 @@ async fn fork_task_owned(
     }))
 }
 
-/// The agent a fork reads its source through and creates its child with.
-///
-/// Claude forks within one config directory, so a conversation a Caffold Task
-/// owns is read from that Task's, and the child is created there too. Any other
-/// conversation is looked for where new Tasks run.
-async fn fork_agent(
-    state: &TaskState,
-    provider: &str,
-    owner: Option<&ManagedTask>,
-    cwd: &str,
-) -> Result<TaskAgent, ApiError> {
-    match owner.map(|owner| &owner.run_by) {
-        Some(RunBy::Claude { config_dir, .. }) if provider == "claude" => Ok(TaskAgent::Claude {
-            driver: state.task_runtime.claude().driver(cwd, config_dir.clone()),
-        }),
-        _ => new_task_agent(state, Some(provider), cwd).await,
-    }
-}
-
 fn fork_created_but_unreadable(thread_id: &str, error: ApiError) -> ApiError {
     let mut body = crate::app::error::ErrorBody::new(
         "task_fork_created",
@@ -219,65 +209,57 @@ fn fork_created_but_unreadable(thread_id: &str, error: ApiError) -> ApiError {
     ApiError::Diagnostic(Box::new(body))
 }
 
-fn task_fork_source_id(provider: &str, source_id: &str) -> Result<String, ApiError> {
+fn task_fork_source_id(
+    provider: &str,
+    source_id: &str,
+) -> Result<(TaskProvider, String), ApiError> {
     let provider = provider.trim();
-    match provider {
-        "codex" | "claude" | "grok" | "antigravity" | "copilot" => {}
-        _ => {
-            return Err(ApiError::BadRequest {
-                code: "task_fork_provider_invalid",
-                message: "provider must be codex, claude, grok, antigravity or copilot".into(),
-            });
+    let provider = TaskProvider::from_name(provider).ok_or_else(|| ApiError::BadRequest {
+        code: "task_fork_provider_invalid",
+        message: "Caffold does not drive that agent.".into(),
+    })?;
+
+    let id = source_id.trim();
+    let source_id = match provider {
+        TaskProvider::Codex => codex::fork_source_id(id),
+        TaskProvider::Antigravity => antigravity::fork_source_id(id),
+        TaskProvider::Muse | TaskProvider::Copilot | TaskProvider::Grok | TaskProvider::Claude => {
+            (id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+                && uuid::Uuid::parse_str(id).is_ok())
+            .then_some(id)
         }
     }
+    .ok_or_else(|| ApiError::BadRequest {
+        code: "task_fork_source_id_invalid",
+        message: "sourceId must be a valid native conversation ID".to_string(),
+    })?;
 
-    let source_id = source_id.trim();
-    let source_id = if provider == "codex" {
-        source_id
-            .strip_prefix(CODEX_THREAD_URI_PREFIX)
-            .unwrap_or(source_id)
-            .trim()
-    } else {
-        source_id
-    };
-    if source_id.is_empty()
-        || source_id.len() > 256
-        || !source_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        || (provider != "codex"
-            && !uuid::Uuid::parse_str(source_id)
-                .is_ok_and(|id| provider != "antigravity" || id.to_string() == source_id))
-    {
-        return Err(ApiError::BadRequest {
-            code: "task_fork_source_id_invalid",
-            message: "sourceId must be a valid native conversation ID".to_string(),
-        });
-    }
-    Ok(source_id.to_string())
+    Ok((provider, source_id.to_string()))
 }
 
 /// Find the Task that owns deletion and mutation of the supplied native session.
 async fn external_fork_source(
-    state: &TaskState,
-    provider: &str,
+    store: &TaskStore,
+    runtime: &TaskRuntime,
+    provider: TaskProvider,
     source_id: &str,
 ) -> Result<ForkTaskSource, ApiError> {
-    let store = state.task_store.clone();
+    let reader = store.clone();
     let id = source_id.to_owned();
-    let mut owner = tokio::task::spawn_blocking(move || store.find(&id))
+    let mut owner = tokio::task::spawn_blocking(move || reader.find(&id))
         .await
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)?;
     if let Some(task) = &owner {
-        if task.run_by.provider().as_str() != provider {
+        if task.run_by.provider() != provider {
             return Err(task_fork_source_provider_mismatch());
         }
-    } else if let Some(
-        provider @ (TaskProvider::Grok | TaskProvider::Antigravity | TaskProvider::Copilot),
-    ) = TaskProvider::from_name(provider)
-    {
-        let store = state.task_store.clone();
+    } else if !matches!(provider, TaskProvider::Codex | TaskProvider::Claude) {
+        // Only agents whose native ID can differ from the Task ID need
+        // a binding lookup. Never hold a store lock during that lookup.
+        let driver = runtime.new_task_agent(provider, "").await?.driver();
+
+        let store = store.clone();
         let tasks = tokio::task::spawn_blocking(move || {
             store.read(|tables| tables.managed_tasks_for_provider(provider))
         })
@@ -285,29 +267,7 @@ async fn external_fork_source(
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)?;
         for task in tasks {
-            let owns = match provider {
-                TaskProvider::Grok => state
-                    .task_runtime
-                    .grok()
-                    .owns_fork_source(&task.task_id, source_id)
-                    .await
-                    .map_err(AgentError::from)?,
-                TaskProvider::Antigravity => state
-                    .task_runtime
-                    .antigravity()
-                    .owns_fork_source(&task.task_id, source_id)
-                    .await
-                    .map_err(AgentError::from)?,
-                TaskProvider::Copilot => {
-                    state
-                        .task_runtime
-                        .copilot()
-                        .owns_fork_source(&task.task_id, source_id)
-                        .await?
-                }
-                TaskProvider::Codex | TaskProvider::Claude => unreachable!("native binding lookup"),
-            };
-            if owns {
+            if driver.owns_fork_source(&task.task_id, source_id).await? {
                 owner = Some(task);
                 break;
             }
@@ -482,11 +442,11 @@ mod tests {
     fn fork_source_id_validation_keeps_the_provider_and_id_explicit() {
         assert_eq!(
             task_fork_source_id(" codex ", " thread-source ").unwrap(),
-            "thread-source"
+            (TaskProvider::Codex, "thread-source".to_string())
         );
         assert_eq!(
             task_fork_source_id("codex", " codex://threads/thread-source ").unwrap(),
-            "thread-source"
+            (TaskProvider::Codex, "thread-source".to_string())
         );
         assert!(matches!(
             task_fork_source_id("other", "thread-source"),
@@ -521,7 +481,10 @@ mod tests {
     #[test]
     fn antigravity_requires_a_canonical_native_session_id() {
         let id = "63910fa2-b1ed-4e64-87b8-b9928c1d7015";
-        assert_eq!(task_fork_source_id("antigravity", id).unwrap(), id);
+        assert_eq!(
+            task_fork_source_id("antigravity", id).unwrap(),
+            (TaskProvider::Antigravity, id.to_string())
+        );
         assert!(matches!(
             task_fork_source_id("antigravity", "session-source"),
             Err(ApiError::BadRequest {
@@ -1217,7 +1180,9 @@ mod tests {
             ..ManagedTask::new("source", RunBy::Codex, Some(1), None, None)
         };
 
-        let owned = fork_agent(&state, "claude", Some(&owner), &cwd)
+        let owned = state
+            .task_runtime
+            .fork_agent(TaskProvider::Claude, Some(&owner), &cwd)
             .await
             .unwrap();
         assert_eq!(
@@ -1227,7 +1192,11 @@ mod tests {
                 config_dir: Some("/Volumes/work/.claude".to_string()),
             }
         );
-        let unowned = fork_agent(&state, "claude", None, &cwd).await.unwrap();
+        let unowned = state
+            .task_runtime
+            .fork_agent(TaskProvider::Claude, None, &cwd)
+            .await
+            .unwrap();
         assert_eq!(
             unowned.run_by(&cwd),
             RunBy::Claude {

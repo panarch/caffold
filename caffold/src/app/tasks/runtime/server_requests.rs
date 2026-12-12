@@ -6,8 +6,8 @@ use std::{
 use super::{ApprovalResolveError, TaskAgent, TaskRuntime};
 use crate::agent;
 use crate::agent::approval::ApprovalSource;
-use crate::agent::codex::{CodexApproval, CodexApprovalError, CodexThreadClient};
-use crate::agent::copilot::ApprovalReply;
+use crate::agent::codex::{CodexApproval, CodexThreadClient};
+
 use crate::agent::driver::REVIEWED_PERMISSION_MODE;
 use crate::agent::{
     ApprovalDecision, ApprovalOutcome, ApprovalRequest, SessionEvent, SessionEventKind,
@@ -67,7 +67,7 @@ enum ApprovalPhase {
 }
 
 /// Which agent is blocked on this answer.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AskedBy {
     Codex {
         generation: u64,
@@ -79,6 +79,22 @@ pub(super) enum AskedBy {
     Grok,
     Antigravity,
     Copilot,
+    Muse,
+}
+
+impl From<&TaskAgent> for AskedBy {
+    fn from(agent: &TaskAgent) -> Self {
+        match agent {
+            TaskAgent::Codex(connection) => Self::Codex {
+                generation: connection.generation,
+            },
+            TaskAgent::Claude { .. } => Self::Claude,
+            TaskAgent::Grok { .. } => Self::Grok,
+            TaskAgent::Antigravity { .. } => Self::Antigravity,
+            TaskAgent::Copilot { .. } => Self::Copilot,
+            TaskAgent::Muse { .. } => Self::Muse,
+        }
+    }
 }
 
 /// One request as its driver wrote it, in the shape the reviewer reads.
@@ -181,17 +197,19 @@ impl TaskRuntime {
             if !pending.request.decisions.contains(&decision) {
                 return Err(ApprovalResolveError::ResolutionMismatch);
             }
-            match (&pending.asked_by, agent) {
-                (AskedBy::Codex { generation }, TaskAgent::Codex(connection)) => {
-                    if *generation != connection.generation {
-                        return Err(ApprovalResolveError::NotFound);
-                    }
-                }
-                (AskedBy::Claude, TaskAgent::Claude { .. }) => {}
-                (AskedBy::Grok, TaskAgent::Grok { .. }) => {}
-                (AskedBy::Antigravity, TaskAgent::Antigravity { .. })
-                | (AskedBy::Copilot, TaskAgent::Copilot { .. }) => {}
-                _ => return Err(ApprovalResolveError::ResolutionMismatch),
+            let owner = AskedBy::from(agent);
+
+            if pending.asked_by != owner {
+                return Err(
+                    if matches!(
+                        (pending.asked_by, owner),
+                        (AskedBy::Codex { .. }, AskedBy::Codex { .. })
+                    ) {
+                        ApprovalResolveError::NotFound
+                    } else {
+                        ApprovalResolveError::ResolutionMismatch
+                    },
+                );
             }
             if pending.phase != ApprovalPhase::Pending {
                 return Err(ApprovalResolveError::NotFound);
@@ -268,55 +286,13 @@ impl TaskRuntime {
         }
         let approval_id = pending.request.id.as_str();
         let thread_id = pending.thread_id.as_str();
-        match (&pending.asked_by, agent) {
-            (AskedBy::Codex { generation }, TaskAgent::Codex(connection)) => {
-                if *generation != connection.generation {
-                    return Err(ApprovalResolveError::Withdrawn);
-                }
-                connection
-                    .client
-                    .resolve_approval(approval_id, decision)
-                    .await
-                    .map_err(|error| match error {
-                        CodexApprovalError::NotFound => ApprovalResolveError::NotFound,
-                        CodexApprovalError::InvalidDecision => {
-                            ApprovalResolveError::ResolutionMismatch
-                        }
-                        CodexApprovalError::Transport(error) => error.into(),
-                    })
-            }
-            (AskedBy::Claude, TaskAgent::Claude { .. }) => self
-                .claude()
-                .resolve_approval(thread_id, approval_id, decision)
-                .await
-                .map_err(|error| match error {
-                    agent::claude::ClaudeError::NoSuchApproval(_) => ApprovalResolveError::NotFound,
-                    error => ApprovalResolveError::Agent(error.into()),
-                }),
-            (AskedBy::Grok, TaskAgent::Grok { .. }) => self
-                .grok()
-                .resolve_approval(thread_id, approval_id, decision)
-                .await
-                .map_err(|error| match error {
-                    agent::grok::GrokError::NoSuchApproval(_) => ApprovalResolveError::NotFound,
-                    error => ApprovalResolveError::Agent(error.into()),
-                }),
-            (AskedBy::Copilot, TaskAgent::Copilot { .. }) => match self
-                .copilot
-                .resolve_approval(thread_id, approval_id, decision, source)
-                .await
-            {
-                Ok(ApprovalReply::Delivered) => Ok(()),
-                Ok(ApprovalReply::NoLongerPending) => Err(ApprovalResolveError::Withdrawn),
-                Err(error) => Err(ApprovalResolveError::Unconfirmed(error)),
-            },
-            (AskedBy::Antigravity, TaskAgent::Antigravity { .. }) => self
-                .antigravity
-                .resolve_approval(thread_id, approval_id, decision)
-                .await
-                .map_err(|error| ApprovalResolveError::Agent(error.into())),
-            _ => unreachable!("reply claimed for the matching provider"),
+        if pending.asked_by != AskedBy::from(agent) {
+            return Err(ApprovalResolveError::Withdrawn);
         }
+        agent
+            .driver()
+            .answer_approval(thread_id, approval_id, decision, source)
+            .await
     }
 
     pub(super) async fn record_codex_approval(
@@ -457,7 +433,7 @@ impl TaskRuntime {
             (
                 pending.thread_id.clone(),
                 pending.request.clone(),
-                pending.asked_by.clone(),
+                pending.asked_by,
             )
         };
         let store = self.task_store.clone();
@@ -478,9 +454,11 @@ impl TaskRuntime {
                 .reviewed_permissions(&thread_id)
                 .await
                 .ok()?,
-            AskedBy::Codex { .. } | AskedBy::Claude | AskedBy::Grok | AskedBy::Copilot => {
-                managed.permission_mode.as_deref() == Some(REVIEWED_PERMISSION_MODE)
-            }
+            AskedBy::Codex { .. }
+            | AskedBy::Claude
+            | AskedBy::Grok
+            | AskedBy::Copilot
+            | AskedBy::Muse => managed.permission_mode.as_deref() == Some(REVIEWED_PERMISSION_MODE),
         };
         if !reviewed_mode {
             return None;
@@ -491,12 +469,17 @@ impl TaskRuntime {
         // the difference — which an approval proves there is. Codex names its
         // directory on the request itself; the row answers for neither and is
         // the last word only when nothing else has one.
-        let working_directory = match &asked_by {
-            AskedBy::Claude => self.claude.working_directory(&thread_id).await,
-            AskedBy::Grok => self.grok.working_directory(&thread_id).await.ok(),
-            AskedBy::Copilot => self.copilot.working_directory(&thread_id).await.ok(),
-            AskedBy::Antigravity => self.antigravity.working_directory(&thread_id).await.ok(),
-            AskedBy::Codex { .. } => request.detail.cwd.clone(),
+        let working_directory = if matches!(asked_by, AskedBy::Codex { .. }) {
+            request.detail.cwd.clone()
+        } else {
+            self.agent_for(&managed)
+                .await
+                .ok()?
+                .driver()
+                .working_directory(&thread_id)
+                .await
+                .ok()
+                .flatten()
         }
         .or_else(|| managed.run_by.cwd().map(str::to_string));
         reviewer
@@ -715,8 +698,9 @@ impl TaskRuntime {
         });
     }
 
-    pub(super) async fn end_copilot_approval(
+    pub(super) async fn end_provider_approval(
         &self,
+        owner: AskedBy,
         thread_id: &str,
         id: &str,
         outcome: ApprovalOutcome,
@@ -725,10 +709,10 @@ impl TaskRuntime {
         let Some(pending) = approvals.get_mut(id) else {
             return;
         };
-        if pending.thread_id != thread_id || !matches!(pending.asked_by, AskedBy::Copilot) {
+        if pending.thread_id != thread_id || pending.asked_by != owner {
             return;
         }
-        // The SDK can announce our answer before returning its receipt. Preserve that
+        // A provider can announce our answer before returning its receipt. Preserve that
         // evidence if the receipt is lost, and give a confirmed local reply its provenance.
         if outcome != ApprovalOutcome::Expired {
             match pending.phase {
@@ -744,8 +728,9 @@ impl TaskRuntime {
         approvals.remove(id);
     }
 
-    pub(super) async fn restore_copilot_approvals(
+    pub(super) async fn restore_provider_approvals(
         &self,
+        owner: AskedBy,
         thread_id: &str,
         requests: Vec<ApprovalRequest>,
     ) {
@@ -757,17 +742,17 @@ impl TaskRuntime {
             .iter()
             .filter(|(id, pending)| {
                 pending.thread_id == thread_id
-                    && matches!(pending.asked_by, AskedBy::Copilot)
+                    && pending.asked_by == owner
                     && !remaining.contains(*id)
             })
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for id in missing {
-            self.end_copilot_approval(thread_id, &id, ApprovalOutcome::Unavailable)
+            self.end_provider_approval(owner, thread_id, &id, ApprovalOutcome::Unavailable)
                 .await;
         }
         for request in requests {
-            self.record_pending_approval(thread_id, request, now_ms(), AskedBy::Copilot)
+            self.record_pending_approval(thread_id, request, now_ms(), owner)
                 .await;
         }
     }
@@ -837,8 +822,8 @@ mod tests {
 
     use super::*;
     use crate::agent::codex::{
-        self, CodexConnection, CodexServerRequest, CodexThreadError, MockCodexResponse,
-        session_events,
+        self, CodexApprovalError, CodexConnection, CodexServerRequest, CodexThreadError,
+        MockCodexResponse, session_events,
     };
     use crate::app::decision_model::{self, PermissionReviewer};
     use crate::app::tasks::{
@@ -1288,7 +1273,7 @@ mod tests {
             ))
         ));
         runtime
-            .restore_copilot_approvals(&task, vec![request])
+            .restore_provider_approvals(AskedBy::Copilot, &task, vec![request])
             .await;
         {
             let approvals = runtime.approvals.lock().await;
@@ -1298,7 +1283,9 @@ mod tests {
         assert_eq!(events.for_thread(&task).len(), 1);
         assert_eq!(asked.lock().unwrap().len(), 1);
 
-        runtime.restore_copilot_approvals(&task, vec![]).await;
+        runtime
+            .restore_provider_approvals(AskedBy::Copilot, &task, vec![])
+            .await;
         assert!(!runtime.approvals.lock().await.contains_key(&id));
         let recorded = events.for_thread(&task);
         assert_eq!(recorded.len(), 2);
@@ -1331,9 +1318,16 @@ mod tests {
             pending.clone()
         };
         runtime
-            .end_copilot_approval(&task, &id, ApprovalOutcome::AnsweredElsewhere)
+            .end_provider_approval(
+                AskedBy::Copilot,
+                &task,
+                &id,
+                ApprovalOutcome::AnsweredElsewhere,
+            )
             .await;
-        runtime.restore_copilot_approvals(&task, vec![]).await;
+        runtime
+            .restore_provider_approvals(AskedBy::Copilot, &task, vec![])
+            .await;
         runtime
             .withdraw_unanswerable_approvals(
                 1,

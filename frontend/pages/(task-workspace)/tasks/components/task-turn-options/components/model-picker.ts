@@ -6,6 +6,7 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
+import { agentDisplayName } from "#app/api.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import {
   directionalValue,
@@ -278,7 +279,7 @@ export class CaffoldTaskModelPicker extends CaffoldElement {
       agents.find((agent) => agent.provider === this.state.browse) ??
       agents[0];
     const provider = browsed?.provider ?? "";
-    const label = PROVIDER_LABELS[provider] ?? provider;
+    const label = agentDisplayName(provider);
     // An agent whose models could not be read says why in their place, with
     // the way to its Settings; one whose models are still on their way says
     // so; another agent of an existing Task offers the handoff; otherwise the
@@ -476,7 +477,7 @@ function providerOption(
   hints: ActionHints,
 ) {
   const { provider } = agent;
-  const label = PROVIDER_LABELS[provider] ?? provider;
+  const label = agentDisplayName(provider);
   const failed = agent.state === "failed";
   return html`<button
     ${hints.button({
@@ -663,14 +664,6 @@ function modelFallback(reason: string) {
   });
   return html`<p class="task-model-note">${message}</p>`;
 }
-
-const PROVIDER_LABELS: Record<string, string> = {
-  codex: "Codex",
-  claude: "Claude",
-  grok: "Grok",
-  antigravity: "Antigravity",
-  copilot: "GitHub Copilot",
-};
 
 declare global {
   interface HTMLElementEventMap {

@@ -345,7 +345,12 @@ impl GrokClient {
         }
         if settings_changed {
             let settings = self.settings_of(thread_id).await;
-            self.report(thread_id, SessionEventKind::SettingsChanged { settings });
+            self.report(
+                thread_id,
+                SessionEventKind::SettingsChanged {
+                    settings: super::driver::read_settings(&settings),
+                },
+            );
         }
     }
 

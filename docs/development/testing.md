@@ -636,3 +636,45 @@ An actual replacement of `/Applications/Caffold Server.app` is direct runtime
 validation, not an automated test. Perform it only when the change needs user
 review in the installed application, then verify the expected build ID and port
 owner as described in the macOS development guide.
+
+## Muse Code integration
+
+Run `cargo test -p caffold muse` for the driver and
+`cargo test -p caffold --test muse_msp` for the HTTP and process boundary.
+The scripted peer uses Node and an isolated data directory. It covers
+context reports, interrupted and failed turns across history pages, output
+reads split inside a character and live background work. Catalog tests use
+the Task's signed HTTP endpoint and exercise refused releases, incomplete
+inventories and retries. The peer needs neither a Muse installation nor
+credentials. The Muse Settings browser scenarios use synthetic account
+and usage data.
+
+With Muse Code 1.4.28 or a compatible 1.x CLI on `PATH`, run these commands
+from the repository root. The first checks both generated schemas. The
+second uses a disposable daemon, a local model endpoint and a process-local
+test key. It checks a running model call and a pending approval across
+graceful and forced backend replacements. The catalog case marks a binding
+stale, sends a prompt before opening the Task and checks the native session,
+visible history and a real HTTP tool call. Other cases cover Task identity,
+independent forks, deletion under lock, a daemon restart, worktree
+continuation, handoff while a tool is running and after it finishes, and
+protection of uncommitted changes.
+The external fork case uses `muse exec --provider echo` to create a session
+outside Caffold. It checks read-only preview, refusal without workspace trust,
+retry on a trusted test daemon, a follow-up turn and deletion of the child.
+
+```sh
+cargo test -p caffold --test muse_protocol -- --ignored
+cargo test -p caffold --test muse_live -- --ignored --skip a_single_live --test-threads=1
+```
+
+The remaining case uses the host's Muse login and can incur a model charge.
+Run it only with an account that can use Ember 1.1. It compares Settings
+and the composer, selects `muse-ember-1.1` with `medium` reasoning through the
+Task API and submits one prompt. After replacing Caffold it approves only
+the Task rename, then checks the title, model, reasoning level, original turn
+and single user message.
+
+```sh
+cargo test -p caffold --test muse_live a_single_live -- --ignored --test-threads=1
+```

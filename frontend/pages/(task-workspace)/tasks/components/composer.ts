@@ -354,13 +354,18 @@ export class CaffoldTaskComposer extends CaffoldElement {
   // Give back the messages a stop cancelled before the agent took them in,
   // in the order they were sent and ahead of anything written since, so they
   // can be sent again.
-  restoreCancelledPrompts(prompts: Array<{ prompt?: string } | null> = []) {
+  restoreCancelledPrompts(
+    prompts: Array<{
+      prompt?: string;
+      attachments?: ComposerAttachment[];
+    } | null> = [],
+  ) {
     if (!prompts.length) {
       return false;
     }
     this.restoreAheadOfDraft(
       prompts.map((sent) => sent?.prompt ?? ""),
-      [],
+      prompts.flatMap((sent) => sent?.attachments ?? []),
     );
     this.draw();
     return true;

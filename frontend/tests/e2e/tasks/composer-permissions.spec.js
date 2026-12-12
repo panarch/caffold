@@ -874,6 +874,59 @@ test("approval modes follow the agent the chosen model belongs to", { tag: "@ser
   ).toHaveCount(0);
 });
 
+test("a Muse model keeps its own reasoning choices open until a level is picked", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  await installTaskApiFixture(page, {
+    permissions: {
+      defaultMode: ":ask-me",
+      options: [{ mode: ":ask-me", label: "Ask", description: "Ask before tools", allowed: true, dangerous: false }],
+    },
+  });
+  const created = await captureTaskCreation(page);
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) =>
+    fulfillAgentModels(route, {
+      json: {
+        models: [
+          {
+            provider: "muse", model: "muse-spark-1.2", displayName: "muse-spark-1.2",
+            isDefault: true, defaultEffort: "xhigh",
+            efforts: ["minimal", "low", "medium", "high", "xhigh"], speeds: [],
+          },
+          {
+            provider: "muse", model: "muse-ember-1.1", displayName: "muse-ember-1.1",
+            isDefault: false, defaultEffort: "max",
+            efforts: ["minimal", "low", "medium", "high", "xhigh", "max"], speeds: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/tasks/new?cwd=src");
+  const form = page.locator('.task-new-form[data-task-form="create"]');
+  const picker = form.getByRole("button", { name: /Choose model/ });
+  await expect(picker).toContainText("xhigh");
+  await picker.press("Enter");
+  const menu = form.getByRole("menu");
+  await expect(menu.locator('[data-effort="max"]')).toHaveCount(0);
+  await menu.locator('[data-model="muse-ember-1.1"]').press("Enter");
+  await expect(menu).toBeVisible();
+  await expect(menu.locator("[data-effort] strong")).toHaveText([
+    "minimal", "low", "medium", "high", "xhigh", "max",
+  ]);
+  await expect(menu.locator('[data-effort="max"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(menu.locator("[data-speed]")).toHaveCount(0);
+  await menu.locator('[data-effort="medium"]').press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(picker).toBeFocused();
+  await expect(picker).toContainText("medium");
+  const prompt = form.getByRole("textbox", { name: "New task prompt" });
+  await prompt.fill("Check my selection");
+  await prompt.press("Enter");
+  await expect.poll(() => created.body).toMatchObject({
+    provider: "muse", model: "muse-ember-1.1", effort: "medium",
+  });
+});
+
 test("a model that works at one depth offers no depth to choose", { tag: "@all-viewports" }, async ({
   page,
 }) => {

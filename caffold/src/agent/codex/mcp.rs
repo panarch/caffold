@@ -14,13 +14,12 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::agent::http_mcp::{
     CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME, McpBindings, McpResource,
-    McpSessionAuthorization, McpSessionSigner, looks_like_thread_session, new_binding_value,
-    valid_binding,
+    McpSessionAuthorization, McpSessionSigner, caffold_tools_digest, looks_like_thread_session,
+    new_binding_value, valid_binding,
 };
 
 pub(super) const SESSION_READY: McpResource = McpResource {
@@ -86,11 +85,10 @@ pub(crate) struct CodexMcpBindings {
 impl CodexMcpBindings {
     /// `endpoint` is the address Codex is told to reach Caffold's MCP server at.
     pub(crate) fn new(endpoint: String, signer: McpSessionSigner, tools: &[Value]) -> Self {
-        let catalog = serde_json::to_vec(tools).expect("MCP tool definitions are JSON");
         Self {
             inner: Arc::new(CodexMcpBindingsInner {
                 endpoint,
-                tools_digest: format!("{:x}", Sha256::digest(catalog)),
+                tools_digest: caffold_tools_digest(tools),
                 state: StdMutex::new(BindingState::default()),
                 signer,
             }),

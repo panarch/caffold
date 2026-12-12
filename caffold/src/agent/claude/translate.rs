@@ -381,6 +381,7 @@ impl ToolCalls {
 fn tool_kind(name: &str, input: &Value, result: Option<&Value>) -> ItemKind {
     match name {
         "Bash" => ItemKind::CommandExecution(CommandExecution {
+            output_truncated: false,
             command: string_field(input, "command"),
             cwd: None,
             output: result.and_then(text_of),

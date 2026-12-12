@@ -1,7 +1,7 @@
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
-import type { TaskEvent } from "#app/api.js";
+import { getCommandOutput, type TaskEvent } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
@@ -29,9 +29,16 @@ interface CommandView {
   cwd: string;
   status: string;
   output: string;
+  fullOutputId: string | null;
   exitCode: number | null;
   durationMs: number | null;
   createdMs: number | null;
+}
+
+interface StoredOutput {
+  itemId: string;
+  request: AbortController;
+  result: { text: string } | "failed" | null;
 }
 
 /**
@@ -48,6 +55,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   static override styles = styles;
 
   private command: CommandView | null = null;
+  private stored: StoredOutput | null = null;
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly content = new DrawnRef<CaffoldTaskContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
@@ -58,7 +66,8 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
   private openings = 0;
 
   openCommand(event: TaskEvent) {
-    this.command = commandView(event);
+    this.cancelOutput();
+    this.showCommand(event);
     this.openings += 1;
     this.requestUpdate();
     this.performUpdate();
@@ -85,14 +94,57 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
         eventIdentityKey(event) === open.key,
     );
     if (next) {
-      this.command = commandView(next);
+      this.showCommand(next);
       this.requestUpdate();
     }
+  }
+
+  private showCommand(event: TaskEvent) {
+    this.command = commandView(event);
+    const itemId = this.command.fullOutputId;
+    if (this.stored?.itemId === itemId) return;
+
+    this.cancelOutput();
+    if (!itemId) return;
+    const request = new AbortController();
+    this.stored = { itemId, request, result: null };
+    void this.loadOutput(this.stored);
+  }
+
+  private async loadOutput(stored: StoredOutput) {
+    try {
+      const text = await getCommandOutput(
+        this.threadId,
+        stored.itemId,
+        stored.request.signal,
+      );
+      stored.result = { text };
+    } catch {
+      stored.result = "failed";
+    }
+    if (this.stored === stored) this.requestUpdate();
+  }
+
+  private cancelOutput() {
+    this.stored?.request.abort();
+    this.stored = null;
+  }
+
+  private closed() {
+    this.cancelOutput();
+    this.command = null;
+    this.requestUpdate();
+  }
+
+  override disconnectedCallback() {
+    this.cancelOutput();
+    super.disconnectedCallback();
   }
 
   // Leaving the Task does not return focus to a conversation that is no
   // longer the one in front of the user.
   dismiss() {
+    this.cancelOutput();
     this.content.value?.close(undefined, { focusOpener: false });
   }
 
@@ -131,6 +183,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
     const threadId = this.threadId;
     return html`<caffold-task-content-dialog
       ${drawn(this.content)}
+      @close=${this.closed}
       .heading=${message(copy.commandOutput)}
       .subheading=${statusLabel}
       .closeLabel=${message(copy.closeCommandOutput)}
@@ -154,7 +207,7 @@ export class CaffoldTaskCommandDialog extends CaffoldElement {
         command
           ? keyed(
               this.openings,
-              commandTemplate(command, statusLabel, {
+              commandTemplate(command, statusLabel, this.stored?.result, {
                 surfaces: this.surfaces,
                 output: this.output,
                 clipRoots: () => [this.body.value],
@@ -178,8 +231,10 @@ interface CommandOutputParts {
 function commandTemplate(
   command: CommandView,
   statusLabel: string,
+  stored: StoredOutput["result"] | undefined,
   { surfaces, output, clipRoots }: CommandOutputParts,
 ) {
+  const text = stored && stored !== "failed" ? stored.text : command.output;
   const noOutput =
     command.status === "inProgress"
       ? message(copy.noOutputYet)
@@ -228,15 +283,18 @@ function commandTemplate(
       aria-labelledby="task-command-output-title"
     >
       <h3 id="task-command-output-title">${message(copy.output)}</h3>
+      ${stored === "failed" ? html`<div role="status">${message(copy.fullOutputUnavailable)}</div>` : nothing}
       ${
-        command.output
-          ? html`<caffold-task-code-block
+        stored === null
+          ? html`<div role="status">${message(copy.loadingOutput)}</div>`
+          : text
+            ? html`<caffold-task-code-block
               ${drawn(output)}
               .label=${message(copy.plainText)}
-              .text=${command.output}
+              .text=${text}
               .complete=${command.status !== "inProgress"}
             ></caffold-task-code-block>`
-          : html`<pre
+            : html`<pre
               ${surfaces.surface({
                 id: "output",
                 label: () => message(copy.commandOutput),
@@ -260,6 +318,7 @@ function commandView(event: TaskEvent): CommandView {
       ? commandResult(event)
       : `${payload.status ?? ""}`.trim() || "unknown",
     output: `${payload.output ?? ""}`,
+    fullOutputId: payload.outputTruncated ? (payload.itemId ?? null) : null,
     exitCode: finiteNumber(payload.exitCode),
     durationMs: finiteNumber(payload.durationMs),
     createdMs: taskEventObservedMs(event),

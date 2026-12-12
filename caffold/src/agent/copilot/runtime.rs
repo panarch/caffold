@@ -4,6 +4,7 @@ use super::{
     CopilotClient, CopilotRuntimeEvent, permission::pending_permissions, protocol::Operation,
     transport::runner_error,
 };
+use crate::agent::BackgroundWork;
 use crate::agent::{AgentError, SessionEvent, SessionEventKind, ThreadStatus};
 use tokio::sync::RwLockReadGuard;
 
@@ -80,7 +81,7 @@ impl CopilotClient {
             status: ThreadStatus::Idle,
         });
         publish(SessionEventKind::BackgroundWorkChanged {
-            background_work: false,
+            background_work: BackgroundWork::None,
         });
         let _ = self.inner.events.send(CopilotRuntimeEvent::Closed {
             conversation_id: task.into(),

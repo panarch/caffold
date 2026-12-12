@@ -9,7 +9,6 @@ use uuid::Uuid;
 
 use super::TaskRuntime;
 use crate::agent::browser_tools;
-use crate::agent::codex::CodexThreadClient;
 use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
 use crate::agent::http_mcp::{
     ISOLATE_CURRENT_TASK_TOOL_NAME, IsolateCurrentTaskArguments,
@@ -110,137 +109,25 @@ impl TaskRuntime {
         let Some(managed) = self.managed_task(thread_id).await? else {
             return Err(unmanaged_task_error(tool));
         };
-        match &managed.run_by {
-            RunBy::Codex => {
-                let connection = self
-                    .connection()
-                    .await
-                    .map_err(|error| format!("Caffold could not reach Codex: {error}"))?;
-                self.execute_caffold_tool(&connection.client, &managed, tool, arguments, origin)
-                    .await
-            }
-            RunBy::Grok { .. } => {
-                self.execute_grok_tool(&managed, tool, arguments, origin)
-                    .await
-            }
-            RunBy::Copilot { .. } => {
-                self.execute_copilot_tool(&managed, tool, arguments, origin)
-                    .await
-            }
-            RunBy::Antigravity { .. } => {
-                self.execute_antigravity_tool(&managed, tool, arguments, origin)
-                    .await
-            }
-            RunBy::Claude { .. } => Err(
+        if matches!(managed.run_by, RunBy::Claude { .. }) {
+            return Err(
                 "Claude Tasks reach Caffold's tools through their own session, not this endpoint."
-                    .to_string(),
-            ),
+                    .into(),
+            );
         }
-    }
-
-    async fn execute_caffold_tool(
-        &self,
-        client: &CodexThreadClient,
-        managed: &ManagedTask,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-        origin: Option<Uuid>,
-    ) -> Result<String, String> {
-        let thread_id = managed.task_id.as_str();
-        if matches!(tool, CaffoldTaskTool::RenameCurrentTask) {
-            let name = RenameCurrentTaskArguments::parse(arguments)?;
-            client
-                .set_thread_name(thread_id, &name)
-                .await
-                .map_err(|error| format!("Caffold could not rename the current task: {error}"))?;
-            if let Err(error) = self.persist_display_name(thread_id, &name).await {
-                if let Err(rollback_error) = client
-                    .set_thread_name(thread_id, &managed.display_name)
-                    .await
-                {
-                    eprintln!(
-                        "failed to roll back Codex Task rename after local projection failure: {rollback_error}"
-                    );
-                }
-                return Err(format!(
-                    "Caffold renamed Codex but could not persist the Task name: {error}"
-                ));
-            }
-            if let Some(lifecycle) = &self.lifecycle {
-                lifecycle.refresh_task_list();
-            }
-            return Ok(format!("Renamed the current Caffold task to `{name}`."));
-        }
-
-        let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
-        let include_changes = args.include_changes;
-        let isolation = self
-            .reserve_worktree_isolation(thread_id, origin, args.continue_with.take())
-            .await?;
-        let thread = client
-            .read_thread(thread_id)
+        let driver = self
+            .agent_for(&managed)
             .await
-            .map_err(|error| format!("Caffold could not read the current task: {error}"))?;
-        let task_name = thread
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .or_else(|| {
-                let preview = thread.preview.trim();
-                (!preview.is_empty()).then_some(preview)
-            })
-            .unwrap_or("task")
-            .to_string();
-        let lifecycle = self
-            .lifecycle
-            .as_ref()
-            .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-        let isolated = isolation
-            .prepare_worktree(lifecycle, thread.cwd.into(), task_name, args)
-            .await
-            .map_err(|error| format!("Caffold could not isolate the current task: {error}"))?;
-        let registered = isolation.prepared(&isolated);
-        Ok(isolated_answer(isolated, include_changes, registered))
-    }
-
-    /// The Grok half of the same two tools.
-    ///
-    /// A Task's name is kept in Caffold's store and on the leader's session
-    /// both, so a rename lands on both or on neither. Isolation prepares the
-    /// worktree the way every agent's does; the session follows by being
-    /// forked there once the turn that asked has ended, and that intent is
-    /// what gets written down here.
-    async fn execute_grok_tool(
-        &self,
-        managed: &ManagedTask,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-        origin: Option<Uuid>,
-    ) -> Result<String, String> {
-        let thread_id = managed.task_id.as_str();
+            .map_err(|e| e.to_string())?
+            .driver();
         match tool {
             CaffoldTaskTool::RenameCurrentTask => {
                 let name = RenameCurrentTaskArguments::parse(arguments)?;
-                self.grok
-                    .rename_conversation(thread_id, &name)
-                    .await
-                    .map_err(|error| {
-                        format!("Caffold could not rename the current task: {error}")
-                    })?;
+                driver.rename_task(thread_id, &name).await?;
                 if let Err(error) = self.persist_display_name(thread_id, &name).await {
-                    if let Err(rollback_error) = self
-                        .grok
-                        .rename_conversation(thread_id, &managed.display_name)
-                        .await
-                    {
-                        eprintln!(
-                            "failed to roll back Grok Task rename after local projection failure: {rollback_error}"
-                        );
-                    }
-                    return Err(format!(
-                        "Caffold renamed Grok but could not persist the Task name: {error}"
-                    ));
+                    return Err(driver
+                        .rename_failed(thread_id, &managed.display_name, error)
+                        .await);
                 }
                 if let Some(lifecycle) = &self.lifecycle {
                     lifecycle.refresh_task_list();
@@ -249,157 +136,47 @@ impl TaskRuntime {
             }
             CaffoldTaskTool::IsolateCurrentTask => {
                 let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
-                let include_changes = args.include_changes;
-                let isolation = self
-                    .reserve_worktree_isolation(thread_id, origin, args.continue_with.take())
-                    .await?;
-                let source = self
-                    .grok
-                    .working_directory(thread_id)
-                    .await
-                    .map_err(|error| format!("Caffold could not read the current task: {error}"))?;
-                let task_name = {
-                    let name = managed.display_name.trim();
-                    if name.is_empty() { "task" } else { name }.to_string()
-                };
-                let lifecycle = self
-                    .lifecycle
-                    .as_ref()
-                    .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-                let isolated = isolation
-                    .prepare_worktree(lifecycle, source.into(), task_name, args)
-                    .await
-                    .map_err(|error| {
-                        format!("Caffold could not isolate the current task: {error}")
-                    })?;
-                let worktree_path = match &isolated {
-                    IsolateOutcome::AlreadyReady { worktree, .. }
-                    | IsolateOutcome::Isolated { worktree, .. } => worktree.worktree_path.clone(),
-                };
-                self.grok
-                    .plan_switch(thread_id, &worktree_path)
-                    .await
-                    .map_err(|error| {
-                        format!(
-                            "Caffold prepared the worktree at `{worktree_path}` but could not \
-                             write down the move there: {error} Reopen the Task to continue in \
-                             the worktree."
-                        )
-                    })?;
-                let registered = isolation.prepared(&isolated);
-                Ok(isolated_answer(isolated, include_changes, registered))
-            }
-        }
-    }
-
-    async fn execute_copilot_tool(
-        &self,
-        managed: &ManagedTask,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-        origin: Option<Uuid>,
-    ) -> Result<String, String> {
-        let id = &managed.task_id;
-        match tool {
-            CaffoldTaskTool::RenameCurrentTask => {
-                let name = RenameCurrentTaskArguments::parse(arguments)?;
-                self.copilot
-                    .rename(id, &name)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                self.persist_display_name(id, &name).await?;
-                if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_task_list();
-                }
-                Ok(format!("Renamed the current Caffold task to `{name}`."))
-            }
-            CaffoldTaskTool::IsolateCurrentTask => {
-                let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
-                let include_changes = args.include_changes;
-                let lifecycle = self
-                    .lifecycle
-                    .clone()
-                    .ok_or_else(|| "Caffold Task lifecycle is unavailable".to_string())?;
                 let runtime = self.clone();
-                let copilot = self.copilot.clone();
-                let id = id.clone();
-                let title = managed.display_name.clone();
-                // Finish the SDK queue handoff even if the MCP caller loses its HTTP connection.
-                tokio::spawn(async move {
+                let holds_queue = driver.reserves_isolation_queue();
+
+                let prepare = async move {
+                    let include_changes = args.include_changes;
+                    let thread_id = managed.task_id.as_str();
+                    let lifecycle = runtime
+                        .lifecycle
+                        .as_ref()
+                        .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
                     let isolation = runtime
-                        .reserve_worktree_isolation(&id, origin, args.continue_with.take())
+                        .reserve_worktree_isolation(thread_id, origin, args.continue_with.take())
                         .await?;
-                    let source = copilot
-                        .working_directory(&id)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    copilot
-                        .prepare_isolation(&id)
-                        .await
-                        .map_err(|e| e.to_string())?;
+
+                    let (source, title) = driver
+                        .prepare_isolation(thread_id, managed.display_name)
+                        .await?;
                     let result = isolation
-                        .prepare_worktree(&lifecycle, source.into(), title, args)
+                        .prepare_worktree(lifecycle, source.into(), title, args)
                         .await;
                     let destination = result.as_ref().ok().map(|result| match result {
                         IsolateOutcome::AlreadyReady { worktree, .. }
                         | IsolateOutcome::Isolated { worktree, .. } => {
-                            worktree.worktree_path.clone()
+                            worktree.worktree_path.as_str()
                         }
                     });
-                    copilot
-                        .finish_isolation(&id, destination)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    let isolated = result.map_err(|e| e.to_string())?;
+                    // A failed checkout must also release any reserved native queue.
+                    driver.finish_isolation(thread_id, destination).await?;
+
+                    let isolated = result.map_err(|error| {
+                        format!("Caffold could not isolate the current task: {error}")
+                    })?;
                     let registered = isolation.prepared(&isolated);
                     Ok(isolated_answer(isolated, include_changes, registered))
-                })
-                .await
-                .map_err(|e| e.to_string())?
-            }
-        }
-    }
-
-    async fn execute_antigravity_tool(
-        &self,
-        managed: &ManagedTask,
-        tool: CaffoldTaskTool,
-        arguments: JsonValue,
-        origin: Option<Uuid>,
-    ) -> Result<String, String> {
-        let task = &managed.task_id;
-        match tool {
-            CaffoldTaskTool::RenameCurrentTask => {
-                let name = RenameCurrentTaskArguments::parse(arguments)?;
-                // ACP has no native rename operation. The Task display name
-                // is Caffold metadata and stays with its existing owner.
-                self.persist_display_name(task, &name).await?;
-                if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_task_list();
+                };
+                if holds_queue {
+                    // Once reserved, the queue must be released even if the HTTP caller disconnects.
+                    tokio::spawn(prepare).await.map_err(|e| e.to_string())?
+                } else {
+                    prepare.await
                 }
-                Ok(format!("Renamed the current Caffold task to `{name}`."))
-            }
-            CaffoldTaskTool::IsolateCurrentTask => {
-                let mut args = IsolateCurrentTaskArguments::parse(arguments)?;
-                let include_changes = args.include_changes;
-                let isolation = self
-                    .reserve_worktree_isolation(task, origin, args.continue_with.take())
-                    .await?;
-                let source = self
-                    .antigravity
-                    .working_directory(task)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let lifecycle = self
-                    .lifecycle
-                    .as_ref()
-                    .ok_or_else(|| "Caffold Task lifecycle is unavailable".to_string())?;
-                let isolated = isolation
-                    .prepare_worktree(lifecycle, source.into(), managed.display_name.clone(), args)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let registered = isolation.prepared(&isolated);
-                Ok(isolated_answer(isolated, include_changes, registered))
             }
         }
     }
@@ -527,38 +304,15 @@ impl TaskRuntime {
         if let Some(path) = worktree {
             return Ok(path);
         }
-        let cwd = match &managed.run_by {
-            RunBy::Codex => {
-                let connection = self.connection().await.map_err(notes_cwd_unavailable)?;
-                connection
-                    .client
-                    .read_thread(&managed.task_id)
-                    .await
-                    .map(|thread| thread.cwd)
-                    .map_err(|error| error.to_string())
-            }
-            RunBy::Claude { .. } => self
-                .claude
-                .working_directory(&managed.task_id)
-                .await
-                .ok_or_else(|| "the Claude session's directory is unavailable".to_string()),
-            RunBy::Grok { .. } => self
-                .grok
-                .working_directory(&managed.task_id)
-                .await
-                .map_err(|error| error.to_string()),
-            RunBy::Copilot { .. } => self
-                .copilot
-                .working_directory(&managed.task_id)
-                .await
-                .map_err(|e| e.to_string()),
-            RunBy::Antigravity { .. } => self
-                .antigravity
-                .working_directory(&managed.task_id)
-                .await
-                .map_err(|e| e.to_string()),
-        }
-        .map_err(notes_cwd_unavailable)?;
+        let cwd = self
+            .agent_for(managed)
+            .await
+            .map_err(notes_cwd_unavailable)?
+            .driver()
+            .working_directory(&managed.task_id)
+            .await
+            .map_err(notes_cwd_unavailable)?
+            .ok_or_else(|| notes_cwd_unavailable("the live session's directory is unavailable"))?;
         let cwd = PathBuf::from(cwd);
         tokio::task::spawn_blocking(move || {
             if cwd.is_absolute() && cwd.is_dir() {
@@ -705,13 +459,13 @@ mod tests {
     use crate::agent::{
         antigravity::AntigravityClient,
         claude::ClaudeClient,
-        codex::{CodexThreadError, MockCodexResponse},
-        copilot::CopilotClient,
+        codex::{CodexThreadClient, CodexThreadError, MockCodexResponse},
         grok::GrokClient,
+        muse::MuseClient,
     };
     use crate::app::tasks::{
-        events::TaskEvents, lifecycle::TaskLifecycle, routes::TaskListEvents,
-        runtime::test_runtime, sessions::TaskSessions, worktrees::ManagedWorktrees,
+        events::TaskEvents, lifecycle::TaskLifecycle, live::TaskListEvents, runtime::test_runtime,
+        sessions::TaskSessions, worktrees::ManagedWorktrees,
     };
     use crate::app::terminal::TaskTerminals;
     use crate::fs::RootedFs;
@@ -1074,10 +828,6 @@ mod tests {
             TaskListEvents::new(),
             store.clone(),
             worktrees,
-            claude.clone(),
-            GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            CopilotClient::uninstalled(),
             TaskTerminals::for_tests(),
         );
         let (shutdown, _) = broadcast::channel(1);
@@ -1229,6 +979,43 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(error, "Copilot Task binding is missing.");
+        assert_eq!(
+            store.get(task_id).unwrap().unwrap().display_name,
+            "Original name"
+        );
+    }
+
+    #[tokio::test]
+    async fn muse_rename_preserves_the_display_name_when_the_native_binding_is_missing() {
+        let task_id = "65cc6a55-e138-40c9-9486-0908e302bc66";
+        let store = TaskStore::memory().unwrap();
+        let mut managed = ManagedTask::new(
+            task_id,
+            RunBy::Muse {
+                cwd: "/project".into(),
+            },
+            None,
+            None,
+            None,
+        );
+        managed.display_name = "Original name".into();
+        store.claim(managed, 1).unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut runtime = test_runtime(store.clone());
+        runtime.muse = MuseClient::in_data_dir(dir.path());
+
+        let error = runtime
+            .execute_http_mcp_tool(
+                Some(TaskProvider::Muse),
+                task_id,
+                RENAME_CURRENT_TASK_TOOL_NAME,
+                json!({"name": "New name"}),
+            )
+            .await
+            .unwrap_err();
+
+        assert_eq!(error, "Muse Task binding is missing.");
         assert_eq!(
             store.get(task_id).unwrap().unwrap().display_name,
             "Original name"

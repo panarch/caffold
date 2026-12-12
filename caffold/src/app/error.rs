@@ -100,6 +100,10 @@ impl From<AgentError> for ApiError {
                 message,
             },
             AgentError::Held(message) => Self::Unavailable {
+                code: "agent_readiness_blocked",
+                message,
+            },
+            AgentError::CodexReadiness(message) => Self::Unavailable {
                 code: "codex_readiness_blocked",
                 message,
             },

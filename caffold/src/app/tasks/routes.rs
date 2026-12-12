@@ -30,6 +30,7 @@ mod grok;
 mod handoff;
 mod list;
 mod membership;
+mod muse;
 mod sections;
 mod store;
 mod uploads;
@@ -39,7 +40,7 @@ use archived::ArchivedTaskRecord;
 #[cfg(test)]
 use commands::managed_task_from_task_record;
 use commands::{create_task, task_approval, task_interrupt, task_prompt};
-use conversation::{mark_task_seen, task_detail, task_generated_image};
+use conversation::{mark_task_seen, task_command_output, task_detail, task_generated_image};
 use list::{list_archived_tasks, list_managed_tasks, task_reference_detail};
 use membership::{
     section_reorder, task_archive, task_delete, task_force_archive, task_pin,
@@ -55,9 +56,8 @@ use super::TaskRecord;
 use super::TaskState;
 use super::active_list::ActiveTask;
 use super::lifecycle::ActiveTaskTopPlacement;
-pub(super) use super::live::TaskListEvents;
 #[cfg(test)]
-pub(super) use super::live::TaskListUpdate;
+use super::live::{TaskListEvents, TaskListUpdate};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
@@ -78,6 +78,7 @@ pub(super) fn router(state: TaskState) -> Router {
         .merge(claude::router())
         .merge(grok::router())
         .merge(copilot::router())
+        .merge(muse::router())
         .merge(antigravity::router())
         .route("/api/tasks/{thread_id}/handoff", post(handoff::create))
         .route("/api/agent/models", get(agent_models))
@@ -105,6 +106,10 @@ pub(super) fn router(state: TaskState) -> Router {
         .route(
             "/api/tasks/{thread_id}/generated-images/{item_id}",
             get(task_generated_image),
+        )
+        .route(
+            "/api/tasks/{thread_id}/commands/{item_id}/output",
+            get(task_command_output),
         )
         .route("/api/tasks/{thread_id}/archive", post(task_archive))
         .route(
@@ -223,6 +228,8 @@ fn normal_speed() -> String {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskPromptResponse {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    queued: bool,
     thread_id: String,
     turn_id: String,
     user_message_id: String,

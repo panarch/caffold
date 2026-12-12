@@ -1,4 +1,3 @@
-use crate::agent::{antigravity::AntigravityClient, copilot::CopilotClient};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -8,9 +7,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    agent::claude::ClaudeClient,
-    agent::grok::GrokClient,
-    agent::{Conversation, TurnOptions, TurnPage},
+    agent::{Conversation, TurnOptions},
     app::error::ApiError,
     app::tasks::sessions::{ConversationSettings, RequestLease, TaskSessions},
     app::terminal::TaskTerminals,
@@ -22,8 +19,8 @@ use super::{
     TaskAgent, TaskRecord,
     active_list::ActiveTask,
     events::now_ms,
+    live::TaskListEvents,
     projection::{resolve_conversation_cwd, task_activity_ms, task_record_from_conversation},
-    routes::TaskListEvents,
     workspace_access::WorkspaceAccess,
     worktrees::{
         ArchiveOutcome, IsolateOutcome, ManagedWorktreeError, ManagedWorktrees, RestoreOutcome,
@@ -104,10 +101,6 @@ pub(in crate::app::tasks) struct TaskLifecycle {
     list_events: TaskListEvents,
     store: TaskStore,
     worktrees: ManagedWorktrees,
-    claude: ClaudeClient,
-    grok: GrokClient,
-    antigravity: AntigravityClient,
-    copilot: CopilotClient,
     terminals: TaskTerminals,
 }
 
@@ -135,17 +128,12 @@ impl TaskLifecycle {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(in crate::app::tasks) fn new(
         fs: Arc<RootedFs>,
         sessions: TaskSessions,
         list_events: TaskListEvents,
         store: TaskStore,
         worktrees: ManagedWorktrees,
-        claude: ClaudeClient,
-        grok: GrokClient,
-        antigravity: AntigravityClient,
-        copilot: CopilotClient,
         terminals: TaskTerminals,
     ) -> Self {
         Self {
@@ -154,10 +142,6 @@ impl TaskLifecycle {
             list_events,
             store,
             worktrees,
-            claude,
-            grok,
-            antigravity,
-            copilot,
             terminals,
         }
     }
@@ -218,28 +202,13 @@ impl TaskLifecycle {
             _ => initial_request_name::from_prompt(&title_source),
         }
         .unwrap_or_else(|| format!("Thread {}", short_thread_id(&conversation_id)));
-        // Codex keeps a name of its own for a thread, and it should read as
-        // the name Caffold shows. Claude titles its own sessions and is asked
-        // to name the Task on its first turn — which renames both sides — so
-        // pushing this placeholder over the agent's own title would replace
-        // something with less.
-        let turns_page = if let Some(connection) = agent.codex() {
-            let initialized = connection
-                .client
-                .initialize_created_thread(&conversation_id, &initial_name, &accepted.applied.speed)
-                .await?;
-            started.conversation = Conversation::from(&initialized.thread);
-            initialized.initial_turns_page.as_ref().map(TurnPage::from)
-        } else {
-            None
-        };
-        if matches!(agent, TaskAgent::Copilot { .. })
-            && let Err(error) = self.copilot.rename(&conversation_id, &initial_name).await
-        {
-            self.rollback_unclaimed_conversation(agent, &conversation_id)
-                .await;
-            return Err(error.into());
-        }
+        let turns_page = driver
+            .initialize_created_conversation(
+                &mut started.conversation,
+                &initial_name,
+                &accepted.applied.speed,
+            )
+            .await?;
         started.conversation.title = Some(initial_name);
         let same_directory = !matches!(placement, CreatePlacement::Handoff(_))
             || matches!(
@@ -250,7 +219,8 @@ impl TaskLifecycle {
                 (Ok(expected), Ok(actual)) if expected == actual
             );
         if !same_directory {
-            self.rollback_unclaimed_conversation(agent, &conversation_id)
+            driver
+                .discard_unclaimed_conversation(&conversation_id)
                 .await;
             return Err(ApiError::Conflict {
                 code: "task_handoff_target_cwd_changed",
@@ -273,7 +243,8 @@ impl TaskLifecycle {
         let task = match self.record_from_conversation(&started.conversation) {
             Ok(task) => task,
             Err(error) => {
-                self.rollback_unclaimed_conversation(agent, &conversation_id)
+                driver
+                    .discard_unclaimed_conversation(&conversation_id)
                     .await;
                 return Err(error);
             }
@@ -289,7 +260,8 @@ impl TaskLifecycle {
         if let CreatePlacement::Handoff(source) = &placement
             && let Err(error) = self.release_handoff_source(source).await
         {
-            self.rollback_unclaimed_conversation(agent, &conversation_id)
+            driver
+                .discard_unclaimed_conversation(&conversation_id)
                 .await;
             return Err(error);
         }
@@ -306,7 +278,8 @@ impl TaskLifecycle {
         let placement = match placement_result {
             Ok(placement) => placement,
             Err(error) => {
-                self.rollback_unclaimed_conversation(agent, &conversation_id)
+                driver
+                    .discard_unclaimed_conversation(&conversation_id)
                     .await;
                 return Err(error);
             }
@@ -711,45 +684,6 @@ impl TaskLifecycle {
     pub(in crate::app::tasks) fn refresh_task_list(&self) {
         self.list_events.refresh();
     }
-
-    /// Let go of a conversation no Task ever claimed.
-    ///
-    /// Codex keeps a thread whether or not anyone claimed it, so an unclaimed
-    /// one is archived out of the way. A Claude session is a process, so an
-    /// unclaimed one is stopped — otherwise it would sit there holding an
-    /// agent nobody can reach.
-    async fn rollback_unclaimed_conversation(&self, agent: &TaskAgent, conversation_id: &str) {
-        match agent {
-            TaskAgent::Codex(connection) => {
-                if let Err(error) = connection.client.archive_thread(conversation_id).await {
-                    eprintln!("failed to archive an unclaimed Codex thread: {error}");
-                }
-            }
-            TaskAgent::Claude { .. } => {
-                if let Err(error) = self.claude.close_conversation(conversation_id).await {
-                    eprintln!("failed to close an unclaimed Claude session: {error}");
-                }
-            }
-            // Nothing points at an unclaimed Grok session but its binding,
-            // so both go: a session nobody can find again is a conversation
-            // lost, and one that stays would hold the leader's memory.
-            TaskAgent::Grok { .. } => {
-                if let Err(error) = self.grok.erase(conversation_id).await {
-                    eprintln!("failed to remove an unclaimed Grok session: {error}");
-                }
-            }
-            TaskAgent::Antigravity { .. } => {
-                if let Err(error) = self.antigravity.erase(conversation_id).await {
-                    eprintln!("failed to remove an unclaimed Antigravity session: {error}");
-                }
-            }
-            TaskAgent::Copilot { .. } => {
-                if let Err(error) = self.copilot.erase(conversation_id).await {
-                    eprintln!("failed to remove an unclaimed Copilot session: {error}");
-                }
-            }
-        }
-    }
 }
 
 fn task_section_identity(task: &TaskRecord) -> Option<TaskSectionIdentity> {
@@ -846,7 +780,6 @@ mod tests {
             root.path().join("managed-worktrees"),
         )
         .unwrap();
-        let (claude, _runner) = ClaudeClient::mock();
         (
             root,
             TaskLifecycle::new(
@@ -855,10 +788,6 @@ mod tests {
                 TaskListEvents::new(),
                 store,
                 worktrees,
-                claude,
-                GrokClient::unreachable(),
-                AntigravityClient::uninstalled(),
-                crate::agent::copilot::CopilotClient::uninstalled(),
                 TaskTerminals::for_tests(),
             ),
         )

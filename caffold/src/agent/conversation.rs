@@ -23,8 +23,6 @@
 //! vocabulary — so what appears on screen while a turn runs and what is read
 //! back afterwards are the same thing said twice.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -65,7 +63,7 @@ pub(crate) enum SessionEventKind {
     },
     /// The agent started work in the background, or the last of it ended.
     BackgroundWorkChanged {
-        background_work: bool,
+        background_work: BackgroundWork,
     },
     /// The agent renamed the conversation, or cleared its name.
     TitleChanged {
@@ -79,7 +77,7 @@ pub(crate) enum SessionEventKind {
     /// Claude offers six modes and no profile at all — and inventing a shared
     /// meaning before a second agent is running would be guessing.
     SettingsChanged {
-        settings: BTreeMap<String, Value>,
+        settings: super::TurnOptions,
     },
     TurnStarted {
         turn: TurnState,
@@ -106,6 +104,8 @@ pub(crate) enum SessionEventKind {
     ContextReported {
         context: ContextUsage,
     },
+    /// The agent no longer has a usable limit for this conversation.
+    ContextCleared,
     /// Every command the agent runs from a prompt that starts with `/`, in the
     /// agent's order, without those Caffold keeps out of its menu. Each report
     /// replaces the last.
@@ -166,6 +166,33 @@ pub(crate) struct AgentCommand {
     pub(crate) argument_hint: Option<String>,
 }
 
+/// An idle turn may leave work running. The driver knows whether the
+/// underlying session can safely be detached while that work runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BackgroundWork {
+    None,
+    Detached,
+    SessionBound,
+}
+
+impl BackgroundWork {
+    pub(super) fn detached(active: bool) -> Self {
+        if active { Self::Detached } else { Self::None }
+    }
+
+    pub(crate) fn is_active(self) -> bool {
+        self != Self::None
+    }
+
+    pub(crate) fn requires_subscription(self) -> bool {
+        self == Self::SessionBound
+    }
+
+    pub(crate) fn blocks_archive(self) -> bool {
+        self == Self::SessionBound
+    }
+}
+
 /// A conversation as its agent currently reports it.
 ///
 /// This is a read of the agent's own state, not a Caffold record of it. The
@@ -181,7 +208,7 @@ pub(crate) struct Conversation {
     ///
     /// Separate from `status`: an agent can be done with what it was asked,
     /// and waiting on the person, while that work goes on.
-    pub(crate) background_work: bool,
+    pub(crate) background_work: BackgroundWork,
     pub(crate) cwd: String,
     /// Where the agent persists this conversation, when it exposes that.
     pub(crate) transcript_path: Option<String>,
@@ -363,6 +390,8 @@ pub(crate) enum ItemKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandExecution {
+    /// The inline output is a preview. Fetch the stored bytes by item ID.
+    pub(crate) output_truncated: bool,
     pub(crate) command: Option<String>,
     pub(crate) cwd: Option<String>,
     pub(crate) output: Option<String>,

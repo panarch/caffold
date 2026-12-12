@@ -154,6 +154,7 @@ pub(super) fn turn(
                     }
                 });
                 let kind = ItemKind::CommandExecution(CommandExecution {
+                    output_truncated: false,
                     command: nonempty(&command.command_line),
                     cwd: nonempty(&command.cwd),
                     output,
@@ -173,6 +174,7 @@ pub(super) fn turn(
             }
             Some(Payload::ShellExec(command)) => {
                 let kind = ItemKind::CommandExecution(CommandExecution {
+                    output_truncated: false,
                     command: nonempty(&command.command),
                     cwd: None,
                     output: nonempty(&command.output),

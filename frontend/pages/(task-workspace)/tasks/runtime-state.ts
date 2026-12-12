@@ -1,4 +1,4 @@
-import type { TaskEvent, TaskThreadStatus } from "#app/api.js";
+import type { Task, TaskEvent, TaskThreadStatus } from "#app/api.js";
 import { message } from "#app/localization.js";
 import { copy } from "./runtime-state.locale.js";
 
@@ -18,6 +18,7 @@ export const PROMPT_SUBMISSION_STATE = Object.freeze({
   UPLOADING: "uploading",
   SENDING: "sending",
   ACCEPTED: "accepted",
+  QUEUED: "queued",
   OUTCOME_UNKNOWN: "outcomeUnknown",
   REJECTED: "rejected",
 });
@@ -66,6 +67,10 @@ export function taskActiveFlags(task: StatusOf): string[] {
 
 export function isTaskActivelyWorking(task: StatusOf) {
   return taskThreadStatusType(task) === "active";
+}
+
+export function taskWorkBlocksArchive(task: Task | null | undefined) {
+  return isTaskActivelyWorking(task) || task?.backgroundBlocksArchive === true;
 }
 
 export function taskStatusKey(task: StatusOf) {
@@ -143,7 +148,10 @@ export function classifyPromptFailure(error: unknown) {
   // Refused before anything started: the backend answers this before a turn
   // exists, so the outcome is certainly a rejection — the draft comes back,
   // rather than lingering as a prompt that might have been heard.
-  if (code === "codex_readiness_blocked") {
+  if (
+    code === "codex_readiness_blocked" ||
+    code === "agent_readiness_blocked"
+  ) {
     return PROMPT_SUBMISSION_STATE.REJECTED;
   }
   const outcomeUnknown =

@@ -15,6 +15,9 @@ mod session;
 mod settings;
 mod usage;
 
+pub(super) use fork::Revision;
+pub(crate) use fork::fork_source_id;
+
 pub(crate) use protocol::configure_mcp_tool_loading;
 
 use super::driver::{
@@ -22,12 +25,13 @@ use super::driver::{
     PromptImage, StartedConversation, StartedTurn, TurnOptions,
 };
 use super::history::RecordedPage;
-use super::http_mcp::{TaskMcpBindings, new_binding_value};
+use super::http_mcp::{TaskMcpBindings, caffold_tools_digest, new_binding_value};
 use super::runner::{RunnerClient, RunnerStatus};
 use super::{
     ApprovalDecision, ApprovalOutcome, ApprovalRequest, Conversation, ConversationItem, ItemKind,
     MessageContent, SessionEvent, ThreadStatus, TokenCount, Turn, TurnPage, TurnState, TurnStatus,
 };
+use crate::agent::driver::{loaded_handoff_source, unknown_writer};
 use authentication::{AuthStatus, Authentication};
 use binding::{Binding, Bindings};
 use installation::{Cli, InstallationStatus};
@@ -37,7 +41,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use session::{Environment, InputOperation, Session, SessionStart};
 use settings::Catalog;
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
     env,
@@ -102,6 +105,28 @@ impl Drop for RecordWatcher {
 }
 
 impl AntigravityClient {
+    pub(in crate::agent) async fn handoff_source(
+        &self,
+        task: &str,
+    ) -> Result<Option<Conversation>, AgentError> {
+        match self.describe(task).await? {
+            Some(source) => loaded_handoff_source(source),
+            None if self.has_unobserved_writer(task).await? => Err(unknown_writer()),
+            None => Ok(None),
+        }
+    }
+
+    pub(in crate::agent) async fn release_for_handoff(
+        &self,
+        task: &str,
+        cwd: &str,
+    ) -> Result<(), AgentError> {
+        self.close_conversation(task).await?;
+
+        self.retain_closed_directory(task, cwd).await?;
+        Ok(())
+    }
+
     pub(crate) async fn introspect(&self) -> AntigravityStatus {
         AntigravityStatus {
             installation: self.inner.cli.status().await,
@@ -1071,14 +1096,6 @@ fn input_rejected(error: AntigravityError) -> AntigravityError {
         | AntigravityError::DispatchUnknown(_) => error,
         other => AntigravityError::InputRejected(other.to_string()),
     }
-}
-
-/// Names a served tool list, so a child that loaded a different one is known.
-fn caffold_tools_digest(tools: &[Value]) -> String {
-    format!(
-        "{:x}",
-        Sha256::digest(Value::from(tools.to_vec()).to_string())
-    )
 }
 
 #[cfg(test)]

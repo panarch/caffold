@@ -113,7 +113,7 @@ and rationale for that boundary belongs to
 
 ### Agent runtimes
 
-A Task is bound to Codex, Claude, Grok, Antigravity, or GitHub Copilot. Codex app-server owns Codex thread,
+A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code. Codex app-server owns Codex thread,
 turn, approval, cwd, and event behavior. Claude Code owns its transcript,
 stream-json/control behavior, tools, and permission model. Caffold's Claude
 runner supplies process survival and frame relay without parsing the agent
@@ -223,12 +223,13 @@ caffold/src/app/tasks/sessions.rs      ephemeral viewer, revision, and live-sess
 caffold/src/app/tasks/reference.rs     a named Task's current name and state, shared with Notes
 caffold/src/app/tasks/runtime.rs       per-Task driver routing and orchestration
 caffold/src/app/tasks/runtime/
-  bridge.rs                            applies session events from all five agents to Tasks
+  bridge.rs                            applies session events from all six agents to Tasks
   bridge/codex.rs                      app-server events, connection changes, and managed-session recovery
   bridge/claude.rs                     Claude reports, approvals, and served-tool routing
   bridge/grok.rs                       Grok session reports and approvals
   bridge/antigravity.rs                ACP controls and native record invalidation
   bridge/copilot.rs                    Copilot session reports, approvals, and recovery
+  bridge/muse.rs                       Muse session reports, approvals, and reattachment
   server_requests.rs                   Task approval lifecycle
   task_tools.rs                        Task-scoped tool execution
 caffold/src/app/tasks/sync.rs          revisioned Task Detail publication channel

@@ -1,5 +1,5 @@
 mod submission;
-use crate::agent::driver::StartedTurn;
+use crate::agent::driver::TurnAdmission;
 use crate::agent::{AgentError, ConversationItem, PromptImage, TurnOptions, TurnState};
 use crate::app::error::ApiError;
 use crate::app::tasks::{composer_settings, events::accepted_user_message_event};
@@ -38,7 +38,7 @@ impl TaskRuntime {
         &self,
         agent: &TaskAgent,
         prompt: NewPrompt<'_>,
-    ) -> Result<StartedTurn, SubmissionError> {
+    ) -> Result<TurnAdmission, SubmissionError> {
         let lifecycle = self
             .lifecycle
             .as_ref()

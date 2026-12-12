@@ -218,6 +218,8 @@ export interface TaskForkSourcePreview {
   displayName: string;
   summary: string | null;
   status: TaskThreadStatus;
+  backgroundWork: boolean;
+  canFork: boolean;
   cwd: string | null;
   lastActivityMs: number | null;
   recentHistory: Array<{ role: string; text: string }>;

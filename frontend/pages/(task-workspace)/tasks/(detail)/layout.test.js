@@ -570,7 +570,7 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
   assert.equal(listedHeader.surface, "conversation");
   assert.equal(listedHeader.summary.task, managed);
   assert.equal(listedHeader.summary.canonicalTaskAvailable, false);
-  assert.equal(listedHeader.summary.archiveBlockedByActive, false);
+  assert.equal(listedHeader.summary.archiveBlockedByWork, false);
   assert.equal(listedHeader.summary.pinned, true);
   assert.equal(listedHeader.listedRepository, true);
   assert.equal(listedHeader.repositoryAvailable, false);
@@ -581,7 +581,7 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
   assert.equal(loadedHeader.surface, "review");
   assert.equal(loadedHeader.summary.task, canonical);
   assert.equal(loadedHeader.summary.canonicalTaskAvailable, true);
-  assert.equal(loadedHeader.summary.archiveBlockedByActive, true);
+  assert.equal(loadedHeader.summary.archiveBlockedByWork, true);
   assert.equal(loadedHeader.repositoryAvailable, true);
   assert.equal(loadedHeader.terminalAvailable, true);
 });

@@ -2,13 +2,14 @@
 //! persist it: the native local `/rename` command gives it its real title and
 //! commits the inherited transcript, without sending a prompt to a model.
 
+use crate::agent::BackgroundWork;
 use serde::Deserialize;
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use uuid::Uuid;
 
@@ -17,6 +18,12 @@ use crate::agent::{
     AgentError, Conversation, ItemKind, ThreadStatus, TurnOptions,
     fork::{ForkRevision, ForkSource, ForkedConversation},
 };
+
+#[derive(Debug, PartialEq)]
+pub(in crate::agent) struct Revision {
+    path: PathBuf,
+    fingerprint: u64,
+}
 
 impl ClaudeClient {
     /// The conversation `id` as Claude keeps it under `config_dir`.
@@ -37,9 +44,7 @@ impl ClaudeClient {
         if let Some(live) = self.watched_conversation(id).await {
             source.conversation.status = live.status;
             source.conversation.background_work = live.background_work;
-            let known = self
-                .driver(&source.conversation.cwd, config_dir.map(str::to_string))
-                .read_settings(&self.settings_of(id).await);
+            let known = super::driver::read_settings(&self.settings_of(id).await);
             source.settings = TurnOptions {
                 model: known.model.or(source.settings.model),
                 ..known
@@ -58,7 +63,7 @@ impl ClaudeClient {
         title: &str,
         options: &TurnOptions,
     ) -> Result<ForkedConversation, AgentError> {
-        let ForkRevision::Claude { path, .. } = &source.revision else {
+        let ForkRevision::Claude(Revision { path, .. }) = &source.revision else {
             return Err(AgentError::Failed(
                 "The fork source belongs to another provider".into(),
             ));
@@ -97,9 +102,7 @@ impl ClaudeClient {
             Ok(ForkedConversation {
                 conversation,
                 turns_page: child.turns_page.unwrap_or_default(),
-                settings: self
-                    .driver(cwd, config_dir.map(str::to_string))
-                    .read_settings(&self.settings_of(&id).await),
+                settings: super::driver::read_settings(&self.settings_of(&id).await),
             })
         }
         .await;
@@ -203,7 +206,7 @@ fn read_source(projects: &Path, id: &str) -> Result<ForkSource, AgentError> {
             title,
             preview,
             status: ThreadStatus::NotLoaded,
-            background_work: false,
+            background_work: BackgroundWork::None,
             cwd,
             transcript_path: Some(path.to_string_lossy().into_owned()),
             created_at_ms: updated_at_ms,
@@ -216,10 +219,10 @@ fn read_source(projects: &Path, id: &str) -> Result<ForkSource, AgentError> {
             model,
             ..TurnOptions::default()
         },
-        revision: ForkRevision::Claude {
+        revision: ForkRevision::Claude(Revision {
             path,
             fingerprint: fingerprint.finish(),
-        },
+        }),
     })
 }
 

@@ -1,11 +1,11 @@
 use super::TaskDetailQuery;
-use super::commands::apply_managed_task_metadata;
 use super::store::task_store_mark_seen;
 use crate::agent::{Conversation, ThreadStatus};
 use crate::app::error::ApiError;
 use crate::app::tasks::active_list::{ActiveTask, runs_in_managed_worktree};
 use crate::app::tasks::generated_images::GeneratedImageError;
 use crate::app::tasks::presence::{active_record, moved_refusal};
+use crate::app::tasks::projection::apply_managed_task_metadata;
 use crate::app::tasks::{TaskDetailResponse, TaskRecord, TaskState, task_activity_ms};
 use crate::task_store::ManagedTask;
 use axum::Json;
@@ -133,6 +133,39 @@ pub(super) fn generated_image_api_error(
     }
 }
 
+pub(super) async fn task_command_output(
+    State(state): State<TaskState>,
+    AxumPath((thread_id, item_id)): AxumPath<(String, String)>,
+) -> Result<Response, ApiError> {
+    let managed = active_record(&state.task_store, &thread_id).await?;
+
+    let unavailable = || ApiError::NotFound {
+        code: "command_output_unavailable",
+        message: "Full command output is unavailable.".into(),
+    };
+    let output = state
+        .task_runtime
+        .command_output(&managed, &item_id)
+        .await?
+        .ok_or_else(unavailable)?;
+
+    let length = output.byte_len;
+    let mut response = Response::new(Body::from_stream(output.chunks));
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+
+    Ok(response)
+}
+
 fn unavailable_task_record(managed: &ManagedTask) -> TaskRecord {
     let activity_ms = managed
         .last_observed_recency_ms
@@ -145,6 +178,7 @@ fn unavailable_task_record(managed: &ManagedTask) -> TaskRecord {
         preview: "Conversation unavailable".to_string(),
         thread_status: ThreadStatus::NotLoaded,
         background_work: false,
+        background_blocks_archive: false,
         latest_turn_status: None,
         active_turn: None,
         cwd: String::new(),
@@ -895,5 +929,33 @@ mod tests {
             .expect("wrong task error body");
         let body: JsonValue = serde_json::from_slice(&body).expect("wrong task error json");
         assert_eq!(body["error"]["code"], "generated_image_unavailable");
+    }
+
+    #[tokio::test]
+    async fn an_agent_without_separate_command_output_is_not_started_to_look_for_it() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(
+                ManagedTask::new("thread", RunBy::Codex, Some(1), None, None),
+                1,
+            )
+            .unwrap();
+
+        let error = task_command_output(State(state), AxumPath(("thread".into(), "item".into())))
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            ApiError::NotFound {
+                code: "command_output_unavailable",
+                ..
+            }
+        ));
+
+        assert!(client.mock_requests().await.is_empty());
     }
 }

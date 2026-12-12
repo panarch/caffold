@@ -16,9 +16,8 @@ Ask the agent in any Task, in your own words:
 - "Read the Release checklist Note before you start."
 - "Show me the versions of Theme tokens and restore the one from Tuesday."
 
-Every Codex, Claude Code, Grok, Antigravity, and GitHub Copilot Task has Caffold's Notes tools. With them
-the agent can create, read, rename, move, rewrite, and delete Notes and the
-folders that hold them. A folder can be deleted only once it is empty.
+The agent can create, read, rename, move, rewrite, and delete Notes and
+their folders. A folder can be deleted only once it is empty.
 
 Two Tasks cannot overwrite each other's changes by accident: a change made to
 an outdated copy of a Note is refused, and the agent reads the Note again

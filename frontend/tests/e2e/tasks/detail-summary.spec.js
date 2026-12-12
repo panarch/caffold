@@ -1065,7 +1065,43 @@ async function openForkDialog(page) {
   return dialog;
 }
 
-for (const provider of ["codex", "claude", "grok", "antigravity", "copilot"]) {
+test("updates Fork and Archive in the open Task details as background work ends", { tag: "@server-changes" }, async ({ page }) => {
+  const task = {
+    ...summaryTask("thread-muse-background", "Busy tools", "project", 100),
+    backgroundWork: true,
+    backgroundBlocksArchive: true,
+  };
+  await installSummaryFixture(page, [task]);
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task, 1, "muse"));
+  const summary = page.locator("caffold-task-detail-summary");
+  await summary.getByRole("button", { name: /Task details/ }).click();
+  const fork = summary.locator('[data-task-info-action="fork"]');
+  const archive = summary.locator('[data-task-info-action="archive"]');
+  await expect(fork).toBeDisabled();
+  await expect(archive).toBeDisabled();
+
+  const idle = summaryTask(task.threadId, task.title, "project", 100);
+  await emitSummarySync(page, task.threadId, summaryDetail(idle, 2, "muse"), "state");
+  await expect(fork).toBeEnabled();
+  await expect(archive).toBeEnabled();
+});
+
+test("background work can block Fork without blocking Archive", { tag: "@server-steady" }, async ({ page }) => {
+  const task = {
+    ...summaryTask("thread-claude-background", "Background review", "project", 100),
+    backgroundWork: true,
+  };
+  await installSummaryFixture(page, [task]);
+  await page.goto(`/tasks/${task.threadId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task, 1, "claude"));
+  const summary = page.locator("caffold-task-detail-summary");
+  await summary.getByRole("button", { name: /Task details/ }).click();
+  await expect(summary.locator('[data-task-info-action="fork"]')).toBeDisabled();
+  await expect(summary.locator('[data-task-info-action="archive"]')).toBeEnabled();
+});
+
+for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
 test(`forks an idle ${provider} Task into a chosen folder and opens the distinct child`, { tag: "@server-changes" }, async ({
   page,
 }) => {

@@ -39,7 +39,8 @@ type PromptToSend = Pick<
   options: ComposerSubmission["options"] & { activeTurnId: string | null };
 };
 
-interface PendingPrompt {
+interface PendingPrompt
+  extends Pick<ComposerSubmission, "prompt" | "attachments"> {
   threadId: string;
   eventId: string;
   node: PromptSubmissionNode;
@@ -103,6 +104,8 @@ export class PromptSubmissions {
     const request: PendingPrompt = {
       threadId,
       eventId: event.id,
+      prompt,
+      attachments,
       node,
       upload,
       accepted: null,
@@ -154,6 +157,31 @@ export class PromptSubmissions {
     ) {
       this.host.holdTurnChoices(threadId, accepted.revision);
     }
+  }
+
+  queuedTurn(threadId: string) {
+    const accepted = this.pending.get(threadId)?.accepted;
+    return accepted?.queued ? accepted.turnId : null;
+  }
+
+  reclaim(threadId: string, turnId: string) {
+    const request = this.pending.get(threadId);
+    if (
+      !request ||
+      this.queuedTurn(threadId) !== turnId ||
+      !this.transition(request, EVENT.QUEUE_RECLAIMED)
+    )
+      return [];
+    const events = this.conversations.events(threadId);
+    // The admitted unqueue guarantees the turn will never read its files.
+    // Restore browser files, not the prompt decorated with upload paths.
+    if (request.upload) this.discards.discard(threadId, request.upload.folder);
+    this.conversations.setEvents(
+      threadId,
+      events.filter((event) => event.id !== request.eventId),
+    );
+    this.host.changed(threadId, "withdrawn");
+    return [{ prompt: request.prompt, attachments: request.attachments }];
   }
 
   hasPending(threadId: string) {

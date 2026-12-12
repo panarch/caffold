@@ -18,13 +18,13 @@ use crate::app::tasks::sessions::SessionSnapshot;
 #[cfg(test)]
 use crate::app::tasks::task_activity_ms;
 
-use crate::app::tasks::{
-    ApprovalResolveError, TaskAgent, TaskDetailResponse, TaskRecord, TaskState,
-};
+use crate::app::tasks::{ApprovalResolveError, TaskAgent, TaskDetailResponse, TaskState};
 use crate::fs::MAX_IMAGE_BYTES;
-use crate::task_store::{ManagedTask, RecentPrompt, TaskProvider};
 #[cfg(test)]
 use crate::task_store::{ManagedWorktree, ManagedWorktreeState, RunBy};
+use crate::task_store::{RecentPrompt, TaskProvider};
+#[cfg(test)]
+use crate::{app::tasks::TaskRecord, task_store::ManagedTask};
 use axum::Json;
 use axum::extract::Path as AxumPath;
 use axum::extract::{Query, State};
@@ -138,7 +138,10 @@ async fn task_prompt_owned(
         Err(SubmissionError::Driver(error)) => {
             if !matches!(
                 error,
-                AgentError::TurnRunning(_) | AgentError::TurnGone(_) | AgentError::Held(_)
+                AgentError::TurnRunning(_)
+                    | AgentError::TurnGone(_)
+                    | AgentError::Held(_)
+                    | AgentError::CodexReadiness(_)
             ) {
                 runtime.cancel_worktree_continuation(&thread_id);
             }
@@ -160,6 +163,7 @@ async fn task_prompt_owned(
         .record_submitted_prompt(&recipient, generation, submitted, observed_ms)
         .await;
     Ok(Json(TaskPromptResponse {
+        queued: accepted.queued,
         thread_id,
         turn_id: accepted.turn_id,
         user_message_id: accepted.user_message_id,
@@ -168,15 +172,42 @@ async fn task_prompt_owned(
     }))
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct InterruptQuery {
+    expected_turn_id: Option<String>,
+    queued_turn_id: Option<String>,
+}
+
 pub(super) async fn task_interrupt(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
-    Query(_query): Query<TasksQuery>,
+    Query(query): Query<InterruptQuery>,
 ) -> Result<Json<TaskInterruptResponse>, ApiError> {
     let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
     let managed = active_record(&state.task_store, &thread_id).await?;
     state.task_runtime.require_workspace_write(&managed).await?;
-    let cancelled_continuation = state.task_runtime.stop_worktree_continuation(&thread_id);
+    if let Some(queued) = query.queued_turn_id {
+        if query.expected_turn_id.is_some() {
+            return Err(turn_missing("This Task has no such queued input.".into()));
+        }
+
+        let agent = state.task_runtime.agent_for(&managed).await?;
+        match agent
+            .driver()
+            .cancel_queued_input(&thread_id, &queued)
+            .await
+        {
+            Ok(()) => {}
+            Err(AgentError::TurnGone(message)) => return Err(turn_missing(message)),
+            Err(error) => return Err(error.into()),
+        }
+
+        return Ok(Json(TaskInterruptResponse {
+            detail: state.detail.read(&agent, &thread_id, None).await?,
+            cancelled_prompts: Vec::new(),
+        }));
+    }
     state
         .task_sessions
         .restore_managed_composer_settings(
@@ -185,11 +216,16 @@ pub(super) async fn task_interrupt(
             managed.permission_mode.as_deref(),
         )
         .await;
-    let agent = state.task_runtime.task_agent(&thread_id).await?;
+    let agent = state.task_runtime.agent_for(&managed).await?;
     let turn_id = state
         .task_sessions
         .active_turn_id(&agent.driver(), agent.generation(), &thread_id)
         .await?;
+    if query.expected_turn_id.is_some() && turn_id != query.expected_turn_id {
+        return Err(turn_missing("The requested turn already ended.".into()));
+    }
+
+    let cancelled_continuation = state.task_runtime.stop_worktree_continuation(&thread_id);
     // Work the agent reports with no turn open, such as a subagent it sent to
     // the background, is stopped too.
     if turn_id.is_none() && !state.task_sessions.working(&thread_id).await {
@@ -354,17 +390,6 @@ pub(super) fn managed_task_from_task_record(
     managed.speed = speed.to_string();
     managed.last_completed_at_ms = task.last_completed_ms;
     managed
-}
-
-pub(super) fn apply_managed_task_metadata(task: &mut TaskRecord, managed: &ManagedTask) {
-    task.title = managed.display_name.clone();
-    task.claude_config_dir = managed.run_by.claude_config_dir().map(str::to_string);
-    task.last_completed_ms = task.last_completed_ms.max(managed.last_completed_at_ms);
-    task.unseen = task.last_completed_ms.is_some_and(|completed_ms| {
-        managed
-            .last_seen_activity_ms
-            .is_none_or(|seen_ms| seen_ms < completed_ms)
-    });
 }
 
 pub(super) fn task_cwd(state: &TaskState, relative: Option<&str>) -> Result<String, ApiError> {
@@ -3437,7 +3462,7 @@ Write the plan."#
         let refused = task_interrupt(
             State(state.clone()),
             AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
+            Query(InterruptQuery::default()),
         )
         .await;
 
@@ -3486,7 +3511,7 @@ Write the plan."#
         let refused = task_interrupt(
             State(state.clone()),
             AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
+            Query(InterruptQuery::default()),
         )
         .await;
 
@@ -3511,7 +3536,7 @@ Write the plan."#
         let response = task_interrupt(
             State(state.clone()),
             AxumPath(thread_id.to_string()),
-            Query(TasksQuery { cursor: None }),
+            Query(InterruptQuery::default()),
         )
         .await
         .expect("the stop reaches Codex");
