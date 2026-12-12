@@ -62,17 +62,23 @@ test("Muse Settings lists models when subscription data is absent", { tag: "@ser
 test("Muse Settings wraps long values in every display language at phone width", { tag: "@phone" }, async ({ page }) => {
   await installBrowserDefaults(page);
   await page.route("**/api/muse/status", (route) => route.fulfill({ json: museSettings }));
-  let displayLocale = "en";
-  await page.route("**/api/server/settings", (route) =>
-    route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } }),
-  );
-  for (const locale of ["en", "ko", "ja", "es", "zh-Hans", "zh-Hant", "pt", "fr", "de", "it", "ru", "ar"]) {
-    displayLocale = locale;
-    await page.goto("/settings/muse");
-    const settings = page.locator("caffold-settings-muse-page");
-    await expect(settings).toContainText("Muse Tester");
+  await page.goto("/settings/muse");
+  const settings = page.locator("caffold-settings-muse-page");
+  await expect(settings).toContainText("Muse Tester");
+
+  const locales = await page.evaluate(async () =>
+    Object.keys((await import("/assets/localization.js")).displayLanguages));
+  expect(locales).toHaveLength(12);
+  for (const locale of locales) {
+    await settings.evaluate(async (element, locale) => {
+      const { applyDisplayLocale } = await import("/assets/localization.js");
+      applyDisplayLocale(locale);
+      await element.updateComplete;
+      await document.fonts.ready;
+    }, locale);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+
     const models = settings.getByRole("listitem");
     await models.scrollIntoViewIfNeeded();
     await expect(models).toHaveText(museSettings.models[0].displayName);
