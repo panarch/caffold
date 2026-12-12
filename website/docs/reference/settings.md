@@ -211,6 +211,14 @@ model when you open **New Task**.
 ![Copilot runner and available models](../assets/screenshots/settings-copilot-models-light-desktop.webp#only-light)
 ![Copilot runner and available models](../assets/screenshots/settings-copilot-models-dark-desktop.webp#only-dark)
 
+## Muse Code
+
+Choose **Refresh** after [signing in to Muse Code](../get-started/agents.md#muse-code)
+or updating the CLI on the host.
+
+![Muse Code usage, CLI and daemon versions](../assets/screenshots/settings-muse-light-desktop.webp#only-light)
+![Muse Code usage, CLI and daemon versions](../assets/screenshots/settings-muse-dark-desktop.webp#only-dark)
+
 ## About Caffold
 
 **Updates** shows the version of Caffold, the newest release, and how the last

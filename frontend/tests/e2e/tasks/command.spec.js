@@ -5,6 +5,7 @@ import {
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
@@ -392,6 +393,66 @@ test("a multi-line script reads as one line in the row and as its lines in the d
   });
   expect(renderedLines).toBeGreaterThanOrEqual(2.5);
   await captureReviewScreenshot(page, testInfo, "command-script-dialog");
+});
+
+test("reads stored command output on demand and keeps the preview if it is gone", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const threadId = "thread_command_component";
+  const turnId = "stored_output";
+  const now = 1_767_450_000_000;
+  const task = activeTask(threadId, turnId, now);
+  const preview = "start ... end";
+  const detail = taskDetail(task, [
+    turnEvent("event_turn_started", "turn_started", now, turnId, { status: "inProgress" }),
+    commandEvent(now + 1_000, turnId, { output: preview, outputTruncated: true, status: "completed", exitCode: 0 }),
+  ], 1);
+  detail.provider = "muse";
+  const reads = [];
+  const first = Promise.withResolvers();
+  const output = "start\n" + "1234567890".repeat(5000) + "\n가운데 🙂\nend";
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: detail }),
+  );
+  await page.route(`**/api/tasks/${threadId}/commands/command_item/output`, async (route) => {
+    reads.push(route.request().method());
+    if (reads.length === 1) {
+      await first.promise;
+      return route.fulfill({ contentType: "text/plain", body: output });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const open = page.locator("caffold-task-command").getByRole("button", { name: "View output" });
+  await expect(open).toBeVisible();
+  expect(reads).toEqual([]);
+  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  const result = page.locator("caffold-task-command-dialog .task-command-dialog-output");
+  await open.click();
+  const notice = result.locator(':scope > [role="status"]');
+  await expect(notice).toHaveText("Loading full output…");
+  await expect.poll(() => reads).toEqual(["GET"]);
+  first.resolve();
+  await expect(result.locator("pre")).toHaveJSProperty("textContent", output);
+  await expect(notice).toHaveCount(0);
+  await expect.poll(() => result.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  expect(reads).toEqual(["GET"]);
+  await dialog.getByRole("button", { name: "Close command output" }).click();
+  await expect(dialog).not.toHaveAttribute("open", "");
+
+  await open.click();
+  await expect(notice).toHaveText("Full output is unavailable. Only the preview is shown.");
+  await expect(result.locator("pre")).toHaveText(preview);
+  await setPageDisplayLocale(page, "ko");
+  await expect(notice).toHaveText("전체 출력을 불러올 수 없어 미리보기만 표시합니다.");
+  await expect(dialog.getByRole("button", { name: "명령 출력 닫기" })).toBeVisible();
+  const labelSize = await result.locator("h3").evaluate((node) => getComputedStyle(node).fontSize);
+  await expect(notice).toHaveCSS("font-size", labelSize);
+  expect(await notice.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  expect(reads).toEqual(["GET", "GET"]);
+  await captureReviewScreenshot(page, testInfo, "stored-command-output-unavailable");
 });
 
 test("the output is a code block whose Copy and Wrap act on the output alone", { tag: "@server-steady" }, async ({

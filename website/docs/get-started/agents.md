@@ -81,4 +81,13 @@ Install GitHub Copilot CLI on the host and run `copilot login` to sign in with G
 
 Open **Settings → GitHub Copilot** to check the CLI path and version, confirm the GitHub account and plan, and see which models you can use. Choose one of those models in **New Task**. **Manual** shows Copilot's approval requests. With **Caffold decides**, requests marked for human confirmation go directly to you.
 
+## Muse Code
+
+Install [Muse Code](https://dev.meta.ai/docs/muse-code/) on the host and
+[sign in](https://dev.meta.ai/docs/muse-code/auth) as the user who runs
+Caffold. Make sure `muse` is on Caffold's `PATH`.
+
+Caffold starts the Muse daemon for you. Both the CLI and the daemon
+require version 1.4.28 or later in the 1.x series.
+
 Next, [run your first Task](first-task.md).

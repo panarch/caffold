@@ -4,6 +4,8 @@ use super::{
     CopilotClient, CopilotRuntimeEvent, binding::validate_session, protocol::Operation,
     record::Record, sdk_error, transport::runner_error,
 };
+use crate::agent::BackgroundWork;
+use crate::agent::driver::{loaded_handoff_source, unknown_writer};
 use crate::agent::{
     AgentError, Conversation, TurnOptions, TurnPage,
     fork::{ForkRevision, ForkSource, ForkSourceId, ForkedConversation},
@@ -11,7 +13,50 @@ use crate::agent::{
 };
 use copilot_sdk::rpc::{SessionsForkRequest, SessionsHasEventsRequest};
 
+#[derive(Debug, PartialEq)]
+pub(in crate::agent) struct Revision {
+    native_id: String,
+    last_event: Option<String>,
+}
+
 impl CopilotClient {
+    pub(in crate::agent) async fn handoff_source(
+        &self,
+        task: &str,
+    ) -> Result<Option<Conversation>, AgentError> {
+        match self.describe(task).await? {
+            Some(source) => loaded_handoff_source(source),
+            None if self.has_unobserved_writer(task).await? => Err(unknown_writer()),
+            None => Ok(None),
+        }
+    }
+
+    pub(in crate::agent) async fn initialize_conversation(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> Result<Option<TurnPage>, AgentError> {
+        if let Err(error) = self.rename(id, name).await {
+            if let Err(cleanup) = self.erase(id).await {
+                eprintln!("failed to clean up unclaimed conversation {id}: {cleanup}");
+            }
+
+            return Err(error);
+        }
+        Ok(None)
+    }
+
+    pub(in crate::agent) async fn release_for_handoff(
+        &self,
+        task: &str,
+        cwd: &str,
+    ) -> Result<(), AgentError> {
+        self.close_conversation(task).await?;
+
+        self.retain_closed_directory(task, cwd).await?;
+        Ok(())
+    }
+
     pub(crate) async fn describe(&self, task: &str) -> Result<Option<Conversation>, AgentError> {
         let slot = self.slot(task).await?;
         let slot = slot.lock().await;
@@ -206,6 +251,17 @@ impl CopilotClient {
         Ok(record.conversation.clone())
     }
 
+    pub(in crate::agent) async fn isolation_source(
+        &self,
+        task: &str,
+        title: String,
+    ) -> Result<(String, String), AgentError> {
+        let source = self.working_directory(task).await?;
+
+        self.prepare_isolation(task).await?;
+        Ok((source, title))
+    }
+
     pub(crate) async fn prepare_isolation(&self, task: &str) -> Result<(), AgentError> {
         self.current(task)
             .await?
@@ -308,16 +364,17 @@ impl CopilotClient {
                 record.conversation.cwd = cwd.to_owned();
             }
             record.restore_activity(&snapshot);
-            record.conversation.background_work = snapshot["background"] == true;
+            record.conversation.background_work =
+                BackgroundWork::detached(snapshot["background"] == true);
         } else if binding.is_some() || record.has_final_message() {
             record.settle_cold();
         }
 
         let turns_page = with_turns.then(|| record.page(None, 4)).transpose()?;
-        let revision = ForkRevision::Copilot {
+        let revision = ForkRevision::Copilot(Revision {
             native_id: native.into(),
             last_event: record.last_event,
-        };
+        });
         let settings = binding
             .map(|binding| binding.settings)
             .unwrap_or(TurnOptions {
@@ -342,7 +399,7 @@ impl CopilotClient {
         settings: &TurnOptions,
     ) -> Result<ForkedConversation, AgentError> {
         let _runtime = self.runtime_access()?;
-        let ForkRevision::Copilot { native_id, .. } = &source.revision else {
+        let ForkRevision::Copilot(Revision { native_id, .. }) = &source.revision else {
             return Err(AgentError::Failed("Unexpected Copilot fork source.".into()));
         };
         let reader = self.reader().await?;
@@ -399,6 +456,34 @@ impl CopilotClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::ThreadStatus;
+
+    #[tokio::test]
+    async fn a_missing_copilot_binding_fails_initialization_before_claim() {
+        let client = CopilotClient::uninstalled();
+        let mut conversation = Conversation {
+            id: "39dc342e-9964-43bd-a180-91afaa723560".into(),
+            title: None,
+            preview: String::new(),
+            status: ThreadStatus::Idle,
+            background_work: BackgroundWork::None,
+            cwd: "/workspace".into(),
+            transcript_path: None,
+            created_at_ms: 1,
+            updated_at_ms: 1,
+            recency_at_ms: None,
+            turns: Vec::new(),
+        };
+
+        let error = client
+            .driver()
+            .initialize_created_conversation(&mut conversation, "Project", "")
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, AgentError::ConversationGone(_)), "{error}");
+        assert_eq!(conversation.title, None);
+    }
 
     #[tokio::test]
     async fn an_external_fork_cannot_follow_an_owner_onto_another_native_session() {

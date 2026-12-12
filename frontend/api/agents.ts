@@ -1,14 +1,25 @@
 import { requestJson } from "./request.js";
 
-// The agents whose models are asked for, each on a request of its own, in the
-// order their models are offered.
-export const AGENT_PROVIDERS = [
-  "codex",
-  "claude",
-  "grok",
-  "antigravity",
-  "copilot",
-] as const;
+// Caffold's agents, in display order for model selection and conversation forks.
+const AGENT_NAMES = {
+  codex: "Codex",
+  claude: "Claude",
+  grok: "Grok",
+  antigravity: "Antigravity",
+  copilot: "GitHub Copilot",
+  muse: "Muse Code",
+} as const;
+
+export type AgentProvider = keyof typeof AGENT_NAMES;
+export const AGENT_PROVIDERS = Object.keys(AGENT_NAMES) as AgentProvider[];
+
+export function isAgentProvider(provider: string): provider is AgentProvider {
+  return Object.hasOwn(AGENT_NAMES, provider);
+}
+
+export function agentDisplayName(provider: string) {
+  return isAgentProvider(provider) ? AGENT_NAMES[provider] : provider;
+}
 
 export async function getAgentModels(provider: string) {
   return requestJson<AgentModels>("/api/agent/models", { provider });
@@ -449,4 +460,40 @@ export interface AntigravityStatus {
   refreshing: boolean;
   modelsAvailable: boolean;
   modelsError: string | null;
+}
+
+export function getMuseStatus(signal: AbortSignal) {
+  return requestJson<MuseStatus>(
+    "/api/muse/status",
+    {},
+    { signal, timeoutMs: 120_000 },
+  );
+}
+
+interface MuseWindow {
+  usedPercent: number;
+  resetsAtMs: number | null;
+  windowDurationMins: number | null;
+}
+
+export interface MuseStatus {
+  installation: {
+    state: "ready" | "unavailable" | "notInstalled";
+    version?: string;
+  };
+  cliPath: string | null;
+  daemonVersion: string | null;
+  workspaceTrust: boolean | null;
+  account: {
+    state: string;
+    label: string | null;
+    credentialRequired: boolean;
+  } | null;
+  usage: {
+    tier: string;
+    window: MuseWindow | null;
+    weekly: MuseWindow | null;
+  } | null;
+  models: Array<{ model: string; displayName: string }>;
+  error: string | null;
 }

@@ -307,6 +307,33 @@ test("rejects a prompt whose Task is no longer selected", async () => {
   assert.match(result.error.message, /no longer selected/);
 });
 
+test("a worktree can change hands once the source's background work finishes", () => {
+  const owner = screen({
+    taskDetail: {
+      task: { threadId: "thread-a", threadStatus: { type: "idle" }, backgroundWork: true },
+      workspaceAccess: { mode: "readWrite", ownerTaskId: "thread-a" },
+    },
+  });
+  assert.equal(owner.handoffAvailable(), false);
+
+  owner.metadata.applyState({
+    threadId: "thread-a",
+    revision: 2,
+    task: { threadId: "thread-a", threadStatus: { type: "idle" } },
+  });
+  assert.equal(owner.handoffAvailable(), true);
+});
+
+test("background work leaves an ordinary directory available for handoff", () => {
+  const owner = screen({
+    taskDetail: {
+      task: { threadId: "thread-a", threadStatus: { type: "idle" }, backgroundWork: true },
+      workspaceAccess: { mode: "readWrite" },
+    },
+  });
+  assert.equal(owner.handoffAvailable(), true);
+});
+
 test("stops the first prompt handoff if another Task is selected during creation", () => {
   const owner = screen({
     prepare(threadId) { this.selectedThreadId = threadId; },

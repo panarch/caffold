@@ -92,15 +92,15 @@ existing ownership; Caffold adds no clarification ledger or waiting-state overla
 Task naming, reading the Task's recorded agent settings, managed-worktree
 preparation, Notes, and Browser Use are Caffold-owned operations. Caffold declares that closed tool set
 through each agent's native extension point and allows those calls without
-adding another Caffold approval card. Antigravity and GitHub Copilot can request native permission before an MCP call. Each tool still enforces its own checks, such as
+adding another Caffold approval card. Antigravity, GitHub Copilot, and Muse Code can request native permission before an MCP call. Each tool still enforces its own checks, such as
 the Task and Git lifecycle for the Task tools and a Note's content version for
 the Notes tools. An unknown tool or an unmanaged conversation is refused.
 Restoring an earlier Note body goes through the same version-checked write.
 Deleting a Note permanently removes its stored versions.
 
-Codex, Grok, Antigravity, and GitHub Copilot reach Caffold at
-`/api/codex/mcp`, `/api/grok/mcp`, `/api/antigravity/mcp`, and
-`/api/copilot/mcp`. Codex's request-scoped app-server configuration and the
+Codex, Grok, Antigravity, GitHub Copilot, and Muse Code reach Caffold at
+`/api/codex/mcp`, `/api/grok/mcp`, `/api/antigravity/mcp`,
+`/api/copilot/mcp`, and `/api/muse/mcp`. Codex's request-scoped app-server configuration and the
 other agents' session declarations supply a private binding header. Each
 address issues sessions only for bindings registered with that address.
 
@@ -109,7 +109,7 @@ The session authenticates the provider thread ID and a digest of the header
 with the installation's HMAC key. The shared handler verifies the pair with
 the same key at every address. The signed identity determines the Task, and
 its recorded agent determines which driver carries out the operation. Grok,
-Antigravity, and Copilot also require the recorded agent to match the address.
+Antigravity, Copilot, and Muse also require the recorded agent to match the address.
 Codex's bootstrap and reinitialization sequence is described in
 [Codex app-server integration](codex-app-server.md#thread-subscription-lifecycle).
 A Grok Task's identifier is known before its session exists, so its binding is
@@ -152,7 +152,7 @@ an agent or select a Task, and an unavailable key or a request without an
 install-issued capability fails closed without preventing a Caffold service
 that lacks one of the agents from starting.
 
-All five supported agents expose the same Task and Notes tools. Claude
+All six supported agents expose the same Task and Notes tools. Claude
 qualifies their names as `mcp__caffold__...` and Grok as `caffold__...`. Codex
 uses the base names directly. When a request addresses another Task, the
 authenticated session identifies the sender.
@@ -454,6 +454,21 @@ Current rules:
 - a request left unanswered when the bridge goes away is retired as
   unavailable; the leader asks again when the session is next loaded, under the
   same tool call identity and a new request.
+
+## Muse Code execution approvals
+
+Workspace trust lets the native session load its declared Caffold tools.
+The daemon must permit trust and the session must report both trust and
+sandboxing. Each Task has its own private binding, including a fork that
+shares its parent's history.
+
+Answering the MSP request acknowledges delivery. Only `approval/decide`
+authorizes a choice for the current approval ID and requirement index. A
+change of requirement retires the old card. Reattachment checks
+`approval/listPending` before offering an answer. Caffold does not create
+persistent permission rules. **Caffold decides** selects Muse's `:ask-me`
+profile so the Caffold reviewer receives the decision. Protected writes,
+escalations and unknown subjects require a person.
 
 ## GitHub Copilot execution approvals
 

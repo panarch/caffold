@@ -40,6 +40,7 @@ mod session_events;
 mod subscription;
 mod turns;
 
+use crate::agent::BackgroundWork;
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -205,6 +206,7 @@ enum SessionAgent {
     Grok,
     Antigravity,
     Copilot,
+    Muse,
 }
 
 impl From<&Driver> for SessionAgent {
@@ -215,13 +217,19 @@ impl From<&Driver> for SessionAgent {
             Driver::Grok(_) => Self::Grok,
             Driver::Antigravity(_) => Self::Antigravity,
             Driver::Copilot(_) => Self::Copilot,
+            Driver::Muse(_) => Self::Muse,
         }
     }
 }
 
 impl SessionState {
     fn has_demand(&self) -> bool {
-        self.viewer_leases > 0 || self.request_leases > 0 || self.runtime_lease
+        self.viewer_leases > 0
+            || self.request_leases > 0
+            || self.runtime_lease
+            // The navigator gets Muse's badge from this subscription. Keep it
+            // current even after the last viewer leaves an otherwise idle Task.
+            || self.conversation.as_ref().is_some_and(|c| c.background_work.requires_subscription())
     }
 
     /// Record the connection this session is now being watched on.
@@ -302,7 +310,7 @@ struct SessionState {
     pending_thread_status: Option<ThreadStatus>,
     /// Background work reported before the conversation was read, held like
     /// `pending_thread_status` and moved with the status.
-    pending_background_work: Option<bool>,
+    pending_background_work: Option<BackgroundWork>,
     last_sync_ms: Option<u64>,
     last_error: Option<String>,
     permission_mode: Option<String>,
@@ -703,6 +711,24 @@ pub(super) mod test_support {
 #[cfg(test)]
 mod tests {
     use super::test_support::*;
+    use super::{BackgroundWork, SessionState};
+
+    #[test]
+    fn session_bound_work_keeps_the_idle_subscription_until_it_finishes() {
+        let mut conversation = Conversation::from(&thread(ThreadStatus::Idle, vec![]));
+        conversation.background_work = BackgroundWork::SessionBound;
+        let mut state = SessionState {
+            conversation: Some(conversation),
+            ..Default::default()
+        };
+
+        assert!(state.has_demand());
+        assert!(!state.runtime_lease);
+        assert!(state.active_turn_id.is_none());
+
+        state.conversation.as_mut().unwrap().background_work = BackgroundWork::None;
+        assert!(!state.has_demand());
+    }
 
     #[tokio::test]
     async fn diagnostics_include_only_leased_or_failed_sessions_as_active() {

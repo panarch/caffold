@@ -1,4 +1,5 @@
-use super::{NewPrompt, StartedTurn, SubmissionError, TaskAgent, TaskRuntime};
+use super::{NewPrompt, SubmissionError, TaskAgent, TaskRuntime};
+use crate::agent::driver::{StartedTurn, TurnAdmission};
 use crate::agent::{
     AgentError, ConversationItem, PromptImage, TurnOptions,
     task_management_tools::TaskTurnSelection,
@@ -62,7 +63,7 @@ pub(in crate::app::tasks) struct PromptInput<'a> {
 }
 
 pub(in crate::app::tasks) enum SubmittedPrompt {
-    Started(Box<StartedTurn>),
+    New(TurnAdmission),
     Steered {
         turn_id: String,
         user_message: Box<ConversationItem>,
@@ -72,13 +73,14 @@ pub(in crate::app::tasks) enum SubmittedPrompt {
 impl SubmittedPrompt {
     pub(in crate::app::tasks) fn turn_id(&self) -> &str {
         match self {
-            Self::Started(started) => &started.turn.id,
+            Self::New(result) => result.turn_id(),
             Self::Steered { turn_id, .. } => turn_id,
         }
     }
 }
 
 pub(in crate::app::tasks) struct AcceptedPrompt {
+    pub queued: bool,
     pub turn_id: String,
     pub user_message_id: String,
     pub applied: Option<TurnOptions>,
@@ -232,10 +234,10 @@ impl TaskRuntime {
                     self.settle_continuation_origin(
                         task,
                         origin,
-                        started.as_ref().ok().map(|s| s.turn.id.as_str()),
+                        started.as_ref().ok().map(TurnAdmission::turn_id),
                     );
                     match started {
-                        Ok(turn) => Ok(SubmittedPrompt::Started(Box::new(turn))),
+                        Ok(turn) => Ok(SubmittedPrompt::New(turn)),
                         Err(SubmissionError::Rejected(error)) => return Err(error.into()),
                         Err(SubmissionError::Driver(error)) => Err(error),
                     }
@@ -285,7 +287,20 @@ impl TaskRuntime {
     ) -> AcceptedPrompt {
         let task = &recipient.managed.task_id;
         let (turn_id, user_message, applied, revision) = match submitted {
-            SubmittedPrompt::Started(started) => {
+            SubmittedPrompt::New(TurnAdmission::Queued {
+                turn_id,
+                user_message_id,
+                applied,
+            }) => {
+                return AcceptedPrompt {
+                    queued: true,
+                    turn_id,
+                    user_message_id,
+                    applied: Some(applied),
+                    revision: None,
+                };
+            }
+            SubmittedPrompt::New(TurnAdmission::Started(started)) => {
                 let StartedTurn {
                     turn,
                     user_message,
@@ -316,6 +331,7 @@ impl TaskRuntime {
         };
         self.publish_prompt(task, &turn_id, &user_message, observed_ms, revision);
         AcceptedPrompt {
+            queued: false,
             turn_id,
             user_message_id: user_message.id,
             applied,

@@ -7,6 +7,7 @@ use super::{
     protocol::{Operation, Output, Request, VERSION},
     record::{Record, context},
 };
+use crate::agent::BackgroundWork;
 use crate::agent::{
     AgentError, ApprovalOutcome, ApprovalRequest, SessionEvent, SessionEventKind,
     runner::{RecoveryEvent, RecoveryFrames, RecoveryOutput, RecoverySession},
@@ -211,6 +212,7 @@ impl Connection {
                     });
                 }
                 Output::Background { active } => {
+                    let active = BackgroundWork::detached(active);
                     let mut record = self.record.lock().await;
                     if record.conversation.background_work != active {
                         record.conversation.background_work = active;
@@ -361,7 +363,8 @@ impl Connection {
             record.context = Some(context);
             self.publish(SessionEventKind::ContextReported { context });
         }
-        record.conversation.background_work = snapshot["background"].as_bool().unwrap_or(false);
+        record.conversation.background_work =
+            BackgroundWork::detached(snapshot["background"].as_bool().unwrap_or(false));
 
         let usage = snapshot["usageTurn"]
             .as_str()

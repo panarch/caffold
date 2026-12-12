@@ -15,6 +15,8 @@ mod clarification;
 mod client;
 mod contract;
 mod daemon_settings;
+mod driver;
+mod fork;
 mod mcp;
 mod protocol;
 mod readiness;
@@ -24,6 +26,9 @@ mod server_requests;
 mod status;
 mod transport;
 mod update;
+
+pub(super) use fork::Revision;
+pub(crate) use fork::fork_source_id;
 
 pub(crate) use client::{CodexClient, CodexConnection, CodexConnectionObserver};
 pub(crate) use contract::{
@@ -410,7 +415,7 @@ impl From<CodexThreadError> for super::AgentError {
             CodexThreadError::TurnUnavailable(_) => AgentError::TurnGone(error.to_string()),
             CodexThreadError::ProcessUnavailable => AgentError::Unreachable(error.to_string()),
             CodexThreadError::Readiness(readiness) => {
-                AgentError::Held(readiness.diagnostic_message.clone())
+                AgentError::CodexReadiness(readiness.diagnostic_message.clone())
             }
             CodexThreadError::RequestTimeout { .. } | CodexThreadError::StartupTimeout { .. } => {
                 AgentError::TimedOut(error.to_string())

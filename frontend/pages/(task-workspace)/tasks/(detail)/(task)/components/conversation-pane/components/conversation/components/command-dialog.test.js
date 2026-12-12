@@ -30,7 +30,7 @@ test("draws a failed command's details and output, and only the details it has",
   const drawn = html(commandDialog);
   assert.match(
     drawn,
-    /<caffold-task-content-dialog \.heading="Command output" \.subheading="Failed" \.closeLabel="Close command output" \.keyboardId="task-command:thread-1" data-command-status="failed">/,
+    /<caffold-task-content-dialog @close="" \.heading="Command output" \.subheading="Failed" \.closeLabel="Close command output" \.keyboardId="task-command:thread-1" data-command-status="failed">/,
   );
   assert.match(drawn, /<dt>Command<\/dt><dd dir="ltr"><code>npm test<\/code><\/dd>/);
   assert.match(drawn, /<dt>Exit code<\/dt><dd><code>1<\/code><\/dd>/);
@@ -149,6 +149,40 @@ test("follows the open command into what is already drawn", () => {
   assert.equal(updates, 1);
 });
 
+test("a truncated final report starts one read and closing releases it", () => {
+  const running = commandEvent("cargo", { status: "inProgress" });
+  const reads = [];
+  const host = dialogHost({
+    command: view(running),
+    content: { value: { open: true } },
+    loadOutput(stored) { reads.push(stored); },
+    requestUpdate() {},
+  });
+  host.follow([running]);
+  assert.equal(reads.length, 0);
+
+  const ended = commandEvent("cargo", {
+    status: "completed",
+    output: "preview",
+    outputTruncated: true,
+  });
+  host.follow([ended]);
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].itemId, "cargo");
+  assert.match(html(host), /Loading full output/);
+
+  reads[0].result = { text: "complete result" };
+  host.follow([ended]);
+  assert.equal(reads.length, 1);
+  assert.match(html(host), /\.text="complete result"/);
+  assert.doesNotMatch(html(host), /preview/);
+
+  host.closed();
+  assert.ok(reads[0].request.signal.aborted);
+  assert.equal(host.stored, null);
+  assert.doesNotMatch(html(host), /complete result/);
+});
+
 function commandEvent(itemId, payload) {
   return {
     id: `event_${itemId}`,
@@ -167,6 +201,7 @@ function view(event) {
     cwd: event.payload.cwd,
     status: event.payload.status,
     output: "",
+    fullOutputId: null,
     exitCode: null,
     durationMs: null,
     createdMs: null,

@@ -33,7 +33,7 @@ use tokio::sync::broadcast;
 use crate::{
     agent::{
         antigravity::AntigravityClient, claude::ClaudeClient, codex::CodexMcpBindings,
-        copilot::CopilotClient, grok::GrokClient,
+        copilot::CopilotClient, grok::GrokClient, muse::MuseClient,
     },
     app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
     fs::RootedFs,
@@ -88,6 +88,7 @@ struct AgentRuntimeDependencies {
     grok: GrokClient,
     antigravity: AntigravityClient,
     copilot: CopilotClient,
+    muse: MuseClient,
     codex_mcp: Option<CodexMcpBindings>,
 }
 
@@ -115,6 +116,7 @@ impl TaskState {
                 grok,
                 antigravity: AntigravityClient::uninstalled(),
                 copilot: CopilotClient::uninstalled(),
+                muse: MuseClient::uninstalled(),
                 codex_mcp: None,
             },
             None,
@@ -153,10 +155,6 @@ impl TaskState {
             task_list_events.clone(),
             task_store.clone(),
             managed_worktrees.clone(),
-            agents.claude.clone(),
-            agents.grok.clone(),
-            agents.antigravity.clone(),
-            agents.copilot.clone(),
             terminals.clone(),
         );
         let task_runtime = TaskRuntime::new(
@@ -232,10 +230,12 @@ impl TasksApp {
         grok: GrokClient,
         antigravity: AntigravityClient,
         copilot: CopilotClient,
+        muse: MuseClient,
         codex_mcp: HttpMcpHost<CodexMcpBindings>,
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
+        muse_mcp: HttpMcpHost,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -250,6 +250,7 @@ impl TasksApp {
             antigravity_mcp.tools(),
         );
         copilot.attach_mcp(copilot_mcp.bindings(), copilot_mcp.endpoint());
+        muse.attach_mcp(muse_mcp.bindings(), muse_mcp.endpoint(), muse_mcp.tools());
         let state = TaskState::new_with_push(
             fs,
             default_cwd_path,
@@ -262,6 +263,7 @@ impl TasksApp {
                 grok,
                 antigravity,
                 copilot,
+                muse,
                 codex_mcp: Some(codex_mcp.bindings()),
             },
             Some(browser.clone()),
@@ -281,6 +283,7 @@ impl TasksApp {
         grok_mcp.attach_runtime(runtime.clone());
         antigravity_mcp.attach_runtime(runtime.clone());
         copilot_mcp.attach_runtime(runtime.clone());
+        muse_mcp.attach_runtime(runtime.clone());
         Ok(Self {
             router: routes::router(state)
                 .merge(terminal_router)
@@ -309,6 +312,7 @@ impl TasksApp {
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
+        muse_mcp: HttpMcpHost,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -331,10 +335,12 @@ impl TasksApp {
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
             CopilotClient::in_data_dir(&data_dir),
+            MuseClient::in_data_dir(&data_dir),
             codex_mcp,
             grok_mcp,
             antigravity_mcp,
             copilot_mcp,
+            muse_mcp,
             watch_hub,
             locale,
             permission_reviewer,
@@ -355,6 +361,7 @@ impl TasksApp {
         grok_mcp: HttpMcpHost,
         antigravity_mcp: HttpMcpHost,
         copilot_mcp: HttpMcpHost,
+        muse_mcp: HttpMcpHost,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -372,10 +379,12 @@ impl TasksApp {
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
             CopilotClient::in_data_dir(&data_dir),
+            MuseClient::in_data_dir(&data_dir),
             codex_mcp,
             grok_mcp,
             antigravity_mcp,
             copilot_mcp,
+            muse_mcp,
             watch_hub,
             locale,
             permission_reviewer,
@@ -398,7 +407,7 @@ pub(in crate::app::tasks) use runtime::{ApprovalResolveError, TaskAgent};
 #[cfg(test)]
 pub(in crate::app::tasks) mod test_support {
     use crate::agent;
-    use crate::agent::{antigravity::AntigravityClient, copilot::CopilotClient};
+    use crate::agent::{antigravity::AntigravityClient, copilot::CopilotClient, muse::MuseClient};
     use std::{
         env,
         path::Path,
@@ -521,6 +530,7 @@ pub(in crate::app::tasks) mod test_support {
                 claude,
                 grok: GrokClient::unreachable(),
                 copilot: CopilotClient::uninstalled(),
+                muse: MuseClient::uninstalled(),
                 antigravity,
                 codex_mcp: None,
             },
@@ -571,6 +581,7 @@ pub(in crate::app::tasks) mod test_support {
                 grok,
                 antigravity: AntigravityClient::uninstalled(),
                 copilot: CopilotClient::uninstalled(),
+                muse: MuseClient::uninstalled(),
                 codex_mcp: None,
             },
             None,

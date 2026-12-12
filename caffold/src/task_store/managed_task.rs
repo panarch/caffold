@@ -32,6 +32,7 @@ pub(crate) enum TaskProvider {
     Grok,
     Antigravity,
     Copilot,
+    Muse,
 }
 
 impl TaskProvider {
@@ -43,6 +44,7 @@ impl TaskProvider {
             "grok" => Some(Self::Grok),
             "antigravity" => Some(Self::Antigravity),
             "copilot" => Some(Self::Copilot),
+            "muse" => Some(Self::Muse),
             _ => None,
         }
     }
@@ -54,6 +56,7 @@ impl TaskProvider {
             Self::Grok => "grok",
             Self::Antigravity => "antigravity",
             Self::Copilot => "copilot",
+            Self::Muse => "muse",
         }
     }
 }
@@ -91,6 +94,9 @@ pub(crate) enum RunBy {
     Copilot {
         cwd: String,
     },
+    Muse {
+        cwd: String,
+    },
 }
 
 impl RunBy {
@@ -101,6 +107,7 @@ impl RunBy {
             Self::Grok { .. } => TaskProvider::Grok,
             Self::Antigravity { .. } => TaskProvider::Antigravity,
             Self::Copilot { .. } => TaskProvider::Copilot,
+            Self::Muse { .. } => TaskProvider::Muse,
         }
     }
 
@@ -111,7 +118,8 @@ impl RunBy {
             Self::Claude { cwd, .. }
             | Self::Grok { cwd }
             | Self::Antigravity { cwd }
-            | Self::Copilot { cwd } => Some(cwd),
+            | Self::Copilot { cwd }
+            | Self::Muse { cwd } => Some(cwd),
         }
     }
 
@@ -120,9 +128,11 @@ impl RunBy {
     pub(crate) fn claude_config_dir(&self) -> Option<&str> {
         match self {
             Self::Claude { config_dir, .. } => config_dir.as_deref(),
-            Self::Codex | Self::Grok { .. } | Self::Antigravity { .. } | Self::Copilot { .. } => {
-                None
-            }
+            Self::Codex
+            | Self::Grok { .. }
+            | Self::Antigravity { .. }
+            | Self::Copilot { .. }
+            | Self::Muse { .. } => None,
         }
     }
 
@@ -151,6 +161,10 @@ impl RunBy {
             "copilot" => cwd
                 .filter(|cwd| !cwd.trim().is_empty())
                 .map(|cwd| Self::Copilot { cwd })
+                .ok_or(TaskStoreError::InvalidRow("cwd")),
+            "muse" => cwd
+                .filter(|cwd| !cwd.trim().is_empty())
+                .map(|cwd| Self::Muse { cwd })
                 .ok_or(TaskStoreError::InvalidRow("cwd")),
             "antigravity" => cwd
                 .filter(|cwd| !cwd.trim().is_empty())

@@ -1,0 +1,408 @@
+#!/usr/bin/env node
+// A local MSP peer. The test supplies a private socket and a disposable home.
+// Keep MCP headers and prompts out of the request log.
+const fs = require("node:fs");
+const path = require("node:path");
+const readline = require("node:readline");
+const { randomUUID } = require("node:crypto");
+
+const home = path.join(process.env.XDG_DATA_HOME, "muse");
+const requests = path.join(home, "requests");
+const scenario = process.env.MSP_SCENARIO;
+if (process.argv[2] === "--version") {
+  console.log("Muse Code 1.4.28");
+  process.exit(0);
+}
+if (process.argv[2] === "exec") {
+  fs.appendFileSync(requests, JSON.stringify({ method: "exec", args: process.argv.slice(3) }) + "\n");
+  if (scenario === "cliFailure") process.exit(1);
+  console.error("Local session messaging disabled");
+  console.log("muse-ember-1.1\nmuse-ember-1.0\nmuse-spark-1.3\nmuse-spark-1.3-contributor");
+  process.exit(0);
+}
+const discovery = process.argv[3] === "--no-session-log";
+if (process.argv[2] !== "serve" || (!discovery && process.argv[3] !== "--join")) process.exit(1);
+if (discovery) {
+  fs.appendFileSync(requests, JSON.stringify({ method: "discover", args: process.argv.slice(3) }) + "\n");
+  if (scenario === "cliFailure") process.exit(1);
+}
+let provisional = true;
+const metaModels = [
+  { modelId: "muse-ember-1.1", variants: ["minimal", "low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "max" },
+  { modelId: "muse-ember-1.0", variants: ["high", "max"], defaultReasoningEffort: "max" },
+  { modelId: "muse-spark-1.3", variants: ["low", "high"], defaultReasoningEffort: "high" },
+  { modelId: "muse-spark-1.3-contributor", variants: "unknown", isDefault: true },
+].map(row => ({ displayLabel: row.modelId, isDefault: false, reasoningEffortVariants: [], ...row }));
+
+const limits = { workspaceTrusted: true, sandboxEnabled: true };
+const send = (msg) => console.log(JSON.stringify({ jsonrpc: "2.0", ...msg }));
+const model = { modelId: "test", displayLabel: "Test", isDefault: true };
+// A loaded Muse session retains its HTTP catalog. Only a fresh load
+// discovers the signed endpoint's tools. Inventory reads the cached names.
+const catalogs = new Map();
+async function loadTools({ url, headers }) {
+  const post = (message, extra = {}) => fetch(url, {
+    method: "POST",
+    headers: { ...headers, ...extra, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+  });
+  const init = await post({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
+  await init.json();
+  const list = await post({ id: 2, method: "tools/list" }, {
+    "mcp-session-id": init.headers.get("mcp-session-id"),
+  });
+  return (await list.json()).result.tools.map(t => t.name).reverse();
+}
+readline.createInterface({ input: process.stdin }).on("line", async (line) => {
+  const { id, method, params: p } = JSON.parse(line);
+  if (!method) return;
+  const { sessionId, commandId, turnId } = p;
+  const naming = p.config?.developerPrompt?.includes("mcp__task_tools__rename_current_task");
+  const tools = Boolean(p.config?.mcpServers?.task_tools);
+  fs.appendFileSync(requests, JSON.stringify({
+    method, sessionId, turnId, commandId, naming, tools, workspaceRoots: p.workspaceRoots,
+    discovery, reasoningEffort: p.reasoningEffort,
+    includeTools: p.includeTools, stop: p.stop, modelId: p.modelId ?? p.model?.modelId,
+  }) + "\n");
+  const reply = (result) => send({ id, result });
+  const emit = (method, params) => send({ method, params: { sessionId, ...params } });
+  const dir = path.join(home, "sessions", "2026", "12", "12", sessionId || "unknown");
+  const file = path.join(dir, "session.jsonl");
+  const save = (data) => fs.writeFileSync(file, JSON.stringify(data));
+  if (discovery && !["initialize", "initialized", "model/list"].includes(method)) process.exit(1);
+  switch (method) {
+    case "initialize":
+      return reply({
+        serverInfo: { version: scenario === "old" ? "1.4.27" : "1.4.29" },
+        experimentalApi: p.capabilities.experimentalApi,
+        maxLimits: scenario === "standalone" ? undefined : limits,
+        grantedCapabilities: scenario === "missingMcp" ? [] : p.capabilities.requestedCapabilities,
+        sessionDurability: discovery ? "ephemeral" : "durable", museHome: home,
+      });
+    case "initialized": return;
+    case "host/readLimits":
+      return reply({ maxLimits: { ...limits, workspaceTrusted: scenario !== "untrusted" } });
+    case "account/read":
+      return reply({ state: "accountLogin", label: "Test", credentialRequired: true, token: "secret" });
+    case "usage/read": return reply({});
+    case "model/list":
+      if (discovery && provisional) {
+        provisional = false;
+        return reply({ providerId: "meta", source: "bundledCatalog", models: [
+          { ...metaModels[1], variants: ["high"], defaultReasoningEffort: "high" },
+        ] });
+      }
+      if (discovery && scenario === "cliOnly") {
+        // The fallback must not borrow reasoning tiers from another provider.
+        return reply({ providerId: "other", source: "providerCatalog", models: metaModels });
+      }
+      if (discovery || scenario === "providerCatalog") {
+        return reply({ providerId: "meta", source: "providerCatalog", models: metaModels });
+      }
+      if (["emptyBundle", "cliFailure", "cliOnly", "noDefault", "ignoredSwitch", "wrongStart", "providerChanged"].includes(scenario)) {
+        return reply({ providerId: "meta", source: "bundledCatalog", models: [] });
+      }
+      if (scenario === "emptyCustom") {
+        return reply({ providerId: "meta", source: "configCatalog", models: [] });
+      }
+      return reply({ models: [model] });
+    case "settings/read":
+      if (scenario === "noDefault") return reply({ values: { provider: "meta" } });
+      if (scenario === "providerChanged") return reply({ values: { provider: "other", model: "custom" } });
+      return reply({ values: { provider: "meta", model: "muse-ember-1.0" } });
+    case "permissionProfile/list":
+      return reply({ profiles: [{ profileId: ":ask-me", label: "Ask", available: true }] });
+    case "session/start": {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, ".session.lock"), "");
+      const session = {
+        sessionId, path: file, workspaceRoot: p.workspaceRoot, status: "idle", turnCount: 0,
+        modelId: scenario === "wrongStart" ? "wrong" : (p.modelId ?? (scenario === "emptyBundle" ? "muse-spark-1.3-contributor" : undefined)),
+        currentLimits: limits, permissionState: { profileId: p.permissionProfile },
+      };
+      save({ session, history: { mode: "inline", items: [] }, viewCursor: "0" });
+      if (scenario === "creationLost") return process.exit(0);
+      if (scenario === "identityMismatch") return reply({ session: { ...session, sessionId: randomUUID() } });
+      return reply({ session });
+    }
+    case "session/fork": {
+      const child = randomUUID();
+      const childDir = path.join(path.dirname(dir), child);
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      const session = {
+        ...data.session, sessionId: child, path: path.join(childDir, "session.jsonl"), status: "idle",
+        forkedFrom: { sessionId, commandId: scenario === "unrelatedFork" ? randomUUID() : commandId },
+      };
+      fs.mkdirSync(childDir);
+      fs.writeFileSync(path.join(childDir, ".session.lock"), "");
+      fs.writeFileSync(session.path, JSON.stringify({ ...data, session }));
+      if (scenario === "sourceChanged") {
+        save({ ...data, viewCursor: "another-turn" });
+      }
+      return reply({ session });
+    }
+    case "session/rename":
+      if (scenario === "forkFail" && !fs.existsSync(path.join(home, "retried"))) {
+        fs.writeFileSync(path.join(home, "retried"), "");
+        return send({ id, error: { code: -32602 } });
+      }
+      return reply({ commandId, status: "accepted" });
+    case "session/resume":
+      if (fs.existsSync(file)) {
+        const data = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (data.session.status === "notLoaded") {
+          if (scenario === "catalogResumeError" && !data.refused) {
+            save({ ...data, refused: true });
+            return send({ id, error: { code: -32603 } });
+          }
+          if (scenario.startsWith("catalog")) {
+            const names = await loadTools(p.config.mcpServers.task_tools);
+            if (scenario === "catalogMismatch" && !data.mismatch) {
+              names[0] = names[1];
+              data.mismatch = true;
+            }
+            catalogs.set(sessionId, names);
+          }
+          data.session.status = "idle";
+        }
+        if (p.permissionProfile && scenario !== "refusedProfile") {
+          data.session.permissionState = { profileId: p.permissionProfile };
+        }
+        save(data);
+      }
+      if (scenario === "gap") {
+        const data = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (data.lastTurn) {
+          emit("item/completed", { item: data.history.items[0] });
+          emit("turn/completed", data.lastTurn);
+        }
+      }
+      // Read the same persisted view for both resume and read.
+    case "session/read":
+      if (!fs.existsSync(file) && scenario === "verifyDelete" && !fs.existsSync(path.join(home, "verified"))) {
+        fs.writeFileSync(path.join(home, "verified"), "");
+        return send({ id, error: { code: -32603 } });
+      }
+      if (!fs.existsSync(file)) return send({ id, error: { code: -32020 } });
+      return reply(JSON.parse(fs.readFileSync(file, "utf8")));
+    case "item/readOutput": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      const item = data.history.items.find(i => i.itemId === p.itemId);
+      if (item?.outputRef?.id !== p.outputRef) return send({id, error:{code:-32602}});
+      const bytes = Buffer.from(data.output, "utf8");
+      const offset = p.offsetBytes;
+      const chunk = bytes.subarray(offset, offset + Math.min(p.lengthBytes, 5));
+      return reply({
+        content: chunk.toString("base64"), encoding: "base64", offsetBytes: offset,
+        byteLen: chunk.length, eof: offset + chunk.length === bytes.length,
+      });
+    }
+    case "task/list": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      return reply({ tasks: data.tasks ?? [] });
+    }
+    case "view/page": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (data.pages) return reply(data.pages[p.cursor ?? "first"]);
+      const events = data.history.items.map((item) => ({
+        method: "item/completed", params: { sessionId, viewCursor: item.itemId, item },
+      }));
+      if (data.lastTurn) {
+        events.push({method: "turn/completed",params: {sessionId, ...data.lastTurn}});
+      } else if (data.session.activeTurnId) {
+        events.push({method: "turn/started",params: {sessionId, turnId: data.session.activeTurnId}});
+      }
+      if (events.length) events.at(-1).params.viewCursor = data.viewCursor;
+      return reply({events});
+    }
+    case "approval/listPending": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      return reply({ approvals: data.approval ? [data.approval] : [], userInputs: [] });
+    }
+    case "approval/decide": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (!data.approval || p.requirementId.sourceIndex !== 0 || p.choiceId !== "confirm")
+        return send({ id, error: { code: -32602 } });
+      if (!data.awaitingRetry) {
+        data.awaitingRetry = true;
+        save(data);
+        return process.exit(0);
+      }
+      const active = data.session.activeTurnId;
+      const approvalId = data.approval.approvalId;
+      data.session.status = "idle";
+      delete data.session.activeTurnId;
+      delete data.approval;
+      save(data);
+      reply({ commandId, approvalId, status: "accepted" });
+      emit("approval/resolved", { approvalId, decision: "approved" });
+      emit("session/statusChanged", { status: "idle" });
+      return emit("turn/completed", { turnId: active, terminal: "completed" });
+    }
+    case "userInput/clarify": {
+      if (p.userInputId !== "question" || p.clarification.format !== "text" || !p.clarification.content)
+        return send({ id, error: { code: -32602 } });
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      const active = data.session.activeTurnId;
+      data.session.status = "idle";
+      delete data.session.activeTurnId;
+      save(data);
+      reply({ commandId, status: "accepted" });
+      emit("session/statusChanged", { status: "idle" });
+      return emit("turn/completed", { turnId: active, terminal: "completed" });
+    }
+    case "mcpServer/reconnect":
+      return send({ id, error: { code: -32602 } });
+    case "mcpServer/readInventory": {
+      if (scenario === "catalogUnavailable") {
+        return reply({ servers: [{ name: "task_tools", state: "failed" }] });
+      }
+      if (scenario === "catalogUnknownState") {
+        return reply({ servers: [
+          { name: "another", state: "connected" },
+          { name: "task_tools", state: "future" },
+        ] });
+      }
+      const state = scenario === "catalogDisconnected" && !catalogs.has(sessionId) ? "disconnected" : "connected";
+      const names = p.includeTools ? catalogs.get(sessionId) : undefined;
+      return reply({ servers: [{ name: "task_tools", state, tools: names }] });
+    }
+    case "session/setModel": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (scenario !== "ignoredSwitch") data.session.modelId = p.model.modelId;
+      save(data);
+      return reply({ commandId, status: "accepted" });
+    }
+    case "turn/start": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      const next = randomUUID();
+      const ack = { commandId, status: "accepted", turnId: next };
+      if (scenario === "approval") {
+        data.session.status = "needsInput";
+        data.session.activeTurnId = next;
+        data.session.needsInputReasons = ["approvalPending"];
+        data.session.turnCount = 1;
+        data.approval = {
+          sessionId, turnId: next, itemId: "action", toolName: "test", approvalId: "choice",
+          subject: { kind: "tool" }, rawArgs: "{}", protectedWrite: true, judgeEscalated: false,
+          currentRequirementId: { approvalId: "choice", sourceIndex: 0 },
+          availableChoices: [{ scope: "once", decision: "approved", choiceId: "confirm" }],
+        };
+        save(data);
+        emit("turn/started", { turnId: next });
+        emit("session/statusChanged", { status: "needsInput", needsInputReasons: ["approvalPending"] });
+        reply({ ...ack, disposition: "started" });
+        return send({ id: "approve", method: "approval/request", params: data.approval });
+      }
+      if (scenario === "question") {
+        data.session.status = "running";
+        data.session.activeTurnId = next;
+        data.session.turnCount = 1;
+        save(data);
+        emit("session/statusChanged", { status: "running" });
+        emit("turn/started", { turnId: next });
+        reply({ ...ack, disposition: "started" });
+        return send({
+          id: "ask", method: "userInput/request",
+          params: { sessionId, turnId: next, userInputId: "question" },
+        });
+      }
+      if (scenario === "race") {
+        const active = randomUUID();
+        data.session.status = "running";
+        data.session.activeTurnId = active;
+        data.session.turnCount = 1;
+        data.queued = next;
+        save(data);
+        emit("session/statusChanged", { status: "running" });
+        emit("turn/started", { turnId: active });
+        return reply({ ...ack, disposition: "queued" });
+      }
+      const item = {
+        kind: "userMessage", itemId: randomUUID(), turnId: next, commandId, revision: 1,
+        status: "completed", text: p.input[0].text,
+      };
+      data.history.items.push(item);
+      if (scenario === "output") {
+        data.output = "1234한글 middle 🙂 tail";
+        data.history.items.push({
+          kind: "toolCall", tool:"bash", itemId:"command", turnId: next, status:"completed",
+          revision:1, args:'{"command":"printf"}', visibleOutput:'{"output":"1234...tail","truncated":true}',
+          outputRef:{id:"stored",availability:"available",byteLen:Buffer.byteLength(data.output)},
+        });
+      }
+      if (scenario === "background") {
+        data.tasks = [
+          {status:"inProgress",executionMode:"foreground"},
+          {status:"inProgress",executionMode:"future"},
+          {status:"inProgress",executionMode:"background"},
+        ];
+      }
+      data.session.turnCount++;
+      data.lastTurn = { turnId: next, terminal: "completed" };
+      data.viewCursor = next;
+      save(data);
+      if (scenario === "lostAck") return process.exit(0);
+      emit("turn/started", { turnId: next });
+      if (scenario === "gap") {
+        emit("view/gap", { viewCursor: "expired" });
+        return reply({ ...ack, disposition: "started" });
+      }
+      emit("item/completed", { item });
+      if (scenario === "output") emit("item/completed", {item:data.history.items[1]});
+      if (scenario === "context") {
+        emit("session/contextUsage",p.input[0].text === "clear"
+          ? {usedTokens:37} : {usedTokens:0,windowTokens:100000});
+        emit("session/tokenUsage",{turnId:next,usage:{inputTokens:9},cumulative:{inputTokens:123}});
+      }
+      emit("turn/completed", data.lastTurn);
+      return reply({ ...ack, disposition: "started" });
+    }
+    case "turn/unqueue": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (data.queued !== turnId) return send({ id, error: { code: -32030 } });
+      delete data.queued;
+      save(data);
+      return reply({ commandId, turnId, status: "accepted" });
+    }
+    case "turn/interrupt": {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (data.session.activeTurnId !== turnId) return send({ id, error: { code: -32030 } });
+      data.session.status = "idle";
+      delete data.session.activeTurnId;
+      save(data);
+      reply({ commandId, turnId, status: "accepted" });
+      emit("session/statusChanged", { status: "idle" });
+      return emit("turn/completed", { turnId, terminal: "cancelled" });
+    }
+    case "session/leave": {
+      if (scenario === "busyFork" && !fs.existsSync(path.join(home, "busy"))) {
+        fs.writeFileSync(path.join(home, "busy"), "");
+        return send({ id, error: { code: -32030, data: { commandId, reason: "runtime_busy", retryable: true } } });
+      }
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (scenario === "catalogBusy" && !data.refused) {
+        save({ ...data, refused: true });
+        return send({ id, error: { code: -32021 } });
+      }
+      if (scenario === "catalogRejected" && !data.refused) {
+        save({ ...data, refused: true });
+        reply({ commandId, status: "accepted" });
+        emit("session/leaveCompleted", { commandId: randomUUID(), outcome: "released" });
+        return emit("session/leaveCompleted", { commandId, outcome: "failed" });
+      }
+      data.session.status = "notLoaded";
+      save(data);
+      if (scenario === "catalogWrongAck") {
+        return reply({ commandId: randomUUID(), status: "accepted" });
+      }
+      reply({ commandId, status: "accepted" });
+      if (scenario === "catalogUnknown") {
+        return emit("session/leaveCompleted", { commandId, outcome: "future" });
+      }
+      return emit("session/leaveCompleted", { commandId, outcome: "released" });
+    }
+    default:
+      send({ id, error: { code: -32601 } });
+  }
+});

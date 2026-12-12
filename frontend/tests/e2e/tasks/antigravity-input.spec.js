@@ -110,7 +110,7 @@ test("running Antigravity accepts steering and keeps Stop available when the dra
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { threadId: "thread-1", turnId: "acp:display:turn", userMessageId: "acp:display:turn:prompt:2", steered: true } });
   });
-  await page.route("**/api/tasks/thread-1/interrupt", route => { stops++; return route.fulfill({ json: {} }); });
+  await page.route("**/api/tasks/thread-1/interrupt*", route => { stops++; return route.fulfill({ json: {} }); });
   await page.evaluate(state => window.__caffoldTaskSse.source(state.threadId).emit("task-state", state), running);
   const primary = composer.locator(".task-primary-action-button");
   await expect(primary).toHaveAttribute("aria-label", "Stop current turn");

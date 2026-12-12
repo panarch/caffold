@@ -336,7 +336,8 @@ private func runTests() throws {
           {"provider": "grok", "name": "Grok", "state": "notInstalled"},
           {"provider": "antigravity", "name": "Antigravity", "state": "unavailable",
            "version": "1.4.5"},
-          {"provider":"copilot","name":"GitHub Copilot","state":"ready","version":"1.0.114"}
+          {"provider":"copilot","name":"GitHub Copilot","state":"ready","version":"1.0.114"},
+          {"provider":"muse","name":"Muse Code","state":"ready","version":"1.4.28"}
         ]}
         """,
         url: agentStatusURL,
@@ -346,19 +347,19 @@ private func runTests() throws {
         throw TestFailure(description: "a listed answer must read as agents")
     }
     try require(
-        agents.map(\.provider) == ["codex", "claude", "grok", "antigravity", "copilot"],
+        agents.map(\.provider) == ["codex", "claude", "grok", "antigravity", "copilot", "muse"],
         "rows must keep the server's order and providers"
     )
     try require(
-        agents.map(\.status.name) == ["Codex", "Claude", "Grok", "Antigravity", "GitHub Copilot"],
+        agents.map(\.status.name) == ["Codex", "Claude", "Grok", "Antigravity", "GitHub Copilot", "Muse Code"],
         "rows must use the names the server gives"
     )
     try require(
-        agents.map(\.status.state) == [.ready, .ready, .notInstalled, .unavailable, .ready],
+        agents.map(\.status.state) == [.ready, .ready, .notInstalled, .unavailable, .ready, .ready],
         "each installation state must keep its own menu state"
     )
     try require(
-        agents.map(\.status.status) == ["Ready", "Ready", "Not installed", "Unavailable", "Ready"],
+        agents.map(\.status.status) == ["Ready", "Ready", "Not installed", "Unavailable", "Ready", "Ready"],
         "each installation state must keep its own compact status"
     )
     try require(

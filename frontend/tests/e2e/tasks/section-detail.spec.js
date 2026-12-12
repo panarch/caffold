@@ -489,7 +489,7 @@ test("offers GitHub work shortcuts from repository Task creation", { tag: "@all-
   await expect(detail.locator("caffold-github-issues-list-page")).toBeVisible();
 });
 
-for (const provider of ["codex", "claude", "grok", "antigravity", "copilot"]) {
+for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
 test(`previews a ${provider} conversation ID and forks it into the selected Section`, { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -557,6 +557,8 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
         displayName: "Long-running work",
         summary: "Continue the established implementation direction.",
         status: { type: "notLoaded" },
+        backgroundWork: false,
+        canFork: true,
         cwd: "/Users/example/Workspace/other-project",
         lastActivityMs: Date.UTC(2026, 7, 28, 3, 20),
         recentHistory: [
@@ -854,6 +856,40 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
 
 }
 
+test("an idle Muse preview with a background tool stays read-only", { tag: "@server-steady" }, async ({ page }) => {
+  await installEventSourceMock(page);
+  await mockAgentModels(page);
+  const task = {
+    threadId: "section-background",
+    ...canonicalTaskState("idle"),
+    title: "Ongoing work",
+    cwd: "project",
+    cwdPath: "project",
+    worktree: null,
+    createdMs: 10,
+    updatedMs: 20,
+  };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  const sourceId = "5cdbd21c-c80a-4e90-bb72-d0f3d3e90758";
+  await page.route("**/api/task-forks/preview", (route) =>
+    route.fulfill({ json: {
+      provider: "muse", sourceId, displayName: "A long command",
+      status: { type: "idle" }, backgroundWork: true, canFork: false,
+      cwd: "/workspace", recentHistory: [],
+    } }),
+  );
+  await page.goto("/?section=fixture-section-1");
+  await page.getByRole("button", { name: "Fork conversation" }).click();
+  const dialog = formDialog(page, { name: "Fork a conversation" });
+  await dialog.getByLabel("Agent").selectOption("muse");
+  await dialog.locator("#conversation-fork-thread-id").fill(sourceId);
+  await dialog.getByRole("button", { name: "Preview conversation" }).click();
+  await expect(dialog.locator("[data-fork-preview='status']")).toHaveText("background work");
+  await expect(dialog.getByRole("button", { name: "Fork task" })).toBeDisabled();
+});
+
 test("keeps non-idle and unknown previews read-only and cancels an in-flight preview", { tag: "@server-changes" }, async ({
   page,
 }) => {
@@ -914,6 +950,8 @@ test("keeps non-idle and unknown previews read-only and cancels an in-flight pre
             displayName: "Slow external work",
             summary: null,
             status: { type: "idle" },
+            backgroundWork: false,
+            canFork: true,
             cwd: "/workspace/slow",
             lastActivityMs: null,
             recentHistory: [],
@@ -934,6 +972,8 @@ test("keeps non-idle and unknown previews read-only and cancels an in-flight pre
         status: sourceId === "unknown-thread"
           ? { type: "unknown" }
           : { type: "active", activeFlags: [] },
+        backgroundWork: false,
+        canFork: false,
         cwd: "/workspace/active",
         lastActivityMs: null,
         recentHistory: [],
@@ -1003,6 +1043,7 @@ test("the fork chooser remains available when Codex is missing", { tag: "@server
     "Grok",
     "Antigravity",
     "GitHub Copilot",
+    "Muse Code",
   ]);
   await chooser.getByLabel("Agent").selectOption("claude");
   await expect(chooser.getByLabel("Session ID")).toBeEnabled();

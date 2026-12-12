@@ -283,7 +283,7 @@ while its migration blocks operations, with its own retry lifecycle.
 
 Each offered model identifies its agent. Task creation starts a conversation
 with that agent in the selected cwd and binds the Task to it; later turns can
-choose only models from the same agent. Codex, Claude, Antigravity, and GitHub Copilot follow-up composers
+choose only models from the same agent. Codex, Claude, Antigravity, GitHub Copilot, and Muse Code follow-up composers
 can still change permission mode between turns. Every agent's list also offers
 **Caffold decides**, which runs that agent under whichever of its own modes asks
 about the most and has the approval model chosen in Settings hold back only what
@@ -930,7 +930,7 @@ The Notes surface only reads them.
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input), Code (Files, Language Servers), Server (Name & Icon,
 Remote Access, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
-Grok, Antigravity, GitHub Copilot). About Caffold comes last, outside them.
+Grok, Antigravity, GitHub Copilot, Muse Code). About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
 the groups, and opens About Caffold. It reads **Caffold update ready** while
 this window has a new build to load, and otherwise **Caffold X available**
@@ -1035,6 +1035,9 @@ Settings includes:
   asks for confirmation before ending running Copilot turns and starting
   a fresh runner. Tasks can resume their saved conversations. **Models** at
   the bottom lists the available models in catalog order;
+- Muse Code with the signed-in account, usage windows when available,
+  separate CLI and daemon versions, workspace trust diagnostics and the
+  model catalog. **Refresh** queries the same shared daemon.
 - About Caffold in two sections. **Updates** has the shape of Codex Settings'
   Updates panel: the version the server runs, the newest release linked to its
   page, the last update's outcome, and one button as wide as its label. While

@@ -31,6 +31,7 @@ export const PROMPT_SUBMISSION_EVENT = Object.freeze({
   PROMPT_ACCEPTED: "promptAccepted",
   PROMPT_REJECTED: "promptRejected",
   PROMPT_OUTCOME_UNKNOWN: "promptOutcomeUnknown",
+  QUEUE_RECLAIMED: "queueReclaimed",
   CANONICAL_CONFIRMED: "canonicalConfirmed",
 });
 
@@ -64,6 +65,7 @@ const EDGES: Readonly<
   },
   [ACCEPTED]: {
     [EVENT.CANONICAL_CONFIRMED]: IDLE,
+    [EVENT.QUEUE_RECLAIMED]: IDLE,
     [EVENT.SUBMIT]: SENDING,
     [EVENT.SUBMIT_WITH_FILES]: UPLOADING,
   },

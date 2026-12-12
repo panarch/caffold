@@ -66,6 +66,11 @@ session is started or loaded.
 Antigravity receives the same base operation through its Task-bound HTTP MCP
 server on native new/load.
 GitHub Copilot receives the Task-bound HTTP MCP tool through its SDK adapter.
+Muse Code receives it in its session configuration. After the preparation turn
+ends, the driver releases the native session, resumes with the verified
+worktree roots and reopens to check workspace trust and sandboxing. The
+session can still report its original metadata path. Each new turn specifies
+the Task's verified root explicitly.
 The tool prepares an isolated workspace for the same Task.
 
 The tool is the final file-affecting action of the turn. The next turn starts
@@ -184,24 +189,23 @@ protected ref are retained.
 
 ## Archive And Restore
 
-Archive coordinates the selected agent's conversation, Task membership, and
-managed worktree:
+Archive coordinates the agent's conversation, Task membership, and managed
+worktree.
 
-- a successfully read current Active agent status blocks archive;
-- a dirty managed worktree blocks archive with
-  `managed_worktree_dirty`;
-- managed-worktree preflight completes before any provider archive attempt;
-- once the checks pass, the Task's [terminal](terminal.md#lifetime) closes
-  before the worktree is removed, and a refused Archive leaves it running;
-- Codex, Claude, and Grok acquisition, description, and archive are best effort,
-  so an unavailable provider does not bypass local safety or strand local
-  membership; Antigravity requires confirmed writer closure before removing
-  its cwd or active membership;
-- archive inspects the actual named branch and HEAD, then atomically records
-  them as the checkout anchor while transitioning from `ready` to `removing`;
-- a clean managed worktree is removed from disk without `--force`;
-- its local branch and ownership record are retained;
-- the record transitions from `ready` through `removing` to `archived`.
+- An active turn blocks archive. Muse Code also blocks archive while a
+  background tool runs.
+- Caffold checks the managed worktree before asking the agent to archive.
+  A dirty checkout blocks ordinary archive with `managed_worktree_dirty`.
+- For Codex, Claude, and Grok, Caffold can complete local archive even if it
+  cannot connect to the agent, read the conversation, or close it.
+  Antigravity, GitHub Copilot, and Muse Code require confirmed writer closure
+  before Caffold removes the working directory or active membership.
+- After the checks pass, the Task's [terminal](terminal.md#lifetime) closes
+  before worktree removal. A refusal leaves it running.
+- Caffold reads the actual named branch and HEAD and records them as the
+  checkout anchor in the same transaction that changes `ready` to `removing`.
+- Caffold removes the clean checkout without `--force` and marks the record
+  `archived`. The local branch and worktree ownership record remain.
 
 An active Task with an `archived` worktree has an incomplete Archive. Task
 Detail reports that state before opening the agent. It offers **Archive task**

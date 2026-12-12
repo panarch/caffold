@@ -14,6 +14,7 @@
 
 mod binding;
 mod commands;
+mod driver;
 mod fork;
 mod history;
 mod protocol;
@@ -24,12 +25,15 @@ mod switching;
 mod translate;
 mod transport;
 
+pub(super) use fork::Revision;
+
 pub(crate) use self::status::GrokStatus;
 #[cfg(test)]
 pub(crate) use self::transport::mock::MockLeader;
 pub(crate) use super::http_mcp::TaskMcpBindings as GrokMcpBindings;
 
 use super::history::RecordedPage;
+use crate::agent::BackgroundWork;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     env, fs,
@@ -1630,7 +1634,7 @@ impl GrokClient {
                 .unwrap_or_default(),
             status: translate::thread_status(state.working, state.waiting_on_approval()),
             // Grok's leader reports no work of its own running outside a turn.
-            background_work: false,
+            background_work: BackgroundWork::None,
             cwd,
             transcript_path: None,
             created_at_ms: state.opened_at_ms,
@@ -2207,7 +2211,7 @@ mod tests {
             .await
             .expect("the conversation opens");
 
-        assert!(!conversation.background_work);
+        assert!(!conversation.background_work.is_active());
     }
 
     #[tokio::test]

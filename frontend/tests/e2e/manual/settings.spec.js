@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { museSettings } from "../support/muse-settings.js";
 import { copilotSettings } from "../support/copilot-settings.js";
 import {
   installManualDefaults,
@@ -146,6 +147,38 @@ for (const theme of ["light", "dark"]) {
     });
 
     test(
+      "Muse Settings distinguishes CLI and daemon versions",
+      { tag: "@desktop" },
+      async ({ page }, testInfo) => {
+        await page.route("**/api/muse/status", (route) =>
+          route.fulfill({
+            json: {
+              ...museSettings,
+              cliPath: "/usr/local/bin/muse",
+              account: { ...museSettings.account, label: "Avery" },
+              usage: {
+                ...museSettings.usage,
+                tier: "Pro",
+                weekly: { ...museSettings.usage.weekly, usedPercent: 42 },
+              },
+              models: [{ model: "muse-ember-1.1", displayName: "Muse Ember 1.1" }],
+            },
+          }),
+        );
+        await page.goto("/settings/muse");
+        const settings = page.locator("caffold-settings-muse-page");
+        await expect(settings).toContainText("Avery");
+        await expect(settings).toContainText("1.4.29");
+        await expect(settings).toContainText("1.4.28");
+        await expect(settings).toContainText("42%");
+        await expect(settings).toContainText("Muse Ember 1.1");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await showSelectedAgent(page);
+        await captureReviewScreenshot(page, testInfo, `settings-muse-${theme}`);
+      },
+    );
+
+    test(
       "Copilot Settings lists the signed-in GitHub account and its models",
       { tag: "@desktop" },
       async ({ page }, testInfo) => {
@@ -179,9 +212,11 @@ for (const theme of ["light", "dark"]) {
         await expect(settings.getByRole("button", { name: "Restart runtime" }))
           .toBeEnabled();
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await showSelectedAgent(page);
         await captureReviewScreenshot(page, testInfo, `settings-copilot-${theme}`);
         await models.scrollIntoViewIfNeeded();
         await expect(models.getByText("MAI Code 2 Flash")).toBeInViewport();
+        await showSelectedAgent(page);
         await captureReviewScreenshot(page, testInfo, `settings-copilot-models-${theme}`);
       },
     );
@@ -201,10 +236,19 @@ for (const theme of ["light", "dark"]) {
       await expect(owner).toContainText("Running · pid 4301");
       await expect(owner.getByRole("button", {name: "Restart runtime", exact: true})).toBeEnabled();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await showSelectedAgent(page);
       await captureReviewScreenshot(page, testInfo, `settings-antigravity-${theme}`);
       await owner.locator("caffold-settings-runtime").scrollIntoViewIfNeeded();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await showSelectedAgent(page);
       await captureReviewScreenshot(page, testInfo, `settings-antigravity-runtime-${theme}`);
     });
   });
+}
+
+// Reveal the lower agent rows above the floating navigation.
+async function showSelectedAgent(page) {
+  const selected = page.locator(".settings-navigator-list button[aria-current]");
+  await selected.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await expect(selected).toBeInViewport({ ratio: 1 });
 }

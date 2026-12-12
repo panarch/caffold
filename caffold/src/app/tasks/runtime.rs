@@ -14,7 +14,7 @@ use super::{
     events::TaskEvents, lifecycle::TaskLifecycle, push::PushService,
     workspace_access::WorkspaceAccess,
 };
-use crate::agent::AgentError;
+use crate::agent::{AgentError, driver::CommandOutput};
 use crate::{
     agent::claude::ClaudeClient,
     agent::codex::{
@@ -23,7 +23,7 @@ use crate::{
     },
     agent::grok::GrokClient,
     agent::{Driver, TokenUsage},
-    agent::{antigravity::AntigravityClient, copilot::CopilotClient},
+    agent::{antigravity::AntigravityClient, copilot::CopilotClient, muse::MuseClient},
     app::browser_use::BrowserUse,
     app::decision_model::{PermissionReviewer, ReviewerOffer},
     app::tasks::sessions::{SessionSnapshot, TaskSessions},
@@ -55,6 +55,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     grok: GrokClient,
     antigravity: AntigravityClient,
     copilot: CopilotClient,
+    muse: MuseClient,
     sessions: TaskSessions,
     events: TaskEvents,
     task_store: TaskStore,
@@ -100,6 +101,7 @@ pub(in crate::app::tasks) enum TaskAgent {
     Grok { driver: Driver },
     Antigravity { driver: Driver },
     Copilot { driver: Driver },
+    Muse { driver: Driver },
 }
 
 /// Which connection a Claude answer came from.
@@ -118,6 +120,7 @@ const CLAUDE_GENERATION: u64 = 1;
 const GROK_GENERATION: u64 = 1;
 const ANTIGRAVITY_GENERATION: u64 = 1;
 const COPILOT_GENERATION: u64 = 1;
+const MUSE_GENERATION: u64 = 1;
 
 impl TaskAgent {
     pub(in crate::app::tasks) fn driver(&self) -> Driver {
@@ -126,6 +129,7 @@ impl TaskAgent {
             Self::Claude { driver }
             | Self::Grok { driver }
             | Self::Copilot { driver }
+            | Self::Muse { driver }
             | Self::Antigravity { driver } => driver.clone(),
         }
     }
@@ -137,6 +141,7 @@ impl TaskAgent {
             Self::Grok { .. } => GROK_GENERATION,
             Self::Antigravity { .. } => ANTIGRAVITY_GENERATION,
             Self::Copilot { .. } => COPILOT_GENERATION,
+            Self::Muse { .. } => MUSE_GENERATION,
         }
     }
 
@@ -156,6 +161,7 @@ impl TaskAgent {
             },
             Self::Antigravity { .. } => RunBy::Antigravity { cwd: cwd.into() },
             Self::Copilot { .. } => RunBy::Copilot { cwd: cwd.into() },
+            Self::Muse { .. } => RunBy::Muse { cwd: cwd.into() },
         }
     }
 
@@ -170,6 +176,7 @@ impl TaskAgent {
             Self::Claude { .. }
             | Self::Grok { .. }
             | Self::Copilot { .. }
+            | Self::Muse { .. }
             | Self::Antigravity { .. } => None,
         }
     }
@@ -203,23 +210,7 @@ pub(in crate::app::tasks) enum TaskRuntimeSignal {
     },
 }
 
-#[derive(Debug)]
-pub(in crate::app::tasks) enum ApprovalResolveError {
-    NotFound,
-    /// The original request is no longer answerable on its owning connection.
-    Withdrawn,
-    /// Delivery failed and the request may still be answerable.
-    Unconfirmed(AgentError),
-    ThreadMismatch,
-    ResolutionMismatch,
-    Agent(AgentError),
-}
-
-impl From<CodexThreadError> for ApprovalResolveError {
-    fn from(error: CodexThreadError) -> Self {
-        Self::Agent(error.into())
-    }
-}
+pub(in crate::app::tasks) use crate::agent::approval::ApprovalResolveError;
 
 impl TaskRuntime {
     pub(super) fn with_browser(mut self, browser: Option<BrowserUse>) -> Self {
@@ -249,30 +240,34 @@ impl TaskRuntime {
             .await
             .map_err(|error| AgentError::Failed(error.to_string()))?
             .map_err(|error| AgentError::Failed(error.to_string()))?;
-        let cwd = match owned {
-            Some(worktree) => worktree.worktree_path,
-            None => match &managed.run_by {
-                RunBy::Codex => {
-                    self.connection()
-                        .await?
-                        .client
-                        .read_thread(&managed.task_id)
-                        .await?
-                        .cwd
-                }
-                RunBy::Claude { cwd, .. } => self
-                    .claude
-                    .working_directory(&managed.task_id)
-                    .await
-                    .unwrap_or_else(|| cwd.clone()),
-                RunBy::Grok { .. } => self.grok.working_directory(&managed.task_id).await?,
-                RunBy::Antigravity { .. } => {
-                    self.antigravity.working_directory(&managed.task_id).await?
-                }
-                RunBy::Copilot { .. } => self.copilot.working_directory(&managed.task_id).await?,
-            },
-        };
-        Ok(cwd)
+        if let Some(worktree) = owned {
+            return Ok(worktree.worktree_path);
+        }
+
+        // Only ordinary navigation may fall back to a recorded directory.
+        let driver = self.agent_for(managed).await?.driver();
+        driver
+            .working_directory(&managed.task_id)
+            .await?
+            .or_else(|| managed.run_by.cwd().map(str::to_owned))
+            .ok_or_else(|| AgentError::Failed("The Task has no working directory.".into()))
+    }
+
+    /// A full output read must not start an unrelated agent just to find
+    /// that it never advertises a separate command output.
+    pub(in crate::app::tasks) async fn command_output(
+        &self,
+        managed: &ManagedTask,
+        item: &str,
+    ) -> Result<Option<CommandOutput>, AgentError> {
+        match &managed.run_by {
+            RunBy::Muse { .. } => self.muse.command_output(&managed.task_id, item).await,
+            RunBy::Codex
+            | RunBy::Claude { .. }
+            | RunBy::Grok { .. }
+            | RunBy::Antigravity { .. }
+            | RunBy::Copilot { .. } => Ok(None),
+        }
     }
 
     pub(in crate::app::tasks) async fn require_workspace_write(
@@ -337,6 +332,7 @@ impl TaskRuntime {
             grok: agents.grok,
             antigravity: agents.antigravity,
             copilot: agents.copilot,
+            muse: agents.muse,
             sessions,
             events,
             task_store,
@@ -368,6 +364,7 @@ impl TaskRuntime {
                 grok,
                 antigravity,
                 copilot: CopilotClient::uninstalled(),
+                muse: MuseClient::uninstalled(),
                 codex_mcp: None,
             },
             sessions,
@@ -396,8 +393,10 @@ impl TaskRuntime {
         self.watch_grok();
         self.spawn_antigravity_bridge(self.shutdown.subscribe());
         self.spawn_copilot_bridge(self.shutdown.subscribe());
+        self.spawn_muse_bridge(self.shutdown.subscribe());
         self.take_up_antigravity();
         self.take_up_copilot();
+        self.take_up_muse();
         let runtime = self.clone();
         tokio::spawn(async move {
             let status = runtime.status().await;
@@ -500,6 +499,7 @@ impl TaskRuntime {
     pub(in crate::app::tasks) async fn shutdown(&self) {
         self.antigravity.stop().await;
         self.copilot.stop().await;
+        self.muse.stop().await;
         self.codex.shutdown().await;
         // The bridge goes down with the backend; Grok's leader stays up.
         self.grok.stop().await;
@@ -680,6 +680,11 @@ impl TaskRuntime {
     pub(in crate::app::tasks) fn copilot(&self) -> &CopilotClient {
         &self.copilot
     }
+
+    pub(in crate::app::tasks) fn muse(&self) -> &MuseClient {
+        &self.muse
+    }
+
     /// The agent that owns this Task.
     ///
     /// The Task says which one, so a Claude Task is never held up by Codex
@@ -721,7 +726,18 @@ impl TaskRuntime {
         &self,
         managed: &ManagedTask,
     ) -> Result<TaskAgent, AgentError> {
-        match &managed.run_by {
+        self.resolve_task_agent(managed)
+            .await
+            .map_err(AgentError::Failed)?
+    }
+
+    /// Archive and list can tolerate an unavailable provider, but never a
+    /// local error locating a Task's managed checkout.
+    pub(in crate::app::tasks) async fn resolve_task_agent(
+        &self,
+        managed: &ManagedTask,
+    ) -> Result<Result<TaskAgent, AgentError>, String> {
+        Ok(match &managed.run_by {
             RunBy::Claude { cwd, config_dir } => {
                 let home = cwd.clone();
                 let store = self.task_store.clone();
@@ -729,10 +745,8 @@ impl TaskRuntime {
                 let worktree =
                     tokio::task::spawn_blocking(move || store.worktree_for_task(&thread_id))
                         .await
-                        .map_err(|error| {
-                            AgentError::Failed(format!("task store worker failed: {error}"))
-                        })?
-                        .map_err(|error| AgentError::Failed(error.to_string()))?;
+                        .map_err(|error| format!("task store worker failed: {error}"))?
+                        .map_err(|error| error.to_string())?;
                 let cwd = worktree
                     .map(|worktree| worktree.worktree_path)
                     .unwrap_or(home);
@@ -740,7 +754,11 @@ impl TaskRuntime {
                     driver: self.claude.driver(cwd, config_dir.clone()),
                 })
             }
-            RunBy::Codex => Ok(TaskAgent::Codex(self.connection().await?)),
+            RunBy::Codex => self
+                .connection()
+                .await
+                .map(TaskAgent::Codex)
+                .map_err(AgentError::from),
             // The binding, not the row, says where a Grok Task runs now.
             RunBy::Grok { .. } => Ok(TaskAgent::Grok {
                 driver: self
@@ -753,7 +771,10 @@ impl TaskRuntime {
             RunBy::Copilot { .. } => Ok(TaskAgent::Copilot {
                 driver: self.copilot.driver(),
             }),
-        }
+            RunBy::Muse { .. } => Ok(TaskAgent::Muse {
+                driver: self.muse.driver(),
+            }),
+        })
     }
 
     pub(in crate::app::tasks) fn usage_diagnostics(&self) -> CodexUsageDiagnostics {

@@ -122,10 +122,7 @@ mod tests {
     #[tokio::test]
     async fn a_claude_task_hands_the_same_dirty_worktree_to_codex_and_remains_readable() {
         use crate::{
-            agent::{
-                Driver,
-                codex::{CodexThreadClient, MockCodexResponse},
-            },
+            agent::codex::{CodexThreadClient, MockCodexResponse},
             app::tasks::{
                 TaskDetailPublication,
                 routes::{router, test_support::seed_section},
@@ -242,12 +239,30 @@ mod tests {
             updated_at_ms: 1,
         };
         state.task_store.create_worktree(original.clone()).unwrap();
-        let source_agent = state.task_runtime.task_agent(&source).await.unwrap();
-        let Driver::Claude(claude) = source_agent.driver() else {
-            panic!("Claude source")
-        };
-        claude.client.write_test_transcript(repo.to_str().unwrap(), &source,
-            &format!("{}\n{}\n", json!({"type":"user","uuid":"request-1","promptSource":"sdk","message":{"role":"user","content":"Keep all current work and continue elsewhere"}}), json!({"type":"assistant","uuid":"answer-1","parentUuid":"request-1","message":{"role":"assistant","content":[{"type":"text","text":"Recorded source answer"}]}})));
+        let claude = state.task_runtime.claude();
+
+        let request = json!({
+            "type": "user",
+            "uuid": "request-1",
+            "promptSource": "sdk",
+            "message": {"role":"user","content":"Keep all current work and continue elsewhere"}
+        });
+
+        let answer = json!({
+            "type": "assistant",
+            "uuid": "answer-1",
+            "parentUuid": "request-1",
+            "message": {
+                "role": "assistant",
+                "content": [{"type":"text","text":"Recorded source answer"}]
+            }
+        });
+        claude.write_test_transcript(
+            repo.to_str().unwrap(),
+            &source,
+            &format!("{request}\n{answer}\n"),
+        );
+
         let app = router(state.clone());
         terminals.open_for_test(&source, &cwd).await;
         let refused_options = app
@@ -380,7 +395,7 @@ mod tests {
             .await
             .unwrap();
         assert_ne!(refused_interrupt.status(), 200);
-        assert!(claude.client.live_conversations().await.is_empty());
+        assert!(claude.live_conversations().await.is_empty());
         assert!(
             codex
                 .mock_requests()

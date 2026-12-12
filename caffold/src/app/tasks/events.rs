@@ -219,6 +219,7 @@ impl TaskEvents {
             | SessionEventKind::SettingsChanged { .. }
             | SessionEventKind::UsageReported { .. }
             | SessionEventKind::ContextReported { .. }
+            | SessionEventKind::ContextCleared
             | SessionEventKind::CommandsReported { .. }
             | SessionEventKind::ApprovalAnsweredElsewhere { .. } => None,
         };
@@ -627,13 +628,18 @@ pub(in crate::app::tasks) fn thread_events(conversation: &Conversation) -> Vec<T
                 events.push(event);
             }
         }
-        if let Some(completed_ms) = turn.completed_at_ms {
-            let completed_ms = completed_ms.max(timeline_ms);
-            events.push(turn_completed_event(
-                thread_id,
-                &TurnState::from(turn),
-                completed_ms,
-            ));
+        // A terminal outcome can survive without a timestamp. Keep its
+        // position in history without presenting an inferred clock as observed.
+        if turn.status != TurnStatus::InProgress {
+            let completed_ms = turn.completed_at_ms.unwrap_or(timeline_ms).max(timeline_ms);
+
+            let mut completed =
+                turn_completed_event(thread_id, &TurnState::from(turn), completed_ms);
+            if turn.completed_at_ms.is_none() {
+                completed.observed_ms = None;
+            }
+
+            events.push(completed);
             previous_turn_ms = completed_ms;
         } else {
             previous_turn_ms = timeline_ms;
@@ -807,6 +813,9 @@ pub(in crate::app::tasks) fn task_event_from_item(
                 "exitCode": command.exit_code,
                 "durationMs": command.duration_ms,
             });
+            if command.output_truncated {
+                payload["outputTruncated"] = json!(true);
+            }
             if let Some(background_task) = command.background_task.as_ref()
                 && let Some(payload) = payload.as_object_mut()
             {
@@ -1169,6 +1178,7 @@ pub(in crate::app::tasks) fn now_ms() -> u64 {
 mod tests {
     use super::*;
     use crate::agent;
+    use crate::agent::BackgroundWork;
     use crate::agent::codex::{CodexThread, conversation_item, response_item};
     use crate::agent::{CommandExecution, ThreadStatus};
     use crate::app::tasks::test_support::codex_report;
@@ -2792,7 +2802,7 @@ Version 4.7"#;
             title: None,
             preview: String::new(),
             status: ThreadStatus::Idle,
-            background_work: false,
+            background_work: BackgroundWork::None,
             cwd: "/tmp".to_string(),
             transcript_path: None,
             created_at_ms: 1,
@@ -2809,6 +2819,7 @@ Version 4.7"#;
                     observed_at_ms: None,
                     status: ActivityStatus::Completed,
                     kind: ItemKind::CommandExecution(CommandExecution {
+                        output_truncated: false,
                         command: Some("sleep 1".to_string()),
                         cwd: None,
                         output: Some("done".to_string()),

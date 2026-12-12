@@ -6,10 +6,11 @@ import {
   type ActionHintPull,
   ActionHints,
 } from "#app/action-hints.js";
-import type {
-  LanguageServerFailure,
-  LanguageServerStatus,
-  Task,
+import {
+  isAgentProvider,
+  type LanguageServerFailure,
+  type LanguageServerStatus,
+  type Task,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directionalValue, message } from "#app/localization.js";
@@ -36,8 +37,6 @@ import switchStyle from "#app/component-styles/switch.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./actions.css.js";
 
-/** The agents whose conversations Caffold can fork. */
-const FORKING_PROVIDERS = ["codex", "claude", "grok", "antigravity", "copilot"];
 const IDLE_ONLY = copy.availableWhenTaskIdle;
 const ARCHIVING = copy.unavailableWhileTaskArchiving;
 
@@ -56,7 +55,7 @@ export interface TaskActionState {
 export interface TaskInfoActionsSnapshot {
   task: ListedTask | null;
   canonicalTaskAvailable: boolean;
-  archiveBlockedByActive: boolean;
+  archiveBlockedByWork: boolean;
   transportState: TaskTransportState;
   provider: string;
   archiveState: TaskSubjectSnapshot["archiveState"];
@@ -181,7 +180,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
       : message(copy.keepItAtTopTaskList);
     const fork = taskForkAction(snapshot);
     const archiveUnavailable =
-      !archiving && snapshot.archiveBlockedByActive ? message(IDLE_ONLY) : "";
+      !archiving && snapshot.archiveBlockedByWork ? message(IDLE_ONLY) : "";
     const archiveError = actionErrorMessage(snapshot.archiveState.error);
     const forceTarget = snapshot.archiveState.forceTarget;
     const languageServers = this.languageServers;
@@ -652,7 +651,7 @@ function languageServerSaid({ state, failure }: LanguageServerStatus) {
 // Both the row and the dialog opener use the current Task's eligibility.
 export function taskForkAction(snapshot: TaskInfoActionsSnapshot) {
   const offered = snapshot.provider
-    ? FORKING_PROVIDERS.includes(snapshot.provider)
+    ? isAgentProvider(snapshot.provider)
     : !snapshot.canonicalTaskAvailable;
   if (!offered) return null;
   return { disabledReason: forkDisabledReason(snapshot) };
@@ -666,7 +665,10 @@ function forkDisabledReason(snapshot: TaskInfoActionsSnapshot) {
   if (isTaskTransportStale(snapshot.transportState)) {
     return message(copy.unavailableWhileTaskConnectionInterrupted);
   }
-  if (taskThreadStatusType(snapshot.task) !== "idle") {
+  if (
+    taskThreadStatusType(snapshot.task) !== "idle" ||
+    snapshot.task?.backgroundWork
+  ) {
     return message(IDLE_ONLY);
   }
   return "";

@@ -260,7 +260,7 @@ test("Cancel upload takes back a message when no turn is running", { tag: "@serv
   const sent = await routeTaskUploads(page, { respond: () => gate.promise });
   const prompts = await routePrompts(page);
   let interrupts = 0;
-  await page.route("**/api/tasks/thread-1/interrupt", (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", (route) => {
     interrupts += 1;
     return route.fulfill({ status: 409, json: { error: "No turn" } });
   });
@@ -293,7 +293,7 @@ test("Stop during an upload stops the turn and returns messages in the order the
   stopped.revision = 2;
   stopped.task.title = "Running task";
   let interrupts = 0;
-  await page.route("**/api/tasks/thread-1/interrupt", (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", (route) => {
     interrupts += 1;
     return route.fulfill({
       json: { ...stopped, cancelledPrompts: [{ prompt: "Queued before" }] },

@@ -12,9 +12,10 @@ mod settings;
 mod transport;
 mod usage;
 
+pub(super) use lifecycle::Revision;
+
 pub(crate) use adapter::run;
 pub(crate) use installation::CopilotStatus;
-pub(crate) use permission::ApprovalReply;
 
 use super::{
     AgentError, ApprovalOutcome, ApprovalRequest, ConversationItem, Driver, OpenedConversation,
@@ -422,17 +423,6 @@ impl CopilotClient {
         let turns_page = with_turns.then(|| record.page(None, 8)).transpose()?;
 
         let settings = self.binding(task)?.settings;
-        let settings = [
-            ("model".into(), serde_json::json!(settings.model)),
-            ("reasoningEffort".into(), serde_json::json!(settings.effort)),
-            (
-                "permissionMode".into(),
-                serde_json::json!(settings.permission_mode),
-            ),
-            ("speed".into(), serde_json::json!(settings.speed)),
-        ]
-        .into();
-
         Ok(OpenedConversation {
             cwd: conversation.cwd.clone(),
             conversation,

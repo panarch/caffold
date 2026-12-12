@@ -29,7 +29,7 @@ import {
 } from "../components/directory-path.js";
 import {
   type TaskTransportState,
-  taskThreadStatusType,
+  taskWorkBlocksArchive,
 } from "../runtime-state.js";
 import { sectionLabel } from "../task-format.js";
 import { type ListedTask, taskDetailId, taskIdOf } from "../task-list-model.js";
@@ -767,8 +767,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         task,
         canonicalTaskAvailable: Boolean(canonicalTask),
         browserPrepared: Boolean(canonicalTask && snapshot?.browserPrepared),
-        archiveBlockedByActive:
-          taskThreadStatusType(canonicalTask) === "active",
+        archiveBlockedByWork: taskWorkBlocksArchive(canonicalTask),
         transportState: (snapshot?.transportState ??
           this.streamState ??
           "idle") as TaskTransportState,

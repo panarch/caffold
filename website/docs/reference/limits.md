@@ -9,11 +9,11 @@ lists what is planned.
   internet; see [Who can use Caffold](data-and-privacy.md#who-can-use-caffold).
   It runs on Apple silicon Macs with macOS 14 or later, and on x86_64 and
   aarch64 Linux with glibc 2.28 or later and systemd.
-- **Five built-in agents.** Caffold works with Codex, Claude Code, Grok,
-  Antigravity, and GitHub Copilot, and cannot load other agents. A Task keeps its agent for its
-  whole life;
-  [continuing with another agent](../tasks/worktrees.md#continue-with-another-agent)
-  starts a new Task on the same files. Antigravity takes no new prompt while a
+- **Six built-in agents.** Caffold works with Codex, Claude Code, Grok,
+  Antigravity, GitHub Copilot, and Muse Code. It cannot load other agents.
+  A Task keeps its agent for its whole life. To switch agents,
+  [continue in a new Task](../tasks/worktrees.md#continue-with-another-agent)
+  on the same files. Antigravity takes no new prompt while a
   permission request waits. See
   [Steer and stop](../tasks/steer-and-stop.md#steer-a-running-turn).
 - **No code editor, and one terminal per Task.** Ask the agent to change

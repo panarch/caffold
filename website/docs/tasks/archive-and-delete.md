@@ -6,23 +6,15 @@ also be deleted from its error screen.
 
 ## Archive
 
-Open the Task, choose **Task details** in its header, and choose
-**Archive task**.
+Once the agent finishes, open **Task details** in the Task header and
+choose **Archive task**.
 
 ![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-light-desktop.webp#only-light)
 ![Task details with Archive task, and two archived Tasks at the bottom of the Task list](../assets/screenshots/task-details-dark-desktop.webp#only-dark)
 
-- A Task that is still running cannot be archived; stop or finish its turn
-  first.
-- If the Task runs in a [worktree](worktrees.md) Caffold prepared, ordinary
-  Archive requires no uncommitted changes, including new files Git does not ignore. Caffold then
-  removes the worktree and keeps its branch.
-- Caffold also asks the agent to archive or close its conversation. If the
-  agent cannot be reached, the Task is archived anyway. An Antigravity Task is
-  the exception: Caffold archives it only once Antigravity has confirmed it
-  stopped writing to the conversation, so if Antigravity cannot be reached,
-  archive it again once it is available.
-- The Task's [terminal](terminal.md) closes.
+Archiving closes the Task's [terminal](terminal.md). If Caffold prepared a
+[worktree](worktrees.md), it must have no uncommitted changes, including
+new files Git doesn't ignore. Caffold removes the worktree and keeps its branch.
 
 ## Discard changes and archive
 

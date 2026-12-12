@@ -1,5 +1,6 @@
 //! Project the native journal and the live SDK stream with the same identities.
 use super::sdk_error;
+use crate::agent::BackgroundWork;
 use crate::agent::{
     ActivityStatus, AgentError, ContextUsage, Conversation, ConversationItem, ItemKind,
     MessagePhase, SessionEventKind, ThreadStatus, ToolCall, ToolResultPart, Turn, TurnOrigin,
@@ -33,7 +34,7 @@ impl Record {
                 title: None,
                 preview: String::new(),
                 status: ThreadStatus::Idle,
-                background_work: false,
+                background_work: BackgroundWork::None,
                 transcript_path: None,
                 created_at_ms: 0,
                 updated_at_ms: 0,

@@ -1,3 +1,4 @@
+use crate::agent::BackgroundWork;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,8 @@ pub(in crate::app) struct TaskRecord {
     pub(in crate::app::tasks) preview: String,
     pub(in crate::app::tasks) thread_status: ThreadStatus,
     pub(in crate::app::tasks) background_work: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(in crate::app::tasks) background_blocks_archive: bool,
     pub(in crate::app::tasks) latest_turn_status: Option<TurnStatus>,
     pub(in crate::app::tasks) active_turn: Option<TaskActiveTurn>,
     pub(in crate::app::tasks) cwd: String,
@@ -87,7 +90,8 @@ pub(in crate::app::tasks) fn task_record_from_conversation(
         title,
         preview,
         thread_status,
-        background_work: conversation.background_work,
+        background_work: conversation.background_work.is_active(),
+        background_blocks_archive: conversation.background_work.blocks_archive(),
         latest_turn_status: None,
         active_turn: None,
         cwd_path: resolved_cwd.and_then(|resolved| resolved.logical_cwd.clone()),
@@ -104,6 +108,20 @@ pub(in crate::app::tasks) fn task_record_from_conversation(
         unseen: false,
         claude_config_dir: None,
     }
+}
+
+pub(in crate::app::tasks) fn apply_managed_task_metadata(
+    task: &mut TaskRecord,
+    managed: &ManagedTask,
+) {
+    task.title = managed.display_name.clone();
+    task.claude_config_dir = managed.run_by.claude_config_dir().map(str::to_string);
+    task.last_completed_ms = task.last_completed_ms.max(managed.last_completed_at_ms);
+    task.unseen = task.last_completed_ms.is_some_and(|completed_ms| {
+        managed
+            .last_seen_activity_ms
+            .is_none_or(|seen_ms| seen_ms < completed_ms)
+    });
 }
 
 /// What Caffold's own row says about a conversation, for an agent that cannot
@@ -129,7 +147,7 @@ pub(in crate::app::tasks) fn conversation_from_row(
         title: Some(managed.display_name.clone()),
         preview: String::new(),
         status: ThreadStatus::NotLoaded,
-        background_work: false,
+        background_work: BackgroundWork::None,
         cwd: cwd.to_string(),
         transcript_path: None,
         created_at_ms: seen_at_ms,
@@ -620,13 +638,31 @@ mod tests {
             "status": { "type": "idle" },
             "turns": []
         }));
-        conversation.background_work = true;
+        conversation.background_work = BackgroundWork::Detached;
 
         let task = task_record_from_conversation(&conversation, &[], None);
 
         let value = serde_json::to_value(&task).unwrap();
         assert_eq!(value["threadStatus"], json!({ "type": "idle" }));
         assert_eq!(value["backgroundWork"], json!(true));
+        assert!(!task.background_blocks_archive);
+    }
+
+    #[test]
+    fn archive_follows_the_lifetime_reported_by_the_session() {
+        let mut conversation = decoded_thread(json!({
+            "id":"thread_bound","preview":"Background work","cwd":"/tmp","status":{"type":"idle"},"turns":[]
+        }));
+        conversation.background_work = BackgroundWork::SessionBound;
+        let task = task_record_from_conversation(&conversation, &[], None);
+
+        assert!(task.background_work);
+        assert!(task.background_blocks_archive);
+
+        conversation.background_work = BackgroundWork::None;
+        let task = task_record_from_conversation(&conversation, &[], None);
+        assert!(!task.background_work);
+        assert!(!task.background_blocks_archive);
     }
 
     #[test]

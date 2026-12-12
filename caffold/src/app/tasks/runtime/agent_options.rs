@@ -6,7 +6,7 @@ use crate::agent::{
     task_management_tools::TaskTurnSelection,
 };
 use crate::app::{decision_model::ReviewerOffer, error::ApiError};
-use crate::task_store::{ComposerSettings, TaskProvider};
+use crate::task_store::{ComposerSettings, ManagedTask, RunBy, TaskProvider};
 use serde::Serialize;
 
 /// One model, and which agent offers it.
@@ -52,6 +52,25 @@ pub(in crate::app::tasks) struct AgentInstallationsPayload {
 }
 
 impl TaskRuntime {
+    /// Fork a managed session within its original profile, even after the
+    /// default profile changes. Unowned sessions use the current profile.
+    pub(in crate::app::tasks) async fn fork_agent(
+        &self,
+        provider: TaskProvider,
+        owner: Option<&ManagedTask>,
+        cwd: &str,
+    ) -> Result<TaskAgent, ApiError> {
+        if let (TaskProvider::Claude, Some(RunBy::Claude { config_dir, .. })) =
+            (provider, owner.map(|task| &task.run_by))
+        {
+            return Ok(TaskAgent::Claude {
+                driver: self.claude().driver(cwd, config_dir.clone()),
+            });
+        }
+
+        self.new_task_agent(provider, cwd).await
+    }
+
     pub(in crate::app::tasks) async fn new_task_agent(
         &self,
         provider: TaskProvider,
@@ -74,6 +93,9 @@ impl TaskRuntime {
             }),
             TaskProvider::Copilot => Ok(TaskAgent::Copilot {
                 driver: self.copilot().driver(),
+            }),
+            TaskProvider::Muse => Ok(TaskAgent::Muse {
+                driver: self.muse().driver(),
             }),
         }
     }
@@ -107,6 +129,11 @@ impl TaskRuntime {
                 .map_err(|error| error.to_string()),
             TaskProvider::Copilot => self
                 .copilot()
+                .models()
+                .await
+                .map_err(|error| error.to_string()),
+            TaskProvider::Muse => self
+                .muse()
                 .models()
                 .await
                 .map_err(|error| error.to_string()),
@@ -145,12 +172,13 @@ impl TaskRuntime {
     }
 
     pub(in crate::app::tasks) async fn agent_installations(&self) -> AgentInstallationsPayload {
-        let (codex, claude, grok, antigravity, copilot) = tokio::join!(
+        let (codex, claude, grok, antigravity, copilot, muse) = tokio::join!(
             self.installation(TaskProvider::Codex),
             self.installation(TaskProvider::Claude),
             self.installation(TaskProvider::Grok),
             self.installation(TaskProvider::Antigravity),
             self.installation(TaskProvider::Copilot),
+            self.installation(TaskProvider::Muse),
         );
         let agents = [
             (TaskProvider::Codex, codex),
@@ -158,6 +186,7 @@ impl TaskRuntime {
             (TaskProvider::Grok, grok),
             (TaskProvider::Antigravity, antigravity),
             (TaskProvider::Copilot, copilot),
+            (TaskProvider::Muse, muse),
         ]
         .into_iter()
         .map(|(provider, installation)| AgentInstallationEntry {
@@ -178,6 +207,7 @@ impl TaskRuntime {
             TaskProvider::Grok => self.grok().installation().await,
             TaskProvider::Antigravity => self.antigravity().installation().await,
             TaskProvider::Copilot => self.copilot().installation().await,
+            TaskProvider::Muse => self.muse().installation().await,
         }
     }
 }
@@ -206,6 +236,7 @@ fn display_name(provider: TaskProvider) -> &'static str {
         TaskProvider::Grok => "Grok",
         TaskProvider::Antigravity => "Antigravity",
         TaskProvider::Copilot => "GitHub Copilot",
+        TaskProvider::Muse => "Muse Code",
     }
 }
 

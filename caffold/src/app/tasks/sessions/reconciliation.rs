@@ -1,8 +1,7 @@
 use super::SubscriptionTransition;
+use crate::agent::BackgroundWork;
 
-use std::collections::BTreeMap;
-
-use serde_json::Value;
+use crate::agent::TurnOptions;
 
 use crate::agent::{Conversation, Driver, OpenedConversation, ThreadStatus, TurnPage, TurnStatus};
 
@@ -18,7 +17,7 @@ struct OpenedSession {
     conversation: Conversation,
     turns_page: Option<SessionTurnPage>,
     cwd: String,
-    settings: BTreeMap<String, Value>,
+    settings: TurnOptions,
 }
 
 /// Transfer a full read to the conversation owner before retaining lifecycle
@@ -63,19 +62,8 @@ fn retain_opened_history(
     }
 }
 
-/// What the agent says this conversation's settings are.
-///
-/// The settings arrived in the agent's own keys and are read back by that
-/// agent, because what a permission mode or a speed means is the one part of
-/// this vocabulary Caffold has not decided across agents. Nothing is applied
-/// when the agent is unknown, which happens only before a conversation has been
-/// opened at all.
-pub(super) fn apply_thread_settings(
-    state: &mut SessionState,
-    driver: &Driver,
-    settings: &BTreeMap<String, Value>,
-) {
-    let read = driver.read_settings(settings);
+/// Apply settings already translated by the agent that observed them.
+pub(super) fn apply_thread_settings(state: &mut SessionState, read: TurnOptions) {
     // An agent can only name one of its own modes, so its answer is never the
     // one Caffold names for itself. Under that mode the agent is running the
     // posture it was put in, and reporting it is the same state said at a
@@ -99,12 +87,11 @@ pub(super) fn apply_thread_settings(
 
 fn merge_external_resume_response(
     state: &mut SessionState,
-    driver: &Driver,
     response: OpenedConversation,
     base_revision: u64,
 ) -> MetadataMergeOutcome {
     let response = retain_opened_history(state, response, base_revision);
-    apply_thread_settings(state, driver, &response.settings);
+    apply_thread_settings(state, response.settings);
     let OpenedSession {
         conversation,
         turns_page,
@@ -213,7 +200,7 @@ pub(super) fn apply_opened_conversation(
     let preserved_terminal_candidate = merge_history
         .then(|| state.terminal_candidate_turn_id.clone())
         .flatten();
-    apply_thread_settings(state, driver, &opened.settings);
+    apply_thread_settings(state, opened.settings);
     let OpenedSession {
         conversation: thread,
         turns_page: incoming_page,
@@ -270,7 +257,7 @@ pub(super) fn apply_stale_refresh(
 ) {
     let opened = retain_opened_history(state, opened, base_revision);
     let preserved_terminal_candidate = state.terminal_candidate_turn_id.clone();
-    apply_thread_settings(state, driver, &opened.settings);
+    apply_thread_settings(state, opened.settings);
     let OpenedSession {
         conversation: incoming_thread,
         turns_page: incoming_page,
@@ -346,7 +333,7 @@ pub(super) fn apply_prompt_resume(
     opened: OpenedConversation,
     base_revision: u64,
 ) {
-    let applied = merge_external_resume_response(state, driver, opened, base_revision);
+    let applied = merge_external_resume_response(state, opened, base_revision);
     state.transition(SubscriptionTransition::Opened);
     state.driver = Some(driver.clone());
     state.on_connection(driver, generation);
@@ -381,7 +368,7 @@ fn newer_thread_status(state: &SessionState, base_revision: u64) -> Option<Threa
 
 /// Background work reported since `base_revision`, which moves the status
 /// revision with it.
-fn newer_background_work(state: &SessionState, base_revision: u64) -> Option<bool> {
+fn newer_background_work(state: &SessionState, base_revision: u64) -> Option<BackgroundWork> {
     (state.status_revision > base_revision)
         .then(|| {
             state
@@ -408,12 +395,11 @@ fn newer_thread_name(state: &SessionState, base_revision: u64) -> Option<Option<
 mod tests {
     use super::*;
     use crate::agent::NORMAL_SPEED;
-    use crate::agent::antigravity::AntigravityClient;
+
     use crate::app::tasks::sessions::test_support::*;
 
     #[test]
     fn a_different_native_model_does_not_inherit_the_previous_effort() {
-        let driver = AntigravityClient::uninstalled().driver();
         let mut state = SessionState {
             model: Some("thinking-model".into()),
             reasoning_effort: Some("high".into()),
@@ -421,28 +407,17 @@ mod tests {
         };
         apply_thread_settings(
             &mut state,
-            &driver,
-            &BTreeMap::from([
-                ("model".into(), Value::String("fixed-depth-model".into())),
-                ("reasoningEffort".into(), Value::Null),
-            ]),
+            TurnOptions {
+                model: Some("fixed-depth-model".into()),
+                ..TurnOptions::default()
+            },
         );
         assert_eq!(state.model.as_deref(), Some("fixed-depth-model"));
         assert_eq!(state.reasoning_effort, None);
     }
 
-    /// What a Claude session reports about itself.
-    fn claude_settings(mode: &str) -> BTreeMap<String, Value> {
-        BTreeMap::from([(
-            "permissionMode".to_string(),
-            Value::String(mode.to_string()),
-        )])
-    }
-
     #[test]
     fn an_agent_reporting_its_own_posture_does_not_replace_the_reviewed_mode() {
-        let (claude, _runner) = crate::agent::claude::ClaudeClient::mock();
-        let driver = claude.driver(".", None);
         let mut state = SessionState {
             permission_mode: Some(REVIEWED_PERMISSION_MODE.to_string()),
             ..SessionState::default()
@@ -450,7 +425,13 @@ mod tests {
 
         // Claude runs the posture it was put in and says so; that is the same
         // state at a lower level, not a mode nobody chose.
-        apply_thread_settings(&mut state, &driver, &claude_settings("default"));
+        apply_thread_settings(
+            &mut state,
+            TurnOptions {
+                permission_mode: Some("default".into()),
+                ..TurnOptions::default()
+            },
+        );
 
         assert_eq!(
             state.permission_mode.as_deref(),
@@ -460,14 +441,18 @@ mod tests {
 
     #[test]
     fn an_agent_reporting_its_own_posture_replaces_one_of_its_own_modes() {
-        let (claude, _runner) = crate::agent::claude::ClaudeClient::mock();
-        let driver = claude.driver(".", None);
         let mut state = SessionState {
             permission_mode: Some("acceptEdits".to_string()),
             ..SessionState::default()
         };
 
-        apply_thread_settings(&mut state, &driver, &claude_settings("default"));
+        apply_thread_settings(
+            &mut state,
+            TurnOptions {
+                permission_mode: Some("default".into()),
+                ..TurnOptions::default()
+            },
+        );
 
         assert_eq!(state.permission_mode.as_deref(), Some("default"));
     }
@@ -761,7 +746,7 @@ mod tests {
                 &session_event(
                     "thread-1",
                     SessionEventKind::BackgroundWorkChanged {
-                        background_work: true,
+                        background_work: BackgroundWork::Detached,
                     },
                 ),
             )
@@ -775,7 +760,7 @@ mod tests {
         assert!(
             snapshot
                 .conversation
-                .is_some_and(|thread| thread.background_work)
+                .is_some_and(|thread| thread.background_work.is_active())
         );
     }
 
@@ -806,7 +791,7 @@ mod tests {
                 &session_event(
                     "thread-1",
                     SessionEventKind::BackgroundWorkChanged {
-                        background_work: true,
+                        background_work: BackgroundWork::Detached,
                     },
                 ),
             )
@@ -819,7 +804,7 @@ mod tests {
         assert!(
             snapshot
                 .conversation
-                .is_some_and(|thread| thread.background_work)
+                .is_some_and(|thread| thread.background_work.is_active())
         );
     }
 

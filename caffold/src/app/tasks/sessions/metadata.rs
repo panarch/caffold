@@ -142,6 +142,7 @@ impl TaskSessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::BackgroundWork;
     use crate::agent::NORMAL_SPEED;
     use crate::app::tasks::sessions::test_support::*;
 
@@ -320,7 +321,7 @@ mod tests {
                 &session_event(
                     "thread-1",
                     SessionEventKind::BackgroundWorkChanged {
-                        background_work: true,
+                        background_work: BackgroundWork::Detached,
                     },
                 ),
             )
@@ -336,7 +337,7 @@ mod tests {
         assert!(
             snapshot
                 .conversation
-                .is_some_and(|thread| thread.background_work)
+                .is_some_and(|thread| thread.background_work.is_active())
         );
     }
 
@@ -363,7 +364,7 @@ mod tests {
                 &session_event(
                     "thread-1",
                     SessionEventKind::BackgroundWorkChanged {
-                        background_work: true,
+                        background_work: BackgroundWork::Detached,
                     },
                 ),
             )
@@ -381,7 +382,7 @@ mod tests {
         assert!(
             snapshot
                 .conversation
-                .is_some_and(|thread| thread.background_work)
+                .is_some_and(|thread| thread.background_work.is_active())
         );
     }
 
@@ -391,7 +392,7 @@ mod tests {
             title: None,
             preview: id.to_string(),
             status,
-            background_work: false,
+            background_work: BackgroundWork::None,
             cwd: "/tmp".to_string(),
             transcript_path: None,
             created_at_ms: 1_000,

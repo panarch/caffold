@@ -5,6 +5,7 @@
 //! approvals or served-tool calls, and the stream ending is the difference
 //! between an agent that exited and a runner that went away mid-sentence.
 
+use crate::agent::BackgroundWork;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -319,7 +320,12 @@ impl ClaudeClient {
             self.publish(ClaudeRuntimeEvent::Diagnostic { message });
         }
         let settings = self.settings_of_session(session).await;
-        self.report(&session.id, SessionEventKind::SettingsChanged { settings });
+        self.report(
+            &session.id,
+            SessionEventKind::SettingsChanged {
+                settings: super::driver::read_settings(&settings),
+            },
+        );
     }
 
     /// Keep the commands a hello answer lists, for the Composer's menu, and
@@ -403,7 +409,9 @@ impl ClaudeClient {
         }
         self.report(
             &session.id,
-            SessionEventKind::BackgroundWorkChanged { background_work },
+            SessionEventKind::BackgroundWorkChanged {
+                background_work: BackgroundWork::detached(background_work),
+            },
         );
     }
 
@@ -972,7 +980,7 @@ impl ClaudeClient {
             self.report(
                 &session.id,
                 SessionEventKind::BackgroundWorkChanged {
-                    background_work: false,
+                    background_work: BackgroundWork::None,
                 },
             );
         }
@@ -1139,6 +1147,7 @@ mod tests {
         ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ClaudeTurnOptions, SessionState,
         UnownedTurn, status_of, transcript,
     };
+    use crate::agent::BackgroundWork;
     use crate::agent::{
         ActivityStatus, ApprovalDecision, CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage, ItemKind,
         MessageContent, MessagePhase, SessionEventKind, ThreadStatus, TurnOrigin, TurnStatus,
@@ -2269,22 +2278,22 @@ mod tests {
         assert_eq!(
             next_session_event(&mut events, "background work change").await,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: true
+                background_work: BackgroundWork::Detached
             }
         );
         let conversation = client.watched_conversation(SESSION).await.expect("watched");
-        assert!(conversation.background_work);
+        assert!(conversation.background_work.is_active());
 
         runner.say(SESSION, background_tasks_frame(json!([]))).await;
 
         assert_eq!(
             next_session_event(&mut events, "background work change").await,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: false
+                background_work: BackgroundWork::None
             }
         );
         let conversation = client.watched_conversation(SESSION).await.expect("watched");
-        assert!(!conversation.background_work);
+        assert!(!conversation.background_work.is_active());
     }
 
     #[tokio::test]
@@ -2299,7 +2308,7 @@ mod tests {
         assert_eq!(
             next_session_event(&mut events, "background work change").await,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: true
+                background_work: BackgroundWork::Detached
             }
         );
 
@@ -2323,7 +2332,7 @@ mod tests {
         assert_eq!(
             next_session_event(&mut events, "background work change").await,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: false
+                background_work: BackgroundWork::None
             },
             "nothing in between was a change"
         );
@@ -2346,7 +2355,7 @@ mod tests {
 
         let conversation = client.watched_conversation(SESSION).await.expect("watched");
         assert_eq!(conversation.status, ThreadStatus::Idle);
-        assert!(conversation.background_work);
+        assert!(conversation.background_work.is_active());
     }
 
     #[tokio::test]
@@ -2366,7 +2375,7 @@ mod tests {
         assert_eq!(
             next_session_event(&mut events, "background work change").await,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: false
+                background_work: BackgroundWork::None
             }
         );
     }
@@ -2393,7 +2402,7 @@ mod tests {
         assert_eq!(
             next_session_event(&mut events, "background work change").await,
             SessionEventKind::BackgroundWorkChanged {
-                background_work: true
+                background_work: BackgroundWork::Detached
             }
         );
     }
@@ -2412,7 +2421,7 @@ mod tests {
         let message = next_diagnostic(&mut events).await;
         assert!(message.contains("without listing them"), "{message}");
         let conversation = client.watched_conversation(SESSION).await.expect("watched");
-        assert!(!conversation.background_work);
+        assert!(!conversation.background_work.is_active());
     }
 
     /// Claude's whole set of background tasks, as it sends it.

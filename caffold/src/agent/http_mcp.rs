@@ -14,6 +14,7 @@ use std::{
 
 use serde::Serialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::CAFFOLD_SESSION_INSTRUCTIONS;
@@ -31,6 +32,12 @@ pub(in crate::agent) use served_tools::{
 };
 pub(in crate::agent) use signer::looks_like_thread_session;
 use signer::{CapabilitySigner, CapabilitySignerError};
+
+/// Fingerprint the exact catalog served to this MCP client, including tool metadata.
+pub(super) fn caffold_tools_digest(tools: &[Value]) -> String {
+    let catalog = serde_json::to_vec(tools).expect("MCP tool definitions are JSON");
+    format!("{:x}", Sha256::digest(catalog))
+}
 
 pub(crate) const CAFFOLD_MCP_SERVER_NAME: &str = "caffold";
 pub(crate) const CAFFOLD_MCP_BINDING_HEADER: &str = "x-caffold-mcp-binding";

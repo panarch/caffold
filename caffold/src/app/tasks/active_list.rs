@@ -331,7 +331,7 @@ pub(in crate::app::tasks) async fn watched_task_conversation(
         RunBy::Codex => None, // Codex lists its threads in one request.
         RunBy::Claude { .. } => claude.watched_conversation(&managed.task_id).await,
         RunBy::Grok { .. } => grok.watched_conversation(&managed.task_id).await,
-        RunBy::Antigravity { .. } | RunBy::Copilot { .. } => sessions
+        RunBy::Antigravity { .. } | RunBy::Copilot { .. } | RunBy::Muse { .. } => sessions
             .snapshot(&managed.task_id)
             .await
             .filter(|snapshot| snapshot.lifecycle == SessionLifecycle::Subscribed)
@@ -390,7 +390,7 @@ impl ActiveTask {
             thread_id: managed.task_id.clone(),
             title: managed.display_name.clone(),
             thread_status: conversation.status.clone(),
-            background_work: conversation.background_work,
+            background_work: conversation.background_work.is_active(),
             unseen: managed.unseen(),
             last_completed_ms: managed.last_completed_at_ms,
             recency_ms: conversation.recency_at_ms,
@@ -595,7 +595,7 @@ mod tests {
             while !claude
                 .watched_conversation("claude-1")
                 .await
-                .is_some_and(|conversation| conversation.background_work)
+                .is_some_and(|conversation| conversation.background_work.is_active())
             {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }

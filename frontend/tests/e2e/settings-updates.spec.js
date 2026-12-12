@@ -249,6 +249,7 @@ test("About offers its update action and the Settings list names the entry with 
     ["grok", "Open Grok settings"],
     ["antigravity", "Open Antigravity settings"],
     ["copilot", "Open GitHub Copilot settings"],
+    ["muse", "Open Muse Code settings"],
   ]);
   await expect.poll(async () =>
     (await workspaceTargets(page, "settings:")).find(([id]) => id === "update"),

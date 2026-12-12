@@ -8,7 +8,7 @@ Caffold supports three entry paths into the same repeated development loop:
 
 ```text
 Global New
-        -> choose a cwd and a Codex, Claude, Grok, Antigravity, or GitHub Copilot model
+        -> choose a cwd and a Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code model
         -> start a Task with that agent
         -> optionally prepare the same Task in an isolated worktree
 
@@ -40,7 +40,7 @@ implemented outer lifecycle.
 2. For Global New, confirm or choose the cwd. Section New uses its managed
    logical path.
 3. Choose a model. Each offered model identifies its agent, so this choice also
-   binds the new Task to Codex, Claude, Grok, Antigravity, or GitHub Copilot. Choose the available effort, speed,
+   binds the new Task to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code. Choose the available effort, speed,
    and permission mode, then send a prompt. For Grok, choose the Task's
    permission mode at creation.
 4. Caffold starts the chosen agent's empty conversation in that cwd, durably
@@ -62,7 +62,7 @@ implemented outer lifecycle.
    native MCP integration. This remains model-followed behavior rather than a
    completion gate.
 8. Repository and worktree context is derived from the Task's current cwd.
-9. Every prompt uses the same agent. All five agents support steering.
+9. Every prompt uses the same agent. All six agents support steering.
    Antigravity requires a pending permission to be answered or the turn stopped first.
    The Task cannot switch agents in place.
 10. Approvals, completion, interruption, and failures remain visible in the
@@ -79,15 +79,13 @@ Both entry points use the same native conversation-fork lifecycle:
    and explicitly request a preview. Caffold uses read-only provider APIs or native transcripts for
    metadata and recent history. It does not resume the source or add it to
    managed Tasks.
-3. Review the provider-reported source status and context. An external
-   `notLoaded` source displays **Live status unavailable** without being
-   presented as idle, but its persisted history can still be forked. Active,
-   system-error, unrecognized, unresolved, and provider-mismatched sources
-   cannot be forked.
+3. Review the source status and context. Wait for any background work to
+   finish. An active Caffold Task must be idle, even when found by session ID.
+   A conversation outside the active Task list can also be forked from saved
+   history when its status is `notLoaded` (**Live status unavailable**).
 4. Choose **Fork task**. The backend checks the chosen folder or resolves the
-   target Section again, reads the source again, and requires a managed source
-   to be idle or an external source to be idle or not loaded before asking its
-   agent to fork it.
+   target Section again and verifies the source before and after the agent
+   creates the child.
 5. Only the verified child ID is claimed as a managed Task. Its initial cwd is
    the chosen folder, placed in that folder's Section, which is made when there
    is none, or the selected Section's project root. Its initial name is
@@ -209,7 +207,7 @@ ordinary files in Files.
    part of the message: the agent reads it, and the conversation shows it as
    written.
 4. A PNG, JPEG, GIF, WebP, or AVIF picture of up to 10 MB also reaches the agent
-   as an image. Codex opens the uploaded file itself; Claude, Grok, Antigravity, and GitHub Copilot receive its
+   as an image. Codex opens the uploaded file itself; Claude, Grok, Antigravity, GitHub Copilot, and Muse Code receive its
    bytes inside the prompt. Every other file, including a larger picture or one
    in another format, reaches the agent only through its path.
 5. Caffold deletes a send's folder only when the agent certainly did not
@@ -273,7 +271,7 @@ stops after worktree preparation.
 
 For an Issue:
 
-1. Choose a base ref and a Codex, Claude, Grok, Antigravity, or GitHub Copilot model.
+1. Choose a base ref and a Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code model.
 2. Caffold creates a Task at the repository root.
 3. The setup prompt treats the Issue body and URL as untrusted context, renames
    the Task, creates a concise branch from the selected base with
@@ -324,15 +322,15 @@ cwd movement, ownership, archive, and restore follow the
 
 - Ordinary Archive moves a Task's Caffold-owned membership out of the active
   navigator and retains its local metadata. Caffold also asks the recorded
-  agent to archive or close the conversation, but provider acquisition, read,
-  or archive failure does not strand the local Task in Active. Antigravity
-  requires confirmed native closure before archive can remove its files.
+  agent to archive or close the conversation. Antigravity, GitHub Copilot,
+  and Muse Code require confirmed closure before the Task can leave Active.
+  See [Archive and restore](../architecture/worktree-lifecycle.md#archive-and-restore)
+  for how Caffold handles an unavailable agent.
 - A clean Caffold-managed worktree is removed during archive; its branch and
   ownership record remain available for restore.
 - The Task's terminal closes once the archive checks pass.
-- Dirty managed worktrees and a successfully read current Active status block
-  ordinary Archive. An unavailable provider is not presented as idle; its
-  state remains unknown. The closure requirement above still applies.
+- Dirty managed worktrees and active turns block ordinary Archive.
+  Muse Code also requires background tools to finish.
 - After a dirty or broken managed checkout refuses ordinary Archive, Task
   details can offer **Discard changes and archive**. After confirmation, it
   deletes the owned checkout's files while retaining the Task, conversation,
@@ -378,7 +376,7 @@ independent objects:
 | --- | --- |
 | Origin | Global New, managed Section, explicit GitHub Issue/PR Start Task, a native fork of an existing supported conversation, or continuation from another Task. |
 | Task | Caffold-owned membership, display identity, selected agent, and review entry point. |
-| Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, or Copilot SDK session that owns prompts, turns, and agent activity. |
+| Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, Copilot SDK session, or Muse Code session that owns prompts, turns, and agent activity. |
 | Note | Caffold-owned Markdown record shared by every Task, changed only through agents' Notes tools. |
 | Repository | Git repository in which the job is evaluated. |
 | Worktree | Git-owned execution and inspection environment. |

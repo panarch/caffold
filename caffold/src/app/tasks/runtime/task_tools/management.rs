@@ -497,7 +497,9 @@ mod tests {
             .unwrap();
         let agents: Value = serde_json::from_str(&agents).unwrap();
         let agents = agents["agents"].as_array().unwrap();
-        assert_eq!(agents.len(), 5);
+        assert_eq!(agents.len(), 6);
+        assert_eq!(agents[5]["provider"], "muse");
+        assert_eq!(agents[5]["installed"], false);
         assert_eq!(
             agents
                 .iter()

@@ -24,6 +24,7 @@ mod file_citations;
 mod mcp_approval;
 mod suggested_prompts;
 
+use crate::agent::BackgroundWork;
 use std::ops::Range;
 
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -76,7 +77,7 @@ impl From<&CodexThread> for Conversation {
             preview: thread.preview.clone(),
             status: thread.status.clone().into(),
             // Codex reports no work of its own running outside a turn.
-            background_work: false,
+            background_work: BackgroundWork::None,
             cwd: thread.cwd.clone(),
             transcript_path: thread.path.clone(),
             // Codex counts in seconds and Caffold in milliseconds. Converting
@@ -249,7 +250,7 @@ async fn session_event(
         } => (
             thread_id.clone(),
             SessionEventKind::SettingsChanged {
-                settings: thread_settings.clone(),
+                settings: super::driver::read_settings(thread_settings),
             },
         ),
         CodexNotification::ThreadTokenUsageUpdated {
@@ -476,6 +477,7 @@ pub(crate) fn conversation_item(
             text: text_field(item, "text").unwrap_or_default(),
         },
         "commandExecution" => ItemKind::CommandExecution(CommandExecution {
+            output_truncated: false,
             command: text_field(item, "command"),
             cwd: text_field(item, "cwd"),
             output: text_field(item, "aggregatedOutput"),
@@ -2360,7 +2362,7 @@ mod tests {
         }))
         .expect("the fixture decodes as a Codex thread");
 
-        assert!(!Conversation::from(&thread).background_work);
+        assert!(!Conversation::from(&thread).background_work.is_active());
     }
 
     #[test]

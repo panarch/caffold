@@ -274,7 +274,8 @@ test("a Task working without a turn ID keeps Stop pending through older history 
       eventsRange: { from: null, to: { anchorMs: 1, index: 0 } },
     } }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", async (route) => {
+    expect(new URL(route.request().url()).search).toBe("");
     interruptRequests += 1;
     await interruptGate;
     return route.fulfill({ json: detail });
@@ -339,7 +340,8 @@ test("keeps the composer Stop action stable while an interrupt request is pendin
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: runningDetail }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", async (route) => {
+    expect(new URL(route.request().url()).searchParams.get("expectedTurnId")).toBe(runningDetail.task.activeTurn.id);
     interruptRequests += 1;
     await interruptGate;
     return route.fulfill({ json: stoppedDetail });
@@ -373,7 +375,7 @@ test("an unreadable Stop response releases the button and shows the request erro
   await installTaskApiFixture(page);
   const running = taskDetailFixture({ running: true });
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: running }));
-  await page.route("**/api/tasks/thread-1/interrupt", (route) =>
+  await page.route("**/api/tasks/thread-1/interrupt*", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "" }),
   );
   await page.goto("/tasks/thread-1?cwd=src");
@@ -403,7 +405,7 @@ test("returns cancelled messages ahead of the draft after the stream has already
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: runningDetail }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", async (route) => {
     interruptRequests += 1;
     await interruptGate;
     return route.fulfill({
@@ -453,7 +455,7 @@ test("an older Stop can return a prompt without settling a newer turn's Stop", {
   const secondGate = new Promise((resolve) => { secondReply = resolve; });
   const stopped = taskDetailFixture();
   let requests = 0;
-  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", async (route) => {
     requests += 1;
     if (requests === 1) {
       await firstGate;
@@ -502,8 +504,8 @@ test("returning to a Task retires the Stop from its earlier visit", { tag: "@ser
   await page.route("**/api/tasks/other", (route) => route.fulfill({ json: other }));
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt");
-  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt*");
+  await page.route("**/api/tasks/thread-1/interrupt*", async (route) => {
     await gate;
     return route.fulfill({ json: {
       ...first, revision: first.revision + 1,
@@ -544,7 +546,7 @@ test("the open Task receives its Stop reply while Review is showing", { tag: "@s
   stopped.task.title = "Stopped in Review";
   let releaseStop;
   const gate = new Promise((resolve) => { releaseStop = resolve; });
-  await page.route("**/api/tasks/thread-1/interrupt", async (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", async (route) => {
     await gate;
     return route.fulfill({ json: { ...stopped, cancelledPrompts: [{ prompt: "Try again" }] } });
   });
@@ -553,7 +555,7 @@ test("the open Task receives its Stop reply while Review is showing", { tag: "@s
   await emitTaskDetailBootstrap(page, running);
   const form = page.locator(".task-follow-up-form");
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
-  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt");
+  const started = page.waitForRequest("**/api/tasks/thread-1/interrupt*");
   await form.getByRole("button", { name: "Stop current turn" }).click();
   await started;
   await prompt.fill("My draft");
@@ -1652,7 +1654,7 @@ test("keeps prompt, interrupt, and approval request errors with their owning con
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", (route) =>
+  await page.route("**/api/tasks/thread-1/interrupt*", (route) =>
     route.fulfill({
       status: 503,
       json: {
@@ -1889,7 +1891,7 @@ test("canonical action responses reject foreign tasks and preserve history curso
   await page.route("**/api/tasks/thread-1?*", (route) =>
     route.fulfill({ json: { ...initialDetail, eventsPage: { nextCursor: null } } }),
   );
-  await page.route("**/api/tasks/thread-1/interrupt", (route) => {
+  await page.route("**/api/tasks/thread-1/interrupt*", (route) => {
     interruptRequests += 1;
     if (interruptRequests === 1) {
       return route.fulfill({

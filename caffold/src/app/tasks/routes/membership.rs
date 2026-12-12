@@ -1,5 +1,5 @@
 use super::archived::ArchivedTaskRecord;
-use super::commands::{apply_managed_task_metadata, require_codex_thread_connection};
+use super::commands::require_codex_thread_connection;
 use super::store::{
     ManagedTaskMembership, task_store_api_error, task_store_archive, task_store_delete_task_rows,
     task_store_get, task_store_worktree_for_task,
@@ -14,13 +14,13 @@ use crate::agent::{Conversation, Driver};
 use crate::app::error::ApiError;
 use crate::app::tasks::active_list::{ActiveTask, isolates_task, runs_in_managed_worktree};
 use crate::app::tasks::presence::{active_record, archived_record, moved_refusal, refusal};
-use crate::app::tasks::projection::conversation_from_row;
+use crate::app::tasks::projection::{apply_managed_task_metadata, conversation_from_row};
 use crate::app::tasks::recovery::{
     ActiveTaskRecovery, ActiveTaskRecoveryReason, ManagedCodexThreadLocation,
 };
 use crate::app::tasks::{TaskRecord, TaskState};
 use crate::app::tasks::{recovery, worktrees};
-use crate::task_store::{ManagedTask, ManagedWorktreeState, RunBy};
+use crate::task_store::{ManagedTask, ManagedWorktreeState};
 use axum::Json;
 use axum::extract::Path as AxumPath;
 use axum::extract::State;
@@ -61,11 +61,8 @@ pub(super) async fn task_delete(
     }
 
     let agent = state.task_runtime.agent_for(&archived).await?;
-    // The agent goes first and the row second, so that a delete which fails
-    // part way through leaves the Task still there to be deleted again.
-    // Removing a conversation is idempotent for both agents — one that is
-    // already gone is the outcome asked for — so the retry converges.
-    agent.driver().delete_conversation(&thread_id).await?;
+    let driver = agent.driver();
+    let retained = driver.begin_conversation_deletion(&thread_id).await?;
     let deleted = task_store_delete_task_rows(
         &state,
         &thread_id,
@@ -78,9 +75,7 @@ pub(super) async fn task_delete(
     if !deleted {
         return Err(moved_refusal(&state.task_store, &thread_id).await);
     }
-    state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "deleted").await;
-
+    finish_deletion(&state, &thread_id, retained).await;
     Ok(Json(TaskDeleteResponse { thread_id }))
 }
 
@@ -142,14 +137,21 @@ async fn delete_broken_task(
     {
         return Err(moved_refusal(&state.task_store, &thread_id).await);
     }
+    finish_deletion(state, &thread_id, Some(&driver)).await;
+
+    Ok(Json(TaskDeleteResponse { thread_id }))
+}
+
+async fn finish_deletion(state: &TaskState, thread_id: &str, retained: Option<&Driver>) {
     // The durable deletion is already committed. A private provider reference
     // that could not be unlinked must not strand the UI on a deleted Task.
-    if let Err(error) = driver.forget_deleted_conversation(&thread_id).await {
+    if let Some(driver) = retained
+        && let Err(error) = driver.forget_deleted_conversation(thread_id).await
+    {
         eprintln!("failed to forget provider references for deleted Task {thread_id}: {error}");
     }
-    state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(state, &thread_id, "deleted").await;
-    Ok(Json(TaskDeleteResponse { thread_id }))
+    state.lifecycle.delete_task_resources(thread_id).await;
+    notify_task_removed(state, thread_id, "deleted").await;
 }
 
 pub(super) async fn task_archive(
@@ -187,9 +189,7 @@ async fn archive_task(
     let task = match &driver {
         Some(driver) => match driver.describe(&managed.task_id).await {
             Ok(described) => {
-                let active = described.as_ref().is_some_and(|conversation| {
-                    matches!(conversation.status, agent::ThreadStatus::Active { .. })
-                });
+                let active = described.as_ref().is_some_and(blocks_archive);
                 let task = ArchivedTaskRecord::described(
                     &state.fs,
                     &state.task_store,
@@ -290,13 +290,12 @@ async fn force_archive_task(
         Err(agent::AgentError::ConversationGone(_)) => None,
         Err(error) => return Err(error.into()),
     };
-    if observed.as_ref().is_some_and(|conversation| {
-        matches!(conversation.status, agent::ThreadStatus::Active { .. })
-    }) || state
-        .task_sessions
-        .snapshot(&thread_id)
-        .await
-        .is_some_and(|snapshot| snapshot.active_turn_id.is_some())
+    if observed.as_ref().is_some_and(blocks_archive)
+        || state
+            .task_sessions
+            .snapshot(&thread_id)
+            .await
+            .is_some_and(|snapshot| snapshot.active_turn_id.is_some())
     {
         return Err(ApiError::BadRequest {
             code: "task_active",
@@ -364,28 +363,17 @@ pub(super) async fn task_provider_driver(
     state: &TaskState,
     managed: &ManagedTask,
 ) -> Result<Result<Driver, agent::AgentError>, ApiError> {
-    match &managed.run_by {
-        RunBy::Codex => Ok(state
-            .task_runtime
-            .connection()
-            .await
-            .map(|connection| connection.driver())
-            .map_err(agent::AgentError::from)),
-        RunBy::Claude { cwd, config_dir } => {
-            let worktree = task_store_worktree_for_task(state, &managed.task_id).await?;
-            let cwd = worktree
-                .as_ref()
-                .map(|worktree| worktree.worktree_path.as_str())
-                .unwrap_or(cwd);
-            Ok(Ok(state
-                .task_runtime
-                .claude()
-                .driver(cwd, config_dir.clone())))
-        }
-        RunBy::Grok { .. } => Ok(Ok(state.task_runtime.grok().driver())),
-        RunBy::Antigravity { .. } => Ok(Ok(state.task_runtime.antigravity().driver())),
-        RunBy::Copilot { .. } => Ok(Ok(state.task_runtime.copilot().driver())),
-    }
+    Ok(state
+        .task_runtime
+        .resolve_task_agent(managed)
+        .await
+        .map_err(ApiError::Internal)?
+        .map(|agent| agent.driver()))
+}
+
+fn blocks_archive(conversation: &Conversation) -> bool {
+    matches!(conversation.status, agent::ThreadStatus::Active { .. })
+        || conversation.background_work.blocks_archive()
 }
 
 async fn archive_provider(driver: Option<&Driver>, thread_id: &str) -> Result<bool, ApiError> {
@@ -394,9 +382,7 @@ async fn archive_provider(driver: Option<&Driver>, thread_id: &str) -> Result<bo
     };
     match driver.archive_conversation(thread_id).await {
         Ok(()) => Ok(true),
-        Err(error) if matches!(driver, Driver::Antigravity(_) | Driver::Copilot(_)) => {
-            Err(error.into())
-        }
+        Err(error) if driver.requires_confirmed_archive() => Err(error.into()),
         Err(error) => {
             eprintln!(
                 "failed to archive the provider conversation for Task {thread_id}; continuing with Caffold archive: {error}"

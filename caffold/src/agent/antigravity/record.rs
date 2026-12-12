@@ -7,6 +7,7 @@ mod deletion;
 mod format;
 mod translate;
 
+use crate::agent::BackgroundWork;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -331,7 +332,7 @@ impl Snapshot {
             title: None,
             preview: self.preview.clone(),
             status,
-            background_work: false,
+            background_work: BackgroundWork::None,
             cwd: cwd.to_string(),
             transcript_path: Some(path.display().to_string()),
             created_at_ms: self.created_at_ms,

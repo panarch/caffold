@@ -1269,6 +1269,12 @@ Hints, keyboard contexts, and scroll surfaces with the underlying screen's.
 A field in the open card leaves editing for the card's header, and Tasks
 asks Detail for that destination.
 
+Task Detail uses the same work check for the Archive action and its request.
+A running turn blocks archive. The server sets `backgroundBlocksArchive` when
+background work also prevents archive. Any `backgroundWork` blocks forking a
+Task and handing off its managed worktree. The external conversation dialog
+uses the preview's `canFork` result.
+
 Task Detail's private `layout/archive.ts` moves between `idle`, `archiving`,
 and `forceOffered`. An archive refusal that names both `forceArchive` and a
 worktree ID makes that target available in the Task details popover. Task Info
@@ -1599,7 +1605,7 @@ they can submit. It asks each agent for its models on a request of its own
 (`/api/agent/models?provider=`), so an agent that is slow to answer holds back
 only its own list. Until a person picks a model, the model on show is the
 remembered one once its agent has answered; otherwise it is the first default
-in Codex, Claude, Grok, Antigravity, and GitHub Copilot order, chosen once
+in Codex, Claude, Grok, Antigravity, GitHub Copilot, and Muse Code order, chosen once
 every agent before it has answered or failed. An answer that arrives later
 never replaces a model already on show. Its model picker owns agent browsing,
 model settings, and the handoff button. It lists an agent still answering with

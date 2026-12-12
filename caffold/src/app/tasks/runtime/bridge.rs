@@ -1,10 +1,11 @@
-//! Apply reports from all five agent bridges to their Tasks.
+//! Apply reports from the agent bridges to their Tasks.
 
 mod antigravity;
 mod claude;
 mod codex;
 mod copilot;
 mod grok;
+mod muse;
 
 use super::{TaskRuntime, TaskRuntimeSignal};
 use crate::agent::{SessionEvent, SessionEventKind, TurnStatus};
@@ -160,6 +161,7 @@ fn changes_task_state_only(kind: &SessionEventKind) -> bool {
         | SessionEventKind::TitleChanged { .. }
         | SessionEventKind::SettingsChanged { .. }
         | SessionEventKind::ContextReported { .. }
+        | SessionEventKind::ContextCleared
         | SessionEventKind::CommandsReported { .. } => true,
         SessionEventKind::ConversationStarted { .. }
         | SessionEventKind::ConversationReplaced { .. }
@@ -181,8 +183,8 @@ mod tests {
     use crate::app::tasks::{
         events::TaskEvents,
         lifecycle::TaskLifecycle,
+        live::TaskListEvents,
         push::PushService,
-        routes::TaskListEvents,
         runtime::test_runtime_with_store,
         sessions::TaskSessions,
         test_support::{active_codex_resume, codex_report},
@@ -212,10 +214,6 @@ mod tests {
             list_events.clone(),
             store.clone(),
             worktrees,
-            claude.clone(),
-            agent::grok::GrokClient::unreachable(),
-            AntigravityClient::uninstalled(),
-            crate::agent::copilot::CopilotClient::uninstalled(),
             TaskTerminals::for_tests(),
         );
         let (shutdown, _) = broadcast::channel(1);

@@ -88,6 +88,7 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
         brand: "antigravity-icon.svg",
       },
       { section: "copilot", brand: "copilot.svg" },
+      { section: "muse", brand: "muse.svg" },
     ],
   },
   { entries: [{ section: "about", icon: "Info" }] },

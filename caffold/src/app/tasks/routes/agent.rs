@@ -409,6 +409,7 @@ mod tests {
                 (Some("grok"), Some("Grok")),
                 (Some("antigravity"), Some("Antigravity")),
                 (Some("copilot"), Some("GitHub Copilot")),
+                (Some("muse"), Some("Muse Code")),
             ]
         );
         // Which agents this machine has installed is the machine's business;

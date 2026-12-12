@@ -51,6 +51,7 @@ import {
   promptSubmissionState,
   TASK_TRANSPORT_STATE,
   type TaskTransportState,
+  taskWorkBlocksArchive,
 } from "../../runtime-state.js";
 import { cleanLogicalPath } from "../../task-format.js";
 import {
@@ -940,9 +941,17 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (!request) return;
     const { threadId } = request;
     this.conversationPane.value?.setComposer(this.followUpComposerState());
+    const queuedTurnId = this.promptSubmissions.queuedTurn(threadId);
     let response: Awaited<ReturnType<typeof interruptTask>>;
     try {
-      response = await interruptTask(threadId);
+      response = await interruptTask(
+        threadId,
+        queuedTurnId
+          ? { queuedTurnId }
+          : request.turnId
+            ? { expectedTurnId: request.turnId }
+            : {},
+      );
       if (!response)
         throw localizedError(copy.serverReturnedNoResultForStopRequest);
     } catch (error) {
@@ -961,11 +970,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const reply = this.turnInterrupt.finish(request);
     if (!reply) return;
     const { cancelledPrompts, ...detail } = response;
+    const restored = queuedTurnId
+      ? this.promptSubmissions.reclaim(threadId, queuedTurnId)
+      : cancelledPrompts;
     if (taskDetailId(detail) === threadId) {
-      this.conversationPane.value?.restoreCancelledPrompts(
-        threadId,
-        cancelledPrompts,
-      );
+      this.conversationPane.value?.restoreCancelledPrompts(threadId, restored);
       if (reply === "superseded") return;
       if (
         this.applyCanonicalTaskDetail(threadId, detail, { updateKind: "live" })
@@ -977,6 +986,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   async archiveSelectedTask(confirmation?: ForceArchiveConfirmation) {
+    if (taskWorkBlocksArchive(this.metadata.current?.task)) return;
     const request = this.archive.start(this.selectedThreadId, confirmation);
     if (!request) return;
     const { threadId, expectedWorktreeId } = request;
@@ -1012,10 +1022,12 @@ export class CaffoldTaskDetail extends CaffoldElement {
   }
 
   private handoffAvailable() {
+    const detail = this.metadata.current;
     return (
-      this.metadata.current?.workspaceAccess?.mode === "readWrite" &&
+      detail?.workspaceAccess?.mode === "readWrite" &&
       !this.archive.loading &&
-      !isTaskActivelyWorking(this.metadata.current.task)
+      !isTaskActivelyWorking(detail.task) &&
+      !(detail.workspaceAccess.ownerTaskId && detail.task?.backgroundWork)
     );
   }
 

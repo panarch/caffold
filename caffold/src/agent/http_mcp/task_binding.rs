@@ -1,4 +1,4 @@
-//! Task-bound HTTP MCP sessions, shared by Grok, Antigravity, and Copilot.
+//! Task-bound HTTP MCP sessions, shared by Grok, Antigravity, Copilot and Muse.
 //!
 //! Each endpoint owns a separate binding map. Signed sessions retain the
 //! installation-local key contract across backend replacement.

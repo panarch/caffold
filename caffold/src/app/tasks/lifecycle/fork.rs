@@ -98,7 +98,12 @@ impl ForkTaskSource {
         }
     }
 
-    fn can_fork(&self, status: &ThreadStatus) -> bool {
+    pub(in crate::app::tasks) fn can_fork(&self, conversation: &Conversation) -> bool {
+        if conversation.background_work.is_active() {
+            return false;
+        }
+
+        let status = &conversation.status;
         match self {
             Self::Managed(_) => matches!(status, ThreadStatus::Idle),
             Self::External {
@@ -139,9 +144,7 @@ impl TaskLifecycle {
         }
         let driver = agent.driver();
         let mut source_before = source.read(&driver, false).await?;
-        if !source.can_fork(&source_before.conversation.status)
-            || source_before.conversation.background_work
-        {
+        if !source.can_fork(&source_before.conversation) {
             return Err(task_fork_source_not_idle());
         }
         if let ForkTaskSource::Managed(managed) = &source {
@@ -176,8 +179,7 @@ impl TaskLifecycle {
         let validated = async {
             let source_after = source.read(&driver, false).await?;
             if !source_before.same_revision(&source_after)
-                || !source.can_fork(&source_after.conversation.status)
-                || source_after.conversation.background_work
+                || !source.can_fork(&source_after.conversation)
             {
                 return Err(task_fork_source_changed());
             }

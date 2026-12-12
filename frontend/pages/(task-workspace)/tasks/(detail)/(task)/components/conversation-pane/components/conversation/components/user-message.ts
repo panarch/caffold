@@ -16,6 +16,7 @@ import {
   PROMPT_SUBMISSION_STATE,
   type PromptSubmissionState,
 } from "#tasks/runtime-state.js";
+import { formatStatus } from "#tasks/task-format.js";
 import { copy } from "./user-message.locale.js";
 import "./markdown.js";
 import "./message-attachments.js";
@@ -232,6 +233,8 @@ function deliveryLabel(
       });
     case SENDING:
       return message(copy.sending);
+    case PROMPT_SUBMISSION_STATE.QUEUED:
+      return formatStatus("queued");
     case ACCEPTED:
       return message(copy.acceptedSyncing);
     case OUTCOME_UNKNOWN:

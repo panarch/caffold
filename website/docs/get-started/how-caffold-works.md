@@ -15,7 +15,7 @@ on the host or on your other devices.
                    |
   +----------+-----+----+----------+
   |          |          |          |
-Codex · Claude Code · Grok · Antigravity · GitHub Copilot
+Codex · Claude Code · Grok · Antigravity · GitHub Copilot · Muse Code
                    |
       Git checkouts and worktrees
 ```
@@ -42,9 +42,8 @@ stay awake and reachable, with Caffold running.
 ## A Task is one piece of work
 
 A Task holds one agent conversation together with the directory it works in,
-usually a Git repository. The model you choose when you start a Task also
-chooses the agent — Codex, Claude Code, Grok, Antigravity, or GitHub Copilot — and the Task stays with that
-agent.
+usually a Git repository. The model you choose when you start a Task
+determines which agent runs it. The Task keeps that agent.
 
 You write to the agent in the **Composer**, the prompt box at the bottom of the
 Task. A **turn** is one stretch of the agent's work: it starts when you send a

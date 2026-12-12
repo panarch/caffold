@@ -1,10 +1,8 @@
 //! Read-only fork sources and native child creation. A snapshot is evidence
 //! for one request, never a second store of provider conversation history.
 
-use std::path::PathBuf;
-
-use super::codex::codex_mode_id;
 use super::{AgentError, Conversation, Driver, TurnOptions, TurnPage};
+use super::{antigravity, claude, codex, copilot, grok, muse};
 
 /// A managed fork follows the Task's current session. A native fork keeps the supplied
 /// session ID, including one left behind by a worktree switch.
@@ -31,26 +29,12 @@ pub(crate) struct ForkSource {
 
 #[derive(Debug, PartialEq)]
 pub(super) enum ForkRevision {
-    Codex(f64),
-    Antigravity {
-        native_id: String,
-        record: [u8; 32],
-    },
-    Copilot {
-        native_id: String,
-        last_event: Option<String>,
-    },
-    Claude {
-        path: PathBuf,
-        fingerprint: u64,
-    },
-    Grok {
-        session_id: String,
-        cwd: String,
-        updated_at: String,
-        count: usize,
-        last_event: Option<String>,
-    },
+    Codex(codex::Revision),
+    Antigravity(antigravity::Revision),
+    Copilot(copilot::Revision),
+    Muse(muse::Revision),
+    Claude(claude::Revision),
+    Grok(grok::Revision),
 }
 
 impl ForkSource {
@@ -68,6 +52,20 @@ pub(crate) struct ForkedConversation {
 }
 
 impl Driver {
+    pub(crate) async fn owns_fork_source(
+        &self,
+        task: &str,
+        native: &str,
+    ) -> Result<bool, AgentError> {
+        match self {
+            Self::Claude(_) | Self::Codex(_) => Ok(task == native),
+            Self::Grok(client) => Ok(client.owns_fork_source(task, native).await?),
+            Self::Antigravity(client) => Ok(client.owns_fork_source(task, native).await?),
+            Self::Copilot(client) => client.owns_fork_source(task, native).await,
+            Self::Muse(client) => client.owns_fork_source(task, native).await,
+        }
+    }
+
     pub(crate) async fn read_fork_source(
         &self,
         source: ForkSourceId<'_>,
@@ -75,22 +73,7 @@ impl Driver {
     ) -> Result<ForkSource, AgentError> {
         let id = source.id();
         match self {
-            Self::Codex(client) => {
-                let thread = client.read_thread(id).await?;
-                let turns_page = if with_turns && thread.id == id {
-                    Some(TurnPage::from(
-                        &client.list_thread_turns(id, None, 4).await?,
-                    ))
-                } else {
-                    None
-                };
-                Ok(ForkSource {
-                    conversation: Conversation::from(&thread),
-                    turns_page,
-                    settings: TurnOptions::default(),
-                    revision: ForkRevision::Codex(thread.updated_at),
-                })
-            }
+            Self::Codex(client) => client.read_fork_source(id, with_turns).await,
             Self::Claude(claude) => {
                 claude
                     .client
@@ -98,6 +81,7 @@ impl Driver {
                     .await
             }
             Self::Copilot(client) => client.read_fork_source(source, with_turns).await,
+            Self::Muse(client) => client.read_fork_source(source, with_turns).await,
             Self::Grok(client) => client.read_fork_source(source).await,
             Self::Antigravity(client) => Ok(client.read_fork_source(source, with_turns).await?),
         }
@@ -113,19 +97,7 @@ impl Driver {
         options: &TurnOptions,
     ) -> Result<ForkedConversation, AgentError> {
         match self {
-            Self::Codex(client) => {
-                let child = client.fork_thread(&source.conversation.id, cwd).await?;
-                Ok(ForkedConversation {
-                    conversation: Conversation::from(&child.thread),
-                    turns_page: TurnPage::default(),
-                    settings: TurnOptions {
-                        model: child.model,
-                        effort: child.reasoning_effort,
-                        speed: child.speed,
-                        permission_mode: child.permission_mode.map(codex_mode_id),
-                    },
-                })
-            }
+            Self::Codex(client) => client.create_fork(source, cwd).await,
             Self::Claude(claude) => {
                 claude
                     .client
@@ -133,6 +105,7 @@ impl Driver {
                     .await
             }
             Self::Copilot(client) => client.create_fork(source, cwd, title, options).await,
+            Self::Muse(client) => client.create_fork(source, cwd, title, options).await,
             Self::Grok(client) => client.create_fork(source, cwd, title).await,
             Self::Antigravity(client) => {
                 Ok(client.create_fork(source, cwd, title, options).await?)
@@ -148,19 +121,12 @@ impl Driver {
         title: &str,
     ) -> Result<(), AgentError> {
         match self {
-            Self::Codex(client) => {
-                child.turns_page = TurnPage::from(
-                    &client
-                        .list_thread_turns(&child.conversation.id, None, 8)
-                        .await?,
-                );
-                client
-                    .set_thread_name(&child.conversation.id, title)
-                    .await?;
-                child.conversation.title = Some(title.to_string());
-                Ok(())
-            }
-            Self::Claude(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) => Ok(()),
+            Self::Codex(client) => client.finish_fork(child, title).await,
+            Self::Claude(_)
+            | Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => Ok(()),
         }
     }
 }

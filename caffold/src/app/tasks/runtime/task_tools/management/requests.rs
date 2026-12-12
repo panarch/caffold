@@ -45,7 +45,9 @@ impl TaskRuntime {
                 response["turnId"] = json!(accepted.turn_id);
                 response["userMessageId"] = json!(accepted.user_message_id);
                 response["steered"] = json!(accepted.applied.is_none());
-                if let Some(settings) = accepted.applied {
+                if accepted.queued {
+                    response["queued"] = json!(true);
+                } else if let Some(settings) = accepted.applied {
                     response["appliedSettings"] = json!(settings);
                 }
                 return Ok(response);

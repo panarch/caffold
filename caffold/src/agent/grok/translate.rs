@@ -164,6 +164,7 @@ fn tool_kind(
         || raw_input.get("variant").and_then(Value::as_str) == Some("Bash")
     {
         return ItemKind::CommandExecution(CommandExecution {
+            output_truncated: false,
             command: string_field(raw_input, "command"),
             cwd: string_field(raw_output, "current_dir"),
             output: string_field(raw_output, "output_for_prompt"),

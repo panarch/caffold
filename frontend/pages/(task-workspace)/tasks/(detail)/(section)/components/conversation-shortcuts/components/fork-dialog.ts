@@ -3,12 +3,15 @@ import { customElement, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
 import {
+  AGENT_PROVIDERS,
+  type AgentProvider,
+  agentDisplayName,
   type CreatedTask,
   createTaskFork,
+  isAgentProvider,
   previewTaskForkSource,
   type TaskForkSourcePreview,
   type TaskResponseError,
-  type TaskThreadStatus,
 } from "#app/api.js";
 import {
   directionalValue,
@@ -25,20 +28,13 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
+import { formatTaskStatus } from "#tasks/runtime-state.js";
 import { formatDate } from "#tasks/task-format.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./fork-dialog.css.js";
 
-const PROVIDERS = {
-  codex: "Codex",
-  claude: "Claude",
-  grok: "Grok",
-  antigravity: "Antigravity",
-  copilot: "GitHub Copilot",
-} as const;
-type ForkProvider = keyof typeof PROVIDERS;
 type ForkNode = "closed" | "editing" | "previewing" | "ready" | "forking";
 type ForkEvent =
   | "open"
@@ -120,7 +116,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   @state()
   private accessor node: ForkNode = "closed";
   @state()
-  private accessor provider: ForkProvider = "codex";
+  private accessor provider: AgentProvider = "codex";
   @state()
   private accessor created: CreatedTask | null = null;
   @state()
@@ -243,12 +239,12 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
     const busy = this.previewPending || this.forkPending;
     // While no preview is shown its section is hidden and reads as empty.
     const preview = this.preview;
-    const status = preview ? threadStatusLabel(preview.status) : "";
+    const status = preview ? threadStatusLabel(preview) : "";
     const activity = preview?.lastActivityMs
       ? formatDate(preview.lastActivityMs)
       : translate(copy.unknown);
     const history = preview?.recentHistory ?? [];
-    const unavailable = preview ? forkUnavailableReason(preview.status) : "";
+    const unavailable = preview ? forkUnavailableReason(preview) : "";
     return html`
       <caffold-form-dialog
         ${drawn(this.dialog)}
@@ -275,7 +271,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
               .value=${live(this.provider)}
               ?disabled=${this.forkPending || Boolean(this.created || this.createdTaskId)}
               @change=${this.providerChanged}
-            >${Object.entries(PROVIDERS).map(([id, label]) => html`<option value=${id}>${label}</option>`)}</select>
+            >${AGENT_PROVIDERS.map((id) => html`<option value=${id}>${agentDisplayName(id)}</option>`)}</select>
           </caffold-select>
         </div>
         <form class="conversation-fork-source-control" @submit=${this.handleSubmit}>
@@ -335,7 +331,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
           <dl class="conversation-fork-metadata">
             <div>
               <dt>${translate(copy.provider)}</dt>
-              <dd data-fork-preview="provider">${PROVIDERS[this.provider]}</dd>
+              <dd data-fork-preview="provider">${agentDisplayName(this.provider)}</dd>
             </div>
             <div>
               <dt>${translate(copy.name)}</dt>
@@ -371,7 +367,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
                     (message) => html`<article data-role=${message.role}
                       ><h4>${
                         message.role === "assistant"
-                          ? PROVIDERS[this.provider]
+                          ? agentDisplayName(this.provider)
                           : (HISTORY_HEADINGS[message.role] ??
                             translate(copy.conversation))
                       }</h4
@@ -447,7 +443,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
     if (!sourceId) {
       this.preview = null;
       this.error = localizedError(copy.enterProviderIdLabel, {
-        provider: PROVIDERS[this.provider],
+        provider: agentDisplayName(this.provider),
         idLabel: this.idLabel,
       });
       this.threadIdInput.value?.focus();
@@ -559,8 +555,8 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   private providerChanged(event: Event) {
     if (this.created || this.createdTaskId || !this.move("edit")) return;
     const provider = (event.currentTarget as HTMLSelectElement).value;
-    if (!(provider in PROVIDERS)) return;
-    this.provider = provider as ForkProvider;
+    if (!isAgentProvider(provider)) return;
+    this.provider = provider;
     this.abortPreview();
     this.preview = null;
     this.error = null;
@@ -599,7 +595,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
         this.preview &&
         this.preview.provider === this.provider &&
         this.preview.sourceId === this.sourceId &&
-        canForkThreadStatus(this.preview.status),
+        this.preview.canFork,
     );
   }
 
@@ -623,13 +619,14 @@ function normalizeCodexThreadId(value: string | null | undefined) {
 // thread it asked about.
 function normalizePreview(
   preview: TaskForkSourcePreview | null | undefined,
-  requestedProvider: ForkProvider,
+  requestedProvider: AgentProvider,
   requestedSourceId: string,
 ): TaskForkSourcePreview {
   if (
     preview?.provider !== requestedProvider ||
     `${preview?.sourceId ?? ""}` !== requestedSourceId ||
-    !preview?.status?.type
+    !preview?.status?.type ||
+    typeof preview.canFork !== "boolean"
   ) {
     throw localizedError(copy.agentReturnedInvalidConversationPreview);
   }
@@ -639,6 +636,8 @@ function normalizePreview(
     displayName: `${preview.displayName ?? ""}`,
     summary: preview.summary == null ? null : `${preview.summary}`,
     status: { ...preview.status },
+    backgroundWork: preview.backgroundWork === true,
+    canFork: preview.canFork,
     cwd: preview.cwd == null ? null : `${preview.cwd}`,
     lastActivityMs:
       preview.lastActivityMs != null &&
@@ -657,7 +656,10 @@ function normalizePreview(
   };
 }
 
-function threadStatusLabel(status: TaskThreadStatus) {
+function threadStatusLabel({ status, backgroundWork }: TaskForkSourcePreview) {
+  if (status.type === "idle" && backgroundWork) {
+    return formatTaskStatus({ threadStatus: status, backgroundWork });
+  }
   if (status?.type === "idle") {
     return translate(copy.idle);
   }
@@ -680,21 +682,21 @@ function threadStatusLabel(status: TaskThreadStatus) {
   return translate(copy.unknown);
 }
 
-function forkUnavailableReason(status: TaskThreadStatus) {
-  if (canForkThreadStatus(status)) {
+function forkUnavailableReason({
+  status,
+  backgroundWork,
+  canFork,
+}: TaskForkSourcePreview) {
+  if (canFork) {
     return "";
   }
-  if (status?.type === "active") {
+  if (status.type === "active" || backgroundWork) {
     return translate(copy.forkingUnavailableWhileConversationActive);
   }
   if (status?.type === "systemError") {
     return translate(copy.agentReportedSystemErrorForConversation);
   }
   return translate(copy.agentReportedConversationStatusThatCaffoldCannotFork);
-}
-
-function canForkThreadStatus(status: TaskThreadStatus) {
-  return status?.type === "idle" || status?.type === "notLoaded";
 }
 
 declare global {

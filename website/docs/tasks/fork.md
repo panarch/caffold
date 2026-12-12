@@ -1,6 +1,7 @@
 # Fork a conversation
 
-Forking starts a new Task with the saved history of an existing conversation. The child uses the same agent.
+A fork starts a new Task with the same agent and the conversation's saved
+history.
 
 ## Fork a Task
 
@@ -26,8 +27,8 @@ The second line of the dialog says what the new Task will not have; see
 
 1. Choose **New Task** (+) on a Section to open it.
 2. Under **Existing conversations**, choose **Fork conversation**.
-3. Select the source agent. Enter its Thread ID (Codex) or Session ID
-   (Claude Code, Grok, Antigravity, or GitHub Copilot). Codex also accepts a `codex://threads/…` link.
+3. Select the source agent and enter its Session ID. For Codex, enter a
+   Thread ID or a `codex://threads/…` link.
 4. Choose **Preview conversation** and check the source name, status, working
    directory when available, and recent messages. Changing the agent or ID
    clears the preview.
@@ -37,10 +38,9 @@ The second line of the dialog says what the new Task will not have; see
 ![Conversation fork preview](../assets/screenshots/conversation-fork-dark-desktop.webp#only-dark)
 
 The child starts in the Section's directory. Preview reads the source without
-resuming it or adding it to the Task list. A known active conversation cannot
-be forked. **Live status unavailable** means Caffold can read saved history but
-cannot confirm the external session's live status; it does not mean idle.
-Caffold cannot prevent another external client from changing that source.
+resuming it or adding it to the Task list. **Live status unavailable** means
+Caffold can read saved history but cannot confirm whether the session is idle.
+Another external client can still change the source.
 
 For GitHub Copilot, enter the CLI session ID. If a Caffold Task owns that session, the preview shows its current status and working directory. **Fork task** in Task details looks up the session ID for you.
 

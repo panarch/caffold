@@ -18,6 +18,7 @@ import {
   scrollTop,
   withAttachedFiles,
 } from "../support/task-fixtures.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 
 test.beforeEach(async ({ page }) => {
@@ -1420,3 +1421,60 @@ function receivesTapOutsideThumbnail(remove) {
   const hitBox = remove.getBoundingClientRect();
   return remove.contains(remove.getRootNode().elementFromPoint(hitBox.right - 1, hitBox.top + 1));
 }
+
+test("a queued Muse prompt is reclaimed without stopping the other turn", { tag: "@server-changes" }, async ({ page }) => {
+  await installTaskApiFixture(page, {
+    permissions: {
+      defaultMode: ":ask-me",
+      options: [{ mode: ":ask-me", label: "Ask", description: "Ask before tools", allowed: true, dangerous: false }],
+    },
+  });
+  await page.route(AGENT_MODELS_ROUTE, (route) => fulfillAgentModels(route, {
+    json: {
+      models: [{
+        provider: "muse", model: "ember", displayName: "Ember", isDefault: true,
+        defaultEffort: null, efforts: [], speeds: [],
+      }],
+      unavailable: [],
+    },
+  }));
+  const detail = {
+    ...taskDetailFixture({ running: true, model: "ember" }),
+    provider: "muse",
+    permissionMode: ":ask-me",
+  };
+  await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+  await page.route("**/api/tasks/thread-1/prompts", (route) => route.fulfill({
+    json: {
+      threadId: "thread-1",
+      turnId: "queued-id",
+      userMessageId: "command",
+      steered: false,
+      queued: true,
+      revision: null,
+    },
+  }));
+  const requests = [];
+  await page.route("**/api/tasks/thread-1/interrupt*", (route) => {
+    requests.push(new URL(route.request().url()).search);
+    return route.fulfill({ json: { ...detail, cancelledPrompts: [] } });
+  });
+  await page.goto("/tasks/thread-1?cwd=src");
+  await emitTaskDetailBootstrap(page, detail);
+  const prompt = page.getByRole("textbox", { name: "Follow-up prompt" });
+  const uploads = await routeTaskUploads(page);
+  await prompt.fill("Queued work");
+  await pasteImage(prompt, "queued.png");
+  const attachments = page.locator(".task-follow-up-form .task-composer-attachment");
+  await expect(attachments).toHaveCount(1);
+  await page.getByRole("button", { name: "Send prompt" }).click();
+  await expect(page.locator(".task-user-message-delivery")).toHaveText("queued");
+  await expect(attachments).toHaveCount(0);
+  expect(uploads.uploads).toHaveLength(1);
+  await page.getByRole("button", { name: "Stop current turn" }).click();
+  await expect(prompt).toHaveValue("Queued work");
+  await expect(attachments).toHaveCount(1);
+  await expect.poll(() => uploads.discarded).toEqual([uploads.uploads[0].folder]);
+  expect(requests).toEqual(["?queuedTurnId=queued-id"]);
+  await expect(page.locator(".task-user-message-delivery")).toHaveCount(0);
+});

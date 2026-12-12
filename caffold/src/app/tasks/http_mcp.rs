@@ -128,6 +128,10 @@ impl HttpMcpHost<TaskMcpBindings> {
         host
     }
 
+    pub(in crate::app) fn muse(origin: &str, signer: McpSessionSigner) -> Self {
+        Self::task(origin, "/api/muse/mcp", signer, TaskProvider::Muse)
+    }
+
     pub(in crate::app) fn copilot(origin: &str, signer: McpSessionSigner) -> Self {
         Self {
             discovery_probe: Some(accepts_mcp_discovery),
@@ -626,6 +630,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn muse_requires_its_own_task_binding_and_matching_signed_session() {
+        let signer = McpSessionSigner::memory();
+        let other = HttpMcpHost::copilot("http://localhost", signer.clone());
+        let host = HttpMcpHost::muse("http://localhost", signer);
+        let foreign = other.bindings.bind("other");
+        let response = request(&host, Some(&foreign), None, initialize("2025-06-18")).await;
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let first = host.bindings.bind("first");
+        let initialized = request(&host, Some(&first), None, initialize("2025-06-18")).await;
+        assert_eq!(initialized.status(), StatusCode::OK);
+        let session = session_header(&initialized);
+        let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/list"});
+
+        let invalid = request(
+            &host,
+            Some(&first),
+            Some(&forged_thread_session()),
+            list.clone(),
+        )
+        .await;
+
+        assert_eq!(invalid.status(), StatusCode::UNAUTHORIZED);
+
+        let second = host.bindings.bind("second");
+        let mismatched = request(&host, Some(&second), Some(&session), list.clone()).await;
+        assert_eq!(mismatched.status(), StatusCode::UNAUTHORIZED);
+
+        let accepted = request(&host, Some(&first), Some(&session), list).await;
+        assert_eq!(accepted.status(), StatusCode::OK);
+        assert_eq!(
+            response_json(accepted).await["result"]["tools"],
+            json!(caffold_mcp_tools())
+        );
+    }
+
+    #[tokio::test]
     async fn antigravity_lists_only_rename_and_isolate_for_eager_loading() {
         let host = HttpMcpHost::antigravity("http://localhost", McpSessionSigner::memory());
         let binding = host.bindings.bind("antigravity-task");
@@ -658,9 +700,17 @@ mod tests {
         let codex = HttpMcpHost::codex(origin, signer.clone());
         let grok = HttpMcpHost::grok(origin, signer.clone());
         let antigravity = HttpMcpHost::antigravity(origin, signer.clone());
-        let copilot = HttpMcpHost::copilot(origin, signer);
+        let copilot = HttpMcpHost::copilot(origin, signer.clone());
 
-        for catalog in [codex.tools, grok.tools, antigravity.tools, copilot.tools] {
+        let muse = HttpMcpHost::muse(origin, signer);
+
+        for catalog in [
+            codex.tools,
+            grok.tools,
+            antigravity.tools,
+            copilot.tools,
+            muse.tools,
+        ] {
             for expected in browser_tools::definitions() {
                 let definition = catalog
                     .iter()
@@ -738,11 +788,14 @@ mod tests {
         let signer = McpSessionSigner::memory();
         let codex = HttpMcpHost::codex(origin, signer.clone());
         let grok = HttpMcpHost::grok(origin, signer.clone());
-        let copilot = HttpMcpHost::copilot(origin, signer);
+        let copilot = HttpMcpHost::copilot(origin, signer.clone());
+
+        let muse = HttpMcpHost::muse(origin, signer);
         for (path, tools) in [
             (codex.path, codex.tools),
             (grok.path, grok.tools),
             (copilot.path, copilot.tools),
+            (muse.path, muse.tools),
         ] {
             for tool in tools.iter() {
                 assert!(

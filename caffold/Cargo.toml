@@ -30,6 +30,18 @@ name = "copilot_live"
 path = "tests/copilot_live.rs"
 
 [[test]]
+name = "muse_protocol"
+path = "tests/muse_protocol.rs"
+
+[[test]]
+name = "muse_msp"
+path = "tests/muse_msp.rs"
+
+[[test]]
+name = "muse_live"
+path = "tests/muse_live.rs"
+
+[[test]]
 name = "task_management_live"
 path = "tests/task_management_live.rs"
 

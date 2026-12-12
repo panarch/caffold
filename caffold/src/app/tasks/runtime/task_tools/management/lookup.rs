@@ -131,7 +131,7 @@ impl TaskRuntime {
                         .map(|thread| Conversation::from(&thread)),
                     None => None,
                 },
-                RunBy::Copilot { .. } | RunBy::Antigravity { .. } => None,
+                RunBy::Muse { .. } | RunBy::Copilot { .. } | RunBy::Antigravity { .. } => None,
             },
         };
         let record = conversation.as_ref().map(|c| {

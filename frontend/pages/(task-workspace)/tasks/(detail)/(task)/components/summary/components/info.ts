@@ -77,7 +77,7 @@ export function taskInfoSnapshot(
   return {
     task: snapshot.task ?? null,
     canonicalTaskAvailable: Boolean(snapshot.canonicalTaskAvailable),
-    archiveBlockedByActive: Boolean(snapshot.archiveBlockedByActive),
+    archiveBlockedByWork: Boolean(snapshot.archiveBlockedByWork),
     transportState: snapshot.transportState ?? "idle",
     contextPath: `${snapshot.contextPath ?? "."}`,
     provider: `${snapshot.provider ?? ""}`,

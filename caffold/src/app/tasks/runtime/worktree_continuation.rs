@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::TaskRuntime;
 use super::prompt::{NewPrompt, SubmissionError};
-use crate::agent::driver::StartedTurn;
+use crate::agent::driver::{StartedTurn, TurnAdmission};
 use crate::agent::http_mcp::IsolateCurrentTaskArguments;
 use crate::agent::{AgentError, TurnOptions, TurnState, TurnStatus};
 use crate::app::error::ApiError;
@@ -469,7 +469,7 @@ impl TaskRuntime {
             permission_mode: managed.permission_mode,
         };
         let observed_ms = now_ms();
-        let StartedTurn { turn, user_message, applied } = self.start_prompt_turn(&agent, NewPrompt {
+        let admission = self.start_prompt_turn(&agent, NewPrompt {
             task, cwd: &cwd, text: &prompt, images: &[], options: &options,
         }).await.map_err(|error| match error {
             SubmissionError::Driver(AgentError::TimedOut(_) | AgentError::Unreachable(_) | AgentError::Failed(_)) => {
@@ -477,6 +477,15 @@ impl TaskRuntime {
             }
             _ => error.to_string(),
         })?;
+        let TurnAdmission::Started(started) = admission else {
+            return Ok(());
+        };
+
+        let StartedTurn {
+            turn,
+            user_message,
+            applied,
+        } = *started;
         let turn_id = turn.id.clone();
         let revision = self
             .record_started_prompt(agent.generation(), task, Some(&cwd), turn, applied)

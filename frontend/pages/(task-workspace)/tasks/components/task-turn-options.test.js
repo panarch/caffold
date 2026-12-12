@@ -34,7 +34,7 @@ const CODEX_ULTRAFAST = {
 const CLAUDE_FAST = { id: "fast", name: "Fast", description: null };
 
 // Every agent is asked for its models on its own request, in this order.
-const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot"];
+const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot", "muse"];
 
 const CATALOG = {
   models: [
@@ -1052,7 +1052,7 @@ test("each agent is asked on its own, and the ones that answered are offered whi
   t.after(() => server.restore());
   assert.deepEqual(server.agentsAsked(), AGENTS);
 
-  for (const agent of ["codex", "claude", "grok", "antigravity"]) {
+  for (const agent of ["codex", "claude", "grok", "antigravity", "muse"]) {
     answer(modelRequest(server, agent), agentShare(CATALOG, agent));
   }
   await drain();
@@ -1301,7 +1301,7 @@ test("asking the other agents again leaves an agent's list that is still on its 
   const { element, server } = mount();
   t.after(() => server.restore());
   const copilot = modelRequest(server, "copilot");
-  for (const agent of ["codex", "claude", "grok", "antigravity"]) {
+  for (const agent of ["codex", "claude", "grok", "antigravity", "muse"]) {
     answer(modelRequest(server, agent), agentShare(CATALOG, agent));
   }
   await drain();
@@ -1313,6 +1313,7 @@ test("asking the other agents again leaves an agent's list that is still on its 
     "claude",
     "grok",
     "antigravity",
+    "muse",
   ]);
   answer(copilot, {
     models: [{
