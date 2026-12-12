@@ -1837,6 +1837,7 @@ test("shows every usage limit Codex reports, its single-bucket limit first", { t
     limitName: null,
     primary: { usedPercent: 86, resetsAt: 1914709200, windowDurationMins: 10080 },
     secondary: null,
+    credits: { hasCredits: true, unlimited: false, balance: "12345.98" },
   };
   await page.route(/\/api\/codex\/status(?:\?|$)/, (route) =>
     route.fulfill({
@@ -1866,7 +1867,9 @@ test("shows every usage limit Codex reports, its single-bucket limit first", { t
     "1 week",
     "5 hours · GPT-5.3-Codex-Spark",
     "1 week · GPT-5.3-Codex-Spark",
+    "Credit balance",
   ]);
+  await expect(usage.locator("[data-key='credit-balance'] dd")).toHaveText("12,345");
   await expect(usage.locator("[data-key='codex:primary'] dd")).toHaveText(
     /86% used · resets .+\d:\d{2}/,
   );
@@ -1875,7 +1878,7 @@ test("shows every usage limit Codex reports, its single-bucket limit first", { t
   );
   await expect
     .poll(() =>
-      usage.locator("dt").evaluateAll((terms) =>
+      usage.locator("dt, dd").evaluateAll((terms) =>
         terms
           .filter((term) => term.scrollWidth > term.clientWidth)
           .map((term) => term.textContent),
@@ -1884,6 +1887,28 @@ test("shows every usage limit Codex reports, its single-bucket limit first", { t
     .toEqual([]);
   await usage.scrollIntoViewIfNeeded();
   await captureReviewScreenshot(page, testInfo, "settings-codex-usage-limits");
+});
+
+test("refreshes a Codex credit balance down to zero and removes an unreported balance", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const status = mockCodexStatus();
+  status.rateLimits.rateLimits.credits = { balance: "3.8" };
+  await page.route(/\/api\/codex\/status(?:\?|$)/, (route) => route.fulfill({ json: status }));
+
+  await page.goto("/settings/codex");
+  const codex = page.locator("caffold-settings-codex-page");
+  const balance = codex.locator("[data-codex-usage] [data-key='credit-balance']");
+  await expect(balance.locator("dd")).toHaveText("3");
+
+  status.rateLimits.rateLimits.credits.balance = "0";
+  await codex.getByRole("button", { name: "Refresh" }).click();
+  await expect(balance.locator("dd")).toHaveText("0");
+
+  status.rateLimits.rateLimits.credits.balance = null;
+  await codex.getByRole("button", { name: "Refresh" }).click();
+  await expect(balance).toHaveCount(0);
+  await expect(codex.locator("[data-reset-credit-count]")).toHaveText("3 available");
 });
 
 test("offers each Codex control it shows as an Action Hint", { tag: "@server-steady" }, async ({
@@ -2140,7 +2165,7 @@ test("retries an uncertain reset only after confirming the same request", { tag:
   await expect(credits.getByText("This reset request was already completed.")).toBeVisible();
 });
 
-test("does not present a stale reset credit as available after a failed refresh", { tag: "@server-changes" }, async ({
+test("hides the previous Codex balance and reset credits after a failed refresh", { tag: "@server-changes" }, async ({
   page,
 }) => {
   let failStatus = false;
@@ -2150,10 +2175,13 @@ test("does not present a stale reset credit as available after a failed refresh"
       : {
         contentType: "application/json",
         body: JSON.stringify(mockCodexStatus({
-          rateLimits: { rateLimitResetCredits: {
-            availableCount: 1,
-            credits: [{ id: "credit-1", status: "available", expiresAt: 1792700687 }],
-          } },
+          rateLimits: {
+            rateLimits: { credits: { balance: "75" } },
+            rateLimitResetCredits: {
+              availableCount: 1,
+              credits: [{ id: "credit-1", status: "available", expiresAt: 1792700687 }],
+            },
+          },
         })),
       }),
   );
@@ -2166,11 +2194,14 @@ test("does not present a stale reset credit as available after a failed refresh"
   );
 
   await page.goto("/settings/codex");
+  const balance = page.locator("caffold-settings-codex-page [data-key='credit-balance']");
+  await expect(balance.locator("dd")).toHaveText("75");
   const credits = page.locator("caffold-settings-codex-page .settings-codex-reset-credits");
   await expect(credits.locator("[data-reset-credit-count]")).toHaveText("1 available");
   failStatus = true;
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(credits.locator("[data-reset-credit-count]")).toHaveText("Unavailable");
+  await expect(balance).toHaveCount(0);
   await expect(credits.getByText("Could not refresh reset credits. Try Refresh.")).toBeVisible();
   await expect(credits.getByRole("button", { name: "Use this reset" })).toHaveCount(0);
 });

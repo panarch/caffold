@@ -187,6 +187,7 @@ export interface CodexRateLimit {
   limitName?: string;
   primary?: CodexRateWindow | null;
   secondary?: CodexRateWindow | null;
+  credits?: { balance?: string | null } | null;
 }
 
 export interface CodexRateWindow {

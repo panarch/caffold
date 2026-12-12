@@ -924,6 +924,7 @@ function manualCodexStatus() {
       rateLimits: {
         primary: { usedPercent: 42, resetsAt: resetsIn(134), windowDurationMins: 300 },
         secondary: { usedPercent: 18, resetsAt: resetsIn(4 * 24 * 60 + 90), windowDurationMins: 10080 },
+        credits: { hasCredits: true, unlimited: false, balance: "1250.75" },
       },
       rateLimitResetCredits: {
         availableCount: 2,

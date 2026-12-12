@@ -7,6 +7,7 @@ import {
   codexResetCredits,
   codexRuntimeRestartAvailable,
   createCodexStatusSnapshot,
+  formatCreditBalance,
   formatRateReset,
   formatRateWindowLabel,
   formatResetCredits,
@@ -156,6 +157,44 @@ test("a usage change in any reported limit is a different status", () => {
 
   assert.equal(sameCodexStatus(status(), status()), true);
   assert.equal(sameCodexStatus(status(), changed), false);
+});
+
+test("only a reported numeric balance supplies a credit amount", () => {
+  assert.equal(formatCreditBalance({}), null);
+  assert.equal(formatCreditBalance({ rateLimits: {
+    rateLimits: { credits: { balance: null } },
+  } }), null);
+  assert.equal(formatCreditBalance({ rateLimits: {
+    rateLimits: { credits: { balance: "12.invalid" } },
+  } }), null);
+  assert.equal(formatCreditBalance({ rateLimits: {
+    rateLimits: { credits: { balance: "0" } },
+  } }), "0");
+});
+
+test("the Codex bucket supplies whole credits in the display language", (t) => {
+  const status = {
+    rateLimits: {
+      rateLimitsByLimitId: {
+        codex_bengalfox: { credits: { balance: "50" } },
+        codex: { credits: { balance: "61990.999999999999" } },
+      },
+    },
+  };
+  assert.equal(formatCreditBalance(status), "61,990");
+
+  applyDisplayLocale("de");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(formatCreditBalance(status), "61.990");
+});
+
+test("a changed whole credit balance alone updates the Codex status", () => {
+  const status = { rateLimits: { rateLimits: { credits: { balance: "12.9" } } } };
+  const next = { rateLimits: { rateLimits: { credits: { balance: "12.1" } } } };
+  assert.equal(sameCodexStatus(status, next), true);
+
+  next.rateLimits.rateLimits.credits.balance = "11.9";
+  assert.equal(sameCodexStatus(status, next), false);
 });
 
 test("reset credit details are sorted by expiration while the count stays authoritative", () => {
