@@ -24,7 +24,7 @@ export const copy = {
     "zh-Hant": "載入韓文文件...",
     pt: "Carregando documento Hangul...",
     fr: "Chargement du document Hangul...",
-    de: "Beladen Hangul Dokument ...",
+    de: "Hangul-Dokument wird geladen…",
     it: "Caricamento documento Hangul...",
     ru: "Погрузочный документ Hangul...",
     ar: "جارٍ تحميل مستند هانغول…",

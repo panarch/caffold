@@ -24,7 +24,7 @@ export const copy = {
     "zh-Hant": "載入PDF...",
     pt: "Carregando PDF...",
     fr: "Chargement de PDF...",
-    de: "Laden PDF...",
+    de: "PDF wird geladen…",
     it: "Caricamento PDF...",
     ru: "Загрузка PDF...",
     ar: "جارٍ تحميل PDF…",

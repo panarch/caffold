@@ -9,7 +9,7 @@ export const copy = {
     "zh-Hant": "載入對話中...",
     pt: "A carregar a conversa...",
     fr: "Chargement de la conversation...",
-    de: "Ladegespräche...",
+    de: "Unterhaltung wird geladen…",
     it: "Caricamento della conversazione...",
     ru: "Загрузка разговора...",
     ar: "تحميل المحادثة...",
