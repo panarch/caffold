@@ -1,4 +1,6 @@
+import { copyFile, mkdir, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { repositoryPath } from "../../repository-paths.mjs";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
@@ -32,6 +34,153 @@ async function revealActionHintControl(control) {
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
+});
+
+test("fits local Markdown images between the headings and keeps ordinary file links", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  const folder = `planner/.caffold/images-${testInfo.testId}`;
+  const directory = repositoryPath("frontend/tests/e2e/fixtures/home/src", folder);
+  await mkdir(directory, { recursive: true });
+  try {
+    await writeFile(`${directory}/wide.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="80"><rect width="1600" height="80" fill="#167c5c"/></svg>');
+    await copyFile(repositoryPath("frontend/assets/icons/favicon-32.png"), `${directory}/작은 화면.png`);
+    const links = [
+      resolvedLink("Desktop", `${folder}/wide.svg`, `${folder}/wide.svg`),
+      resolvedLink("Phone", "../preview-image.svg", "../preview-image.svg"),
+    ];
+    const fixture = await installTaskLoopFixture(page, {
+      completedAssistantResponse: [
+        "**넓은 화면**",
+        `![Desktop](${folder}/wide.svg)`,
+        "**공간이 줄어들면**",
+        `![Tablet](./${folder}/작은%20화면.png)`,
+        "**폰에서는**",
+        "![Phone](../preview-image.svg)",
+        "[Desktop file](" + links[0].target + ") · [Phone file](../preview-image.svg)",
+      ].join("\n\n"),
+      fileLinks: projectedFileLinks("item-10", links),
+    });
+    await fixture.seedCompletedTask();
+    fixture.events = fixture.events.filter((event) => event.id !== "event_11_duplicate");
+    fixture.updateTask({ cwdPath: "src/nested" });
+    await page.goto(`/tasks/${fixture.threadId}`);
+    const markdown = page.locator(".task-assistant-message caffold-markdown");
+    const wide = markdown.locator('img[alt="Desktop"]');
+    await expect(wide).toBeVisible();
+    await expect(markdown.locator('img[alt="Tablet"]')).toHaveJSProperty("naturalWidth", 32);
+    await expect(markdown.locator('img[alt="Phone"]')).toHaveJSProperty("naturalWidth", 80);
+    const size = await wide.evaluate((image) => ({
+      width: image.width,
+      height: image.height,
+      available: image.closest("p").clientWidth,
+    }));
+    expect(Math.abs(size.width - size.available)).toBeLessThanOrEqual(1);
+    expect(Math.abs(size.height - size.width / 20)).toBeLessThanOrEqual(1);
+    await expect(markdown.getByRole("link", { name: "Desktop file" })).toHaveAttribute("href", /review\?.*file=.*wide\.svg$/);
+    await expect(markdown.getByRole("link", { name: "Phone file" })).toHaveAttribute("href", /review\?.*file=\.\.%2Fpreview-image\.svg$/);
+    await captureReviewScreenshot(page, testInfo, "conversation-local-images");
+    await markdown.getByRole("link", { name: "Desktop file" }).click();
+    await expect(page).toHaveURL(reviewRoute(fixture.threadId, links[0].taskRelativePath));
+    await page.goBack();
+    await markdown.getByRole("link", { name: "Phone file" }).click();
+    await expect(page).toHaveURL(reviewRoute(fixture.threadId, links[1].taskRelativePath));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("distinguishes the workspace root from an unknown image base", { tag: "@server-changes" }, async ({ page }) => {
+  const fixture = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "![Sketch](preview-image.svg)",
+  });
+  await fixture.seedCompletedTask();
+  fixture.updateTask({
+    worktree: { ...fixture.task.worktree, rootPath: "" },
+    cwdPath: "src",
+  });
+  await page.goto(`/tasks/${fixture.threadId}`);
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
+  const image = markdown.getByRole("img", { name: "Sketch" });
+  await expect(image).toHaveJSProperty("naturalWidth", 80);
+
+  fixture.updateTask({ worktree: null, cwdPath: "" });
+  await page.reload();
+  await expect(image).toHaveJSProperty("naturalWidth", 80);
+
+  fixture.updateTask({ cwdPath: null });
+  await page.reload();
+  await expect(markdown).toContainText("[Image: Sketch]");
+  await expect(image).toHaveCount(0);
+});
+
+test("reads conversation pictures only through the workspace image routes and describes failures", { tag: ["@server-steady", "@webkit"] }, async ({ page }, testInfo) => {
+  const home = repositoryPath("frontend/tests/e2e/fixtures/home");
+  const folder = `.caffold/check-images-${testInfo.testId}`;
+  const directory = `${home}/src/${folder}`;
+  const outside = repositoryPath("frontend/assets/icons/favicon-32.png");
+  await mkdir(directory, { recursive: true });
+  try {
+    await symlink(outside, `${directory}/outside.png`);
+    await writeFile(`${directory}/broken.png`, "unreadable");
+    await writeFile(`${directory}/large.png`, "");
+    await truncate(`${directory}/large.png`, 10 * 1024 * 1024 + 1);
+    const fixture = await installTaskLoopFixture(page, {
+      completedAssistantResponse: [
+        "![Relative](../preview-image.svg)",
+        `![Absolute](${encodeURI(home)}/preview-image.svg)`,
+        `![Outside](${encodeURI(outside)})`,
+        `![Symlink](${folder}/outside.png)`,
+        `![Bad image](${folder}/broken.png)`,
+        `![Too large](${folder}/large.png)`,
+        `![](${folder}/missing.png)`,
+        "![Unsupported](planner.rs)",
+        "![Malformed](bad%zz.png)",
+        "![Above](../../outside.png)",
+        "![External](https://example.invalid/tracker.png)",
+        "![Host](//example.invalid/tracker.png)",
+      ].join("\n\n"),
+    });
+    await fixture.seedCompletedTask();
+    fixture.updateTask({ worktree: null, cwdPath: "src" });
+    await page.route(/\/api\/task-image\?/, (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      return path === "/tmp/planner-layout.png" ? route.fallback() : route.continue();
+    });
+    const unexpected = [];
+    const responses = new Map();
+    await page.route("**://example.invalid/**", (route) => route.abort());
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.hostname === "example.invalid" || (request.resourceType() === "image" && url.pathname.startsWith("/tasks/"))) {
+        unexpected.push(url.href);
+      }
+    });
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      if (url.pathname === "/api/image" || url.pathname === "/api/task-image") {
+        responses.set(url.searchParams.get("path"), response.ok());
+      }
+    });
+    await page.goto(`/tasks/${fixture.threadId}`);
+    const markdown = page.locator(".task-assistant-message caffold-markdown");
+    await expect(markdown.getByRole("button", { name: "Preview Relative" })).toBeVisible();
+    await expect(markdown.getByRole("button", { name: "Preview Absolute" })).toBeVisible();
+    await expect(markdown.locator(".markdown-preview-image-placeholder")).toHaveText([
+      "[Image: Outside]", "[Image: Symlink]", "[Image: Bad image]", "[Image: Too large]",
+      "[Image]", "[Image: Unsupported]", "[Image: Malformed]", "[Image: Above]",
+      "[Image: External]", "[Image: Host]",
+    ]);
+    await expect(markdown.locator("button")).toHaveCount(2);
+    expect(responses.get("preview-image.svg")).toBe(true);
+    expect(responses.get(`${home}/preview-image.svg`)).toBe(true);
+    expect(responses.get(outside)).toBe(false);
+    expect(responses.get(`src/${folder}/outside.png`)).toBe(false);
+    expect(responses.get(`src/${folder}/broken.png`)).toBe(true);
+    expect(responses.get(`src/${folder}/large.png`)).toBe(false);
+    expect(responses.has("src/bad%zz.png")).toBe(false);
+    expect(unexpected).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("keeps mixed-direction Markdown list markers inside the conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
@@ -1844,6 +1993,131 @@ async function openTaskForStreaming(page, threadId) {
   return message.locator("caffold-markdown");
 }
 
+test("keeps the same picture and request as a streamed paragraph grows", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const threadId = "thread_growing_markdown_image";
+  const markdown = await openTaskForStreaming(page, threadId);
+  const { write } = await streamAgentMessage(page, threadId);
+  const requests = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/image") requests.push(url.searchParams.get("path"));
+  });
+  const start = "Growing answer ![First](../preview-image.svg) ![Missing](unavailable.png) and";
+  await write(start);
+  const image = markdown.getByRole("img", { name: "First" });
+  await expect(image).toBeVisible();
+  await expect(markdown).toContainText("[Image: Missing]");
+  const drawn = await image.elementHandle();
+  await markdown.locator("p").evaluate((paragraph) => {
+    const text = paragraph.firstChild;
+    getSelection().setBaseAndExtent(text, 0, text, 7);
+  });
+  await write(start + " more text");
+  await expect(markdown).toContainText("more text");
+  await write(start + " more text.\n\nAnother paragraph.");
+  await expect(markdown).toContainText("Another paragraph.");
+  expect(await image.evaluate((current, first) => current === first, drawn)).toBe(true);
+  expect(await page.evaluate(() => getSelection().toString())).toBe("Growing");
+  await expect(markdown).toContainText("[Image: Missing]");
+  expect(requests.sort()).toEqual(["preview-image.svg", "src/unavailable.png"]);
+});
+
+test("updates Markdown image labels and descriptions in place when the language changes", { tag: "@server-changes" }, async ({ page }) => {
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) => route.fulfill({
+    json: { name: "Caffold", icon: "default", icons: [], displayLocale },
+  }));
+  const scenario = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "![](../preview-image.svg) ![Draft](https://example.invalid/image.png)",
+  });
+  await scenario.seedCompletedTask();
+  await page.goto(`/tasks/${scenario.threadId}`);
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
+  const button = markdown.getByRole("button");
+  await expect(button).toHaveAccessibleName("Preview preview-image.svg");
+  await expect(markdown).toContainText("[Image: Draft]");
+  const original = await button.elementHandle();
+  displayLocale = "ko";
+  await page.evaluate(() => {
+    const gateway = window.__caffoldMockLiveEventSources.find((source) => source.readyState === 1);
+    gateway.emit("display-locale-changed", {});
+  });
+  await expect(button).toHaveAccessibleName("preview-image.svg 미리보기");
+  await expect(markdown).toContainText("[이미지: Draft]");
+  expect(await button.evaluate((current, previous) => current === previous, original)).toBe(true);
+});
+
+test("stops pending pictures while the conversation is hidden and resumes them on return", { tag: "@server-changes" }, async ({ page }) => {
+  const fixture = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "![Ready](../preview-image.svg) ![Pending](pending.svg)",
+  });
+  await fixture.seedCompletedTask();
+  const pending = (url) => url.pathname === "/api/image" && url.searchParams.get("path") === "src/pending.svg";
+  const held = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const stopped = page.waitForEvent("requestfailed", (request) => pending(new URL(request.url())));
+  await page.route(pending, async (route) => {
+    started.resolve();
+    await held.promise;
+    await route.abort().catch(() => {});
+  }, { times: 1 });
+  try {
+    await page.goto(`/tasks/${fixture.threadId}`);
+    const picture = page.locator('.task-assistant-message img[alt="Ready"]');
+    await expect(picture).toBeVisible();
+    const source = await picture.getAttribute("src");
+    await started.promise;
+    const tasksPage = page.locator("caffold-tasks-page");
+    await tasksPage.evaluate((tasks) => tasks.prepareRoute({ kind: "tasks", new: true }));
+    await expect(picture).toBeHidden();
+    await stopped;
+    held.resolve();
+    await page.route(pending, (route) => route.fulfill({
+      contentType: "image/svg+xml",
+      path: repositoryPath("frontend/tests/e2e/fixtures/home/preview-image.svg"),
+    }));
+    await tasksPage.evaluate((tasks, threadId) => {
+      tasks.prepareRoute({ kind: "tasks", threadId }, { preserveLoadedTask: true });
+    }, fixture.threadId);
+    await expect(page.locator('.task-assistant-message img[alt="Pending"]')).toBeVisible();
+    await expect(picture).toHaveAttribute("src", source);
+  } finally {
+    held.resolve();
+  }
+});
+
+test("releases a Markdown image when its Task leaves during a read", { tag: "@server-changes" }, async ({ page }) => {
+  const fixture = await installTaskLoopFixture(page, {
+    completedAssistantResponse: "![Held](../preview-image.svg)",
+  });
+  await fixture.seedCompletedTask();
+  const pending = Promise.withResolvers();
+  const hold = Promise.withResolvers();
+  const aborted = page.waitForEvent("requestfailed", (request) =>
+    new URL(request.url()).pathname === "/api/image",
+  );
+  await page.route("**/api/image?*", async (route) => {
+    pending.resolve();
+    await hold.promise;
+    await route.fallback().catch(() => {});
+  });
+  try {
+    await page.goto(`/tasks/${fixture.threadId}`);
+    await pending.promise;
+    const picture = page.locator('.task-assistant-message img[alt="Held"]');
+    const original = await picture.elementHandle();
+    await page.locator("caffold-tasks-page").evaluate((tasks) => {
+      tasks.prepareRoute({ kind: "tasks", threadId: "thread_after_held_image" });
+    });
+    await expect(picture).toHaveCount(0);
+    await aborted;
+    hold.resolve();
+    expect(await original.evaluate((image) => image.hasAttribute("src"))).toBe(false);
+  } finally {
+    hold.resolve();
+  }
+});
+
 test("keeps the blocks an agent message has finished while the rest is still written", { tag: "@server-changes" }, async ({
   page,
 }) => {
@@ -2280,6 +2554,50 @@ test("keeps its end when Markdown replaces the loading notice there", { tag: ["@
   releaseWords();
   await expect(answer).toHaveAttribute("data-render-state", "markdown");
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
+});
+
+test("keeps the reader in place when a tall Markdown image arrives in earlier history", { tag: ["@server-changes", "@webkit"] }, async ({ page }, testInfo) => {
+  const scenario = await installTaskLoopFixture(page);
+  await scenario.seedCompletedTask();
+  scenario.events = Array.from({ length: 18 }, (_, index) =>
+    scenario.eventRecord(`prompt-${index}`, "user_message", "Prompt", {
+      text: `Prompt ${index}. ${"The rest of this prompt. ".repeat(12)}`,
+    }, index + 1),
+  );
+  const hold = Promise.withResolvers();
+  const requested = Promise.withResolvers();
+  await page.route("**/api/image?*", async (route) => {
+    requested.resolve();
+    await hold.promise;
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="1400"><rect width="310" height="1400" fill="#167c5c"/></svg>',
+    });
+  });
+  try {
+    await page.goto(`/tasks/${scenario.threadId}`);
+    const conversation = page.locator("caffold-conversation");
+    const anchor = conversation.locator('[data-event-id="prompt-3"]');
+    await anchor.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    const top = () => anchor.evaluate((element) => element.getBoundingClientRect().top);
+    const earlier = scenario.eventRecord("earlier", "assistant_message", "Answer", {
+      text: "![Tall](tall.svg)",
+    }, 0);
+    await conversation.evaluate((owner, earlier) => owner.setSnapshot({
+      ...owner.snapshot, events: [earlier, ...owner.snapshot.events], updateKind: "prepend",
+    }), earlier);
+    await requested.promise;
+    const before = await top();
+    hold.resolve();
+    const tall = conversation.getByRole("img", { name: "Tall" });
+    await expect(tall).toHaveJSProperty("height", 1400);
+    await expect.poll(async () => Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+    await tall.scrollIntoViewIfNeeded();
+    await captureReviewScreenshot(page, testInfo, "conversation-tall-image");
+  } finally {
+    hold.resolve();
+  }
 });
 
 test("keeps the reader's newer position when prepended Markdown finishes", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {

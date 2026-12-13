@@ -74,6 +74,7 @@ export {
   readFile,
   readFileFacts,
   type SyntaxSpan,
+  taskImageUrl,
 } from "./api/files.js";
 export {
   downloadFontPreset,

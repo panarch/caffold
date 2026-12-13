@@ -23,6 +23,8 @@ function messageOwner(properties = {}) {
     uploadProgress: null,
     sentByAgent: null,
     threadId: "",
+    taskRoot: null,
+    imagesActive: true,
     fileLinks: [],
     copyButton: { value: undefined },
     attachmentList: { value: undefined },
@@ -135,6 +137,7 @@ test("draws what an agent sent as Markdown, with an answer's code-block controls
     text: "## Plan\n- `cargo test`",
     sentByAgent: reply,
     threadId: "thread-1",
+    taskRoot: "src",
     fileLinks,
   });
 
@@ -143,6 +146,8 @@ test("draws what an agent sent as Markdown, with an answer's code-block controls
   assert.doesNotMatch(drawn, /task-user-message-text/);
   assert.deepEqual(bindings(owner.render(), "caffold-markdown"), {
     "thread-id": "thread-1",
+    ".taskRoot": "src",
+    ".imagesActive": true,
     ".fileLinks": fileLinks,
     ".markdown": "## Plan\n- `cargo test`",
   });

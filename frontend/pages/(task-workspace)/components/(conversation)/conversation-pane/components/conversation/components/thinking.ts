@@ -29,6 +29,10 @@ export interface ThinkingDisclosureIntentDetail {
 @customElement("caffold-thinking")
 export class CaffoldThinking extends CaffoldElement {
   @property({ attribute: false })
+  accessor taskRoot: string | null = null;
+  @property({ attribute: false })
+  accessor imagesActive = true;
+  @property({ attribute: false })
   accessor entry: ThinkingEntry | null = null;
   @property({ attribute: false })
   accessor chosenOpen: boolean | undefined;
@@ -76,6 +80,8 @@ export class CaffoldThinking extends CaffoldElement {
         </summary>
         <div class="task-thinking-content">
           <caffold-markdown
+            .taskRoot=${this.taskRoot}
+            .imagesActive=${this.imagesActive}
             ${drawn(this.markdown)}
             thread-id=${entry.threadId || nothing}
             .fileLinks=${entry.fileLinks}

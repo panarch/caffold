@@ -20,6 +20,7 @@ test("merges only code-block providers mounted in the retained Markdown body", (
     hidden: false,
     isConnected: true,
     renderState: "markdown",
+    previewButtons: [],
     actionHintLinks: [],
     body,
   };
@@ -61,6 +62,7 @@ test("provides only retained final links with table scroll dependencies", () => 
     querySelectorAll: () => [],
   };
   const owner = {
+    previewButtons: [],
     actionHintLinks: [record],
     hidden: false,
     isConnected: true,
@@ -86,6 +88,38 @@ test("provides only retained final links with table scroll dependencies", () => 
     markdown.actionHintScope.call(owner, { scopeId: "message:a" }).targets,
     [],
   );
+});
+
+test("offers a picture's own preview only while drawn in this message", () => {
+  const table = {};
+  const actions = [];
+  const button = {
+    hidden: true,
+    getAttribute: (name) => name === "aria-label" ? "Preview Draft" : null,
+    getClientRects: () => [{}],
+    closest: () => table,
+    focus: () => actions.push("focus"),
+    click: () => actions.push("click"),
+  };
+  let retained = true;
+  const body = {
+    contains: (node) => retained && node === button,
+    querySelectorAll: () => [],
+  };
+  const owner = { body, previewButtons: [button], actionHintLinks: [], renderState: "markdown" };
+  assert.deepEqual(markdown.actionHintScope.call(owner).targets, []);
+
+  button.hidden = false;
+  const scope = markdown.actionHintScope.call(owner, { scopeId: "response" });
+  assert.deepEqual(scope.scrollRoots, [table]);
+  assert.equal(scope.targets.length, 1);
+  assert.equal(scope.targets[0].label, "Preview Draft");
+  assert.deepEqual(scope.targets[0].clipRoots, [owner, body, table]);
+  scope.targets[0].activate();
+  assert.deepEqual(actions, ["focus", "click"]);
+
+  retained = false;
+  assert.deepEqual(markdown.actionHintScope.call(owner).targets, []);
 });
 
 test("merges exact retained table and code-block Scroll providers", () => {

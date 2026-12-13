@@ -1508,6 +1508,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/caffold-element/base.css.js"
         )))),
+        "markdown-images.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/markdown-images.js"
+        )))),
+        "markdown-images.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/markdown-images.locale.js"
+        )))),
+        "component-styles/markdown-image-reserved.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/component-styles/markdown-image-reserved.css.js"
+        )))),
         "scoped-style.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/scoped-style.js"
@@ -4437,6 +4449,7 @@ mod tests {
     fn serves_shared_style_assets() {
         for path in [
             "scoped-style.js",
+            "component-styles/markdown-image-reserved.css.js",
             "component-styles/compact-icon-button.css.js",
             "component-styles/button.css.js",
             "component-styles/switch.css.js",

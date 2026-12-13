@@ -14,6 +14,8 @@ const PREVIEW_SOURCE = [
   "",
   "Ship **Markdown previews** with `Eye` controls. Read [Caffold](https://example.com/caffold).",
   "",
+  "![Example](../preview-image.svg)",
+  "",
   "- Wrap and Copy keep their places",
   "- Preview opens a dialog",
   "",
@@ -56,6 +58,8 @@ test("previews a Markdown fence in a modal and returns focus to its Preview butt
   await expect(preview).toHaveAttribute("data-render-state", "markdown");
   await expect(preview.getByRole("heading", { name: "Release notes" })).toBeVisible();
   await expect(preview.locator("strong")).toHaveText("Markdown previews");
+  await expect(preview.locator(".markdown-preview-image-placeholder")).toHaveText("[Image: Example]");
+  await expect(preview.locator("img")).toHaveCount(0);
   await expect(preview.locator("code")).toHaveText("Eye");
   await expect(preview.locator("li")).toHaveText([
     "Wrap and Copy keep their places",

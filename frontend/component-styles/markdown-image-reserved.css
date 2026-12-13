@@ -1,0 +1,13 @@
+/* The bottom of a clipped inline block shares the picture's baseline.
+   The loading phrase has its own line height inside the reserved space. */
+:scope {
+  display: inline-block;
+  align-content: center;
+  line-height: 0;
+  contain: size;
+  max-width: 100%;
+  width: var(--markdown-image-width);
+  aspect-ratio: var(--markdown-image-ratio);
+  overflow: hidden;
+  text-align: center;
+}

@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  previewName: {
+    en: "Preview {name}",
+    ko: "{name} 미리보기",
+    ja: "{name}のプレビュー",
+    es: "Vista previa {name}",
+    "zh-Hans": "预览{name}",
+    "zh-Hant": "預覽 {name}",
+    pt: "Visualização {name}",
+    fr: "Aperçu {name}",
+    de: "Vorschau {name}",
+    it: "Anteprima {name}",
+    ru: "Предварительный просмотр {name}",
+    ar: "معاينة {name}",
+  },
   renderingMarkdown: {
     en: "Rendering Markdown...",
     ko: "Markdown 표시 중…",

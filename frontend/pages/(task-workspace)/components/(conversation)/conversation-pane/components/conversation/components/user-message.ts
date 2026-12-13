@@ -65,6 +65,10 @@ export interface AgentMessageIntentDetail {
 @customElement("caffold-user-message")
 export class CaffoldUserMessage extends CaffoldElement {
   @property({ attribute: false })
+  accessor taskRoot: string | null = null;
+  @property({ attribute: false })
+  accessor imagesActive = true;
+  @property({ attribute: false })
   accessor text = "";
   @property({ attribute: false })
   accessor attachments: MessageAttachment[] = [];
@@ -141,6 +145,8 @@ export class CaffoldUserMessage extends CaffoldElement {
         ${
           this.sentByAgent
             ? html`<caffold-markdown
+                .taskRoot=${this.taskRoot}
+                .imagesActive=${this.imagesActive}
                 ${drawn(this.markdown)}
                 thread-id=${this.threadId || nothing}
                 code-block-controls

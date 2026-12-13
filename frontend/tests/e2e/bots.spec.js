@@ -437,6 +437,56 @@ test("a delegated Task link opens its conversation in the same document", { tag:
   expect(context.pages()).toHaveLength(1);
 });
 
+test("a Bot previews its local picture and follows a linked picture in the same tab", { tag: ["@server-changes", "@webkit"] }, async ({ page, context }) => {
+  const pictured = {
+    ...detail,
+    events: [
+      event("answer", "assistant_message", 2000, {
+        phase: "final",
+        text: [
+          "![Sketch](../../../preview-image.svg)",
+          "[![Worker](../../../preview-image.svg)](/tasks/worker)",
+        ].join("\n\n"),
+      }),
+    ],
+  };
+  const worker = {
+    ...task,
+    botId: undefined,
+    threadId: "worker",
+    title: "Design review",
+    cwd: "src",
+    cwdPath: "src",
+  };
+  const destination = { ...detail, threadId: worker.threadId, task: worker, events: [] };
+  await page.route(`**/api/tasks/${threadId}`, (route) => route.fulfill({ json: pictured }));
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([worker]) }),
+  );
+  await page.route("**/api/tasks/worker", (route) => route.fulfill({ json: destination }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, pictured);
+
+  const bot = page.locator("caffold-bots-page");
+  const preview = bot.getByRole("button", { name: "Preview Sketch" });
+  await preview.click();
+  const dialog = bot.locator(":scope > caffold-image-preview-dialog");
+  await expect(dialog.locator("[data-task-image-preview-image]")).toHaveJSProperty("naturalWidth", 80);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeFocused();
+
+  const link = bot.getByRole("link", { name: "Worker" });
+  await expect(link).not.toHaveAttribute("target");
+  await expect(link.locator("button")).toHaveCount(0);
+  const start = await page.evaluate(() => performance.timeOrigin);
+  await link.press("Enter");
+  await expect(page).toHaveURL("/tasks/worker");
+  await emitTaskDetailBootstrap(page, destination);
+  await expect(page.getByRole("heading", { name: worker.title, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
+  expect(context.pages()).toHaveLength(1);
+});
+
 test("a failed first upload keeps the message on its single registered bot", { tag: "@server-changes" }, async ({ page }) => {
   let created = 0;
   const prompts = [];
