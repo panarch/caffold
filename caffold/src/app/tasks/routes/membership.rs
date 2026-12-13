@@ -1959,6 +1959,246 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn interrupted_restore_reuses_the_checkout_and_serializes_bot_and_browser_retries() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "retry";
+        let (active, release) =
+            MockCodexResponse::gated_ok("thread/list", task_thread_list(id, &source));
+        let client = CodexThreadClient::mock(vec![
+            active,
+            MockCodexResponse::ok("thread/list", json!({"data":[]})),
+            MockCodexResponse::ok(
+                "thread/read",
+                json!({"thread":task_thread_list(id, &source)["data"][0]}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let bot = ManagedTask::new("session", RunBy::Codex, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "session")
+            })
+            .unwrap();
+        manage_test_thread(&state, id, &source).await;
+        let record = isolate_broken_fixture(&state, id, &source).await;
+        state.lifecycle.archive_worktree(id.into()).await.unwrap();
+        state.task_store.archive(id, 2).unwrap().unwrap();
+        state.lifecycle.restore_worktree(id.into()).await.unwrap();
+        let checkout = inspect_ready_worktree(&record).unwrap();
+        let pending = checkout.path.join("pending");
+        fs::write(&pending, "keep").unwrap();
+
+        let runtime = state.task_runtime.clone();
+        let bot = tokio::spawn(async move {
+            runtime
+                .execute_mcp_tool("session", "restore_task", json!({"taskId":id}))
+                .await
+        });
+        wait_for_mock_method(&client, "thread/list").await;
+        {
+            let reservation = state.task_sessions.reserve_mutation(id);
+            tokio::pin!(reservation);
+            assert!(futures_util::poll!(&mut reservation).is_pending());
+        }
+        let browser = task_restore(State(state.clone()), AxumPath(id.into()));
+        let (browser, result) = tokio::join!(browser, async {
+            release.send(()).unwrap();
+            bot.await.unwrap().unwrap()
+        });
+        assert_eq!(
+            serde_json::from_str::<JsonValue>(&result).unwrap(),
+            json!({"taskId":id,"archived":false})
+        );
+        assert!(matches!(
+            browser,
+            Err(ApiError::BadRequest {
+                code: "task_not_archived",
+                ..
+            })
+        ));
+        assert!(state.task_store.get(id).unwrap().is_some());
+        assert!(state.task_store.get_archived(id).unwrap().is_none());
+        assert_eq!(fs::read_to_string(&pending).unwrap(), "keep");
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
+        let calls = client.mock_requests().await;
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0].1["archived"], false);
+        assert_eq!(calls[1].1["archived"], true);
+        assert_eq!(calls[2].0, "thread/read");
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_unarchives_only_the_expected_provider_thread() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "retry-archived";
+        let archived = task_thread_list(id, &source);
+        let other = task_thread_list("other", &source);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/list", other.clone()),
+            MockCodexResponse::ok("thread/list", archived.clone()),
+            MockCodexResponse::ok("thread/unarchive", json!({"thread":other["data"][0]})),
+            MockCodexResponse::ok("thread/list", other),
+            MockCodexResponse::ok("thread/list", archived.clone()),
+            MockCodexResponse::ok("thread/unarchive", json!({"thread":archived["data"][0]})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, &source).await;
+        let record = isolate_broken_fixture(&state, id, &source).await;
+        state.task_store.archive(id, 2).unwrap().unwrap();
+        manage_test_thread(&state, "other", &source).await;
+        state.task_store.archive("other", 2).unwrap().unwrap();
+        let checkout = inspect_ready_worktree(&record).unwrap();
+
+        let result = task_restore(State(state.clone()), AxumPath(id.into())).await;
+        assert!(result.is_err());
+        assert!(state.task_store.get_archived("other").unwrap().is_some());
+        assert!(state.task_store.get_archived(id).unwrap().is_some());
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
+
+        let response = router(state.clone())
+            .oneshot(
+                Request::post(format!("/api/tasks/{id}/restore"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let restored: JsonValue = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(restored["task"]["threadId"], id);
+        assert_eq!(restored["task"]["worktree"], true);
+        assert!(state.task_store.get_archived("other").unwrap().is_some());
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
+        let calls = client.mock_requests().await;
+        assert_eq!(calls[5].1["threadId"], id);
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_keeps_the_checkout_until_the_transcript_is_available() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "retry-transcript";
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_claude_task(&state, id, root.path()).await;
+        let record = isolate_broken_fixture(&state, id, &source).await;
+        state.task_store.archive(id, 2).unwrap().unwrap();
+        let checkout = inspect_ready_worktree(&record).unwrap();
+        let transcript = written_down(root.path(), id, root.path());
+        fs::remove_file(&transcript).unwrap();
+
+        let refused = task_restore(State(state.clone()), AxumPath(id.into())).await;
+        assert!(matches!(refused, Err(ApiError::Agent(_))));
+        assert!(state.task_store.get_archived(id).unwrap().is_some());
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
+
+        fs::write(transcript, "{}\n").unwrap();
+        let restored = task_restore(State(state.clone()), AxumPath(id.into()))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(restored.task.thread_id, id);
+        assert!(restored.task.worktree);
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_rechecks_the_git_backlink_after_provider_io() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "retry-replaced";
+        let (active, release) =
+            MockCodexResponse::gated_ok("thread/list", task_thread_list(id, &source));
+        let client = CodexThreadClient::mock(vec![
+            active,
+            MockCodexResponse::ok("thread/list", json!({"data":[]})),
+            MockCodexResponse::ok(
+                "thread/read",
+                json!({"thread":task_thread_list(id, &source)["data"][0]}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, &source).await;
+        let record = isolate_broken_fixture(&state, id, &source).await;
+        state.task_store.archive(id, 2).unwrap().unwrap();
+        let checkout = inspect_ready_worktree(&record).unwrap();
+        let pending = checkout.path.join("draft");
+        fs::write(&pending, "keep").unwrap();
+
+        let restore = tokio::spawn(task_restore(State(state.clone()), AxumPath(id.into())));
+        wait_for_mock_method(&client, "thread/list").await;
+        fs::write(
+            checkout.git_dir.join("gitdir"),
+            source.join(".git").to_str().unwrap(),
+        )
+        .unwrap();
+        release.send(()).unwrap();
+        assert!(restore.await.unwrap().is_err());
+        assert!(state.task_store.get_archived(id).unwrap().is_some());
+
+        let retry = task_restore(State(state.clone()), AxumPath(id.into())).await;
+        assert!(retry.is_err());
+        assert_eq!(client.mock_requests().await.len(), 3);
+        assert_eq!(fs::read_to_string(pending).unwrap(), "keep");
+        assert!(git_branch_exists(&source, &checkout.branch_name));
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_refuses_a_lost_worktree_binding_during_provider_io() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "retry-owner";
+        let active = task_thread_list(id, &source);
+        let (read, release) =
+            MockCodexResponse::gated_ok("thread/read", json!({"thread":active["data"][0]}));
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/list", active),
+            MockCodexResponse::ok("thread/list", json!({"data":[]})),
+            read,
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, &source).await;
+        let record = isolate_broken_fixture(&state, id, &source).await;
+        state.task_store.archive(id, 2).unwrap().unwrap();
+        let checkout = inspect_ready_worktree(&record).unwrap();
+
+        let restore = tokio::spawn(task_restore(State(state.clone()), AxumPath(id.into())));
+        wait_for_mock_method(&client, "thread/read").await;
+        state
+            .task_store
+            .delete_worktree(&record.worktree_id)
+            .unwrap();
+        release.send(()).unwrap();
+
+        let error = restore.await.unwrap().unwrap_err();
+        assert_eq!(
+            error.into_error_body().code,
+            "managed_worktree_ownership_changed"
+        );
+        assert!(state.task_store.get_archived(id).unwrap().is_some());
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
+        assert_eq!(client.mock_requests().await.len(), 3);
+    }
+
+    #[tokio::test]
     async fn interrupted_archive_is_reported_in_detail_and_finishes_through_normal_archive() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");

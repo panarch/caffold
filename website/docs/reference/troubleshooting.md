@@ -72,6 +72,10 @@ If you put the original folder back or resolve an access problem, choose
 
 ## An archived Task will not restore
 
+If Restore stopped after recreating the worktree, leave the folder in place.
+Once Git and the agent are available, choose **Restore** again. Caffold
+checks the worktree and conversation and keeps your local changes.
+
 Restore keeps the Task in Archived if its folder or repository cannot be found.
 If its Section shows a missing-folder warning, reconnect the Section using the
 steps above, then try Restore again.

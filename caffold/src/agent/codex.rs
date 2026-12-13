@@ -1430,19 +1430,78 @@ impl CodexThreadClient {
         let Err(error) = self.archive_thread(thread_id).await else {
             return Ok(());
         };
+        if self.thread_is_listed(thread_id, true).await? {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+
+    pub(super) async fn restore_thread(
+        &self,
+        thread_id: &str,
+        retry: bool,
+    ) -> Result<(CodexThread, bool), CodexThreadError> {
+        let already_active = retry && self.thread_is_unarchived(thread_id).await?;
+        let thread = if already_active {
+            self.read_thread(thread_id).await?
+        } else {
+            self.unarchive_thread(thread_id).await?
+        };
+        if thread.id != thread_id {
+            return Err(CodexThreadError::Protocol(format!(
+                "Codex returned a different thread while restoring {thread_id}."
+            )));
+        }
+        Ok((thread, !already_active))
+    }
+
+    /// A thread/read also succeeds for archived threads. Only native list
+    /// membership distinguishes a completed unarchive from one still needed.
+    async fn thread_is_unarchived(&self, thread_id: &str) -> Result<bool, CodexThreadError> {
+        let active = self.thread_is_listed(thread_id, false).await?;
+        let archived = self.thread_is_listed(thread_id, true).await?;
+        match (active, archived) {
+            (true, false) => Ok(true),
+            (false, true) => Ok(false),
+            _ => Err(CodexThreadError::Protocol(format!(
+                "Cannot confirm the archive state of Codex thread {thread_id}."
+            ))),
+        }
+    }
+
+    async fn thread_is_listed(
+        &self,
+        thread_id: &str,
+        archived: bool,
+    ) -> Result<bool, CodexThreadError> {
+        // The display list tolerates missing data. Membership checks need an
+        // explicit page, including when it is empty.
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct MembershipPage {
+            data: Vec<CodexThread>,
+            next_cursor: Option<String>,
+        }
+
         let mut cursor = None;
         let mut seen = HashSet::new();
         loop {
-            let page = self.list_archived_threads(cursor.as_deref(), 100).await?;
+            let params = if archived {
+                protocol::archived_thread_list_params(cursor.as_deref(), 100)
+            } else {
+                thread_list_params(cursor.as_deref(), 100)
+            };
+            let page: MembershipPage = self.request_typed(THREAD_LIST, params).await?;
             if page.data.iter().any(|thread| thread.id == thread_id) {
-                return Ok(());
+                return Ok(true);
             }
             let Some(next) = page.next_cursor else {
-                return Err(error);
+                return Ok(false);
             };
             if !seen.insert(next.clone()) {
                 return Err(CodexThreadError::Protocol(
-                    "Codex repeated an archived thread/list cursor.".into(),
+                    "Codex repeated a thread/list cursor.".into(),
                 ));
             }
             cursor = Some(next);
@@ -2037,6 +2096,77 @@ mod tests {
         assert!(
             matches!(client.ensure_thread_archived("retained").await, Err(CodexThreadError::Protocol(message)) if message.contains("repeated"))
         );
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_requires_the_listed_conversation_to_be_readable() {
+        let thread = json!({"id":"saved","cwd":"/project","status":{"type":"idle"}});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": []})),
+            MockCodexResponse::error(THREAD_READ, CodexThreadError::ProcessUnavailable),
+        ]);
+
+        let result = client.restore_thread("saved", true).await;
+        assert!(matches!(result, Err(CodexThreadError::ProcessUnavailable)));
+        assert_eq!(client.mock_requests().await.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_requires_unambiguous_native_membership() {
+        let thread = json!({"id":"saved","cwd":"/project","status":{"type":"idle"}});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [], "nextCursor": "next"})),
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": []})),
+        ]);
+        assert!(client.thread_is_unarchived("saved").await.unwrap());
+        let requests = client.mock_requests().await;
+        assert_eq!(requests[0].1["archived"], false);
+        assert_eq!(requests[1].1["cursor"], "next");
+        assert_eq!(requests[2].1["archived"], true);
+
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": []})),
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+        ]);
+        assert!(!client.thread_is_unarchived("saved").await.unwrap());
+
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+        ]);
+        assert!(matches!(
+            client.thread_is_unarchived("saved").await,
+            Err(CodexThreadError::Protocol(_))
+        ));
+
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": []})),
+        ]);
+        assert!(matches!(
+            client.thread_is_unarchived("missing").await,
+            Err(CodexThreadError::Protocol(_))
+        ));
+
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+            MockCodexResponse::ok(THREAD_LIST, json!({})),
+        ]);
+        assert!(matches!(
+            client.thread_is_unarchived("saved").await,
+            Err(CodexThreadError::Protocol(_))
+        ));
+
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(THREAD_LIST, json!({"data": [thread]})),
+            MockCodexResponse::error(THREAD_LIST, CodexThreadError::ProcessUnavailable),
+        ]);
+        assert!(matches!(
+            client.thread_is_unarchived("saved").await,
+            Err(CodexThreadError::ProcessUnavailable)
+        ));
     }
 
     #[test]
