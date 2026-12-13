@@ -1,6 +1,8 @@
 //! Ordinary Task archive and restore shared by the browser and Bot tools.
-use super::{ActiveTaskTopPlacement, TaskLifecycle, now_ms, task_store_worker_error};
-use crate::agent::{Conversation, Driver, ThreadStatus};
+use super::{
+    ActiveTaskTopPlacement, TaskLifecycle, now_ms, task_store_worker_error, worktree_api_error,
+};
+use crate::agent::{AgentError, Conversation, Driver, ThreadStatus};
 use crate::app::error::ApiError;
 use crate::app::tasks::{
     TaskRuntime,
@@ -119,16 +121,26 @@ impl TaskLifecycle {
         bots::require_regular(&self.store, thread_id).await?;
         let _mutation = self.sessions.reserve_mutation(thread_id).await;
         let archived = archived_record(&self.store, thread_id).await?;
+        let ready = self
+            .worktrees
+            .preflight_restore(thread_id.to_owned())
+            .await
+            .map_err(worktree_api_error)?;
 
         let agent = runtime.agent_for(&archived).await?;
         let driver = agent.driver();
-        let restored = driver.restore_conversation(thread_id).await?;
-        let took_it_back_out = restored.is_some();
-        let worktree = match self.restore_worktree(thread_id.to_owned()).await {
-            Ok(worktree) => worktree,
-            Err(error) => {
-                rollback_restored_conversation(&driver, thread_id, took_it_back_out).await;
-                return Err(error);
+        let (restored, took_it_back_out) = driver
+            .restore_conversation(thread_id, ready.is_some())
+            .await?;
+        let worktree = if let Some(record) = ready {
+            RestoreOutcome::AlreadyReady(record)
+        } else {
+            match self.restore_worktree(thread_id.to_owned()).await {
+                Ok(worktree) => worktree,
+                Err(error) => {
+                    rollback_restored_conversation(&driver, thread_id, took_it_back_out).await;
+                    return Err(error);
+                }
             }
         };
 
@@ -142,17 +154,40 @@ impl TaskLifecycle {
             None => driver.describe(thread_id).await?,
         };
         let mut task = match described {
-            Some(conversation) => managed_task_record(&self.fs, &self.store, conversation)?,
+            Some(conversation) => {
+                if conversation.id != thread_id {
+                    return Err(AgentError::Failed(format!(
+                        "The agent returned a different conversation while restoring Task {thread_id}."
+                    )).into());
+                }
+                managed_task_record(&self.fs, &self.store, conversation)?
+            }
             None => {
                 // A dormant session can have a retained transcript and no live observation.
-                let mut task =
-                    managed_task_record(&self.fs, &self.store, conversation_from_row(&archived)?)?;
-                task.conversation_available = driver.conversation_exists(thread_id).await?;
-                task
+                if !driver.conversation_exists(thread_id).await? {
+                    return Err(AgentError::ConversationGone(format!(
+                        "the agent no longer has conversation {thread_id}"
+                    ))
+                    .into());
+                }
+                managed_task_record(&self.fs, &self.store, conversation_from_row(&archived)?)?
             }
         };
         apply_managed_task_metadata(&mut task, &archived);
 
+        if let RestoreOutcome::AlreadyReady(expected) = &worktree {
+            let current = self
+                .worktrees
+                .preflight_restore(thread_id.to_owned())
+                .await
+                .map_err(worktree_api_error)?;
+            if current.as_ref() != Some(expected) {
+                return Err(ApiError::Conflict {
+                    code: "managed_worktree_ownership_changed",
+                    message: "The managed worktree changed during restore.".into(),
+                });
+            }
+        }
         let placement = match self.restore_active_task(&task).await {
             Ok(Some(placement)) => placement,
             Ok(None) => {
@@ -166,8 +201,12 @@ impl TaskLifecycle {
                 return Err(error);
             }
         };
-        let isolated =
-            matches!(&worktree, RestoreOutcome::Restored(record) if isolates_task(record));
+        let isolated = match &worktree {
+            RestoreOutcome::NotManaged => false,
+            RestoreOutcome::Restored(record) | RestoreOutcome::AlreadyReady(record) => {
+                isolates_task(record)
+            }
+        };
         let task = ActiveTask::of(&task, isolated);
         self.list_events.place(task.clone(), placement.clone());
         Ok((task, placement))
@@ -254,7 +293,7 @@ async fn rollback_provider_archive(
     let Some(driver) = driver else {
         return;
     };
-    if let Err(error) = driver.restore_conversation(thread_id).await {
+    if let Err(error) = driver.restore_conversation(thread_id, false).await {
         eprintln!("failed to take a conversation back out while rolling back archive: {error}");
     }
 }

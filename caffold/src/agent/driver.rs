@@ -1247,8 +1247,8 @@ impl Driver {
         }
     }
 
-    /// Take a conversation back out, and answer with it when the agent knows
-    /// what it is.
+    /// Return the conversation when available and whether this request
+    /// took it out of a native archive. Only that change can be rolled back.
     ///
     /// Nothing was done to Claude that has to be undone: the session ended, and
     /// a session that ended resumes by name the next time the Task is opened.
@@ -1257,18 +1257,20 @@ impl Driver {
     pub(crate) async fn restore_conversation(
         &self,
         conversation_id: &str,
-    ) -> Result<Option<Conversation>, AgentError> {
+        retry: bool,
+    ) -> Result<(Option<Conversation>, bool), AgentError> {
         match self {
-            Self::Codex(client) => Ok(Some(Conversation::from(
-                &client.unarchive_thread(conversation_id).await?,
-            ))),
+            Self::Codex(client) => {
+                let (thread, unarchived) = client.restore_thread(conversation_id, retry).await?;
+                Ok((Some(Conversation::from(&thread)), unarchived))
+            }
             Self::Claude(_)
             | Self::Grok(_)
             | Self::Copilot(_)
             | Self::Antigravity(_)
             | Self::Muse(_) => {
                 if self.conversation_exists(conversation_id).await? {
-                    Ok(None)
+                    Ok((None, false))
                 } else {
                     Err(AgentError::ConversationGone(format!(
                         "the agent no longer has conversation {conversation_id}"

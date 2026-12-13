@@ -59,6 +59,7 @@ pub(in crate::app::tasks) enum ArchiveOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::app::tasks) enum RestoreOutcome {
     NotManaged,
+    AlreadyReady(ManagedWorktree),
     Restored(ManagedWorktree),
 }
 
@@ -160,6 +161,47 @@ impl ManagedWorktrees {
         tokio::task::spawn_blocking(move || worktrees.preflight_archive_blocking(&thread_id))
             .await
             .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
+    }
+
+    /// Called only under the archived Task's mutation reservation. A ready
+    /// checkout predates this request and must never be removed on rollback.
+    pub(in crate::app::tasks) async fn preflight_restore(
+        &self,
+        thread_id: String,
+    ) -> Result<Option<ManagedWorktree>, ManagedWorktreeError> {
+        let worktrees = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let Some(record) = worktrees.store.worktree_for_task(&thread_id)? else {
+                return Ok(None);
+            };
+            if record.state != ManagedWorktreeState::Ready {
+                require_state(&record, ManagedWorktreeState::Archived)?;
+                return Ok(None);
+            }
+
+            let path = worktrees.owned_path(&record)?;
+            let unavailable = |error: WorktreeError| {
+                ManagedWorktreeError::Unavailable(Box::new(unavailable_diagnostic(
+                    &record,
+                    "managed_worktree_unavailable",
+                    error.to_string(),
+                    vec![],
+                )))
+            };
+            let checkout = inspect_ready_worktree(&record).map_err(unavailable)?;
+            if checkout.path != path || checkout.common_dir != Path::new(&record.repository_git_dir)
+            {
+                return Err(ManagedWorktreeError::UnownedPath(record.worktree_path));
+            }
+            let entries =
+                worktree_admin_entries(&path, &checkout.common_dir).map_err(unavailable)?;
+            if entries.as_slice() != [checkout.git_dir] {
+                return Err(ManagedWorktreeError::UnownedPath(record.worktree_path));
+            }
+            Ok(Some(record))
+        })
+        .await
+        .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
     }
 
     pub(in crate::app::tasks) async fn restore_for_thread(
@@ -2726,6 +2768,53 @@ mod tests {
             ManagedWorktreeState::Ready
         );
         assert!(Path::new(&created.worktree_path).exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn interrupted_restore_rejects_a_redirected_common_directory() {
+        use std::os::unix::fs::symlink;
+
+        let (temp, source, worktrees, record) = deletion_fixture();
+        let moved = temp.path().join("redirected");
+        fs::rename(source.join(".git"), &moved).unwrap();
+        symlink(&moved, source.join(".git")).unwrap();
+
+        let refused = worktrees.preflight_restore(record.task_id.unwrap()).await;
+        assert!(matches!(refused, Err(ManagedWorktreeError::UnownedPath(_))));
+        assert!(moved.join("HEAD").is_file());
+    }
+
+    #[tokio::test]
+    async fn interrupted_restore_after_restart_requires_a_unique_git_registration() {
+        let (temp, _, worktrees, created) = deletion_fixture();
+        let id = created.task_id.unwrap();
+        worktrees.archive_for_thread(id.clone()).await.unwrap();
+        let RestoreOutcome::Restored(record) =
+            worktrees.restore_for_thread(id.clone()).await.unwrap()
+        else {
+            panic!("expected a recreated checkout");
+        };
+        let checkout = inspect_ready_worktree(&record).unwrap();
+        fs::write(checkout.path.join("pending"), "keep").unwrap();
+        drop(worktrees);
+
+        let store = TaskStore::redb(temp.path().join("tasks.redb")).unwrap();
+        let fs = Arc::new(RootedFs::new(temp.path()).unwrap());
+        let worktrees = ManagedWorktrees::new(fs, store, temp.path().join("managed")).unwrap();
+        let ready = worktrees.preflight_restore(id.clone()).await.unwrap();
+        assert_eq!(ready.as_ref(), Some(&record));
+
+        let duplicate = checkout.common_dir.join("worktrees/duplicate");
+        fs::create_dir(&duplicate).unwrap();
+        fs::copy(checkout.git_dir.join("gitdir"), duplicate.join("gitdir")).unwrap();
+        let refused = worktrees.preflight_restore(id).await;
+        assert!(matches!(refused, Err(ManagedWorktreeError::UnownedPath(_))));
+        assert_eq!(
+            fs::read_to_string(checkout.path.join("pending")).unwrap(),
+            "keep"
+        );
+        assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
     }
 
     #[tokio::test]

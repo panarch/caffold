@@ -175,7 +175,7 @@ creation, clean branch handoff, and dirty-state transfer before Git mutation.
 present during creation, isolation, transfer, and restoration, including legacy
 `creating` recovery, and both are null in `ready`. `removing` and `archived` can
 also have no anchor when explicit discard could not inspect Git. A partial pair
-is always invalid; an absent anchor prevents Restore.
+is always invalid. Recreating an archived checkout requires an anchor.
 Interrupted operations are recovered at startup using the matching mode; clean
 recovery never creates or applies a stash snapshot. Dirty transfers additionally
 use the unique stash marker and protected ref.
@@ -213,14 +213,24 @@ when the worktree path belongs to the Task and is absent. Ordinary Archive
 rechecks the path and finishes the Task's membership change. A membership
 failure leaves the previously removed checkout and its anchor as recorded.
 
-Restore recreates the same UUID path from the branch recorded when archive
-began before the conversation and Task return to the active list. The record
-transitions through `restoring` back to `ready`, where the checkout anchor is
-cleared again.
+Restore asks the agent to restore the conversation and recreates an archived
+checkout at its UUID path from the retained branch. The worktree transitions
+through `restoring` to `ready` and clears its anchor before the Task returns
+to the active list.
 
-Ordinary permanent deletion requires archive. The archived managed worktree
-path is already absent, so deletion removes its ownership record without
-removing any Git ref.
+If the Task remains archived with a `ready` checkout, another **Restore** or
+Bot `restore_task` request for the same ID can finish placing it. Caffold
+verifies the owned UUID path, repository, attached branch and unique Git
+backlink before and after checking the conversation. Codex must list the ID
+in exactly one of its active and archived lists. Caffold checks the ID
+returned by `thread/read` for an active thread or `thread/unarchive` for
+an archived thread. Other agents confirm the retained conversation
+through their usual restore checks. A failed retry leaves the existing
+checkout, including local changes, in place.
+
+Ordinary permanent deletion requires both the Task and any managed worktree
+to be archived. The worktree path is already absent, so deletion removes its
+ownership record without removing any Git ref.
 
 A failed removal is reinspected against the recorded repository and anchor
 branch. An intact checkout returns to `ready` and clears the anchor, even if
