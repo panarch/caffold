@@ -317,6 +317,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
     tokenConsumers(sources, /var\(--structural-shadow-block-end\)/),
     [
       "pages/(task-workspace)/bots/(detail)/components/bot-header.css",
+      "pages/(task-workspace)/bots/(detail)/layout.css",
       "pages/(task-workspace)/bots/components/navigator.css",
       "pages/(task-workspace)/bots/new/page.css",
       "pages/(task-workspace)/notes/components/document.css",

@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyValues } from "lit";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -19,6 +19,7 @@ import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { mergeScrollSurfaceScopes } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
 import {
   isTaskActivelyWorking,
@@ -42,12 +43,19 @@ import "./components/handoff-dialog.js";
 import type { CaffoldBotHandoffDialog } from "./components/handoff-dialog.js";
 import { copy } from "./layout.locale.js";
 
+import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./layout.css.js";
 
+const BOT_MISSING = localizedError(copy.botNotFound);
+
 @customElement("caffold-bot-detail")
 export class CaffoldBotDetail extends CaffoldElement {
-  static override styles = [scopedStyle(buttonStyle, ".retry"), styles];
+  static override styles = [
+    scopedStyle(buttonStyle, ".retry"),
+    scopedStyle(actionIcon, ".icon"),
+    styles,
+  ];
   private readonly header = new DrawnRef<CaffoldBotHeader>(this);
   private readonly pane = new DrawnRef<CaffoldConversationPane>(this);
   private readonly card = new DrawnRef<CaffoldFloatingConversation>(this);
@@ -169,8 +177,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     if (outcome.stale || this.bot?.botId !== bot.botId || outcome.absence)
       return;
     if (!outcome.ok) this.error = taskResponseError(outcome.error);
-    else if (!this.detail)
-      this.error = taskResponseError(localizedError(copy.missing));
+    else if (!this.detail) this.error = BOT_MISSING;
     if (!this.detail?.historyLoading)
       this.conversation.finishInitialConversationLoad(bot.threadId);
     this.draw();
@@ -199,7 +206,7 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   unavailable() {
     this.deactivate();
-    this.error = taskResponseError(localizedError(copy.missing));
+    this.error = BOT_MISSING;
     this.draw();
   }
 
@@ -347,14 +354,43 @@ export class CaffoldBotDetail extends CaffoldElement {
     const detail = this.detail;
     const loading =
       bot && !this.error && (!detail || this.conversation.waitingForHistory);
+    const missing = this.error === BOT_MISSING && !detail;
+    const retry = bot
+      ? html`<button type="button" class="retry" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })} @click=${this.retry}>${inlineIcon("RefreshCw", "", "icon")}${message(copy.retry)}</button>`
+      : nothing;
+    const heading = message(copy.botNotFound);
+    const title = bot?.title.trim() || message(copy.unavailableBot);
+    let header: TemplateResult | typeof nothing = nothing;
+    let notice: TemplateResult | typeof nothing = nothing;
+    if (missing) {
+      header = html`<header class="absence-header"><h2 title=${title}><bdi>${title}</bdi></h2></header>`;
+      notice = html`<section class="absence">
+        <div class="absence-content">
+          <div class="absence-heading" role="status">
+            <span class="absence-icon-slot">${inlineIcon("TriangleAlert", heading, "absence-icon")}</span>
+            <h3>${heading}</h3>
+          </div>
+          <div class="absence-description">
+            <p>${message(copy.noRecord)}</p>
+            <p>${message(copy.deletedOrWrongLink)}</p>
+          </div>
+          ${retry}
+        </div>
+      </section>`;
+    } else {
+      if (bot && !this.browser)
+        header = html`<caffold-bot-header ${drawn(this.header)}
+          .bot=${detail?.task ? { ...bot, ...detail.task } : bot}
+          .browserPrepared=${Boolean(detail?.browserPrepared)}></caffold-bot-header>`;
+      if (this.error && !detail)
+        notice = html`<section class="load-error" role="alert">
+          <p>${message(copy.conversationUnavailable)}</p>
+          <p class="reason">${this.error.message}</p>
+          ${retry}
+        </section>`;
+    }
     return html`
-      ${
-        bot && !this.browser
-          ? html`<caffold-bot-header ${drawn(this.header)}
-        .bot=${detail?.task ? { ...bot, ...detail.task } : bot}
-        .browserPrepared=${Boolean(detail?.browserPrepared)}></caffold-bot-header>`
-          : nothing
-      }
+      ${header}
       <div class="body" ?data-browser=${this.browser}>
         ${this.browser && bot ? html`<caffold-browser-view ${drawn(this.viewer)} .session=${{ threadId: bot.threadId, request: this.request }} @caffold:browser-request-accepted=${this.browserAccepted}></caffold-browser-view>` : nothing}
         <caffold-floating-conversation ${drawn(this.card)} @caffold:floating-conversation-change=${this.visibleChanged}>
@@ -364,13 +400,7 @@ export class CaffoldBotDetail extends CaffoldElement {
           ></caffold-conversation-pane>
           ${loading ? html`<caffold-loading-text>${message(copy.loadingConversation)}</caffold-loading-text>` : nothing}
         </caffold-floating-conversation>
-        ${
-          this.error && !detail
-            ? html`<div role="alert">${this.error.message}
-          ${bot ? html`<button type="button" class="retry" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })} @click=${this.retry}>${message(copy.retry)}</button>` : nothing}
-        </div>`
-            : nothing
-        }
+        ${notice}
       </div>
       <caffold-bot-handoff-dialog ${drawn(this.handoff)} .create=${this.create}></caffold-bot-handoff-dialog>`;
   }

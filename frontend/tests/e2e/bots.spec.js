@@ -907,7 +907,7 @@ test(
     const view = page.locator("caffold-browser-view");
     await expect(view).toBeVisible();
     await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
-    await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+    await expect(page.locator("caffold-bot-detail").getByRole("status").locator("h3")).toHaveText("Bot not found");
     await expect(view).toBeHidden();
     if (testInfo.project.name === "phone") {
       await page.locator(".task-workspace-back").click();
@@ -929,13 +929,143 @@ test("a bot list update preserves the draft and a deleted bot cannot be opened",
   await expect(page.locator("caffold-bot-navigator .open")).toContainText("Daily changes");
   await expect(draft).toHaveValue("An unsent follow-up");
   await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
-  await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+  const missing = page.locator("caffold-bot-detail").getByRole("status").locator("h3");
+  await expect(missing).toHaveText("Bot not found");
   await expect(draft).toBeHidden();
   await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
   await page.reload();
-  await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+  await expect(missing).toHaveText("Bot not found");
   await expect(draft).toBeHidden();
 });
+
+test("a removed bot is shown as a missing Task is, below a header that leaves Back its room", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}, testInfo) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
+  const view = page.locator("caffold-bot-detail");
+  const heading = view.getByRole("status");
+  await expect(heading.locator("h3")).toHaveText("Bot not found");
+  await expect(heading.locator("svg")).toBeVisible();
+  await expect(view.getByRole("heading", { level: 2 })).toHaveText("Unavailable Bot");
+  await expect(view.locator(".absence-description p")).toHaveText([
+    "Caffold has no record of this Bot.",
+    "It may have been deleted, or the link may be wrong.",
+  ]);
+  await expect(view.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(view.getByRole("alert")).toHaveCount(0);
+
+  const header = await view.locator(".absence-header").boundingBox();
+  const title = await view.getByRole("heading", { level: 2 }).boundingBox();
+  const content = await heading.boundingBox();
+  expect(content.y).toBeGreaterThanOrEqual(header.y + header.height);
+  if (testInfo.project.name === "phone") {
+    const back = await page.locator(".task-workspace-back").boundingBox();
+    expect(back.y + back.height).toBeLessThanOrEqual(header.y + header.height);
+    expect(title.x).toBeGreaterThanOrEqual(back.x + back.width);
+  }
+});
+
+test("an unreadable bot conversation shows its reason and Retry at the top", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await page.evaluate((threadId) => {
+    window.__taskDetailSource.emit("task-sync", {
+      threadId,
+      revision: 2,
+      reason: "canonical-source-error",
+      detail: {
+        threadId,
+        syncState: "loading",
+        revision: 2,
+        eventRevision: 0,
+        task: null,
+        events: [],
+        eventsPage: { nextCursor: null },
+        pendingApprovals: [],
+        eventsRange: null,
+        historyLoading: true,
+      },
+      error: "subscribed thread metadata is missing",
+    });
+  }, threadId);
+
+  const alert = page.locator("caffold-bot-detail").getByRole("alert");
+  await expect(alert.locator("p")).toHaveText([
+    "Bot conversation is temporarily unavailable.",
+    "subscribed thread metadata is missing",
+  ]);
+  const retry = alert.getByRole("button", { name: "Retry" });
+  await expect(retry).toHaveText("Retry");
+  await expect(retry.locator("svg")).toBeVisible();
+  const layout = await alert.evaluate((section) => {
+    const color = (value) => {
+      const probe = document.createElement("span");
+      probe.style.color = value;
+      document.body.append(probe);
+      const computed = getComputedStyle(probe).color;
+      probe.remove();
+      return computed;
+    };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const body = section.parentElement.getBoundingClientRect();
+    const box = section.getBoundingClientRect();
+    const [heading, reason] = section.querySelectorAll("p");
+    return {
+      top: (box.top - body.top) / rem,
+      start: (heading.getBoundingClientRect().left - box.left) / rem,
+      centered: Math.abs(box.left - body.left - (body.right - box.right)) < 1,
+      heading: getComputedStyle(heading).color === color("var(--text)"),
+      reason: getComputedStyle(reason).color === color("var(--muted)"),
+      smaller:
+        parseFloat(getComputedStyle(reason).fontSize) <
+        parseFloat(getComputedStyle(heading).fontSize),
+    };
+  });
+  expect(layout).toEqual({
+    top: 1.75,
+    start: 1.25,
+    centered: true,
+    heading: true,
+    reason: true,
+    smaller: true,
+  });
+});
+
+test(
+  "a bot list that stops updating shows its reason and Retry above the rows",
+  { tag: ["@desktop", "@phone"] },
+  async ({ page }, testInfo) => {
+    await page.goto("/bots");
+    const navigator = page.locator("caffold-bot-navigator");
+    const rows = navigator.locator(".open");
+    await expect(rows).toHaveCount(3);
+    await page.evaluate(() =>
+      window.__botListSource.emitChannelError({ message: "Bot list updates stopped." }),
+    );
+
+    const alert = navigator.getByRole("alert");
+    const reason = alert.locator("p");
+    await expect(reason).toHaveText("Bot list updates stopped.");
+    const retry = alert.getByRole("button", { name: "Retry" });
+    await expect(retry).toHaveText("Retry");
+    await expect(retry.locator("svg")).toBeVisible();
+    await expect(rows).toHaveCount(3);
+    const [text, button, title] = await Promise.all([
+      reason.boundingBox(),
+      retry.boundingBox(),
+      rows.first().locator(".title").boundingBox(),
+    ]);
+    expect(button.y).toBeGreaterThanOrEqual(text.y + text.height);
+    expect(title.y).toBeGreaterThanOrEqual(button.y + button.height);
+    if (testInfo.project.name === "phone") expect(text.x).toBeCloseTo(title.x, 0);
+
+    await retry.click();
+    await expect(alert).toBeHidden();
+    await expect(rows).toHaveCount(3);
+  },
+);
 
 test(
   "a bot shows its own current plan without the private folder",

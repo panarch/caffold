@@ -187,14 +187,26 @@ caffold-server-mark {
   display: none;
 }
 
-p {
+.list > p {
   margin: 0;
   padding: var(--interface-space-5) var(--interface-space-6);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-p[role="alert"] {
-  color: var(--danger);
+/* Drawn as the Task list draws its load error, above any rows. */
+.load-error {
+  padding: var(--interface-space-5) var(--interface-space-6);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.load-error p {
+  margin: 0 0 var(--interface-space-4);
+}
+@media (max-width: 520px) {
+  .load-error {
+    padding-inline: var(--task-workspace-edge-line);
+  }
 }
 .row {
   position: relative;
