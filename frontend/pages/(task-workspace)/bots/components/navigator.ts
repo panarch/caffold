@@ -28,6 +28,7 @@ import { taskStatusView } from "#app/pages/(task-workspace)/runtime-state.js";
 import { copy } from "./navigator.locale.js";
 import "../../components/server-mark.js";
 import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import styles from "./navigator.css.js";
 
@@ -38,6 +39,7 @@ const POINTER_DRAG_THRESHOLD_PX = 5;
 export class CaffoldBotNavigator extends CaffoldElement {
   static override styles = [
     scopedStyle(compactIconButton, ".tool"),
+    scopedStyle(buttonStyle, ".retry"),
     scopedStyle(actionIcon, ".icon"),
     styles,
   ];
@@ -184,7 +186,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
       </header>
       <div class="list" ${drawn(this.list)} ${this.surfaces.surface({ id: "list", clipRoots: () => [this] })}
         @keydown=${this.exitOrder}>
-        ${this.error ? html`<p role="alert">${this.error} <button class="tool" type="button" aria-label=${message(copy.retry)} @click=${this.retry}>${inlineIcon("RefreshCw", "", "icon")}</button></p>` : nothing}
+        ${this.error ? html`<div class="load-error" role="alert"><p>${this.error}</p><button class="retry" type="button" @click=${this.retry}>${inlineIcon("RefreshCw", "", "icon")}${message(copy.retry)}</button></div>` : nothing}
         ${rows?.length === 0 ? html`<p>${message(copy.empty)}</p>` : nothing}
         ${repeat(
           rows ?? [],

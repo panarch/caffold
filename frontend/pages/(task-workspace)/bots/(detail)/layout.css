@@ -40,8 +40,7 @@ caffold-conversation-pane {
   z-index: 2;
   pointer-events: none;
 }
-caffold-loading-text,
-[role="alert"] {
+caffold-loading-text {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -49,6 +48,24 @@ caffold-loading-text,
   height: fit-content;
   font-size: var(--interface-meta-font-size);
 }
-[role="alert"] {
-  color: var(--danger);
+/* Stands where Task Detail puts its load error, at the top of the pane. */
+.load-error {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  justify-items: start;
+  gap: var(--interface-space-4);
+  max-width: 680px;
+  margin: var(--interface-space-14) auto;
+  padding: 0 var(--interface-space-10);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.load-error p {
+  margin: 0;
+}
+.reason {
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
 }
