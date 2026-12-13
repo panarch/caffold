@@ -104,6 +104,10 @@ type WorkItem =
 @customElement("caffold-work-details")
 export class CaffoldWorkDetails extends CaffoldElement {
   @property({ attribute: false })
+  accessor taskRoot: string | null = null;
+  @property({ attribute: false })
+  accessor imagesActive = true;
+  @property({ attribute: false })
   accessor identity = "";
   @property({ attribute: false })
   accessor label = "";
@@ -153,6 +157,8 @@ export class CaffoldWorkDetails extends CaffoldElement {
     const outputs = outputOrdinals(this.items);
     const parts = {
       parts: this.parts,
+      taskRoot: this.taskRoot,
+      imagesActive: this.imagesActive,
       surfaces: this.surfaces,
       clipRoots: () => [this, this.body.value],
     };
@@ -339,6 +345,8 @@ type WorkItemPart =
 
 // Where an item's parts are kept and how its printed output scrolls.
 interface WorkItemParts {
+  taskRoot: string | null;
+  imagesActive: boolean;
   parts: DrawnRefs<WorkItemPart>;
   surfaces: ScrollSurfaces;
   clipRoots: () => Array<Element | undefined>;
@@ -359,7 +367,7 @@ function outputOrdinals(items: WorkItem[]) {
 function workItemTemplate(
   item: WorkItem,
   output: number,
-  { parts, surfaces, clipRoots }: WorkItemParts,
+  { parts, surfaces, clipRoots, taskRoot, imagesActive }: WorkItemParts,
 ) {
   const printed = (label: string, text: string) =>
     text
@@ -386,6 +394,8 @@ function workItemTemplate(
       data-message-work-identity=${item.identity}
     >
       <caffold-assistant-message
+        .taskRoot=${taskRoot}
+        .imagesActive=${imagesActive}
         ${drawn(parts.of(`message:${item.identity}`))}
         .event=${item.event}
       ></caffold-assistant-message>
@@ -397,6 +407,8 @@ function workItemTemplate(
       data-event-type="user_message"
     >
       <caffold-user-message
+        .taskRoot=${taskRoot}
+        .imagesActive=${imagesActive}
         ${drawn(parts.of(item.key))}
         .text=${item.text}
         .attachments=${item.attachments}

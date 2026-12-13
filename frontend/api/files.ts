@@ -65,6 +65,10 @@ export function imageUrl(path: string) {
   return url.toString();
 }
 
+export function taskImageUrl(path: string) {
+  return `/api/task-image?${new URLSearchParams({ path })}`;
+}
+
 export function documentUrl(path: string) {
   const url = new URL("/api/document", window.location.origin);
   url.searchParams.set("path", path);

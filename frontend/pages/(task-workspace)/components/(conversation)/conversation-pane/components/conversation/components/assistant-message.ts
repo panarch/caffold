@@ -45,6 +45,10 @@ export type { SuggestedPromptIntentDetail } from "./assistant-message/components
 @customElement("caffold-assistant-message")
 export class CaffoldAssistantMessage extends CaffoldElement {
   @property({ attribute: false })
+  accessor taskRoot: string | null = null;
+  @property({ attribute: false })
+  accessor imagesActive = true;
+  @property({ attribute: false })
   accessor event: TaskEvent | null = null;
   @property({ attribute: false })
   accessor phase: AssistantMessagePhase | null = null;
@@ -94,6 +98,8 @@ export class CaffoldAssistantMessage extends CaffoldElement {
       </div>
       <div class="task-assistant-message-body">
         <caffold-markdown
+          .taskRoot=${this.taskRoot}
+          .imagesActive=${this.imagesActive}
           ${drawn(this.markdown)}
           thread-id=${threadId || nothing}
           ?code-block-controls=${phase === "final"}

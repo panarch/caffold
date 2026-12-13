@@ -561,6 +561,13 @@ A prompt a person sent reads as the characters typed into the Composer, so
 Markdown syntax in it stays literal. Agent responses, reasoning summaries, and
 messages an agent sent render as Markdown.
 
+Task and Bot conversations display Markdown images that Caffold can read
+from the workspace. Relative paths start at the worktree root when there is
+one, or at the conversation's working directory. An absolute path can name a file
+anywhere inside the server's workspace root. Choose an image to enlarge it.
+If the author wrapped the image in a link, choosing it follows that link.
+External and unreadable images show their descriptions.
+
 A message an agent sent through Caffold sits where a prompt does, in an
 outlined bubble instead of a filled one, with **Sent by an agent** before its
 time: a request or reply from another Task, or the follow-up Caffold sends once

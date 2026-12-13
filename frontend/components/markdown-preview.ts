@@ -1,6 +1,7 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { message } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import {
   type ActionHintScope,
   captureLinkActionHintBinding,
@@ -12,8 +13,13 @@ import {
   matchesLinkActionHintBinding,
 } from "../action-hint-scope.js";
 import type { ActionHintPull } from "../action-hints.js";
-import { imageUrl } from "../api.js";
-import { fetchInChunks } from "../chunked-fetch.js";
+import { CaffoldElement } from "../caffold-element.js";
+import {
+  localizeMarkdownImages,
+  MarkdownImageLoader,
+  type MarkdownImages,
+  markdownImage,
+} from "../markdown-images.js";
 import { parseLinkRoute } from "../navigation-routes.js";
 import {
   hasScrollLayoutBox,
@@ -22,40 +28,17 @@ import {
   type ScrollSurfaceScope,
   ScrollSurfaces,
 } from "../scroll-scope.js";
-import { copy } from "./markdown-preview.locale.js";
-import "./loading-text.js";
-import { CaffoldElement } from "../caffold-element.js";
 import { setMarkdownDirection } from "./dom.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
+import { copy } from "./markdown-preview.locale.js";
 
+import imageSpace from "#app/component-styles/markdown-image-reserved.css.js";
 import styles from "./markdown-preview.css.js";
 
 const WORDS_IMPORT =
   "https://cdn.jsdelivr.net/npm/@pierre/words@0.3.0/dist/no-math.js";
 
-// An image starts fetching when it comes this close to view, as a
-// conversation thumbnail does. `scrollMargin` is newer than TypeScript's DOM
-// types.
-const NEARBY_MARGIN = "2500px 0px";
-const NEARBY_IMAGES: IntersectionObserverInit & { scrollMargin: string } = {
-  rootMargin: NEARBY_MARGIN,
-  scrollMargin: NEARBY_MARGIN,
-};
-
-// The natural size of each workspace image drawn lately, shared by every
-// preview in the page. Drawing the same Markdown again holds each image's
-// place at that size before its file arrives, so the restored reading position
-// stays put.
-const drawnImageSizes = new Map<string, { width: number; height: number }>();
-const DRAWN_IMAGE_SIZE_LIMIT = 500;
-
 type RenderState = "loading" | "plain" | "markdown";
-
-// The Markdown file's folder and the Task root, both from the workspace root.
-export interface MarkdownImages {
-  folder?: string;
-  root?: string;
-}
 
 export interface ScrollPosition {
   top: number;
@@ -72,11 +55,6 @@ interface ScrollSurfaceRecord {
   kind: "code" | "table";
   ordinal: number;
   scrollport: HTMLElement;
-}
-
-interface FetchedImage {
-  fetching: AbortController;
-  objectUrl: string;
 }
 
 // The part of Words the preview uses. With `frontmatter` it answers the YAML
@@ -100,7 +78,10 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
   @state()
   private accessor renderedContent: DocumentFragment | null = null;
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(imageSpace, ".markdown-image-reserved"),
+    styles,
+  ];
 
   private images: MarkdownImages | null = null;
   private pendingScroll: ScrollPosition | null = null;
@@ -110,8 +91,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
   private renderToken: symbol | null = null;
   private actionHintLinks: LinkRecord[] = [];
   private scrollSurfaceRecords: ScrollSurfaceRecord[] = [];
-  private fetchedImages = new Map<HTMLElement, FetchedImage>();
-  private imageObserver: IntersectionObserver | null = null;
+  private readonly imageLoader = new MarkdownImageLoader();
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly body = new DrawnRef<HTMLElement>(this);
 
@@ -129,16 +109,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
   protected override updateLocalizedContent() {
     const body = this.body.value;
     if (!body) return;
-    for (const placeholder of body.querySelectorAll<HTMLElement>(
-      ".markdown-preview-image-placeholder",
-    )) {
-      labelImagePlaceholder(placeholder);
-    }
-    for (const loading of body.querySelectorAll(
-      ".markdown-preview-image > caffold-loading-text",
-    )) {
-      loading.textContent = message(copy.loadingImage);
-    }
+    localizeMarkdownImages(body);
   }
 
   override connectedCallback() {
@@ -147,7 +118,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
     if (this.markdown !== undefined && this.renderState === "loading") {
       this.startRender();
     } else if (this.renderState === "markdown") {
-      this.watchImages();
+      this.imageLoader.watch(this.body.value);
     }
   }
 
@@ -307,113 +278,8 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
     };
   }
 
-  // A released image loses its copy and goes back to loading, so the preview
-  // fetches it again if it is shown again. An owner that hides the preview
-  // releases them too.
   releaseImages() {
-    this.imageObserver?.disconnect();
-    for (const [slot, record] of this.fetchedImages ?? []) {
-      record.fetching.abort();
-      if (record.objectUrl) {
-        URL.revokeObjectURL(record.objectUrl);
-      }
-      const image = slot.querySelector<HTMLImageElement>(":scope > img");
-      image?.removeAttribute("src");
-      if (image) {
-        image.hidden = true;
-      }
-      const loading = slot.querySelector<HTMLElement>(
-        ":scope > caffold-loading-text",
-      );
-      if (loading) {
-        loading.hidden = false;
-      }
-    }
-    this.fetchedImages?.clear();
-  }
-
-  private watchImages() {
-    const slots =
-      this.body.value?.querySelectorAll<HTMLElement>(
-        ".markdown-preview-image",
-      ) ?? [];
-    if (!slots.length) {
-      return;
-    }
-    this.imageObserver ??= new IntersectionObserver(
-      (entries) => this.fetchNearbyImages(entries),
-      NEARBY_IMAGES,
-    );
-    for (const slot of slots) {
-      this.imageObserver.observe(slot);
-    }
-  }
-
-  private fetchNearbyImages(entries: IntersectionObserverEntry[]) {
-    for (const { target, isIntersecting } of entries) {
-      const slot = target as HTMLElement;
-      if (!isIntersecting || this.fetchedImages.has(slot)) {
-        continue;
-      }
-      this.imageObserver?.unobserve(slot);
-      const fetching = new AbortController();
-      const record: FetchedImage = { fetching, objectUrl: "" };
-      this.fetchedImages.set(slot, record);
-      const current = () => this.fetchedImages.get(slot) === record;
-      const image = slot.querySelector<HTMLImageElement>(":scope > img");
-      const path = slot.dataset.imagePath ?? "";
-      fetchInChunks(imageUrl(path), { signal: fetching.signal }).then(
-        ({ file }) => {
-          if (!current() || !image) {
-            return;
-          }
-          record.objectUrl = URL.createObjectURL(file);
-          image.addEventListener(
-            "load",
-            () => {
-              if (current()) {
-                rememberDrawnSize(path, image);
-                image.hidden = false;
-                const loading = slot.querySelector<HTMLElement>(
-                  ":scope > caffold-loading-text",
-                );
-                if (loading) {
-                  loading.hidden = true;
-                }
-                delete slot.dataset.reserved;
-              }
-            },
-            { once: true },
-          );
-          image.addEventListener(
-            "error",
-            () => {
-              if (current()) {
-                this.dropImage(slot);
-              }
-            },
-            { once: true },
-          );
-          image.src = record.objectUrl;
-        },
-        (error) => {
-          if (current() && (error as Error | null)?.name !== "AbortError") {
-            this.dropImage(slot);
-          }
-        },
-      );
-    }
-  }
-
-  // An image Caffold could not read or draw reads as its description, as an
-  // image the preview does not fetch does.
-  private dropImage(slot: HTMLElement) {
-    const record = this.fetchedImages.get(slot);
-    if (record?.objectUrl) {
-      URL.revokeObjectURL(record.objectUrl);
-    }
-    this.fetchedImages.delete(slot);
-    slot.replaceWith(imagePlaceholder(slot.querySelector(":scope > img")));
+    this.imageLoader.releaseAll();
   }
 
   private renderPending() {
@@ -462,7 +328,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
       this.pendingScroll = null;
       restoreScroll(this, scroll);
       this.recordReading();
-      this.watchImages();
+      this.imageLoader.watch(this.body.value);
     } catch {
       wordsPromise = null;
       this.renderPlainText(renderToken, scroll);
@@ -543,12 +409,7 @@ function sanitizeChildren(
       continue;
     }
     if (tagName === "img") {
-      const path = images
-        ? localImagePath(element.getAttribute("src"), images)
-        : "";
-      element.replaceWith(
-        path ? imageSlot(element, path) : imagePlaceholder(element),
-      );
+      element.replaceWith(markdownImage(element, images));
       continue;
     }
 
@@ -565,114 +426,6 @@ function sanitizeChildren(
     sanitizeAttributes(element);
     if (tagName === "a") {
       sanitizeLink(element as HTMLAnchorElement);
-    }
-  }
-}
-
-function imagePlaceholder(image: Element | null) {
-  const placeholder = document.createElement("span");
-  placeholder.className = "markdown-preview-image-placeholder";
-  placeholder.dataset.imageAlt = (image?.getAttribute("alt") ?? "").trim();
-  labelImagePlaceholder(placeholder);
-  return placeholder;
-}
-
-function labelImagePlaceholder(placeholder: HTMLElement) {
-  const alt = placeholder.dataset.imageAlt;
-  placeholder.textContent = alt
-    ? message(copy.imageAlt, { alt })
-    : message(copy.image);
-}
-
-// The workspace path an image address names, read as a repository reads its
-// Markdown: beside the file, or from the Task root when the address starts
-// with "/". An address with a scheme or a host, or one that climbs above the
-// workspace root, names no file Caffold serves.
-function localImagePath(
-  source: string | null,
-  { folder = "", root = "" }: MarkdownImages,
-) {
-  const address = `${source ?? ""}`.trim().split(/[?#]/, 1)[0];
-  if (
-    !address ||
-    address.startsWith("//") ||
-    /^[a-z][a-z\d+.-]*:/i.test(address)
-  ) {
-    return "";
-  }
-  let path: string;
-  try {
-    path = decodeURIComponent(address);
-  } catch {
-    return "";
-  }
-  const parts: string[] = [];
-  for (const part of `${path.startsWith("/") ? root : folder}/${path}`.split(
-    "/",
-  )) {
-    if (part === "..") {
-      if (!parts.length) {
-        return "";
-      }
-      parts.pop();
-    } else if (part && part !== ".") {
-      parts.push(part);
-    }
-  }
-  return parts.join("/");
-}
-
-// A fresh picture with only what describes and sizes it, kept hidden behind
-// its loading phrase until its file is fetched. A size known before then
-// holds the picture's place.
-function imageSlot(source: Element, path: string) {
-  const slot = document.createElement("span");
-  slot.className = "markdown-preview-image";
-  slot.dataset.imagePath = path;
-  const image = document.createElement("img");
-  for (const name of ["alt", "title"]) {
-    const value = source.getAttribute(name);
-    if (value !== null) {
-      image.setAttribute(name, value);
-    }
-  }
-  for (const name of ["width", "height"]) {
-    const value = `${source.getAttribute(name) ?? ""}`.trim();
-    if (/^\d+$/.test(value) && Number(value) > 0) {
-      image.setAttribute(name, value);
-    }
-  }
-  const drawn = drawnImageSizes.get(path);
-  const width = Number(image.getAttribute("width")) || drawn?.width;
-  const ratio = drawn
-    ? `${drawn.width} / ${drawn.height}`
-    : image.hasAttribute("height") &&
-      `${width} / ${image.getAttribute("height")}`;
-  if (width && ratio) {
-    slot.dataset.reserved = "";
-    slot.style.setProperty("--markdown-image-width", `${width}px`);
-    slot.style.setProperty("--markdown-image-ratio", ratio);
-  }
-  image.hidden = true;
-  const loading = document.createElement("caffold-loading-text");
-  loading.textContent = message(copy.loadingImage);
-  slot.append(image, loading);
-  return slot;
-}
-
-function rememberDrawnSize(path: string, image: HTMLImageElement) {
-  if (!image.naturalWidth || !image.naturalHeight) {
-    return;
-  }
-  drawnImageSizes.delete(path);
-  drawnImageSizes.set(path, {
-    width: image.naturalWidth,
-    height: image.naturalHeight,
-  });
-  if (drawnImageSizes.size > DRAWN_IMAGE_SIZE_LIMIT) {
-    const oldest = drawnImageSizes.keys().next().value;
-    if (oldest !== undefined) {
-      drawnImageSizes.delete(oldest);
     }
   }
 }

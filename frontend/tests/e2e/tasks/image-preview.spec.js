@@ -11,6 +11,67 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("previews only standalone Markdown pictures and follows links around the others", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const scenario = await installTaskLoopFixture(page, {
+    completedAssistantResponse: [
+      "![Sketch](../preview-image.svg)",
+      "[![Source](../preview-image.svg)](planner.rs)",
+      "[![Site](../preview-image.svg)](https://example.invalid/site)",
+    ].join("\n\n"),
+    fileLinks: [{
+      eventId: "item-10", linkId: 0, target: "planner.rs", path: "src/planner.rs",
+      taskRelativePath: "planner.rs", status: "resolved",
+    }],
+  });
+  await scenario.seedCompletedTask();
+  scenario.events = scenario.events.filter((event) => event.id !== "event_11_duplicate");
+  await page.goto(`/tasks/${scenario.threadId}`);
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
+  const button = markdown.getByRole("button", { name: "Preview Sketch" });
+  const host = page.locator("caffold-tasks-page > caffold-image-preview-dialog");
+  const dialog = host.locator(":scope > caffold-content-dialog > dialog");
+  await expect(button).toBeVisible();
+  await expect(markdown.locator("a button, button a")).toHaveCount(0);
+  const drawn = await button.elementHandle();
+  scenario.events = [...scenario.events, scenario.eventRecord("synced", "status", "Synced", { status: "working" }, 20)];
+  await emitTaskSync(page, scenario, 2);
+  await expect(page.locator('.task-event[data-event-id="synced"]')).toBeVisible();
+  expect(await button.evaluate((current, previous) => current === previous, drawn)).toBe(true);
+  await activateActionHint(page, /Preview Sketch$/);
+  await expect(dialog).toBeVisible();
+  await expect(host.locator("[data-task-image-preview-image]")).toHaveJSProperty("naturalWidth", 80);
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await button.press("Enter");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close image preview" }).click();
+  await expect(button).toBeFocused();
+  if (testInfo.project.use.hasTouch) await button.tap();
+  else await button.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+
+  const site = markdown.getByRole("link", { name: "Site" });
+  await expect(site).toHaveAttribute("target", "_blank");
+  await page.context().route("https://example.invalid/site", (route) => route.fulfill({ body: "Site" }));
+  const opened = page.waitForEvent("popup");
+  await site.click();
+  const tab = await opened;
+  await expect(tab).toHaveURL("https://example.invalid/site");
+  await tab.close();
+  await expect(dialog).toBeHidden();
+  const source = markdown.getByRole("link", { name: "Source" });
+  await expect(source).toHaveAttribute("href", /review\?.*file=planner\.rs$/);
+  await expect(source).not.toHaveAttribute("target");
+  const start = await page.evaluate(() => performance.timeOrigin);
+  await activateActionHint(page, /Open Source$/);
+  await expect(page).toHaveURL(`/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs`);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
+  await expect(dialog).toBeHidden();
+});
+
 test("previews a composer image without coupling preview and removal", { tag: "@all-viewports" }, async ({
   page,
 }) => {

@@ -606,7 +606,9 @@ export class CaffoldConversation extends CaffoldElement {
   }
 
   private entryTemplate(entry: ConversationEntry, controlsDisabled: boolean) {
-    const { threadId } = this.snapshot;
+    const { threadId, task } = this.snapshot;
+    // The workspace root has an empty logical path. Only null means unknown.
+    const taskRoot = task?.worktree?.rootPath ?? task?.cwdPath ?? null;
     switch (entry.kind) {
       case "status":
         return html`<li
@@ -627,6 +629,8 @@ export class CaffoldConversation extends CaffoldElement {
           data-message-role="user"
         >
           <caffold-user-message
+            .taskRoot=${taskRoot}
+            .imagesActive=${this.active}
             ${drawn(this.parts.of(`message:${entry.identity}`))}
             .text=${entry.text}
             .attachments=${entry.attachments}
@@ -663,6 +667,8 @@ export class CaffoldConversation extends CaffoldElement {
           data-event-type=${entry.eventType}
         >
           <caffold-assistant-message
+            .taskRoot=${taskRoot}
+            .imagesActive=${this.active}
             ${drawn(this.parts.of(`message:${entry.identity}`))}
             .event=${entry.event}
             .phase=${entry.phase}
@@ -677,6 +683,8 @@ export class CaffoldConversation extends CaffoldElement {
           data-event-type=${entry.eventType}
         >
           <caffold-thinking
+            .taskRoot=${taskRoot}
+            .imagesActive=${this.active}
             ${drawn(this.parts.of(`thinking:${entry.identity}`))}
             .entry=${entry}
             .chosenOpen=${this.thinkingChoices.get(threadId)?.get(entry.disclosureKey)}
@@ -771,6 +779,8 @@ export class CaffoldConversation extends CaffoldElement {
           data-conversation-entry-key=${entry.identity}
         >
           <caffold-work-details
+            .taskRoot=${taskRoot}
+            .imagesActive=${this.active}
             ${drawn(this.parts.of(`work-details:${entry.identity}`))}
             .identity=${entry.identity}
             .label=${entry.label}

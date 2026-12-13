@@ -7,6 +7,7 @@ import type {
   TaskMessageContent,
   TaskUploadLine,
 } from "#app/api.js";
+import { taskImageUrl } from "#app/api.js";
 import { message as translate } from "#app/localization.js";
 import {
   isTaskActivelyWorking,
@@ -847,7 +848,7 @@ function taskImageSource(item: TaskMessageContent) {
   if (!path.startsWith("/")) {
     return "";
   }
-  return `/api/task-image?${new URLSearchParams({ path })}`;
+  return taskImageUrl(path);
 }
 
 function safeTaskImageSource(value: string | undefined) {

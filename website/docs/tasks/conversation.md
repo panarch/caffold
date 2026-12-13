@@ -27,6 +27,13 @@ for.
 **View output** opens a command's full output when available. **View details**
 on a tool call shows what the agent passed the tool and what came back.
 
+## View an image
+
+To see a screenshot in an answer, ask the agent to save it in the workspace
+and include it as a Markdown image. Caffold shows a description for an
+external image or a file it cannot open. Choose a picture to enlarge it.
+If the agent made the picture a link, choosing it follows the link.
+
 ## Read a diagram
 
 A Mermaid code block in the agent's answer has a **Preview Mermaid** button.

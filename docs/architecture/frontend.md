@@ -806,9 +806,10 @@ Changing any frozen link attribute retires that link's declared owner group,
 while an accessible-name-only patch updates the existing badge and code.
 
 Rendered-content owners register links only after their existing sanitizer and
-final DOM mount. Task Markdown enumerates the final anchors in its own
-light-DOM body; the shared Markdown Preview and GitHub Markdown enumerate theirs
-in their own open shadow roots.
+final DOM mount. Conversation Markdown, the shared Markdown Preview and GitHub
+Markdown enumerate the final anchors in their own open shadow roots.
+Conversation Markdown also offers the preview buttons for standalone images
+once they are drawn. A linked image contributes only its link.
 The registry stores the exact anchor, a render-local ordinal,
 and the frozen native binding. Generated IDs combine the stable parent scope
 with that ordinal and never contain the URL, so duplicate hrefs or labels remain
@@ -1839,8 +1840,8 @@ the reader asks for reduced motion. Code shows at once, and Markdown drawn
 whole does not fade. The mark of a fade comes off when it ends, so moving or
 showing the Markdown again does not fade it twice. A text that does not
 continue the one drawn, a link reference or footnote definition, and a change
-of Task, file links, or code-block controls draw every block again without
-fading. Emphasis, code, and links still open at the end of the
+of Task, Task root, file links, or code-block controls draw every block again
+without fading. Emphasis, code, and links still open at the end of the
 text draw as if closed, and stay so if the text ends before they close.
 Emphasis also opens and closes next to Chinese, Japanese, and Korean text. Raw
 HTML reaches Markdown's sanitizer only as the elements it keeps or unwraps,
@@ -1856,6 +1857,24 @@ The App Shell handles a click or Action Hint in the current document under
 the [History policy](navigation.md#history-policy). Resolved file links
 follow the same rule after Markdown turns them into Review paths. External
 web links and paths such as `/api/health` open in a new tab.
+
+Conversation Markdown keeps each block in a template until it has replaced the
+original image elements. This keeps the browser from fetching their addresses
+while the block is being sanitized. Conversation passes the worktree root
+or the working directory from the Task or Bot detail to each Markdown body.
+Relative image paths resolve there and use `/api/image`. Absolute paths
+use `/api/task-image` and must stay inside the server's workspace root.
+An image inside a link keeps the link's action. A standalone picture opens
+the conversation's image preview once the image has loaded.
+
+`markdown-images.ts` handles local pictures for conversations and Markdown
+Preview. Each body observes its own pictures, reads nearby files in chunks
+and draws them from object URLs. It keeps a growing block's unchanged
+pictures, aborts reads and revokes object URLs for removed pictures, and
+releases them all when the body disconnects. A hidden conversation keeps its
+drawn pictures and cancels pending reads until it is shown again.
+External addresses and files that fail to load or decode show a localized
+description.
 
 Conversation mounts `conversation/components/approval.ts` for each pending
 normalized approval. Approval owns its card DOM, request-error presentation,
@@ -2228,9 +2247,10 @@ in flight together. One count of cells in flight is shared by
 every file being fetched, the most recently requested file first. It starts at
 one and changes once a round trip by how long a cell waited for its first byte:
 it grows while cells wait no longer than the usual round trip and a quarter of a
-second, and shrinks otherwise. Conversation thumbnails and Markdown preview
-images start fetching when they come within 2500px of view; a picture the
-message itself carries as a `data:` address is drawn directly. When a picture
+second, and shrinks otherwise. Thumbnails and local images in conversations
+and Markdown Preview start fetching when they come within
+2500px of view. An attachment the message itself carries as a `data:`
+address is drawn directly. When a picture
 to be sent is more than 216px on its short side, three device pixels for each
 of its 72px thumbnail, the Composer's attachment strip draws it from a copy
 reduced to that size; the image preview and the send keep the original. Until
@@ -3142,6 +3162,7 @@ frontend/
 |       |-- selector.ts
 |       |-- shortcut-dialog.ts
 |       `-- shortcut-list.ts
+|-- markdown-images.ts
 |-- navigation-routes.ts
 |-- pages/
 |   |-- layout.ts
@@ -3460,8 +3481,9 @@ the bordered button, whose label stays on one line, which turns gray while
 disabled and takes the primary action's colors under `data-emphasis="primary"`
 and the danger colors under `data-emphasis="danger"`,
 `action-icon.css`, the icon in an action, drawn above the action's surface,
-`switch.css`, a switch drawn on its own checkbox, and `details-popover.css`, the
-panel Task, File, and Note details open below their buttons;
+`switch.css`, a switch drawn on its own checkbox, `details-popover.css`, the
+panel Task, File, and Note details open below their buttons, and
+`markdown-image-reserved.css`, the space held for a loading picture.
 `pages/component-styles/` holds `busy-spin.css`; and the Active list section's
 `component-styles/` holds `unseen-complete.css`, the unseen-completion mark its
 rows and folded header share. A shared style's rules start at

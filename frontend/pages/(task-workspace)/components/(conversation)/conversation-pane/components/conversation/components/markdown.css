@@ -41,6 +41,35 @@
     text-underline-offset: 2px;
   }
 
+  & .markdown-preview-image-placeholder {
+    color: var(--muted);
+  }
+
+  & .markdown-image-loading {
+    font-family: var(--font-ui);
+    font-size: var(--interface-meta-font-size);
+    line-height: var(--interface-line-height);
+  }
+
+  & .markdown-image-preview {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+    max-width: 100%;
+  }
+
+  & .markdown-image-reserved,
+  & .markdown-image-preview,
+  & .markdown-preview-image img {
+    vertical-align: bottom;
+  }
+
+  & .markdown-preview-image img {
+    max-width: 100%;
+    height: auto;
+  }
+
   & .markdown-inline-code {
     padding: 0.0625rem 0.25rem;
     border: 1px solid var(--border);

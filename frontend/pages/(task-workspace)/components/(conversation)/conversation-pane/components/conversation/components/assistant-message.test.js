@@ -143,6 +143,8 @@ test("hands Copy its text as the message, and hides it without text", () => {
         event: { id: "message-1", type: "assistant_message", payload: { text } },
         phase: null,
         turnCompletedMs: null,
+        taskRoot: null,
+        imagesActive: true,
         controlsDisabled: false,
         copyButton: { value: undefined },
         markdown: { value: undefined },

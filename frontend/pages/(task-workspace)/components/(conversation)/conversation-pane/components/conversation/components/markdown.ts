@@ -1,6 +1,7 @@
 import { html, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
+  buttonActionHintTarget,
   captureLinkActionHintBinding,
   emptyActionHintScope,
   hasActionHintLayoutBox,
@@ -13,8 +14,15 @@ import {
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
 import type { TaskFileLink } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { directionalValue, message } from "#app/localization.js";
+import {
+  localizeMarkdownImages,
+  MarkdownImageLoader,
+  markdownImage,
+} from "#app/markdown-images.js";
 import { parseLinkRoute, routeUrl } from "#app/navigation-routes.js";
+import { requestTaskImagePreview } from "#app/pages/(task-workspace)/components/(conversation)/image-preview-dialog.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import {
   emptyScrollSurfaceScope,
   hasScrollLayoutBox,
@@ -27,6 +35,7 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { CaffoldCodeBlock } from "./code-block.js";
 import { copy } from "./markdown.locale.js";
 
+import imageSpace from "#app/component-styles/markdown-image-reserved.css.js";
 import styles from "./markdown.css.js";
 
 const WORDS_IMPORT =
@@ -104,6 +113,10 @@ interface ProcessedBlock {
 // elements as they are.
 type Visible = { text: string; nodes: ChildNode[] } | { element: Element };
 
+// The source stays the same while a picture loads, draws or gives way to
+// its description. A growing paragraph can keep any of those three states.
+const imageSources = new WeakMap<Element, string>();
+
 // The code and name each code block of a processed block is about to draw,
 // and whether its fence has closed.
 type NextCode = Map<
@@ -125,6 +138,10 @@ let words: Words | null = null;
 @customElement("caffold-markdown")
 export class CaffoldMarkdown extends CaffoldElement {
   @property({ attribute: false })
+  accessor taskRoot: string | null = null;
+  @property({ attribute: false })
+  accessor imagesActive = true;
+  @property({ attribute: false })
   accessor markdown = "";
   @property({
     attribute: "thread-id",
@@ -138,7 +155,10 @@ export class CaffoldMarkdown extends CaffoldElement {
   @state()
   accessor renderState: RenderState = "loading";
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(imageSpace, ".markdown-image-reserved"),
+    styles,
+  ];
 
   private loadToken: symbol | null = null;
   // What the next update draws: the text's change, or every block, since each
@@ -151,18 +171,32 @@ export class CaffoldMarkdown extends CaffoldElement {
   // ends, so moving or showing the Markdown again does not fade it twice.
   private readonly arriving: { node: Element; until: number }[] = [];
   private arrivingTimer: number | undefined;
+  private readonly imageLoader = new MarkdownImageLoader();
+  private previewButtons: HTMLButtonElement[] = [];
   private actionHintLinks: LinkRecord[] = [];
   private scrollSurfaceRecords: ScrollSurfaceRecord[] = [];
   private scrollCodeBlocks: CaffoldCodeBlock[] = [];
   private readonly bodyElement = new DrawnRef<HTMLElement>(this);
 
+  override connectedCallback() {
+    super.connectedCallback();
+    this.imageLoader.watch(this.body, this.imagesActive);
+  }
+
+  protected override updateLocalizedContent() {
+    if (this.body) localizeMarkdownImages(this.body);
+    for (const button of this.previewButtons) labelPreview(button);
+  }
+
   override disconnectedCallback() {
+    this.imageLoader.releaseAll();
     super.disconnectedCallback();
     this.settleArriving(true);
   }
 
   override willUpdate(changed: PropertyValues<this>) {
     const drawsAll =
+      changed.has("taskRoot") ||
       changed.has("threadId") ||
       changed.has("fileLinks") ||
       changed.has("codeBlockControls");
@@ -202,10 +236,15 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (changed.has("renderState")) {
       this.dataset.renderState = this.renderState;
     }
-    if (this.renderState === "markdown" && this.pendingDraw !== "none") {
+    const drawing =
+      this.renderState === "markdown" && this.pendingDraw !== "none";
+    if (drawing) {
       const all = this.pendingDraw === "all";
       this.pendingDraw = "none";
       this.draw(all);
+    }
+    if (drawing || changed.has("imagesActive")) {
+      this.imageLoader.watch(this.body, this.imagesActive);
     }
   }
 
@@ -245,10 +284,32 @@ export class CaffoldMarkdown extends CaffoldElement {
         ];
       },
     );
+    const previewTargets = this.previewButtons.flatMap((control, index) => {
+      if (
+        control.hidden ||
+        !body.contains(control) ||
+        !hasActionHintLayoutBox(control)
+      )
+        return [];
+      const table = control.closest(".markdown-table-scroll");
+      if (table) tableScrollRoots.push(table);
+      return [
+        buttonActionHintTarget({
+          invalidationOwner: this,
+          id: `${scopeId}:image:${index + 1}`,
+          actionId: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          label: control.getAttribute("aria-label") ?? "",
+          control,
+          clipRoots: [this, body, table, ...clipRoots].filter(
+            (root): root is Element => Boolean(root),
+          ),
+        }),
+      ];
+    });
     return mergeActionHintScopes(
       {
         blocked: false,
-        targets: linkTargets,
+        targets: [...linkTargets, ...previewTargets],
         mutationRoots: [this, this.renderRoot],
         scrollRoots: [...new Set(tableScrollRoots)],
       },
@@ -372,6 +433,9 @@ export class CaffoldMarkdown extends CaffoldElement {
       revision: update.revision,
       tail: blocks.slice(finished.length),
     };
+    this.previewButtons = Array.from(
+      body.querySelectorAll<HTMLButtonElement>("button.markdown-image-preview"),
+    );
     this.actionHintLinks = collectActionHintLinks(body);
     this.scrollSurfaceRecords = collectNativeScrollSurfaceRecords(
       body,
@@ -454,11 +518,14 @@ export class CaffoldMarkdown extends CaffoldElement {
   private processBlock(raw: ChildNode): ProcessedBlock {
     const html = blockHtml(raw);
     const open = isOpenFence(raw);
-    const fragment = document.createDocumentFragment();
+    // Moving a block into the live document (even a detached fragment)
+    // can start fetching its original image URLs before sanitization.
+    const fragment = document.createElement("template").content;
     fragment.append(raw);
     const codeBlocks = collectCodeBlocks(fragment);
     applyLocalFileLinks(fragment, this.threadId, this.fileLinks);
-    sanitizeChildren(fragment);
+    sanitizeChildren(fragment, this.taskRoot);
+    addImagePreviews(fragment);
     setMarkdownDirection(fragment);
     decorateCodeElements(fragment);
     wrapTables(fragment);
@@ -858,6 +925,8 @@ function same(before: Visible, after: Visible, code: NextCode): boolean {
       ? before.text === after.text
       : false;
   }
+  const source = imageSources.get(before.element);
+  if (source !== undefined) return source === imageSources.get(after.element);
   if (!sameShell(before.element, after.element)) {
     return false;
   }
@@ -897,7 +966,10 @@ function sameShell(before: Element, after: Element) {
   );
 }
 
-function sanitizeChildren(parent: Element | DocumentFragment) {
+function sanitizeChildren(
+  parent: Element | DocumentFragment,
+  taskRoot: string | null,
+) {
   for (const element of [...parent.children]) {
     const tagName = element.localName;
     if (FORBIDDEN_ELEMENTS.has(tagName)) {
@@ -905,7 +977,14 @@ function sanitizeChildren(parent: Element | DocumentFragment) {
       continue;
     }
 
-    sanitizeChildren(element);
+    if (tagName === "img") {
+      const picture = markdownImage(element, { taskRoot });
+      imageSources.set(picture, element.outerHTML);
+      element.replaceWith(picture);
+      continue;
+    }
+
+    sanitizeChildren(element, taskRoot);
     if (!ALLOWED_ELEMENTS.has(tagName)) {
       element.replaceWith(...element.childNodes);
       continue;
@@ -921,6 +1000,47 @@ function sanitizeChildren(parent: Element | DocumentFragment) {
       sanitizeLink(element);
     }
   }
+}
+
+// After link sanitization an image has one action: follow its enclosing
+// link, or open the same preview as a picture attached to a message.
+function addImagePreviews(fragment: DocumentFragment) {
+  for (const slot of fragment.querySelectorAll<HTMLElement>(
+    ".markdown-preview-image",
+  )) {
+    const image = slot.querySelector("img");
+    const src = slot.dataset.imageUrl;
+    if (!image || !src) continue;
+    const path = new URL(src, window.location.origin).searchParams.get("path");
+    const name = image.alt.trim() || path?.split("/").at(-1) || "";
+    if (slot.closest("a[href]")) {
+      if (!image.alt.trim()) image.alt = name;
+      continue;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "markdown-image-preview";
+    button.dataset.name = name;
+    button.hidden = true;
+    labelPreview(button);
+    button.addEventListener("click", () => {
+      // The dialog returns to the focused control. WebKit does not focus
+      // a button on a pointer click.
+      button.focus({ preventScroll: true });
+      requestTaskImagePreview(button, { src, name });
+    });
+    image.replaceWith(button);
+    button.append(image);
+  }
+}
+
+function labelPreview(button: HTMLButtonElement) {
+  button.setAttribute(
+    "aria-label",
+    message(copy.previewName, {
+      name: directionalValue(button.dataset.name ?? ""),
+    }),
+  );
 }
 
 function sanitizeInput(element: Element) {

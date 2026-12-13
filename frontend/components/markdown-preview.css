@@ -153,7 +153,7 @@ slot,
   color: var(--muted);
 }
 
-:is(.markdown-preview-loading, .markdown-preview-image > caffold-loading-text) {
+:is(.markdown-preview-loading, .markdown-image-loading) {
   font-family: var(--font-ui);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
@@ -165,28 +165,6 @@ slot,
 .markdown-preview-image > img {
   max-width: 100%;
   height: auto;
-}
-
-/* A place held at a known size takes the room the picture will: with nothing
-   in flow, its bottom edge sits on the baseline where the picture's will.
-   The loading phrase waits in its middle, as it does in Review's image stage
-   and a conversation thumbnail. */
-.markdown-preview-image[data-reserved] {
-  display: inline-block;
-  position: relative;
-  max-width: 100%;
-  width: var(--markdown-image-width);
-  aspect-ratio: var(--markdown-image-ratio);
-  overflow: hidden;
-
-  & > caffold-loading-text {
-    position: absolute;
-    inset: 0;
-    width: fit-content;
-    height: fit-content;
-    margin: auto;
-    text-align: center;
-  }
 }
 
 .markdown-preview-fallback {
