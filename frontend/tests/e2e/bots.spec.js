@@ -907,7 +907,7 @@ test(
     const view = page.locator("caffold-browser-view");
     await expect(view).toBeVisible();
     await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
-    await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+    await expect(page.locator("caffold-bot-detail").getByRole("status").locator("h3")).toHaveText("Bot not found");
     await expect(view).toBeHidden();
     if (testInfo.project.name === "phone") {
       await page.locator(".task-workspace-back").click();
@@ -929,13 +929,42 @@ test("a bot list update preserves the draft and a deleted bot cannot be opened",
   await expect(page.locator("caffold-bot-navigator .open")).toContainText("Daily changes");
   await expect(draft).toHaveValue("An unsent follow-up");
   await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
-  const missing = page.locator("caffold-bot-detail").getByRole("alert").locator("p");
-  await expect(missing).toHaveText(["This bot is no longer available."]);
+  const missing = page.locator("caffold-bot-detail").getByRole("status").locator("h3");
+  await expect(missing).toHaveText("Bot not found");
   await expect(draft).toBeHidden();
   await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
   await page.reload();
-  await expect(missing).toHaveText(["This bot is no longer available."]);
+  await expect(missing).toHaveText("Bot not found");
   await expect(draft).toBeHidden();
+});
+
+test("a removed bot is shown as a missing Task is, below a header that leaves Back its room", { tag: ["@desktop", "@phone"] }, async ({
+  page,
+}, testInfo) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
+  const view = page.locator("caffold-bot-detail");
+  const heading = view.getByRole("status");
+  await expect(heading.locator("h3")).toHaveText("Bot not found");
+  await expect(heading.locator("svg")).toBeVisible();
+  await expect(view.getByRole("heading", { level: 2 })).toHaveText("Unavailable Bot");
+  await expect(view.locator(".absence-description p")).toHaveText([
+    "Caffold has no record of this Bot.",
+    "It may have been deleted, or the link may be wrong.",
+  ]);
+  await expect(view.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(view.getByRole("alert")).toHaveCount(0);
+
+  const header = await view.locator(".absence-header").boundingBox();
+  const title = await view.getByRole("heading", { level: 2 }).boundingBox();
+  const content = await heading.boundingBox();
+  expect(content.y).toBeGreaterThanOrEqual(header.y + header.height);
+  if (testInfo.project.name === "phone") {
+    const back = await page.locator(".task-workspace-back").boundingBox();
+    expect(back.y + back.height).toBeLessThanOrEqual(header.y + header.height);
+    expect(title.x).toBeGreaterThanOrEqual(back.x + back.width);
+  }
 });
 
 test("an unreadable bot conversation shows its reason and Retry at the top", { tag: "@server-changes" }, async ({ page }) => {
